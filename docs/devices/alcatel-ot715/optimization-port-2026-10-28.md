@@ -66,3 +66,90 @@ the additional status-property regression brings the focused guard file to
 23 passing cases. These include current native, Python, older-helper,
 custom-callback and save/load paths. Broader validation is recorded below as
 it completes.
+
+## Existing opt-in NOR proof inspection
+
+`NorPollWait` now uses the existing complete CPU snapshot to read its fifteen
+register witnesses in one backend call. Exact canonical CPU readers are
+required; replaced readers keep the original fifteen scalar calls in order.
+
+Immutable expected instruction/literal spans are retained by image identity
+and compared with `AddressSpace.first_mismatch` at every admission and
+retirement. Only expected bytes and pointer geometry are reusable, never a
+successful comparison. Image replacement discards expected spans; mapping
+replacement invalidates the address space's pointer geometry.
+
+The fast route requires canonical machine/address-space methods, correct bound
+owners and ordinary fields. Foreign-bound canonical methods, custom properties,
+subclasses and replaced accessors retain the original read loop and callback
+order. Earlier provisional guards missed the foreign-bound/property cases;
+independent review found them before acceptance. The final source adds six
+regressions for those cases. The final firmware NOR wait/pacing selection passes
+**137 tests, zero skips**. It covers every supported poll, Python/native hooks,
+live code/literal mutations, replacement images/mappings, missing native byte
+comparison, committed-load state archives and instruction-budget residues.
+
+Final-source A/B/B/A component trials perform 30,000 actual checks per leg:
+
+| Component | Baseline process CPU, seconds | Candidate process CPU, seconds |
+| --- | --- | --- |
+| Complete code/literal check | 0.328125 / 0.281250 | 0.218750 / 0.218750 |
+| Fifteen-register witness | 0.765625 / 0.593750 | 0.171875 / 0.156250 |
+
+Mean component CPU falls approximately 28% and 76%. The extra current ownership
+guards are included. Provisional faster component reports do not describe the
+final guarded implementation and are excluded from these numbers.
+
+## Fresh-reset whole-machine comparisons
+
+The final candidate contains both guard edits and the final NOR inspection
+port. Each trial completes 12,000 actual board quanta from reset, with the same
+default settings described above except for the explicit NOR policy. The first
+low-RAM remap consumes a reset-loop attempt without a completed board quantum;
+the harness records 12,001 requested run iterations to complete 12,000 quanta.
+No instruction or time credit is created. An earlier 10,500-attempt harness
+trial failed this accounting assertion and is excluded.
+
+The four observations for each policy are A1/B2/B3/A4. A1 for each policy was
+collected before the remaining default and NOR trials; all measurements were
+serial, without concurrent test/build jobs. Host workload and clock variation
+were not controlled. Times exclude construction, archive inspection and output
+inspection. Source/tool hashes remain unchanged during every accepted trial.
+
+| Policy | Baseline wall / CPU seconds, A1; A4 | Candidate wall / CPU seconds, B2; B3 |
+| --- | --- | --- |
+| Default, `nor_deadline_clock=false` | 37.940 / 37.547; 38.512 / 38.000 | 38.775 / 38.484; 40.996 / 40.453 |
+| Existing opt-in NOR deadline policy | 49.416 / 48.641; 45.612 / 44.875 | 40.826 / 40.500; 40.409 / 40.250 |
+
+The default candidate averages **4.34% more wall time**, despite cheaper guard
+components. These samples do not establish a default boot speedup. Under the
+already-enabled NOR policy, candidate mean wall/CPU falls **14.51% / 13.65%**.
+That is a bounded startup observation, not a default-phone gain or a precise
+attribution of the whole difference to one component. The policies themselves
+have different guest work/timing and must not be compared as a host optimization.
+
+Every default trial reaches native Home fields and has complete canonical
+archive hash
+`d9eb78b9d0abd65d430a86950e3431de65c88e6ebac88cb94c09106b67bdede4`.
+Every opt-in trial has complete canonical archive hash
+`86ad4f43a93b49e704d2bde00fdf0861ddf46bd7564f824d88e9a40e995d1407`.
+Within each policy all CPU banks/CP15, verified blobs and graph/history data,
+LCD, DSP, IRQ/timers, native fast counters and persisted NOR match exactly.
+There are 12,000 ticks with the default policy; the opt-in policy retains
+11,749 ticks and exactly 3,617 committed NOR yields. The bounded opt-in endpoint
+has not reached Home and is not reported as a complete boot.
+
+All eight runs produce the same 67,294 mono PCM frames at 22,050 Hz and startup
+WAV hash `a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`.
+Host playback was disabled, so these results do not establish live speaker
+continuity. `nor_deadline_clock` remains **false by default**. No new busy-cycle
+family, clock rate, watchdog store, IRQ readiness or peripheral producer is
+substituted by this port.
+
+The ignored evidence directory includes `benchmark_ot715_port.py`,
+`benchmark_ot715_guard_components.py`, `benchmark_ot715_nor_components.py`,
+source/native identities, the common checkpoint, verified archives and JSON
+measurements. The fixed-work harness accepts `--runtime-root`, `--firmware`,
+`--output`, `--checkpoint` and `--quanta`; fresh trials use `--fresh-boot
+--warmup 0 --quanta 12000`, optionally `--nor-deadline-clock`. Profiling and
+instruction metering are separate explicit modes.

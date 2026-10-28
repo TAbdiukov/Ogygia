@@ -8,7 +8,67 @@ wait boundary in either pacing mode; no CPU work is credited for that advance.
 """
 from types import MappingProxyType
 
+from phoneemu.cpu import UnicornCPU
+from phoneemu.firmware import FirmwareImage
+from phoneemu.machine import CoreMachine
+from phoneemu.memory import AddressSpace
+
 from .factory_resources import EXPECTED_SHA256, EXPECTED_SIZE
+from .machine import OT715Machine
+
+
+_REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
+_CPSR, _SNAPSHOT = UnicornCPU.cpsr, UnicornCPU.snapshot
+_MACHINE_READ, _MEMORY_READ = CoreMachine.read, AddressSpace.read
+_FIRST_MISMATCH = AddressSpace.first_mismatch
+
+
+def _code_backing(machine):
+    # Admit the ordinary field/method shape before touching any instance
+    # getters. Custom properties retain the original per-span callback order.
+    owner = type(machine)
+    if (owner not in (CoreMachine, OT715Machine)
+            or owner.__getattribute__ is not object.__getattribute__
+            or getattr(owner, 'read', None) is not _MACHINE_READ
+            or any('firmware' in vars(cls) or 'memory' in vars(cls)
+                   for cls in owner.__mro__)):
+        return None
+    fields = vars(machine)
+    image, memory = fields.get('firmware'), fields.get('memory')
+    if (type(memory) is not AddressSpace
+            or AddressSpace.__getattribute__ is not object.__getattribute__
+            or AddressSpace.read is not _MEMORY_READ
+            or AddressSpace.first_mismatch is not _FIRST_MISMATCH
+            or type(image) is not FirmwareImage
+            or FirmwareImage.__getattribute__ is not object.__getattribute__
+            or 'data' in vars(FirmwareImage)):
+        return None
+    data = vars(image).get('data')
+    if type(data) is not bytes:
+        return None
+    read, memory_read, compare = machine.read, memory.read, memory.first_mismatch
+    if (getattr(read, '__func__', None) is not _MACHINE_READ
+            or getattr(read, '__self__', None) is not machine
+            or getattr(memory_read, '__func__', None) is not _MEMORY_READ
+            or getattr(memory_read, '__self__', None) is not memory
+            or getattr(compare, '__func__', None) is not _FIRST_MISMATCH
+            or getattr(compare, '__self__', None) is not memory):
+        return None
+    return memory, data
+
+
+def _registers(cpu):
+    # Only the stock readers are interchangeable with a backend batch. Keep
+    # replaced accessors' original fifteen calls and their observation order.
+    if (type(cpu) is UnicornCPU
+            and UnicornCPU.__getattribute__ is object.__getattribute__
+            and UnicornCPU.reg is _REGISTER_METHOD
+            and UnicornCPU._read_register is _REGISTER_READ
+            and UnicornCPU.cpsr is _CPSR and UnicornCPU.snapshot is _SNAPSHOT
+            and 'reg' not in vars(cpu) and '_read_register' not in vars(cpu)
+            and 'snapshot' not in vars(cpu)):
+        return tuple(_SNAPSHOT(cpu)['registers'][:15])
+    return tuple(cpu.reg(n) for n in range(15))
 
 
 # PC, original raw poll range, destination/base registers, operation, r6 guard.
@@ -40,6 +100,8 @@ class NorPollWait:
         self.enabled = self.supported
         self.cooperative = False
         self._waiting = None
+        self._proof_data = None
+        self._code_proofs = {}
         self.cooperative_yields = 0
         # Installed before translation; an inactive native gate avoids Python.
         self._wait_gate = machine.cpu.native_hooks.pending_code_hook(
@@ -57,11 +119,35 @@ class NorPollWait:
 
     def _code_matches(self, pc, site):
         begin, end, raw_pc, *_ = site
-        ranges = [(begin, end)]
+        ranges = ((begin, end),)
         if raw_pc == 0x5FC680:
             # The blocking prelude's external-memory controller and saved
             # timing pointer literals are outside its instruction range.
-            ranges += [(0x5FC7D4, 0x5FC7D8), (0x5FC7E0, 0x5FC7E4)]
+            ranges += ((0x5FC7D4, 0x5FC7D8), (0x5FC7E0, 0x5FC7E4))
+        machine = self.machine
+        backing = _code_backing(machine)
+        if backing is not None:
+            memory, data = backing
+            # Retain immutable expected bytes/geometry, never a successful
+            # comparison. Every entry and retirement checks every live byte;
+            # AddressSpace retires pointer geometry on mapping replacement.
+            if self._proof_data is not data:
+                self._proof_data = data
+                self._code_proofs.clear()
+            key = (pc, site)
+            proofs = self._code_proofs.get(key)
+            if proofs is None:
+                proofs = tuple(proof for start, stop in ranges
+                    for proof in ((pc - (raw_pc - start), data[start:stop]),
+                                  (0x03A00000 + start, data[start:stop])))
+                # A replaced/truncated image retains the ordinary read path,
+                # including its handling of an empty expected byte string.
+                if all(expected for _, expected in proofs):
+                    self._code_proofs[key] = proofs
+                else:
+                    proofs = None
+            if proofs is not None:
+                return memory.first_mismatch(proofs) is None
         for start, stop in ranges:
             expected = self.machine.firmware.data[start:stop]
             live_start = pc - (raw_pc - start)
@@ -106,7 +192,7 @@ class NorPollWait:
                 return
         elif value & 0x80:
             return  # Native DQ7 already selects the erase-complete branch.
-        registers = tuple(cpu.reg(n) for n in range(15))
+        registers = _registers(cpu)
         self._waiting = dict(pc=pc, site=site, destination=destination, value=value,
                              registers=registers, cpsr=cpu.cpsr,
                              operation=operation, time=flash.time, due=operation.ready_at)
@@ -127,7 +213,7 @@ class NorPollWait:
             return
         registers = list(proof['registers'])
         registers[proof['destination']] = proof['value']
-        if tuple(machine.cpu.reg(n) for n in range(15)) != tuple(registers):
+        if _registers(machine.cpu) != tuple(registers):
             return
         self.cooperative_yields += 1
         machine.pending = ('device_wait', dict(source='nor', pc=address,

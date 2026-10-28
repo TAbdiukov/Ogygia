@@ -1,16 +1,19 @@
 """Original NOR loads commit unchanged before an independent board-wait boundary."""
 from types import SimpleNamespace
+from dataclasses import replace
 
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot715.flash import NorFlash
 from ot715.flash_bus import FlashBus
-from ot715.nor_wait import NorPollWait, SITES
+from ot715.nor_wait import NorPollWait, SITES, _registers
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715 import state as state_adapter
 from phoneemu.machine import CoreMachine
+from phoneemu.cpu import UnicornCPU
+from phoneemu.firmware import FirmwareImage
 from phoneemu.memory import MemoryRegion
 from phoneemu.savestates import load_state, save_state
 from test_ot715_factory_resources import firmware  # noqa: F401
@@ -18,6 +21,168 @@ from test_ot715_flash import program, erase
 from test_pending_code_hooks import pending_backend  # noqa: F401
 
 BASE, TARGET = 0x03A00000, 0x03A101FE
+
+
+@pytest.mark.parametrize('accessor', ['stock', 'reg', '_read_register', 'snapshot'])
+def test_register_batch_retains_replaced_reader_callbacks(monkeypatch, accessor):
+    cpu = UnicornCPU(native_hooks='python')
+    expected = tuple(0x1000 + n for n in range(15))
+    for n, value in enumerate(expected):
+        cpu.set_reg(n, value)
+    calls = []
+    if accessor == 'reg':
+        original = cpu.reg
+        def read(n):
+            calls.append(n)
+            return original(n)
+        monkeypatch.setattr(cpu, 'reg', read)
+    elif accessor == '_read_register':
+        original = cpu._read_register
+        def read(register):
+            calls.append(register)
+            return original(register)
+        monkeypatch.setattr(cpu, '_read_register', read)
+    elif accessor == 'snapshot':
+        def unexpected():
+            pytest.fail('a replaced snapshot was not part of the scalar protocol')
+        monkeypatch.setattr(cpu, 'snapshot', unexpected)
+    assert _registers(cpu) == expected
+    if accessor == 'reg':
+        assert calls == list(range(15))
+    elif accessor == '_read_register':
+        assert len(calls) == 15
+    else:
+        assert calls == []
+
+
+def code_proof_board():
+    # Synthetic ordinary RAM suffices for live-byte/ownership checks. No
+    # firmware input or original firmware instruction is embedded here.
+    machine = CoreMachine(native_hooks='auto')
+    data = bytes(0x600000)
+    machine.firmware = FirmwareImage(data, data, 0x03000000, 0, 'raw')
+    machine.memory.map_shared(MemoryRegion(0x41000, 0x2000, 'copied proof fixture', 'rwx', 0))
+    machine.memory.map_shared(MemoryRegion(0x03FFC000, 0x1000, 'physical proof fixture', 'rwx', 0))
+    observer = object.__new__(NorPollWait)
+    observer.machine, observer._proof_data, observer._code_proofs = machine, None, {}
+    return machine, observer
+
+
+@pytest.mark.parametrize('address', [0x41F78, 0x421EC, 0x421F8, 0x03FFC560, 0x03FFC7D4, 0x03FFC7E0])
+def test_batched_code_proof_rechecks_each_live_code_and_literal_span(address):
+    machine, observer = code_proof_board()
+    pc = 0x42098
+    assert observer._code_matches(pc, SITES[pc])
+    assert observer._code_matches(pc, SITES[pc])
+    machine.memory.write(address, b'\1')
+    assert not observer._code_matches(pc, SITES[pc])
+    machine.memory.write(address, b'\0')
+    assert observer._code_matches(pc, SITES[pc])
+
+
+@pytest.mark.parametrize('reader', ['machine', 'memory'])
+def test_code_proof_custom_reader_retains_original_call_and_rejection_order(monkeypatch, reader):
+    machine, observer = code_proof_board()
+    pc = 0x42098
+    # First create retained proof geometry, then replace the accessor.
+    assert observer._code_matches(pc, SITES[pc])
+    target = machine if reader == 'machine' else machine.memory
+    original, calls = target.read, []
+    def read(address, size):
+        calls.append((address, size))
+        return original(address, size)
+    monkeypatch.setattr(target, 'read', read)
+    machine.memory.write(0x03FFC7D4, b'\1')
+    assert not observer._code_matches(pc, SITES[pc])
+    assert calls == [(0x41F78, 0x158), (0x03FFC560, 0x158),
+                     (0x421EC, 4), (0x03FFC7D4, 4)]
+
+
+@pytest.mark.parametrize('reader', ['machine', 'memory', 'first_mismatch'])
+def test_code_proof_foreign_bound_canonical_methods_retain_original_backing(monkeypatch, reader):
+    machine, observer = code_proof_board()
+    foreign, _ = code_proof_board()
+    pc = 0x42098
+    if reader == 'machine':
+        machine.memory.write(0x41F78, b'\1')
+        monkeypatch.setattr(machine, 'read', foreign.read)
+    elif reader == 'memory':
+        machine.memory.write(0x41F78, b'\1')
+        monkeypatch.setattr(machine.memory, 'read', foreign.memory.read)
+    else:
+        foreign.memory.write(0x41F78, b'\1')
+        monkeypatch.setattr(machine.memory, 'first_mismatch', foreign.memory.first_mismatch)
+    # Ordinary reads use the foreign backing in the first two cases; the
+    # third case's comparison callback was never part of the original path.
+    assert observer._code_matches(pc, SITES[pc])
+    assert observer._code_proofs == {}
+
+
+@pytest.mark.parametrize('field,expected_calls', [('read', 6), ('memory', 6), ('firmware', 3)])
+def test_code_proof_custom_getters_retain_exact_original_access_count(field, expected_calls):
+    machine, observer = code_proof_board()
+    calls = []
+    if field == 'read':
+        class CustomMachine(CoreMachine):
+            @property
+            def read(self):
+                calls.append('read')
+                return CoreMachine.read.__get__(self, type(self))
+    elif field == 'memory':
+        class CustomMachine(CoreMachine):
+            @property
+            def memory(self):
+                calls.append('memory')
+                return vars(self)['memory']
+    else:
+        class CustomMachine(CoreMachine):
+            @property
+            def firmware(self):
+                calls.append('firmware')
+                return vars(self)['firmware']
+    machine.__class__ = CustomMachine
+    pc = 0x42098
+    assert observer._code_matches(pc, SITES[pc])
+    assert calls == [field] * expected_calls
+    assert observer._code_proofs == {}
+
+
+@pytest.mark.parametrize('shared', [False, True])
+def test_code_proof_replacement_mapping_and_expected_image_retire_old_geometry(shared):
+    machine, observer = code_proof_board()
+    pc = 0x42098
+    assert observer._code_matches(pc, SITES[pc])
+    machine.memory.unmap(0x41000)
+    mapper = machine.memory.map_shared if shared else machine.memory.map
+    mapper(MemoryRegion(0x41000, 0x2000, 'replacement copied proof', 'rwx', 0))
+    machine.memory.write(0x421F8, b'\1')
+    assert not observer._code_matches(pc, SITES[pc])
+    machine.memory.write(0x421F8, b'\0')
+    assert observer._code_matches(pc, SITES[pc])
+    data = bytearray(machine.firmware.data)
+    data[0x5FC7E0] = 1
+    machine.firmware = replace(machine.firmware, data=bytes(data))
+    assert not observer._code_matches(pc, SITES[pc])
+
+
+def test_code_proof_without_native_compare_rechecks_current_live_bytes(monkeypatch):
+    machine, observer = code_proof_board()
+    monkeypatch.setattr(machine.memory, '_compare_bytes', None)
+    pc = 0x42098
+    assert observer._code_matches(pc, SITES[pc])
+    machine.memory.write(0x421EC, b'\1')
+    assert not observer._code_matches(pc, SITES[pc])
+
+
+def test_code_proof_mutable_image_does_not_reuse_expected_bytes():
+    machine, observer = code_proof_board()
+    pc = 0x42098
+    assert observer._code_matches(pc, SITES[pc])
+    data = bytearray(machine.firmware.data)
+    machine.firmware = replace(machine.firmware, data=data)
+    assert observer._code_matches(pc, SITES[pc])
+    data[0x5FC7E0] = 1
+    assert not observer._code_matches(pc, SITES[pc])
 
 
 def board(firmware, backend):
