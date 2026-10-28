@@ -102,12 +102,12 @@ def enter_original(machine):
 
 
 @pytest.mark.parametrize('address', (LOW, HIGH))
-def test_no_initial_or_completed_read_input_is_invented(deadline, address):
+def test_uninitialized_read_rejects_and_completed_disable_reads_back(deadline, address):
     before = protected(deadline)
     with pytest.raises(Trap): deadline.board.read(address, 2)
     assert protected(deadline) == before
     staged_pair(deadline); before = protected(deadline)
-    with pytest.raises(Trap): deadline.board.read(address, 2)
+    assert deadline.board.read(address, 2) == (0x8000 if address == HIGH else 0)
     assert protected(deadline) == before
 
 

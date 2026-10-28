@@ -1,5 +1,73 @@
 # Native deadline18 counter
 
+## Passive counter readback, 28 October 2026
+
+**Virtual policy:** `ot756-deadline18-passive-framegrid-readback-v1` permits
+halfword reads of `06006014`/`06006018` from any caller. The previous method
+accepted only the two configuration604C read sites and inadvertently rejected
+every counter read. The diagnostic's historical `disabled18 pair` label did
+not mean that the current timer was disabled.
+
+Readback rejects malformed widths, foreign device transactions, unfinished
+native low/high programming, uninitialized backing and invalid component or
+program ownership. It does not maintain a list of permitted instruction
+addresses. The configuration604C RMW and native programming guards retain their
+existing contracts. A completed native disable reads its actual0/8000 words;
+no reset value is invented before native initialization.
+
+For an active program, remaining counts are
+`min(loaded, max(0, due_frame - current_frame))` on the already selected virtual
+frame grid. LOW returns bits0..15 and HIGH bits16..17. The deadline remains the
+existing absolute target; a read neither advances time nor creates an expiry,
+acknowledgment, interrupt, callback or journal entry. Repeated snapshot reads
+between ordinary epochs therefore stay stable. Expired active counts clamp to
+zero, while the separately latched due cause remains until its original native
+Source0 ACK. This supplies no physical frequency or silicon-reset claim.
+
+**CONFIRMED — original binary and exact reported failure:** native getter
+`03B787D0` reads LOW at `03B787FA`/`03B787FE` and HIGH at
+`03B787FC`/`03B78804`, retrying an inconsistent snapshot. Its original masks,
+comparison with the native remaining field, output store and caller return
+remain guest instructions. The external supported image retains SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+
+The user's release slot3 is preserved without altering the original. Its
+SHA-256 is `a6ae6425982294dfcc98760a252384995f1f3167ba8a6deb25b09973fd935fd5`.
+From Q107462/T429848,423 ordinary opportunities reproduce the exact reported
+`only original604C RMW read` Trap at Q107885/T431540, PC03B787FA,
+CPSR60000033, LR03B42635 and SP0314F554. The failed CPU is not saved or resumed.
+The preserved source and `before-fix-replay.json` are under ignored
+`artifacts/devices/alcatel-ot756/disabled18-user-repro-20261028/`.
+
+The repaired replay starts from the same healthy saved source, under isolated
+source1f65231 plus the counter-read implementation. It completes all2,000
+ordinary opportunities, ending Q109462/T437848 without a Trap. The original
+getter executes229 snapshot entries: its first value at the old stopping site
+is3/frame2517, then2/frame2518 and1/frame2519. The resulting archive passes the
+public loader and retains equal CPU and deadline state; its SHA-256 is
+`9f2b15c9a2af65849538ce8cf3b8a7e84c560ae482abbc2e53adb83c99a9848e`.
+`after-fix-replay.json` and `readback-closure.json` pin the source and result.
+The original user slot remains byte-identical. This bounded no-input
+continuation establishes recovery past the reported read, not complete
+application or fresh-boot acceptance.
+
+The read capability adds no saved fields and changes no previously accepted
+transaction, timer program or grid. The existing v5 state identity and every
+historical identity remain unchanged; old archives resume their exact saved
+counter state with the new passive reads available.
+
+Focused validation uses the external firmware and passes57 cases in
+`deadline18-readback-20261028-001.xml`, followed by60 in
+`deadline18-readback-retained-20261028-002.xml` (14 overlap;103 distinct cases).
+Both reports have zero failures, errors or skips and remain under ignored
+`artifacts/shared/ot756-port/`. The15 new readback cases cover original getter
+execution, arbitrary callers, stable reads without CPU/device/time changes,
+both frame grids, count halves above65535, expiry without ACK, malformed
+widths, foreign leases, partial programming and corrupt backing. Retained
+checks cover native programming, disabled storage, nested owners, due-latch
+replacement, Source0 rearm and archive boundaries. Full regression remains
+deferred.
+
 ## Current V4: one pending cause across native reprogramming
 
 Policy `ot756-owned-native-deadline18-absolute-frame-program-v4` retains the

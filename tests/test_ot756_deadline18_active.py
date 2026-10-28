@@ -12,6 +12,7 @@ import pytest
 
 from ot756 import deadline_timer as deadline_module
 from ot756 import state as state_module
+from ot756.time_grid import ticks_for_frame
 from phoneemu.errors import Trap
 from phoneemu.savestates import export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
@@ -54,7 +55,9 @@ def advance_all(machine, ticks, *, select=True):
 
 def enter_program(machine):
     """Honest frame-grid405; nativecache404 is an explicit controller input."""
-    seed(machine); arm(machine); advance_all(machine, 405*1024)
+    seed(machine); arm(machine)
+    clock=machine.board.frame_clock
+    advance_all(machine,ticks_for_frame(clock,405,clock.arm['ticks'])-machine.board.timers.elapsed_ticks)
     assert machine.board.frame_clock.frames == 405
     first_status(machine)
     machine.write(0x03166B1E, b'\1\0')

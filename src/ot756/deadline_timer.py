@@ -14,6 +14,7 @@ from .source1_geometry import fields as source1_fields, frame_sp, current_depth
 from .scalar_checks import nonnegative_integer_fields
 
 POLICY='ot756-owned-native-deadline18-absolute-frame-program-v5'
+READ_POLICY='ot756-deadline18-passive-framegrid-readback-v1'
 LOW,HIGH,CONFIG=0x06006014,0x06006018,0x0600604C
 WRITE_LOW,WRITE_HIGH=0x176BE,0x176C0
 SP,CALLER_LR,SAVED_LR=0x3C2C8,0x1765F,0x16EE3
@@ -410,11 +411,32 @@ class DeadlineTimerCounter18:
         self._trace('native_active_pair_committed' if program else 'native_disabled_pair_committed',value=value)
 
     def read(self,address,width):
+        if type(address) is int and address in (LOW,HIGH):
+            return self._read_count(address,width)
         if (type(address) is not int or address!=CONFIG or type(width) is not int or width!=2
                 or self.machine.cpu.reg(15) not in (0x17698,0x17604)):self._fail('only original604C RMW read')
         self._structure();pc=self.machine.cpu.reg(15)
         clock,ctrl,origin,_,_=self._origin(pc)
         return self._configuration(pc,clock,ctrl,origin)
+
+    def _read_count(self,address,width):
+        """Passive register input; reject unsafe transactions, not new callers.
+
+        The existing absolute-frame deadline owns progress. A read creates no
+        epoch, expiry, acknowledgment or journal entry, and needs no live
+        updater/collector stack. Native LOW/HIGH/LOW snapshots remain stable
+        until an ordinary device epoch advances the same grid.
+        """
+        if type(width) is not int or width!=2:self._fail('counter read requires exact halfword')
+        self._attachment();self._structure()
+        clock=self._clock()
+        if self.pending is not None:self._fail('counter read during unfinished native pair')
+        if self.completed is None:self._fail('counter read before native initialization')
+        if self.active is None:
+            return self.completed['high' if address==HIGH else 'low']
+        p=self.active
+        remaining=min(p['loaded'],max(0,p['due_frame']-clock.frames))
+        return (remaining>>(16 if address==HIGH else 0))&0xFFFF
 
     def observe_epoch(self):
         self._structure()
@@ -494,7 +516,7 @@ class DeadlineTimerCounter18:
             if type(x) is dict:return {k:plain(v) for k,v in x.items()}
             if type(x) is list:return [plain(v) for v in x]
             return deepcopy(x)
-        return dict(policy=POLICY,writes=self.writes,pending=plain(self.pending),completed=plain(self.completed),
+        return dict(policy=POLICY,read_policy=READ_POLICY,writes=self.writes,pending=plain(self.pending),completed=plain(self.completed),
             active=plain(self.active),due=plain(self.due),counter_event=plain(self.counter_event),
             acknowledged_generation=self.acknowledged_generation,history=plain(list(self.history)),
             backing=None if self.completed is None else dict(low=self.completed['low'],high=self.completed['high']),
