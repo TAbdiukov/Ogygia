@@ -767,3 +767,59 @@ Native MIDI remains cancelled. Evidence is under the ignored
 `camera-jpeg-settled-roundtrip-native-027/` directories in the same investigation
 root. The026 frozen manifest SHA-256 is
 `a18fd3a0cb6438efca27d2eb33676cbde8a43e8600e68e0ad0c9ac0cc553507f`.
+
+## V2 clean-source Photo initialization and capture038
+
+Trial038 starts with the actual accepted native Menu264/root81, before any
+Camera use, from
+`clock-validation-20261027/accepted-home-lifecycle-q2000-ticks4-005/menu.ppst`.
+Source SHA-256 is
+`2f2b820ec36ba35a93d36c6e3d58d9656b4aae1eef424ac8ede2e05f9145f769`.
+The shared image singleton, ownership and busy state are all0. The exact source
+CPU/adapter is restored, with its captured profile and clocks unchanged;
+future opportunities explicitly use2,000 instructions and4 ticks, matching
+the earlier accepted route. A unique external temporary NVRAM backing keeps
+the test independent of other runs.
+
+Physical Left selects Photo/Video, Select opens its Camera/node22 list, and a
+second Select enters Camera. Native121/root36 has completely consumed a new
+32,768-byte128×128 RGB565 preview at Q37928/T544608. After2,000 ordinary epochs,
+the inspected Q39928/T552608 LCD shows the native Camera interface, black
+viewfinder and Capture/Options controls. The v1 stale-list composition result
+is therefore not assigned to this v2 fresh-open checkpoint.
+
+Physical Select starts a real capture while v2 preview cadence is active.
+Original03D62A98 receives the native capture at Q40589;03E1BFB6 is invoked at
+Q40596 with246 bytes, media15 and an exact selector3 `BLACK_JPEGS` match.
+The payload SHA-256 is
+`802bec35026611c6a727895df294e77958a3679c71998d10a528d74ce1e13484`.
+The original file-save return is0 at Q40644/T555472. The inner03D62A98 consumer
+returns with busy still1; the later healthy Q40952/T556704 checkpoint observes
+busy0, one capture and the native temporary image handle. This narrower
+observer does not claim to have recorded the outer busy-clear instruction.
+
+No-input execution later advances the deferred post-capture activation into
+the original JPEG loader. At Q45295/T574076, native JPEG calls reach140, input
+bytes738 and128 successful scanlines, followed by abort0. One session remains
+for the subsequent native destroy; the actual control is4095/root88. The host
+observer then rejects its own history gap: the bounded32-entry history cannot
+reconstruct all imports completed between its selected caller observations.
+The original report, terminal CPU and RAM are preserved; this is not a camera
+transport Trap, and that terminal CPU is never saved or resumed. Completed
+cleanup, visible review, exit and reopen are not credited to038.
+
+The earlier037 run was host-cancelled before capture after a preflight observer
+review found deque slicing. Its healthy initialization/full-preview capture,
+last heartbeat and exact cancellation reason remain preserved. Corrected038
+starts afresh from the same clean Menu. Its production runtime and all inputs
+remain unchanged, with frozen manifest SHA-256
+`bccf5d4142f3f1bc2db84fadb6b127d09223818ace5669da505ed10c5806b748`.
+
+Evidence remains under the ignored `photo-v2-native-038-20261029/` directory:
+
+| File | SHA-256 |
+| --- | --- |
+| `report.json` | `b606bbdbf0de5ac280bb1f21c3f2d64d43471e493a651da7a6456383273d740f` |
+| `05-native-photo-open-settled.ppst` | `7dd49c2088e27e740d2a5841940fff7f83ebf68997b2a2a0b1648295a38d25aa` |
+| `05-native-photo-open-settled.png` | `fcef44cda2faf8007391e5fbfc6c118492ecd5f7a0532b54b9fbc141b3015ce6` |
+| `06-physical-photo-capture.ppst` | `aab83f703f2ebea92f39c97d5b5d8b5832f3b1f63efc43a611ad75e687897cb6` |
