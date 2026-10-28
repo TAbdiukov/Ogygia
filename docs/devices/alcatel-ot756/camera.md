@@ -433,3 +433,66 @@ An earlier15PASS/11FAIL selection exposed rejection occurring after memory
 preparation; the production validator now rejects the JPEG graph before saved
 memory preparation. That original report remains preserved as
 `jpeg-state-first-20261028.xml`.
+
+## Native allocation boundary and file-header retry
+
+Trial015 repeats the original trial014 physical route from the same healthy
+Photo/Video list on source5e5a09b plus the subsequently committed JPEG adapter
+bytes (`fcedc6c`). Initialization, preview consumption, native media15 save0
+and the original capture busy-clear/caller return execute again. It then stops
+at Q96574/T386296, ARM03C01980, before the read-header import: the new adapter's
+heap guard checks the wrong footer in a native multi-page JPEG pool. The
+complete failed report/CPU remains preserved; the failed CPU is not saved or
+resumed. Report SHA-256 is
+`6377ee0781c2ecca552474e3314e7c9ecbd5328b5f289c0e09d104ee916505d7`.
+
+Probe016 instead normally loads the healthy015 post-capture checkpoint and
+runs without a new contact to the original BL at03B5515A. At Q96470/T385880,
+the native common memory manager and source setup have completed, and there
+is no borrowed JPEG continuation. Its healthy archive is SHA-256
+`2d8fcb3779778092137cc9f65e65f0431a0cabe59bba81809f8e50d71129bf79`.
+The different work/IRQ history from015 is retained; this is a separate passive
+continuation, not a resumption of that failed CPU.
+
+The real pool begins031A2024. Its header stores4008 (`0FA8`) while its page
+header declares three pages. Original copied allocation/free instructions
+store request&FFF and reconstruct the full12,200-byte extent from that tail
+and page count. The real footer at pool+12,200 isBC3C; pool+4008 contains0000.
+The pool's native used1088/free11100 plus its12-byte header equal12,200.
+The guard now follows that original geometry, halfword-rounded footer address
+and exact-page/one-spare-byte footer omissions. It also distinguishes the
+native small-pool row-pointer table from large-pool pixel chunks, as the
+original `alloc_sarray` does. Live tags, allocation backlinks, complete RAM
+extents and bounded pool traversal remain required.
+
+The same focused repair excludes JPEG objects, error/source managers, native
+input buffers, row tables and row pixels from the borrowed16-byte continuation
+frame before mutation. Header/output progress also retains the native global
+state200/202/205/200 for created/header/scanning/finished sessions.
+
+Native017 normally loads the healthy016 pre-header archive. The original file
+source consumes the exact246-byte black JPEG and the read-header call actually
+returns1 at03B5515E, Q96472/T385888. The catalog-selected dimensions are128×128.
+Its healthy header archive is SHA-256
+`2fc0e6e9d25eff6788c62f33ce0e4dff7e8a5a2bc61fd7324b132b3b23e8faca`.
+This establishes real file-source/header progress beyond015; native scanline,
+review completion, exit and reopen remain separate continuation work.
+
+Ignored evidence directories are `virtual-camera-catalog-jpeg-native-015/`,
+`camera-jpeg-preheader-probe-016/` and `camera-jpeg-header-native-017/` beneath
+the existing Camera investigation root. Probe016's report accidentally reuses
+its `source` field for raw source-manager bytes; its separate source SHA-256,
+copied runner and archive retain the actual source identity. The017 report
+uses separate source-path and source-manager fields.
+
+The repaired native-pool selection passes69 retained JPEG/import/state cases
+without skips (`blank-jpeg-native-pools-focused-r2-20261028.xml`). Fourteen
+additional multi-page/footer, malformed geometry, borrowed-frame, native-state
+and session-cap cases pass without skips in the affected r5 selection. These
+are83 distinct focused cases across those selections. Earlier reports preserve
+one synthetic row guard byte that overwrote its own pool header, then new alias
+fixtures with an unaligned SP and a row table just outside the intended borrowed
+frame. Correcting those fixture positions requires no further production change.
+The independent offline pool proof reads the healthy016 archive without guest
+execution and retains unchanged CPU/clocks in
+`camera016-allocator-offline-proof/report.json`.

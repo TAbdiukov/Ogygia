@@ -60,8 +60,8 @@ class JpegLibrary:
         m = self.machine
         self._ram(pointer-0x14, required+0x14, 'native allocation')
         raw = m.read(pointer-0x14, 0x14)
-        size = int.from_bytes(raw[2:4], 'little')
-        if pointer & 3 or raw[:2] != b'\xbc\x3c' or not required <= size <= 65532:
+        tail = int.from_bytes(raw[2:4], 'little')
+        if pointer & 3 or raw[:2] != b'\xbc\x3c' or tail > 0xFFF:
             self._fail('native allocation live tag/capacity')
         page = (pointer-0x14) & ~0xFFF
         self._ram(page, 0x10, 'allocation page')
@@ -70,11 +70,24 @@ class JpegLibrary:
         cls = m.u32(page+12)
         self._ram(cls, 0x28, 'allocation class')
         capacity, kind = m.u32(cls+0x20), m.read(cls+0x26, 1)[0]
-        if capacity < size:
+        size = tail
+        if capacity >= 0x1000:
+            # The original allocator stores only request&FFF in the header.
+            # Its native free/realloc reconstruct the extent from page+2.
+            pages = m.read(page+2, 1)[0]
+            overhead = 1 if tail+36 <= 4096 else 2
+            if pages < overhead or pointer != page+36:
+                self._fail('native multi-page allocation geometry')
+            size = ((pages-overhead) << 12)+tail
+            capacity = (pages << 12)-36
+        if not required <= size <= min(capacity, 65532):
             self._fail('native allocation class capacity')
-        if capacity >= size+2 or kind == 1:
-            self._ram(pointer+size, 2, 'allocation trailer')
-            if m.read(pointer+size, 2) != b'\xbc\x3c':
+        self._ram(pointer, size, 'native allocation payload')
+        trailer = (capacity >= size+2 if kind != 1 else (tail+36) & 0xFFF not in (0, 0xFFF))
+        if trailer:
+            end = pointer+size+(size & 1)
+            self._ram(end, 2, 'allocation trailer')
+            if m.read(end, 2) != b'\xbc\x3c':
                 self._fail('native allocation trailer')
         following, previous = struct.unpack_from('<II', raw, 4)
         self._ram(previous, 8, 'allocation predecessor')
@@ -86,11 +99,11 @@ class JpegLibrary:
                 self._fail('native allocation successor backlink')
         return size
 
-    def _pool(self, s, pointer, size, pool):
+    def _pool(self, s, pointer, size, pool, *, large=False):
         """A native JPEG suballocation must lie in its used pool extent."""
         self._ram(pointer, size, 'native JPEG pool output')
         m = self.machine
-        head, seen = m.u32(s['memory']+52+pool*4), set()
+        head, seen = m.u32(s['memory']+(60 if large else 52)+pool*4), set()
         while head:
             if head in seen or len(seen) >= 64:
                 self._fail('native JPEG pool list cycle/extent')
@@ -104,6 +117,11 @@ class JpegLibrary:
             head = m.u32(head)
         self._fail('output lacks its native JPEG pool lease')
 
+    def _frame_exclusion(self, address, size):
+        frame = self.active['frame'] if self.active is not None else self.machine.cpu.reg(13)-16
+        if address < frame+16 and frame < address+size:
+            self._fail('JPEG storage overlaps borrowed continuation frame')
+
     def _session(self, pointer):
         s = self.sessions.get(pointer)
         if type(s) is not dict or set(s) != abi.SESSION_FIELDS or s['pointer'] != pointer:
@@ -116,6 +134,9 @@ class JpegLibrary:
                 or m.read(s['memory'], 44) != struct.pack('<11I', *abi.MEMORY_CALLBACKS)
                 or m.read(pointer+16, 1) != b'\x01'):
             self._fail('native JPEG error/memory/object ownership')
+        expected_state = {'created': 200, 'header': 202, 'scanning': 205, 'finished': 200}.get(s['phase'])
+        if expected_state is None or m.u32(pointer+20) != expected_state:
+            self._fail('native JPEG phase/global-state ownership')
         if s['source'] is not None:
             if m.u32(pointer+24) != s['source']:
                 self._fail('native JPEG source ownership changed')
@@ -172,19 +193,26 @@ class JpegLibrary:
             self._ram(sp-0x10, 0x10, 'continuation frame')
             pointer = cpu.reg(0)
             self._heap(pointer, abi.STRUCT_SIZE)
+            self._frame_exclusion(pointer, abi.STRUCT_SIZE)
             if operation == 'create':
                 if (cpu.reg(1) != 62 or cpu.reg(2) != abi.STRUCT_SIZE
                         or pointer in self.sessions or len(self.sessions) >= 4):
                     self._fail('decompressor version/size/lifetime')
                 self._ram(m.u32(pointer), 132, 'native error manager')
+                self._frame_exclusion(m.u32(pointer), 132)
                 self._code(m.u32(m.u32(pointer)))
             else:
                 s = self._session(pointer)
+                self._frame_exclusion(s['error'], 132)
+                self._frame_exclusion(s['memory'], abi.MEMORY_SIZE)
                 if operation == 'header':
                     if s['phase'] != 'created' or cpu.reg(1) != 1:
                         self._fail('header phase/required image')
                     source = m.u32(pointer+24)
                     self._pool(s, source, abi.SOURCE_SIZE, 0)
+                    self._frame_exclusion(source, abi.SOURCE_SIZE)
+                    self._pool(s, m.u32(source+32), 1048, 0)
+                    self._frame_exclusion(m.u32(source+32), 1048)
                     for off in (8, 12, 24):
                         self._code(m.u32(source+off))
                 elif operation == 'start':
@@ -213,9 +241,11 @@ class JpegLibrary:
             self._fail('native output scanline changed')
         if count:
             self._pool(s, rows, count*4, 1)
+            self._frame_exclusion(rows, count*4)
             pointers = [self.machine.u32(rows+4*i) for i in range(count)]
             for p in pointers:
-                self._pool(s, p, width*3, 1)
+                self._pool(s, p, width*3, 1, large=True)
+                self._frame_exclusion(p, width*3)
                 if p < rows+count*4 and rows < p+width*3:
                     self._fail('scanline data overlaps row-pointer output')
             return pointers
@@ -246,7 +276,7 @@ class JpegLibrary:
             if a['stage'] == 'source_fill':
                 source = s['source']
                 count, data = m.u32(source+4), m.u32(source)
-                if cpu.reg(0) != 1 or not 0 < count <= 1048:
+                if cpu.reg(0) != 1 or not 0 < count <= 1048 or data != m.u32(source+32):
                     self._fail('native source did not provide one bounded JPEG')
                 self._pool(s, data, count, 0)
                 payload = m.read(data, count)

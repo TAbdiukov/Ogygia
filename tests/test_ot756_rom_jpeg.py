@@ -19,7 +19,8 @@ from test_ot756_flash_execute import until
 
 CINFO, MEMORY, BLOCK = 0x50024, 0x51024, 0x52024
 ERROR, SOURCE = 0x55000, BLOCK+12
-ROWS, ROW = BLOCK+0x100, BLOCK+0x200
+LARGE = 0x5A024
+ROWS, ROW = BLOCK+0x100, LARGE+16
 CLASS, PREVIOUS, STACK = 0x56000, 0x56100, 0x58000
 RETURN = 0x03B5511C
 
@@ -27,19 +28,24 @@ RETURN = 0x03B5511C
 def lease(m, pointer, size, index):
     header, page = pointer-0x14, (pointer-0x14) & ~0xFFF
     m.write(page, b'\xAA\x3B')
+    m.write(page+2, bytes([(size+36+4095)//4096]))
     m.w32(page+12, CLASS+0x40*index)
     m.write(CLASS+0x40*index, bytes(0x28))
-    m.w32(CLASS+0x40*index+0x20, size+2)
-    m.write(header, pack('<HH4I', 0x3CBC, size, 0, PREVIOUS+index*8, 0, 0))
+    m.w32(CLASS+0x40*index+0x20, 0xFEFDC if size >= 4096 else size+2)
+    if size >= 4096:
+        m.write(CLASS+0x40*index+0x26, b'\x01')
+    m.write(header, pack('<HH4I', 0x3CBC, size & 0xFFF, 0, PREVIOUS+index*8, 0, 0))
     m.w32(PREVIOUS+index*8+4, header)
     m.write(pointer, bytes(size))
-    m.write(pointer+size, b'\xBC\x3C')
+    if size < 4096 or (size+36) & 0xFFF not in (0, 0xFFF):
+        m.write(pointer+size+(size & 1), b'\xBC\x3C')
 
 
 def session(m, resolution=3):
     lease(m, CINFO, abi.STRUCT_SIZE, 0)
     lease(m, MEMORY, abi.MEMORY_SIZE, 1)
-    lease(m, BLOCK, 0x1000, 2)
+    lease(m, BLOCK, 0xD00, 2)
+    lease(m, LARGE, 0x800, 3)
     m.write(ERROR, bytes(132))
     m.w32(CINFO, ERROR)
     m.w32(CINFO+4, MEMORY)
@@ -53,7 +59,9 @@ def session(m, resolution=3):
     m.write(MEMORY, pack('<11I', *abi.MEMORY_CALLBACKS))
     m.w32(MEMORY+52, BLOCK)
     m.w32(MEMORY+56, BLOCK)
-    m.write(BLOCK, pack('<III', 0, 0xFF0, 4))
+    m.w32(MEMORY+64, LARGE)
+    m.write(BLOCK, pack('<III', 0, 0xCF0, 4))
+    m.write(LARGE, pack('<III', 0, 0x7F4, 0))
     m.write(SOURCE, bytes(40))
     m.w32(SOURCE+8, 0x03B759E1)
     m.w32(SOURCE+12, 0x03B75925)
@@ -129,6 +137,7 @@ def test_original_ram_source_reads_exact_catalog_then_import_publishes_header(co
     m = session(controlled_library, resolution)
     s = m.jpeg_library.sessions[CINFO]
     s.update(source=None, phase='created', resolution=None)
+    m.w32(CINFO+20, 200)
     m.jpeg_library.calls = 1
     m.jpeg_library.bytes_read = 0
     m.jpeg_library.history.pop()
@@ -154,6 +163,7 @@ def test_original_source_cannot_decode_an_arbitrary_or_modified_jpeg(controlled_
     m = session(controlled_library)
     s = m.jpeg_library.sessions[CINFO]
     s.update(source=None, phase='created', resolution=None)
+    m.w32(CINFO+20, 200)
     m.jpeg_library.calls, m.jpeg_library.bytes_read = 1, 0
     m.jpeg_library.history.pop()
     payload = bytearray(camera.BLACK_JPEGS[3]); payload[-3] ^= 1
@@ -169,8 +179,52 @@ def test_original_source_cannot_decode_an_arbitrary_or_modified_jpeg(controlled_
     assert m.jpeg_library.active['stage'] == 'source_fill'
 
 
+@pytest.mark.parametrize('size', (4096, 8100, 8155, 8156, 8157, 12200))
+def test_native_multipage_heap_tail_reconstructs_real_extent_and_footer(controlled_library, size):
+    m = controlled_library
+    lease(m, BLOCK, size, 2)
+    assert int.from_bytes(m.read(BLOCK-18, 2), 'little') == size & 0xFFF
+    assert m.jpeg_library._heap(BLOCK, size) == size
+    if (size+36) & 0xFFF in (0, 0xFFF):
+        # The native allocator deliberately has no footer in the last zero or
+        # one spare byte of an exact page extent.
+        m.write(BLOCK+size+(size & 1), b'\xA5\xA5')
+        assert m.jpeg_library._heap(BLOCK, size) == size
+    else:
+        m.write(BLOCK+size+(size & 1), b'\xA5\xA5')
+        with pytest.raises(Trap, match='allocation trailer'):
+            m.jpeg_library._heap(BLOCK, size)
+
+
+@pytest.mark.parametrize('change', ('page-count', 'requested-capacity', 'tail-bits'))
+def test_malformed_native_multipage_allocation_rejects(controlled_library, change):
+    m = controlled_library
+    lease(m, BLOCK, 12200, 2)
+    if change == 'page-count':
+        m.write((BLOCK-20 & ~0xFFF)+2, b'\0')
+    elif change == 'tail-bits':
+        m.write(BLOCK-18, pack('<H', 0x1FA8))
+    with pytest.raises(Trap):
+        m.jpeg_library._heap(BLOCK, 12201 if change == 'requested-capacity' else 12)
+
+
+@pytest.mark.parametrize('alias', ('object', 'rows', 'pixels'))
+def test_native_outputs_cannot_alias_borrowed_continuation_frame(controlled_library, alias):
+    m = session(controlled_library)
+    assert call(m, 'start', CINFO) == 1
+    m.w32(ROWS, ROW)
+    site = enter(m, 'scanlines', CINFO, ROWS, 1)
+    m.cpu.branch(site)
+    m.cpu.set_reg(12, abi.APIS[site][0])
+    m.cpu.set_reg(13, ({'object': CINFO, 'rows': ROWS, 'pixels': ROW}[alias]+16) & ~7)
+    before = architecture(m), m.read(CINFO, 460), m.read(ROW, 384), deepcopy(m.jpeg_library.sessions)
+    with pytest.raises(Trap, match='borrowed continuation frame'):
+        m.jpeg_library.prepare(site, 4)
+    assert (architecture(m), m.read(CINFO, 460), m.read(ROW, 384), m.jpeg_library.sessions) == before
+
+
 @pytest.mark.parametrize('change', ('version', 'size', 'target', 'code', 'dead_heap', 'bad_scale',
-                                   'unknown_rows', 'scanline', 'early_finish'))
+                                   'unknown_rows', 'scanline', 'early_finish', 'global-state', 'session-cap'))
 def test_import_rejects_incompatible_requests_before_guest_mutation(controlled_library, change):
     m = session(controlled_library)
     op, args = 'start', (CINFO,)
@@ -180,6 +234,12 @@ def test_import_rejects_incompatible_requests_before_guest_mutation(controlled_l
                               459 if change == 'size' else 460)
     elif change == 'bad_scale':
         m.w32(CINFO+48, 3)
+    elif change == 'global-state':
+        m.w32(CINFO+20, 205)
+    elif change == 'session-cap':
+        del m.jpeg_library.sessions[CINFO]
+        m.jpeg_library.sessions.update({n: {} for n in range(4)})
+        op, args = 'create', (CINFO, 62, 460)
     elif change in ('unknown_rows', 'scanline', 'early_finish'):
         call(m, 'start', CINFO)
         m.w32(ROWS, ROW)
