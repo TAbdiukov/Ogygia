@@ -65,8 +65,20 @@ class SnapshotLatch:
         # LCD mappings use canonical board callbacks rather than opaque host
         # observers. Replacing any callback returns them to the conservative
         # path before it runs, including replacements made mid-CPU interval.
-        return (self._lcd_callbacks is not None and all(current is original
-            for current, original in zip(self._lcd_signature(), self._lcd_callbacks)))
+        if self._lcd_callbacks is None:
+            return False
+        # Evaluate every signature accessor before comparing, as on the
+        # original route. Fixed tuples avoid the generator and zip objects;
+        # other iterable shapes from replaced helpers retain zip's behavior.
+        current = self._lcd_signature()
+        original = self._lcd_callbacks
+        if (type(current) is tuple and type(original) is tuple
+                and len(current) == 7 and len(original) == 7):
+            return (current[0] is original[0] and current[1] is original[1]
+                and current[2] is original[2] and current[3] is original[3]
+                and current[4] is original[4] and current[5] is original[5]
+                and current[6] is original[6])
+        return all(value is expected for value, expected in zip(current, original))
 
     def rebind(self, *, restored=False):
         if self.native is None:

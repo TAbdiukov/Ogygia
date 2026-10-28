@@ -8,6 +8,9 @@ candidates and conditional techniques that need a measured hotspot first.
 It was reviewed against repository revision `c56e44d` on 28 October 2026.
 No OT-715 implementation or benchmark was changed for this guide.
 
+The subsequent [28 October OT-715 port measurements](optimization-port-2026-10-28.md)
+record implementation, exact-state comparisons and the limits of observed gains.
+
 An accepted OT-756 implementation can have component-cost or exact-equivalence
 evidence without an overall speed gain. Every timing below belongs to the
 stated OT-756 workload, not a predicted OT-715 result. Measurements overlap,

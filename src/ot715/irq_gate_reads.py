@@ -13,6 +13,7 @@ from .interrupts import InterruptController
 
 _IRQ_METHODS = (InterruptController.read, InterruptController.write,
                 InterruptController.sync_gate_counter)
+_IRQ_STATUS = (0x060028A8, 0x060028AC)
 
 
 class IRQGateReads:
@@ -20,7 +21,7 @@ class IRQGateReads:
     OPERATIONS = {0x060028C8: CounterMMIORead.INCREMENT,
                   0x060028C0: CounterMMIORead.DECREMENT,
                   0x060028C4: CounterMMIORead.PEEK}
-    STATUS = (0x060028A8, 0x060028AC)
+    STATUS = _IRQ_STATUS
     STATUS_SITES = {0x060028A8: (0xD4, 0x248), 0x060028AC: (0xD0, 0x244)}
 
     def __init__(self, machine, cache, *, trace_irq=False, enabled=True):
@@ -110,9 +111,13 @@ class IRQGateReads:
     def _status_bindings_valid(self):
         machine, irq = self.machine, self.machine.irq
         return (type(irq) is InterruptController
-            and all(getattr(getattr(irq, name), '__func__', None) is expected
-                    for name, expected in zip(('read', 'write', 'sync_gate_counter'), _IRQ_METHODS))
-            and all(machine.devices._device(address, 2) is irq for address in self.STATUS)
+            and getattr(irq.read, '__func__', None) is _IRQ_METHODS[0]
+            and getattr(irq.write, '__func__', None) is _IRQ_METHODS[1]
+            and getattr(irq.sync_gate_counter, '__func__', None) is _IRQ_METHODS[2]
+            and ((machine.devices._device(_IRQ_STATUS[0], 2) is irq
+                  and machine.devices._device(_IRQ_STATUS[1], 2) is irq)
+                 if (addresses := self.STATUS) is _IRQ_STATUS else
+                 all(machine.devices._device(address, 2) is irq for address in addresses))
             and irq.trace is machine.trace
             and (getattr(machine, '_input_trace', None) is None
                  or type(machine.trace).__dict__.get('deferred_events') is True))
