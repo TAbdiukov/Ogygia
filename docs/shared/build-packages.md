@@ -54,11 +54,13 @@ when no verified cached decoder is present. The decoder builder downloads
 nothing. The package includes exact source under `src/ot715/native`, its builder
 under `scripts`, and upstream notices under `licenses/gsm-codec-lib`.
 
-The `-Zig` packaging option selects the VOX compiler. To build the optional
-CPU observer helper with Zig, run its [separate builder](native-hooks.md#building)
-first; packaging reuses the verified observer DLL. Without a cached VOX library,
-the Windows package build needs an explicit VOX compiler even if MSVC is
-available for the observer helper.
+The `-Zig` packaging option is forwarded to all four native builders: CPU
+observers, VOX decoder, LCD observer and OT-756 clock-history validator.
+Builders reuse an existing library only when its source/output identity checks
+pass; otherwise they build with the selected local compiler. No compiler is
+downloaded. The CPU observer also has a [separate builder](native-hooks.md#building).
+Without a cached VOX library, the Windows package build needs an explicit VOX
+compiler even if MSVC is available for the observer helper.
 
 The runtime self-test also decodes a synthetic GSM-HR frame without firmware.
 See [VOX playback](../devices/alcatel-ot715/ot715-vox-playback.md) for scope.
