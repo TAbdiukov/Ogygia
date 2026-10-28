@@ -1,13 +1,16 @@
 # Virtual blank camera
 
-**Controlled status:** the processor protocol and archive checks pass.
-Physical trial014 passes native initialization, CONTROL121 publication, full
-blank-preview consumption and capture with native JPEG-save return0 and
-busy-clear/caller return. Exit and reopen remain unaccepted: the subsequent
-image-review path fetched an absent ROM import. A catalog-only virtual JPEG
-service now covers that import family in controlled checks; the new full
-physical lifecycle repeat remains separate acceptance work. The LCD still shows the prior
-Photo/Video list, so a visible camera viewfinder is not accepted.
+**Scoped native lifecycle accepted:** initialization, full blank-preview
+consumption, temporary JPEG-save return0, busy-clear/caller return and visible
+black photo review pass. The actual review C → confirm discard → viewfinder C
+route closes Camera to its real Photo/Video parent; physical Select reopens it,
+followed by2,000 ordinary epochs without a trap and an exact save/load audit.
+The captured/reviewed frame is deterministic black. Viewfinder composition
+remains limited: even the settled reopened LCD retains the prior Photo/Video
+list although native camera RAM is fully black and consumed. Short physical
+Deny takes a different route to Home, whose later NULL-parent redraw corrupts
+low vectors in a no-input control. That separate Home defect remains open.
+The accepted saved-state chain, precise controls and historical stops follow.
 
 The camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
@@ -551,3 +554,158 @@ replacement with identical CPU/banks/CP15, execution adapter, graph and all
 memory blobs. That zero-guest proof is
 `camera-jpeg-v2-admission-019/report.json`; it executes no instructions, epochs
 or contacts. No raw finished-session migration or cleanup is performed.
+
+## Visible native review and actual Deny exit; post-exit redraw blocker
+
+Trial019 starts from the exact healthy017 header checkpoint under frozen
+7e61613/v2. Native header-query disposal runs first; after2,000 ordinary
+matching-profile epochs, the original display path has executed128 scanline
+reads and native abort/destroy cleanup. At Q98474/T393896, JPEG counters are
+141 calls/738 source bytes/zero sessions. The three246-byte file-source reads
+match the immutable catalog, and actual native row allocations and pool
+destruction execute. `01-native-review-ready.png` visibly contains a black
+image rectangle between native red bands. Its LCD RGB, native main framebuffer
+and camera framebuffer are retained beside the genuine review archive.
+
+The first two C contacts in019 open the native loss/Delete confirmation
+(control556/root183) and cancel back to review122/root36. C is not the exit
+contact in this screen. The bounded runner is then stopped by the host;
+its `InterruptedError` report is preserved as a route-assumption stop, not a
+guest Trap. Report SHA-256 is
+`8bfc1fe1f0db77b247367a99558b79aee43a21568c16d1fbf37d81baabf02381`.
+
+A short physical **Deny/End (F11)** is the proved exit route. Native conversion
+maps logical17 through its original UI subcodes to event25; Camera root36
+dispatches03D62556→03D610FC. Trials020/021 observe the original03B2C004 and
+03B268B8 calls/returns, Camera-exit return0, the actual03D6166E destructor
+return, and Home28/root11. The lower close reports the already-closed status
+11000022 after capture/review; the original enclosing exit handles it and
+returns0. A new command29 or hardware-open-counter increment is not required
+to prove this native application transition.
+
+Trial020 then stops on a host observer's nonexistent `ExternalLink.code`
+attribute, with no guest Trap. Its original full report is preserved. The
+corrected021 observer saves the healthy parent at Q99498/T397992, with the
+original low-vector bytes still intact. That archive has SHA-256
+`5437df5532c076be685c537310796fe3d4c49a2cb9a8caf24d135bce4ae902c0`.
+The following Select leg fails before a Camera reinitialization. Its cleanup
+release also trips the existing vector guard, masking the final JSON writer;
+the original progress, native observations, CPU-output record, RAM dumps and
+healthy parent remain preserved.
+
+Trial022 normally loads that healthy parent and observes the first actual
+vector writes before their effects. Original03E58900 stores71276FC2 to18;
+03E58914 stores72C6F04A to1C. At both stores R1 is the widget's NULL parent.
+The centering helper03E588D8 reads dimensions at parent+40/+44, thereby reading
+original low ARM words instead of a parent rectangle and calculating those
+replacement values. The later free-counter guard stops at0001712C after the
+vector change; that resource traversal is not the writer. Its full report
+SHA-256 is
+`0f025cefabcc25a0486f1db2fa93df12e231ef6f9e0eb91c91778f1fe6d18d72`.
+
+The separate023 no-input control reaches the same writer at Q99975 and stops
+at Q99976/T399904, PC03B63A70, after478 epochs/616,213 completed instructions
+from the healthy parent. It sends no contact. Thus Select is not the cause:
+the natural post-exit Home redraw already reaches the NULL-parent path. Full
+CPU, pre-effect writer registers, recent instructions, clocks, unchanged frozen
+runtime and ordinary RAM dumps are retained; neither failed CPU is saved or
+resumed. The surviving shared image-service handle at032D30E0 and its native
+release/busy state remain under investigation. Stable Home and reopen through
+that Deny route remain unaccepted.
+
+Trial024 traces the original release sites during another genuine Deny exit.
+Neither03E3C140 nor03B33DD0 executes, and the singleton does not change.
+The actual busy byte03160C68 stays0 and the owned byte03160C70 stays1;
+there is no observed rejected-busy release call. Archive-only ancestry finds
+the same03160B78 singleton already in the pre-camera012 menu checkpoints.
+This preserves the distinct shared-image/Home lifecycle boundary without
+assigning its origin to JPEG decoding. The normal return-to-parent route below
+avoids entering that defective Home redraw and requires no model change.
+
+These ignored directories share the existing investigation root:
+`camera-jpeg-review-exit-reopen-native-019/` through `-023/`. Native MIDI work
+remains cancelled and the full regression remains deferred.
+
+## Normal Back exit and reopen accepted, 29 October 2026
+
+The tested still-camera route uses these original physical controls:
+
+1. Open Photo/Video, select Camera/node22, then Select to enter Camera.
+2. Select captures the blank frame into the original temporary media15 JPEG
+   path; native file-save return0 and the actual busy-clear/caller return must
+   complete before the next action.
+3. From photo review, C (Backspace/Escape or on-screen C) opens the loss
+   confirmation. Select confirms discarding
+   this isolated test shot and restores the native viewfinder121/root36.
+4. C from that viewfinder returns to the real Photo/Video parent266/root82.
+   Select then initializes and opens Camera again.
+
+This captures and renders the original temporary JPEG before deliberately
+discarding it. Permanent photo-album save/persistence remains outside this
+acceptance. Short Deny/End invokes the separately recorded Home route; it is
+not interchangeable with normal C in this lifecycle.
+
+Trial025 starts from the actual healthy019 review archive. Its physical C
+produces the native loss confirmation. The original dialog's physical Select
+subcodes9/10 emit event38 to03D639D2, then execute03D6203E→03D61ECC→03D61AA6
+and the original03B2CB70 resume. Actual03D61A90 publishes control121. At
+Q100879/T403516 the preview is fully consumed. The healthy viewfinder archive
+has SHA-256
+`41f483875476d32e131438769d999309554e9acefbc9990b74566772f01fad0c`.
+A conservative host STOP, based on an earlier heartbeat, is consumed during
+the following C leg; its `InterruptedError` report is preserved. The confirmed
+viewfinder boundary remains a genuine resumable state.
+
+Trial026 normally loads that healthy viewfinder with the frozen7e61613 runtime
+and sends one ordinary C contact. The original normal-Back root callback,
+Camera close/exit and actual app-destructor return execute. The native lower
+close and Camera-exit service both return0. At Q101903/T407612 the actual
+parent is Photo/Video266/root82 and Camera is closed. No Home is supplied or
+entered by the host. Physical Select then executes a new native initializer,
+the original camera-open return0, preview request and retired CONTROL121
+publication. At Q104304/T417216 the new32768-byte preview has been completely
+read through64 native chunks.
+
+Another2,000 matching-profile epochs,8,000 raw ticks, complete without a trap
+at Q106304/T425216. Trial026 measures4,661,889 completed native instructions
+over its continuation. Final camera counters are opens5/closes2/previews3/
+captures1/generation4, retaining the earlier capture; JPEG counters remain
+141 calls/738 bytes/zero sessions. Native observations have no drops, cleanup
+has no errors and the frozen runtime remains byte-exact. The report status is
+`PASS_CONTINUED_VIEWFINDER_BACK_EXIT_REOPEN`, SHA-256
+`28ce8035f2ab1ae2419c11af392f4ceba1e0c066fba9911cb464fe94d3645870`.
+
+The settled viewfinder display limit is explicit. Native camera framebuffer
+03199024 contains16,384 RGB565 zeros; the128×128 main-buffer rectangle at
+x0/y16 contains16,256 transparentF81F pixels after settling. Native LCD pixel
+writes increase499,712→516,096, yet the LCD RGB still equals the immediate
+Photo/Video-list capture, SHA-256
+`c48444b0db1d589387061d8b0dec11bee2943e1e8e8f20a69dff6c24d9fa8bf9`.
+The reopened viewfinder therefore has data/protocol and lifecycle acceptance,
+while visible live-preview composition remains unaccepted. The native black
+photo-review image from019 is separately visible and verified. No recurring
+preview work, new raster allocation or host overlay implements the result.
+
+Trial027 normally loads and resaves the settled026 archive without guest work.
+Full CPU/banks/CP15, execution adapter, complete graph, memory descriptors,
+identity, blob metadata and all51 raw blob byte strings match exactly.
+Pending bus/JPEG work and physical contacts are idle; the fully consumed
+32768-byte preview is retained. Q106304/T425216, instruction entries88,332,653
+and requested work476,307,970 remain unchanged. The report is
+`PASS_ZERO_GUEST_FULL_ROUNDTRIP`, SHA-256
+`ad7958d4ff3165240dd4425102764ebcdf3e988d8c30820971ec975ac8531df1`.
+The source settled archive is SHA-256
+`959fe9de864aab11a754f590fee8411824e7fedcd81952af49698c27ca273fa6`;
+the resave is
+`081aae2f75dfa3c8a0a3d5b51947d3358fd4f25f767c927f1cd8df280c8223f6`.
+
+Acceptance covers the documented015 initialization/capture,017/019 JPEG
+review,025 discard/viewfinder and026 normal Back/reopen continuation chain
+under its captured clock/profile. Earlier failed CPUs are never resumed.
+Fresh final-tree cold-cycle validation and full regression remain deferred;
+Native MIDI remains cancelled. Evidence is under the ignored
+`camera-jpeg-confirm-back-reopen-native-025/`,
+`camera-jpeg-viewfinder-back-reopen-native-026/` and
+`camera-jpeg-settled-roundtrip-native-027/` directories in the same investigation
+root. The026 frozen manifest SHA-256 is
+`a18fd3a0cb6438efca27d2eb33676cbde8a43e8600e68e0ad0c9ac0cc553507f`.
