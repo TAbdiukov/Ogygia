@@ -142,10 +142,12 @@ def configuration(machine):
         result['external_link_policy'] = EXTERNAL_LINK_POLICY
         from .camera import POLICY as CAMERA_POLICY
         result['camera_policy'] = CAMERA_POLICY
+    from .serial_adc import POLICY as SERIAL_ADC_POLICY, enabled as adc_enabled
+    if adc_enabled(machine.profile):
+        result['serial_adc_policy'] = SERIAL_ADC_POLICY
     if machine.profile.virtual_full_battery:
-        from .serial_adc import POLICY as SERIAL_ADC_POLICY
         from .battery_factory import POLICY as BATTERY_FACTORY_POLICY
-        result.update(serial_adc_policy=SERIAL_ADC_POLICY, battery_factory_policy=BATTERY_FACTORY_POLICY)
+        result['battery_factory_policy'] = BATTERY_FACTORY_POLICY
     return result
 
 
@@ -1445,12 +1447,12 @@ _SERIAL_FIELDS=frozenset(('machine','initialized','phase','tx_queue','rx_tokens'
 
 def _battery_live_state(machine,*,pristine=False):
     from .battery_factory import build_overlay
-    from .serial_adc import SerialAdc,FIELDS
+    from .serial_adc import SerialAdc,FIELDS,enabled as adc_enabled
     machine.flash.validate_factory_overlay()
     if machine.flash._factory_overlay!=build_overlay(machine.firmware.data,machine.profile.virtual_full_battery):
         raise ValueError('OT756 factory overlay disagrees with the selected battery policy')
     serial=machine.board.serial
-    if not machine.profile.virtual_full_battery:
+    if not adc_enabled(machine.profile):
         if hasattr(serial,'adc'):raise ValueError('Legacy battery policy contains an ADC component')
         return
     adc=getattr(serial,'adc',None)
@@ -1694,7 +1696,8 @@ def validate_archive(machine,manifest,blobs):
            or any(part in (['attr','_factory_overlay'],['attr','_legacy_battery_restore']) for part in n.get('path',[])) for n in nodes):
         raise ValueError('OT756 archive contains excluded battery host state')
     old='virtual_full_battery' not in matched['profile']
-    enabled=not old and matched['profile']['virtual_full_battery'] is True
+    enabled=not old and (matched['profile']['virtual_full_battery'] is True
+                        or matched['profile'].get('virtual_voltage_adc') is not None)
     owned=[i for i,n in enumerate(nodes) if n.get('cls')==_ADC_CLASS or n.get('path',[])[:3]==_ADC_PATH]
     if set(s)!=_SERIAL_FIELDS|({'adc'} if enabled else set()):
         raise ValueError('OT756 serial schema disagrees with battery policy')
@@ -1818,6 +1821,10 @@ _PRE_GENERAL_POLICIES = {
 
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
+    # Configurable hardware samples start a new explicit state lineage. They
+    # never adopt an archive with absent ADC inputs or projected old policies.
+    if getattr(machine.profile, 'virtual_voltage_adc', None) is not None:
+        return ()
     current=configuration(machine)
     previous=_before_camera_video_configuration(current)
     retained=_before_camera_video_variants(machine,previous)

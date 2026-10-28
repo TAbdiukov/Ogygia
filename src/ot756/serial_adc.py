@@ -2,7 +2,8 @@
 
 Samples and latency are virtual policy. Native commands, byte stores, ADC
 filtering, factory validation, gauge calculations and reports remain firmware.
-The disabled profile continues to use the historical finite serial endpoints.
+An explicit raw voltage sample also enables this service without requiring a
+factory overlay. A disabled profile retains the historical finite endpoints.
 """
 from collections import deque
 
@@ -26,6 +27,19 @@ HISTORY_FIELDS = (PENDING_FIELDS - {'due_ticks'}) | {'sequence', 'cleanup_ticks'
 
 def integer(value, lower=0, upper=(1 << 63) - 1):
     return type(value) is int and lower <= value <= upper
+
+
+def enabled(profile):
+    return (getattr(profile, 'virtual_full_battery', False) is True
+            or getattr(profile, 'virtual_voltage_adc', None) is not None)
+
+
+def samples(profile):
+    """Immutable profile inputs; no native calibration or report is replaced."""
+    voltage = getattr(profile, 'virtual_voltage_adc', None)
+    if voltage is not None and not integer(voltage, upper=1023):
+        raise ValueError('Invalid configured 10-bit voltage ADC input')
+    return {0: SAMPLES[0] if voltage is None else voltage, 2: SAMPLES[2]}
 
 
 class SerialAdc:
@@ -53,7 +67,7 @@ class SerialAdc:
         if (type(self) is not SerialAdc or type(t) is not SerialFIFO or t.machine is not m
                 or getattr(b, 'serial', None) is not t or getattr(t, 'adc', None) is not self
                 or type(p) is not OT756Profile
-                or getattr(p, 'virtual_full_battery', False) is not True
+                or not enabled(p)
                 or type(getattr(m, 'rom_library', None)) is not RomLibrary
                 or m.rom_library.machine is not m
                 or p.virtual_task_query_status is not None
@@ -61,7 +75,8 @@ class SerialAdc:
                 or p.virtual_task_query_status is not None and p.virtual_task_query_status & ~0xC0
                 or p.virtual_property_pair is not None
                    and not integer(p.virtual_property_pair, upper=0xFFFFFFFF)):
-            raise ValueError('Invalid full-battery SPI configuration/ownership')
+            raise ValueError('Invalid battery SPI configuration/ownership')
+        samples(p)
         return p
 
     def _guard(self, address, width, *, value=None, write=False):
@@ -103,7 +118,7 @@ class SerialAdc:
                 raise ValueError('Board-control write has the wrong byte count')
             value = int.from_bytes(bytes(tx[1:]), 'big')
             if command == 0xCE and value & 0x10:
-                if value & 0xF not in SAMPLES:
+                if value & 0xF not in samples(p):
                     raise ValueError('ADC channel has no defined virtual input')
                 if self.conversion is not None and self.conversion['ready_ticks'] is None:
                     raise ValueError('ADC conversion is still pending')
@@ -139,6 +154,7 @@ class SerialAdc:
 
     def _wire_record(self, tx, reply, error):
         """Scalar-only grammar for retained exchanges; no expired guest reads."""
+        inputs = samples(self.machine.profile)
         if (type(tx) is not tuple or not 1 <= len(tx) <= CAPACITY
                 or any(not integer(v, upper=255) for v in tx)
                 or type(reply) is not tuple or not 1 <= len(reply) <= CAPACITY
@@ -149,7 +165,7 @@ class SerialAdc:
         if command in WRITE_WIDTHS:
             return (len(tx) == WRITE_WIDTHS[command] + 1 and not error
                 and reply == (None,) * len(tx)
-                and (command != 0xCE or not tx[1] & 0x10 or tx[1] & 0xF in SAMPLES))
+                and (command != 0xCE or not tx[1] & 0x10 or tx[1] & 0xF in inputs))
         if command in (0x20, 0xD7):
             return tx == (command,) and reply == (None,) and not error
         if command in (0xE0, 0xF0, 0xEA):
@@ -165,7 +181,7 @@ class SerialAdc:
             if tx != (command, 0, 0) or error or len(reply) != 3 or reply[0] is not None:
                 return False
             if command == 0xA8:
-                return reply[1] is not None and reply[2] is not None and (reply[1] << 8 | reply[2]) in SAMPLES.values()
+                return reply[1] is not None and reply[2] is not None and (reply[1] << 8 | reply[2]) in inputs.values()
             pair = self.machine.profile.virtual_property_pair
             return pair is not None and reply == (None, (pair >> (24 if command == 0xB4 else 8)) & 255,
                                                   (pair >> (16 if command == 0xB4 else 0)) & 255)
@@ -246,7 +262,7 @@ class SerialAdc:
                 self.registers[command & 0x1F] = value
                 if command == 0xCE and value & 0x10:
                     channel = value & 0xF
-                    self.conversion = dict(channel=channel, sample=SAMPLES[channel],
+                    self.conversion = dict(channel=channel, sample=samples(self.machine.profile)[channel],
                         started_ticks=ticks, started_epoch=epoch, due_ticks=ticks + CONVERSION_TICKS,
                         ready_ticks=None, ready_epoch=None, read_ticks=None, read_epoch=None)
                     self.conversion_count += 1
@@ -261,6 +277,7 @@ class SerialAdc:
 
     def validate_state(self):
         self._configuration()
+        inputs = samples(self.machine.profile)
         t = self.transport
         if (set(vars(self)) != FIELDS or self.phase not in ('idle', 'queue', 'busy', 'complete', 'error')
                 or not integer(self.last_ticks) or not integer(self.last_epoch, upper=self.last_ticks)
@@ -295,8 +312,8 @@ class SerialAdc:
                 raise ValueError('ADC counters/cause without a conversion')
         else:
             if (type(c) is not dict or set(c) != CONVERSION_FIELDS
-                    or not integer(c['channel'], upper=15) or c['channel'] not in SAMPLES
-                    or type(c['sample']) is not int or c['sample'] != SAMPLES[c['channel']]
+                    or not integer(c['channel'], upper=15) or c['channel'] not in inputs
+                    or type(c['sample']) is not int or c['sample'] != inputs[c['channel']]
                     or not integer(c['started_ticks'], upper=self.last_ticks)
                     or not integer(c['started_epoch'], upper=self.last_epoch)
                     or c['started_epoch'] > c['started_ticks']

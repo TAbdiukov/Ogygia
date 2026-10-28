@@ -3,9 +3,57 @@
 The supported image uses native calibration, ADC filtering, voltage status and
 percentage calculations. `virtual_full_battery: true` supplies a full battery
 through the board-control SPI protocol and a consistent immutable factory
-ARRAY view. It is the default. `false` retains the historical finite serial
-endpoints and physical factory bytes. These are virtual board policies;
+ARRAY view. It is the default. `false` retains physical factory bytes and,
+unless an explicit raw voltage input is configured, the historical finite serial
+endpoints. These are virtual board policies;
 electrical calibration and physical conversion latency remain UNKNOWN.
+
+## Independent raw ADC input
+
+`virtual_voltage_adc` optionally supplies an exact integer from 0 through 1023
+for channel 0 through the same native CE/EA/A8 SPI protocol. Channel 2 remains
+128. This input enables the protocol-owned ADC independently of the immutable
+factory overlay. For an entirely original firmware ARRAY, select both:
+
+```json
+{"virtual_full_battery":false,"virtual_voltage_adc":500}
+```
+
+No native calibration, filtering, voltage status, percentage, power state, UI
+field or firmware byte is supplied by the host. Firmware executes those
+calculations using its original calibration. The raw sample's physical voltage
+meaning remains an explicit virtual input rather than a recovered electrical
+specification. The UART acquisition client neither reads the original image to
+choose returned bytes nor substitutes original bytes for a failed read.
+
+The supported original calibration makes sample 500 a coherent steady input.
+Original `B3F87C` clamps the truncated quotient
+`(350 * (V - 1364) + 189382) / 358` to 0..1023. Original battery type 1 uses
+1351 high 1418, converting to 581, and 1353 low 1136, converting to 306.
+Original 1349 hysteresis is 64 raw ADC counts. Sample 500 lies between
+`306+64=370` and `581-64=517`, the normal-voltage interval in original
+`B4003C`. Original 135F gauge anchors convert to
+`140,306,337,369,410,433,771`, with percentages `0,10,20,40,70,90,100` from 1354;
+original `B3FF38` therefore calculates 91% at sample 500. These are static
+algorithm and metadata results, not a native cold-run acceptance. Sample 771
+with original high threshold 581 retains its original high-voltage behavior.
+
+The null default is omitted from profile snapshots, retaining the exact earlier
+True/null full policy and False/null historical policy identities. An explicit
+sample is part of state identity; retained conversion data and A8 wire records
+must match configured channel samples. Explicit-sample states require their
+exact current configuration and cannot adopt any historical state-policy
+variant. The factory overlay remains controlled only by `virtual_full_battery`.
+
+The 2026-10-29 raw-input selection passes **120 checks with zero
+failures/errors/skips** against the external supported image: new input/bus/state
+contracts, retained ADC protocol/native fragments, battery archive compatibility
+and runtime profile defaults. New hardware tests use an untouched cold constructor
+and declared bus inputs; they do not inject native frames, copy code into RAM or
+invoke guest functions. Their reset CPU context remains unchanged. An initial
+52-case run had one assertion-regex mismatch in a test expecting the existing
+configuration rejection message; the corrected 120-case selection passes.
+Native cold boot and UART acquisition remain separate acceptance evidence.
 
 ## Evidence and values
 

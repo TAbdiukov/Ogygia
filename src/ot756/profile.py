@@ -26,6 +26,7 @@ class OT756Profile:
     virtual_dsp_mailbox: bool = False
     virtual_external_port: bool = False
     virtual_full_battery: bool = True
+    virtual_voltage_adc: int | None = None
     virtual_frame_timebase: str = 'legacy1024'
     virtual_sound: bool = True  # Best-effort processor/host synthesis; payloads remain authoritative.
     virtual_epoch_policy: str = 'legacy-yields'
@@ -40,6 +41,9 @@ class OT756Profile:
             raise ValueError('OT756 virtual_sound must be an exact boolean')
         if type(self.virtual_full_battery) is not bool:
             raise ValueError('OT756 virtual_full_battery must be boolean')
+        if self.virtual_voltage_adc is not None and (
+                type(self.virtual_voltage_adc) is not int or not 0 <= self.virtual_voltage_adc <= 1023):
+            raise ValueError('OT756 virtual_voltage_adc must be null or an exact 10-bit integer')
         if type(self.virtual_external_port) is not bool:
             raise ValueError('OT756 virtual_external_port must be boolean')
         if type(self.virtual_dsp_mailbox) is not bool:
@@ -101,6 +105,8 @@ class OT756Profile:
             del result['virtual_epoch_policy']
         if self.virtual_boot_accessory is None:
             del result['virtual_boot_accessory']  # Preserve prior default/archive profile identity.
+        if self.virtual_voltage_adc is None:
+            del result['virtual_voltage_adc']  # Retain both preceding battery-policy identities.
         return result
 
 

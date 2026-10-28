@@ -12,6 +12,7 @@ from .firmware import IMAGE_SHA256
 from .serial_rx_error import ReceiveError
 from .serial_material_reply import SerialMaterialReply
 from .serial_query_reply import SerialQueryReply
+from .serial_adc import enabled as adc_enabled
 
 POLICY = 'ot756-tx-token-fifo-owned-material-task-query-replies-v9'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
@@ -55,7 +56,7 @@ class SerialFIFO:
         self.receive_error = ReceiveError(machine,self)
         self.material_reply = SerialMaterialReply(machine,self)
         self.query_reply = SerialQueryReply(machine,self)
-        if getattr(getattr(machine, 'profile', None), 'virtual_full_battery', False):
+        if adc_enabled(getattr(machine, 'profile', None)):
             from .serial_adc import SerialAdc
             self.adc = SerialAdc(machine, self)
 
@@ -240,7 +241,7 @@ class SerialFIFO:
         after its native callback deasserts CS. The independent ADC conversion
         may continue, but the two endpoints cannot own the wire together.
         """
-        if not getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False):
+        if not adc_enabled(getattr(self.machine, 'profile', None)):
             return None
         from .serial_adc import SerialAdc
         adc = getattr(self, 'adc', None)
@@ -298,7 +299,7 @@ class SerialFIFO:
         the ADC journal. No restore-time defaults or guest memory are changed.
         """
         adc = getattr(self, 'adc', None)
-        return (getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False)
+        return (adc_enabled(getattr(self.machine, 'profile', None))
             and self.phase == 'uninitialized' and self.initialized is False
             and self.owner is None and self.pending is None and not self.tx_queue
             and not self.rx_tokens and not self.history
@@ -433,7 +434,7 @@ class SerialFIFO:
         query = self._query()
         reply = self._material()
         adc = None
-        if getattr(self.machine.profile, 'virtual_full_battery', False):
+        if adc_enabled(self.machine.profile):
             from .serial_adc import SerialAdc
             adc = getattr(self, 'adc', None)
             if type(adc) is not SerialAdc or adc.machine is not self.machine or adc.transport is not self:
@@ -479,7 +480,7 @@ class SerialFIFO:
         self.machine.trace('serial_fifo', 'virtual_transport_complete', policy=POLICY, **record)
 
     def validate_state(self):
-        if getattr(self.machine.profile, 'virtual_full_battery', False):
+        if adc_enabled(self.machine.profile):
             from .serial_adc import SerialAdc
             if type(getattr(self, 'adc', None)) is not SerialAdc:
                 raise ValueError('Invalid full-battery serial endpoint')
@@ -574,7 +575,7 @@ class SerialFIFO:
                     or self.owner['sp'] != self.history[-1]['sp']
                     or self.owner['source'] != self.history[-1]['source'])):
             raise ValueError('Invalid OT756 serial FIFO completion/history totals')
-        if getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False):
+        if adc_enabled(getattr(self.machine, 'profile', None)):
             self._full_battery_wire()
             if (self.owner is not None
                     and self.machine.u32(DESCRIPTOR+0x20) != DESCRIPTOR+0x10):
@@ -597,6 +598,6 @@ class SerialFIFO:
                     material_reply=self._material().summary(),
                     query_reply=self._query().summary(),
                     coverage='virtual transmit/error transport and optional finite startup/task-query data; other replies unknown')
-        if getattr(self.machine.profile, 'virtual_full_battery', False):
+        if adc_enabled(self.machine.profile):
             result['adc'] = self.adc.summary()
         return result
