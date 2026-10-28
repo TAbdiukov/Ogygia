@@ -30,10 +30,11 @@ three separate stages: cold reset to visible Home, saved Home to Menu, and
 Menu to normal shutdown through actual physical End contact handling. Fresh009
 records 4,473 safe Home observer samples, below its full stability criterion.
 The stages do not claim an uninterrupted final-tree reset-to-off run. The
-[28 October closure](validation-2026-10-28.md) records native Camera initialization,
-JPEG save/rendering and short-Deny exit to Home, with a visible black native
-image area. Stable post-camera Home and physical reopen remain unaccepted at a
-null widget-parent redraw that changes vector bytes even without input. The final fresh-Home check and full regression remain deferred. Native
+[28 October closure and follow-up](validation-2026-10-28.md) record native Camera
+initialization, JPEG capture/rendering, ordinary Back exit to Photo/Video and
+physical reopen with 2,000 settled epochs. Reopened-viewfinder LCD composition
+and the separate short-Deny/Home redraw fault retain their documented limits.
+The final fresh-Home check and full regression remain deferred. Native
 MIDI investigation remains cancelled.
 
 **[Original reset to native Home is observed](home-acceptance.md).**
@@ -107,12 +108,16 @@ files; earlier contiguous WAV carves crossed unrelated filesystem records.
 The [virtual blank camera](camera.md) implements the original processor's still
 preview, capture, stop/close and reopen wire protocol with RGB565 zero pixels
 and reusable black JPEGs. Saved native application stages initialize, save the
-JPEG, render all128 black rows, clean up native JPEG allocations and exit to Home
-using short Deny/End (F11). C in photo review opens the loss/delete confirmation;
-it is not the exit contact. Stable Home and physical reopen remain unaccepted
-at a later null widget-parent redraw, also reproduced without input. No host
-camera is used and accepted previews do not
-recur automatically.
+JPEG, render all 128 black rows, clean up native JPEG allocations, exit and reopen.
+The verified exit route is **C in review → Select to confirm loss of the test
+shot → C from the resumed viewfinder**. This returns to Photo/Video; Select
+physically reopens Camera. The new preview is fully consumed and retained for
+2,000 further epochs with an exact archive replacement. This test discards its
+temporary shot; album-save durability is a separate scope. The captured photo
+renders black, while the reopened viewfinder LCD retains the prior menu despite
+its black native buffer. Short Deny/End (F11) reaches Home, whose later null
+widget-parent redraw remains faulty. No host camera is used and accepted
+previews do not recur automatically.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).
 Their bounded 32-KiB program/erase units are separate from the 54-sector user

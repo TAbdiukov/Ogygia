@@ -3,8 +3,10 @@
 The earlier end-of-day stop preserved corrected clocks, startup/shutdown repairs
 and native Camera initialization/JPEG save. The subsequent follow-up adds
 immediate console trap reporting, passive deadline-counter reads and native
-black-JPEG review/cleanup. Short Deny/End exits Camera to Home; physical reopen
-remains unaccepted at a later null widget-parent Home redraw. The final fresh-Home
+black-JPEG review/cleanup. The 28–29 October follow-up proves normal Back exit
+to Photo/Video and physical reopen with 2,000 settled epochs. Reopened-viewfinder
+LCD composition and the separate Deny-to-Home null-widget redraw remain limited.
+The final fresh-Home
 check and configured full regression remain deferred. Focused passes are not a
 full-suite pass.
 
@@ -73,14 +75,30 @@ checks with no skips. Earlier focused failures, repairs and overlapping counts
 remain in [camera.md](camera.md).
 
 Native stages015/017/019 execute initialization, successful JPEG save, original
-file-header reads, all128 rendered black rows and native abort/destructor
+file-header reads, all 128 rendered black rows and native abort/destructor
 cleanup. The settled native LCD has a black image region, replacing the stale
 Photo/Video list. Short Deny/End delivers the native root exit, original camera
 exit return0 and application teardown, reaching Home28/root11. C in review
 instead opens the native image-loss confirmation; its cancellation is not an
-application exit. Clean post-render and immediate Home archives are retained.
-The later Home redraw changes low-vector bytes before stable Home or reopening
-is established. The exact first-writer proof and a no-input control reproduce
+application exit. The normal exit route instead confirms loss of the temporary
+test shot with Select, resumes viewfinder121, then uses C to return to the actual
+Photo/Video parent266/root82. Physical Select reinitializes Camera and consumes
+a complete new blank preview. Native025/026 prove that route; album-save
+durability is not claimed. Native026 reaches the closed parent at Q101903/T407612,
+reopens at Q104304/T417216 and retains preview through Q106304/T425216 after
+2,000 further epochs. It completes 4,661,889 instructions with no guest fault.
+Native027 then replaces/resaves the settled state with exact CPU/banks/CP15,
+adapter, graph, memory and all 51 blobs, without guest work or contacts.
+
+The final camera buffer contains 16,384 black RGB565 pixels and the foreground
+has 16,256 transparent F81F pixels, but the reopened LCD retains the Photo/Video
+menu. The captured photo's native black rendering is proven; visible reopened
+viewfinder composition remains unaccepted. No recurring preview or host overlay
+is introduced to hide that limit.
+
+Clean post-render, Photo/Video-parent, reopened and immediate Home archives are
+retained. Separately, short Deny's later Home redraw changes low-vector bytes
+before stable Home is established. The exact first-writer proof and a no-input control reproduce
 the same null widget-parent stores; Select is not causal. The native multimedia
 singleton cleanup and ownership remain under investigation.
 No failed guest CPU is adopted. These are saved-route stages, not an

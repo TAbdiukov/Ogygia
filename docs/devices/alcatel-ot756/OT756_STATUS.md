@@ -20,13 +20,14 @@ separates cold reset to visible Home, saved Home to Menu, and Menu to normal shu
 through actual physical End contact handling. Fresh009 has 4,473 safe Home
 observer samples, below its full stability criterion. This is staged evidence,
 not an uninterrupted final-tree cold cycle. The [28 October closure](validation-2026-10-28.md)
-records native Camera initialization, JPEG save/rendering and short-Deny exit
-to Home, with a visible black native image area. Stable post-camera Home and
-physical reopen remain unaccepted: a null widget-parent redraw changes vector
-bytes even without input; the old missing-JPEG import
-stop is repaired. The final fresh-Home check and configured full regression
-remain deferred. Native MIDI
-investigation remains cancelled.
+records native Camera initialization, black-JPEG capture/rendering, normal Back
+exit to Photo/Video and physical reopen with 2,000 settled epochs and an exact
+archive replacement. The normal route confirms loss of its temporary test shot;
+album-save durability remains separate. Reopened-viewfinder LCD composition
+and the separate Deny-to-Home null-widget redraw retain their documented limits.
+The old missing-JPEG import stop is repaired. The final fresh-Home check and
+configured full regression remain deferred. Native MIDI investigation remains
+cancelled.
 The [synthetic equipment identity](equipment-identity.md) now has corrected
 packed digits, verified through the original formatter and checksum. This
 default change has controlled native-consumer coverage; historical Home runs

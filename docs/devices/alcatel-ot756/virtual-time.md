@@ -18,8 +18,10 @@ and Menu to normal shutdown through actual physical End contact handling.
 Fresh009 has 4,473 safe Home observer samples, below its full stability criterion.
 These stages do not establish an uninterrupted final-tree reset-to-off run.
 The [virtual camera](camera.md) has separate saved-route initialization,
-capture/render and exit evidence; physical reopen remains unaccepted. The final
-configured regression remains deferred. Physical oscillator frequency remains unknown.
+capture/render, normal Back exit and physical reopen evidence, including 2,000
+settled epochs on the unchanged profile. Its LCD-composition and Deny/Home
+limits remain explicit. The final configured regression remains deferred.
+Physical oscillator frequency remains unknown.
 
 The [native Home working-context verification](native-home-context.md) records
 the corrected-grid saved-route Home continuation and the passive observer's
