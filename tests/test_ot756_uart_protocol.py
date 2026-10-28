@@ -34,7 +34,7 @@ class Wire:
 def link_for(*events, retries=3):
     wire = Wire([b'noise\x10', b'\x0e', *events])
     link = DiagnosticLink(wire, retries=retries)
-    link.handshake()
+    link.handshake(settle=0)  # Existing parser/fault units have no remote configuration delay.
     return link, wire
 
 
@@ -71,6 +71,47 @@ def test_handshake_and_response_before_request_ack():
     assert wire.baudrates == [38400]
     assert link.exchange(b'read') == b'result'
     assert wire.writes[-2:] == [encode_frame(b'read'), b'\x10\x06']
+
+
+@pytest.mark.parametrize('settle', (None, 0, 60))
+def test_handshake_changes_host_baud_then_waits_before_ack(monkeypatch, settle):
+    import ot756_uart_protocol as protocol
+    order=[]
+    class ObservedWire(Wire):
+        def write(self, data):
+            order.append(('write', data));super().write(data)
+        def set_baudrate(self, baud):
+            order.append(('baud', baud));super().set_baudrate(baud)
+    wire=ObservedWire([b'\x10\x1e'])
+    link=DiagnosticLink(wire, timeout=0.01)
+    def wait(seconds):
+        assert not link.ready and wire.writes==[b'\x10\x0a\x10\x1e']
+        assert wire.baudrates==[115200]
+        order.append(('wait', seconds))
+    monkeypatch.setattr(protocol.time, 'sleep', wait)
+    link.handshake(selector=0x1E, **({} if settle is None else {'settle':settle}))
+    seconds=1.0 if settle is None else settle
+    assert order==[('write',b'\x10\x0a\x10\x1e'),('baud',115200),
+                   *([('wait',seconds)] if seconds else []),('write',b'\x10\x06')]
+    assert link.ready and not link.poisoned
+
+
+@pytest.mark.parametrize('settle',(-1,3601,float('nan'),float('inf'),True,'1'))
+def test_invalid_handshake_settle_rejects_before_wire_activity(settle):
+    wire=Wire([]);link=DiagnosticLink(wire)
+    with pytest.raises(ValueError,match='settle'):
+        link.handshake(settle=settle)
+    assert not wire.writes and not wire.baudrates and not link.ready
+
+
+def test_failed_quiet_interval_never_sends_handshake_ack(monkeypatch):
+    import ot756_uart_protocol as protocol
+    wire=Wire([b'\x10\x0e']);link=DiagnosticLink(wire)
+    def failed_wait(_):raise RuntimeError('Synthetic settle interruption')
+    monkeypatch.setattr(protocol.time,'sleep',failed_wait)
+    with pytest.raises(RuntimeError,match='settle interruption'):
+        link.handshake()
+    assert link.poisoned and not link.ready and wire.writes==[b'\x10\x0a\x10\x0e']
 
 
 def test_explicit_nak_resends_exact_sequence_and_request():

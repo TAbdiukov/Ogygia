@@ -74,6 +74,31 @@ negotiates one of the five evidenced rates. TCP transports decoded bytes and
 does not set a guest divisor. Host timeouts are configurable because emulation
 can be slow; they do not change guest execution or clock rates.
 
+`--handshake-settle` controls a separate quiet interval after the native
+selector reply and host baud change, before the host ACK. It defaults to one
+second; 0 explicitly disables it, and finite values through 3600 seconds are
+accepted. Slow emulation can require a longer interval, for example
+`--handshake-settle 60`. This wait is separate from `--timeout` and begins only
+after successful selector negotiation. No request is sent during the interval.
+
+Original `B3DE7E` sends `10 selector`, waits for its transmitter to drain through
+`B77C3C`, and then calls `B78084` to configure the UART. The reply therefore
+precedes configuration completion. The original driver temporarily disables
+its FIFO even when selecting the initial 38400 rate again. Sending the ACK or
+first RPC immediately can race this work. Native cold run008 received the real
+`10 1E` reply, then failed closed when early host traffic overlapped that
+configuration; it acquired zero data. The client now gives the phone this
+configurable quiet interval. UART ownership/framing guards and traffic
+accounting remain unchanged; the wait neither fabricates a handshake nor
+establishes that readback succeeded.
+
+The settle change passes 104 focused synthetic protocol/RPC/CLI checks. The
+first selection skipped two existing external-image RPC fixtures; those two
+were then run with `OT756_FIRMWARE` configured and both passed, with no skips.
+Mocked wait-order tests prove host baud selection precedes the quiet interval
+and the ACK follows it; they do not use elapsed wall time as firmware evidence.
+Native handshaking and actual firmware readback remain separate acceptance.
+
 ## Integrity and outputs
 
 The native transport uses DLE framing, doubled payload DLE bytes, alternating

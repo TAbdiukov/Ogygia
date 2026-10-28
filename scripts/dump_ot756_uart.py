@@ -123,6 +123,8 @@ def parser():
     result.add_argument('--transfer-baud', type=int, choices=(9600, 19200, 38400, 57600, 115200),
                         default=38400, help='Native handshake rate (default: 38400)')
     result.add_argument('--timeout', type=float, default=30.0, help='Per-transaction seconds; increase for slow emulation')
+    result.add_argument('--handshake-settle', type=float, default=1.0,
+                        help='Quiet seconds after native selector reply before ACK, 0..3600 (default: 1; slow emulation may need more)')
     result.add_argument('--region', action='append', type=region, required=True,
                         help='ADDRESS:SIZE; repeat in desired output order; no guessed flash map')
     result.add_argument('--output', type=Path, required=True, help='NEW acquisition directory under artifacts/ or outside the checkout')
@@ -139,6 +141,8 @@ def main(argv=None):
     options = parser().parse_args(argv)
     if not math.isfinite(options.timeout) or options.timeout <= 0 or options.baud <= 0:
         parser().error('Timeout and baud must be positive and finite')
+    if not math.isfinite(options.handshake_settle) or not 0 <= options.handshake_settle <= 3600:
+        parser().error('Handshake settle must be finite seconds from 0 through 3600')
     if not 1 <= options.block_size <= MAX_BLOCK or not 2 <= options.reads <= options.max_attempts:
         parser().error(f'Require block size 1..{MAX_BLOCK} and 2 <= reads <= max-attempts')
     if options.output.exists():
@@ -167,7 +171,7 @@ def main(argv=None):
         with closing(transport):
             link = DiagnosticLink(transport, timeout=options.timeout)
             print('Negotiating native diagnostics; the phone must have enabled this service on the selected UART.', file=sys.stderr, flush=True)
-            link.handshake(selector=selector)
+            link.handshake(selector=selector, settle=options.handshake_settle)
             native_checksum = options.integrity == 'checksum-repeat'
             reader = RegionReader(DiagnosticReader(link, verify_checksum=native_checksum), options.region)
             metadata = dict(protocol=('ot756-native-diagnostic-copy3-checksum41' if native_checksum
@@ -175,6 +179,7 @@ def main(argv=None):
                             integrity=options.integrity, independent_native_checksum=native_checksum,
                             endpoint=options.tcp or options.port, initial_baud=options.baud,
                             transfer_baud=options.transfer_baud,
+                            handshake_settle=options.handshake_settle,
                             regions=[dict(address=base, size=size) for base, size in options.region],
                             target='current readable flash bytes; historical factory state is not inferred')
             manifest = acquire(reader.read_block, options.output, config,

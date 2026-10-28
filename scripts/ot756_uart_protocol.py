@@ -8,6 +8,7 @@ set_baudrate(baud). Timeout means an empty read; a closed connection must raise.
 from collections import deque
 from dataclasses import dataclass
 from functools import reduce
+import math
 from operator import xor
 import time
 
@@ -148,14 +149,20 @@ class DiagnosticLink:
                 self.events.extend(self.decoder.feed(data))
         return self.events.popleft()
 
-    def handshake(self, selector=0x0E):
+    def handshake(self, selector=0x0E, settle=1.0):
         """Negotiate checksummed mode; initial native diagnostic baud is 38400.
 
         Native firmware maps unknown selectors to 0D/19200. Restrict the client
         to the five evidenced selectors instead of guessing a rate.
+        After its selector reply the phone still drains TX and reconfigures
+        its UART. Wait settle seconds after the host baud change before ACK.
+        This separate quiet interval does not consume the negotiation timeout.
         """
         if selector not in BAUD_SELECTORS:
             raise ValueError('Unsupported native baud selector')
+        if (type(settle) not in (int, float) or not 0 <= settle <= 3600
+                or not math.isfinite(settle)):
+            raise ValueError('Handshake settle must be finite seconds from 0 through 3600')
         if self.poisoned or self.ready:
             raise ProtocolError('Handshake requires a fresh native diagnostic session')
         try:
@@ -177,6 +184,8 @@ class DiagnosticLink:
             switch = getattr(self.transport, 'set_baudrate', None)
             if switch is not None:
                 switch(BAUD_SELECTORS[selector])
+            if settle:
+                time.sleep(settle)
             self._control(ACK)
             self.ready = True
         except Exception:
