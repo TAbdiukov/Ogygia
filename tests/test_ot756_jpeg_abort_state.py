@@ -1,5 +1,6 @@
 """Retain the complete v1 JPEG identity and its unchanged saved object shape."""
 from dataclasses import replace
+from copy import deepcopy
 from hashlib import sha256
 from types import SimpleNamespace
 
@@ -8,7 +9,7 @@ import pytest
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _json,load_state,save_state
-from ot756_jpeg_state_helpers import before_jpeg_abort_variants,before_image_widget_variants
+from ot756_jpeg_state_helpers import before_jpeg_abort_variants,before_image_widget_variants,legacy_camera_video_projection
 from test_ot756_external_link_state import capture,write_fixture,protected
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -55,6 +56,8 @@ def test_v1_archive_retains_raw_component_cpu_clock_and_all_blobs(controlled_lib
             machine.jpeg_library.calls+=1
             machine.jpeg_library.history.append(dict(operation='finish',result=1,pointer=CINFO))
     manifest,blobs=capture(machine,tmp_path/'current.ppst')
+    current_graph=deepcopy(manifest['graph'])
+    legacy_camera_video_projection(machine,manifest)
     previous=state._before_jpeg_abort_configuration(state.configuration(machine))
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     old=tmp_path/(phase+'-v1.ppst');write_fixture(old,manifest,blobs)
@@ -65,7 +68,7 @@ def test_v1_archive_retains_raw_component_cpu_clock_and_all_blobs(controlled_lib
         assert clone.jpeg_library.history==machine.jpeg_library.history
         saved,again=capture(clone,tmp_path/(phase+'-v2.ppst'))
         assert saved['cpu']==manifest['cpu']and saved['cpu_adapter']==manifest['cpu_adapter']
-        assert saved['graph']==manifest['graph']and again==blobs
+        assert saved['graph']==current_graph and again==blobs
         assert saved['identity']['configuration_sha256']==sha256(_json(state.configuration(machine))).hexdigest()
         replacement=load_state(clone,tmp_path/(phase+'-v2.ppst'))
         try:assert protected(replacement)==before
@@ -80,6 +83,7 @@ def test_v1_identity_cannot_retain_new_abort_receipt_before_memory_preparation(
     discard_controlled_image_pool(machine)
     assert call(machine,'abort',CINFO)==0
     manifest,blobs=capture(machine,tmp_path/'current-abort.ppst')
+    legacy_camera_video_projection(machine,manifest)
     previous=state._before_jpeg_abort_configuration(state.configuration(machine))
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     old=tmp_path/'forged-v1-abort.ppst';write_fixture(old,manifest,blobs)

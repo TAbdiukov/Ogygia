@@ -1,5 +1,6 @@
 """Stateless shared image-layout policy keeps every preceding archive identity."""
 from dataclasses import replace
+from copy import deepcopy
 from hashlib import sha256
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from phoneemu.savestates import _identity,_json,_matches_identity,load_state,sav
 from test_ot756_external_link_state import capture,write_fixture,protected
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
+from ot756_jpeg_state_helpers import before_camera_video_variants,legacy_camera_video_projection
 
 # Captured before the stateless layout extension; all earlier JPEG-v2 cores.
 PREVIOUS={(False, False, False): (7,
@@ -49,7 +51,8 @@ def test_exact_complete_preceding_catalog_and_core_are_retained(external,correct
         virtual_epoch_policy='instruction-budget'if corrected else'legacy-yields')
     machine=SimpleNamespace(profile=profile,firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    current=state.configuration(machine);variants=state.configuration_variants(machine)
+    current=state._before_camera_video_configuration(state.configuration(machine))
+    variants=before_camera_video_variants(machine)
     count,catalog,core=PREVIOUS[external,corrected,sound]
     assert current['image_widget_layout_policy']==POLICY
     assert len(variants)==count+1
@@ -63,6 +66,7 @@ def test_exact_complete_preceding_catalog_and_core_are_retained(external,correct
 
 
 def predecessor(machine,manifest):
+    legacy_camera_video_projection(machine,manifest)
     previous=state._before_image_widget_layout_configuration(state.configuration(machine))
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
@@ -70,6 +74,7 @@ def predecessor(machine,manifest):
 @pytest.mark.parametrize('legacy',(False,True))
 def test_stateless_current_and_preceding_archive_roundtrip_keeps_cpu_graph_blobs(controlled_library,tmp_path,legacy):
     machine=controlled_library;manifest,blobs=capture(machine,tmp_path/'source.ppst')
+    current_graph=deepcopy(manifest['graph'])
     if legacy:predecessor(machine,manifest)
     source=tmp_path/'input.ppst';write_fixture(source,manifest,blobs)
     before=protected(machine);clone=load_state(machine,source)
@@ -77,7 +82,7 @@ def test_stateless_current_and_preceding_archive_roundtrip_keeps_cpu_graph_blobs
         assert protected(clone)==before==protected(machine)
         saved,again=capture(clone,tmp_path/'again.ppst')
         assert saved['cpu']==manifest['cpu']and saved['cpu_adapter']==manifest['cpu_adapter']
-        assert saved['graph']==manifest['graph']and again==blobs
+        assert saved['graph']==current_graph and again==blobs
         assert saved['identity']==_identity(clone,state)
     finally:state.dispose(clone)
 

@@ -27,7 +27,7 @@ def preview(resolution=1):
     return value
 
 
-def drain(value, *, width=4):
+def drain(value, *, width=4, ticks=0):
     result = bytearray()
     while value.frame_offset < value.frame_size:
         assert value.buffer_value(0xFFF) == value.sequence
@@ -43,7 +43,7 @@ def drain(value, *, width=4):
                 result.extend(value.read_stream(2).to_bytes(2, 'little'))
         value.acknowledge(0xFFF, 0xFFFF)
         assert value.buffer_value(0xFFF) == 0xFFFF
-        value.notify()
+        value.notify(ticks)
         value.validate_state()
     assert value.buffer_value(0xFFF) == 0xFFFF
     return bytes(result)
@@ -95,7 +95,7 @@ def test_rejected_requests_are_atomic(changed):
     elif changed == 'resolution':
         args[0] = 7
     elif changed == 'format':
-        args[2] = 2
+        args[2] = 3
     elif changed == 'flags':
         args[1] = 2
     elif changed == 'effect':
@@ -121,7 +121,7 @@ def test_handshake_cannot_skip_original_stream_work(operation):
     elif operation == 'early-ack':
         action = lambda: value.acknowledge(0xFFF, 0xFFFF)
     elif operation == 'notify-without-ack':
-        action = value.notify
+        action = lambda: value.notify(0)
     else:
         value.begin_read(0x1000, 1)
         action = lambda: value.read_stream(4)
@@ -151,6 +151,37 @@ def test_repeated_summary_and_buffer_polls_do_not_generate_frames_or_lcd_work():
         assert value.buffer_value(0xFFF) == 0xFFFF
         value.validate_state()
     assert value.summary() == before
+
+
+def test_preview_cadence_waits_for_full_native_ack_and_reuses_one_frame():
+    value=preview(3)
+    assert value.next_frame_ticks is None
+    assert drain(value)==bytes(32768)
+    assert value.next_frame_ticks==camera.PREVIEW_PERIOD_TICKS
+    before=deepcopy(value.summary())
+    with pytest.raises(Trap):value.advance_preview(camera.PREVIEW_PERIOD_TICKS-1)
+    assert value.summary()==before
+    event=value.advance_preview(camera.PREVIEW_PERIOD_TICKS)
+    assert event==(0x23,[0,16384,0,0]) and value.owns_event(*event)
+    assert value.next_frame_ticks is None and not value.frame_ready
+    before=deepcopy(value.summary())
+    with pytest.raises(Trap):value.advance_preview(100000)
+    assert value.summary()==before
+    value.response_word(0x23,0);value.finish_event(0x23)
+    assert drain(value,ticks=3280)==bytes(32768)
+    assert value.next_frame_ticks==6560 and value.previews==2
+    value.request(0x27,[])
+    assert value.next_frame_ticks is None and not value.preview_due(100000)
+
+
+@pytest.mark.parametrize('width',(2,4))
+def test_yuv420_uses_neutral_chroma_without_a_frame_allocation(width):
+    value=preview();drain(value)
+    reply,event=value.request(0x20,[1,1,2,0])
+    assert reply==[0] and event==(0x23,[0,9216,2,0])
+    value.response_word(0x23,0);value.finish_event(0x23)
+    assert drain(value,width=width)==bytes(12288)+bytes((128,))*6144
+    assert not any(isinstance(v,(bytes,bytearray))for v in vars(value).values())
 
 
 def test_preview_rejection_requires_both_native_cancel_acks_before_retry():

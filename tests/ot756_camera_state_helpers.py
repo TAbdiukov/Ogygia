@@ -28,7 +28,9 @@ def legacy_camera_projection(machine,manifest):
     if 'camera'not in owner:
         assert not removed
         return
-    state._camera_saved_schema(machine,manifest,old=False)
+    camera_attrs=next(n for n in nodes if n.get('cls')==state._CAMERA_CLASS)['attrs']
+    state._camera_saved_schema(machine,manifest,old=False,
+        legacy_v1='next_frame_ticks'not in camera_attrs)
     del owner['camera']
     mapping={old:new for new,old in enumerate(i for i in range(len(nodes))if i not in removed)}
     graph['nodes']=[n for i,n in enumerate(nodes)if i not in removed]

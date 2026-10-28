@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 from phoneemu.errors import Trap
 
-POLICY = 'ot756-virtual-camera-static-rgb565-black-jpeg-v1'
+POLICY = 'ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2'
 CODE = ((0x03B267B8, 0xF64), (0x03BBA336, 0x4E),
         (0x03BBAB64, 0x1C), (0x03BBAD5C, 8))
 EVENTS = (0x23, 0x26)
@@ -20,12 +20,15 @@ COMMANDS = {0x20: (4, 1), 0x21: (None, 1), 0x22: (0, 1),
 DIMENSIONS = MappingProxyType({1: (128, 96), 4: (128, 72), 2: (128, 160),
                               3: (128, 128), 5: (64, 64), 6: (32, 32)})
 MAX_FRAME_BYTES = 128 * 160 * 2
+# About100ms of the declared32768-tick virtual counter, rounded to the default
+# four-tick grid. This is a policy cadence, not sensor/oscillator calibration.
+PREVIEW_PERIOD_TICKS = 3280
 BUFFER_BASES, BUFFER_WORDS = (0x1000, 0x2000), 0x100
 FIELDS = {'machine', 'mode', 'phase', 'configuration', 'generation',
           'opens', 'closes', 'previews', 'captures', 'sensor_writes',
           'frame_kind', 'frame_size', 'frame_offset', 'frame_ready',
           'sequence', 'read_cursor', 'read_limit', 'chunk_read_bytes',
-          'pending_ack', 'response_words', 'retries', 'cancel_mask'}
+          'pending_ack', 'response_words', 'retries', 'cancel_mask', 'next_frame_ticks'}
 
 
 def _segment(marker, data):
@@ -64,6 +67,15 @@ BLACK_JPEGS = MappingProxyType({key: _black_jpeg(*size)
                                for key, size in DIMENSIONS.items()})
 
 
+def supported_format(resolution, output):
+    return resolution in DIMENSIONS and (output == 0 or output == 2 and resolution == 1)
+
+
+def preview_size(configuration):
+    width, height = DIMENSIONS[configuration[0]]
+    return width*height*2 if configuration[2] == 0 else width*height*3//2
+
+
 def command_spec(code, arguments):
     """Return exact native request/reply lengths, including variable command21."""
     spec = COMMANDS.get(code) if type(code) is int else None
@@ -83,7 +95,8 @@ def event_words(code, words):
     if type(code) is not int or type(words) is not list or any(type(v) is not int or not 0 <= v <= 65535 for v in words):
         return False
     if code == 0x23:
-        return len(words) == 4 and words[0] == 0 and 0 < 2*words[1] <= MAX_FRAME_BYTES and words[2:] == [0, 0]
+        return (len(words) == 4 and words[0] == 0 and 0 < 2*words[1] <= MAX_FRAME_BYTES
+                and words[3] == 0 and (words[2] == 0 or words[2] == 2 and words[1] == 9216))
     if code == 0x26:
         return len(words) == 3 and words[0:2] == [0, 0] and 0 < 2*words[2] <= 512
     return False
@@ -106,6 +119,7 @@ class VirtualCamera:
         self.chunk_read_bytes = 0
         self.pending_ack = False
         self.response_words = []
+        self.next_frame_ticks = None
 
     def _fail(self, reason):
         raise Trap('OT756 virtual camera: ' + reason)
@@ -119,6 +133,7 @@ class VirtualCamera:
         self.pending_ack = False
         self.response_words.clear()
         self.cancel_mask = None
+        self.next_frame_ticks = None
 
     def select_mode(self, mode):
         self.validate_state()
@@ -159,23 +174,22 @@ class VirtualCamera:
             self._fail('sensor query must select one native byte register')
         if code == 0x20:
             resolution, flags, output, effect = arguments
-            if resolution not in DIMENSIONS or flags not in (1, 0x8000) or output != 0 or effect > 4:
-                self._fail('unsupported native still-camera resolution/format')
+            if not supported_format(resolution, output) or flags not in (1, 0x8000) or effect > 4:
+                self._fail('unsupported native camera resolution/format')
+            restart = self.configuration_emits_frame(arguments)
             self.configuration = tuple(arguments)
             self._clear_frame()
             self.phase = 'configured'
+            if restart:
+                event = self._begin_preview()
         elif code == 0x21:
             self.sensor_writes += arguments[0]
         elif code == 0x22:
             if self.configuration is None:
                 self._fail('preview before native camera configuration')
-            width, height = DIMENSIONS[self.configuration[0]]
-            self._begin_frame('preview', width*height*2)
-            self.phase = 'preview'
-            self.previews += 1
-            event = (0x23, [0, self.frame_size//2, 0, 0])
+            event = self._begin_preview()
         elif code == 0x25:
-            if self.configuration is None or self.phase != 'preview':
+            if self.configuration is None or self.phase != 'preview' or self.configuration[2] != 0:
                 self._fail('capture before native preview initialization')
             self._begin_frame('capture', len(BLACK_JPEGS[self.configuration[0]]))
             self.phase = 'captured'
@@ -196,10 +210,24 @@ class VirtualCamera:
         self.generation += 1
         self.frame_kind, self.frame_size = kind, size
 
+    def configuration_emits_frame(self, arguments):
+        """Original Video switches an active stream with command20, without22."""
+        return (self.phase == 'preview' and self.configuration is not None
+                and arguments[2] != self.configuration[2])
+
+    def _preview_event(self):
+        return 0x23, [0, self.frame_size//2, self.configuration[2], 0]
+
+    def _begin_preview(self):
+        self._begin_frame('preview', preview_size(self.configuration))
+        self.phase = 'preview'
+        self.previews += 1
+        return self._preview_event()
+
     def owns_event(self, code, words):
         if self.frame_kind is None or self.frame_ready or self.cancel_mask is not None:
             return False
-        expected = ([0, self.frame_size//2, 0, 0] if self.frame_kind == 'preview'
+        expected = (self._preview_event()[1] if self.frame_kind == 'preview'
                     else [0, 0, self.frame_size//2])
         return code == (0x23 if self.frame_kind == 'preview' else 0x26) and words == expected
 
@@ -232,13 +260,13 @@ class VirtualCamera:
         self.cancel_mask |= bit
         if self.cancel_mask != 3:
             return None
-        # A rejected initial frame may be retried; an accepted frame never
-        # schedules recurring work. The link delays this packet to a later
-        # positive epoch after the second original cancel store has retired.
+        # A rejected frame may be retried. The link delays this packet to a
+        # later positive epoch after the second original cancel store retires.
+        # Accepted frames instead wait for full stream ACK and the cadence.
         self.cancel_mask = None
         self.generation += 1
         self.retries += 1
-        return 0x23, [0, self.frame_size//2, 0, 0]
+        return self._preview_event()
 
     def buffer_value(self, selector):
         self.validate_state()
@@ -270,6 +298,10 @@ class VirtualCamera:
             data = BLACK_JPEGS[self.configuration[0]]
             for i in range(width):
                 value |= data[self.read_cursor+i] << (8*i)
+        elif self.configuration[2] == 2 and self.read_cursor >= 128*96:
+            # Original Video consumes planar4:2:0. A neutral chroma pair is
+            # 128/128; the aligned Y/chroma boundary needs no frame storage.
+            value = 0x8080 if width == 2 else 0x80808080
         self.read_cursor += width
         self.chunk_read_bytes += width
         if self.read_cursor == self.read_limit:
@@ -288,11 +320,22 @@ class VirtualCamera:
         self.chunk_read_bytes = 0
         self.pending_ack = True
 
-    def notify(self):
+    def notify(self, ticks):
         self.validate_state()
-        if not self.pending_ack:
+        if type(ticks) is not int or ticks < 0 or not self.pending_ack:
             self._fail('camera0505 notification lacks the original buffer ACK')
         self.pending_ack = False
+        if self.frame_kind == 'preview' and self.frame_offset == self.frame_size:
+            self.next_frame_ticks = ticks + PREVIEW_PERIOD_TICKS
+
+    def preview_due(self, ticks):
+        return self.next_frame_ticks is not None and ticks >= self.next_frame_ticks
+
+    def advance_preview(self, ticks):
+        self.validate_state()
+        if type(ticks) is not int or not self.preview_due(ticks):
+            self._fail('preview frame precedes its virtual cadence deadline')
+        return self._begin_preview()
 
     def validate_state(self):
         if set(vars(self)) != FIELDS:
@@ -304,6 +347,8 @@ class VirtualCamera:
                 or any(type(getattr(self, key)) is not int or not 0 <= getattr(self, key) <= 0xFFFFFFFF for key in counters)
                 or self.sequence > 65535 or type(self.frame_ready) is not bool
                 or type(self.pending_ack) is not bool or self.chunk_read_bytes & 1
+                or self.next_frame_ticks is not None and (type(self.next_frame_ticks) is not int
+                                                          or self.next_frame_ticks < PREVIEW_PERIOD_TICKS)
                 or self.cancel_mask is not None and (type(self.cancel_mask) is not int or self.cancel_mask not in (0,1,2))
                 or type(self.response_words) is not list or len(self.response_words) > 1
                 or any(type(v) is not int or v not in (0, 1) for v in self.response_words)):
@@ -314,12 +359,15 @@ class VirtualCamera:
             raise ValueError('Invalid OT756 camera operation chronology')
         config = self.configuration
         if config is not None and (type(config) is not tuple or len(config) != 4
-                or any(type(v) is not int for v in config) or config[0] not in DIMENSIONS
-                or config[1] not in (1, 0x8000) or config[2] != 0 or not 0 <= config[3] <= 4):
+                or any(type(v) is not int for v in config) or not supported_format(config[0], config[2])
+                or config[1] not in (1, 0x8000) or not 0 <= config[3] <= 4):
             raise ValueError('Invalid OT756 camera saved native configuration')
         if ((self.phase in ('configured', 'preview', 'captured')) != (config is not None)
                 or self.phase != 'closed' and self.mode != 1):
             raise ValueError('Invalid OT756 camera mode/configuration lifetime')
+        if (self.next_frame_ticks is not None) != (self.phase == 'preview' and self.frame_ready
+                and self.frame_offset == self.frame_size and not self.pending_ack):
+            raise ValueError('Invalid OT756 camera next-frame deadline owner')
         if self.frame_kind is None:
             if (self.frame_size or self.frame_offset or self.sequence or self.frame_ready
                     or self.read_cursor is not None or self.read_limit is not None or self.response_words
@@ -331,8 +379,9 @@ class VirtualCamera:
         if self.frame_kind not in ('preview', 'capture') or config is None:
             raise ValueError('Invalid OT756 camera frame owner')
         width, height = DIMENSIONS[config[0]]
-        size = width*height*2 if self.frame_kind == 'preview' else len(BLACK_JPEGS[config[0]])
+        size = preview_size(config) if self.frame_kind == 'preview' else len(BLACK_JPEGS[config[0]])
         if (self.frame_size != size or not 0 <= self.frame_offset <= size or self.frame_offset & 1
+                or self.frame_kind == 'capture' and config[2] != 0
                 or self.frame_offset != min(self.sequence*2*BUFFER_WORDS, size)
                 or self.phase != ('preview' if self.frame_kind == 'preview' else 'captured')
                 or self.generation != self.previews+self.captures+self.retries):
@@ -356,6 +405,9 @@ class VirtualCamera:
 
     def summary(self):
         return {key: value for key, value in vars(self).items() if key != 'machine'} | {
-            'policy': POLICY, 'pixel_format': 'RGB565', 'pixel_value': 0,
-            'host_camera': False, 'recurring_preview': False,
-            'storage': 'constant zero reads; immutable bounded JPEG catalog'}
+            'policy': POLICY,
+            'pixel_format': 'YUV420P' if self.configuration is not None and self.configuration[2] == 2 else 'RGB565',
+            'pixel_value': [0, 128, 128] if self.configuration is not None and self.configuration[2] == 2 else 0,
+            'host_camera': False, 'recurring_preview': True,
+            'preview_period_ticks': PREVIEW_PERIOD_TICKS,
+            'storage': 'constant scalar reads; immutable bounded JPEG catalog'}

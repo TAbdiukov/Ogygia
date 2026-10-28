@@ -40,7 +40,7 @@ def consume_camera_reply(m,code,entry,stop):
     assert m.board.external_link.reply is None
 
 
-def preview_metadata(m):
+def preview_metadata(m, *, size=24576, output=0):
     link=m.board.external_link
     advance_epoch(m)
     assert link.event['code']==0x23
@@ -48,7 +48,7 @@ def preview_metadata(m):
     # Original callback prefix consumes metadata, ACKs the event and resets its
     # own native sequence scalar. Stop before its application callback choice.
     start(m,0x03B27484);until(m,0x03B274D0)
-    assert m.u32(0x0315F7BC)==24576 and m.read(0x0315F7C0,1)==b'\0'
+    assert m.u32(0x0315F7BC)==size and m.read(0x0315F7C0,1)==bytes((output,))
     assert m.u32(0x0315F758)==0
     # Response packet0 is a declared downstream consumer input, not an
     # invented callback return. The original wire-response wrapper executes.
@@ -114,6 +114,68 @@ def test_original_sensor_reply_accepts_and_copies_zero_byte(camera_machine):
     m.board.external_link.validate_state()
 
 
+def test_native_video_format_switch_stream_and_return_to_rgb_without_command22(camera_machine):
+    m=camera_machine;link=m.board.external_link
+    request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    request(m,0x22,[]);consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    preview_metadata(m);assert drain_native(m)==bytes(24576)
+    lcd=deepcopy(m.board.lcd.summary())
+    request(m,0x20,[1,1,2,0])
+    assert [(p['kind'],p['code']) for p in link.pending]==[('reply',0x20),('event',0x23)]
+    assert link.event is None and not link.camera.frame_ready
+    consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    preview_metadata(m,size=18432,output=2)
+    assert drain_native(m)==bytes(12288)+bytes((128,))*6144
+    before=deepcopy(link.summary());link.observe_epoch();assert link.summary()==before
+    request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    preview_metadata(m);assert drain_native(m)==bytes(24576)
+    assert (link.camera.previews,link.camera.generation,link.camera.captures)==(3,3,0)
+    assert m.board.lcd.summary()==lcd
+    link.validate_state()
+
+
+@pytest.mark.parametrize('resolution', (2,3,4,5,6))
+def test_video_format_only_accepts_original_recording_geometry(camera_machine,resolution):
+    chip=camera_machine.board.external_link.camera;before=deepcopy(chip.summary())
+    with pytest.raises(Trap,match='resolution/format'):chip.request(0x20,[resolution,1,2,0])
+    assert chip.summary()==before
+
+
+def test_video_switch_reserves_reply_and_frame_before_camera_effects(camera_machine):
+    m=camera_machine;link=m.board.external_link
+    request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    request(m,0x22,[]);consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    preview_metadata(m);drain_native(m)
+    for _ in range(7):request(m,0x66,[])
+    request(m,0x20,[1,1,2,0],stop=0x03BBA3D4)
+    before=deepcopy(link.summary())
+    with pytest.raises(Trap,match='whole command batch'):link.write(DATA,2,0x20)
+    assert link.summary()==before
+
+
+@pytest.mark.parametrize('resolution,size',((1,24576),(3,32768)))
+def test_preview_cadence_uses_later_epoch_and_stops_with_original_command27(camera_machine,resolution,size):
+    m=camera_machine;link=m.board.external_link;chip=link.camera
+    request(m,0x20,[resolution,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    request(m,0x22,[]);consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    preview_metadata(m,size=size);drain_native(m)
+    assert chip.next_frame_ticks==m.board.timers.elapsed_ticks+camera.PREVIEW_PERIOD_TICKS
+    advance_epoch(m,camera.PREVIEW_PERIOD_TICKS-1)
+    assert not link.pending and link.event is None and chip.previews==1
+    advance_epoch(m)
+    assert len(link.pending)==1 and link.event is None and chip.previews==2
+    assert not chip.frame_ready and chip.next_frame_ticks is None
+    before=deepcopy(link.summary());link.observe_epoch();assert link.summary()==before
+    start(m,RETURN);m.cpu.run(1)
+    preview_metadata(m,size=size);assert drain_native(m)==bytes(size)
+    assert chip.next_frame_ticks is not None
+    request(m,0x27,[]);consume_camera_reply(m,0x27,0x03B26ED2,0x03B26EFE)
+    advance_epoch(m,camera.PREVIEW_PERIOD_TICKS*2)
+    assert chip.next_frame_ticks is None and not link.pending and link.event is None
+    assert chip.previews==2 and chip.phase=='configured'
+    link.validate_state()
+
+
 def test_original_preview_stop_then_camera_close_consumers(camera_machine):
     m=camera_machine;link=m.board.external_link
     request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
@@ -153,8 +215,8 @@ def test_camera_negative_wire_shapes_reject_before_effects(camera_machine,change
     if changed=='no-event':action=lambda:chip.begin_read(0x1000,1)
     elif changed=='width':action=lambda:chip.read_stream(True)
     elif changed=='sequence':action=lambda:chip.acknowledge(0x1FFF,0xFFFF)
-    elif changed=='unread':action=lambda:chip.notify()
-    elif changed=='format':action=lambda:chip.request(0x20,[1,1,2,0])
+    elif changed=='unread':action=lambda:chip.notify(m.board.timers.elapsed_ticks)
+    elif changed=='format':action=lambda:chip.request(0x20,[1,1,3,0])
     else:action=lambda:chip.request(0x23,[])
     with pytest.raises(Trap):action()
     assert chip.summary()==before

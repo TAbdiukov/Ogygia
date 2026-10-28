@@ -223,8 +223,17 @@ class ExternalLink:
 
     def observe_epoch(self):
         self._structure()
+        ticks,epoch=self._clock()
+        if (self.phase=='started' and not self.pending and self.reply is None and self.event is None
+                and self.response_code is None and self.metadata is None and not self.arguments
+                and self.transfer is None and not self.reset_low and not self.irq_asserted
+                and self.camera.preview_due(ticks)):
+            # The previous frame's real0505 completed before this saved virtual
+            # deadline. Reuse its scalar generator, then publish on a later
+            # positive device epoch through the ordinary metadata/IRQ path.
+            self._schedule('event',*self.camera.advance_preview(ticks))
         if not self.pending or self.reply is not None or self.event is not None:return
-        p=self.pending[0];ticks,epoch=self._clock()
+        p=self.pending[0]
         if ticks<=p['ticks'] or epoch<=p['epoch'] or self.machine.instruction_entries<=p['entries']:return
         # Every fallible check precedes publication and the IRQ effect.
         if self.machine.board.interrupts.owners.get(SOURCE)!=OWNER:
@@ -355,7 +364,7 @@ class ExternalLink:
                 self._journal('interrupt_ack',command=value)
                 return
             if value==0x0505 and pc==0x03B273C2:
-                self.camera.notify();return
+                self.camera.notify(self._clock()[0]);return
             if value==0x0505 and pc==0x03B256F4 and self._sound() is not None:
                 if self.transfer is None or self.transfer['kind']!='sound':
                     self._fail('sound notification lacks its native chunk')
@@ -454,7 +463,8 @@ class ExternalLink:
                     or any(p['code']in camera_policy.EVENTS and p['kind']=='event' for p in self.pending)):
                 self._fail('previous camera metadata has not completed its native response')
             # Reserve the complete causal batch before either queue append.
-            if len(self.pending)+(2 if value in(0x62,0x22,0x25) else 1)>8:
+            camera_restart = value == 0x20 and self.camera.configuration_emits_frame(self.arguments)
+            if len(self.pending)+(2 if value in(0x62,0x22,0x25) or camera_restart else 1)>8:
                 self._fail('bounded completion queue cannot hold the whole command batch')
             mode=self.arguments[0] if value==0x62 else None
             camera_event=None

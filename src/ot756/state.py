@@ -155,6 +155,8 @@ def before_save(machine):
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
     _sound_live_state(machine,payloads=True)
+    if getattr(machine,'_legacy_camera_video_restore',False) is not False:
+        raise ValueError('OT756 cannot save an unfinished camera video-policy adoption')
     _source0_sample_live_state(machine)
     _uart_live_state(machine)
     _bank_timer_live_state(machine)
@@ -188,6 +190,7 @@ def before_save(machine):
         raise ValueError('Release OT756 host keys before saving state')
     if getattr(machine.profile, 'virtual_external_port', False):
         machine.board.external_link.validate_state()
+        _camera_clock(machine.board.external_link.camera,machine.board.timers.elapsed_ticks)
     if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif', 'rom_jpeg', 'image_widget_layout'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
@@ -216,11 +219,21 @@ _EXTERNAL_SHADOW_PREVIOUS_POLICY='ot756-external-link-available-service-v2'
 _EXTERNAL_SHADOW_CURRENT_POLICY='ot756-external-link-available-service-v3'
 _JPEG_PREVIOUS_POLICY='ot756-jpeg-blank-catalog-library-v1'
 _JPEG_ABORT_POLICY='ot756-jpeg-blank-catalog-library-v2'
+_CAMERA_VIDEO_PREVIOUS_POLICY='ot756-virtual-camera-static-rgb565-black-jpeg-v1'
+_CAMERA_VIDEO_CURRENT_POLICY='ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2'
+
+
+def _before_camera_video_configuration(config):
+    """Retain the complete RGB-only core, including the shared layout guard."""
+    result=dict(config)
+    if result.get('camera_policy')==_CAMERA_VIDEO_CURRENT_POLICY:
+        result['camera_policy']=_CAMERA_VIDEO_PREVIOUS_POLICY
+    return result
 
 
 def _before_image_widget_layout_configuration(config):
     """The shared layout assist has no saved fields or resource adoption."""
-    result=dict(config);result.pop('image_widget_layout_policy',None)
+    result=_before_camera_video_configuration(config);result.pop('image_widget_layout_policy',None)
     return result
 
 
@@ -486,7 +499,35 @@ _CAMERA_CLASS='ot756.camera.VirtualCamera'
 _CAMERA_PATH=[['attr','board'],['attr','external_link'],['attr','camera']]
 
 
-def _camera_saved_schema(machine,manifest,*,old):
+def _camera_adoption_deadline(values,ticks):
+    from .camera import PREVIEW_PERIOD_TICKS
+    return ticks+PREVIEW_PERIOD_TICKS if (
+        values.get('phase')=='preview' and values.get('frame_kind')=='preview'
+        and values.get('frame_ready') is True and values.get('frame_offset')==values.get('frame_size')
+        and values.get('pending_ack') is False and values.get('read_cursor') is None
+        and values.get('read_limit') is None and values.get('chunk_read_bytes')==0
+        and values.get('cancel_mask') is None and values.get('response_words')==[]) else None
+
+
+def _camera_clock(controller,ticks):
+    from .camera import PREVIEW_PERIOD_TICKS
+    if(type(ticks)is not int or ticks<0 or controller.next_frame_ticks is not None
+            and controller.next_frame_ticks>ticks+PREVIEW_PERIOD_TICKS):
+        raise ValueError('OT756 camera next-frame deadline exceeds saved board clock')
+
+
+def _complete_legacy_camera_video_restore(machine):
+    marker=getattr(machine,'_legacy_camera_video_restore',False)
+    if marker is False:return
+    if marker is not True:raise ValueError('Invalid camera video-policy adoption marker')
+    camera=machine.board.external_link.camera
+    if camera.next_frame_ticks is not None:
+        raise ValueError('Old RGB-only camera cannot own a new deadline')
+    camera.next_frame_ticks=_camera_adoption_deadline(vars(camera),machine.board.timers.elapsed_ticks)
+    del machine._legacy_camera_video_restore
+
+
+def _camera_saved_schema(machine,manifest,*,old,legacy_v1=False):
     """Only a declared old identity may omit the wholly unused camera."""
     from .camera import VirtualCamera,FIELDS
     nodes=manifest['graph']['nodes'];counts=_encoded_reference_counts(nodes)
@@ -528,7 +569,7 @@ def _camera_saved_schema(machine,manifest,*,old):
     index=ref(attrs.get('camera'));node=nodes[index]
     if(set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
             or node['cls']!=_CAMERA_CLASS or node['path']!=_CAMERA_PATH
-            or counts[index]!=1 or set(node['attrs'])!=FIELDS
+            or counts[index]!=1 or set(node['attrs'])!=(FIELDS-{'next_frame_ticks'} if legacy_v1 else FIELDS)
             or ref(node['attrs'].get('machine'))!=root):
         raise ValueError('Invalid dedicated camera attachment or fields')
     seen={index}
@@ -544,8 +585,32 @@ def _camera_saved_schema(machine,manifest,*,old):
         return tuple(item['items']) if item['kind']=='tuple' else list(item['items'])
     values={k:value(v,_CAMERA_PATH+[['attr',k]]) for k,v in node['attrs'].items() if k!='machine'}
     if seen!=owned:raise ValueError('Unattached hidden camera graph data')
+    board=nodes[ref(nodes[root]['attrs'].get('board'))]
+    timer=nodes[ref(board.get('attrs',{}).get('timers'))]
+    if board.get('cls')!='ot756.board.Board' or timer.get('cls')!='ot756.timers.Timers':
+        raise ValueError('Foreign camera saved board clock')
+    ticks=timer.get('attrs',{}).get('elapsed_ticks')
+    if type(ticks)is not int or ticks<0:raise ValueError('Invalid camera saved board clock')
+    if legacy_v1:values['next_frame_ticks']=_camera_adoption_deadline(values,ticks)
     temporary=VirtualCamera(machine);vars(temporary).update(values)
     temporary.validate_state()
+    _camera_clock(temporary,ticks)
+    if legacy_v1:
+        configuration=values['configuration'];response=values['response_words']
+        if(configuration is not None and len(configuration)>2 and configuration[2]==2
+                or len(response)>2 and response[2]==2):
+            raise ValueError('Old RGB-only camera identity contains YUV camera work')
+        wire={key:_battery_graph_value(nodes,attrs.get(key))for key in('reply','event','pending','history')}
+        if type(wire['pending'])is not list or type(wire['history'])is not list:
+            raise ValueError('Invalid old RGB-only camera protocol provenance')
+        packets=[wire['reply'],wire['event'],*wire['pending'],*wire['history']]
+        for packet in packets:
+            if type(packet)is not dict:continue
+            words=packet.get('words');arguments=packet.get('arguments')
+            if(packet.get('code')==0x23 and type(words)is list and len(words)>2 and words[2]==2
+                    or packet.get('opcode')==0x20 and type(arguments)is list
+                       and len(arguments)>2 and arguments[2]==2):
+                raise ValueError('Old RGB-only camera identity contains YUV protocol provenance')
 
 _SOUND_CLASS='ot756.sound.SoundChip'
 _SOUND_PATH=[['attr','board'],['attr','sound']]
@@ -1590,7 +1655,8 @@ def validate_archive(machine,manifest,blobs):
         old=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY)
     _factory_saved_schema(machine,manifest,blobs,
         old=matched.get('flash_policy')!=_FACTORY_CURRENT_POLICIES['flash_policy'])
-    _camera_saved_schema(machine,manifest,old='camera_policy'not in matched)
+    _camera_saved_schema(machine,manifest,old='camera_policy'not in matched,
+        legacy_v1=matched.get('camera_policy')==_CAMERA_VIDEO_PREVIOUS_POLICY)
     _sound_saved_schema(machine,manifest,blobs,old='sound_policy' not in matched)
     _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
@@ -1753,6 +1819,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_camera_video_configuration(current)
+    retained=_before_camera_video_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_camera_video_variants(machine,current):
     previous=_before_image_widget_layout_configuration(current)
     retained=_before_image_widget_layout_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained
@@ -3305,6 +3377,8 @@ def prepare_memory(machine, manifest):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 UART component configuration')
+    if matched.get('camera_policy')==_CAMERA_VIDEO_PREVIOUS_POLICY:
+        machine._legacy_camera_video_restore=True
     if 'source0_sample_policy'not in matched:
         ticks,epoch=_source0_sample_saved_schema(machine,manifest,{},old=True)
         sample=machine.board.source0_sample
@@ -3334,6 +3408,7 @@ def new_object(cls, machine):
 
 def after_load(machine):
     # Consume the replacement-local scalar before any peer validator can join it.
+    _complete_legacy_camera_video_restore(machine)
     _complete_legacy_window_restore(machine)
     _complete_legacy_queued_ack_restore(machine)
     _complete_legacy_queued_latch_restore(machine)
@@ -3475,6 +3550,7 @@ def after_load(machine):
     if getattr(machine.profile, 'virtual_external_port', False):
         machine.board.external_link.firmware = None
         machine.board.external_link.validate_state()
+        _camera_clock(machine.board.external_link.camera,machine.board.timers.elapsed_ticks)
     from .channel_config import ChannelConfig
     if type(machine.board.channel_config) is not ChannelConfig or machine.board.channel_config.machine is not machine:
         raise ValueError('OT756 channel configuration ownership mismatch')
