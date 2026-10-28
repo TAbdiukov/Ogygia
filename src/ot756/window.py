@@ -5,6 +5,7 @@ key ownership. It does not publish guest key messages, assert keypad IRQs,
 advance board time or establish a successful menu/Home interaction.
 """
 from hashlib import sha256
+import sys
 from types import SimpleNamespace
 
 from phoneemu.display import Frame
@@ -13,6 +14,15 @@ from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
+
+
+def report_error(reason):
+    """Keep diagnostics visible immediately, without breaking window recovery."""
+    try:
+        if sys.stderr is not None:
+            print('[emulator] ' + reason, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass  # A missing/closed console must not hide the persistent UI notice.
 
 
 KEY_ROWS = (
@@ -177,8 +187,10 @@ class OT756Window(SharedPhoneWindow):
                 self.set_notice('Audio: ' + audio_error, timeout=None)
         error = self.native_errors.take() if self.native_errors is not None else None
         if error is not None:
+            reason = f"Firmware error {error['event']:#x}:{error['code']:#06x}"
+            report_error(reason)
             self.set_status('Native firmware reported an error')
-            self.set_notice(f"Firmware error {error['event']:#x}:{error['code']:#06x}", timeout=None)
+            self.set_notice(reason, timeout=None)
         return result
 
     def _release_contacts(self):

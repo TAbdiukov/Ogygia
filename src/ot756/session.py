@@ -4,7 +4,7 @@ import time
 from phoneemu.errors import Trap
 from phoneemu.savestates import SlotStore
 
-from .window import OT756Window
+from .window import OT756Window, report_error
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -108,8 +108,10 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         if paused is None or paused[1] != 1:
             result, paused = reason, (reason, 1)
         row = dict(origin=origin, reason=reason)
-        if row not in host['errors'] and len(host['errors']) < 16:
-            host['errors'].append(row)
+        if row not in host['errors']:
+            report_error(reason)
+            if len(host['errors']) < 16:
+                host['errors'].append(row)
         # An unavailable trace or input cleanup must not hide the first error
         # or close an otherwise usable host window.
         try:
@@ -222,6 +224,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     if adopted:
                         retain_error(error, 'replacement')
                     elif isinstance(error, (Trap, ValueError, OSError)):
+                        report_error(str(error))
                         try:
                             machine.trace('host', 'window_action_failed', action=action, reason=str(error))
                         except Exception:

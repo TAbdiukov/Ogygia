@@ -12,6 +12,12 @@ Backend cleanup failures remain persistent audio advisories.
 
 Execution traps and other runtime, interface or presentation errors leave a
 persistent notice in the emulator window and preserve the last native LCD image.
+The same full error is flushed immediately to console stderr, independently of
+trace settings and before waiting for window close. Repeated presentation errors
+already retained in the bounded host record do not flood the console. A closed
+or unavailable console leaves the UI recovery path usable. Rejected host actions
+and flagged native firmware error notices also report to stderr; ordinary native
+log messages remain silent. This keeps AT stdout available for native replies.
 The guest stays paused until a successful Reset or state load, or window close.
 Closing after an unrecovered error retains status 1. A failed replacement keeps
 the existing phone; an error after adopting a validated replacement reports that
@@ -40,6 +46,13 @@ to the window; rebind/close removes them, including during failed input cleanup.
 No OT-715 logger or shutdown ABI is reused.
 
 ## Validation and limits
+
+The 28 October console follow-up passes all39 stopped-window and native-error
+checks with the external OT-756 image, without failures or skips (9.58s;
+`artifacts/shared/ot756-port/console-errors-20261028-001.xml`). Full regression
+remains deferred. The checks assert full stderr text alongside
+the persistent UI notice, including a failed trace writer and native flagged
+logger output.
 
 Focused **114 passes all 178 selected checks**, with zero failures, errors or
 skips: 19 new stopped-window/error cases and 159 retained host, input and power

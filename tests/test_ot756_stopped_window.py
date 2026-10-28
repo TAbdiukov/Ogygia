@@ -13,7 +13,7 @@ from test_ot756_normal_shutdown import enter, finish, protected
 
 @pytest.mark.parametrize('error', (Trap('native guard'), ValueError('invalid peripheral'),
                                   OSError('host endpoint'), RuntimeError('unexpected runtime')))
-def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tmp_path, error):
+def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tmp_path, capsys, error):
     m, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 5)
     polls = []
     def failed(count):
@@ -26,6 +26,8 @@ def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tm
     assert ui.closed and len(polls) == 1 and host['requested_opportunities'] == 1
     assert ui.notices[-1].endswith(str(error)) and host['errors'][0]['origin'] == 'execution'
     assert any('Emulation stopped' in value for value in ui.statuses)
+    captured = capsys.readouterr()
+    assert captured.out == '' and captured.err == '[emulator] ' + result + '\n'
 
 
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
@@ -105,7 +107,7 @@ def test_persistent_old_display_failure_cannot_hide_an_already_collected_reset(m
     assert host['resets'] == 1 and len(host['errors']) == 1 and ui.closed
 
 
-def test_diagnostic_trace_failure_cannot_hide_the_original_visible_error(monkeypatch, tmp_path):
+def test_diagnostic_trace_failure_cannot_hide_the_original_visible_error(monkeypatch, tmp_path, capsys):
     m, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 3)
     def trace(*args, **kwargs): raise OSError('trace storage failed')
     def failed(count):
@@ -115,6 +117,7 @@ def test_diagnostic_trace_failure_cannot_hide_the_original_visible_error(monkeyp
     _, result, status, host = session.run_windowed(m, settings, max_quanta=0)
     assert calls == [1] and status == 1 and result == 'original CPU guard'
     assert ui.notices[-1] == result and host['errors'][0]['reason'] == result
+    assert capsys.readouterr().err == '[emulator] original CPU guard\n'
 
 
 def test_actual_original_power_sequence_retains_window_without_more_cpu_or_time(
