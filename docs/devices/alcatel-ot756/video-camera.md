@@ -189,6 +189,48 @@ failed CPU is resumed. A longer recording starts independently from healthy011,
 and the ordinary Back/reopen continuation starts from the healthy013 Stop
 archive.
 
+## Positive-duration recording and retained review014/017
+
+Trial014 continues the healthy011 encoder-returned archive on the final
+8e3e3ce producer for32,800 more raw counter ticks, about one virtual counter
+second, using explicit2000/4 invocation allowances. Native Video132 remains
+active without a Trap throughQ55083/T613228. Five more original03B320F6 calls
+return1 with matching native task/SP; their actual caller length cells contain
+13,1911,1913,1911 and1911 bytes. The native frame index now contains six
+encoded frames, including the earlier325-byte first frame.
+
+Descriptor+72 is the accumulated native frame timestamp delta, rather than a
+byte count. Original03B3297E stores encoded length separately in each frame row;
+03B32986 computes the timestamp delta,03B32990 adds it to descriptor+72 and
+03B329B4 increments frame count. The first frame has delta0 by construction.
+The accumulator progresses202→403→605→807→1009 during014. Existing frozen
+observer fields named `retained_bytes` are preserved with this corrected
+interpretation; they do not measure encoded byte length. See the independent
+[frame timing audit](video-encoder-frame.md) for the original instructions.
+
+Trial017 starts from that healthy positive-duration recording. Physical
+left-soft Stop invokes original03DE0A34→03E3C1FA atQ55600; the service returns0
+atQ55601. Original03DE093C now follows its retained-output branch. The driver
+restores RGB through03B2C732, then performs original preview stop and camera
+close atQ56205/Q56206. Original03DDFE38 publishes retained Video review136;
+the healthy archive atQ56423/T618588 has frame count6 and timestamp total1211.
+The camera is closed in processor mode2, with no frame or cadence deadline.
+
+This verifies original initialization, blank RGB/YUV sensor transfers, native
+encoding, a positive recording duration, real Stop and retained review. It does
+not save a permanent album3GP file or invoke playback. The immediate136 LCD
+capture still retains the earlier Stop/timer image while native review drawing
+progresses; the actual new review's C handler subsequently draws the original
+warning that the retained video will be lost. Native dialog confirmation,
+normal Back and reopen are checked as a following continuation.
+
+| Preserved evidence | SHA-256 |
+| --- | --- |
+| `video-native-014-20261029/report.json` | `9de1616c3edb4fcac207d9611764034d1b7f9699c575ef835f3ce83856c25217` |
+| `video-native-014-20261029/01-native-recording-after-one-virtual-second.ppst` | `0707d9bb637458d3ffee039c3f6598332a90144a5664e0c813b6ecb9b5f3c2a7` |
+| `video-native-017-20261029/report.json` | `69386017323ffd5d403952ee5c23604ceb51089ccaa071f609c32746e084c137` |
+| `video-native-017-20261029/02-native-recorded-clip-review.ppst` | `8c60b206ec0f25cd90c68d16baca82be5205bcef417da418ec770acc955fedf1` |
+
 ## Native preview exit and reopen009
 
 The external OT-756 image has SHA-256
