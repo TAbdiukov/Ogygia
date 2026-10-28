@@ -1,12 +1,12 @@
 # Virtual blank camera
 
-**Scoped native lifecycle accepted:** initialization, full blank-preview
+**Recorded v1 native lifecycle:** initialization, full blank-preview
 consumption, temporary JPEG-save return0, busy-clear/caller return and visible
 black photo review pass. The actual review C → confirm discard → viewfinder C
 route closes Camera to its real Photo/Video parent; physical Select reopens it,
 followed by2,000 ordinary epochs without a trap and an exact save/load audit.
-The captured/reviewed frame is deterministic black. Viewfinder composition
-remains limited: even the settled reopened LCD retains the prior Photo/Video
+The captured/reviewed frame is deterministic black. On that v1 run, viewfinder
+composition remains limited: even the settled reopened LCD retains the prior Photo/Video
 list although native camera RAM is fully black and consumed. Short physical
 Deny takes a different route to Home. The later
 [shared NULL-image layout policy](shared-image-widget-layout.md) prevents the
@@ -21,8 +21,11 @@ epochs and exact archive replacement on its frozen v1 source. That result
 establishes preview behavior; recording and saved-clip evidence have a separate
 scope.
 
-The camera is an explicit virtual policy,
-`ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
+The current camera is an explicit virtual policy,
+`ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2`. It has no host-camera
+input. V2 adds a preview cadence with backpressure and the native128×96
+planar4:2:0 recording input described below. Dated native claims use v1 unless
+a v2 source is explicitly named; the v1 saved-state chain is preserved.
 The native still-camera application keeps its original initialization, image
 consumer, filesystem calls, display operations and exit behavior. The processor
 service supplies deterministic blank data through its original indexed bus.
@@ -36,6 +39,15 @@ represents black. Each original stream read obtains zero; there is no allocated
 preview raster or conversion loop. Original firmware consumes the bytes into
 its own framebuffer. Trial014 verifies that black data in saved native RAM;
 the visible composition result retains the earlier Photo/Video list.
+
+Native Video output kind2 is limited to128×96 planar4:2:0:12,288 luma bytes
+equal0 followed by two3,072-byte neutral chroma planes equal128. The processor
+supplies zero luma and repeating80 chroma bytes as scalar reads; it allocates
+no YUV raster. This
+18,432-byte input is consumed by the original Video encoder and display
+converter. RGB565 still-preview data and the immutable JPEG catalog retain
+their existing formats and values. [Video evidence](video-camera.md)
+distinguishes preview, recording-input and saved-output acceptance.
 
 The original resolution tables at raw `B84BDC`/`B84BA9` join native selectors to
 128x96,128x72,128x160,128x128,64x64 and32x32. The largest native preview is
@@ -77,8 +89,12 @@ used for navigation only; instruction decoding confirms the bus operations.
 | `03B2728E` | Sequence poll, bounded stream reads,FFFF acknowledgment and0505 notification |
 | `03BBAB68` | Original ARM eight-word stream load |
 
-Command20 retains the guest's resolution, flags and still-output selection. The
-video output kind2 remains unsupported. Command24 stores no image work; its
+Command20 retains the guest's resolution, flags and output selection. Output
+kind0 uses RGB565 at the six catalog dimensions; kind2 admits only128×96
+planar4:2:0. Switching an active preview between these kinds creates a new frame
+without requiring command22, matching native03B2C6B6/03B2C732. A command20
+causal batch still publishes its real reply before its later metadata event.
+Command24 stores no image work; its
 native bounded settings retain the same blank output. Command28 is a declared
 virtual sensor-register read returning status0/value0. The original consumer
 checks status0 and copies the byte without an identity comparison; native
@@ -96,7 +112,10 @@ response releases its JPEG.
 Preview response1 is the original consumer's rejection/inhibit path. Its two
 originalFFFF stores cancel both advertised windows. Only after both stores
 retire can one replacement initial-frame event publish at a positive later
-epoch. An accepted blank frame never schedules another preview automatically.
+epoch. Event23 carries size-high16, size-low16, type and extra, rather than a
+status followed by size: native03B27484 combines the first two words and
+multiplies by2. RGB565 uses `[0, bytes/2, 0, 0]`; planar4:2:0 uses
+`[0, 9216, 2, 0]`.
 
 Data availability is a processor-local sequence, not an IRQ or guest flag. The
 reader must consume every word in the current bounded window beforeFFFF can
@@ -105,10 +124,22 @@ available. Partial reads, overreads, skipped bytes, early acknowledgments and
 orphan notifications reject. Reads and polls create no time. No host callback,
 task wake, CPU return, guest RAM or LCD write implements completion.
 
-Only the initial preview and explicit native reconfiguration/capture create a
-frame. There is no recurring host preview event and no repeated blank-screen
-redraw. Native input, capture and exit remain available through their existing
-task/IRQ routes.
+V2 arms the next preview only after the accepted frame is fully consumed and
+its final original0505 ACK retires. The saved scalar deadline is3,280 further
+ticks of the declared32,768-tick counter, approximately100ms. When due, a new
+frame can queue only with idle command/reply/event/transfer state and no
+asserted link IRQ; publication still requires a positive later epoch and real
+guest work. Each full read/ACK therefore applies backpressure. Capture,
+stop27, close29 and processor-mode changes clear the old preview/deadline.
+There is no per-frame raster allocation, host image conversion, callback or forced
+LCD update. Original firmware owns composition, LCD operations and controls.
+The cadence is virtual policy, not measured sensor timing.
+
+The earlier v1 policy stopped after an accepted frame. The original Video
+start request03B2CE14 only records pending work;03B2C8D0 needs a later genuine
+preview completion before issuing the kind2 command20. Continued frames are
+therefore required for native recording start and stop transitions. The
+historical v1 lifecycle evidence below does not establish those v2 transitions.
 
 The supported capture route does not stop preview first: `03B2CC86` requires
 native preview state1 and queues7045; `03B2C0A8` calls `03B2721E`, which issues
@@ -120,19 +151,30 @@ and `d6bc6b2f632edac009f2694555feb9e7cab168f35f75edfaa84cecebeeeeb361`.
 ## State and validation
 
 The camera is a dedicated processor-owned state object. Configuration, generation,
-frame kind/size/offset, native read extent, sequence, acknowledgment and response
-payload are serialized. Immutable JPEGs are reconstructed from the module policy
+frame kind/size/offset, native read extent, sequence, acknowledgment, response
+payload and optional next-preview deadline are serialized. Immutable JPEGs are reconstructed from the module policy
 and are not archive payload blobs. Current archives require an explicit unique
 camera attachment with exact primitive fields and bounded progress. A saved
 frame must retain its actual metadata owner or completed native response.
 
-Every earlier complete identity stays unchanged. The preceding current core is
-appended as one final compatibility identity. It may adopt only the wholly
+V2 retains every preceding complete configuration identity. Genuine v1 camera
+fields, CPU, clocks and memory blobs remain unchanged on adoption; a consumed
+preview with its final ACK complete gains only a future next-frame deadline.
+Unconsumed, pending-ACK or dormant v1 work gains no deadline. A v1 identity
+cannot claim new type2 input or v2 cadence state. The101 focused state checks
+pass without failures or skips, covering81 current/compatibility cases and20
+retained camera-state cases. These are focused checks, not a full regression.
+Their reports are
+`artifacts/shared/ot756-port/camera-video-state-focused-20261029-003.xml` and
+`artifacts/shared/ot756-port/camera-video-legacy-state-20261029-004.xml`.
+
+The original v1 introduction retained every earlier complete identity. Its preceding current core was
+appended as one final compatibility identity. It could adopt only the wholly
 dormant constructor camera; it cannot hide active work in an older identity or
 silently retime device clocks. The shared historical fixture projection removes
 only that proven unused attachment before applying earlier sound projections.
 
-Current production evidence under ignored `camera-draft-20261026/`:
+Historical v1 production evidence under ignored `camera-draft-20261026/`:
 
 - `production-focused-001.xml`:51PASS/0FAIL/0SKIP,60.13s. This contains29
   firmware-free policy checks,10 original native transport cases and12 archive
