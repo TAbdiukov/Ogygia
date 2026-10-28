@@ -47,3 +47,22 @@ selection passes **107 checks, zero failures/errors/skips**. These are input
 and configuration contracts, including read-width rejection, absence of guest
 memory inspection and unchanged UART/IRQ/clock state while sampling. They do
 not establish a native cold boot or UART acquisition.
+
+## Passive native admission boundary
+
+The original source-`1000` path publishes accepted mask `8` at `B48F10`, then
+branches from `B48F42` to the common epilogue at `B48F5C` without taking the
+power-contact path. The passive admission observer recognizes this separately
+from the retained contact/store witness. It requires the configured boot cable,
+Thumb SVC, the exact predecessor, source register `R4=1000`, owner register
+`R5=031680BC`, the original source cell and accepted mask, and the complete
+original helper instructions/literals. The native caller frame must be in
+ordinary writable memory with the saved `B489ED` return and current leaf return
+`B48EBB`. It records `STARTUP_ADMISSION` only; it neither changes guest registers
+or RAM nor releases a host contact on this path. The LCD startup-frame observer
+and its existing prerequisite checks remain in place.
+
+The focused passive-admission and boot-input selection passes **39 checks with
+zero failures/errors/skips**. Declared mock witnesses test rejection and
+observer side effects; no live firmware frame is injected. A complete original
+cold run must separately establish the actual path and UART service result.

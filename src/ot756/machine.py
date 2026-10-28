@@ -191,21 +191,9 @@ class OT756Machine(CoreMachine):
             if type(timer) is Source0TimerIRQ and timer.poll_yield_boundary(address,width):
                 uc.emu_stop()
                 return
-        if (address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION')
-                and int.from_bytes(self.read(0x031680BE, 2), 'little') & 1):
-            expected = self.firmware.data[0xB48F40:0xB48F60]
-            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
-                    or self.last_instruction != (0x03B48F5A, 2)
-                    or self.read(0x03B48F40, len(expected)) != expected):
-                raise Trap('OT756 native startup-admission boundary guard failed')
-            if self.startup_contact_phase == 'held':
-                self.board.keypad.set_contact(4, 2, False)
-                self.startup_contact_phase = 'released-native-admission'
-                self.trace('key', 'startup_contact_released', logical_key=0x17,
-                           sense=4, drive=2, evidence='original STRH published accepted mask 1')
-            self.mark('STARTUP_ADMISSION', evidence='native contact checks and accepted-mask store',
-                      **self.context())
-            if self.pending and self.pending[0] == 'stop':
+        if address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION'):
+            observed = self._observe_startup_admission(width)
+            if observed and self.pending and self.pending[0] == 'stop':
                 return
         # Code-hook stops precede the original instruction. The replay path
         # changes mappings only, retains all registers, then retries this STM.
@@ -272,6 +260,49 @@ class OT756Machine(CoreMachine):
             self.mark('RUNTIME_RELOCATION', **self.context())
         elif address == 0x03B7FC50:
             self.mark('KERNEL_ENTRY', **self.context())
+
+    def _observe_startup_admission(self, width):
+        """Observe original accepted-source publication before its native POP.
+
+        The contact path retains its original store witness and host contact
+        release. A virtual boot cable uses original source-1000 acceptance,
+        the original branch predecessor and the actual caller's saved frame.
+        Neither path creates an accepted flag or advances guest execution.
+        """
+        accepted = int.from_bytes(self.read(0x031680BE, 2), 'little')
+        if accepted & 1:
+            expected = self.firmware.data[0xB48F40:0xB48F60]
+            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
+                    or self.last_instruction != (0x03B48F5A, 2)
+                    or self.read(0x03B48F40, len(expected)) != expected):
+                raise Trap('OT756 native startup-admission boundary guard failed')
+            if self.startup_contact_phase == 'held':
+                self.board.keypad.set_contact(4, 2, False)
+                self.startup_contact_phase = 'released-native-admission'
+                self.trace('key', 'startup_contact_released', logical_key=0x17,
+                           sense=4, drive=2, evidence='original STRH published accepted mask 1')
+            evidence = 'native contact checks and accepted-mask store'
+        elif (accepted == 8
+                and getattr(self.profile, 'virtual_boot_accessory', None)
+                in ('diagnostic-uart0', 'diagnostic-uart1')):
+            expected = self.firmware.data[0xB48EB4:0xB48F68]
+            sp = self.cpu.reg(13)
+            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
+                    or self.last_instruction != (0x03B48F42, 2)
+                    or self.cpu.reg(4) != 0x1000 or self.cpu.reg(5) != 0x031680BC
+                    or self.cpu.reg(14) != 0x03B48EBB or sp & 3
+                    or not any(region.base <= sp and sp + 24 <= region.base + region.size
+                               and 'r' in region.permissions and 'w' in region.permissions
+                               for region in self.memory.descriptors)
+                    or self.read(sp + 20, 4) != (0x03B489ED).to_bytes(4, 'little')
+                    or self.read(0x03167FE8, 2) != b'\0\x10'
+                    or self.read(0x03B48EB4, len(expected)) != expected):
+                raise Trap('OT756 native boot-accessory startup-admission boundary guard failed')
+            evidence = 'native source-1000 accepted-mask-8 store and branch'
+        else:
+            return False
+        self.mark('STARTUP_ADMISSION', evidence=evidence, **self.context())
+        return True
 
     def _validate_remap(self):
         expected = self.firmware.data[0xB6AE14:0xB6AE60]
