@@ -170,4 +170,33 @@ complete same-policy equality and current source/native identities. Its
 machine-readable report is the ignored `verification.json`. Component tools
 record source/helper identities but lack a tool self-hash; the fixed-work tool
 records source and tool stability separately. The complete OT-715 regression
-selection and shared native/memory contract checks are recorded when finished.
+selection and shared native/memory contract checks are recorded below.
+
+The complete selection comprises all 237 OT-715 test files plus six shared
+native/pending-hook/memory contract files, with external OT-715 and LG firmware.
+Three independent pytest processes use the same native helpers. Their results
+are:
+
+| Group | Passed | Failed | Skipped | Elapsed seconds |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2,566 | 0 | 0 | 1,425.96 |
+| 2 | 2,029 | 1 | 4 | 1,237.40 |
+| 3 | 2,478 | 0 | 5 | 1,125.81 |
+| Initial total | **7,073** | **1** | **9** | Parallel test execution; not a benchmark |
+
+The sole failure is the pre-existing GUI assertion described above, executed
+before its test-only repair. The entire repaired file subsequently passes
+**36 tests, zero skips**; its final retained rerun takes 1.17 seconds. There are
+no unresolved failures. The full selection was not repeated after that
+test-only change. Three skips require optional NumPy acoustic-analysis support;
+six require Windows symlink privileges unavailable to this process. None is
+counted as a pass. The focused firmware port checks have zero skips.
+
+Reports are retained as `ot715-regression-{1,2,3}.log/.xml`,
+`ot715-regression-shards.json`, `regression-summary.json`, the baseline/candidate
+display-failure reproductions and `display-repair.log/.xml`. The first serial
+full-selection attempt was stopped and restarted as these three complete
+groups; its partial output is not a completed regression result. Production
+source remains identical to the final frozen benchmark candidate. These are
+device regression and shared-contract results, not a complete LG/OT-756 suite
+or a new packaged-executable validation.
