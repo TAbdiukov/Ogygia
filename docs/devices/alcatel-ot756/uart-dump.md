@@ -15,6 +15,9 @@ unknown controls and ambiguous transactions instead of treating them as data.
 The emulator now exposes optional [native boot accessory inputs](boot-accessory.md)
 for a diagnostic cable and RTC/alarm wake. They supply hardware inputs consumed
 by original firmware; their existence alone does not establish UART readiness.
+The [activation investigation](uart-activation-evidence.md) records native cold
+admission, the storage ordering/write-protection obstacle, and the separate
+CPROT and CP14 magic-marker leads.
 
 The native protocol and command grammar are recovered from the supported
 external image. Complete menu-to-UART activation and a full 16-MiB acquisition
