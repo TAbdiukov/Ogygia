@@ -360,6 +360,26 @@ def _published_owner(stream, request):
             and stream.machine.read(stream.SOURCE,8) == token['source'])
 
 
+def owns_setup_message(stream, address):
+    """Identify the current generated setup despite a later file descriptor.
+
+    Descriptor copying can precede consumption of the earlier queued2A09.
+    Its published node/body, not the replacement descriptor, owns this arm.
+    The ordinary key observer still proves the complete live setup context.
+    """
+    m, cpu = stream.machine, stream.machine.cpu
+    if (address != 0x03CD85E4 or m.read(0x03098714, 2) != b'\1\1'
+            or m.factory_fallback.key_sound_resources.packed <= stream.row_generation
+            or m.u32(cpu.reg(13) + 4) != 0x03CD8687):
+        return False
+    token = stream.prestart_publication
+    if (type(token) is not dict or token.get('phase') not in ('candidate', 'published')
+            or type(token.get('node')) is not int or m.u32(0x03093D6C) != token['node']):
+        return False
+    return (_published_owner(stream, m.read(0x03098733, 1)[0])
+            and m.read(token['node'] + 6, 22) == token['body'])
+
+
 def _retired_radio(stream, request):
     if not _published_owner(stream,request):
         return False

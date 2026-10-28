@@ -1,5 +1,10 @@
 # OT-715 native final DSP transaction and power removal
 
+The [28 October shared-setup regression repair](shutdown-regression-2026-10-28.md)
+restores the current physical Home/no-SIM shutdown routes after newer file
+prestart observers incorrectly claimed queued key and later wake setups.
+The earlier terminal-protocol evidence below retains its original scope.
+
 ## VERIFIED OBSERVATION — the reported0129 belongs to shutdown
 
 The external six-MiB image used here has SHA256

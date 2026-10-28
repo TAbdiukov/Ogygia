@@ -142,12 +142,12 @@ def _context(stream, address):
     return m, cpu
 
 
-def _setup_clock(stream):
+def _setup_clock(stream, *, radio=1):
     from . import file_sound_precontrol
-    return file_sound_precontrol.matches_clock(stream, active=None)
+    return file_sound_precontrol.matches_clock(stream, active=None, radio=radio)
 
 
-def _source(stream, token):
+def _source(stream, token, *, radio=1):
     m = stream.machine
     if not _balanced(stream):
         _fail('file source no longer owns a balanced fresh setup')
@@ -164,8 +164,27 @@ def _source(stream, token):
             or m.read(0x0309872C, 8) != token['parameters']
             or m.read(0x0309872B, 1) != bytes((token['format'],))
             or m.read(0x0307EBE1, 1) != bytes((token['format'] + 1,))
-            or m.read(0x03098738, 1) != b'\0' or not _setup_clock(stream)):
+            or m.read(0x03098738, 1) != b'\0' or not _setup_clock(stream, radio=radio)):
         _fail('lost its untouched file source, empty ring or clock ownership')
+
+
+def _pending_wake_setup(stream, token):
+    """Leave the proved post-C/RF Drum request to its native wake START.
+
+    This is not a generic file cancellation lease. Check the existing wake
+    origin and all live source/empty-ring witnesses before declining it.
+    """
+    from . import melody_wake
+    m = stream.machine
+    if (stream is not stream.guard.melody_stream or token['descriptor'] != melody_wake.DESCRIPTOR
+            or stream.starts or stream.controls or stream.data_frames
+            or m.read(0x03094FA3, 3) != bytes(3) or m.read(0x0307EB6C, 1) != b'\0'):
+        return False
+    origin = (stream.guard.radio_transport.copy_generations,
+              melody_wake.release_proof(stream), token['descriptor'])
+    melody_wake.origin_shape(stream, origin)
+    _source(stream, token, radio=0)
+    return True
 
 
 def observe(stream, address):
@@ -201,6 +220,9 @@ def observe(stream, address):
         stream.prestart_setups += 1
         try:
             _shape(stream, candidate)
+            if _pending_wake_setup(stream, candidate):
+                stream.prestart_setups = prior
+                return False
             _source(stream, candidate)
         except Exception:
             stream.prestart_setups = prior

@@ -514,6 +514,15 @@ class SoundResourceGuard:
     def key_cancel(self, uc, address, size, data):
         guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
         from . import file_sound_prestart
+        if address == 0x03CD85E4:
+            stream = self._key_stream()
+            from . import key_sound_prestart
+            if stream is not None and key_sound_prestart.owns_setup_message(stream, address):
+                # A replacement file can already own the descriptor while
+                # this earlier generated setup still owns the queued body.
+                # Its existing key guard proves source/ring/task/RF ownership.
+                stream.cancel_armed(uc, address, size, data)
+                return
         melody = getattr(guard, 'melody_stream', None)
         if melody is not None:
             file_sound_prestart.observe(melody, address)
