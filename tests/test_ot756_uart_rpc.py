@@ -170,9 +170,12 @@ def test_wire_requests_execute_original_dispatch_parse_copy_checksum_and_reply_f
             return sent[-1]
     try:
         reader = rpc.DiagnosticReader(OriginalDispatcherLink())
-        for address, size in ((0x03800000, 128), (0x03b8a37c, 256)):
-            assert reader.read_block(address, size) == machine.read(address, size)
-        assert len(sent) == 4 and len(allocations) == 4
+        for address, size in ((0x03800000, 128), (0x03b8a37c, 256),
+                              (0x02800000, 128), (0x02ffc000, 128)):
+            expected = (machine.flash.read_array_bytes(address, size)
+                        if address < 0x03000000 else machine.read(address, size))
+            assert reader.read_block(address, size) == expected
+        assert len(sent) == 8 and len(allocations) == 8
     finally:
         for hook in hooks:
             machine.uc.hook_del(hook)

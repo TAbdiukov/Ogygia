@@ -128,7 +128,7 @@ entry points or permission to assume physical memory aliases.
 | Command table raw `B8A37C`, original dispatcher `B46D18` | Command 3 selects `B5D1A8`; command 0x29 selects `B47C06`. Typed parameters avoid assuming native buffer addresses. |
 | Original `B5D1A8` and copy import `AEEF40/EA572C` | Copy wrapper takes source, destination, byte count and swaps source/destination before the copy import. The emulator's existing memory-import HLE supplies the missing ROM copy implementation. |
 | Original `B47C06` | Byte sum over `[start,end)`, returned as `(0xFFFF - sum) & 0xFFFF`. |
-| Controlled original dispatcher execution | Actual encoded client requests run through original typed argument parsing, command dispatch and reply formatting. Only allocation and RTOS enqueue are declared fixture services; reply bytes and checksum results are not fabricated. 128-byte ROM and 256-byte command-table reads match their external backing. |
+| Controlled original dispatcher execution | Actual encoded client requests run through original typed argument parsing, command dispatch and reply formatting. Only allocation and RTOS enqueue are declared fixture services; reply bytes and checksum results are not fabricated. Reads cover 128-byte upper ROM, 256-byte command table, 128 bytes at lower flash 02800000 and 128 bytes at protected lower flash 02FFC000. Lower-bank expectations use actual committed NOR ARRAY bytes; both copy and original checksum execute through the existing flash model. |
 | Original menu `D8A34E/D8A55C` and config producer `B3E0D0` | List indices 4/5 label UART Test/UART Norm and request diagnostic selection 0/1 through config 0x1003. This is binary/reference evidence, not accepted complete physical menu navigation or a working UART session. |
 
 Copy request payload:
@@ -190,3 +190,10 @@ engineering menu or diagnostic initializer. Their ignored reports are:
 
 These three bounded unsuccessful routes leave native diagnostic activation
 unresolved. They do not prove that every phone stage or menu route lacks it.
+
+The focused native-RPC selection was rerun after adding the two lower-bank
+extents to its original-dispatcher case: **30 passed, zero skips**, with the
+external image configured and no emulator guard changes. The ignored JUnit
+report is `artifacts/shared/ot756-uart-rpc-lower-flash.xml`. This confirms those
+controlled lower-bank transactions; it does not establish a full-image dump
+or solve diagnostic activation.
