@@ -130,6 +130,8 @@ def parser():
                         help=f'Bytes per read, 1..{MAX_BLOCK} (default: 128)')
     result.add_argument('--reads', type=int, default=3, help='Valid samples before accepting a strict whole-block majority (minimum 2)')
     result.add_argument('--max-attempts', type=int, default=5, help='Maximum transactions per block including failed samples')
+    result.add_argument('--integrity', choices=('checksum-repeat', 'repeat'), default='checksum-repeat',
+                        help='Native XOR plus checksum and repeated blocks (default), or XOR plus repeated blocks only')
     return result
 
 
@@ -166,8 +168,11 @@ def main(argv=None):
             link = DiagnosticLink(transport, timeout=options.timeout)
             print('Negotiating native diagnostics; the phone must have enabled this service on the selected UART.', file=sys.stderr, flush=True)
             link.handshake(selector=selector)
-            reader = RegionReader(DiagnosticReader(link), options.region)
-            metadata = dict(protocol='ot756-native-diagnostic-copy3-checksum41',
+            native_checksum = options.integrity == 'checksum-repeat'
+            reader = RegionReader(DiagnosticReader(link, verify_checksum=native_checksum), options.region)
+            metadata = dict(protocol=('ot756-native-diagnostic-copy3-checksum41' if native_checksum
+                                      else 'ot756-native-diagnostic-copy3-repeat'),
+                            integrity=options.integrity, independent_native_checksum=native_checksum,
                             endpoint=options.tcp or options.port, initial_baud=options.baud,
                             transfer_baud=options.transfer_baud,
                             regions=[dict(address=base, size=size) for base, size in options.region],

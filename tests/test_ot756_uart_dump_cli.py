@@ -66,6 +66,7 @@ def test_region_argument_rejects_malformed_or_empty_ranges(cli, text):
     ['--timeout', 'nan'], ['--timeout', 'inf'], ['--timeout', '0'],
     ['--baud', '0'], ['--block-size', '0'], ['--block-size', '1001'],
     ['--reads', '1'], ['--reads', '6'], ['--port', 'COM3'],
+    ['--integrity', 'repeat', '--reads', '1'],
 ])
 def test_invalid_cli_options_reject_before_transport(cli, tmp_path, monkeypatch, extra):
     monkeypatch.setattr(cli, 'TCPTransport', lambda *_: pytest.fail('Invalid args opened a connection'))
@@ -138,7 +139,7 @@ def test_failed_acquisition_cli_never_reports_completion(cli, tmp_path, monkeypa
         def handshake(self, **kwargs):
             pass
     class Reader:
-        def __init__(self, *_):
+        def __init__(self, *_, **kwargs):
             pass
         def read_block(self, address, count):
             raise ValueError('Synthetic target checksum mismatch')
@@ -154,6 +155,38 @@ def test_failed_acquisition_cli_never_reports_completion(cli, tmp_path, monkeypa
     assert manifest['complete'] is False and manifest['total_attempts'] == 2
     captured = capsys.readouterr()
     assert 'Acquisition failed:' in captured.err and 'Complete:' not in captured.out
+
+
+def test_explicit_repeat_mode_repeats_each_block_without_native_checksum_rpc(cli, tmp_path, monkeypatch):
+    source = bytes(range(8))
+    requests = []
+    class Transport:
+        def close(self):
+            pass
+    class Link:
+        def __init__(self, *args, **kwargs):
+            pass
+        def handshake(self, **kwargs):
+            pass
+        def exchange(self, payload):
+            assert payload[:2] == b'\xc0\x03', 'Repeat mode must not issue checksum or other commands'
+            address, count = unpack_from('<I', payload, 3)[0], unpack_from('<H', payload, 8)[0]
+            requests.append((address, count))
+            data = source[address-0x03800000:address-0x03800000+count]
+            return b'\xc0\x03\x0a\x03' + pack('<H', count) + data + b'\x08\0\0\0\0'
+    monkeypatch.setattr(cli, 'TCPTransport', lambda *_: Transport())
+    monkeypatch.setattr(cli, 'DiagnosticLink', Link)
+    output = tmp_path / 'dump'
+    assert cli.main(['--tcp', '127.0.0.1:9000', '--region', '0x03800000:8',
+                     '--block-size', '4', '--reads', '2', '--integrity', 'repeat',
+                     '--output', str(output)]) == 0
+    assert requests == [(0x03800000, 4)]*2 + [(0x03800004, 4)]*2
+    assert (output / 'firmware.bin').read_bytes() == source
+    manifest = json.loads((output / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['required_reads'] == 2 and manifest['total_attempts'] == 4
+    assert manifest['metadata']['integrity'] == 'repeat'
+    assert manifest['metadata']['independent_native_checksum'] is False
+    assert manifest['metadata']['protocol'] == 'ot756-native-diagnostic-copy3-repeat'
 
 
 def test_tcp_transport_timeout_returns_empty_and_eof_raises(cli):

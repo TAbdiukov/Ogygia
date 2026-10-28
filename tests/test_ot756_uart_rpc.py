@@ -113,6 +113,24 @@ def test_bad_copy_reply_does_not_issue_checksum_or_accept_data():
         rpc.DiagnosticReader(Link()).read_block(0x03800000, 6)
 
 
+def test_explicit_repeat_mode_sends_only_copy_and_retains_reply_validation():
+    requests = []
+    class Link:
+        def exchange(self, payload):
+            requests.append(payload)
+            return copy_reply(b'repeated')
+    assert rpc.DiagnosticReader(Link(), verify_checksum=False).read_block(0x03800000, 8) == b'repeated'
+    assert requests == [rpc.copy_request(0x03800000, 8)]
+    with pytest.raises(rpc.RPCError, match='length'):
+        rpc.DiagnosticReader(Link(), verify_checksum=False).read_block(0x03800000, 7)
+
+
+@pytest.mark.parametrize('value', [0, 1, None, 'false'])
+def test_checksum_selection_requires_an_explicit_boolean(value):
+    with pytest.raises(ValueError, match='explicit boolean'):
+        rpc.DiagnosticReader(object(), verify_checksum=value)
+
+
 # These fixtures install original copied code explicitly. They do not establish
 # a boot/menu-to-UART route, a complete dispatcher transaction, or physical timing.
 from test_ot756_machine import firmware  # noqa:E402,F401

@@ -80,11 +80,18 @@ def parse_checksum_reply(reply):
 class DiagnosticReader:
     """Read-only commands over an already initialized native diagnostic link."""
 
-    def __init__(self, link):
+    def __init__(self, link, *, verify_checksum=True):
+        if type(verify_checksum) is not bool:
+            raise ValueError('verify_checksum must be an explicit boolean')
         self.link = link
+        self.verify_checksum = verify_checksum
 
     def read_block(self, address, count):
         data = parse_copy_reply(self.link.exchange(copy_request(address, count)), count)
+        if not self.verify_checksum:
+            # Framing/XOR and native status/count still belong to the link and
+            # reply parser. Acquisition must independently repeat whole blocks.
+            return data
         expected = parse_checksum_reply(self.link.exchange(checksum_request(address, count)))
         if checksum16(data) != expected:
             raise RPCError(f'Independent native checksum mismatch at 0x{address:08x}')
