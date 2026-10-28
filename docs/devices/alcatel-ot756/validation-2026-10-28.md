@@ -269,3 +269,14 @@ The linked device evidence preserves source/profile identities, native controls,
 intermediate checkpoints and earlier host-observer failures without resuming
 failed terminals. These are native saved continuations, not an uninterrupted
 cold run or full regression. Native MIDI investigation remains cancelled.
+
+The portable package above now carries the completed current Photo/Video and
+shared-layout documentation. Its325 tracked README/device/document files were
+copied and compared byte for byte, with compiled modules unchanged since8e3e3ce.
+The runtime self-test passes again after that metadata synchronization. The
+final log is `photo-video-home-release-final-selftest-20261029-001.log` under
+`artifacts/shared/ot756-port/`; the accompanying
+`photo-video-home-release-closure-20261029-001.json` pins the executable,
+source-module hashes, final metadata revision/hashes and all validation logs.
+This packaging-record paragraph is copied afterward without changing runtime
+code. The installed executable and open phone remain untouched.
