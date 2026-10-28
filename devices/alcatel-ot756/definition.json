@@ -44,13 +44,13 @@
   ],
   "peripherals": [
     {
-      "name": "Virtual black still-camera processor protocol",
+      "name": "Virtual black Photo/Video camera processor protocol",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; CONTROLLED_ARCHIVE_FIXTURE; NATIVE_SAVED_CONTINUATION",
       "virtual_policy": true,
-      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Accepted blank previews do not recur automatically. Saved native application stages initialize Camera, save its JPEG, render 128 black rows through native LCD output, clean up JPEG allocations, exit to Photo/Video through C/confirm-discard/C, then physically reopen and consume a full new preview with 2,000 settled epochs and exact archive replacement. Album-save durability is separate from this temporary-shot/discard route. Reopened-viewfinder LCD composition remains limited. The shared image-layout policy prevents the separate null-descriptor vector corruption; native no-image placeholder and stop/release timeout remain documented. Dedicated state ownership and preceding-identity adoption are checked; no host camera or physical sensor calibration is provided.",
+      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Current v2 streams schedule one new frame at a virtual3280-raw-tick deadline only after complete native ACK/0505 consumption and an idle link. Native Video output2 uses128x96 planar YUV420 with zero Y and neutral128 chroma; output0 uses RGB565 zero. Scalar reads allocate no frame raster; unchanged LCD projection is cached. Saved native application stages initialize Camera, save its JPEG, render 128 black rows through native LCD output, clean up JPEG allocations, exit to Photo/Video through C/confirm-discard/C, then physically reopen and consume a full new preview with 2,000 settled epochs and exact archive replacement. Album-save durability is separate from this temporary-shot/discard route. Reopened-viewfinder LCD composition remains limited. The shared image-layout policy prevents the separate null-descriptor vector corruption; native no-image placeholder and stop/release timeout remain documented. Dedicated state ownership and preceding-identity adoption are checked; no host camera or physical sensor calibration is provided.",
       "implementation": "src/ot756/camera.py:VirtualCamera; src/ot756/external_link.py:ExternalLink; src/ot756/rom_jpeg.py:JpegLibrary",
-      "evidence": ["docs/devices/alcatel-ot756/camera.md"]
+      "evidence": ["docs/devices/alcatel-ot756/camera.md", "docs/devices/alcatel-ot756/video-camera.md"]
     },
     {
       "name": "Best-effort original indexed sound streams and approximate host synthesis",

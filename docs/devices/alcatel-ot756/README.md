@@ -122,8 +122,13 @@ renders black, while the reopened viewfinder LCD retains the prior menu despite
 its black native buffer. Short Deny/End (F11) reaches Home; the shared
 null-image guard now safely follows its original no-image redraw branch, with
 settled Home/Menu/Back coverage and a magenta absent-image placeholder. Native
-release timeouts remain separate. No host camera is used and accepted
-previews do not recur automatically.
+release timeouts remain separate. The current
+[Photo/Video stream policy](video-camera.md#virtual-stream-policy-v2) adds
+ACK-backed blank-frame delivery at a virtual3,280-raw-tick interval. Video
+uses its original128×96 planar YUV420 input, with zero luminance and neutral
+chroma. One unconsumed frame blocks another; scalar reads reuse bounded
+storage and the model issues no LCD writes. No host camera is used. The dated
+application results above retain their recorded source and scope.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).
 Their bounded 32-KiB program/erase units are separate from the 54-sector user
