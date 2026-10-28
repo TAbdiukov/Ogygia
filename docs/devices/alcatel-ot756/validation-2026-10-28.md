@@ -216,3 +216,26 @@ absent-image region is a magenta placeholder; wallpaper recovery and the
 underlying stop/release timeout are separate unresolved scopes. The focused
 helper cases and archive checks are recorded in the linked evidence. Full
 regression remains deferred and native MIDI remains cancelled.
+
+## Shared-layout and Photo/Video stream package, 29 October
+
+A new portable release builds from8e3e3ce with
+`scripts/build.ps1 release -NoInstall`. It includes the shared NULL-image
+layout guard, camera policyv2, saved preview deadlines and the pure shadow-zero
+store repair. The runtime self-test passes. A separate one-epoch external-image
+smoke run reports the expected `budget_exhausted`/exit2 and confirms both the
+new camera policy and shared-layout policy. This establishes package loading,
+not full boot or Photo/Video application acceptance.
+
+The package is
+`build/package-staging/release-47fc317f251f40d5bec3f818c80b99a1/dist/w5200emu-release/`.
+Executable SHA-256 is
+`bb6daf0a18bf4c8725f50f21058abe0203b652895d12cff3a82a8fdd4a593353`.
+Logs and the source/module fingerprint record are under
+`artifacts/shared/ot756-port/`, named
+`photo-video-home-release-build-20261029-001.log`,
+`photo-video-home-package-smoke-20261029-001.log` and
+`photo-video-home-release-closure-20261029-001.json`. This build does not install
+over the open run or original phone data. Native continuation and final
+metadata evidence retain their separate source scopes. Full regression stays
+deferred and native MIDI investigation stays cancelled.
