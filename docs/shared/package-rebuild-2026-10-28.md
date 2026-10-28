@@ -1,5 +1,9 @@
 # Debug and Release package rebuild, 28 October 2026
 
+The later [shutdown repair refresh](../devices/alcatel-ot715/shutdown-regression-2026-10-28.md#package-refresh)
+supersedes these executable hashes for the current installations. This record
+retains the earlier scalar-lookup package checks and their original scope.
+
 Both packages were rebuilt and installed after the OT-715 scalar-rule lookup
 change `d99365e` and its validation record `20c3d01`. The build-guide correction
 `e6b1779` documents the compiler selection used here. Production Python/C source

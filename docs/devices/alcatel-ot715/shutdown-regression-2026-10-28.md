@@ -88,3 +88,66 @@ captures, the checkpoint reproducer and test logs remain ignored under
 `baseline-checkpoint-3/failure-diagnostic.json`, `fixed-checkpoint-2/report.json`,
 `baseline-shared-setup.json`, `fresh-home/report.json`, `fresh-no-sim/report.json`
 and `terminal-checks.log/.xml`. Firmware and generated artifacts are not committed.
+
+## Broader regression and actual off-state restoration
+
+On committed fix `94c95b6`, the four-file prestart/precontrol/key-publication
+selection passes **513 tests, zero skips**, in 542.38 seconds. The separate
+melody-wake/request/stream, key wake-release, sound-resource and sound-update
+selection passes **334 tests, zero skips**, in 462.59 seconds. These parallel
+test times are not performance measurements. With the 25 new regressions and
+85 terminal cases, all **957 tests pass**, with no failures or skips. This is a
+targeted sound/shutdown regression selection, not the complete repository suite.
+
+A separate physical C run from the retained tick-12,000 Home state reaches
+actual power-off at tick 19,719, counter 2,456 → 2,460 and PC `03C0B294`.
+Its real off archive validates all **776 blobs**. Loading it preserves complete
+CPU banks/CP15, low RAM, main RAM, NOR, time/quanta and DSP/mailbox/IRQ/timer
+snapshots. Positive run budgets 100, 1 and 17 remain stopped with no guest or
+audio advance. The restored fresh sink is closed and emits zero historical PCM.
+
+The public Reset API retains committed NOR and creates a new live shutdown
+guard/sink at original PC/time zero. Three hundred bounded reset attempts
+complete 299 board quanta/ticks (the initial low-RAM remap retries) and reach
+`03C1C750` without a trap. This is reset-progress evidence, not another complete
+Home boot. Source, helper, firmware and input checkpoint hashes remain unchanged.
+The evidence is `off-archive-reset/actual.json` and
+`verify_off_archive_reset.py`; exact regression selections are retained in the
+pytest XML/log files beside them.
+
+## Package refresh
+
+Debug and Release were rebuilt with the fix and current native helpers. Debug
+installed normally. Release was initially built with `-NoInstall` while the
+existing emulator was open; after that process closed, the validated clean
+stage was merged into the normal installation and self-tested. No running
+phone was terminated. All **four staged/installed runtime self-tests pass**.
+
+| Current package | Executable SHA256 |
+| --- | --- |
+| Debug | `93583f52efbcd1caa4aae291ac57278dffc693ddd5da06b9e7cf23304d249359` |
+| Release | `b64ca4aa9873d34bce6c4a9d9b507a80c04706343793d4b45b1fe60779296e9f` |
+
+Both normal `dist/w5200emu-MODE` folders contain the repair;
+`build/package-staging/latest-MODE.json` identifies each matching stage and
+installation. The Release merge preserves all **10,179 captured installed-only
+files** with their original lengths/hashes.
+
+The independent audit compares all **280 embedded project modules** and the
+launcher against current source at Debug optimization 0 / Release 2, explicitly
+including all three changed shutdown modules. All four native helpers match
+their source/build/output provenance, and both actual packaged CPU helpers
+pass seven read-only scalar checks. All **430 current support files** match;
+all **1,117 generated stage files per package** match their installed copies.
+Clean stages and build TOCs contain no detected supplied firmware/reference
+inputs or runtime captures. This confirms package contents; the physical
+shutdown acceptance above runs the corresponding source with external firmware.
+
+Package evidence includes `debug-build.log`, `release-build.log`,
+`release-installed-selftest.log`, `release-before-install.json`,
+`release-install.json`, `audit_shutdown_packages.py` and
+`package-audit-001.json`/`package-audit-002.json`. The first audit covers Debug
+installed and Release staged; the second verifies both installed packages after
+the Release merge and final documentation synchronization. Packages/captures
+remain outside commits; current support notes are synchronized into both stages
+and installations.

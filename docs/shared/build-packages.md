@@ -1,7 +1,9 @@
 # Building without removing user files
 
-The [28 October rebuild record](package-rebuild-2026-10-28.md) covers the current
-Debug/Release scalar-lookup packages and their packaged runtime checks.
+The [first 28 October rebuild record](package-rebuild-2026-10-28.md) covers the
+scalar-lookup packages and their packaged runtime checks. The subsequent
+[shutdown repair refresh](../devices/alcatel-ot715/shutdown-regression-2026-10-28.md#package-refresh)
+records the newer current Debug/Release packages.
 
 `scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
 new directory under `build/package-staging`. PyInstaller never receives the
