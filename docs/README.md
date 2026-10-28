@@ -18,6 +18,7 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 - [Earlier OT-756 validation](devices/alcatel-ot756/validation-2026-10-26.md): IRQ/public logging, corrected-clock continuation, native physical-key shutdown/window retention, corrected virtual IMEI, direct sound/track switching and [logical sound-file recovery](devices/alcatel-ot756/sound-resource-boundaries.md). [The preceding record](devices/alcatel-ot756/validation-2026-10-25.md) covers native timer-check performance, AT/UART recovery and package builds.
 - [OT-715 knowledge for OT-756 support](devices/alcatel-ot715/ot715-environment-for-ot756.md): environment contracts and porting cautions, with links to native evidence.
 - [OT-756-to-OT-715 optimization guide](devices/alcatel-ot715/ot756-to-ot715-optimization-guide.md): existing OT-715 capabilities, worthwhile porting candidates, conditional techniques, scoped measurements and acceptance requirements.
+- [OT-715 optimization follow-up](devices/alcatel-ot715/optimization-followup-2026-10-28.md): accepted current-table scalar-rule learning, firmware comparisons and measured rejection of remaining candidates.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
 - [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
 - [OT-715 current status](../OT715_STATUS.md): supported routes, compatibility policies and open issues.

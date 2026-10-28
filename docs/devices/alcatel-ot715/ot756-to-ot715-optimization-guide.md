@@ -10,6 +10,9 @@ No OT-715 implementation or benchmark was changed for this guide.
 
 The subsequent [28 October OT-715 port measurements](optimization-port-2026-10-28.md)
 record implementation, exact-state comparisons and the limits of observed gains.
+The [remaining-candidate review](optimization-followup-2026-10-28.md) records
+accepted scalar-rule learning and the rejected invalidation, counter-filter
+and poll-reset candidates.
 
 An accepted OT-756 implementation can have component-cost or exact-equivalence
 evidence without an overall speed gain. Every timing below belongs to the

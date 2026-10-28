@@ -29,6 +29,7 @@ Use these pages to operate the phone or reproduce a bounded native check. Record
 
 - [OT-715 environment knowledge for OT-756 support](ot715-environment-for-ot756.md): current implementation contracts, image-specific anchors, reusable HLE patterns and conditions to establish on OT-756.
 - [OT-756-to-OT-715 optimization guide](ot756-to-ot715-optimization-guide.md): separates optimizations already present in OT-715 from worthwhile and conditional porting candidates, with scoped OT-756 measurements, rejected approaches and validation requirements.
+- [28 October optimization follow-up](optimization-followup-2026-10-28.md): current-table scalar learning, exact-state firmware comparisons and remaining candidates rejected after cost or transport review.
 
 ## Implemented sound policies and native transport
 

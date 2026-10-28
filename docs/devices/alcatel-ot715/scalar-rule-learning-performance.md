@@ -75,8 +75,8 @@ rings and diagnostic boundaries.
 
 These checks are synthetic and need no firmware. They do not constitute a
 firmware boot, playback or complete-suite result. Firmware continuation and
-whole-route measurements are recorded separately with the aggregate OT-715
-optimization evidence.
+whole-route measurements are recorded in the
+[aggregate follow-up evidence](optimization-followup-2026-10-28.md).
 
 The focused command uses the ignored runner to build and select the isolated
 matching helper:
