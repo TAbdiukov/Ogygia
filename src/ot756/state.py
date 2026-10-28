@@ -1821,9 +1821,10 @@ _PRE_GENERAL_POLICIES = {
 
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
-    # Configurable hardware samples start a new explicit state lineage. They
-    # never adopt an archive with absent ADC inputs or projected old policies.
-    if getattr(machine.profile, 'virtual_voltage_adc', None) is not None:
+    # Explicit ADC inputs and nondefault UART clocks start an exact lineage;
+    # historical archives cannot silently supply different hardware inputs.
+    if (getattr(machine.profile, 'virtual_voltage_adc', None) is not None
+            or getattr(machine.profile, 'virtual_uart_clock_multiplier', 1) != 1):
         return ()
     current=configuration(machine)
     previous=_before_camera_video_configuration(current)

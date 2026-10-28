@@ -27,6 +27,7 @@ class OT756Profile:
     virtual_external_port: bool = False
     virtual_full_battery: bool = True
     virtual_voltage_adc: int | None = None
+    virtual_uart_clock_multiplier: int = 1
     virtual_frame_timebase: str = 'legacy1024'
     virtual_sound: bool = True  # Best-effort processor/host synthesis; payloads remain authoritative.
     virtual_epoch_policy: str = 'legacy-yields'
@@ -44,6 +45,9 @@ class OT756Profile:
         if self.virtual_voltage_adc is not None and (
                 type(self.virtual_voltage_adc) is not int or not 0 <= self.virtual_voltage_adc <= 1023):
             raise ValueError('OT756 virtual_voltage_adc must be null or an exact 10-bit integer')
+        if (type(self.virtual_uart_clock_multiplier) is not int
+                or not 1 <= self.virtual_uart_clock_multiplier <= 64):
+            raise ValueError('OT756 virtual_uart_clock_multiplier must be an exact integer 1..64')
         if type(self.virtual_external_port) is not bool:
             raise ValueError('OT756 virtual_external_port must be boolean')
         if type(self.virtual_dsp_mailbox) is not bool:
@@ -107,6 +111,8 @@ class OT756Profile:
             del result['virtual_boot_accessory']  # Preserve prior default/archive profile identity.
         if self.virtual_voltage_adc is None:
             del result['virtual_voltage_adc']  # Retain both preceding battery-policy identities.
+        if self.virtual_uart_clock_multiplier == 1:
+            del result['virtual_uart_clock_multiplier']  # Keep the preceding wire timing identity.
         return result
 
 

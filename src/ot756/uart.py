@@ -75,6 +75,14 @@ def fresh_port():
         **{name:0 for name in COUNTS if name != 'clock_units'})
 
 
+def clock_multiplier(profile):
+    """Explicit virtual source frequency; native divisor/framing stay intact."""
+    value = getattr(profile, 'virtual_uart_clock_multiplier', 1)
+    if type(value) is not int or not 1 <= value <= 64:
+        raise ValueError('Invalid OT756 virtual UART clock multiplier')
+    return value
+
+
 class UartChannels:
     def __init__(self, machine):
         self.machine, self.firmware = machine, None
@@ -261,12 +269,13 @@ class UartChannels:
                 or not self._integer(self.last_epoch) or self.last_epoch > self.last_ticks
                 or type(self.ports) is not tuple or len(self.ports) != 2 or self.ports[0] is self.ports[1]):
             raise ValueError('Invalid OT756 UART controller shape/clock')
+        multiplier = clock_multiplier(self.machine.profile)
         irq = self.machine.board.interrupts; containers = []
         for index,p in enumerate(self.ports):
             self._validate_configuration(index)
             if (type(p) is not dict or set(p) != PORT_FIELDS or type(p['armed']) is not bool
                     or type(p['timed_out']) is not bool or any(not self._integer(p[k]) for k in COUNTS)
-                    or p['clock_units'] > self.last_ticks*PHASE_SCALE
+                    or p['clock_units'] > self.last_ticks*PHASE_SCALE*multiplier
                     or type(p['errors']) is not int or not 0 <= p['errors'] <= 15):
                 raise ValueError('Invalid OT756 UART port shape/scalars')
             for key,limit in (('tx',16),('rx',16),('wire',WIRE_CAPACITY),('output',WIRE_CAPACITY)):
@@ -538,7 +547,7 @@ class UartChannels:
         for index,p in enumerate(self.ports):
             if not p['armed'] or not self._enabled(index) or not (
                     mask&(1<<(2+index)) or forced(self.machine,index)):continue
-            end = p['clock_units']+delta*PHASE_SCALE
+            end = p['clock_units']+delta*PHASE_SCALE*clock_multiplier(self.machine.profile)
             while True:
                 due = [p[k] for k in ('tx_due','rx_due','timeout_due') if p[k] is not None]
                 if not due or min(due) > end:break
@@ -558,10 +567,14 @@ class UartChannels:
         self.last_ticks,self.last_epoch = ticks,epoch
 
     def summary(self):
-        return dict(policy=POLICY,last_ticks=self.last_ticks,last_epoch=self.last_epoch,
+        result = dict(policy=POLICY,last_ticks=self.last_ticks,last_epoch=self.last_epoch,
             ports=[dict(index=i,base=BASES[i],armed=p['armed'],tx_queued=len(p['tx']),
                 rx_queued=len(p['rx']),wire_queued=len(p['wire']),tx_output=len(p['output']),
                 tx_completed=p['tx_completed'],rx_consumed=p['rx_consumed'],rx_overruns=p['rx_overruns'],
                 interrupt_state=self._levels(i)) for i,p in enumerate(self.ports)],
             native_at='Original firmware Wired AT service; no host command parser',
             timing='virtual divisor/frame-scaled board ticks')
+        multiplier = clock_multiplier(self.machine.profile)
+        if multiplier != 1:
+            result['clock_multiplier'] = multiplier
+        return result

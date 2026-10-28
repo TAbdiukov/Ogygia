@@ -78,6 +78,31 @@ ordinary device epochs. TX bytes reach the host only after transmission.
 Interrupt levels follow their native enable bits and FIFO state; masking a
 source or stopping the wire clock preserves the owning cause.
 
+An optional profile setting, `virtual_uart_clock_multiplier`, selects an exact
+integer from 1 to 64. The default 1 retains the existing timing and is omitted
+from profile snapshots. Higher values multiply only the UARTs' local source
+clock advancement at each existing device epoch. Native divisors, frame bits,
+enable/clock gates, FIFO limits, receive timeout, interrupt levels and byte
+accounting continue to apply. General board timers and CPU execution are not
+accelerated by this setting. Every transmitted byte still comes from the native
+driver; the option supplies no parser, firmware data or acknowledgement.
+
+This is an explicit virtual timing policy; the physical UART source frequency
+has not been recovered. For example, multiplier 16 with four board ticks per
+opportunity advances six 8N1 characters at the native 115200 selection
+(divisor 0Dh). Delayed native interrupt handling can still cause FIFO overrun;
+this arithmetic does not establish a successful dump or safe sustained rate.
+Nondefault timing binds the state identity exactly and cannot adopt historical
+timing archives. Select it before reset rather than changing a running profile.
+
+The focused clock/profile/CLI run passed **146 tests**. A separate retained
+default UART catalog/identity and explicit ADC identity selection passed
+**9 tests**, with 66 unrelated cases deselected. New clock checks use only
+declared host hardware queues and forbid guest memory access; they cover phase,
+framing/divisor scaling, clock/enable pause, timeout, FIFO overflow and state
+identity. Native cold UART throughput and full-image hash acceptance remain
+separate runtime checks.
+
 ## IrDA/SIR register route
 
 Original B49096/B490FA tails program channel 1's byte prescale A820=6 and
