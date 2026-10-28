@@ -29,8 +29,11 @@ OT-756 also has [native Infrared activation, disable and re-enable controls](doc
 Recorded runs of its [virtual blank camera](docs/devices/alcatel-ot756/camera.md)
 complete native initialization, black-JPEG capture/rendering, ordinary Back
 exit to Photo/Video and physical reopen. The camera uses reusable blank data
-and no host camera. Reopened-viewfinder LCD composition and a separate
-Deny-to-Home redraw fault retain their documented limits. OT-756 traps also appear
+and no host camera. Reopened-viewfinder LCD composition retains its documented
+limit. A shared image-widget guard handles missing descriptors through the native
+no-image path; the preserved Home failure now completes Home/Menu/Back safely.
+See the [layout evidence](docs/devices/alcatel-ot756/shared-image-widget-layout.md)
+for the absent-image placeholder and unresolved native release timeout. OT-756 traps also appear
 immediately on console stderr, alongside their persistent window notice.
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)

@@ -24,7 +24,11 @@ records native Camera initialization, black-JPEG capture/rendering, normal Back
 exit to Photo/Video and physical reopen with 2,000 settled epochs and an exact
 archive replacement. The normal route confirms loss of its temporary test shot;
 album-save durability remains separate. Reopened-viewfinder LCD composition
-and the separate Deny-to-Home null-widget redraw retain their documented limits.
+retains its documented limit. The [shared image-widget guard](shared-image-widget-layout.md)
+prevents the preserved null-descriptor vector corruption for any qualifying
+widget caller. The exact failing source completes settled Home/Menu/Back with
+unchanged vectors and exact archive replacement. Native image absence still
+draws its magenta placeholder; the original release timeout remains unresolved.
 The old missing-JPEG import stop is repaired. The final fresh-Home check and
 configured full regression remain deferred. Native MIDI investigation remains
 cancelled.

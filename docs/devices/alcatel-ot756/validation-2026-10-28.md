@@ -5,7 +5,7 @@ and native Camera initialization/JPEG save. The subsequent follow-up adds
 immediate console trap reporting, passive deadline-counter reads and native
 black-JPEG review/cleanup. The 28–29 October follow-up proves normal Back exit
 to Photo/Video and physical reopen with 2,000 settled epochs. Reopened-viewfinder
-LCD composition and the separate Deny-to-Home null-widget redraw remain limited.
+LCD composition remains limited. The subsequent [shared image-widget repair](shared-image-widget-layout.md) prevents the separate NULL-descriptor vector corruption and passes settled Home/Menu/Back. Its native absent-image placeholder and stop/release timeout remain documented.
 The final fresh-Home
 check and configured full regression remain deferred. Focused passes are not a
 full-suite pass.
@@ -196,3 +196,23 @@ The build, final self-test and smoke logs are under
 module hashes and synchronized metadata; its SHA-256 is
 `73fd525c390f8405523551bbaf96bf50b438120402116e4c456aa42d07fda5be`.
 Full regression remains deferred and native MIDI investigation remains cancelled.
+
+## Shared image-layout follow-up, 29 October
+
+The original failure records023–024 above remain unchanged. The shared
+[image-layout policy](shared-image-widget-layout.md) now directs a NULL local
+image descriptor to the original helper's no-image branch, independently of
+the calling application. It preserves the captured context, remaining native
+widget logic, guest memory, IRQ state and clocks. A valid descriptor continues
+through original image layout.
+
+Native033 starts from the exact pre-failure Home source and completes Home,
+physical Menu and physical C/Back to Home, each followed by2,000 ordinary
+settled epochs. Both guard uses preserve all architectural state except PC,
+all writable-RAM hashes, ownership, IRQ and clock state. ARM vectors remain
+intact; native controls operate. Native035 replaces and resaves its final
+archive with exact CPU, adapter, identity, graph and all51 blobs. The native
+absent-image region is a magenta placeholder; wallpaper recovery and the
+underlying stop/release timeout are separate unresolved scopes. The focused
+helper cases and archive checks are recorded in the linked evidence. Full
+regression remains deferred and native MIDI remains cancelled.

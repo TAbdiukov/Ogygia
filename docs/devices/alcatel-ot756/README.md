@@ -34,7 +34,10 @@ The stages do not claim an uninterrupted final-tree reset-to-off run. The
 [28 October closure and follow-up](validation-2026-10-28.md) record native Camera
 initialization, JPEG capture/rendering, ordinary Back exit to Photo/Video and
 physical reopen with 2,000 settled epochs. Reopened-viewfinder LCD composition
-and the separate short-Deny/Home redraw fault retain their documented limits.
+retains its documented limit. The [shared image-widget guard](shared-image-widget-layout.md)
+prevents the separate null-descriptor vector corruption and passes settled
+Home/Menu/Back from the preserved source; the native no-image placeholder and
+release timeout remain documented.
 The final fresh-Home check and full regression remain deferred. Native
 MIDI investigation remains cancelled.
 
@@ -116,8 +119,10 @@ physically reopens Camera. The new preview is fully consumed and retained for
 2,000 further epochs with an exact archive replacement. This test discards its
 temporary shot; album-save durability is a separate scope. The captured photo
 renders black, while the reopened viewfinder LCD retains the prior menu despite
-its black native buffer. Short Deny/End (F11) reaches Home, whose later null
-widget-parent redraw remains faulty. No host camera is used and accepted
+its black native buffer. Short Deny/End (F11) reaches Home; the shared
+null-image guard now safely follows its original no-image redraw branch, with
+settled Home/Menu/Back coverage and a magenta absent-image placeholder. Native
+release timeouts remain separate. No host camera is used and accepted
 previews do not recur automatically.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).

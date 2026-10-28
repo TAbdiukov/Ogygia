@@ -48,7 +48,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; CONTROLLED_ARCHIVE_FIXTURE; NATIVE_SAVED_CONTINUATION",
       "virtual_policy": true,
-      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Accepted blank previews do not recur automatically. Saved native application stages initialize Camera, save its JPEG, render 128 black rows through native LCD output, clean up JPEG allocations, exit to Photo/Video through C/confirm-discard/C, then physically reopen and consume a full new preview with 2,000 settled epochs and exact archive replacement. Album-save durability is separate from this temporary-shot/discard route. Reopened-viewfinder LCD composition and the separate Deny-to-Home null-widget redraw remain limited. Dedicated state ownership and preceding-identity adoption are checked; no host camera or physical sensor calibration is provided.",
+      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Accepted blank previews do not recur automatically. Saved native application stages initialize Camera, save its JPEG, render 128 black rows through native LCD output, clean up JPEG allocations, exit to Photo/Video through C/confirm-discard/C, then physically reopen and consume a full new preview with 2,000 settled epochs and exact archive replacement. Album-save durability is separate from this temporary-shot/discard route. Reopened-viewfinder LCD composition remains limited. The shared image-layout policy prevents the separate null-descriptor vector corruption; native no-image placeholder and stop/release timeout remain documented. Dedicated state ownership and preceding-identity adoption are checked; no host camera or physical sensor calibration is provided.",
       "implementation": "src/ot756/camera.py:VirtualCamera; src/ot756/external_link.py:ExternalLink; src/ot756/rom_jpeg.py:JpegLibrary",
       "evidence": ["docs/devices/alcatel-ot756/camera.md"]
     },
@@ -132,6 +132,15 @@
     }
   ],
   "hle": [
+    {
+      "name": "Shared absent-image descriptor layout guard",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; NATIVE_SAVED_CONTINUATION",
+      "virtual_policy": true,
+      "limits": "The original shared helper follows its existing no-image branch when the captured widget context has a NULL local image descriptor. Caller-independent code, RAM and frame guards preserve valid native image layout and prevent writes through NULL into ARM vectors. The preserved failing Home source completes 2,000 settled epochs at each Home/Menu/Back stage, with intact vectors and exact final archive replacement. The magenta absent-image placeholder and native ownership/release timeout remain; no image resource is invented or forcibly released.",
+      "implementation": "src/ot756/image_widget.py; src/ot756/machine.py:OT756Machine",
+      "evidence": ["docs/devices/alcatel-ot756/shared-image-widget-layout.md"]
+    },
     {
       "name": "Guarded missing-ROM memory imports",
       "confidence": "STRONG INFERENCE",
