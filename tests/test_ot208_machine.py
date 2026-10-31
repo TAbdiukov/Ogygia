@@ -1,0 +1,47 @@
+"""Strict OT-208 intake and observed bootstrap regressions."""
+import json
+import os
+from pathlib import Path
+import struct
+
+import pytest
+
+from phoneemu.errors import Trap
+from ot208.machine import OT208Machine
+from ot208.profile import load_profile
+
+
+def test_unknown_access_stops_with_exact_width(tmp_path):
+    # Independent ARM test program: literal load, word load from unknown device.
+    image = tmp_path / 'test.img'
+    image.write_bytes(struct.pack('<4I', 0xE59F0004, 0xE5901000,
+                                  0xEAFFFFFE, 0x80010040))
+    machine = OT208Machine(image)
+    with pytest.raises(Trap, match=r'0x80010040, width=4'):
+        machine.run(1, quantum=10)
+    diagnostic = machine.diagnostic('diagnostic_stop')
+    assert diagnostic['recent_mmio'][-1] == dict(address=0x80010040,
+        width=4, direction='read', value=None, pc=4, task='bootstrap')
+    assert machine.cpu.reg(15) == 4
+
+
+def test_profile_rejects_unknown_and_invalid_settings(tmp_path):
+    config = tmp_path / 'profile.json'
+    config.write_text(json.dumps({'unknown': 1}))
+    with pytest.raises(ValueError, match='Unknown OT-208'):
+        load_profile(config)
+    for override in ('quantum=0', 'remap=1', 'mode=permissive', 'entry=1'):
+        with pytest.raises(ValueError):
+            load_profile(overrides=[override])
+    assert load_profile(overrides=['entry=0x08000000']).entry == 0x08000000
+
+
+def test_real_image_first_strict_blocker():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(Path(value))
+    with pytest.raises(Trap, match=r'0x80010040, width=4'):
+        machine.run(1, quantum=1000)
+    assert machine.cpu.reg(15) == 0xCC
+    assert machine.cpu.cpsr & 0xDF == 0xD3

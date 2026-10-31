@@ -1,0 +1,77 @@
+"""Explicit OT-208 hypotheses and overrideable virtual-board policies."""
+from dataclasses import asdict, dataclass, fields
+import json
+from pathlib import Path
+
+
+FIRMWARE_SHA256 = '899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0'
+
+
+@dataclass(frozen=True)
+class OT208Profile:
+    # BLX instructions establish ARMv5+, not the historical silicon revision.
+    backend: str = 'ARM926'
+    image_base: int = 0x08000000
+    entry: int = 0
+    reset_cpsr: int = 0xD3
+    boot_window_size: int = 0x1000
+    ram_base: int = 0x40000000
+    ram_size: int = 0x100000
+    quantum: int = 100000
+    mode: str = 'strict'
+    remap: bool = False
+    poll_limit: int = 10000
+
+    def __post_init__(self):
+        for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
+                     'ram_base', 'ram_size', 'quantum', 'poll_limit'):
+            value = getattr(self, name)
+            if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
+                raise ValueError(f'{name} must be an unsigned 32-bit integer')
+        if self.backend not in ('ARM926', 'TI925T'):
+            raise ValueError('backend must be ARM926 or TI925T')
+        if self.mode not in ('strict', 'ui-first'):
+            raise ValueError('mode must be strict or ui-first; unknown services always trap')
+        if type(self.remap) is not bool:
+            raise ValueError('remap must be boolean')
+        if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
+            raise ValueError('entry must be ARM aligned and memory bases page aligned')
+        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'boot_window_size')):
+            raise ValueError('sizes and execution/poll budgets must be positive')
+        if self.ram_size & 0xFFF or self.boot_window_size & 0xFFF:
+            raise ValueError('memory sizes must be page aligned')
+        if self.ram_base + self.ram_size > 0x100000000:
+            raise ValueError('RAM must fit the 32-bit address space')
+
+    def snapshot(self):
+        return asdict(self)
+
+
+def load_profile(path=None, overrides=()):
+    values = {}
+    if path:
+        path = Path(path)
+        if path.suffix.lower() == '.toml':
+            import tomllib
+            values = tomllib.loads(path.read_text(encoding='utf8'))
+        else:
+            values = json.loads(path.read_text(encoding='utf8'))
+        if not isinstance(values, dict):
+            raise ValueError('profile must be an object')
+    allowed = {f.name for f in fields(OT208Profile)}
+    for assignment in overrides:
+        key, separator, value = assignment.partition('=')
+        if not separator:
+            raise ValueError('profile overrides require key=value')
+        try:
+            value = json.loads(value)
+        except ValueError:
+            try:
+                value = int(value, 0)
+            except ValueError:
+                pass
+        values[key] = value
+    unknown = set(values) - allowed
+    if unknown:
+        raise ValueError(f'Unknown OT-208 settings: {", ".join(sorted(unknown))}')
+    return OT208Profile(**values)

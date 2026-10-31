@@ -1,0 +1,44 @@
+# Alcatel OT-208
+
+## Status and scope
+
+The diagnostic runner executes the supplied external image from its
+reset-visible ARM branch to the first genuine MMIO blocker. Authentic GUI,
+tasking, input and persistence are not yet accepted. It never compiles the
+decompiler C or embeds the image. Unknown services and essential MMIO trap.
+
+## Run and configuration
+
+From the source environment:
+
+```powershell
+$env:PYTHONPATH='src'
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --output C:\captures\ot208
+```
+
+Pass `--config FILE.json` or `FILE.toml`, then repeated `--set key=value`.
+Unknown settings are errors. The built-in ARM926 backend is an emulator policy
+for evidenced ARMv5+ code; exact historical core and physical clock are unknown.
+`--set mode=ui-first` does not relax unknown service/MMIO traps. Outputs default
+outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`.
+
+## Controls and host features
+
+The current runner is diagnostic only. No host key or LCD completion is claimed.
+
+## Validation and limitations
+
+```powershell
+$env:OT208_FIRMWARE='C:\firmware\ot208.bin'
+.\.venv\Scripts\python.exe -m pytest -q -p no:faulthandler tests/test_ot208_backend.py tests/test_ot208_machine.py
+```
+
+An unset image skips the firmware check; a configured missing image fails.
+Exit 1 means a diagnostic stop, 2 means budget exhausted; neither means booted.
+`diagnostic.json`, `trace.jsonl` and `reset-window.bin` retain the stopped state.
+
+## Evidence index
+
+- [M0/M1 backlog](backlog.md)
+- [Runtime discoveries and contradictions](runtime-discoveries.md)
+- [Reconnaissance log](../../../recon/runtime-discoveries.md)
