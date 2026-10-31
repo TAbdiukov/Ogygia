@@ -41,6 +41,19 @@ The current runner is diagnostic only. No host key or LCD completion is claimed.
 
 ## Validation and limitations
 
+Build standalone Windows diagnostic executables with the source environment:
+
+```powershell
+.\scripts\build_ot208.ps1 -Mode both -Firmware C:\firmware\ot208.bin
+```
+
+Packages and their source/file-hash manifests go to unique directories outside
+the repository under `%LOCALAPPDATA%\w5200emu\ot208\packages`. Each built
+executable accepts the external image path. The build runs help and firmware
+smoke checks; a captured diagnostic is recorded separately from boot acceptance.
+No firmware or C reference is included. [Packaging evidence](packaging.md)
+records the demonstrated checkpoint.
+
 ```powershell
 $env:OT208_FIRMWARE='C:\firmware\ot208.bin'
 .\.venv\Scripts\python.exe -m pytest -q -p no:faulthandler tests/test_ot208_backend.py tests/test_ot208_machine.py
@@ -58,4 +71,5 @@ the current virtual-board identity and deterministic seed inputs.
 - [M0/M1 backlog](backlog.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
+- [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)
