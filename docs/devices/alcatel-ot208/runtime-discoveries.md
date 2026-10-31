@@ -194,6 +194,26 @@ in this log.
 - Validation: real `native-first-lcd-register` trace plus download byte-source
   comparisons and GPIO alias/width/unknown tests. Runtime loops remain native.
 
+## Native LCD control and variant straps — 2026-11-01
+
+- CONFIRMED runtime: native `082253BC` writes word `90000050`, halfword
+  `90000010`, RMW halfword `90000014` to `8000`, and `90000020` to 1.
+  Exact register widths and configuration state are preserved by the LCD model.
+- Native GPIO pin inputs 15/17 select one of four in-image panel/board tables.
+  EMULATOR POLICY: configurable input straps both low select a supported native
+  branch. Physical strap levels and panel identity remain UNKNOWN. The firmware
+  reads the GPIO registers and chooses its own tables; no function result is forced.
+- Native peripheral clock RMW at halfwords `8016000C`, `80150000/0C` uses
+  explicit reset-zero latches and preserves written values. Native timer setup
+  next reaches PC `0818FCFE`, halfword `4@80100014` (prescaler configuration).
+- LCD byte command/data transport and an RGB565 decoder are tested, but there
+  has been **no transfer callback and no frame** in this checkpoint. Starting a
+  transfer without a framebuffer handler traps instead of reporting completion.
+- Deterministic instruction-admission observation is available for subsequent
+  device clocks. Admissions are virtual work units, not physical CPU cycles.
+- Validation: compileall and 183 focused tests pass with the external image;
+  the actual initialized LCD fields and zero transfer count are asserted.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

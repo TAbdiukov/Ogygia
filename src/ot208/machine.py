@@ -13,6 +13,7 @@ from .bootstrap import assert_bootstrap
 from .interrupts import InterruptController
 from .download import DownloadPorts
 from .gpio import GPIO
+from .lcd import LCDController
 
 
 class OT208Board:
@@ -22,6 +23,12 @@ class OT208Board:
         0x80300000: (2, (0xC, 0xD, 0xE, 0xF)),
         0x80320000: (2, (0xC, 0xD, 0xE, 0xF)),
         **{address: (4, None) for address in range(0x80310000, 0x80310104, 4)}}
+    ADVANCED_SHADOWS = {address: ((2,), (2,)) for address in
+        (0x8016000C, 0x80150000, 0x8015000C, 0x8010001C, 0x80100024,
+         0x80040000, 0x80040004, 0x8004000C)}
+    ADVANCED_WRITES = {0x80000324: (1, 0x80), 0x80200400: (0x6000,),
+        0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (0x2968,),
+        0x8021004C: (0x31,), 0x80500700: (0,)}
     def __init__(self, machine):
         self.machine = machine
         self.accesses = deque(maxlen=64)
@@ -55,6 +62,11 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if (p.advanced_startup and address in self.ADVANCED_SHADOWS
+                and width in self.ADVANCED_SHADOWS[address][0]):
+            return self.config.get(address, 0) & ((1 << (8 * width)) - 1)
+        if p.lcd and (0x90000000 <= address < 0x90001000 or address in (0x90009000, 0x90009100)):
+            return self.machine.lcd.read(address, width)
         if p.gpio and 0x80120000 <= address < 0x80121000:
             return self.machine.gpio.read(address, width)
         if p.downloads and self.machine.downloads.handles(address):
@@ -70,7 +82,7 @@ class OT208Board:
                 return p.seed_low if address == 0x80200228 else p.seed_high
         if p.boot_registers and width == 2:
             identity = {0x80000000: p.software_revision, 0x80000008: p.hardware_code,
-                        0x8000F010: p.boot_flags, 0x80040018: p.reset_reason,
+                        0x8000F010: p.boot_flags, 0x80040018: self.config.get(address, p.reset_reason),
                         0x80000010: 0}
             if address in identity:
                 return identity[address]
@@ -84,6 +96,16 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.advanced_startup and width == 2:
+            if address in self.ADVANCED_SHADOWS or value in self.ADVANCED_WRITES.get(address, ()):
+                self.config[address] = value
+                return
+            if address == 0x80040018 and value == 0xFFA:
+                self.config[address] = value
+                return
+        if self.machine.profile.lcd and (0x90000000 <= address < 0x90001000 or address in (0x90009000, 0x90009100)):
+            self.machine.lcd.write(address, width, value)
+            return
         if self.machine.profile.gpio and 0x80120000 <= address < 0x80121000:
             self.machine.gpio.write(address, width, value)
             return
@@ -160,7 +182,16 @@ class OT208Machine(CoreMachine):
         registers = (None,) * 15 + (p.entry,)
         super().__init__(CPUModel(p.backend),
                          reset_state=ResetState(p.reset_cpsr, registers),
-                         trace=trace, native_hooks='auto', arm7_unaligned=False)
+                         trace=trace, native_hooks='auto', arm7_unaligned=False,
+                         grouped_pending_hooks=True, sparse_code_hooks=True)
+        self._instruction_entries = 0
+        self.instruction_meter = self.cpu.native_hooks.sparse_code
+        if self.instruction_meter is not None:
+            self.instruction_meter.reset_meter(enabled=True)
+        else:
+            def count(uc, address, width, user):
+                self._instruction_entries += 1
+            self.uc.hook_add(UC_HOOK_CODE, count)
         self.remap_pending = None
         self.remap_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.apply_remap)
         self.load_image(firmware, base=p.image_base, format='raw')
@@ -173,6 +204,7 @@ class OT208Machine(CoreMachine):
         self.interrupts = InterruptController()
         self.downloads = DownloadPorts()
         self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
+        self.lcd = LCDController()
         self.flash = NorFlash(p.manufacturer_id, p.device_id)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
@@ -188,6 +220,10 @@ class OT208Machine(CoreMachine):
         for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
             self.map_device(address, 0x1000, self.board, 'bounded native download port')
         self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
+        for address in (0x90000000, 0x90009000):
+            self.map_device(address, 0x1000, self.board, 'native LCD controller and byte ports')
+        for address in (0x80100000, 0x80150000, 0x80160000, 0x80210000, 0x80270000):
+            self.map_device(address, 0x1000, self.board, 'observed peripheral startup controls')
         if p.assert_bootstrap:
             def check(uc, address, width, user):
                 assert_bootstrap(self)
@@ -240,6 +276,11 @@ class OT208Machine(CoreMachine):
             if self.flash_bus:
                 self.flash_bus.restore()
 
+    def instruction_clock(self):
+        # Pre-instruction admissions are deterministic virtual ticks, not cycles.
+        return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
+                else self._instruction_entries)
+
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
                     firmware_sha256=self.firmware_sha256,
@@ -249,4 +290,5 @@ class OT208Machine(CoreMachine):
                     hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
                     flash=self.flash.snapshot(), seed_state=self.board.seed_state,
                     interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
-                    downloads=self.downloads.snapshot())
+                    downloads=self.downloads.snapshot(), lcd=self.lcd.snapshot(),
+                    instruction_admissions=self.instruction_clock())

@@ -181,7 +181,7 @@ def test_real_image_native_downloads_and_gpio_reach_lcd():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(lcd=False))
     with pytest.raises(Trap, match=r'0x90000050.*width=4'):
         machine.run(100)
     assert machine.cpu.reg(15) == 0x082253D4
@@ -190,3 +190,17 @@ def test_real_image_native_downloads_and_gpio_reach_lcd():
         assert tuple(machine.downloads.words[first]) == expected
     assert machine.gpio.read(0x80120150, 2) == 0x5555
     assert machine.gpio.read(0x80120210, 2) == 4
+
+
+def test_real_image_lcd_controller_setup_and_native_strap_selection():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value, OT208Profile(advanced_startup=False))
+    with pytest.raises(Trap, match=r'0x8016000c.*width=2'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x0818496E
+    assert machine.lcd.registers[0x90000014] == 0x8000
+    assert machine.lcd.registers[0x90000020] == 1
+    assert machine.lcd.transfer_count == 0
+    assert machine.instruction_clock() > 100000
