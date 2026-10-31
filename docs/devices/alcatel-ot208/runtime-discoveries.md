@@ -82,6 +82,28 @@ in this log.
   `before-nor` run captures the real first NOR command; regression checks the
   copied helper, Thumb state, mixed widths and untouched later RAM.
 
+## Native NOR identification — 2026-11-01
+
+- CONFIRMED runtime: copied Thumb helper sends exact halfwords `F0@0`,
+  `AA@AAA`, `55@554`, `90@AAA`, reads IDs at offsets 0/2, then `F0@0`.
+  The native query returns and selects its in-image configuration callback
+  `0x081CA440`. The next strict stop is word write 0 to `0x80010078` at
+  PC `0x081CA446`.
+- CONFIRMED raw evidence: firmware table `0x0822DB00` accepts pairs
+  `(0001,227E)`, `(008C,22F6)`, `(0020,88BA)`. EMULATOR POLICY: configurable
+  first supported pair, not a claim about the physical flash manufacturer.
+- Implemented identification command state, including the separately observed
+  alternate `50/90/FF` query sequence. Other protocols and all program/erase
+  commands still trap until an executed caller establishes them.
+- Commands and ID reads are transient bus values. Original array bytes are
+  restored before the next instruction and at every run/exception boundary;
+  neither the loaded external file nor committed executable storage changes.
+- Prior hypothesis: write protection alone could remain the NOR interface.
+  Disproved by native identification commands required before RAM initialization.
+- Validation: real `native-nor-id` trace, original full image byte comparison,
+  supported/invalid command tests and accepted/rejected store-boundary repair.
+  No main scatterload, frame or input milestone is accepted at this stop.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

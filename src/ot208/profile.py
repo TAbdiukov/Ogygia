@@ -26,12 +26,16 @@ class OT208Profile:
     software_revision: int = 0
     boot_flags: int = 0
     reset_reason: int = 0
+    nor_identification: bool = True
+    manufacturer_id: int = 0x01
+    device_id: int = 0x227E
     poll_limit: int = 10000
 
     def __post_init__(self):
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
                      'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit',
-                     'hardware_code', 'software_revision', 'boot_flags', 'reset_reason'):
+                     'hardware_code', 'software_revision', 'boot_flags', 'reset_reason',
+                     'manufacturer_id', 'device_id'):
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
@@ -39,9 +43,9 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers')):
-            raise ValueError('remap and boot_registers must be boolean')
-        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason')):
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification')):
+            raise ValueError('remap, boot_registers and nor_identification must be boolean')
+        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
             raise ValueError('entry must be ARM aligned and memory bases page aligned')

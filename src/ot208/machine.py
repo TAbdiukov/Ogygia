@@ -7,6 +7,8 @@ from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC
 from .profile import OT208Profile
+from .flash import NorFlash
+from .flash_bus import FlashBus
 
 
 class OT208Board:
@@ -79,11 +81,13 @@ class OT208Machine(CoreMachine):
         self.remap_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.apply_remap)
         self.load_image(firmware, base=p.image_base, format='raw')
         self.firmware_sha256 = hashlib.sha256(self.firmware.data).hexdigest()
-        self.map_image()
+        self.map_image(permissions='rwx' if p.nor_identification else 'rx')
         # Reset-visible bytes are a mapping hypothesis, not preinstalled vectors.
         self.map_region(0, p.boot_window_size, 'reset-visible image window', perms=5)
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
+        self.flash = NorFlash(p.manufacturer_id, p.device_id)
+        self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
         self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')
         self.map_device(0x80000000, 0x1000, self.board, 'hardware identity')
@@ -121,10 +125,20 @@ class OT208Machine(CoreMachine):
         self.map_region(0, p.low_ram_size, 'firmware initialized low executable RAM', poison=0xA5)
         self.write(0, copied)
         self.write(p.image_base, self.firmware.data[:p.boot_window_size])
-        self.uc.mem_protect(p.image_base, p.boot_window_size, UC_PROT_READ | UC_PROT_EXEC)
+        self.uc.mem_protect(p.image_base, p.boot_window_size,
+                            UC_PROT_ALL if p.nor_identification else UC_PROT_READ | UC_PROT_EXEC)
+        if self.flash_bus:
+            self.flash_bus.enabled = True
         self.map_region(p.ram_base, p.ram_size, 'bootstrap executable SRAM', poison=0xA5)
         self.trace('memory', 'remap_complete', control=3, copied_size=len(copied),
                    policy='low RAM and high read-only image; physical wiring unconfirmed')
+
+    def run(self, max_quanta=1, *, quantum=None):
+        try:
+            return super().run(max_quanta, quantum=quantum or self.profile.quantum)
+        finally:
+            if self.flash_bus:
+                self.flash_bus.restore()
 
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
@@ -132,4 +146,5 @@ class OT208Machine(CoreMachine):
                     settings=self.profile.snapshot(), registers=self.cpu.snapshot(),
                     recent_blocks=list(self.recent_blocks),
                     recent_mmio=list(self.board.accesses), milestones=self.milestones,
-                    hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state)
+                    hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
+                    flash=self.flash.snapshot())

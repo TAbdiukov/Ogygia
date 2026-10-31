@@ -67,7 +67,7 @@ def test_real_image_native_flash_probe_before_main_scatterload():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(nor_identification=False))
     with pytest.raises(Trap, match=r'0x08000000.*width=2.*value=0xf0'):
         machine.run(1, quantum=100000)
     assert machine.cpu.reg(15) == 0x4000840C
@@ -75,3 +75,34 @@ def test_real_image_native_flash_probe_before_main_scatterload():
     assert machine.cpu.cpsr & 0x20  # Copied Thumb code, created by firmware.
     assert machine.board.config[0x801700C0] == 0xC00
     assert machine.read(0x478C, 16) == bytes([0xA5])*16
+
+
+def test_real_image_nor_query_does_not_modify_image():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x80010078, width=4'):
+        machine.run(1, quantum=100000)
+    assert machine.cpu.reg(15) == 0x081CA446
+    assert machine.flash.state == 'ARRAY'
+    assert [(r['offset'], r['value']) for r in machine.flash.recent_commands] == [
+        (0, 0xF0), (0xAAA, 0xAA), (0x554, 0x55), (0xAAA, 0x90), (0, 0xF0)]
+    assert machine.read(machine.profile.image_base, len(machine.firmware.data)) == machine.firmware.data
+
+
+@pytest.mark.parametrize('command,rejected', [(0xF0, False), (0xA0, True)])
+def test_nor_store_restored_at_stop_boundary(tmp_path, command, rejected):
+    image = bytearray(0x2000)
+    struct.pack_into('<5I', image, 0x1000, 0xE59F0008, 0xE3A01000 | command,
+                     0xE1C010B0, 0xEAFFFFFE, 0x08000000)
+    path = tmp_path / 'independent.img'
+    path.write_bytes(image)
+    machine = OT208Machine(path, OT208Profile(entry=0x08001000, remap=False))
+    machine.flash_bus.enabled = True  # Independent post-remap bus fixture.
+    if rejected:
+        with pytest.raises(Trap, match='Unsupported OT208 NOR'):
+            machine.run(1, quantum=3)
+    else:
+        assert machine.run(1, quantum=3) == 'budget_exhausted'
+    assert machine.read(0x08000000, len(image)) == bytes(image)
