@@ -14,6 +14,7 @@ from .interrupts import InterruptController
 from .download import DownloadPorts
 from .gpio import GPIO
 from .lcd import LCDController
+from .timers import GPTTimers
 
 
 class OT208Board:
@@ -24,17 +25,18 @@ class OT208Board:
         0x80320000: (2, (0xC, 0xD, 0xE, 0xF)),
         **{address: (4, None) for address in range(0x80310000, 0x80310104, 4)}}
     ADVANCED_SHADOWS = {address: ((2,), (2,)) for address in
-        (0x8016000C, 0x80150000, 0x8015000C, 0x8010001C, 0x80100024,
-         0x80040000, 0x80040004, 0x8004000C)}
-    ADVANCED_WRITES = {0x80000324: (1, 0x80), 0x80200400: (0x6000,),
-        0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (0x2968,),
-        0x8021004C: (0x31,), 0x80500700: (0,)}
+        (0x8016000C, 0x80150000, 0x8015000C, 0x80040000, 0x80040004, 0x8004000C,
+         *range(0x80500800, 0x80500820, 4))}
+    ADVANCED_WRITES = {0x80000324: (1, 0x80), 0x80000318: (1,), 0x80200400: (6000,),
+        0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (2968,),
+        0x8021004C: (31,), 0x80500700: (0,)}
     def __init__(self, machine):
         self.machine = machine
         self.accesses = deque(maxlen=64)
         self.remap_state = 0
         self.config = {}
         self.seed_state = 'idle'
+        self.conversions = 0
         self.last_poll = None
         self.poll_count = 0
 
@@ -62,6 +64,8 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.timers and 0x80100000 <= address < 0x80101000:
+            return self.machine.timers.read(address, width)
         if (p.advanced_startup and address in self.ADVANCED_SHADOWS
                 and width in self.ADVANCED_SHADOWS[address][0]):
             return self.config.get(address, 0) & ((1 << (8 * width)) - 1)
@@ -96,8 +100,13 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.timers and 0x80100000 <= address < 0x80101000:
+            self.machine.timers.write(address, width, value)
+            return
         if self.machine.profile.advanced_startup and width == 2:
-            if address in self.ADVANCED_SHADOWS or value in self.ADVANCED_WRITES.get(address, ()):
+            if ((address in self.ADVANCED_SHADOWS and (address != 0x80500818 or
+                    self.machine.profile.board_init or address in self.config))
+                    or value in self.ADVANCED_WRITES.get(address, ())):
                 self.config[address] = value
                 return
             if address == 0x80040018 and value == 0xFFA:
@@ -135,8 +144,9 @@ class OT208Board:
                 self.seed_state = 'configured'
                 self.config[address] = value
                 return
-            if address == 0x80200218 and value & 1 and self.seed_state == 'configured':
+            if address == 0x80200218 and value & 1 and self.seed_state in ('configured', 'ready'):
                 self.seed_state = 'ready'
+                self.conversions += 1
                 self.config[address] = value
                 self.machine.trace('timer', 'synthetic_seed_completion',
                     policy='deterministic result on native trigger; physical peripheral UNKNOWN',
@@ -205,6 +215,7 @@ class OT208Machine(CoreMachine):
         self.downloads = DownloadPorts()
         self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
         self.lcd = LCDController()
+        self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
         self.flash = NorFlash(p.manufacturer_id, p.device_id)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
@@ -291,4 +302,5 @@ class OT208Machine(CoreMachine):
                     flash=self.flash.snapshot(), seed_state=self.board.seed_state,
                     interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
                     downloads=self.downloads.snapshot(), lcd=self.lcd.snapshot(),
-                    instruction_admissions=self.instruction_clock())
+                    instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
+                    conversions=self.board.conversions)

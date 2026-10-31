@@ -149,6 +149,8 @@ def test_seed_trigger_order_unknown_widths_and_stall_diagnostic(tmp_path):
     board.write(0x80000328, 2, 1)
     board.write(0x80200220, 2, 0)
     board.write(0x80200218, 2, 1)
+    board.write(0x80200218, 2, 1)  # Native later callsite retriggers the same channel.
+    assert board.conversions == 2
     assert board.read(0x8020021C, 2) == 2
     assert board.read(0x80200228, 2) == machine.profile.seed_low
     with pytest.raises(Trap, match='Unknown essential MMIO read'):
@@ -204,3 +206,20 @@ def test_real_image_lcd_controller_setup_and_native_strap_selection():
     assert machine.lcd.registers[0x90000020] == 1
     assert machine.lcd.transfer_count == 0
     assert machine.instruction_clock() > 100000
+
+
+def test_real_image_timer_and_watchdog_reach_power_cause_check():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x8021005c, width=2'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x080FA1F6
+    assert machine.timers.enabled
+    assert machine.timers.registers[0x24] == 4
+    assert machine.timers.registers[0x14] == 4
+    assert machine.board.config[0x80040018] == 0xFFA
+    assert machine.board.read(0x80040018, 2) == 0xFFA
+    assert machine.board.config[0x80500818] == 0x43
+    assert 651 <= machine.profile.seed_low + ((machine.profile.seed_high & 1023) << 16) < 950

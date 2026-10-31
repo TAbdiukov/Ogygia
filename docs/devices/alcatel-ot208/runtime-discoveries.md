@@ -214,6 +214,34 @@ in this log.
 - Validation: compileall and 183 focused tests pass with the external image;
   the actual initialized LCD fields and zero transfer count are asserted.
 
+## Native instruction timer, reset controls and conversion constraint — 2026-11-01
+
+- CONFIRMED runtime: halfword GPT prescaler `80100014=4`, free-channel
+  configuration `80100024=4`, then native copied start code sets bit 0 at
+  `8010001C`. Counter `80100020` is a gated 16-bit count driven by deterministic
+  instruction admissions. EMULATOR POLICY: 32 admissions/tick, no physical Hz
+  calibration. Unproved periodic channel starts and status/IRQ ack still trap.
+- Native watchdog/reset code reads `8004000C`, writes `80040004/00`, then
+  writes `0FFA` to `80040018`. Later reads see the native written value, rather
+  than a permanently fixed reset-reason default. Power/backlight RMW helpers
+  preserve the same eight halfword latches at `80500800..1C`; register 18
+  changes from native `51` to `41/43`.
+- Exact later halfword configuration writes are `1770@80200400`, `0@80200404`,
+  `3@8020016C`, `0B98@8027000C`, `001F@8021004C`, `0@80500700`.
+  Decimal 6000/2968/31 in static notes must not be misread as hexadecimal.
+- Native LCD idle acknowledgement read at `90000008` is halfword; raw
+  `081391FC` discards its value. Explicit idle-zero policy is confined there.
+- Disproved hypothesis: fallback conversion output could be arbitrary entropy.
+  Native later callsite `0822C8C0` retriggers the same conversion and checks
+  `result-651 < 299`. Previous sample `01554A39` would exhaust its retry count.
+  EMULATOR POLICY now uses configurable `00000300`, inside that observed range;
+  physical ADC/measurement identity is UNKNOWN. No branch or retry RAM is patched.
+- CONFIRMED next stop: `080FA1F6`, halfword read `8021005C`, the firmware's
+  power-on-cause decision. Cold causes and a held physical power contact require
+  separate explicit board policy; all-zero inputs would select native power-off.
+- Validation: compileall, timer unit checks, retrigger test, and real firmware
+  configuration/readback regression. No GUI or input event acceptance yet.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

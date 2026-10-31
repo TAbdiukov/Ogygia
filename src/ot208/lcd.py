@@ -88,6 +88,8 @@ class LCDController:
             self._reject(address, width, 'read')
         if address == BASE and width == 2:
             return int(self.busy)
+        if address == BASE + 8 and width == 2:
+            return 0  # Native idle acknowledgement read; physical flags UNKNOWN.
         if width == self._register_width(address):
             return self.registers[address]
         # Panel command/data reads require independent identification evidence.
