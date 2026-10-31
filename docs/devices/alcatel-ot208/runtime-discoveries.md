@@ -57,6 +57,31 @@ in this log.
   `native-remap` trace retains the width sequence and assertion. Regression:
   `test_real_image_copies_reset_window_then_hits_next_mmio`.
 
+## Native identity check and copied NOR probe — 2026-11-01
+
+- CONFIRMED runtime: original Thumb identity check reads halfwords at
+  `0x80000008`, `0x80000000`, `0x8000F010`. Raw `0x080E5928` and C
+  `sub_E5928` require code `0x6223` with flag `0x8000` clear; mismatch follows
+  the original diagnostic-UART loop. EMULATOR POLICY: configurable code `6223`,
+  revision 0 and flags 0. Historical chip/revision remains UNKNOWN.
+- Halfword `0x80040018` is compared with `0x0FFA` by `0x080E58EC`; explicit
+  reset-reason policy 0 leaves this debug-report branch dormant.
+- CONFIRMED runtime/C/raw: `0x080D695E` reads halfword `0x801700C0` and
+  `0x080D69B2` writes its OR-with-`0xC00` as a **word**. Exact mixed-width
+  configuration latch is supported, with explicit virtual reset 0. No other
+  registers in that page receive a fallback value.
+- Halfword `0x80000010` selects an optional boot delay. Explicit virtual reset
+  0 is used; no elapsed-time or physical-status claim follows from this value.
+- CONFIRMED runtime: original instructions copy `0x48` bytes from
+  `0x08282564` into `0x400083F0` and execute Thumb in that SRAM. The first
+  unsupported operation is PC `0x4000840C`, halfword command `F0` to
+  `0x08000000`. Read-only image protection stops it without changing storage.
+- Main scatterload/BSS remains untouched and poisoned at this stop. This
+  disproves treating decompiler `JUMPOUT` in the copy helper as absent code.
+- Validation: compileall and 11 focused tests pass with external image.
+  `before-nor` run captures the real first NOR command; regression checks the
+  copied helper, Thumb state, mixed widths and untouched later RAM.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

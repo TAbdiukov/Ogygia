@@ -10,6 +10,8 @@ from .profile import OT208Profile
 
 
 class OT208Board:
+    # Exact observed register access forms, with an explicit virtual reset 0.
+    SHADOWS = {0x801700C0: ((2, 4), (4,))}
     def __init__(self, machine):
         self.machine = machine
         self.accesses = deque(maxlen=64)
@@ -25,6 +27,15 @@ class OT208Board:
 
     def read(self, address, width):
         self.access(address, width, 'read')
+        p = self.machine.profile
+        if p.boot_registers and width == 2:
+            identity = {0x80000000: p.software_revision, 0x80000008: p.hardware_code,
+                        0x8000F010: p.boot_flags, 0x80040018: p.reset_reason,
+                        0x80000010: 0}
+            if address in identity:
+                return identity[address]
+        if p.boot_registers and address in self.SHADOWS and width in self.SHADOWS[address][0]:
+            return self.config.get(address, 0) & ((1 << (8 * width)) - 1)
         if self.machine.profile.remap and address == 0x80010040 and width == 4:
             return self.remap_state
         raise Trap(f'Unknown essential MMIO read: {address:#010x}, width={width}, '
@@ -32,6 +43,13 @@ class OT208Board:
 
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
+        if self.machine.profile.boot_registers and address == 0x80040008 and width == 4 and value == 0x1971:
+            self.config[address] = value
+            return
+        if (self.machine.profile.boot_registers and address in self.SHADOWS
+                and width in self.SHADOWS[address][1]):
+            self.config[address] = value
+            return
         if self.machine.profile.remap:
             if address in (0x80010000, 0x80010008) and width == 4 and value == 0x44004404:
                 self.config[address] = value
@@ -67,6 +85,10 @@ class OT208Machine(CoreMachine):
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
+        self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')
+        self.map_device(0x80000000, 0x1000, self.board, 'hardware identity')
+        self.map_device(0x8000F000, 0x1000, self.board, 'hardware identity flags')
+        self.map_device(0x80170000, 0x1000, self.board, 'observed mixed-width configuration')
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')

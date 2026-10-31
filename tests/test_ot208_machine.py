@@ -51,7 +51,7 @@ def test_real_image_copies_reset_window_then_hits_next_mmio():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(Path(value))
+    machine = OT208Machine(Path(value), OT208Profile(boot_registers=False))
     with pytest.raises(Trap, match=r'0x80040008.*width=4'):
         machine.run(1, quantum=10000)
     assert machine.cpu.reg(15) == 0x0800017C
@@ -60,4 +60,18 @@ def test_real_image_copies_reset_window_then_hits_next_mmio():
     assert machine.read(0, 0x174) == machine.firmware.data[:0x174]
     assert machine.read(0x08000000, 0x1000) == machine.firmware.data[:0x1000]
     # Firmware has not performed these later initialization writes yet.
+    assert machine.read(0x478C, 16) == bytes([0xA5])*16
+
+
+def test_real_image_native_flash_probe_before_main_scatterload():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x08000000.*width=2.*value=0xf0'):
+        machine.run(1, quantum=100000)
+    assert machine.cpu.reg(15) == 0x4000840C
+    assert machine.read(0x400083F0, 0x48) == machine.firmware.data[0x282564:0x2825AC]
+    assert machine.cpu.cpsr & 0x20  # Copied Thumb code, created by firmware.
+    assert machine.board.config[0x801700C0] == 0xC00
     assert machine.read(0x478C, 16) == bytes([0xA5])*16
