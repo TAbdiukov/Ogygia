@@ -169,6 +169,31 @@ in this log.
 - NOR repair also covers a rejected write before remap; no stop path may leave
   the command value in executable array storage.
 
+## Native startup downloads, GPIO and LCD arrival — 2026-11-01
+
+- CONFIRMED runtime/raw: `3D@8020022C` halfword configuration; later
+  `800@80000328` halfword gate operation reuses the seed-enable register.
+  This is not another seed conversion and must retain completed seed state.
+- Original code pulses halfword `50000000`, `80300000/80320000`, then writes
+  a 16-channel word table at `80310000..100` before downloading two streams.
+  Exact latches preserve values; physical subsystem identities remain UNKNOWN.
+- CONFIRMED runtime: `081D3480/348A` and `081D34CC/34D6` send words to
+  `6000F000/60310000` and `6800F000/68310000`. Each native stream contains
+  **1023** source words 1..1023; word 0 is read then overwritten in a register,
+  not sent. Ordered buffers match external image sources `08233770/08234770`.
+- EMULATOR POLICY: bounded passive download endpoints retain words and hashes;
+  DSP execution, status and completion are UNKNOWN and no replies are fabricated.
+- Native GPIO writes halfwords at 23 configuration addresses, then sets
+  `4@80120210`. Set/clear aliases update their parent latch, preserving widths.
+  Physical input straps `80120100/110` have explicit configurable levels; other
+  GPIO input registers do not receive a fallback value.
+- Halfword `80000304` RMW clears bit 80 before LCD initialization; explicit
+  reset-zero shadow preserves the native written result.
+- CONFIRMED next stop: PC `082253D4`, word `0@90000050`, the first actual
+  LCD-controller arrival. No frame is accepted from this register write.
+- Validation: real `native-first-lcd-register` trace plus download byte-source
+  comparisons and GPIO alias/width/unknown tests. Runtime loops remain native.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

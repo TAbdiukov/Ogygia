@@ -11,11 +11,17 @@ from .flash import NorFlash
 from .flash_bus import FlashBus
 from .bootstrap import assert_bootstrap
 from .interrupts import InterruptController
+from .download import DownloadPorts
+from .gpio import GPIO
 
 
 class OT208Board:
     # Exact observed register access forms, with an explicit virtual reset 0.
-    SHADOWS = {0x801700C0: ((2, 4), (4,))}
+    SHADOWS = {0x801700C0: ((2, 4), (4,)), 0x80000304: ((2,), (2,))}
+    INIT_WRITES = {0x8020022C: (2, (0x3D,)), 0x50000000: (2, (0,)),
+        0x80300000: (2, (0xC, 0xD, 0xE, 0xF)),
+        0x80320000: (2, (0xC, 0xD, 0xE, 0xF)),
+        **{address: (4, None) for address in range(0x80310000, 0x80310104, 4)}}
     def __init__(self, machine):
         self.machine = machine
         self.accesses = deque(maxlen=64)
@@ -49,6 +55,10 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.gpio and 0x80120000 <= address < 0x80121000:
+            return self.machine.gpio.read(address, width)
+        if p.downloads and self.machine.downloads.handles(address):
+            return self.machine.downloads.read(address, width)
         if p.interrupts and 0x80020000 <= address < 0x80021000:
             return self.machine.interrupts.read(address, width)
         if p.seed_completion and width == 2:
@@ -74,6 +84,20 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.gpio and 0x80120000 <= address < 0x80121000:
+            self.machine.gpio.write(address, width, value)
+            return
+        if self.machine.profile.downloads and self.machine.downloads.handles(address):
+            self.machine.downloads.write(address, width, value)
+            return
+        if self.machine.profile.startup_config:
+            policy = self.INIT_WRITES.get(address)
+            if policy and width == policy[0] and (policy[1] is None or value in policy[1]):
+                self.config[address] = value
+                return
+            if address == 0x80000328 and width == 2 and value == 0x800 and self.seed_state == 'ready':
+                self.config[address] = value
+                return  # A later native gate operation, not a new conversion.
         if self.machine.profile.interrupts and 0x80020000 <= address < 0x80021000:
             self.machine.interrupts.write(address, width, value)
             return
@@ -147,6 +171,8 @@ class OT208Machine(CoreMachine):
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
         self.interrupts = InterruptController()
+        self.downloads = DownloadPorts()
+        self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
         self.flash = NorFlash(p.manufacturer_id, p.device_id)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
@@ -157,6 +183,11 @@ class OT208Machine(CoreMachine):
         self.map_device(0x80200000, 0x1000, self.board, 'observed boot seed conversion')
         self.map_device(0x80500000, 0x1000, self.board, 'observed board initialization')
         self.map_device(0x80020000, 0x1000, self.board, 'native interrupt controller')
+        for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
+            self.map_device(address, 0x1000, self.board, 'observed startup configuration')
+        for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
+            self.map_device(address, 0x1000, self.board, 'bounded native download port')
+        self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
         if p.assert_bootstrap:
             def check(uc, address, width, user):
                 assert_bootstrap(self)
@@ -217,4 +248,5 @@ class OT208Machine(CoreMachine):
                     recent_mmio=list(self.board.accesses), milestones=self.milestones,
                     hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
                     flash=self.flash.snapshot(), seed_state=self.board.seed_state,
-                    interrupts=self.interrupts.snapshot())
+                    interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
+                    downloads=self.downloads.snapshot())

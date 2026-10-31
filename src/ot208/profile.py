@@ -37,13 +37,18 @@ class OT208Profile:
     assert_bootstrap: bool = True
     board_init: bool = True
     interrupts: bool = True
+    startup_config: bool = True
+    downloads: bool = True
+    gpio: bool = True
+    gpio_input0: int = 0
+    gpio_input1: int = 0
     poll_limit: int = 10000
 
     def __post_init__(self):
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
                      'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit',
                      'hardware_code', 'software_revision', 'boot_flags', 'reset_reason',
-                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high'):
+                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1'):
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
@@ -51,9 +56,9 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts')):
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio')):
             raise ValueError('board policy switches must be boolean')
-        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high')):
+        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
             raise ValueError('entry must be ARM aligned and memory bases page aligned')

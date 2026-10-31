@@ -163,7 +163,7 @@ def test_real_image_initializes_irq_mapping_and_controller():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(startup_config=False))
     with pytest.raises(Trap, match=r'0x8020022c, width=2'):
         machine.run(100)
     assert machine.cpu.reg(15) == 0x0819CFDC
@@ -175,3 +175,18 @@ def test_real_image_initializes_irq_mapping_and_controller():
     assert machine.interrupts.mask == 0xFFFFFFDF
     assert machine.interrupts.mode == 0x20
     assert machine.interrupts.read(0x80020040, 4) == 0x100
+
+
+def test_real_image_native_downloads_and_gpio_reach_lcd():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x90000050.*width=4'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x082253D4
+    for first, source in ((0x6000F000, 0x233770), (0x6800F000, 0x234770)):
+        expected = struct.unpack_from('<1023I', machine.firmware.data, source + 4)
+        assert tuple(machine.downloads.words[first]) == expected
+    assert machine.gpio.read(0x80120150, 2) == 0x5555
+    assert machine.gpio.read(0x80120210, 2) == 4
