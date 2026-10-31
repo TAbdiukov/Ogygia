@@ -212,7 +212,7 @@ def test_real_image_timer_and_watchdog_reach_power_cause_check():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(boot_inputs=False))
     with pytest.raises(Trap, match=r'0x8021005c, width=2'):
         machine.run(100)
     assert machine.cpu.reg(15) == 0x080FA1F6
@@ -223,3 +223,35 @@ def test_real_image_timer_and_watchdog_reach_power_cause_check():
     assert machine.board.read(0x80040018, 2) == 0xFFA
     assert machine.board.config[0x80500818] == 0x43
     assert 651 <= machine.profile.seed_low + ((machine.profile.seed_high & 1023) << 16) < 950
+
+
+def test_real_image_native_power_contact_and_uart_initialization():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value, OT208Profile(i2c_setup=False))
+    with pytest.raises(Trap, match=r'0x80070010.*width=2'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x081264CA
+    assert machine.boot_power_contact == 6
+    assert machine.keypad.read(0x80110004, 2) == 0xFFBF
+    assert machine.keypad.config == 0x200
+    assert machine.milestones['native_power_key_map']
+    assert machine.external_interrupts.last_mask_command == 0x80
+    assert machine.board.conversions == 2
+    for channel in machine.uarts.channels:
+        assert channel.lcr == 3 and channel.ier == 13
+        assert channel.divisor_low == 7
+        assert channel.tx_bytes == b''
+
+
+def test_real_image_i2c_setup_reaches_native_rtc_initialization():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x80210014, width=2'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x081A71C6
+    assert machine.board.config[0x80070010] == 0x20
+    assert machine.board.config[0x80070048] == 2

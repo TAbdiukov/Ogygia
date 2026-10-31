@@ -242,6 +242,36 @@ in this log.
 - Validation: compileall, timer unit checks, retrigger test, and real firmware
   configuration/readback regression. No GUI or input event acceptance yet.
 
+## Native power-on contact, external pins and UART setup — 2026-11-01
+
+- CONFIRMED runtime: `080FA1E8` checks RTC boot cause/signature and alarm flags.
+  Explicit cold-signature/no-alarm policy preserves native signature writes and
+  cause updates; it does not force the power-on function's return value.
+- CONFIRMED runtime: firmware initializes keymap pointer RAM `42DD8` to
+  `0823C34C`. Its power marker at table[40] is logical 23, first matching physical
+  contact 6. Emulator derives and asserts this **executed** mapping, holds that
+  active-low contact (`FFBF@80110004`, valid status bit 0), and the original
+  function decides to boot. No RAM/table/continuation is prefilled.
+- Disproved decompiler lead: the boot power path uses ROM through initialized
+  pointer `42DD8`, not the suggested low-RAM `B4164` table.
+- EMULATOR POLICY: cold held-power contact, immediate valid/debounced status,
+  absent external connector levels. Physical wiring/debounce UNKNOWN. This
+  automatic boot contact is not the required physical-host-key acceptance test.
+- Native code configures external pin 7 with halfword `80020190`, word mode
+  `80020104`, mask command `80020110` and acknowledgement `8002010C`. These
+  have separate exact-width state from the internal IRQ controller.
+- CONFIRMED runtime: both UARTs `80130000/80180000` complete native halfword
+  initialization, preserving LCR-BF enhanced bank, divisor and normal registers.
+  Final LCR=3, IER=13, divisor-low=7 on each. No RX data or AT replies are invented;
+  TX-ready and absent-modem levels are explicit virtual policies. Empty RX and
+  unimplemented essential UART IRQ causes trap.
+- Two exact I2C startup halfwords (`20@80070010`, `2@80070048`) are preserved;
+  embedded native handler name `I2C ISR` supports the label, not general I2C support.
+- Next actual stop: `081A71C6`, write16 zero to `80210014`, native RTC calendar
+  initialization. No first frame or task-message exchange is accepted yet.
+- Validation: external-image contact/keymap, conversion retrigger, UART final
+  state and I2C-to-RTC regressions, plus keypad/UART/external-pin unit checks.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

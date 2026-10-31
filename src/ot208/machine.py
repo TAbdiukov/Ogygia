@@ -15,6 +15,9 @@ from .download import DownloadPorts
 from .gpio import GPIO
 from .lcd import LCDController
 from .timers import GPTTimers
+from .external_interrupts import ExternalInterrupts
+from .keypad import Keypad
+from .uart import UARTController
 
 
 class OT208Board:
@@ -27,7 +30,7 @@ class OT208Board:
     ADVANCED_SHADOWS = {address: ((2,), (2,)) for address in
         (0x8016000C, 0x80150000, 0x8015000C, 0x80040000, 0x80040004, 0x8004000C,
          *range(0x80500800, 0x80500820, 4))}
-    ADVANCED_WRITES = {0x80000324: (1, 0x80), 0x80000318: (1,), 0x80200400: (6000,),
+    ADVANCED_WRITES = {0x80000324: (1, 8, 0x80, 0x100), 0x80000318: (1,), 0x80200400: (6000,),
         0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (2968,),
         0x8021004C: (31,), 0x80500700: (0,)}
     def __init__(self, machine):
@@ -64,6 +67,20 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
+            return self.config.get(address, 0)
+        if p.uarts and (0x80130000 <= address < 0x80131000 or 0x80180000 <= address < 0x80181000):
+            return self.machine.uarts.read(address, width)
+        if p.keypad and 0x80110000 <= address < 0x80111000:
+            self.machine.ensure_boot_power()
+            return self.machine.keypad.read(address, width)
+        if p.boot_inputs:
+            if address == 0x8021005C and width == 2:
+                return self.config.get(address, p.power_cause)
+            if address in (0x80210000, 0x80210050, 0x80210054) and width == 2:
+                return self.config.get(address, 0)  # Explicit cold RTC signature policy.
+            if 0x80020100 <= address < 0x80020200:
+                return self.machine.external_interrupts.read(address, width)
         if p.timers and 0x80100000 <= address < 0x80101000:
             return self.machine.timers.read(address, width)
         if (p.advanced_startup and address in self.ADVANCED_SHADOWS
@@ -100,6 +117,21 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
+            self.config[address] = value
+            return
+        if self.machine.profile.uarts and (0x80130000 <= address < 0x80131000 or 0x80180000 <= address < 0x80181000):
+            self.machine.uarts.write(address, width, value)
+            return
+        if self.machine.profile.keypad and 0x80110000 <= address < 0x80111000:
+            self.machine.keypad.write(address, width, value)
+            return
+        if self.machine.profile.boot_inputs and width == 2 and address in (0x80210050, 0x80210054, 0x8021005C):
+            self.config[address] = value
+            return
+        if self.machine.profile.boot_inputs and 0x80020100 <= address < 0x80020200:
+            self.machine.external_interrupts.write(address, width, value)
+            return
         if self.machine.profile.timers and 0x80100000 <= address < 0x80101000:
             self.machine.timers.write(address, width, value)
             return
@@ -212,6 +244,11 @@ class OT208Machine(CoreMachine):
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
         self.interrupts = InterruptController()
+        self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
+        self.keypad = Keypad(on_change=self.keypad_changed)
+        self.uarts = UARTController()
+        self.boot_power_installed = False
+        self.boot_power_contact = None
         self.downloads = DownloadPorts()
         self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
         self.lcd = LCDController()
@@ -226,15 +263,19 @@ class OT208Machine(CoreMachine):
         self.map_device(0x80200000, 0x1000, self.board, 'observed boot seed conversion')
         self.map_device(0x80500000, 0x1000, self.board, 'observed board initialization')
         self.map_device(0x80020000, 0x1000, self.board, 'native interrupt controller')
+        self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
         for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
             self.map_device(address, 0x1000, self.board, 'observed startup configuration')
         for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
             self.map_device(address, 0x1000, self.board, 'bounded native download port')
         self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
+        self.map_device(0x80110000, 0x1000, self.board, 'native keypad contacts')
         for address in (0x90000000, 0x90009000):
             self.map_device(address, 0x1000, self.board, 'native LCD controller and byte ports')
         for address in (0x80100000, 0x80150000, 0x80160000, 0x80210000, 0x80270000):
             self.map_device(address, 0x1000, self.board, 'observed peripheral startup controls')
+        for address in (0x80130000, 0x80180000):
+            self.map_device(address, 0x1000, self.board, 'native UART configuration and FIFOs')
         if p.assert_bootstrap:
             def check(uc, address, width, user):
                 assert_bootstrap(self)
@@ -292,6 +333,31 @@ class OT208Machine(CoreMachine):
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
 
+    def ensure_boot_power(self):
+        if not self.profile.boot_power or self.boot_power_installed:
+            return
+        if self.board.remap_state != 3:
+            raise Trap('Power contact requires the native initialized key map')
+        pointer = self.u32(0x42DD8)
+        base = self.profile.image_base
+        self.assertion('native_power_key_map', base <= pointer < pointer + 41 <= base + len(self.firmware.data),
+                       pointer=pointer)
+        table = self.read(pointer, 41)
+        logical = table[40]
+        try:
+            contact = table[:35].index(logical)
+        except ValueError as error:
+            raise Trap('Native power key is absent from initialized matrix table') from error
+        self.boot_power_installed = True
+        self.boot_power_contact = contact
+        self.keypad.press(contact)
+        self.trace('input', 'cold_boot_power_contact', contact=contact, native_logical=logical,
+                   keymap_pointer=pointer, policy='held physical contact at power-on; firmware decides boot')
+
+    def keypad_changed(self, contact, pressed):
+        self.trace('input', 'contact', contact=contact, pressed=pressed,
+                   pc=self.cpu.reg(15), source='virtual physical contact')
+
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
                     firmware_sha256=self.firmware_sha256,
@@ -303,4 +369,6 @@ class OT208Machine(CoreMachine):
                     interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
                     downloads=self.downloads.snapshot(), lcd=self.lcd.snapshot(),
                     instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
-                    conversions=self.board.conversions)
+                    conversions=self.board.conversions, keypad=self.keypad.snapshot(),
+                    boot_power_contact=self.boot_power_contact,
+                    external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot())
