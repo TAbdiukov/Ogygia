@@ -91,17 +91,18 @@ def test_real_image_nor_query_does_not_modify_image():
     assert machine.read(machine.profile.image_base, len(machine.firmware.data)) == machine.firmware.data
 
 
-@pytest.mark.parametrize('command,rejected', [(0xF0, False), (0xA0, True)])
-def test_nor_store_restored_at_stop_boundary(tmp_path, command, rejected):
+@pytest.mark.parametrize('command,rejected,enabled', [(0xF0, False, True),
+    (0xA0, True, True), (0xF0, True, False)])
+def test_nor_store_restored_at_stop_boundary(tmp_path, command, rejected, enabled):
     image = bytearray(0x2000)
     struct.pack_into('<5I', image, 0x1000, 0xE59F0008, 0xE3A01000 | command,
                      0xE1C010B0, 0xEAFFFFFE, 0x08000000)
     path = tmp_path / 'independent.img'
     path.write_bytes(image)
     machine = OT208Machine(path, OT208Profile(entry=0x08001000, remap=False))
-    machine.flash_bus.enabled = True  # Independent post-remap bus fixture.
+    machine.flash_bus.enabled = enabled  # Independent bus-state fixture.
     if rejected:
-        with pytest.raises(Trap, match='Unsupported OT208 NOR'):
+        with pytest.raises(Trap, match='Unsupported OT208 NOR|before the evidenced remap'):
             machine.run(1, quantum=3)
     else:
         assert machine.run(1, quantum=3) == 'budget_exhausted'
@@ -127,7 +128,7 @@ def test_real_image_performs_main_bootstrap_and_reaches_board_init():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(board_init=False))
     with pytest.raises(Trap, match=r'0x80500818.*width=2.*value=0x51'):
         machine.run(100)
     assert machine.cpu.reg(15) == 0x080DA478
@@ -156,3 +157,21 @@ def test_seed_trigger_order_unknown_widths_and_stall_diagnostic(tmp_path):
         assert board.read(0x8020021C, 2) == 2
     with pytest.raises(Trap, match='Poll stalled'):
         board.read(0x8020021C, 2)
+
+
+def test_real_image_initializes_irq_mapping_and_controller():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x8020022c, width=2'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x0819CFDC
+    inverse = bytearray(32)
+    for index, logical in enumerate(machine.firmware.data[0x22DBD8:0x22DBF8]):
+        inverse[logical] = index
+    assert machine.read(0xE5D8, 32) == inverse
+    assert inverse[8] == 7 and inverse[10] == 9
+    assert machine.interrupts.mask == 0xFFFFFFDF
+    assert machine.interrupts.mode == 0x20
+    assert machine.interrupts.read(0x80020040, 4) == 0x100

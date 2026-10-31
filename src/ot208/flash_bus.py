@@ -32,6 +32,7 @@ class FlashBus:
             if (self.machine.board.remap_state == 2 and
                     address + width <= self.base + self.machine.profile.boot_window_size):
                 return  # Firmware reset-copy destination, currently SRAM.
+            self.queue(address, width)
             self.fail('NOR write before the evidenced remap state')
             return
         try:

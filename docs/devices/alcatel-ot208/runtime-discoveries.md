@@ -145,6 +145,30 @@ in this log.
 - Validation: compileall and 55 focused tests pass with the external image.
   This is coherent native bootstrap, not task-message or GUI acceptance.
 
+## Native interrupt-controller initialization — 2026-11-01
+
+- CONFIRMED runtime: PC `080DA478` writes halfword `51@80500818`, followed by
+  word `FFFFFFFF@8002001C` at `080E5A98`. Native code initializes six
+  controller configuration words, clears pending bits, changes mode word
+  `80020030` from virtual reset 0 to `20`, and unmasks bit 5 via `80020020`.
+- Controller full mask `+1C`, bit mask-set `+24`, mask-clear `+20`, pending-clear
+  `+2C`, cause `+40`, and acknowledgement `+44` preserve word widths. Cause bit
+  `100` means no active line; returning zero there would spuriously dispatch 0.
+- CONFIRMED runtime: firmware inverts ROM table `0822DBD8` into RAM `E5D8`.
+  Keypad logical source 8 maps to hardware line 7; GPT logical source 10 maps to
+  line 9. The inverse table is asserted from executed RAM, never preinstalled.
+  The initial opposite-direction static interpretation was disproved.
+- EMULATOR POLICY: reset mask all ones, reset mode zero, latched pulses and
+  lowest-line tie breaking. Physical arbitration and edge/level semantics UNKNOWN.
+  The native scheduler and task state remain guest code; no HLE RTOS is installed.
+- Next stop: PC `0819CFDC`, halfword `3D@8020022C`. This checkpoint has not
+  demonstrated task message exchange, native IRQ delivery or display output.
+- Validation: compileall and 95 OT-208 tests pass with the configured image,
+  including controller state/width failures and native inverse-map verification.
+  `native-controller` retains trace, registers and both RAM dumps.
+- NOR repair also covers a rejected write before remap; no stop path may leave
+  the command value in executable array storage.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

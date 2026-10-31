@@ -1,0 +1,16 @@
+# Explicit virtual-board inputs; hardware identities/timing are not historical facts.
+backend = "ARM926"
+image_base = 0x08000000
+entry = 0
+mode = "strict"
+quantum = 100000
+poll_limit = 10000
+hardware_code = 0x6223
+software_revision = 0
+boot_flags = 0
+reset_reason = 0
+manufacturer_id = 0x01
+device_id = 0x227E
+seed_completion = true
+seed_low = 0x4A39
+seed_high = 0x155

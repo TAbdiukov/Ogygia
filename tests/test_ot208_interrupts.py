@@ -1,0 +1,146 @@
+"""Independent state-machine checks for native OT-208 interrupt registers."""
+import pytest
+
+from ot208.interrupts import InterruptController
+from phoneemu.errors import Trap
+
+
+BASE = 0x80020000
+
+
+def test_masked_request_is_retained_then_claimed_until_matching_ack():
+    irq = InterruptController()
+    assert irq.read(BASE + 0x1C, 4) == 0xFFFFFFFF
+    assert irq.read(BASE + 0x40, 4) == 0x100
+    irq.request(5)
+    assert irq.pending == 1 << 5 and not irq.can_deliver
+    irq.write(BASE + 0x20, 4, 1 << 5)
+    assert irq.can_deliver
+    assert irq.read(BASE + 0x40, 4) == 5
+    assert irq.active == 5 and irq.pending == 0 and not irq.can_deliver
+    assert irq.read(BASE + 0x40, 4) == 5
+    irq.write(BASE + 0x44, 4, 5)
+    assert irq.active is None and not irq.can_deliver
+    assert irq.read(BASE + 0x40, 4) == 0x100
+
+
+def test_set_clear_and_full_mask_restore_use_exact_bit_semantics():
+    irq = InterruptController(reset_mask=0)
+    irq.request(31)
+    saved = irq.read(BASE + 0x1C, 4)
+    irq.write(BASE + 0x1C, 4, 0xFFFFFFFF)
+    assert not irq.can_deliver
+    irq.write(BASE + 0x20, 4, 1 << 31)
+    assert irq.mask == 0x7FFFFFFF and irq.can_deliver
+    irq.write(BASE + 0x24, 4, 1 << 31)
+    assert irq.mask == 0xFFFFFFFF and not irq.can_deliver
+    irq.write(BASE + 0x1C, 4, saved)
+    assert irq.mask == 0 and irq.can_deliver
+
+
+def test_pending_clear_preserves_active_and_new_same_line_pulse_survives_ack():
+    irq = InterruptController(reset_mask=0)
+    irq.request(3)
+    assert irq.read(BASE + 0x40, 4) == 3
+    irq.request(3)
+    irq.request(4)
+    assert irq.pending == (1 << 3 | 1 << 4)
+    irq.write(BASE + 0x2C, 4, 1 << 4)
+    assert irq.active == 3 and irq.pending == 1 << 3
+    irq.write(BASE + 0x44, 4, 3)
+    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 3
+    irq.write(BASE + 0x2C, 4, 0xFFFFFFFF)
+    assert irq.read(BASE + 0x40, 4) == 3
+    irq.write(BASE + 0x44, 4, 3)
+    assert not irq.can_deliver
+
+
+def test_virtual_tie_break_order_is_overrideable_and_does_not_reenter_active_handler():
+    irq = InterruptController(reset_mask=0, priority_order=reversed(range(32)))
+    irq.request(2)
+    irq.request(7)
+    assert irq.read(BASE + 0x40, 4) == 7
+    irq.request(31)
+    assert not irq.can_deliver and irq.read(BASE + 0x40, 4) == 7
+    irq.write(BASE + 0x44, 4, 7)
+    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 31
+
+
+def test_native_configuration_and_mode_read_modify_write_latches():
+    irq = InterruptController()
+    for index, offset in enumerate(irq.CONFIG_OFFSETS):
+        with pytest.raises(Trap):
+            irq.read(BASE + offset, 4)
+        irq.write(BASE + offset, 4, index * 0x10000001)
+        assert irq.read(BASE + offset, 4) == index * 0x10000001
+    assert irq.read(BASE + 0x30, 4) == 0
+    irq.write(BASE + 0x30, 4, irq.read(BASE + 0x30, 4) | 0x20)
+    assert irq.read(BASE + 0x30, 4) == 0x20
+    irq.write(BASE + 0x30, 4, irq.read(BASE + 0x30, 4) & ~0x20)
+    assert irq.read(BASE + 0x30, 4) == 0
+
+
+@pytest.mark.parametrize('offset,width', [(0x1C, 1), (0x1C, 2), (0x1D, 4), (0x40, 8), (0x40, True)])
+def test_wrong_width_and_alignment_read_write_trap_without_changing_mask(offset, width):
+    irq = InterruptController()
+    with pytest.raises(Trap):
+        irq.read(BASE + offset, width)
+    with pytest.raises(Trap):
+        irq.write(BASE + offset, width, 0)
+    assert irq.mask == 0xFFFFFFFF and irq.active is None
+
+
+@pytest.mark.parametrize('offset', [0x18, 0x28, 0x34, 0x38, 0x3C, 0x48])
+def test_unestablished_registers_remain_diagnostic(offset):
+    irq = InterruptController()
+    with pytest.raises(Trap):
+        irq.read(BASE + offset, 4)
+    with pytest.raises(Trap):
+        irq.write(BASE + offset, 4, 0)
+
+
+def test_write_only_aliases_and_ack_register_do_not_offer_invented_readback():
+    irq = InterruptController()
+    for offset in (0x20, 0x24, 0x2C, 0x44):
+        with pytest.raises(Trap):
+            irq.read(BASE + offset, 4)
+
+
+def test_ack_without_active_or_for_other_line_traps_and_retains_active():
+    irq = InterruptController(reset_mask=0)
+    with pytest.raises(Trap):
+        irq.write(BASE + 0x44, 4, 0)
+    irq.request(8)
+    assert irq.read(BASE + 0x40, 4) == 8
+    for value in (0, 7, 32, 0x100):
+        with pytest.raises(Trap):
+            irq.write(BASE + 0x44, 4, value)
+        assert irq.active == 8
+
+
+@pytest.mark.parametrize('line', [-1, 32, True, '5'])
+def test_invalid_request_lines_rejected(line):
+    with pytest.raises(ValueError):
+        InterruptController().request(line)
+
+
+@pytest.mark.parametrize('options', [
+    {'reset_mask': -1}, {'reset_mask': 0x100000000}, {'reset_mode': True},
+    {'base': BASE + 1}, {'priority_order': range(31)},
+    {'priority_order': [0] * 32}, {'history_limit': 0},
+])
+def test_invalid_policy_rejected(options):
+    with pytest.raises(ValueError):
+        InterruptController(**options)
+
+
+def test_snapshot_records_explicit_policy_and_independent_bounded_history():
+    irq = InterruptController(history_limit=2)
+    irq.request(1)
+    irq.request(2)
+    irq.request(3)
+    snapshot = irq.snapshot()
+    assert len(snapshot['recent']) == 2
+    assert snapshot['physical_timing_and_priority'] == 'UNKNOWN'
+    snapshot['recent'][0]['line'] = 9
+    assert irq.recent[0]['line'] == 2

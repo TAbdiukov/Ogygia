@@ -48,7 +48,10 @@ $env:OT208_FIRMWARE='C:\firmware\ot208.bin'
 
 An unset image skips the firmware check; a configured missing image fails.
 Exit 1 means a diagnostic stop, 2 means budget exhausted; neither means booted.
-`diagnostic.json`, `trace.jsonl` and `reset-window.bin` retain the stopped state.
+`diagnostic.json`, `trace.jsonl`, `reset-window.bin`, `low-ram.bin` and
+`sram.bin` retain the stopped state (RAM dumps appear after remap).
+The [example override profile](../../../profiles/ot208-bringup.toml) lists
+the current virtual-board identity and deterministic seed inputs.
 
 ## Evidence index
 

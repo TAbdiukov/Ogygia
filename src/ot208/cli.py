@@ -45,6 +45,9 @@ def main(argv=None):
                 code = 1
             (args.output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
             (args.output / 'reset-window.bin').write_bytes(machine.read(0, profile.boot_window_size))
+            if machine.board.remap_state == 3:
+                (args.output / 'low-ram.bin').write_bytes(machine.read(0, profile.low_ram_size))
+                (args.output / 'sram.bin').write_bytes(machine.read(profile.ram_base, profile.ram_size))
             print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
             print(f'Diagnostics: {args.output}')
             return code

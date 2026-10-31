@@ -10,6 +10,7 @@ from .profile import OT208Profile
 from .flash import NorFlash
 from .flash_bus import FlashBus
 from .bootstrap import assert_bootstrap
+from .interrupts import InterruptController
 
 
 class OT208Board:
@@ -48,6 +49,8 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.interrupts and 0x80020000 <= address < 0x80021000:
+            return self.machine.interrupts.read(address, width)
         if p.seed_completion and width == 2:
             if address == 0x80200218:
                 return self.config.get(address, 0)
@@ -71,6 +74,12 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.interrupts and 0x80020000 <= address < 0x80021000:
+            self.machine.interrupts.write(address, width, value)
+            return
+        if self.machine.profile.board_init and address == 0x80500818 and width == 2 and value == 0x51:
+            self.config[address] = value
+            return
         if self.machine.profile.seed_completion and width == 2:
             if address == 0x80000328 and value == 1:
                 self.seed_state = 'enabled'
@@ -137,6 +146,7 @@ class OT208Machine(CoreMachine):
         self.map_region(0, p.boot_window_size, 'reset-visible image window', perms=5)
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
+        self.interrupts = InterruptController()
         self.flash = NorFlash(p.manufacturer_id, p.device_id)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
@@ -145,6 +155,8 @@ class OT208Machine(CoreMachine):
         self.map_device(0x8000F000, 0x1000, self.board, 'hardware identity flags')
         self.map_device(0x80170000, 0x1000, self.board, 'observed mixed-width configuration')
         self.map_device(0x80200000, 0x1000, self.board, 'observed boot seed conversion')
+        self.map_device(0x80500000, 0x1000, self.board, 'observed board initialization')
+        self.map_device(0x80020000, 0x1000, self.board, 'native interrupt controller')
         if p.assert_bootstrap:
             def check(uc, address, width, user):
                 assert_bootstrap(self)
@@ -204,4 +216,5 @@ class OT208Machine(CoreMachine):
                     recent_blocks=list(self.recent_blocks),
                     recent_mmio=list(self.board.accesses), milestones=self.milestones,
                     hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
-                    flash=self.flash.snapshot(), seed_state=self.board.seed_state)
+                    flash=self.flash.snapshot(), seed_state=self.board.seed_state,
+                    interrupts=self.interrupts.snapshot())
