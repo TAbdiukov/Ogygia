@@ -19,3 +19,14 @@ covering those inputs when adding new development scripts or fixtures.
 Record new compatibility behavior and its evidence in docs. Run checks relevant
 to each change and include the validation result with the commit. Firmware tests
 use W5200_FIRMWARE; without it those checks skip. Do not claim skipped checks pass.
+
+# Bring-up persistence
+
+This project has already worked through multiple firmware bring-ups, including
+LG W5200, Alcatel OT-715 and Alcatel OT-756. In that context, an unsupported
+write in the Alcatel OT-208 bring-up is a comparatively small, routine blocker,
+not a reason to stop at a diagnostic or skeleton. Capture the write, inspect
+the supplied binary/C evidence, implement the narrow supported behavior, add
+a regression test, and continue toward the firmware-generated GUI and input
+milestones. Keep unknown behavior diagnostic until supported; this experience
+does not justify blanket success returns or invented hardware behavior.
