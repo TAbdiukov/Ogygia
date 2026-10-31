@@ -112,7 +112,7 @@ def test_real_image_native_memory_and_clock_configuration():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(seed_completion=False))
     with pytest.raises(Trap, match=r'0x80000328, width=2'):
         machine.run(1, quantum=100000)
     assert machine.cpu.reg(15) == 0x08192AC2
@@ -121,3 +121,38 @@ def test_real_image_native_memory_and_clock_configuration():
         0x80000100: 0xC030, 0x80000110: 3, 0x80000118: 0x303,
         0x80000320: 0xB800, 0x80000700: 1}
     assert {a: machine.board.config[a] for a in expected} == expected
+
+
+def test_real_image_performs_main_bootstrap_and_reaches_board_init():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x80500818.*width=2.*value=0x51'):
+        machine.run(100)
+    assert machine.cpu.reg(15) == 0x080DA478
+    assert machine.board.seed_state == 'ready'
+    assert machine.milestones['native_scatterload_complete']
+    assert len([k for k in machine.milestones if k.startswith(('copy_', 'clear_'))]) == 9
+    # The size-zero clear at BE4 must not be silently converted to a 0x634 clear.
+    assert machine.read(0xBE4, 8) == bytes([0xA5])*8
+
+
+def test_seed_trigger_order_unknown_widths_and_stall_diagnostic(tmp_path):
+    image = tmp_path / 'seed.img'
+    image.write_bytes(bytes(0x1000))
+    machine = OT208Machine(image, OT208Profile(poll_limit=3))
+    board = machine.board
+    with pytest.raises(Trap, match='Unknown essential MMIO write'):
+        board.write(0x80200218, 2, 1)
+    board.write(0x80000328, 2, 1)
+    board.write(0x80200220, 2, 0)
+    board.write(0x80200218, 2, 1)
+    assert board.read(0x8020021C, 2) == 2
+    assert board.read(0x80200228, 2) == machine.profile.seed_low
+    with pytest.raises(Trap, match='Unknown essential MMIO read'):
+        board.read(0x80200228, 4)
+    for _ in range(3):
+        assert board.read(0x8020021C, 2) == 2
+    with pytest.raises(Trap, match='Poll stalled'):
+        board.read(0x8020021C, 2)

@@ -5,10 +5,11 @@ import hashlib
 from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
-from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC
+from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_HOOK_CODE
 from .profile import OT208Profile
 from .flash import NorFlash
 from .flash_bus import FlashBus
+from .bootstrap import assert_bootstrap
 
 
 class OT208Board:
@@ -19,6 +20,9 @@ class OT208Board:
         self.accesses = deque(maxlen=64)
         self.remap_state = 0
         self.config = {}
+        self.seed_state = 'idle'
+        self.last_poll = None
+        self.poll_count = 0
 
     def access(self, address, width, direction, value=None):
         event = dict(address=address, width=width, direction=direction,
@@ -28,8 +32,29 @@ class OT208Board:
         return event
 
     def read(self, address, width):
-        self.access(address, width, 'read')
+        try:
+            value = self.read_value(address, width)
+        except Trap:
+            self.access(address, width, 'read')
+            raise
+        self.access(address, width, 'read', value)
+        key = (address, width, self.machine.cpu.reg(15), value)
+        self.poll_count = self.poll_count + 1 if key == self.last_poll else 1
+        self.last_poll = key
+        if self.poll_count > self.machine.profile.poll_limit:
+            raise Trap(f'Poll stalled: address={address:#010x}, width={width}, '
+                       f'pc={key[2]:#010x}, value={value:#x}, count={self.poll_count}')
+        return value
+
+    def read_value(self, address, width):
         p = self.machine.profile
+        if p.seed_completion and width == 2:
+            if address == 0x80200218:
+                return self.config.get(address, 0)
+            if address == 0x8020021C:
+                return 2 if self.seed_state == 'ready' else 0
+            if address in (0x80200224, 0x80200228) and self.seed_state == 'ready':
+                return p.seed_low if address == 0x80200228 else p.seed_high
         if p.boot_registers and width == 2:
             identity = {0x80000000: p.software_revision, 0x80000008: p.hardware_code,
                         0x8000F010: p.boot_flags, 0x80040018: p.reset_reason,
@@ -45,6 +70,23 @@ class OT208Board:
 
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
+        self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.seed_completion and width == 2:
+            if address == 0x80000328 and value == 1:
+                self.seed_state = 'enabled'
+                self.config[address] = value
+                return
+            if address == 0x80200220 and value == 0 and self.seed_state == 'enabled':
+                self.seed_state = 'configured'
+                self.config[address] = value
+                return
+            if address == 0x80200218 and value & 1 and self.seed_state == 'configured':
+                self.seed_state = 'ready'
+                self.config[address] = value
+                self.machine.trace('timer', 'synthetic_seed_completion',
+                    policy='deterministic result on native trigger; physical peripheral UNKNOWN',
+                    low=self.machine.profile.seed_low, high=self.machine.profile.seed_high)
+                return
         if (self.machine.profile.clock_setup and width == 2 and
                 address in (0x80000320, 0x80000100, 0x80000110, 0x80000118, 0x80000700)):
             self.config[address] = value
@@ -102,6 +144,12 @@ class OT208Machine(CoreMachine):
         self.map_device(0x80000000, 0x1000, self.board, 'hardware identity')
         self.map_device(0x8000F000, 0x1000, self.board, 'hardware identity flags')
         self.map_device(0x80170000, 0x1000, self.board, 'observed mixed-width configuration')
+        self.map_device(0x80200000, 0x1000, self.board, 'observed boot seed conversion')
+        if p.assert_bootstrap:
+            def check(uc, address, width, user):
+                assert_bootstrap(self)
+            self.uc.hook_add(UC_HOOK_CODE, check,
+                begin=p.image_base + 0x1450, end=p.image_base + 0x1450)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -156,4 +204,4 @@ class OT208Machine(CoreMachine):
                     recent_blocks=list(self.recent_blocks),
                     recent_mmio=list(self.board.accesses), milestones=self.milestones,
                     hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
-                    flash=self.flash.snapshot())
+                    flash=self.flash.snapshot(), seed_state=self.board.seed_state)

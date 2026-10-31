@@ -121,6 +121,30 @@ in this log.
   Captures `native-memory-config` and `native-clock-config` preserve each
   blocker. Tests assert the actual final guest-written configuration values.
 
+## Native main bootstrap — 2026-11-01
+
+- CONFIRMED runtime/raw: firmware enables the fallback seed/conversion path
+  with halfword `1@80000328`, `0@80200220`, then bit 0 at `80200218`.
+  It polls halfword `8020021C & 2`, then reads halfwords `80200228/24`.
+  EMULATOR POLICY: deterministic configured results (`4A39/0155`) become ready
+  on this exact native trigger; peripheral identity and physical latency UNKNOWN.
+  This policy can be disabled to reproduce the first strict write.
+- Disproved static address: the ready register was initially resolved as
+  `8000031C`. Real PC `08192AD8` and literal arithmetic prove `8020021C`.
+- CONFIRMED runtime: at native return `08001450`, all four nonempty ROM-to-RAM
+  copies and five nonempty clears pass byte assertions. Sources/destinations
+  are in `bootstrap.py`. No host code performs these copies or clears.
+- Disproved size derivation: `BE4` has a size-zero clear, while `367C` has the
+  `634`-byte clear. Poison at BE4 exposed the incorrect static interpretation;
+  it remains untouched. This is retained as a regression.
+- Firmware then initializes its native kernel globals and reaches PC
+  `080DA478`, writing halfword `51` to `80500818` as its next blocker.
+  The `native-bootstrap-assertions` trace records all nine copy/clear assertions.
+- Poll-stall diagnostics retain address, width, PC, value/count and recent
+  accesses. Unknown addresses and wrong-width reads continue to trap.
+- Validation: compileall and 55 focused tests pass with the external image.
+  This is coherent native bootstrap, not task-message or GUI acceptance.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data
