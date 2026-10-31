@@ -104,6 +104,23 @@ in this log.
   supported/invalid command tests and accepted/rejected store-boundary repair.
   No main scatterload, frame or input milestone is accepted at this stop.
 
+## Native memory and clock configuration — 2026-11-01
+
+- CONFIRMED runtime: selected callback `0x081CA440` writes words at
+  `0x80010078/00/08/44/50`, ending with values `0`, `44C94325`, `44C04324`,
+  `EEEEFB80`, `03030107`. ROM literals and C `sub_1CA440` agree. Exact write
+  latches are implemented; physical timing/electrical interpretation UNKNOWN.
+- CONFIRMED runtime: native `0x08192C5C/50` configure halfwords
+  `0x80000320`, `0x80000100/110/118`, `0x80000700`. The bounded native delay
+  executes, with final values checked in the real-image regression.
+- Next native path XORs 256 words of still-uninitialized SRAM. Poisoned RAM
+  gives XOR zero, so the firmware chooses its fallback path. The next blocker
+  is PC `0x08192AC2`, halfword 1 to `0x80000328`. RAM is not changed to evade
+  this path; seed/conversion readiness is not yet implemented in this checkpoint.
+- Validation: compileall; 53 focused tests pass with the external image.
+  Captures `native-memory-config` and `native-clock-config` preserve each
+  blocker. Tests assert the actual final guest-written configuration values.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

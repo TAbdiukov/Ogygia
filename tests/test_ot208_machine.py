@@ -81,7 +81,7 @@ def test_real_image_nor_query_does_not_modify_image():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(memory_controller=False))
     with pytest.raises(Trap, match=r'0x80010078, width=4'):
         machine.run(1, quantum=100000)
     assert machine.cpu.reg(15) == 0x081CA446
@@ -106,3 +106,18 @@ def test_nor_store_restored_at_stop_boundary(tmp_path, command, rejected):
     else:
         assert machine.run(1, quantum=3) == 'budget_exhausted'
     assert machine.read(0x08000000, len(image)) == bytes(image)
+
+
+def test_real_image_native_memory_and_clock_configuration():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x80000328, width=2'):
+        machine.run(1, quantum=100000)
+    assert machine.cpu.reg(15) == 0x08192AC2
+    expected = {0x80010000: 0x44C94325, 0x80010008: 0x44C04324,
+        0x80010044: 0xEEEEFB80, 0x80010050: 0x03030107,
+        0x80000100: 0xC030, 0x80000110: 3, 0x80000118: 0x303,
+        0x80000320: 0xB800, 0x80000700: 1}
+    assert {a: machine.board.config[a] for a in expected} == expected

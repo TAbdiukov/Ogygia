@@ -45,6 +45,14 @@ class OT208Board:
 
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
+        if (self.machine.profile.clock_setup and width == 2 and
+                address in (0x80000320, 0x80000100, 0x80000110, 0x80000118, 0x80000700)):
+            self.config[address] = value
+            return
+        if (self.machine.profile.memory_controller and self.remap_state == 3 and width == 4
+                and address in (0x80010000, 0x80010008, 0x80010044, 0x80010050, 0x80010078)):
+            self.config[address] = value
+            return
         if self.machine.profile.boot_registers and address == 0x80040008 and width == 4 and value == 0x1971:
             self.config[address] = value
             return
@@ -57,7 +65,8 @@ class OT208Board:
                 self.config[address] = value
                 return
             if address == 0x80010040 and width == 2:
-                if value == 2 and self.remap_state == 0 and len(self.config) == 2:
+                if value == 2 and self.remap_state == 0 and all(
+                        self.config.get(a) == 0x44004404 for a in (0x80010000, 0x80010008)):
                     self.machine.queue_remap('begin')
                     self.remap_state = 2
                     return

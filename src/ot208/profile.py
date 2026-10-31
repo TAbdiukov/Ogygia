@@ -29,6 +29,8 @@ class OT208Profile:
     nor_identification: bool = True
     manufacturer_id: int = 0x01
     device_id: int = 0x227E
+    memory_controller: bool = True
+    clock_setup: bool = True
     poll_limit: int = 10000
 
     def __post_init__(self):
@@ -43,8 +45,8 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification')):
-            raise ValueError('remap, boot_registers and nor_identification must be boolean')
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup')):
+            raise ValueError('board policy switches must be boolean')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
