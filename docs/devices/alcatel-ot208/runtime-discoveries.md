@@ -34,6 +34,29 @@ in this log.
   contexts, executable guest RAM and byte/halfword/word MMIO in both transports.
 - Regression: `tests/test_ot208_backend.py`, `tests/test_ot208_machine.py`.
 
+## Native reset remap — 2026-11-01
+
+- CONFIRMED runtime: 32-bit reset-controller read returns the explicit virtual
+  reset state 0; firmware writes 32-bit `0x44004404` to `0x80010000/08`, then
+  halfword 2 to `0x80010040`. It copies `0x40`, then `0x174` reset-visible bytes
+  to the high staging window and writes halfword 3 to the control register.
+- EMULATOR POLICY / STRONG INFERENCE: control 2 exposes writable high staging;
+  control 3 exposes low RAM and restores high executable image storage. Physical
+  wiring and capacities remain UNKNOWN. Memory outside observed initial code
+  starts poisoned; no later scatterload/BSS/task state is preinstalled.
+- CONFIRMED: original guest instructions produce all `0x174` bytes before the
+  mapping transition, checked by `native_reset_window_copy`. PC then reaches
+  `0x08000174` and stops at `0x0800017C` writing **32-bit** `0x1971` to
+  `0x80040008`. This is the next blocker, not a complete boot.
+- Disproved static derivation: the first controller writes were initially read
+  as `0x1971`; runtime and correct literal PC arithmetic prove `0x44004404`.
+- Backend finding: changing executable mappings inside a memory write callback
+  interrupted its fragmented transaction. Remaps now occur at the next actual
+  instruction boundary, after the architectural MMIO store completes.
+- Validation: compileall and 10 focused tests passed with the real image;
+  `native-remap` trace retains the width sequence and assertion. Regression:
+  `test_real_image_copies_reset_window_then_hits_next_mmio`.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

@@ -8,7 +8,7 @@ import pytest
 
 from phoneemu.errors import Trap
 from ot208.machine import OT208Machine
-from ot208.profile import load_profile
+from ot208.profile import OT208Profile, load_profile
 
 
 def test_unknown_access_stops_with_exact_width(tmp_path):
@@ -16,7 +16,7 @@ def test_unknown_access_stops_with_exact_width(tmp_path):
     image = tmp_path / 'test.img'
     image.write_bytes(struct.pack('<4I', 0xE59F0004, 0xE5901000,
                                   0xEAFFFFFE, 0x80010040))
-    machine = OT208Machine(image)
+    machine = OT208Machine(image, OT208Profile(remap=False))
     with pytest.raises(Trap, match=r'0x80010040, width=4'):
         machine.run(1, quantum=10)
     diagnostic = machine.diagnostic('diagnostic_stop')
@@ -40,8 +40,24 @@ def test_real_image_first_strict_blocker():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(Path(value))
+    machine = OT208Machine(Path(value), OT208Profile(remap=False))
     with pytest.raises(Trap, match=r'0x80010040, width=4'):
         machine.run(1, quantum=1000)
     assert machine.cpu.reg(15) == 0xCC
     assert machine.cpu.cpsr & 0xDF == 0xD3
+
+
+def test_real_image_copies_reset_window_then_hits_next_mmio():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(Path(value))
+    with pytest.raises(Trap, match=r'0x80040008.*width=4'):
+        machine.run(1, quantum=10000)
+    assert machine.cpu.reg(15) == 0x0800017C
+    assert machine.board.remap_state == 3
+    assert machine.milestones['native_reset_window_copy']
+    assert machine.read(0, 0x174) == machine.firmware.data[:0x174]
+    assert machine.read(0x08000000, 0x1000) == machine.firmware.data[:0x1000]
+    # Firmware has not performed these later initialization writes yet.
+    assert machine.read(0x478C, 16) == bytes([0xA5])*16

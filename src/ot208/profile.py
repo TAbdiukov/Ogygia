@@ -16,15 +16,16 @@ class OT208Profile:
     reset_cpsr: int = 0xD3
     boot_window_size: int = 0x1000
     ram_base: int = 0x40000000
-    ram_size: int = 0x100000
+    ram_size: int = 0x9000
+    low_ram_size: int = 0x100000
     quantum: int = 100000
     mode: str = 'strict'
-    remap: bool = False
+    remap: bool = True
     poll_limit: int = 10000
 
     def __post_init__(self):
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
-                     'ram_base', 'ram_size', 'quantum', 'poll_limit'):
+                     'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit'):
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
@@ -36,10 +37,12 @@ class OT208Profile:
             raise ValueError('remap must be boolean')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
             raise ValueError('entry must be ARM aligned and memory bases page aligned')
-        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'boot_window_size')):
+        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'low_ram_size', 'boot_window_size')):
             raise ValueError('sizes and execution/poll budgets must be positive')
-        if self.ram_size & 0xFFF or self.boot_window_size & 0xFFF:
+        if self.ram_size & 0xFFF or self.low_ram_size & 0xFFF or self.boot_window_size & 0xFFF:
             raise ValueError('memory sizes must be page aligned')
+        if not 0x1000 <= self.boot_window_size < self.low_ram_size <= self.image_base:
+            raise ValueError('low RAM must contain the boot window without overlapping the runtime image')
         if self.ram_base + self.ram_size > 0x100000000:
             raise ValueError('RAM must fit the 32-bit address space')
 

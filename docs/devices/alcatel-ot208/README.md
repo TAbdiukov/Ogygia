@@ -3,7 +3,8 @@
 ## Status and scope
 
 The diagnostic runner executes the supplied external image from its
-reset-visible ARM branch to the first genuine MMIO blocker. Authentic GUI,
+reset-visible ARM branch through its reset-window copies to the next genuine
+MMIO blocker. Authentic GUI,
 tasking, input and persistence are not yet accepted. It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -21,6 +22,7 @@ Unknown settings are errors. The built-in ARM926 backend is an emulator policy
 for evidenced ARMv5+ code; exact historical core and physical clock are unknown.
 `--set mode=ui-first` does not relax unknown service/MMIO traps. Outputs default
 outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`.
+`--set remap=false` reproduces the initial strict controller-read blocker.
 
 ## Controls and host features
 
