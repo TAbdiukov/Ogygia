@@ -1,0 +1,11 @@
+id,claim,confidence,evidence,limits
+OT208-I01,Original external runtime image is 4194304 bytes,CONFIRMED,SHA-256 899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0,Identity is independent of filename extension
+OT208-I02,Original Hex-Rays C export is 16737982 bytes,CONFIRMED,SHA-256 3a5a1c76ac56d51bc6795b94f8d228d9d6c5af82e583e8264c756aa1deb5fbea,Supporting evidence only; never compiled
+OT208-I03,Prepared C reference is 16738283 bytes,CONFIRMED,SHA-256 62d04357ca453df585e54361c5a81e273d1e5c2bfe2785b1b8a0a1e047277ae7,Policy preamble differs from original export
+OT208-C01,Image contains executable little-endian ARM and Thumb with ARMv5 or newer BLX,CONFIRMED,Raw offset 0x1A4 BLX immediate and coherent Thumb at 0xE58EC; runtime-discoveries.md,Exact historical CPU core and revision UNKNOWN
+OT208-B01,Native reset window copy is 0x174 bytes,CONFIRMED,Original firmware execution and native_reset_window_copy assertion; runtime-discoveries.md,Physical board wiring UNKNOWN
+OT208-B02,Runtime image mapping at 0x08000000 and low reset window,STRONG INFERENCE,Raw pointers 0x08000174 and 0x080E5929 plus executed reset relocation,Controller transition model is overrideable EMULATOR POLICY
+OT208-D01,Static display initialization requests 128 by 128 RGB565,STRONG INFERENCE,Raw 0x081D2620 dimensions and 0x08183938 color conversion,No firmware GUI frame accepted
+OT208-D02,Firmware-generated first GUI frame,UNKNOWN,No accepted runtime capture,Static display functions do not establish rendered output
+OT208-K01,Keypad samples active-low halfwords,CONFIRMED,Raw 0x081D48E8 reads 0x80110004/08/0C,Physical labels of logical codes UNKNOWN
+OT208-K02,Physical host key produces original UI transition,UNKNOWN,No accepted runtime key and frame pair,Static scan worker and keymap do not establish input acceptance

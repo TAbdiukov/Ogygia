@@ -4,7 +4,8 @@
 
 The diagnostic runner executes the supplied external image from its
 reset-visible ARM branch through its reset-window copies to the next genuine
-MMIO blocker. Authentic GUI,
+MMIO blocker. Its own main scatterload and clears pass byte assertions.
+Authentic GUI,
 tasking, input and persistence are not yet accepted. It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -23,6 +24,16 @@ for evidenced ARMv5+ code; exact historical core and physical clock are unknown.
 `--set mode=ui-first` does not relax unknown service/MMIO traps. Outputs default
 outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`.
 `--set remap=false` reproduces the initial strict controller-read blocker.
+
+Rerun the supplied scanner with explicit external input and output paths:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/recon_ot208.py --scanner C:\handoff\ot208_recon_scan.py --firmware C:\firmware\ot208.bin --c C:\reference\ot208.bin.c --output C:\captures\ot208-recon
+```
+
+This verifies hashes before/after scanning, validates the scanner manifest,
+and reviews every generated inventory into an external metadata report. Input
+references and extracted inventories stay outside Git.
 
 ## Controls and host features
 
@@ -43,4 +54,5 @@ Exit 1 means a diagnostic stop, 2 means budget exhausted; neither means booted.
 
 - [M0/M1 backlog](backlog.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
+- [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)

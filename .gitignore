@@ -23,6 +23,11 @@ OT715_emulator_handoff_pack.zip
 /OT715_emulator_handoff_pack/
 /ot756_codex_handoff/
 /ot756_codex_handoff.zip
+/Alcatel-OT-208-Firmware-Emulator-Handoff-Kit.zip
+/Alcatel-OT-208-Firmware-Emulator-Handoff.zip
+*.[bB][iI][nN].c
+/recon/generated/
+/captures/
 /find_arm7_vectors.py
 /*_full.bin
 /*_full.bin.c
