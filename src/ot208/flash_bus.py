@@ -27,21 +27,24 @@ class FlashBus:
         self.machine.uc.emu_stop()
 
     def queue(self, address, width):
+        # Unicorn can commit the mapped prefix of a crossing architectural
+        # store even after its hook stops execution. Retain that intersection
+        # before rejecting, so the final cleanup restores every touched byte.
+        start, end = max(address, self.base), min(address + width, self.base + len(self.baseline))
+        if start < end:
+            self.pending.append((start, end - start))
+            self.gate.arm()
         if not self.base <= address < address + width <= self.base + len(self.baseline):
             raise Trap('NOR access crosses the image boundary')
-        self.pending.append((address, width))
-        self.gate.arm()
 
     def write(self, uc, access, address, width, value, user):
-        if not self.enabled:
-            if (self.machine.board.remap_state == 2 and
-                    address + width <= self.base + self.machine.profile.boot_window_size):
-                return  # Firmware reset-copy destination, currently SRAM.
-            self.queue(address, width)
-            self.fail('NOR write before the evidenced remap state')
-            return
+        if (not self.enabled and self.machine.board.remap_state == 2 and
+                address + width <= self.base + self.machine.profile.boot_window_size):
+            return  # Firmware reset-copy destination, currently SRAM.
         try:
             self.queue(address, width)  # Rejected stores also require restoration.
+            if not self.enabled:
+                raise Trap('NOR write before the evidenced remap state')
             operation = self.flash.command(address - self.base, width, value)
             if operation is not None:
                 kind, offset, data = operation
@@ -51,6 +54,7 @@ class FlashBus:
                 if data & ~previous:
                     raise Trap(f'Unsupported NOR program zero-to-one transition at {offset:#x}')
                 self.baseline[offset:offset + 2] = (previous & data).to_bytes(2, 'little')
+                self.flash.programmed_halfwords += 1
                 self.machine.trace('flash', 'program', offset=offset, width=2,
                                    value=previous & data, completion='immediate virtual policy')
             self.machine.trace('flash', 'command', address=address, width=width,

@@ -120,8 +120,12 @@ The executable bus keeps a separate mutable array; accepted data stores change
 that array and command stores are repaired before the next instruction or run
 boundary. The external input and immutable FirmwareImage data stay unchanged.
 No persistence file is written. Erase, suspend and resume remain unsupported.
+The snapshot distinguishes protocol program requests from successful array
+commits; a rejected zero-to-one request does not count as programmed data.
+Rejected stores crossing the mapped image end restore their entire mapped
+intersection, including the path before the remap enables NOR commands.
 
-Validation:49 flash/protocol/guest-store checks pass. Synthetic guest code
+Validation:53 flash/protocol/guest-store checks pass. Synthetic guest code
 verifies actual data readback, command restoration at instruction and stop
 boundaries, immutable input, and rejected zero-to-one writes. A controlled
 unlocked-image continuation with the confirmed allocation and retained EMI

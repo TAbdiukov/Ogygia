@@ -102,7 +102,8 @@ def test_bounded_amd_program_uses_sector_relative_unlock_and_returns_array_opera
     assert flash.state == 'AMD_PROGRAM'
     assert flash.command(0x3A0000, 2, 1) == ('program', 0x3A0000, 1)
     assert flash.state == 'ARRAY' and flash.command_base == 0
-    assert flash.programmed_halfwords == 1
+    # Protocol receipt alone is not an array commit; the bus owns that count.
+    assert flash.program_requests == 1 and flash.programmed_halfwords == 0
 
 
 def test_program_data_is_not_interpreted_as_command_and_target_is_bounded():

@@ -56,4 +56,22 @@ def test_unsupported_zero_to_one_program_stops_without_corrupting_array(tmp_path
     with pytest.raises(Trap, match='zero-to-one'):
         machine.run(1, quantum=13)
     assert machine.read(0x08003004, 2) == b'\0\0'
+    assert machine.flash.program_requests == 1 and machine.flash.programmed_halfwords == 0
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+@pytest.mark.parametrize('offset,opcode', [(0x3FFF, 0xE1C010B0), (0x3FFE, 0xE5801000)])
+def test_crossing_rejected_store_restores_mapped_prefix_at_failure_boundary(tmp_path, enabled, offset, opcode):
+    image = bytearray(b'\xFF' * 0x4000)
+    struct.pack_into('<5I', image, 0x1000, 0xE59F0008, 0xE3A010AA,
+                     opcode, 0xEAFFFFFE, 0x08000000 + offset)
+    path = tmp_path / 'crossing.img'
+    path.write_bytes(image)
+    machine = OT208Machine(path, OT208Profile(entry=0x08001000, remap=False))
+    machine.flash_bus.enabled = enabled
+    with pytest.raises(Trap):
+        machine.run(1, quantum=3)
+    assert machine.read(0x08000000, len(image)) == bytes(image)
+    assert machine.flash_bus.pending == []
+    assert path.read_bytes() == machine.firmware.data == bytes(image)

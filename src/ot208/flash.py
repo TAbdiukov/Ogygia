@@ -29,6 +29,7 @@ class NorFlash:
         self.state = 'ARRAY'
         self.command_base = 0
         self.programmed_halfwords = 0
+        self.program_requests = 0
         self.recent_commands = deque(maxlen=history_limit)
 
     def _reject(self, offset, width, value=None):
@@ -50,7 +51,7 @@ class NorFlash:
                 self._reject(offset, width, value)
             self.state = 'ARRAY'
             self.command_base = 0
-            self.programmed_halfwords += 1
+            self.program_requests += 1
             return ('program', offset, value)
         if (self.state == 'ARRAY' and value == 0xAA and offset & 0xFFF == 0xAAA
                 and self.writable(offset, width)):
@@ -97,6 +98,7 @@ class NorFlash:
                     device_id=self.device_id,
                     writable_regions=list(self.writable_regions),
                     programmed_halfwords=self.programmed_halfwords,
+                    program_requests=self.program_requests,
                     policy=('configured-identification-and-bounded-immediate-program'
                             if self.writable_regions else 'configured-identification-only'),
                     physical_chip='UNKNOWN',
