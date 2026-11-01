@@ -3,7 +3,8 @@
 The configured manufacturer/device pair `01/227E` selects the first native
 flash driver. This identifies an emulated compatibility profile, not the flash
 chip historically fitted to the dumped handset. Physical chip identity and
-timing remain **UNKNOWN**. The original strict image currently encounters the
+timing remain **UNKNOWN**. The original image is capped at its native logo;
+historical uncapped strict runs encountered the
 [Security Engine boundary](security-engine.md) before filesystem programming.
 The executable program/erase evidence below comes from the external unlocked
 variant, checked against corresponding code and data in the original image.
@@ -107,6 +108,50 @@ does not require pretending an instantaneous operation is busy. Additional
 hardware protection modes, write buffers, chip erase, asynchronous timing and
 unobserved command sequences remain diagnostic until required and supported.
 No function result or native flash-manager state is patched by this evidence.
+
+## SecSi byte-read transport and explicit identity data
+
+**CONFIRMED runtime:** the unlocked virtual-storage continuation reaches copied
+PC `00002A80`, writing16 `88@08000AAA` after `AA@08000AAA,55@08000554`.
+Copied routine `29F0` then reads ten individual bytes from `08000100..08000109`
+into `40005A7C`. It exits with the exact halfword sequence
+`AA@08000AAA,55@08000554,90@08000AAA,00@08000000`.
+The raw loop at `2A86` uses LDRB, not a widened memory access. The signature at
+RAM `2A50..2A8F` matches unlocked ROM offset `2700E0`; original reference
+`sub_270194`, lines595807–595839, supports the same commands and byte loop.
+
+The manufacturer's [x16 command table17](https://www.infineon.com/assets/row/public/documents/10/49/infineon-s29gl064n-s29gl032n-64-mbit-32-mbit-3-v-page-mode-mirrorbit-flash-datasheet-en.pdf#page=48)
+corroborates this Secured Silicon entry/exit sequence. However,
+[section8.15](https://www.infineon.com/assets/row/public/documents/10/49/infineon-s29gl064n-s29gl032n-64-mbit-32-mbit-3-v-page-mode-mirrorbit-flash-datasheet-en.pdf#page=35)
+describes a256-byte region. The driver's addition of `100` does not establish
+the historical physical layout, an address mirror or a factory/customer split.
+That mapping and the original OTP contents remain **UNKNOWN**.
+
+The implemented protocol keeps a separate read-only data view. By default no
+SecSi bytes are configured: reads stop diagnostically and never expose ordinary
+firmware bytes as OTP. A caller may provide explicit bounded byte regions and a
+mandatory policy label through `NorFlash(secsi_regions=..., secsi_policy=...)`
+or `configure_secsi(regions, policy=...)`. The snapshot records each region's
+offset, size and SHA-256, with physical identity/layout still labelled UNKNOWN.
+Only the observed byte-width reads and global unlock/exit addresses are accepted.
+Programming, protection/status, additional data and wider reads remain diagnostic.
+The bus restores overridden read bytes and every command store before the next
+instruction or stop boundary; neither the mutable ordinary array nor the external
+image acquires the configured identity data or command values.
+
+**Disproved compatibility hypothesis:** an explicitly selected ten-byte erased
+`FF` slot completes the read and exit protocol, but the actual continuation then
+hits native assertion `081D3EAC`, LR `080CCAAB`, arguments
+`[4,255,60,FFFFFFFF]`. It is not a normal-boot identity solution. The native request
+is NVRAM LID `0050`, described by firmware as `IMEI IMEISV`; no physical IMEI or
+factory identifier has been recovered. Choosing a virtual identity remains a
+separate, explicit board policy with its own native format evidence.
+
+Validation:83 NOR checks pass, including30 new SecSi cases. Synthetic SRAM code
+executes entry/read/exit and verifies exact register results, command/read-byte
+restoration at CPU stop boundaries, post-exit ordinary-array reads and immutable
+external inputs. Negative cases cover unknown data, access widths, partial exit,
+program/protection commands, invalid data regions and missing policy labels.
 
 ## Implemented boundary and validation
 

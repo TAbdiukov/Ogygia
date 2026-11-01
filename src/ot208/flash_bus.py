@@ -69,8 +69,8 @@ class FlashBus:
             if value is not None:
                 self.queue(address, width)
                 self.machine.write(address, value.to_bytes(width, 'little'))
-                self.machine.trace('flash', 'identity_read', address=address, width=width,
-                    value=value, pc=self.machine.cpu.reg(15))
+                self.machine.trace('flash', 'secsi_read' if self.flash.state == 'AMD_SECSI' else 'identity_read',
+                    address=address, width=width, value=value, pc=self.machine.cpu.reg(15))
         except Trap as error:
             self.fail(error)
 
