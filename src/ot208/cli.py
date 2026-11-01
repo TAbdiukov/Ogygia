@@ -9,7 +9,10 @@ import time
 
 from phoneemu.errors import Trap
 from .machine import OT208Machine
-from .profile import load_profile
+from .profile import FIRMWARE_SHA256, load_profile
+
+
+LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
 
 
 def build_parser():
@@ -60,10 +63,20 @@ def main(argv=None):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if args.stop_at else None)
+            locked_logo_cap = (profile.variant == 'original' and
+                               machine.firmware_sha256 == FIRMWARE_SHA256)
+            if locked_logo_cap:
+                # Launch policy only: direct machine callers retain strict bring-up.
+                machine.stop_at = 'first_native_frame'
+                print(LOCKED_SUPPORT_LIMIT)
+                trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
+                      automatic=args.stop_at is None)
             if args.window:
                 from .window import OT208Window
                 window = OT208Window(args.scale, on_contact=machine.set_contact,
                     on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
+                if locked_logo_cap:
+                    window.set_status(LOCKED_SUPPORT_LIMIT)
             saved_frames = 0
             def collect_frames():
                 nonlocal saved_frames
@@ -106,6 +119,8 @@ def main(argv=None):
             finally:
                 collect_frames()
             diagnostic['frames_directory'] = str(frames_directory) if saved_frames else None
+            diagnostic['support_limit'] = LOCKED_SUPPORT_LIMIT if locked_logo_cap else None
+            diagnostic['automatic_logo_cap'] = locked_logo_cap and args.stop_at is None
             (args.output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
             (args.output / 'reset-window.bin').write_bytes(machine.read(0, profile.boot_window_size))
             if machine.board.remap_state == 3:
@@ -114,7 +129,8 @@ def main(argv=None):
             print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
             print(f'Diagnostics: {args.output}')
             if window and not args.exit_on_stop and diagnostic['result'] != 'window_closed':
-                window.set_status('First frame captured' if code == 0 else 'Stopped; details saved with capture')
+                window.set_status(LOCKED_SUPPORT_LIMIT if locked_logo_cap else
+                    ('First frame captured' if code == 0 else 'Stopped; details saved with capture'))
                 while window.poll():
                     time.sleep(0.02)
             if window:

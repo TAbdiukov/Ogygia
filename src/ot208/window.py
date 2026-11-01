@@ -70,8 +70,12 @@ class OT208Window:
         pg = self.pg
         available_width, available_height = client_bounds(self.work_area)
         self.scale = self.requested_scale
-        while self.scale > 1 and (max(300, self.native_size[0] * self.scale + 24) > available_width
-                or self.native_size[1] * self.scale + 294 > available_height):
+        while True:
+            width = max(300, self.native_size[0] * self.scale + 24)
+            status_height = max(26, len(self._status_lines(width - 24)) * self.font.get_linesize() + 4)
+            height = self.native_size[1] * self.scale + 268 + status_height
+            if self.scale == 1 or (width <= available_width and height <= available_height):
+                break
             self.scale -= 1
         panel_width, panel_height = (value * self.scale for value in self.native_size)
         width = max(300, panel_width + 24)
@@ -88,8 +92,20 @@ class OT208Window:
                                button_width, button_height)
                 self.buttons.append((rect, contact, label))
         status_top = button_top + len(BUTTON_ROWS) * (button_height + gap)
-        self.status_rect = pg.Rect(12, status_top, width - 24, 26)
+        self.status_rect = pg.Rect(12, status_top, width - 24, status_height)
         self.screen = pg.display.set_mode((width, self.status_rect.bottom + 8))
+
+    def _status_lines(self, width):
+        status = self.status_text or ('Waiting for firmware frame' if self._frame is None else f'Firmware frame {self.frame_count}')
+        lines, line = [], ''
+        for word in status.split():
+            candidate = f'{line} {word}' if line else word
+            if line and self.font.size(candidate)[0] > width:
+                lines.append(line)
+                line = word
+            else:
+                line = candidate
+        return lines + [line]
 
     def _draw(self):
         pg = self.pg
@@ -105,14 +121,16 @@ class OT208Window:
             pg.draw.rect(self.screen, color, rect, border_radius=4)
             text = self.font.render(label, True, (242, 243, 245))
             self.screen.blit(text, text.get_rect(center=rect.center))
-        status = self.status_text or ('Waiting for firmware frame' if self._frame is None else f'Firmware frame {self.frame_count}')
-        self.screen.blit(self.font.render(status, True, (182, 187, 195)), self.status_rect)
+        for index, line in enumerate(self._status_lines(self.status_rect.width)):
+            self.screen.blit(self.font.render(line, True, (182, 187, 195)),
+                (self.status_rect.x, self.status_rect.y + index * self.font.get_linesize()))
         pg.display.flip()
 
     def set_status(self, text):
         if not isinstance(text, str):
             raise ValueError('Window status must be text')
         self.status_text = text
+        self._layout()
         self._draw()
 
     def displayRGBframe(self, imagebytes, width, height):

@@ -1,0 +1,180 @@
+"""Launcher-only locked-image support limit and complete host status text."""
+import hashlib
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from ot208 import cli
+from ot208.profile import FIRMWARE_SHA256
+from phoneemu.errors import Trap
+
+
+def stub_machine(monkeypatch, digest):
+    """Claim an identity only for policy routing; never execute a fake image."""
+    instances = []
+
+    class Machine:
+        def __init__(self, path, profile, *, trace, stop_at):
+            self.profile = profile
+            self.firmware_sha256 = digest
+            self.constructor_stop_at = stop_at
+            self.stop_at = stop_at
+            self.board = SimpleNamespace(remap_state=0)
+            self.cpu = SimpleNamespace(reg=lambda register: 0x100)
+            self.frames = []
+            self.executed = 0
+            instances.append(self)
+
+        def set_contact(self, contact, pressed):
+            pass
+
+        def run(self, quanta, *, quantum):
+            self.executed += 1
+            if self.stop_at != 'first_native_frame':
+                raise Trap('Independent second-stage test blocker')
+            self.frames.append(SimpleNamespace(width=1, height=1, rgb=b'\x12\x34\x56',
+                raw=b'\x34\x12', metadata={'frame': 1}))
+            return 'first_native_frame'
+
+        def drain_frames(self):
+            frames, self.frames = self.frames, []
+            return frames
+
+        def diagnostic(self, result, error=None):
+            return {'result': result, 'error': error}
+
+        def read(self, address, size):
+            return bytes(size)
+
+    monkeypatch.setattr(cli, 'OT208Machine', Machine)
+    return instances
+
+
+def arguments(tmp_path, *, variant='original', stop_at=None, window=False):
+    result = [str(tmp_path / 'independent.input'),
+              '--window' if window else '--headless', '--output', str(tmp_path)]
+    if variant != 'original':
+        result += ['--set', f'variant={variant}', '--set', 'ram_size=0xa000']
+    if stop_at is not None:
+        result += ['--stop-at', stop_at]
+    return result
+
+
+@pytest.mark.parametrize('stop_at', [None, 'first-frame', 'first_native_frame'])
+def test_exact_original_cli_caps_at_logo_and_reports_support_limit(tmp_path, monkeypatch, capsys, stop_at):
+    machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
+    assert cli.main(arguments(tmp_path, stop_at=stop_at)) == 0
+    machine, = machines
+    assert machine.executed == 1 and machine.stop_at == 'first_native_frame'
+    assert machine.constructor_stop_at == ('first_native_frame' if stop_at else None)
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['result'] == 'first_native_frame'
+    assert diagnostic['support_limit'] == cli.LOCKED_SUPPORT_LIMIT
+    assert diagnostic['automatic_logo_cap'] is (stop_at is None)
+    assert cli.LOCKED_SUPPORT_LIMIT in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('variant,digest', [
+    ('original', '0' * 64),
+    ('alnl1-unlocked', FIRMWARE_SHA256),
+    ('alnl1-unlocked', '1' * 64),
+])
+def test_other_images_and_unlocked_variant_continue_past_logo_policy(tmp_path, monkeypatch, capsys, variant, digest):
+    machines = stub_machine(monkeypatch, digest)
+    assert cli.main(arguments(tmp_path, variant=variant)) == 1
+    assert machines[0].stop_at is None
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['result'] == 'diagnostic_stop'
+    assert diagnostic['error'] == 'Independent second-stage test blocker'
+    assert diagnostic['support_limit'] is None
+    assert diagnostic['automatic_logo_cap'] is False
+    assert cli.LOCKED_SUPPORT_LIMIT not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('variant', ['original', 'alnl1-unlocked'])
+@pytest.mark.parametrize('stop_at', ['first-frame', 'first_native_frame'])
+def test_explicit_frame_stop_still_applies_to_uncapped_images(tmp_path, monkeypatch, variant, stop_at):
+    machines = stub_machine(monkeypatch, '2' * 64)
+    assert cli.main(arguments(tmp_path, variant=variant, stop_at=stop_at)) == 0
+    assert machines[0].stop_at == 'first_native_frame'
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['support_limit'] is None
+    assert diagnostic['automatic_logo_cap'] is False
+
+
+def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, monkeypatch):
+    import ot208.window as window_module
+    machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
+    windows = []
+
+    class Window:
+        def __init__(self, scale, *, on_contact, on_key_event):
+            self.statuses, self.frames = [], []
+            self.poll_count = 0
+            self.closed = False
+            windows.append(self)
+
+        def poll(self):
+            self.poll_count += 1
+            return self.poll_count == 1
+
+        def set_status(self, text):
+            self.statuses.append(text)
+
+        def displayRGBframe(self, *frame):
+            self.frames.append(frame)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(window_module, 'OT208Window', Window)
+    assert cli.main(arguments(tmp_path, window=True)) == 0
+    window, = windows
+    assert window.statuses == [cli.LOCKED_SUPPORT_LIMIT, cli.LOCKED_SUPPORT_LIMIT]
+    assert window.frames == [(b'\x12\x34\x56', 1, 1)]
+    assert window.closed and machines[0].executed == 1
+
+
+def test_long_locked_status_is_fully_visible_outside_native_pixels(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    import ot208.window as window_module
+    monkeypatch.setattr(window_module, 'startup_work_area', lambda pg: (0, 0, 700, 800))
+    window = window_module.OT208Window(scale=1, on_contact=lambda *args: None)
+    try:
+        raw = bytes((13, 47, 91)) * (128 * 128)
+        window.displayRGBframe(raw, 128, 128)
+        window.set_status(cli.LOCKED_SUPPORT_LIMIT)
+        lines = window._status_lines(window.status_rect.width)
+        assert len(lines) > 1 and ' '.join(lines) == cli.LOCKED_SUPPORT_LIMIT
+        assert all(window.font.size(line)[0] <= window.status_rect.width for line in lines)
+        assert window.status_rect.height >= len(lines) * window.font.get_linesize()
+        assert window.screen.get_rect().contains(window.status_rect)
+        assert not window.status_rect.colliderect(window.panel_rect)
+        assert window.pg.image.tobytes(window.screen.subsurface(window.panel_rect), 'RGB') == raw
+        assert window.frame_bytes == raw and window.frame_count == 1
+    finally:
+        window.close()
+
+
+def test_real_original_normal_cli_stops_cleanly_at_logo_without_stop_option(tmp_path, capsys):
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE external original image is not configured')
+    from PIL import Image
+    assert cli.main([value, '--headless', '--output', str(tmp_path)]) == 0
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['firmware_sha256'] == FIRMWARE_SHA256
+    assert diagnostic['result'] == 'first_native_frame' and diagnostic['error'] is None
+    assert diagnostic['registers']['registers'][15] == 0x081A3010
+    assert diagnostic['automatic_logo_cap'] is True
+    assert diagnostic['support_limit'] == cli.LOCKED_SUPPORT_LIMIT
+    assert diagnostic['security']['source_writes'] == diagnostic['security']['output_reads'] == 0
+    frames = Path(diagnostic['frames_directory'])
+    assert Image.open(frames / 'first-frame.png').size == (128, 128)
+    assert hashlib.sha256((frames / 'first-frame.rgb565').read_bytes()).hexdigest() == \
+        '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
+    assert cli.LOCKED_SUPPORT_LIMIT in capsys.readouterr().out
