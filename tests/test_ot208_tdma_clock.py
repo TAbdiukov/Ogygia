@@ -74,7 +74,7 @@ def test_native_critical_section_samples_both_before_and_after_a_counter_wrap():
     assert (current_counter - saved_counter) % (tdma.wrap + 1) == 4
 
 
-@pytest.mark.parametrize('offset', [0, 4, 8])
+@pytest.mark.parametrize('offset', [0, 4, 8, 0xC, 0x10, 0x14, 0x18])
 @pytest.mark.parametrize('width', [0, 1, 4, 8, True, 2.0])
 def test_known_register_preserves_halfword_access_width(offset, width):
     tdma = TDMAClock(Clock())
@@ -101,7 +101,7 @@ def test_counter_is_read_only_and_events_pause_and_rtccount_are_unowned():
     tdma = TDMAClock(Clock())
     with pytest.raises(Trap, match='read-only'):
         tdma.write(BASE, 2, 0)
-    for offset in (2, 0xC, 0x14, 0x150, 0x218, 0x230):
+    for offset in (2, 0x150, 0x218, 0x230):
         with pytest.raises(Trap, match='Unknown essential'):
             tdma.read(BASE + offset, 2)
         with pytest.raises(Trap, match='Unknown essential'):
@@ -142,3 +142,61 @@ def test_snapshot_labels_virtual_timing_and_separate_rtc_domain():
     assert snapshot['physical_clock_calibration'] == 'UNKNOWN'
     assert 'separate' in snapshot['rtccount_relationship']
     assert snapshot['events_and_interrupts'] == 'unsupported'
+
+
+@pytest.mark.parametrize('offset', [0x10, 0x14, 0x18])
+def test_native_out_of_frame_event_position_can_be_read_only_after_programming(offset):
+    clock = Clock()
+    tdma = TDMAClock(clock)
+    with pytest.raises(Trap, match='no prior native'):
+        tdma.read(BASE + offset, 2)
+    clock.now = 32 * 17 + 9
+    tdma.write(BASE + offset, 2, 10000)
+    assert tdma.read(BASE + offset, 2) == 10000
+    assert tdma.counter == 17 and tdma.phase == 9
+    assert tdma.snapshot()['programmed_inactive_events'] == {BASE + offset: 10000}
+    # Reasserting an inactive position neither resets time nor produces an
+    # interrupt event when subsequent counter cycles pass through their wrap.
+    tdma.write(BASE + offset, 2, 10000)
+    clock.now += 32 * 15000
+    assert tdma.read(BASE, 2) == 17 and tdma.phase == 9
+    assert tdma.read(BASE + offset, 2) == 10000
+    assert tdma.snapshot()['events_and_interrupts'] == 'unsupported'
+
+
+@pytest.mark.parametrize('offset', [0x10, 0x14, 0x18])
+@pytest.mark.parametrize('position', [0, 2, 2756, 3381, 4999, 5000, 10001, 0x4000, -1, True, None])
+def test_active_or_unobserved_event_positions_stay_diagnostic(offset, position):
+    tdma = TDMAClock(Clock())
+    tdma.write(BASE + offset, 2, 10000)
+    with pytest.raises(Trap, match='interrupt event'):
+        tdma.write(BASE + offset, 2, position)
+    assert tdma.read(BASE + offset, 2) == 10000
+
+
+def test_native_disable_sequence_keeps_validation_position_passive_and_counter_advancing():
+    clock = Clock()
+    tdma = TDMAClock(clock, instructions_per_qbit=2)
+    for offset in (0x14, 0x18, 0x10):
+        tdma.write(BASE + offset, 2, 10000)
+    native_wait_target = tdma.read(BASE + 0xC, 2) + 2
+    assert native_wait_target == 2
+    tdma.write(BASE + 4, 2, 4999)
+    tdma.write(BASE + 0xC, 2, 4939)
+    assert tdma.read(BASE + 0xC, 2) == 4939
+    assert tdma.read(BASE, 2) == 0
+    clock.now += 4
+    assert tdma.read(BASE, 2) == native_wait_target
+    snapshot = tdma.snapshot()
+    assert snapshot['event_validation_position'] == 4939
+    assert snapshot['programmed_inactive_events'] == {
+        BASE + offset: 10000 for offset in (0x10, 0x14, 0x18)}
+    assert snapshot['events_and_interrupts'] == 'unsupported'
+
+
+@pytest.mark.parametrize('position', [0, 2, 4938, 4999, 0x4000, True, None])
+def test_unobserved_validation_positions_are_rejected_without_state_change(position):
+    tdma = TDMAClock(Clock())
+    with pytest.raises(Trap, match='validation position'):
+        tdma.write(BASE + 0xC, 2, position)
+    assert tdma.read(BASE + 0xC, 2) == 0
