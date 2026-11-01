@@ -4,16 +4,18 @@
 
 The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
-copies/clears, panel commands and framebuffer hashes are asserted. It currently
-stops at enabled hardware Security Engine mode2 after that frame; Home, native task
-messages, interactive key transitions and persistence are not yet accepted.
+copies/clears, panel commands and framebuffer hashes are asserted. Normal locked
+image launches intentionally stop at that logo and show its current support
+limit. Further locked-image bring-up is shelved. Home, native task messages,
+interactive key transitions and persistence are not yet accepted.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
 The separately supplied [ALNL1 unlocked scatter variant](unlocked-variant.md)
 also renders its own native startup frame through explicit hash-guarded intake.
-Its further boot is investigated independently; it supplies no proven original
-Security Engine outputs.
+Active bring-up uses the supplied clear-data provisioning and virtual runtime
+storage policies approved by the user. Native protected-file initialization now
+continues beyond the logo; the hardware cipher remains unimplemented.
 
 ## Run and configuration
 
@@ -67,6 +69,9 @@ bounds numbered PNGs (default64). `--stop-at first-frame` returns0 after the
 actual guest store completes; a later unsupported access returns1 with the
 already-rendered frame retained. The default headless budget is1000quanta;
 `--max-quanta 0` runs without a budget. Windowed runs have no default budget.
+The exact locked image is automatically capped at its first frame, with
+`automatic_logo_cap` and `support_limit` recorded in its diagnostic. Its retained
+window displays "Locked firmware: startup logo is the current support limit".
 
 ## Validation and limitations
 
@@ -103,6 +108,8 @@ the current virtual-board identity and deterministic seed inputs.
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)
 - [Explicit unlocked scatter variant](unlocked-variant.md)
+- [Active unlocked continuation and approved profiles](unlocked-progress.md)
+- [Native NVRAM record evidence](nvram-evidence.md)
 - [NOR program and filesystem-region evidence](flash-evidence.md)
 - [Security research and disproved alternatives](security-research.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)

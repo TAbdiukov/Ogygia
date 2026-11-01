@@ -481,6 +481,33 @@ in this log.
   Native periodic expiry, task/message exchange and a physical-key frame
   transition remain unaccepted.
 
+## User-directed scope and approved unlocked storage — 2026-11-01
+
+- Locked/original-image development is shelved at the user's request. Normal
+  launches of that exact hash now stop after the native logo, return0, and
+  expose `automatic_logo_cap`/`support_limit` in diagnostics. The fitted host
+  window visibly states that the startup logo is the current support limit.
+  Visual review confirmed the message lies outside original framebuffer pixels.
+- The user explicitly approved exact external clear SECRO provisioning and
+  separately approved virtual reversible storage for firmware-created NVRAM.
+  The [active unlocked profile](unlocked-progress.md) keeps both policies visible
+  and restricted; hardware encryption and imported ciphertext remain unsupported.
+- Real native code consumes514 supplied provisioning words, derives its
+  software RC4 state, prepares/checks protected SIM-ME Lock records and completes
+  ST33A000/ST33B000 through475 virtual words plus two source-only trailer writes
+  each. [NVRAM evidence](nvram-evidence.md) distinguishes software RC4 preparation
+  from the UNKNOWN hardware transform.
+- The exact UART halfword zero W1S no-op is modeled. A fresh virtual unlocked
+  run reaches50,498,540 admissions and108,045 native flash programs, then stops
+  on NOR AA/55/88 at00002A80. Security-sector transport and native IMEI/IMEISV
+  customer-storage handling are the next bounded slice, not GUI acceptance.
+- Integrated validation initially reported676passes and one stale historical
+  replay-stop expectation after the UART fix. That expectation was corrected
+  to its already-established native assertion and its targeted rerun passes.
+  This is not a claim that the full integrated suite has subsequently passed.
+- Computer Use was stopped through physical Escape after the visible locked
+  limit review; no further UI automation was performed in this turn.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

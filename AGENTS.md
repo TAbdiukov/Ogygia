@@ -40,3 +40,7 @@ evidence and regressions; do not pursue its cipher as the active milestone.
 Continue executable bring-up and GUI/input milestones with the explicitly
 selected external ALNL1 unlocked package. Keep compatibility policies visible
 and narrow; the existing restrictions on invented hardware outputs still apply.
+The user explicitly approved supplying the unlocked package's exact clear SECRO
+through a guarded compatibility policy, and separately approved reversible
+virtual encoding of firmware-created NVRAM records. Keep these policies labelled;
+they are not the chip cipher. Unknown/imported ciphertext remains unsupported.

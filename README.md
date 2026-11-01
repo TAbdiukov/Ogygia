@@ -16,13 +16,15 @@ performance or compatibility across the devices.
 
 Experimental [Alcatel OT-208 bring-up](docs/devices/alcatel-ot208/README.md)
 executes the original bootstrap and renders its authentic 128x128 ALCATEL
-startup logo. Its current strict run stops at the hardware Security Engine;
+startup logo. Normal launches stop there and show that this is the locked
+image's current support limit; further locked-image bring-up is shelved.
 Home, interactive UI transitions, task/message exchanges and persistence remain
 open. The launcher recognizes its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.
 An [explicit external unlocked scatter variant](docs/devices/alcatel-ot208/unlocked-variant.md)
-executes its own logo and bounded volatile flash programming before its later
-Security Engine request; it is separate from original-image decryption.
+uses the explicit `profiles/ot208-unlocked.toml` compatibility configuration for
+active bring-up. Supplied clear provisioning data and virtual runtime storage
+allow native initialization to continue; they do not implement the chip cipher.
 
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and

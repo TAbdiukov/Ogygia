@@ -8,6 +8,11 @@ transition. The original profile retains its strict Security Engine boundary.
 
 ## Run and input identity
 
+For active continuation use `--config profiles/ot208-unlocked.toml`, as described
+in the [unlocked progress guide](unlocked-progress.md). It explicitly selects
+the user-approved clear SECRO provisioning and virtual runtime NVRAM policies.
+The strict first-frame command below remains useful for image/bootstrap checks.
+
 Pass the external package directory, or its `ROM` file, to the OT-208 runner:
 
 ```powershell
