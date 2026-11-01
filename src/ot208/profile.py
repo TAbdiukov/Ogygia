@@ -66,6 +66,7 @@ class OT208Profile:
     release_boot_power: bool = True
     security_engine: bool = True
     security_replay: str | None = None
+    secro_policy: str = 'strict'
     keypad_irq: bool = True
     poll_limit: int = 10000
 
@@ -93,6 +94,11 @@ class OT208Profile:
             raise ValueError('security_replay must be an external manifest path or null')
         if self.security_replay is not None and (self.mode != 'ui-first' or not self.security_engine):
             raise ValueError('security_replay requires ui-first mode with the Security Engine enabled')
+        if self.secro_policy not in ('strict', 'provided-clear'):
+            raise ValueError('secro_policy must be strict or explicitly selected provided-clear')
+        if self.secro_policy == 'provided-clear' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or not self.security_engine or self.security_replay is not None):
+            raise ValueError('provided-clear SECRO requires alnl1-unlocked, ui-first, enabled Security Engine and no replay')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
