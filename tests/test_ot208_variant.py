@@ -253,6 +253,7 @@ def test_real_approved_virtual_profile_reaches_native_l1_dispatch():
     assert machine.native_key_event_count == 0
     assert machine.flash.programmed_halfwords >= 124000
     assert machine.flash.erased_sectors > 0
+    assert machine.queue_evidence.snapshot()['two_task_message_exchange_confirmed'] is False
 
 
 def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw():

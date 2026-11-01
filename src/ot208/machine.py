@@ -30,6 +30,7 @@ from .bsi import BSIRegisters
 from .dsp_patch import DSPPatchConfiguration
 from .afe_config import AFEConfiguration
 from .power_gates import PowerGates
+from .queue_evidence import NativeQueueEvidence
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -444,6 +445,10 @@ class OT208Machine(CoreMachine):
         if self.task_evidence is not None:
             for task_pc in self.task_evidence.hook_pcs:
                 self.uc.hook_add(UC_HOOK_CODE, self.observe_native_task, begin=task_pc, end=task_pc)
+        self.queue_evidence = NativeQueueEvidence(self) if p.variant == UNLOCKED_VARIANT else None
+        if self.queue_evidence is not None:
+            for queue_pc in self.queue_evidence.hook_pcs:
+                self.uc.hook_add(UC_HOOK_CODE, self.observe_native_queue, begin=queue_pc, end=queue_pc)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -671,6 +676,16 @@ class OT208Machine(CoreMachine):
             raise ValueError('Contact state must be boolean')
         return (self.keypad.press if pressed else self.keypad.release)(contact)
 
+    def observe_native_queue(self, uc, address, width, user):
+        previous = self.queue_evidence.counts['task_exchanges']
+        event = self.queue_evidence.observe(address)
+        if event is not None:
+            self.trace('boot', 'native_queue_boundary', **event)
+        if self.queue_evidence.counts['task_exchanges'] > previous:
+            self.milestones['native_two_task_message_exchange'] = True
+            self.trace('assertion', 'native_two_task_message_exchange', passed=True,
+                       **self.queue_evidence.exchanges[-1])
+
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
                     variant=self.profile.variant, variant_metadata=self.variant_metadata,
@@ -697,4 +712,5 @@ class OT208Machine(CoreMachine):
                     native_security_call_count=self.native_security_call_count,
                     native_security_calls=list(self.native_security_calls),
                     native_tasks=self.task_evidence.snapshot() if self.task_evidence is not None else None,
+                    native_queues=self.queue_evidence.snapshot() if self.queue_evidence is not None else None,
                     pending_contact_irq=self._pending_contact_irq)

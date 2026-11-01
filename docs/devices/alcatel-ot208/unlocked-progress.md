@@ -187,3 +187,12 @@ Validation for this integration:196 configured variant, power-gate, AFE and
 PATCH1 checks pass, including an independent approved-profile boot that stops
 only after a validated native L1 dispatch. Strict provisioning still stops at
 the unsupported cipher output, and its first-frame regression passes.
+
+The active machine also installs the read-only
+[MMI FIFO observer](queue-evidence.md). It records ordinary native queue
+boundaries and accepts a two-task transfer only after matching successful
+native send/receive returns, FIFO provenance and distinct validated TASK
+contexts. Native queue data, status and scheduling are untouched. Diagnostics
+include bounded summaries and digests; the milestone remains false on strict
+boot. Validation:42 configured queue/task checks pass, including fresh strict
+native runs. This instrumentation is not task-message or key acceptance.
