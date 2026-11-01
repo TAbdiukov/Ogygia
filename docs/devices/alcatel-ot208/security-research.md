@@ -87,6 +87,47 @@ The two externally inspected `mtktest` library identities are:
 | Target `sst.lib` | 40,300 | `c5ddafba38dfa0f4abd1ec4d19be7860c9ddd165e2cd504691eda92a627eb873` |
 | MoDIS `sst.lib` | 40,784 | `dc5b4c6adc5b2968ed565a26fdc13a54fc8bd68a878ed47572c66c6ab652d1af` |
 
+## Legacy download-agent follow-up
+
+The public [MTKClient IoT download-agent container](https://github.com/bkerler/mtkclient/blob/main/mtkclient/Loader/MTK_AllInOne_DA_iot.bin)
+was downloaded and statically inspected outside this repository. It identifies
+itself as `MTK_AllInOne_DA_v5.1624.00.00`, is6,396,452 bytes, contains48 chip
+records, and has
+SHA-256 `b14620c0131a269279e89830f661e39dc4f5a773d700ce56561c6f9e8e84dc8a`.
+Record6 is MT6223. Part1 lies at container offset`0xA75FC`, length`0x10B44`,
+with declared load address`0x08020000` and SHA-256
+`426f8ed1994916037373d513b4fb4a3b3c11f01fa659f0e6b8363bc2a49a183f`.
+No downloaded executable or download-agent code was run on the host or a phone.
+
+**CONFIRMED raw code:** its Thumb wrapper`08027254` accepts direction, seed,
+control, source, length and destination. It stores the seed at`801700C8`
+(`0802726C`), control at`801700C0` (`08027276`), and source words at`801700C4`
+(`08027282`). It then reads`801700CC` for encryption or`801700D0` for decryption
+(`08027288`/`0802728C`) and stores those hardware results in the destination.
+This wrapper contains no software implementation of the transform.
+
+The paired SECRO paths are particularly useful:
+
+- Routine`08028ABE` copies/prepares its input, selects seed`FEDCBA98`
+  at`08028AF6`, and decrypts mode14 in place through that hardware wrapper
+  at`08028B08`.
+- Routine`08028C26` receives bytes through a transport callback at`08028C94`
+  and checks an additive16-bit transport checksum. At`08028CD4` it encrypts
+  mode14 in place with the saved seed, then calls storage writer`08026740`.
+
+This is **STRONG INFERENCE** that a clear SECRO file distributed to a flashing
+host is provisioning input which the target encrypts before storage. It does
+not make the supplied file authentic plaintext of the original dump. It also
+does not supply the internal parameters or make the wrapper's hardware result
+available to an emulator. Only these inspected routines are classified; the
+entire DA and host libraries have not been exhaustively reverse-engineered.
+
+A second public [FlashTool5.1420 package](https://github.com/MediatekInfo/DZ09/blob/master/Tools/FlashTool_v5.1420.00%20%20Azeem.zip)
+contains a similar MT6223 DA hardware wrapper. Its DA container SHA-256 is
+`8bdae2f6f5cc21ca5e8df43a0b186012aa4dc12eb539a9136501e2fd6e71dd8b`.
+The newer smartphone DA bundled with `cuu/SP-Flash-Tool-src` contains no MT6223
+record, so its filename alone does not establish chipset compatibility.
+
 ## Implementation consequence
 
 No examined source supports a new enabled-output behavior. No AES, fixed XOR,
