@@ -96,6 +96,40 @@ def test_bounded_command_history_snapshot_is_independent():
     assert flash.recent_commands[0]['value'] == 0xF0
 
 
+def test_bounded_amd_program_uses_sector_relative_unlock_and_returns_array_operation():
+    flash = NorFlash(writable_regions=((0x3A0000, 0x3F8000),))
+    commands(flash, ((0x3A0AAA, 0xAA), (0x3A0554, 0x55), (0x3A0AAA, 0xA0)))
+    assert flash.state == 'AMD_PROGRAM'
+    assert flash.command(0x3A0000, 2, 1) == ('program', 0x3A0000, 1)
+    assert flash.state == 'ARRAY' and flash.command_base == 0
+    assert flash.programmed_halfwords == 1
+
+
+def test_program_data_is_not_interpreted_as_command_and_target_is_bounded():
+    flash = NorFlash(writable_regions=((0x3000, 0x4000),))
+    commands(flash, ((0x3AAA, 0xAA), (0x3554, 0x55), (0x3AAA, 0xA0)))
+    for offset, width in ((0x2FFE, 2), (0x4000, 2), (0x3001, 2), (0x3000, 4)):
+        with pytest.raises(Trap):
+            flash.command(offset, width, 0xF0)
+        assert flash.state == 'AMD_PROGRAM'
+    assert flash.command(0x3000, 2, 0xF0) == ('program', 0x3000, 0xF0)
+
+
+def test_relative_unlock_cannot_switch_command_base_mid_sequence():
+    flash = NorFlash(writable_regions=((0x3000, 0x6000),))
+    flash.command(0x3AAA, 2, 0xAA)
+    with pytest.raises(Trap):
+        flash.command(0x4554, 2, 0x55)
+    assert flash.state == 'AMD_UNLOCK_1'
+
+
+@pytest.mark.parametrize('regions', [((1, 4),), ((4, 4),), ((4, 2),),
+                                     ((0, 0x100000002),), ((False, 4),)])
+def test_invalid_writable_geometry_rejected(regions):
+    with pytest.raises(ValueError):
+        NorFlash(writable_regions=regions)
+
+
 @pytest.mark.parametrize('options', [
     {'manufacturer_id': -1}, {'device_id': 0x10000},
     {'manufacturer_id': True}, {'device_id': '1'},

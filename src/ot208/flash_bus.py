@@ -1,4 +1,9 @@
-"""Executable NOR view; command stores never become committed image bytes."""
+"""Executable NOR view; command stores never become image bytes.
+
+Explicit bounded program operations change an in-memory array copy. The external
+input and FirmwareImage.data stay immutable. Completion is immediate policy;
+native callers poll the actual resulting array rather than fabricated success.
+"""
 from unicorn import UC_HOOK_MEM_WRITE
 from phoneemu.errors import Trap
 
@@ -7,7 +12,7 @@ class FlashBus:
     def __init__(self, machine, flash):
         self.machine, self.flash = machine, flash
         self.base = machine.profile.image_base
-        self.baseline = machine.firmware.data
+        self.baseline = bytearray(machine.firmware.data)
         self.pending = []
         self.enabled = False
         self.gate = machine.cpu.native_hooks.pending_code_hook(machine.uc, self.before_instruction)
@@ -37,7 +42,17 @@ class FlashBus:
             return
         try:
             self.queue(address, width)  # Rejected stores also require restoration.
-            self.flash.command(address - self.base, width, value)
+            operation = self.flash.command(address - self.base, width, value)
+            if operation is not None:
+                kind, offset, data = operation
+                if kind != 'program':
+                    raise Trap(f'Unsupported NOR array mutation {kind}')
+                previous = int.from_bytes(self.baseline[offset:offset + 2], 'little')
+                if data & ~previous:
+                    raise Trap(f'Unsupported NOR program zero-to-one transition at {offset:#x}')
+                self.baseline[offset:offset + 2] = (previous & data).to_bytes(2, 'little')
+                self.machine.trace('flash', 'program', offset=offset, width=2,
+                                   value=previous & data, completion='immediate virtual policy')
             self.machine.trace('flash', 'command', address=address, width=width,
                 value=value, state=self.flash.state, pc=self.machine.cpu.reg(15))
             (self.read_gate.arm if self.flash.state == 'ARRAY' else self.read_gate.disarm)()
@@ -63,4 +78,4 @@ class FlashBus:
         self.gate.disarm()
         for address, width in pending:
             offset = address - self.base
-            self.machine.write(address, self.baseline[offset:offset + width])
+            self.machine.write(address, bytes(self.baseline[offset:offset + width]))

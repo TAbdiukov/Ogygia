@@ -10,6 +10,11 @@ messages, interactive key transitions and persistence are not yet accepted.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
+The separately supplied [ALNL1 unlocked scatter variant](unlocked-variant.md)
+also renders its own native startup frame through explicit hash-guarded intake.
+Its further boot is investigated independently; it supplies no proven original
+Security Engine outputs.
+
 ## Run and configuration
 
 From the source environment:
@@ -96,7 +101,10 @@ the current virtual-board identity and deterministic seed inputs.
 - [Authentic startup-frame acceptance](first-frame.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
-- [Timer evidence and pending periodic behavior](timer-evidence.md)
+- [Timer countdown, status and interrupt evidence](timer-evidence.md)
+- [Explicit unlocked scatter variant](unlocked-variant.md)
+- [NOR program and filesystem-region evidence](flash-evidence.md)
+- [Security research and disproved alternatives](security-research.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
 - [Debug/release packaging](packaging.md)

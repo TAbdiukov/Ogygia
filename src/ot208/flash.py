@@ -1,9 +1,9 @@
 """Narrow external NOR identification protocol for the virtual OT-208 board.
 
-The configured IDs select a firmware-supported table entry. They are emulator
-policy, not evidence of the historical flash chip. Array bytes remain owned by
-the bus; command cycles never modify them. Erase/program/status behavior is
-unsupported until an executed caller establishes the required contract.
+The configured IDs select a firmware-supported table entry, not a claim about
+the physical chip. An explicit writable range permits the executed AMD AA/55/A0
+halfword-program sequence. The bus owns array mutations; command cycles are
+never data. Erase and other status protocols remain diagnostic.
 """
 from collections import deque
 
@@ -11,7 +11,8 @@ from phoneemu.errors import Trap
 
 
 class NorFlash:
-    def __init__(self, manufacturer_id=0x01, device_id=0x227E, *, history_limit=32):
+    def __init__(self, manufacturer_id=0x01, device_id=0x227E, *, history_limit=32,
+                 writable_regions=()):
         for name, value in (('manufacturer_id', manufacturer_id), ('device_id', device_id)):
             if type(value) is not int or not 0 <= value <= 0xFFFF:
                 raise ValueError(f'{name} must be an unsigned halfword')
@@ -19,7 +20,15 @@ class NorFlash:
             raise ValueError('history_limit must be a positive integer')
         self.manufacturer_id = manufacturer_id
         self.device_id = device_id
+        self.writable_regions = tuple(tuple(region) for region in writable_regions)
+        for region in self.writable_regions:
+            if (len(region) != 2 or any(type(value) is not int for value in region)
+                    or not 0 <= region[0] < region[1] <= 0x100000000
+                    or region[0] & 1 or region[1] & 1):
+                raise ValueError('NOR writable regions must be aligned nonempty offset ranges')
         self.state = 'ARRAY'
+        self.command_base = 0
+        self.programmed_halfwords = 0
         self.recent_commands = deque(maxlen=history_limit)
 
     def _reject(self, offset, width, value=None):
@@ -36,6 +45,23 @@ class NorFlash:
                 type(width) is not int or width != 2 or type(value) is not int or
                 not 0 <= value <= 0xFFFF):
             self._reject(offset, width, value)
+        if self.state == 'AMD_PROGRAM':
+            if not self.writable(offset, width):
+                self._reject(offset, width, value)
+            self.state = 'ARRAY'
+            self.command_base = 0
+            self.programmed_halfwords += 1
+            return ('program', offset, value)
+        if (self.state == 'ARRAY' and value == 0xAA and offset & 0xFFF == 0xAAA
+                and self.writable(offset, width)):
+            self.command_base = offset & ~0xFFF
+            self.state = 'AMD_UNLOCK_1'
+            return
+        relative = offset - self.command_base
+        if (self.state == 'AMD_UNLOCK_2' and relative == 0xAAA and value == 0xA0
+                and self.writable(offset, width)):
+            self.state = 'AMD_PROGRAM'
+            return
         transitions = {
             ('ARRAY', 0, 0xF0): 'ARRAY',
             ('ARRAY', 0xAAA, 0xAA): 'AMD_UNLOCK_1',
@@ -46,10 +72,16 @@ class NorFlash:
             ('INTEL_CLEAR_STATUS', 0, 0x90): 'INTEL_READ_ID',
             ('INTEL_READ_ID', 0, 0xFF): 'ARRAY',
         }
-        following = transitions.get((self.state, offset, value))
+        following = transitions.get((self.state, relative, value))
         if following is None:
             self._reject(offset, width, value)
         self.state = following
+        if following == 'ARRAY':
+            self.command_base = 0
+
+    def writable(self, offset, width):
+        return any(start <= offset < offset + width <= end
+                   for start, end in self.writable_regions)
 
     def read_override(self, offset, width):
         """Override the two identification halfwords; ordinary reads use the bus."""
@@ -62,6 +94,10 @@ class NorFlash:
 
     def snapshot(self):
         return dict(state=self.state, manufacturer_id=self.manufacturer_id,
-                    device_id=self.device_id, policy='configured-identification-only',
+                    device_id=self.device_id,
+                    writable_regions=list(self.writable_regions),
+                    programmed_halfwords=self.programmed_halfwords,
+                    policy=('configured-identification-and-bounded-immediate-program'
+                            if self.writable_regions else 'configured-identification-only'),
                     physical_chip='UNKNOWN',
                     recent_commands=[dict(item) for item in self.recent_commands])

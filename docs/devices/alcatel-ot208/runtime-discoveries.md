@@ -418,6 +418,31 @@ in this log.
   then stops at080D6A4C, controlC02, on the still-unknown cipher output.
   Capture: external `runs/periodic-model-original-20261101`.
 
+## Newly supplied directory and explicit unlocked variant — 2026-11-01
+
+- CONFIRMED: all six files in the newly suggested `208FW/OT208_ALNL1_Unlocked`
+  directory are identical to the earlier unlocked package. The parent JRD image,
+  AIO image and AIO C also match the original input identities. Locked IDA
+  sidecars were not inspected or altered. No hardware output capture was found
+  among these inputs. Exact identities are in the [variant guide](unlocked-variant.md).
+- The variant is now an explicit, hash-guarded runtime input. Its scatter maps
+  five raw sections without stripping their native headers; absent flash uses
+  an erased-FF policy. Its own instructions perform scatterload and render the
+  accepted128x128logo. Original code-specific observers are relocated using raw
+  evidence; silently applying them to the other image was disproved.
+- CONFIRMED: original secure metadata is size374 at2825AC then ciphertext at
+  2825B0. The unlocked ROM has flash-tool placeholders77777777 at282498 and
+  88888888 at28249C. Its oversized-length branch skips that first transform;
+  the placeholders do not supply original plaintext or establish later boot.
+- Auxiliary JUMP_TABLE and STUDYPARA regions closely match original flash;
+  their differences and limits are recorded in [security research](security-research.md).
+  Examined public tools, libraries and a MediaTek patent supplied no established
+  enabled cipher. A return-only stub from a different nonsecure build cannot
+  justify equivalent OT208 behavior.
+- Original and variant native callback observers now follow the executed
+  kind3/null-handler fallback to column0. Synthetic observation tests establish
+  this lookup; they do not claim a host key or visible native transition.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

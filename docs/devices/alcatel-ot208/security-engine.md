@@ -26,9 +26,10 @@ ciphertext. No authentic clear copy was found among the supplied original or
 related images. Recomputing digests into invented metadata would not establish
 its relationship to this ciphertext, so no such output is synthesized.
 
+Further work is recorded in the [bounded research log](security-research.md).
 An original-chip response trace/decrypted output for this operation and the
 subsequent mode14 operation, or an established cipher plus required chip
-parameters, is needed to continue normal secure boot faithfully.
+parameters, would resolve this normal secure-boot boundary.
 
 ## Later mode14 operation and historical compatibility experiment
 
