@@ -75,7 +75,24 @@ def test_read_ack_is_idle_and_read_only_without_changing_other_fields():
     assert rtc.read(BASE + 8, 2) == 0x80
 
 
-@pytest.mark.parametrize('offset', [2, 6, 0x0C, 0x30, 0x44, 0x48, 0x60, 0x100])
+def test_alarm_fields_retain_native_settings_without_replacing_calendar_or_firing_irq():
+    rtc = RTCRegisters()
+    rtc.write(BASE + 0x14, 2, 17)
+    for offset, value in ((0x30, 59), (0x34, 12), (0x38, 23), (0x3C, 31),
+                          (0x40, 4), (0x44, 11), (0x48, 24)):
+        assert rtc.read(BASE + offset, 2) == 0
+        rtc.write(BASE + offset, 2, value)
+        assert rtc.read(BASE + offset, 2) == value
+        for width in (1, 4):
+            with pytest.raises(Trap):
+                rtc.read(BASE + offset, width)
+            with pytest.raises(Trap):
+                rtc.write(BASE + offset, width, value)
+    assert rtc.read(BASE + 0x14, 2) == 17
+    assert rtc.read(BASE + 4, 2) == 0
+
+
+@pytest.mark.parametrize('offset', [2, 6, 0x0C, 0x32, 0x3A, 0x46, 0x60, 0x100])
 def test_unestablished_registers_remain_diagnostic(offset):
     rtc = RTCRegisters()
     with pytest.raises(Trap):
