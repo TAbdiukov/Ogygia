@@ -71,6 +71,7 @@ class OT208Profile:
     security_replay: str | None = None
     secro_policy: str = 'strict'
     nvram_policy: str = 'strict'
+    dsp_policy: str = 'strict'
     keypad_irq: bool = True
     poll_limit: int = 10000
 
@@ -108,6 +109,11 @@ class OT208Profile:
         if self.nvram_policy == 'virtual' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or self.secro_policy != 'provided-clear'):
             raise ValueError('virtual NVRAM requires alnl1-unlocked, ui-first and provided-clear SECRO')
+        if self.dsp_policy not in ('strict', 'boot-peer'):
+            raise ValueError('dsp_policy must be strict or explicitly selected boot-peer')
+        if self.dsp_policy == 'boot-peer' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or not self.startup_config):
+            raise ValueError('DSP boot-peer requires alnl1-unlocked, ui-first and startup configuration')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:

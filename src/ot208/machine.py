@@ -31,6 +31,9 @@ from .dsp_patch import DSPPatchConfiguration
 from .afe_config import AFEConfiguration
 from .power_gates import PowerGates
 from .queue_evidence import NativeQueueEvidence
+from .apc import APCRegisters
+from .dsp_boot_peer import VirtualDSPBootPeer
+from .afc import AFCRegisters
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -54,6 +57,7 @@ class OT208Board:
         self.accesses = deque(maxlen=64)
         self.remap_state = 0
         self.config = {}
+        self.dsp_peer = None
         self.power_gates = (PowerGates(self.config)
                             if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.clock_setup else None)
         self.startup = (StartupConfiguration(self.config)
@@ -91,6 +95,10 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if self.dsp_peer is not None:
+            value = self.dsp_peer.read_override(address, width, pc=self.machine.cpu.reg(15))
+            if value is not None:
+                return value
         for peripheral in (self.power_gates, self.patch, self.afe):
             if peripheral is not None:
                 value = peripheral.read_override(address, width)
@@ -98,6 +106,10 @@ class OT208Board:
                     return value
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80220000 <= address < 0x80221000:
             return self.machine.bsi.read(address, width)
+        if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80250000 <= address < 0x80251000:
+            return self.machine.apc.read(address, width)
+        if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80240000 <= address < 0x80241000:
+            return self.machine.afc.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.timers and address in (
                 0x80200000, 0x80200004, 0x80200008, 0x8020000C,
                 0x80200010, 0x80200014, 0x80200018):
@@ -177,6 +189,9 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            return
         if self.power_gates is not None and self.power_gates.write_override(address, width, value):
             if address >= 0x80000310:
                 self.config[address] = value  # Retain command history separately from canonical state.
@@ -189,6 +204,14 @@ class OT208Board:
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
                 and 0x80220000 <= address < 0x80221000):
             self.machine.bsi.write(address, width, value)
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
+                and 0x80250000 <= address < 0x80251000):
+            self.machine.apc.write(address, width, value)
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
+                and 0x80240000 <= address < 0x80241000):
+            self.machine.afc.write(address, width, value)
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
                 and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
@@ -363,6 +386,11 @@ class OT208Machine(CoreMachine):
         self.map_region(0, p.boot_window_size, 'reset-visible image window', perms=5)
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
+        if p.dsp_policy == 'boot-peer':
+            self.board.dsp_peer = VirtualDSPBootPeer(self.firmware.data,
+                memory_read=self.read, patch_backing=self.board.config)
+            self.trace('boot', 'virtual_dsp_boot_peer', classification='EMULATOR POLICY',
+                       scope='validated boot-control exchange only; DSP ISA and algorithms unsupported')
         self.interrupts = InterruptController()
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
         self.keypad = Keypad(on_change=self.keypad_changed)
@@ -393,6 +421,8 @@ class OT208Machine(CoreMachine):
                            if p.variant == UNLOCKED_VARIANT else None)
         self.bsi = (BSIRegisters(boot_data=p.bsi_boot_data, boot_aux=p.bsi_boot_aux)
                     if p.variant == UNLOCKED_VARIANT else None)
+        self.apc = APCRegisters() if p.variant == UNLOCKED_VARIANT else None
+        self.afc = AFCRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -413,9 +443,13 @@ class OT208Machine(CoreMachine):
             self.map_device(0x80030000, 0x1000, self.board, 'documented DMA configuration; transfers unsupported')
             self.map_device(0x80220000, 0x1000, self.board, 'bounded BSI data latches; transfers unsupported')
             self.map_device(0x80400000, 0x1000, self.board, 'bounded passive audio configuration; active operations unsupported')
+            self.map_device(0x80250000, 0x1000, self.board, 'passive APC mode configuration; DAC operations unsupported')
+            self.map_device(0x80240000, 0x1000, self.board, 'passive AFC configuration; DAC operations unsupported')
         self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
         for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
             self.map_device(address, 0x1000, self.board, 'observed startup configuration')
+        if self.board.dsp_peer is not None:
+            self.map_device(0x58000000, 0x1000, self.board, 'virtual DSP boot-control peer; algorithms unsupported')
         for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
             self.map_device(address, 0x1000, self.board, 'bounded native download port')
         self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
@@ -700,8 +734,11 @@ class OT208Machine(CoreMachine):
                     instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
                     tdma_clock=self.tdma_clock.snapshot() if self.tdma_clock is not None else None,
                     bsi=self.bsi.snapshot() if self.bsi is not None else None,
+                    apc=self.apc.snapshot() if self.apc is not None else None,
+                    afc=self.afc.snapshot() if self.afc is not None else None,
                     power_gates=self.board.power_gates.snapshot() if self.board.power_gates is not None else None,
                     dsp_patch=self.board.patch.snapshot() if self.board.patch is not None else None,
+                    dsp_boot_peer=self.board.dsp_peer.snapshot() if self.board.dsp_peer is not None else None,
                     afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,

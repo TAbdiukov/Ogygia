@@ -196,3 +196,34 @@ contexts. Native queue data, status and scheduling are untouched. Diagnostics
 include bounded summaries and digests; the milestone remains false on strict
 boot. Validation:42 configured queue/task checks pass, including fresh strict
 native runs. This instrumentation is not task-message or key acceptance.
+
+## BSI, power-control configuration and explicit DSP peer
+
+Native L1 configures both BSI slot banks with44 inactive event20 entries,
+sets the documented passive control fields and selects44 pairs. Immediate
+transfer requests and active slots remain diagnostic. APC accepts only passive
+mode0/2, with documented reset2; AFC accepts disabled control0 and its13-bit
+power-up period, with documented resetFF. No RF, DAC samples, data-ready flag
+or completion is supplied by these configuration models. See
+[BSI](bsi-evidence.md), [APC](apc-evidence.md) and [AFC](afc-evidence.md).
+
+`dsp_policy="boot-peer"` is now an explicit active-profile compatibility policy;
+all other profiles default to strict. It requires the unlocked image, UI-first
+mode and startup configuration. The virtual peer validates the native reset,
+clear/release sequence, live code and PATCH1/table state. Its future ready and
+chunk acknowledgements are emulator policy derived from the guest protocol,
+not recovered DSP outputs. It consumes only validated native patch records
+and the MCU's own computed trailer; unknown mailboxes/algorithm outputs remain
+diagnostic. DSP ISA execution is unimplemented. See
+[boot-peer evidence](dsp-boot-peer-evidence.md).
+
+A fresh peer-enabled run reaches the validated release with zero ready reads,
+then stops at AFC initialization. Controlled continuation through the passive
+AFC model reaches halfword2F00 at80200188, PC08198512, after62,564,589 admissions
+and124,812 native program halfwords. No DSP upload or new frame is claimed.
+
+Validation checkpoints:1229 configured OT-208 checks pass before the new peer
+integration; the peer/profile/control integration has167 focused passes and
+one original-input skip, plus49 selected peer/profile checks. Six policy-guard
+checks pass. These are separate checkpoints; the earlier full run does not
+cover subsequent changes.

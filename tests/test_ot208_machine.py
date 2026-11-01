@@ -37,6 +37,24 @@ def test_profile_rejects_unknown_and_invalid_settings(tmp_path):
     assert load_profile(overrides=['entry=0x08000000']).entry == 0x08000000
 
 
+@pytest.mark.parametrize('change', [dict(variant='original'), dict(mode='strict'),
+                                  dict(startup_config=False), dict(dsp_policy='automatic'),
+                                  dict(dsp_policy=None)])
+def test_dsp_boot_peer_policy_requires_explicit_supported_configuration(change):
+    options = dict(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first', dsp_policy='boot-peer')
+    options.update(change)
+    with pytest.raises(ValueError, match='DSP boot-peer|dsp_policy'):
+        OT208Profile(**options)
+
+
+def test_dsp_boot_peer_policy_default_is_strict_and_override_is_explicit():
+    assert OT208Profile().dsp_policy == 'strict'
+    assert OT208Profile(mode='ui-first').dsp_policy == 'strict'
+    profile = load_profile(overrides=['variant=alnl1-unlocked', 'ram_size=0xa000',
+                                     'mode=ui-first', 'dsp_policy=boot-peer'])
+    assert profile.dsp_policy == 'boot-peer'
+
+
 def test_real_image_first_strict_blocker():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:

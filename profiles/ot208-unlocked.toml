@@ -6,3 +6,5 @@ ram_size = 0xa000
 mode = "ui-first"
 secro_policy = "provided-clear"
 nvram_policy = "virtual"
+# Virtual peer consumes only the guarded native boot/patch protocol; no DSP ISA.
+dsp_policy = "boot-peer"
