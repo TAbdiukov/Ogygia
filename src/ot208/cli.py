@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import uuid
+import time
 
 from phoneemu.errors import Trap
 from .machine import OT208Machine
@@ -27,6 +28,8 @@ def build_parser():
     display.add_argument('--headless', action='store_true')
     parser.add_argument('--scale', type=int, default=4)
     parser.add_argument('--capture-limit', type=int, default=64)
+    parser.add_argument('--exit-on-stop', action='store_true',
+                        help='Close a window immediately at a diagnostic or milestone')
     return parser
 
 
@@ -53,13 +56,14 @@ def main(argv=None):
         categories = set(args.trace.split(','))
         with (args.output / 'trace.jsonl').open('w', encoding='utf8') as stream:
             def trace(category, event, **fields):
-                if category in categories or 'all' in categories:
+                if not stream.closed and (category in categories or 'all' in categories):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if args.stop_at else None)
             if args.window:
                 from .window import OT208Window
-                window = OT208Window(args.scale, on_contact=machine.set_contact)
+                window = OT208Window(args.scale, on_contact=machine.set_contact,
+                    on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
             saved_frames = 0
             def collect_frames():
                 nonlocal saved_frames
@@ -109,6 +113,12 @@ def main(argv=None):
                 (args.output / 'sram.bin').write_bytes(machine.read(profile.ram_base, profile.ram_size))
             print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
             print(f'Diagnostics: {args.output}')
+            if window and not args.exit_on_stop and diagnostic['result'] != 'window_closed':
+                window.set_status('First frame captured' if code == 0 else 'Stopped; details saved with capture')
+                while window.poll():
+                    time.sleep(0.02)
+            if window:
+                window.close()
             return code
     except (ValueError, OSError) as error:
         print(f'OT-208: {error}', file=sys.stderr)

@@ -61,7 +61,7 @@ class OT208Profile:
     coordinate_bias: int = 128
     timestamp: bool = True
     timestamp_divisor: int = 32
-    feature_flags: int = 0
+    feature_flags: int = 0x8000
     release_boot_power: bool = True
     security_engine: bool = True
     security_replay: str | None = None

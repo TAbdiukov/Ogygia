@@ -3,13 +3,34 @@
 Strict mode executes native seed/source writes and stops on the first enabled
 cipher output read. The hardware algorithm is UNKNOWN. Original firmware
 instructions, control/seed and the encrypted payload remain unchanged.
+Normal bootstrap requires feature bit15 at `8000F018`; its explicit default
+is now8000. Clearing it skips an early check but later hits an original assertion.
 
 The observed register transport matches the
 [manufacturer datasheet, section3.17](https://device.report/m/c9e153670c7ff6adbf1a964e21b7c7c3d0dd289b0269585cf77c5287654a6581.pdf#page=165).
 The documented disabled bit allows passthrough; native mode14 does not set it.
 Enabled output is never replaced by zero, identity or a guessed XOR/LFSR.
 
-## Exact native operation
+## Normal bootstrap operation still missing verified output
+
+| Field | Native value |
+| --- | --- |
+| Control / mode | C02 / 2 |
+| Seed | DBF74290 |
+| Source | 082825B0 (file offset2825B0) |
+| Length | 374 bytes (221 output words) |
+| Ciphertext SHA-256 | `54db9102311c90ae4112be7d12f92b02d48a0a03fe74630dd5823981713cc80a` |
+
+The plaintext describes MD5/SHA1 validation of original flash and SECRO
+ciphertext. No authentic clear copy was found among the supplied original or
+related images. Recomputing digests into invented metadata would not establish
+its relationship to this ciphertext, so no such output is synthesized.
+
+An original-chip response trace/decrypted output for this operation and the
+subsequent mode14 operation, or an established cipher plus required chip
+parameters, is needed to continue normal secure boot faithfully.
+
+## Later mode14 operation and historical compatibility experiment
 
 - Control word `0C0E@801700C0`, seed `FEDCBA98@801700C8`.
 - Input words at `801700C4`, decrypted output words at `801700D0`.
@@ -25,9 +46,11 @@ Enabled output is never replaced by zero, identity or a guessed XOR/LFSR.
 An explicit `ui-first` profile can supply a hash-guarded external reference
 output for this one ordered operation. This is **EMULATOR POLICY**, not a cipher
 implementation or a claim that the reference is authentic plaintext.
+It does **not** resolve normal secure boot: this experiment explicitly clears
+the feature bit and that configuration is now disproved as a normal boot policy.
 
 ```powershell
-.\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --set mode=ui-first --set security_replay=C:\reference\replay-manifest.json --output C:\captures\ot208-experiment
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --set mode=ui-first --set feature_flags=0 --set security_replay=C:\reference\replay-manifest.json --output C:\captures\ot208-experiment
 ```
 
 The JSON manifest must contain exactly these fields, with integer numeric values:
@@ -64,11 +87,18 @@ No independent matching original digest was found.
 
 The configured `8000F018` flag0 follows a native path that skips authentication;
 successful native parsing therefore cannot authenticate the replayed data.
+Later original routine `080D3948` requires that flag and asserts when clear.
+No observed eFuse activation or clock transition supports changing the flag by
+PC or elapsed time. The earlier apparent unmapped pointer was assertion-dump
+fallout, not evidence of additional RAM.
 The controlled run accepted514 verified input/output pairs, then continued to
 the next unsupported register. No function result, task/global table or return
 address was patched. Compatibility of this external provisioning input is the
 only conclusion; general decryption, device UID reconstruction and original
 security contents remain UNKNOWN.
+With the normal feature bit set, this mode14-only manifest correctly rejects
+the earlier mode2 operation. It is a transport compatibility fixture, not a
+workaround for the missing original security outputs.
 
 Unit tests use independent synthetic data. Optional real replay tests require
 both `OT208_FIRMWARE` and `OT208_SE_REPLAY`; unset inputs skip, not pass.

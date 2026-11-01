@@ -318,6 +318,8 @@ class OT208Machine(CoreMachine):
                 begin=p.image_base + 0x1450, end=p.image_base + 0x1450)
         self.uc.hook_add(UC_HOOK_CODE, self.observe_native_key,
                          begin=p.image_base + 0x1F0AA, end=p.image_base + 0x1F0AA)
+        self.uc.hook_add(UC_HOOK_CODE, self.native_assertion,
+                         begin=p.image_base + 0x1D4108, end=p.image_base + 0x1D4108)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -474,6 +476,13 @@ class OT208Machine(CoreMachine):
                      handler=handler, pc=address, instruction=self.instruction_clock())
         self.native_key_events.append(event)
         self.trace('input', 'native_ui_key_callback', **event)
+
+    def native_assertion(self, uc, address, width, user):
+        fields = dict(pc=address, lr=self.cpu.reg(14),
+                      arguments=[self.cpu.reg(n) for n in range(4)])
+        self.trace('assertion', 'native_firmware_assertion', passed=False, **fields)
+        raise Trap(f'Native firmware assertion at {address:#010x}; '
+                   f'lr={fields["lr"]:#010x}, arguments={fields["arguments"]}')
 
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:

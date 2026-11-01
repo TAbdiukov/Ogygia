@@ -36,6 +36,27 @@ def test_display_projects_exact_rgb_pixels_with_integer_nearest_neighbor_scale(w
     assert not window.status_rect.colliderect(window.panel_rect)
 
 
+def test_initial_window_reduces_integer_scale_to_fit_keypad_and_status(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    import ot208.window as window_module
+    monkeypatch.setattr(window_module, 'startup_work_area', lambda pg: (0, 0, 700, 800))
+    ui = OT208Window(scale=4, on_contact=lambda *args: None)
+    try:
+        assert ui.scale == 3
+        assert ui.screen.get_width() <= 700 - 64
+        assert ui.screen.get_height() <= 800 - 112
+        assert all(ui.screen.get_rect().contains(rect) for rect, _, _ in ui.buttons)
+        assert ui.screen.get_rect().contains(ui.status_rect)
+    finally:
+        ui.close()
+
+
+def test_native_window_close_event_releases_contacts(window):
+    post(window, window.pg.KEYDOWN, scancode=window.pg.KSCAN_RETURN)
+    assert post(window, window.pg.WINDOWCLOSE) is False
+    assert window.closed and window.edges == [(18, True), (18, False)]
+
+
 def test_physical_scancode_wins_over_printed_key_unicode_and_repeat(window):
     pg = window.pg
     post(window, pg.KEYDOWN, scancode=pg.KSCAN_RETURN, key=pg.K_a, unicode='x')

@@ -362,6 +362,40 @@ in this log.
   the completed targeted suite passed79 checks before the controlled-vector
   regression. Optional replay input is separate and never embedded.
 
+## Disproved security feature policy and normal-bootstrap requirement — 2026-11-01
+
+- CONFIRMED native controlled execution: feature flag0 skips `D6ADC` validation
+  but later `080D3948` calls the same pure feature helper and reaches an
+  unconditional original assertion. Normal boot requires bit15 set; the explicit
+  default is corrected to8000. First-frame rendering/hash is unchanged.
+- No F000 control access, F018 write, eFuse activation or documented clock
+  transition explains a different value at those two reads. Changing the fuse
+  value by PC would be unsupported and is not implemented.
+- The apparent `00BD8020` unmapped access in an exploratory continuation was
+  secondary diagnostic fallout. No RAM expansion or assertion bypass is added.
+  Native assertion entry `081D4108` now stops immediately with registers/LR.
+- Normal secure bootstrap first requests mode2, seedDBF74290, source082825B0,
+  length374. Ciphertext SHA-256 is
+  `54db9102311c90ae4112be7d12f92b02d48a0a03fe74630dd5823981713cc80a`.
+  Native output validation describes hashes over original flash/SECRO ciphertext.
+- No verified mode2 plaintext/cipher implementation was found across original
+  and alternate ROM/resources. The mode14 candidate cannot satisfy this earlier
+  operation. It remains an explicitly historical compatibility experiment,
+  never normal boot acceptance. Constructed self-consistent metadata is not used.
+- Further original-image tasking/key-transition progress requires original-chip
+  SE output traces/decrypted data for both operations, or the actual cipher and
+  necessary internal parameters. The original-frame milestone is already met.
+- Visible Windows review confirms original pixels and the host keypad shell.
+  Initial sizing was too tall on the desktop; integer scale now fits the work
+  area. Windows close events release contacts. A retained stopped window clearly
+  reports its state; host key transport tests are not claimed as native UI input.
+- Validation:100 targeted engine/machine/window checks passed before final
+  layout/close additions; native flag0 assertion and normal mode2 stop have
+  dedicated real-image regressions. The final configured OT-208 suite passes
+  **434 tests**, including explicit external replay fixtures; no input skips
+  are counted as passes. Visible-window source run returns0 after close at the
+  first-frame milestone, with the exact accepted frame hash.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

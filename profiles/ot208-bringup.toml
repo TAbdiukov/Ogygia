@@ -8,6 +8,7 @@ poll_limit = 10000
 hardware_code = 0x6223
 software_revision = 0
 boot_flags = 0
+feature_flags = 0x8000
 reset_reason = 0
 manufacturer_id = 0x01
 device_id = 0x227E

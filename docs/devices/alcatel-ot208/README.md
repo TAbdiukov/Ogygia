@@ -5,7 +5,7 @@
 The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
 copies/clears, panel commands and framebuffer hashes are asserted. It currently
-stops at the hardware Security Engine after that frame; Home, native task
+stops at enabled hardware Security Engine mode2 after that frame; Home, native task
 messages, interactive key transitions and persistence are not yet accepted.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
@@ -32,8 +32,9 @@ for evidenced ARMv5+ code; exact historical core and physical clock are unknown.
 outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`.
 `--set remap=false` reproduces the initial strict controller-read blocker.
 An [explicit external Security Engine replay experiment](security-engine.md)
-is available only in `ui-first` mode. It does not establish authentic decryption;
-strict behavior and the accepted first startup frame need no replay input.
+is retained only as a `ui-first` transport fixture. Its clear-feature-flag
+configuration is disproved for normal boot and it does not resolve mode2 or
+establish authentic decryption. First startup-frame acceptance needs no replay.
 
 Rerun the supplied scanner with explicit external input and output paths:
 
@@ -52,6 +53,8 @@ Enter=OK, F1/F2=softkeys, Left/Right=navigation, Escape=End and number-row
 scancodes=digits. Labels come from the firmware factory test. Up/Down/# have
 no established contact. Host contact transport is tested; the native key-event
 and visible UI-transition milestone remains open at the Security Engine stop.
+The window fits the desktop using integer scaling and retains the authentic
+frame when stopped. Close it normally, or use `--exit-on-stop` for automation.
 
 First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
 saved under a unique `frames` subdirectory of the output. `--capture-limit`

@@ -19,7 +19,7 @@ backend. Firmware, C exports and generated raw inventories remain outside Git.
 | M2-T02 Narrow bootstrap blockers | In progress | Native reset, NOR query, memory/clock setup and nine scatterload/clear assertions pass. | Continue exact board/IRQ blockers; retain disproved literal/clear derivations. |
 | M3-T01 Tasking | In progress | STRONG INFERENCE: native Nucleus scheduler present and copied to SRAM; no task/message acceptance yet. | Two firmware tasks exchange a message; no blanket external success. |
 | M5-T01 Authentic frame | Complete for startup logo | CONFIRMED: native 128x128 RGB565 ALCATEL logo, source59CE0, original LCD transfer081A300E; exact buffer hash and integrated PNG capture. | Real image, producing trace, native descriptors and visual inspection pass; this does not establish Home or general composition. |
-| M6-T01 Physical key | Open | UNKNOWN: event path and codes. | Physical key down/up reaches firmware and changes native frame. |
+| M6-T01 Physical key | Blocked by missing original security outputs | Label/keymap and native IRQ path established; full original bootstrap requires unimplemented enabled SE mode2 and later mode14. | Obtain original-chip output/parameters; then physical key down/up must reach native callback and change frame. Host tests alone do not pass. |
 
 First acceptance target is an authentic frame, then a physical key event and
 visible UI transition. A diagnostic stop is progress evidence, not either target.

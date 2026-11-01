@@ -5,6 +5,7 @@ shell does not draw handset UI, translate logical firmware events or assert an
 interrupt. A caller supplies both original frame pixels and contact routing.
 Importing this module does not initialize pygame or open a window.
 """
+from phoneemu.window_placement import startup_work_area, client_bounds, center_initial_window
 
 
 # Host placement only; unsupported Up/Down/# contacts are intentionally absent.
@@ -19,19 +20,24 @@ BUTTON_ROWS = (
 
 
 class OT208Window:
-    def __init__(self, scale=4, on_contact=None):
+    def __init__(self, scale=4, on_contact=None, on_key_event=None):
         if type(scale) is not int or not 1 <= scale <= 12:
             raise ValueError('OT208 display scale must be an integer in 1..12')
         if not callable(on_contact):
             raise ValueError('OT208 on_contact must be callable')
+        if on_key_event is not None and not callable(on_key_event):
+            raise ValueError('OT208 on_key_event must be callable or None')
         import pygame
         self.pg = pygame
         self.scale = scale
+        self.requested_scale = scale
         self.on_contact = on_contact
+        self.on_key_event = on_key_event
         self.running = True
         self.closed = False
         self.frame_count = 0
         self.frame_bytes = None
+        self.status_text = None
         self.native_size = (128, 128)
         self._frame = None
         self._owners = {}
@@ -50,7 +56,9 @@ class OT208Window:
             pygame.font.init()
             self.font = pygame.font.Font(None, 22)
             pygame.display.set_caption('Alcatel OT-208')
+            self.work_area = startup_work_area(pygame)
             self._layout()
+            center_initial_window(pygame, self.work_area)
             self._draw()
         except BaseException:
             self.running = False
@@ -60,6 +68,11 @@ class OT208Window:
 
     def _layout(self):
         pg = self.pg
+        available_width, available_height = client_bounds(self.work_area)
+        self.scale = self.requested_scale
+        while self.scale > 1 and (max(300, self.native_size[0] * self.scale + 24) > available_width
+                or self.native_size[1] * self.scale + 294 > available_height):
+            self.scale -= 1
         panel_width, panel_height = (value * self.scale for value in self.native_size)
         width = max(300, panel_width + 24)
         self.panel_rect = pg.Rect((width - panel_width) // 2, 30, panel_width, panel_height)
@@ -92,9 +105,15 @@ class OT208Window:
             pg.draw.rect(self.screen, color, rect, border_radius=4)
             text = self.font.render(label, True, (242, 243, 245))
             self.screen.blit(text, text.get_rect(center=rect.center))
-        status = 'Waiting for firmware frame' if self._frame is None else f'Firmware frame {self.frame_count}'
+        status = self.status_text or ('Waiting for firmware frame' if self._frame is None else f'Firmware frame {self.frame_count}')
         self.screen.blit(self.font.render(status, True, (182, 187, 195)), self.status_rect)
         pg.display.flip()
+
+    def set_status(self, text):
+        if not isinstance(text, str):
+            raise ValueError('Window status must be text')
+        self.status_text = text
+        self._draw()
 
     def displayRGBframe(self, imagebytes, width, height):
         if self.closed:
@@ -140,7 +159,7 @@ class OT208Window:
             return False
         pg = self.pg
         for event in pg.event.get():
-            if event.type == pg.QUIT:
+            if event.type in (pg.QUIT, pg.WINDOWCLOSE):
                 self.close()
                 return False
             if event.type == pg.WINDOWFOCUSLOST or (
@@ -149,6 +168,9 @@ class OT208Window:
                 self._release_all()
             elif event.type in (pg.KEYDOWN, pg.KEYUP):
                 scancode = getattr(event, 'scancode', None)
+                if self.on_key_event is not None:
+                    self.on_key_event(scancode=scancode, pressed=event.type == pg.KEYDOWN,
+                                      repeat=bool(getattr(event, 'repeat', False)))
                 if event.type == pg.KEYDOWN:
                     if getattr(event, 'repeat', False) or scancode in self._key_contacts:
                         continue

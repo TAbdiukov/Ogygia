@@ -296,7 +296,7 @@ def test_real_image_continues_to_diagnostic_security_engine():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value, OT208Profile(security_engine=False))
+    machine = OT208Machine(value, OT208Profile(security_engine=False, feature_flags=0))
     with pytest.raises(Trap, match=r'0x801700c8, width=4.*0xfedcba98'):
         machine.run(1000)
     assert machine.display.frame_count == 1
@@ -328,8 +328,8 @@ def test_real_image_security_state_stops_at_enabled_output():
     with pytest.raises(Trap, match='essential enabled cipher output; algorithm UNKNOWN'):
         machine.run(1000)
     assert machine.cpu.reg(15) == 0x080D6A4C
-    assert machine.security.control == 0xC0E
-    assert machine.security.seed == 0xFEDCBA98
+    assert machine.security.control == 0xC02
+    assert machine.security.seed == 0xDBF74290
     assert machine.security.source_writes == 1
     assert machine.security.output_reads == 0
     assert machine.display.frame_count == 1
@@ -340,7 +340,7 @@ def test_real_image_explicit_external_security_replay_is_bounded():
     replay = os.environ.get('OT208_SE_REPLAY')
     if not value or not replay:
         pytest.skip('OT208_FIRMWARE and explicit OT208_SE_REPLAY are required')
-    machine = OT208Machine(value, OT208Profile(mode='ui-first', security_replay=replay))
+    machine = OT208Machine(value, OT208Profile(mode='ui-first', security_replay=replay, feature_flags=0))
     with pytest.raises(Trap, match=r'0x80000314, width=2.*value=0x0'):
         machine.run(1000)
     assert machine.security.completed_replays == 1
@@ -368,3 +368,16 @@ def test_real_prepared_vector_receives_queued_contact_irq_when_cpu_unmasked():
     assert machine.cpu.reg(15) == 0x40000D78
     assert machine.interrupts.pending & (1 << 7)
     assert machine.native_key_event_count == 0
+
+
+def test_native_function_disproves_clear_security_feature_flag():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value, OT208Profile(feature_flags=0), stop_at='first_native_frame')
+    assert machine.run(1000) == 'first_native_frame'
+    # Controlled execution of the original later bootstrap check. No branch,
+    # assertion or function return is patched to make this policy pass.
+    machine.cpu.branch(0x080D3949)
+    with pytest.raises(Trap, match='Native firmware assertion'):
+        machine.run(10)

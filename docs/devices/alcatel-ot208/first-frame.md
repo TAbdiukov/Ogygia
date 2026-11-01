@@ -6,6 +6,10 @@ RAM pixels at its original LCD transfer; it does not redraw the logo in host cod
 This establishes the startup frame, not Home, task-message exchange or an
 interactive key transition.
 
+The corrected normal feature-bit policy8000 produces this same frame before
+its later enabled mode2 cipher boundary. The former flag0 policy is disproved
+for full boot and is retained only as historical/negative evidence.
+
 ## Reproduction
 
 ```powershell
