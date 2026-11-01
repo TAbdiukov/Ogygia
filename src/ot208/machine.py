@@ -128,6 +128,9 @@ class OT208Board:
             return self.config.get(address, 0) & ((1 << (8 * width)) - 1)
         if self.machine.profile.remap and address == 0x80010040 and width == 4:
             return self.remap_state
+        if (p.memory_controller and self.remap_state == 3 and address == 0x80010050
+                and width == 4 and address in self.config):
+            return self.config[address]  # Native copied flash-helper read/modify/write.
         raise Trap(f'Unknown essential MMIO read: {address:#010x}, width={width}, '
                    f'pc={self.machine.cpu.reg(15):#010x}')
 
@@ -311,7 +314,8 @@ class OT208Machine(CoreMachine):
                                        on_frame=self.frame_received)
         self.lcd = LCDController(self.capture_transfer if p.capture_frames else None)
         self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
-        self.flash = NorFlash(p.manufacturer_id, p.device_id)
+        self.flash = NorFlash(p.manufacturer_id, p.device_id,
+            writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else ())
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
         self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')
