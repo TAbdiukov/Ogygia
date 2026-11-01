@@ -31,6 +31,9 @@ for evidenced ARMv5+ code; exact historical core and physical clock are unknown.
 `--set mode=ui-first` does not relax unknown service/MMIO traps. Outputs default
 outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`.
 `--set remap=false` reproduces the initial strict controller-read blocker.
+An [explicit external Security Engine replay experiment](security-engine.md)
+is available only in `ui-first` mode. It does not establish authentic decryption;
+strict behavior and the accepted first startup frame need no replay input.
 
 Rerun the supplied scanner with explicit external input and output paths:
 
@@ -88,6 +91,7 @@ the current virtual-board identity and deterministic seed inputs.
 
 - [M0/M1 backlog](backlog.md)
 - [Authentic startup-frame acceptance](first-frame.md)
+- [Security Engine boundary and external replay limits](security-engine.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
 - [Debug/release packaging](packaging.md)

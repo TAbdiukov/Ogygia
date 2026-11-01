@@ -332,6 +332,36 @@ in this log.
   pass. Two real CLI runs demonstrate clean first-frame acceptance and later
   strict continuation separately. PNG and raw frame were visually/hash checked.
 
+## Stateful Security Engine boundary and explicit compatibility replay — 2026-11-01
+
+- Strict engine transport now retains actual control/seed/source state and
+  stops at the first essential enabled output: PC `080D6A4C`, word read
+  `801700D0`, controlC0E, seedFEDCBA98, one source write and zero output reads.
+  Documented disabled-mode passthrough is separate; native mode14 is not disabled.
+- [Security Engine evidence and replay limits](security-engine.md) records
+  ciphertext identity, corrected source address and the external candidate's
+  provenance. Enabled cipher algorithm and authentic plaintext remain UNKNOWN.
+- An explicit UI-first manifest guards full firmware/source/output hashes,
+  length, mode, seed and every ordered paired word. Controlled original-image
+  execution consumes514 pairs and the guest fills RAM1E5A8 itself. Strict mode
+  rejects this configuration; no function return, guest-global or task table is
+  patched. Trace/stdout prominently identify compatibility-only external data.
+- This reference is from a related build with substantial code differences;
+  native authentication is skipped by the configured feature-flag path, so
+  parsing compatibility does **not** prove original plaintext identity.
+- The replay continuation's next stop is PC `081ACDE0`, halfword0@80000314.
+  It is a separate experimental path; strict first-frame acceptance is unchanged.
+- Contact edges queue a hardware IRQ only after firmware installs the verified
+  inverse map. Delivery honors CPSR.I and uses real ARM exception entry/vector
+  and native dispatch. Native UI callback observation at `0801F0AA` checks the
+  executed handler-table lookup; no UI callback is invoked by the host.
+- Controlled real-vector test explicitly unmasks the CPU after boot preparation
+  and verifies its original vector reaches40000D78. This is a capability test,
+  not evidence that full native startup has enabled tasks or produced a key event.
+- Validation:42 synthetic engine tests plus configured real strict/replay runs;
+  the completed targeted suite passed79 checks before the controlled-vector
+  regression. Optional replay input is separate and never embedded.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

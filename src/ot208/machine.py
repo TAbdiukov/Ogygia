@@ -20,6 +20,7 @@ from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
 from .display import LCDFrameCapture
+from .security import SecurityEngine
 
 
 class OT208Board:
@@ -70,6 +71,8 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.security_engine and address in (0x801700C0, 0x801700C4, 0x801700C8, 0x801700CC, 0x801700D0):
+            return self.machine.security.read(address, width)
         if p.timestamp and address == 0x80200230 and width == 4:
             return (self.machine.instruction_clock() // p.timestamp_divisor) & 0xFFFFFF
         if (p.rtc_calendar and 0x80210000 <= address < 0x80210100 and
@@ -126,6 +129,9 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.machine.profile.security_engine and address in (0x801700C0, 0x801700C4, 0x801700C8, 0x801700CC, 0x801700D0):
+            self.machine.security.write(address, width, value)
+            return
         if (self.machine.profile.rtc_calendar and 0x80210000 <= address < 0x80210100 and
                 (self.machine.profile.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
             self.machine.rtc.write(address, width, value)
@@ -260,8 +266,18 @@ class OT208Machine(CoreMachine):
         self.interrupts = InterruptController()
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
         self.keypad = Keypad(on_change=self.keypad_changed)
+        self._installing_boot_power = False
+        self._pending_contact_irq = False
+        self.native_key_events = deque(maxlen=256)
+        self.native_key_event_count = 0
         self.uarts = UARTController()
         self.rtc = RTCRegisters(reset_values={0x8021005C: p.power_cause})
+        self.security = SecurityEngine(mode=p.mode, firmware_data=self.firmware.data,
+                                       replay_manifest=p.security_replay)
+        if self.security.replay is not None:
+            self.trace('boot', 'external_security_compatibility_replay',
+                       classification='EMULATOR POLICY', authentic_plaintext='NOT ESTABLISHED',
+                       cipher_algorithm='UNKNOWN', **self.security.replay.metadata())
         self.boot_power_installed = False
         self.boot_power_contact = None
         self.downloads = DownloadPorts()
@@ -300,6 +316,8 @@ class OT208Machine(CoreMachine):
                 assert_bootstrap(self)
             self.uc.hook_add(UC_HOOK_CODE, check,
                 begin=p.image_base + 0x1450, end=p.image_base + 0x1450)
+        self.uc.hook_add(UC_HOOK_CODE, self.observe_native_key,
+                         begin=p.image_base + 0x1F0AA, end=p.image_base + 0x1F0AA)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -341,8 +359,19 @@ class OT208Machine(CoreMachine):
                    policy='low RAM and high read-only image; physical wiring unconfirmed')
 
     def run(self, max_quanta=1, *, quantum=None):
+        if type(max_quanta) is not int or max_quanta <= 0:
+            raise ValueError('Run budget must be positive')
         try:
-            return super().run(max_quanta, quantum=quantum or self.profile.quantum)
+            for _ in range(max_quanta):
+                self.publish_keypad_irq()
+                if self.profile.interrupts and self.interrupts.can_deliver:
+                    if self.cpu.take_exception('irq'):
+                        self.trace('cpu', 'native_irq_entry', pending=self.interrupts.pending,
+                                   pc=self.cpu.reg(15))
+                result = super().run(1, quantum=quantum or self.profile.quantum)
+                if result != 'budget_exhausted':
+                    return result
+            return 'budget_exhausted'
         finally:
             if self.flash_bus:
                 self.flash_bus.restore()
@@ -356,6 +385,7 @@ class OT208Machine(CoreMachine):
         self.display.transfer(registers, command_state, pc=self.cpu.reg(15))
 
     def frame_received(self, frame):
+        frame.metadata['native_key_event_count'] = self.native_key_event_count
         self.frame_events.append(frame)
         if self.first_frame is None:
             self.first_frame = frame
@@ -396,13 +426,54 @@ class OT208Machine(CoreMachine):
             raise Trap('Native power key is absent from initialized matrix table') from error
         self.boot_power_installed = True
         self.boot_power_contact = contact
-        self.keypad.press(contact)
+        self._installing_boot_power = True
+        try:
+            self.keypad.press(contact)
+        finally:
+            self._installing_boot_power = False
         self.trace('input', 'cold_boot_power_contact', contact=contact, native_logical=logical,
                    keymap_pointer=pointer, policy='held physical contact at power-on; firmware decides boot')
 
     def keypad_changed(self, contact, pressed):
         self.trace('input', 'contact', contact=contact, pressed=pressed,
                    pc=self.cpu.reg(15), source='virtual physical contact')
+        if self.profile.keypad_irq and not self._installing_boot_power:
+            self._pending_contact_irq = True
+
+    def publish_keypad_irq(self):
+        if not self._pending_contact_irq or not self.profile.interrupts:
+            return
+        if not self.milestones.get('native_scatterload_complete'):
+            return
+        table = self.firmware.data[0x22DBD8:0x22DBF8]
+        expected = bytearray(32)
+        for hardware, logical in enumerate(table):
+            if logical >= 32:
+                raise Trap('Native interrupt map profile is incompatible with this image')
+            expected[logical] = hardware
+        if self.read(0xE5D8, 32) != expected:
+            return  # Firmware has not installed its inverse mapping yet.
+        line = expected[8]
+        self.interrupts.request(line)
+        self._pending_contact_irq = False
+        self.trace('input', 'keypad_irq_requested', logical_source=8, hardware_line=line)
+
+    def observe_native_key(self, uc, address, width, user):
+        if self.read(address, 2) != b'\xA0\x47':
+            raise Trap('Native UI-key observer opcode disproves this image profile')
+        code = int.from_bytes(self.read(0x712BE, 2), 'little')
+        kind = int.from_bytes(self.read(0x712C0, 2), 'little')
+        if not 0 <= code < 21 or not 0 <= kind < 4:
+            raise Trap('Native UI callback key fields are outside the observed table')
+        handler = self.cpu.reg(4)
+        self.assertion('native_key_callback_table',
+                       handler == self.u32(0x7132C + 16 * code + 4 * kind),
+                       code=code, kind=kind, handler=handler)
+        self.native_key_event_count += 1
+        event = dict(sequence=self.native_key_event_count, code=code, kind=kind,
+                     handler=handler, pc=address, instruction=self.instruction_clock())
+        self.native_key_events.append(event)
+        self.trace('input', 'native_ui_key_callback', **event)
 
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:
@@ -423,4 +494,7 @@ class OT208Machine(CoreMachine):
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
                     external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
-                    rtc=self.rtc.snapshot(), display=self.display.snapshot())
+                    rtc=self.rtc.snapshot(), display=self.display.snapshot(), security=self.security.snapshot(),
+                    native_key_event_count=self.native_key_event_count,
+                    native_key_events=list(self.native_key_events),
+                    pending_contact_irq=self._pending_contact_irq)

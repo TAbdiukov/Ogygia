@@ -74,7 +74,7 @@ def test_real_image_native_flash_probe_before_main_scatterload():
     assert machine.cpu.reg(15) == 0x4000840C
     assert machine.read(0x400083F0, 0x48) == machine.firmware.data[0x282564:0x2825AC]
     assert machine.cpu.cpsr & 0x20  # Copied Thumb code, created by firmware.
-    assert machine.board.config[0x801700C0] == 0xC00
+    assert machine.security.control == 0xC00
     assert machine.read(0x478C, 16) == bytes([0xA5])*16
 
 
@@ -296,7 +296,7 @@ def test_real_image_continues_to_diagnostic_security_engine():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(security_engine=False))
     with pytest.raises(Trap, match=r'0x801700c8, width=4.*0xfedcba98'):
         machine.run(1000)
     assert machine.display.frame_count == 1
@@ -318,3 +318,53 @@ def test_real_image_cli_exports_original_frame(tmp_path):
     assert Image.open(frames / 'first-frame.png').size == (128, 128)
     assert hashlib.sha256((frames / 'first-frame.rgb565').read_bytes()).hexdigest() == \
         '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
+
+
+def test_real_image_security_state_stops_at_enabled_output():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match='essential enabled cipher output; algorithm UNKNOWN'):
+        machine.run(1000)
+    assert machine.cpu.reg(15) == 0x080D6A4C
+    assert machine.security.control == 0xC0E
+    assert machine.security.seed == 0xFEDCBA98
+    assert machine.security.source_writes == 1
+    assert machine.security.output_reads == 0
+    assert machine.display.frame_count == 1
+
+
+def test_real_image_explicit_external_security_replay_is_bounded():
+    value = os.environ.get('OT208_FIRMWARE')
+    replay = os.environ.get('OT208_SE_REPLAY')
+    if not value or not replay:
+        pytest.skip('OT208_FIRMWARE and explicit OT208_SE_REPLAY are required')
+    machine = OT208Machine(value, OT208Profile(mode='ui-first', security_replay=replay))
+    with pytest.raises(Trap, match=r'0x80000314, width=2.*value=0x0'):
+        machine.run(1000)
+    assert machine.security.completed_replays == 1
+    assert machine.security.replayed_words == 514
+    assert machine.security.passthrough_words == 0
+    assert hashlib.sha256(machine.read(0x1E5A8, 0x808)).hexdigest() == machine.security.replay.output_sha256
+    assert machine.security.snapshot()['compatibility_not_authenticity'] is True
+
+
+def test_real_prepared_vector_receives_queued_contact_irq_when_cpu_unmasked():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    from unicorn.arm_const import UC_ARM_REG_CPSR
+    machine = OT208Machine(value, stop_at='first_native_frame')
+    assert machine.run(1000) == 'first_native_frame'
+    machine.set_contact(18, True)
+    # Controlled exception-entry capability check. Full boot has not unmasked
+    # IRQs itself yet; this does not establish native key-task/UI acceptance.
+    unmasked = machine.cpu.cpsr & ~0x80
+    machine.cpu.uc.reg_write(UC_ARM_REG_CPSR, unmasked)
+    assert machine.run(1, quantum=1) == 'budget_exhausted'
+    assert machine.cpu.last_exception['kind'] == 'irq'
+    assert machine.cpu.last_exception['saved_cpsr'] == unmasked
+    assert machine.cpu.reg(15) == 0x40000D78
+    assert machine.interrupts.pending & (1 << 7)
+    assert machine.native_key_event_count == 0

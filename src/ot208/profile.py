@@ -63,6 +63,9 @@ class OT208Profile:
     timestamp_divisor: int = 32
     feature_flags: int = 0
     release_boot_power: bool = True
+    security_engine: bool = True
+    security_replay: str | None = None
+    keypad_irq: bool = True
     poll_limit: int = 10000
 
     def __post_init__(self):
@@ -79,8 +82,12 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup', 'rtc_calendar', 'capture_frames', 'timestamp', 'release_boot_power')):
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup', 'rtc_calendar', 'capture_frames', 'timestamp', 'release_boot_power', 'security_engine', 'keypad_irq')):
             raise ValueError('board policy switches must be boolean')
+        if self.security_replay is not None and (not isinstance(self.security_replay, str) or not self.security_replay):
+            raise ValueError('security_replay must be an external manifest path or null')
+        if self.security_replay is not None and (self.mode != 'ui-first' or not self.security_engine):
+            raise ValueError('security_replay requires ui-first mode with the Security Engine enabled')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:

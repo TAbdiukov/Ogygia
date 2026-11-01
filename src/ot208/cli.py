@@ -46,6 +46,8 @@ def main(argv=None):
     window = None
     try:
         profile = load_profile(args.config, args.overrides)
+        if profile.security_replay:
+            print('UI-first: explicit external Security Engine replay; cipher and plaintext authenticity are unverified.')
         args.output.mkdir(parents=True, exist_ok=True)
         frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
         categories = set(args.trace.split(','))
