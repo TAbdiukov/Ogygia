@@ -38,7 +38,7 @@ def test_set_clear_and_full_mask_restore_use_exact_bit_semantics():
     assert irq.mask == 0 and irq.can_deliver
 
 
-def test_pending_clear_preserves_active_and_new_same_line_pulse_survives_ack():
+def test_bitmap_eoi_releases_only_selected_active_line_and_clears_selected_pulses():
     irq = InterruptController(reset_mask=0)
     irq.request(3)
     assert irq.read(BASE + 0x40, 4) == 3
@@ -50,8 +50,7 @@ def test_pending_clear_preserves_active_and_new_same_line_pulse_survives_ack():
     irq.write(BASE + 0x44, 4, 3)
     assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 3
     irq.write(BASE + 0x2C, 4, 0xFFFFFFFF)
-    assert irq.read(BASE + 0x40, 4) == 3
-    irq.write(BASE + 0x44, 4, 3)
+    assert irq.active is None and irq.read(BASE + 0x40, 4) == 0x100
     assert not irq.can_deliver
 
 
@@ -78,6 +77,50 @@ def test_native_configuration_and_mode_read_modify_write_latches():
     assert irq.read(BASE + 0x30, 4) == 0x20
     irq.write(BASE + 0x30, 4, irq.read(BASE + 0x30, 4) & ~0x20)
     assert irq.read(BASE + 0x30, 4) == 0
+
+
+def test_level_request_survives_eoi_and_pending_clear_until_device_deasserts():
+    irq = InterruptController(reset_mask=0, reset_mode=1 << 9)
+    irq.set_level(9, True)
+    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 9
+    irq.write(BASE + 0x2C, 4, 1 << 9)
+    assert irq.active is None
+    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 9
+    irq.set_level(9, False)
+    irq.write(BASE + 0x44, 4, 9)
+    assert not irq.can_deliver
+
+
+def test_edge_input_does_not_repeat_while_asserted_and_captures_new_edge():
+    irq = InterruptController(reset_mask=0)
+    irq.set_level(9, True)
+    assert irq.read(BASE + 0x40, 4) == 9
+    irq.write(BASE + 0x44, 4, 9)
+    assert not irq.can_deliver
+    irq.set_level(9, True)
+    assert not irq.can_deliver
+    irq.set_level(9, False)
+    irq.set_level(9, True)
+    assert irq.can_deliver
+
+
+def test_gpt_read_clear_withdraws_device_level_without_losing_other_pulses():
+    from ot208.timers import BASE as GPT_BASE, GPTTimers
+    now = [0]
+    gpt = GPTTimers(lambda: now[0], instructions_per_tick=1)
+    irq = InterruptController(reset_mask=0, reset_mode=1 << 9)
+    gpt.write(GPT_BASE + 4, 2, 2)
+    gpt.write(GPT_BASE, 2, 0xC000)
+    now[0] = 2
+    gpt.advance()
+    irq.set_level(9, gpt.irq_asserted)
+    assert irq.read(BASE + 0x40, 4) == 9
+    irq.request(7)
+    assert gpt.read(GPT_BASE + 0x10, 2) == 1
+    irq.set_level(9, gpt.irq_asserted)
+    # Original E3898 ->192D88 writes the mapped GPT bit to bitmap EOI.
+    irq.write(BASE + 0x2C, 4, 1 << 9)
+    assert irq.read(BASE + 0x40, 4) == 7
 
 
 @pytest.mark.parametrize('offset,width', [(0x1C, 1), (0x1C, 2), (0x1D, 4), (0x40, 8), (0x40, True)])

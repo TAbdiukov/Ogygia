@@ -396,6 +396,28 @@ in this log.
   are counted as passes. Visible-window source run returns0 after close at the
   first-frame milestone, with the exact accepted frame hash.
 
+## Documented periodic timer behavior — 2026-11-01
+
+- CONFIRMED documentation and native callers: GPT1/2 enable/repeat bits,
+  independent countdowns, deferred period reload, power-of-two prescalers and
+  halfword read-clear status. The new model retains these effects and exact
+  access widths; zero-period behavior remains UNKNOWN and diagnostic.
+- CIRQ now distinguishes sustained device levels from edge requests/pulses.
+  A level remains eligible after EOI until its peripheral withdraws the cause.
+  Independent tests cover timer status consumption alongside another request.
+- Disproved earlier controller inference:002C is bitmap EOI, not merely pending
+  clear. Native E3898 calls192D88, whose STR at08192D98 acknowledges the mapped
+  GPT bit there. It now releases a selected active line as well as its pending
+  request; unrelated pending lines survive. The previous test encoding active
+  retention was corrected against raw instructions and the register manual.
+- Timing/restart phase and one-shot EN retention are explicit emulator policy.
+  Countdown deadlines can bound a CPU slice; this capability alone does not
+  establish native scheduler wakeups or key-event acceptance.
+- Validation:63 timer/controller checks and449 configured OT-208 tests pass.
+  A separate actual original-image run renders its exact accepted first frame,
+  then stops at080D6A4C, controlC02, on the still-unknown cipher output.
+  Capture: external `runs/periodic-model-original-20261101`.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

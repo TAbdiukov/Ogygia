@@ -12,7 +12,6 @@ Its offline ffmpeg anthology exports are separate from in-emulator codec
 support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
-- [Alcatel OT-208 bring-up](devices/alcatel-ot208/README.md): external-image native bootstrap, strict diagnostics and evidence gates; GUI/input acceptance is pending.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Alcatel OT-208](devices/alcatel-ot208/README.md): experimental bootstrap and native first-frame evidence; interactive UI, task/message exchanges and persistence remain open.
 - [Alcatel OT-756 operating guide](devices/alcatel-ot756/README.md): firmware identity, launch/settings, controls, storage, diagnostic tools and a topic-based evidence index.
