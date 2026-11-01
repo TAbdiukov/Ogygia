@@ -218,10 +218,61 @@ def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_bo
             original.read(address, 2)
     unlocked.write(0x80000318, 2, 0x76C)
     unlocked.write(0x80000328, 2, 0x11)
+    unlocked.write(0x80000318, 2, 0x440)
+    unlocked.write(0x80000328, 2, 0x33D)
     with pytest.raises(Trap):
         original.write(0x80000318, 2, 0x76C)
-    with pytest.raises(Trap):
-        unlocked.write(0x80000318, 2, 0x777)
+    # All documented bank2 fields are valid, rather than an enumerated caller list.
+    unlocked.write(0x80000318, 2, 0x777)
+    with pytest.raises(Trap, match='width'):
+        unlocked.write(0x80000318, 4, 0x777)
+    with pytest.raises(Trap, match='fields'):
+        unlocked.write(0x80000310, 2, 2)
+
+
+def test_real_approved_virtual_profile_reaches_native_l1_dispatch():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
+    machine = None
+
+    def observe(category, event, **fields):
+        if (event == 'native_task_boundary' and fields.get('kind') == 'native_task_dispatch'
+                and not fields['errors'] and fields['tcb']['name'] == 'L1'):
+            machine.pending = ('stop', 'validated_l1_dispatch')
+            machine.uc.emu_stop()
+
+    machine = OT208Machine(value, OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+        mode='ui-first', secro_policy='provided-clear', nvram_policy='virtual'), trace=observe)
+    assert machine.run(2000) == 'validated_l1_dispatch'
+    counts = machine.task_evidence.snapshot()['counts']
+    assert counts['confirmed_creations'] == 24
+    assert counts['confirmed_dispatches'] >= 1
+    assert machine.milestones['native_task_dispatch']
+    assert machine.display.frame_count == 1
+    assert machine.native_key_event_count == 0
+    assert machine.flash.programmed_halfwords >= 124000
+    assert machine.flash.erased_sectors > 0
+
+
+def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw():
+    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False),
+                              cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *a, **kw: None)
+    board = OT208Board(machine)
+    assert board.read(0x80000300, 2) == 0xB04D
+    assert board.read(0x80000304, 2) == 0x4DF7
+    board.write(0x80000320, 2, 0xB800)
+    assert board.read(0x80000300, 2) == 0x4D
+    board.write(0x80000300, 2, board.read(0x80000300, 2) & ~0x40)
+    assert board.read(0x80000300, 2) == 0xD
+    board.write(0x80000328, 2, 1)
+    assert board.seed_state == 'enabled'
+    assert board.read(0x80000308, 2) == 0xFFFE
+    board.write(0x80200220, 2, 0)
+    board.write(0x80200218, 2, 1)
+    assert board.seed_state == 'ready' and board.conversions == 1
+    with pytest.raises(Trap, match='no modeled read'):
+        board.read(0x80000328, 2)
 
 
 def test_native_uart_zero_powerdown_set_is_noop_and_keeps_exact_width():
@@ -234,6 +285,24 @@ def test_native_uart_zero_powerdown_set_is_noop_and_keeps_exact_width():
     for width in (1, 4):
         with pytest.raises(Trap):
             board.write(0x80000314, width, 0)
+
+
+def test_unlocked_pll_config_read_requires_native_write_and_halfword_width():
+    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+                                                  downloads=False),
+                              cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *a, **kw: None)
+    board = OT208Board(machine)
+    with pytest.raises(Trap, match='Unknown essential MMIO read'):
+        board.read(0x80000100, 2)
+    board.write(0x80000100, 2, 0xC030)
+    board.write(0x80000100, 2, board.read(0x80000100, 2) | 0x20)
+    assert board.read(0x80000100, 2) == 0xC030
+    for width in (1, 4):
+        with pytest.raises(Trap):
+            board.read(0x80000100, width)
+    machine.profile = OT208Profile(downloads=False)
+    with pytest.raises(Trap):
+        board.read(0x80000100, 2)
 
 
 def test_emi50_readback_requires_native_write_remap_and_exact_word_access():

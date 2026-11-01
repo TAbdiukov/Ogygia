@@ -508,6 +508,36 @@ in this log.
 - Computer Use was stopped through physical Escape after the visible locked
   limit review; no further UI automation was performed in this turn.
 
+## Unlocked flash, identity and native L1 dispatch — 2026-11-02
+
+- CONFIRMED: the AA/55/88 flash sequence selects SecSi transport. Native code
+  reads ten bytes at offsets100..109 for NVRAM LID0050, then exits with
+  AA/55/90/00. Factory bytes and physical sector mapping remain UNKNOWN.
+- Disproved: erasedFF bytes fail the native identity validator. The unchanged
+  external default also fails: its stored check byte0 disagrees with native
+  result2. The virtual-storage policy now derives only that byte from the
+  external prefix using the independently tested native decimal checksum.
+  This is a virtual test identity, not recovered handset data.
+- CONFIRMED: native code programs and erases its nine bounded filesystem
+  sectors. Erase completion is immediate virtual policy; code/chip erase and
+  unlisted sectors remain diagnostic. Controlled continuation reaches124,812
+  successful native program halfwords, two scheduler entries and validated L1
+  dispatch. Twenty-four task creations are independently confirmed on clean
+  strict boot; no host task state or scheduler is installed.
+- CONFIRMED: native DSP startup accesses PATCH1 at80310000, distinct from
+  SHARE1 at80300000. The early initializer uses word descriptor stores; the
+  later initializer uses halfwords. An initial halfword-only descriptor model
+  was disproved by a fresh boot and corrected. Passive retained configuration
+  supplies no DSP execution or acknowledgement.
+- Documented halfword power-down fields now retain canonical state across
+  W1S/W1C aliases. Native CLR0 B800 changes resetB04D to004D, followed by the
+  DSP path clearing40 to000D. Native PLLCON read080EA92A returns only its
+  earlier native C030 write; no ready/lock status is fabricated. Controlled
+  continuation next stops on BSI control read80220000 at0819855C.
+- The native logo remains the only accepted visible frame. Key worker entry,
+  task-message exchange and a physical-key UI transition remain open. See
+  [unlocked progress](unlocked-progress.md) for policies and captures.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

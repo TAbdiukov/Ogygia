@@ -158,3 +158,32 @@ stops on a halfword DSP patch descriptor at80310000. This address is PATCH1,
 not the neighboring MCU/DSP shared-register bank. Configuration work is separate
 from execution of the DSP. Validation:259 configured board/component/task checks
 pass, with no claim of a new interactive frame.
+
+## Passive DSP setup and canonical clock gates
+
+The active board wires the bounded PATCH1 and AFE configuration components.
+An independent fresh boot disproved an initially too-narrow PATCH1 assumption:
+early081D3270/76/80/86 uses word stores to16 descriptors, whereas later1978DC
+uses halfword stores. Both retain native configuration at the architectural
+width; reserved accesses and DSP completion remain diagnostic. See
+[patch evidence](dsp-patch-evidence.md) and [AFE evidence](afe-config-evidence.md).
+AFE configuration support does not yet establish native audio activity.
+
+Documented power-down registers use four canonical halfword states and their
+W1S/W1C aliases, preserving the existing explicit seed-trigger policy. CLR0
+B800 transforms resetB04D to004D; native DSP setup clears40 to000D. PLLCON
+reads return the earlier native write only, never an invented lock/ready bit.
+See [power-gate evidence](power-gates-evidence.md).
+
+CONFIRMED clean-start capture `runs/power-gates-clean-20261102`:62,563,562
+admitted instructions,124,812 native program halfwords,24 confirmed task
+creations, three scheduler entries and two validated L1 dispatches. One
+additional dispatch is a DRVHISR boundary and is deliberately excluded from
+normal task acceptance. The firmware reaches BSI control read80220000 at
+0819855C. The only rendered frame remains the native startup logo; native
+key events and the visible key transition remain open.
+
+Validation for this integration:196 configured variant, power-gate, AFE and
+PATCH1 checks pass, including an independent approved-profile boot that stops
+only after a validated native L1 dispatch. Strict provisioning still stops at
+the unsupported cipher output, and its first-frame regression passes.

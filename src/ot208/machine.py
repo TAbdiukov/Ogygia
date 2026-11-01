@@ -27,6 +27,9 @@ from .startup_config import StartupConfiguration
 from .task_evidence import NativeTaskEvidence
 from .tdma_clock import TDMAClock
 from .bsi import BSIRegisters
+from .dsp_patch import DSPPatchConfiguration
+from .afe_config import AFEConfiguration
+from .power_gates import PowerGates
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -50,8 +53,14 @@ class OT208Board:
         self.accesses = deque(maxlen=64)
         self.remap_state = 0
         self.config = {}
+        self.power_gates = (PowerGates(self.config)
+                            if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.clock_setup else None)
         self.startup = (StartupConfiguration(self.config)
                         if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
+        self.patch = (DSPPatchConfiguration(self.config)
+                      if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
+        self.afe = (AFEConfiguration(self.config)
+                    if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.seed_state = 'idle'
         self.conversions = 0
         self.last_poll = None
@@ -81,6 +90,11 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        for peripheral in (self.power_gates, self.patch, self.afe):
+            if peripheral is not None:
+                value = peripheral.read_override(address, width)
+                if value is not None:
+                    return value
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80220000 <= address < 0x80221000:
             return self.machine.bsi.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.timers and address in (
@@ -91,6 +105,9 @@ class OT208Board:
             value = self.startup.read_override(address, width)
             if value is not None:
                 return value
+        if (p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000100
+                and width == 2 and address in self.config):
+            return self.config[address]  # PLLCON native configuration, never a lock/ready response.
         if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000114 and width == 2:
             return self.config.get(address, 0)  # SLEEP_CON reset; native IRQ clears MCU/AHB requests.
         if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x8000011C and width == 2:
@@ -159,6 +176,15 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if self.power_gates is not None and self.power_gates.write_override(address, width, value):
+            if address >= 0x80000310:
+                self.config[address] = value  # Retain command history separately from canonical state.
+            if self.machine.profile.seed_completion and address == 0x80000328 and value == 1:
+                self.seed_state = 'enabled'
+            return
+        for peripheral in (self.patch, self.afe):
+            if peripheral is not None and peripheral.write_override(address, width, value):
+                return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
                 and 0x80220000 <= address < 0x80221000):
             self.machine.bsi.write(address, width, value)
@@ -385,6 +411,7 @@ class OT208Machine(CoreMachine):
         if p.variant == UNLOCKED_VARIANT and p.startup_config:
             self.map_device(0x80030000, 0x1000, self.board, 'documented DMA configuration; transfers unsupported')
             self.map_device(0x80220000, 0x1000, self.board, 'bounded BSI data latches; transfers unsupported')
+            self.map_device(0x80400000, 0x1000, self.board, 'bounded passive audio configuration; active operations unsupported')
         self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
         for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
             self.map_device(address, 0x1000, self.board, 'observed startup configuration')
@@ -658,6 +685,9 @@ class OT208Machine(CoreMachine):
                     instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
                     tdma_clock=self.tdma_clock.snapshot() if self.tdma_clock is not None else None,
                     bsi=self.bsi.snapshot() if self.bsi is not None else None,
+                    power_gates=self.board.power_gates.snapshot() if self.board.power_gates is not None else None,
+                    dsp_patch=self.board.patch.snapshot() if self.board.patch is not None else None,
+                    afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
                     external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
