@@ -21,11 +21,24 @@ The alternate zero-argument branch sends `1111` through `5000008A` and waits
 for it to clear. That is a separate DSP execution/completion request, whose
 essential response remains **UNKNOWN** and unsupported.
 
-`DSPPatchConfiguration` preserves the native65 word-zero initialization writes
-at `80310000..80310100`. Descriptor/control halfword writes retain the high
-half of their existing word. Configuration readback is halfword-only and requires
-a prior native write; no reset contents are invented. Reserved addresses accept
-only the observed word-zero clears, while reads and nonzero stores trap.
+**CONFIRMED additional fresh-boot form:** `081D3270/3276/3280/3286` use STR,
+not STRH, to initialize16 descriptors through `803100FC`. Each source is loaded
+or explicitly reduced to16bits before its32-bit store. The initial component
+mistakenly supported only the later four-descriptor halfword sequence; a fresh
+native regression stopped at `081D3270` on word `4000@80310000`. The model now
+accepts these zero-extended word fields, while refusing nonzero upper halves
+and nonzero word stores to the control register.
+
+`DSPPatchConfiguration` preserves the native65 word-spaced initialization
+locations at `80310000..80310100`. All64 descriptor fields support the proved
+zero-extended word writes; subsequent descriptor/control halfword writes retain
+the high half of their existing word. Configuration readback is halfword-only
+and requires a prior native write; no reset contents are invented. Address gaps
+and neighboring registers remain unowned and diagnostic through the board.
 The control retains only the four native enable-bit positions and never clears
 itself or generates a DSP response. This is passive configuration retention;
 DSP execution, patch application and boot completion are not implemented.
+
+Validation:24 independent component cases pass, and a fresh configured unlocked
+native bootstrap reaches its first authentic frame again. This corrects the
+earlier word-store regression without claiming any DSP response.

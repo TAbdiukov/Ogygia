@@ -10,7 +10,7 @@ def test_native_word_clear_then_four_halfword_descriptors_and_enable_control():
     backing = {}
     model = DSPPatchConfiguration(backing)
     assert backing == {}  # Reset contents are not invented.
-    assert len(CLEAR_ADDRESSES) == 65 and len(DESCRIPTORS) == 16
+    assert len(CLEAR_ADDRESSES) == 65 and len(DESCRIPTORS) == 64
     for address in sorted(CLEAR_ADDRESSES):
         assert model.write_override(address, 4, 0)
     for index, address in enumerate(sorted(DESCRIPTORS)):
@@ -22,7 +22,7 @@ def test_native_word_clear_then_four_halfword_descriptors_and_enable_control():
     for _ in range(3):
         assert model.read_override(CONTROL, 2) == 0x303
     assert model.snapshot()['word_zero_clears'] == 65
-    assert model.snapshot()['halfword_writes'] == 17
+    assert model.snapshot()['halfword_writes'] == 65
     assert model.snapshot()['dsp_execution'] == 'UNKNOWN'
 
 
@@ -45,18 +45,23 @@ def test_descriptor_and_control_require_prior_native_write_not_synthetic_reset()
             model.write_override(address, 2, 0)
 
 
-def test_reserved_word_zero_clears_do_not_authorize_reads_or_halfword_data():
-    model = DSPPatchConfiguration({})
-    for address in CLEAR_ADDRESSES - CONFIGURATION:
-        assert model.write_override(address, 4, 0)
-        with pytest.raises(Trap, match='reserved'):
-            model.read_override(address, 2)
-        for width, value in ((2, 0), (2, 1), (4, 1)):
-            with pytest.raises(Trap, match='reserved'):
-                model.write_override(address, width, value)
+def test_early_native_sixteen_descriptor_word_stores_zero_extend_and_allow_later_halfwords():
+    backing = {}
+    model = DSPPatchConfiguration(backing)
+    model.write_override(CONTROL, 4, 0)
+    for index, address in enumerate(sorted(DESCRIPTORS)):
+        value = (index * 7919 + 0x1234) & 0xFFFF
+        assert model.write_override(address, 4, value)
+        assert backing[address] == value and model.read_override(address, 2) == value
+        assert model.write_override(address, 2, value ^ 0xFFFF)
+        assert backing[address] == value ^ 0xFFFF
+    assert model.snapshot()['word_writes'] == 65
+    with pytest.raises(Trap):
+        model.write_override(CONTROL, 4, 1)
 
 
-@pytest.mark.parametrize('width,value', [(1, 0), (4, 1), (True, 0), (2, True), (2, -1), (2, 0x10000)])
+@pytest.mark.parametrize('width,value', [(1, 0), (4, 0x10000), (4, 0xFFFFFFFF),
+    (True, 0), (2, True), (2, -1), (2, 0x10000)])
 def test_exact_native_write_forms_reject_other_widths_or_values(width, value):
     backing = {BASE: 0}
     model = DSPPatchConfiguration(backing)
