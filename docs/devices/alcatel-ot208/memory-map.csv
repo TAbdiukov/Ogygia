@@ -1,11 +1,12 @@
 start,size,type,permissions,confidence,evidence,limits
 0x00000000,0x174,Reset-visible image window then low RAM,RX then RWX,STRONG INFERENCE,Native reset copy and controller values 2 then 3; runtime-discoveries.md,Full physical alias/remap behavior UNKNOWN
 0x00000174,UNKNOWN,Low RAM,RWX,STRONG INFERENCE,Firmware low absolute globals and runtime remap,Capacity is EMULATOR POLICY until boundary evidence
-0x08000000,0x400000,Original image and NOR command bus,RX plus modeled commands,CONFIRMED,Image length and native NOR identification helper,Physical chip identity is explicit EMULATOR POLICY
+0x08000000,0x400000,External image and NOR command bus,RX plus modeled commands,CONFIRMED,Original image or explicit scatter variant; native NOR helper,Physical chip identity is explicit EMULATOR POLICY
+0x083A0000,0x58000,Unlocked filesystem allocation,Volatile W16 program protocol,CONFIRMED,Native descriptor35A4 and nine-sector region table; flash-evidence.md,Original profile stays identification-only; erase and persistence unsupported
 0x40000000,UNKNOWN,Internal SRAM,RWX,STRONG INFERENCE,Native helper copied to 0x400083F0 and executed,Capacity UNKNOWN beyond observed accesses
 0x80000000,UNKNOWN,Identity registers,Exact widths only,CONFIRMED,Native halfword identity reads; runtime-discoveries.md,Register values are overrideable EMULATOR POLICY
 0x80010000,UNKNOWN,Reset/memory controller,Exact widths only,STRONG INFERENCE,Native word writes and halfword transitions at 0x80010040,No range-wide fallback
 0x80110000,UNKNOWN,Keypad samples and control,Exact widths only,STRONG INFERENCE,Raw active-low halfword samples 0x80110004/08/0C,No host-key runtime acceptance
-0x90000000,UNKNOWN,LCD status and transfer engine,Exact widths only,STRONG INFERENCE,Raw halfword status/start plus word layer registers,No real-frame runtime acceptance
-0x90009000,0x1,LCD command port,W8,CONFIRMED,Raw STRB in 0x080F6D20 and 0x081A3024,Panel selection and visible output pending
+0x90000000,UNKNOWN,LCD status and transfer engine,Exact widths only,CONFIRMED,Native halfword status/start plus word layer descriptors and real startup frame,Only evidenced single zero-control layer composition accepted
+0x90009000,0x1,LCD command port,W8,CONFIRMED,Raw STRB and actual 128x128 panel window commands; first-frame.md,Startup output accepted under explicit virtual GPIO strap policy
 0x90009100,0x1,LCD data port,W8,CONFIRMED,Raw STRB in 0x081A3024,Pixel transfer may use layer engine rather than direct port

@@ -443,6 +443,44 @@ in this log.
   kind3/null-handler fallback to column0. Synthetic observation tests establish
   this lookup; they do not claim a host key or visible native transition.
 
+## Native storage continuation and exact cipher-call capture — 2026-11-01
+
+- CONFIRMED: the unlocked image's guest-copied flash driver programs801
+  halfwords in its descriptor-defined nine-sector allocation3A0000..3F8000.
+  Native DQ6/DQ7/fullword polling reads the changed volatile array. External
+  sections and immutable firmware data remain unchanged. Erase/persistence
+  are unimplemented. The [flash evidence](flash-evidence.md) binds the protocol,
+  selected driver and nonuniform sector table to live RAM/raw source code.
+- Additional regressions found and fixed two diagnostic edge cases: a rejected
+  zero-to-one program must not increment successful commits, and a crossing
+  rejected store can still touch mapped prefix bytes before Unicorn faults.
+  Both enabled and pre-remap paths now restore that mapped intersection.
+- CONFIRMED: after programming, the unlocked native reader still supplies
+  mode14, seedFEDCBA98, source083FA000, length808, destination1E5A8. The actual
+  wrapper clears DISbit0 and stops at080D68DC on the first output read.
+  The [native caller chain](security-engine.md) contains no selected clear reader.
+  Clearing the mode2 size check is not evidence of avoiding later encryption.
+- A public MT6223 download agent independently performs SECRO encryption and
+  decryption through target hardware. STRONG INFERENCE: packageSECURE_RO is
+  flashing input requiring target encryption. Neither that package nor the
+  examined host/DA tools establish the enabled algorithm or original parameters.
+- Read-only wrapper-fingerprinted observers now retain PC/LR/SP, raw arguments,
+  seed, declared source digests and entry counters in traces/diagnostics.
+  They read bounded ordinary memory only, supply no outputs and make no guest
+  writes. Original mode2's odd221-word operation also declares two trailing
+  source-only zero writes; the514-word mode14 operation has no such trailer.
+- Separate actual CLI captures under external
+  `runs/native-se-operation-original-20261101` and
+  `runs/native-se-operation-unlocked-20261101` retain the exact accepted logo
+  hash, source writes1/output reads0, and zero native UI key callbacks. Their
+  diagnostic exits1 are expected unresolved cipher stops, not successful boots.
+- Validation at source1a88133: **501 configured OT-208 tests passed**, with
+  original image, explicit unlocked directory and historical replay fixture
+  all configured. No optional-input skips were counted. This includes12
+  observer checks,53 NOR checks and68 timer/controller/delivery checks.
+  Native periodic expiry, task/message exchange and a physical-key frame
+  transition remain unaccepted.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

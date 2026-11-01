@@ -24,13 +24,13 @@
     "evidence": ["docs/devices/alcatel-ot208/runtime-discoveries.md", "tests/test_ot208_backend.py"]
   },
   "firmware": {
-    "formats": ["supported external 4 MiB raw image"],
+    "formats": ["supported external 4 MiB raw image", "explicit hash-guarded ALNL1 unlocked scatter directory"],
     "bundled": false,
     "automatic_detection": true,
     "compatibility_sha256": "899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0",
     "confidence": "CONFIRMED",
-    "implementation": "src/ot208/firmware.py:is_ot208; src/ot208/machine.py:OT208Machine",
-    "evidence": ["docs/devices/alcatel-ot208/backlog.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    "implementation": "src/ot208/firmware.py:is_ot208; src/ot208/machine.py:OT208Machine; src/ot208/variant.py:load_unlocked",
+    "evidence": ["docs/devices/alcatel-ot208/backlog.md", "docs/devices/alcatel-ot208/runtime-discoveries.md", "docs/devices/alcatel-ot208/unlocked-variant.md"]
   },
   "memory": [
     {
@@ -60,12 +60,21 @@
       "evidence": ["docs/devices/alcatel-ot208/README.md", "tests/test_ot208_keypad.py", "tests/test_ot208_window.py"]
     },
     {
-      "name": "Narrow NOR identification, interrupt latches and instruction-based timer",
-      "confidence": "TENTATIVE",
+      "name": "Configured NOR identity and bounded volatile halfword programming",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "limits": "Configured IDs do not establish historical hardware. Only the explicit unlocked variant permits programming nine evidenced filesystem sectors; erase and persistent storage remain unsupported",
+      "implementation": "src/ot208/flash.py:NorFlash; src/ot208/flash_bus.py:FlashBus",
+      "evidence": ["docs/devices/alcatel-ot208/flash-evidence.md", "docs/devices/alcatel-ot208/unlocked-variant.md"]
+    },
+    {
+      "name": "GPT countdowns, read-clear status and mapped controller levels",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; DOCUMENTATION; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "Configured NOR identity, pulse arbitration and instruction/tick ratio do not establish the physical chip, clock, full tasking or persistent flash programming",
-      "implementation": "src/ot208/flash.py:NorFlash; src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers",
-      "evidence": ["docs/devices/alcatel-ot208/runtime-discoveries.md", "docs/devices/alcatel-ot208/evidence-ledger.csv"]
+      "limits": "Instruction timing, restart phase and arbitration are policy; native periodic expirations, scheduler wakeups and physical calibration remain unaccepted",
+      "implementation": "src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers; src/ot208/machine.py:OT208Machine",
+      "evidence": ["docs/devices/alcatel-ot208/timer-evidence.md", "tests/test_ot208_timer_delivery.py"]
     }
   ],
   "hle": [

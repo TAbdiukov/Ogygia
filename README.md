@@ -20,6 +20,9 @@ startup logo. Its current strict run stops at the hardware Security Engine;
 Home, interactive UI transitions, task/message exchanges and persistence remain
 open. The launcher recognizes its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.
+An [explicit external unlocked scatter variant](docs/devices/alcatel-ot208/unlocked-variant.md)
+executes its own logo and bounded volatile flash programming before its later
+Security Engine request; it is separate from original-image decryption.
 
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and

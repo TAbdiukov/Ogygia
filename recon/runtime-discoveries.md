@@ -23,3 +23,17 @@ native LCD transfer and integrated PNG/raw capture. See
 command, exact source/frame hashes, assertions and limits. Native key-event/UI
 transition acceptance remains open; the strict continuation stops at the
 Security Engine rather than fabricating transformed output.
+
+## Explicit unlocked continuation — 2026-11-01
+
+The newly supplied directory matches the earlier unlocked package. Its explicit
+hash-guarded scatter profile now executes its own bootstrap/logo and801 native
+volatile NOR program halfwords, then requests enabled mode14 decryption. The
+original image retains its separate mode2 boundary. See
+[native continuation and cipher-call evidence](../docs/devices/alcatel-ot208/runtime-discoveries.md#native-storage-continuation-and-exact-cipher-call-capture--2026-11-01).
+
+Disproved hypotheses: the alternate folder adds original-chip outputs; its
+placeholder signature block avoids all later cipher use; an odd requested mode
+can enable passthrough despite native code clearing DIS. Actual call inputs,
+source digests and zero returned output words are retained without reading
+device outputs. Native key/frame-transition acceptance remains open.
