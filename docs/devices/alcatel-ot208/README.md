@@ -95,6 +95,8 @@ the current virtual-board identity and deterministic seed inputs.
 - [M0/M1 backlog](backlog.md)
 - [Authentic startup-frame acceptance](first-frame.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
+- [Key labels and native input observation](input-evidence.md)
+- [Timer evidence and pending periodic behavior](timer-evidence.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
 - [Debug/release packaging](packaging.md)
