@@ -22,6 +22,7 @@ from .rtc import RTCRegisters
 from .display import LCDFrameCapture
 from .provisioning import create_security_engine
 from .security_operation import WRAPPERS, capture_native_security_call
+from .nvram_context import capture_native_nvram_context
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap)
 
@@ -556,7 +557,15 @@ class OT208Machine(CoreMachine):
         self.native_security_calls.append(fields)
         self.trace('boot', 'native_security_operation', **fields)
         if hasattr(self.security, 'begin_native_call'):
-            self.security.begin_native_call(fields)
+            if self.profile.nvram_policy == 'virtual' and self.security.completed_provisioning:
+                source_bytes, provenance = capture_native_nvram_context(self, fields)
+                fields['nvram_provenance'] = provenance
+                self.security.begin_native_call(fields, source_bytes=source_bytes,
+                                                 provenance=provenance)
+                self.trace('boot', 'native_virtual_nvram',
+                           **self.security.nvram_operation.summary())
+            else:
+                self.security.begin_native_call(fields)
 
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:

@@ -1,0 +1,8 @@
+# Explicit unlocked bring-up using user-approved compatibility policies.
+# Firmware sections remain external; this does not implement the chip cipher.
+machine = "alcatel-ot208"
+variant = "alnl1-unlocked"
+ram_size = 0xa000
+mode = "ui-first"
+secro_policy = "provided-clear"
+nvram_policy = "virtual"

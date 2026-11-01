@@ -6,6 +6,16 @@ compatibility policy. Locked-image development is shelved at the authentic logo.
 Hardware encryption/decryption remains UNKNOWN; this approval does not establish
 or replace arbitrary Security Engine outputs.
 
+Use the checked-in explicit configuration for active continuation:
+
+```powershell
+$env:PYTHONPATH='src'
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles\ot208-unlocked.toml --window
+```
+
+It enables the two user-approved policies below. The firmware/package remains
+external; strict profiles still stop on unsupported Security Engine outputs.
+
 ## Approved clear provisioning policy
 
 ```powershell
@@ -41,8 +51,33 @@ existing zero-reset/immediate-write/frozen-clock policy. It does not fabricate
 alarm interrupts. Thirty RTC tests pass, including alarm/calendar isolation,
 exact widths and still-unsupported holes.
 
-The actual continuation reaches a second native Security Engine call: encrypt1,
+The clear-only continuation reaches a second native Security Engine call: encrypt1,
 source/destination1D55C, length76C, seedBB13BE00 at62D08, mode14. This operation is
 outside the approved SECRO block and remains diagnostic. Its higher-level purpose
-is under investigation; the earlier514 supplied words do not justify returning
-unknown encryption results. External capture: `runs/approved-unlocked-alarm-fields`.
+was identified as protected native NVRAM creation; the earlier514 supplied words
+alone do not justify returning unknown encryption results. External capture:
+`runs/approved-unlocked-alarm-fields`.
+
+## Approved virtual runtime storage
+
+The user separately approved a virtual reversible encoding for firmware-created
+NVRAM records. `nvram_policy=virtual` requires unlocked/ui-first/provided-clear.
+This public emulator format is not the physical chip cipher. Imported ciphertext
+is rejected before outputs; only completed records issued by this runtime for
+the same path/seed can be decoded. State is volatile and the registry is bounded.
+
+Before a call, the read-only context guard verifies native code fingerprints,
+caller/frame layout, file pathname, encryption flags, seed pointer, packed size,
+live source hash, checksum and padding. The transport validates every source
+word and the correct output port. An odd word count requires both native
+source-only zero writes before registry enrollment. Native instructions perform
+all checksum/preprocessing, output stores and filesystem calls.
+
+CONFIRMED actual run: both ST33A000 and ST33B000 records complete475 virtual
+encoding words and two source-only trailer writes. The next stop is an exact
+halfword zero write at80000314, PC081AC6F8. External capture:
+`runs/virtual-unlocked-nvram-first`. This is progression past provisioning and
+initial protected storage, not yet native tasking or a key/frame transition.
+
+Validation:116 codec/context/transport/native-provisioning checks pass;
+compileall and whitespace checks pass. No arbitrary SE operation is enabled.

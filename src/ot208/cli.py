@@ -52,6 +52,9 @@ def main(argv=None):
     window = None
     try:
         profile = load_profile(args.config, args.overrides)
+        if profile.secro_policy == 'provided-clear':
+            print('Unlocked compatibility: supplied provisioning data' +
+                  (' and virtual runtime storage.' if profile.nvram_policy == 'virtual' else '.'))
         if profile.security_replay:
             print('UI-first: explicit external Security Engine replay; cipher and plaintext authenticity are unverified.')
         args.output.mkdir(parents=True, exist_ok=True)

@@ -27,6 +27,9 @@ def create_security_engine(profile, firmware_data):
         if (profile.variant != UNLOCKED_VARIANT or profile.mode != 'ui-first'
                 or not profile.security_engine or profile.security_replay is not None):
             raise ValueError('provided-clear SECRO requires the explicit unlocked ui-first profile without replay')
+        if profile.nvram_policy == 'virtual':
+            from .nvram_security import VirtualNvramSecurityEngine
+            return VirtualNvramSecurityEngine(firmware_data)
         return ProvidedClearSecurityEngine(firmware_data)
     if profile.secro_policy != 'strict':
         raise ValueError('Unknown SECRO provisioning policy')
