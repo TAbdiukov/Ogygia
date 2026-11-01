@@ -109,6 +109,40 @@ hardware protection modes, write buffers, chip erase, asynchronous timing and
 unobserved command sequences remain diagnostic until required and supported.
 No function result or native flash-manager state is patched by this evidence.
 
+### Implemented sector erase
+
+**CONFIRMED runtime:** after identity validation, the unlocked continuation
+reaches RAM `2800` on halfword `80@083A0AAA`, after `AA/55` to the same
+sector-relative unlock addresses. Raw `27BC..2826` reads the selected base from
+`D+0C`, emits the remaining `AA/55/30` stores at `2804/2806/280A`, and invokes
+the native poll at `2644`. This matches the previously inspected original
+`0826FF60` erase helper and the manufacturer's command table.
+
+Sector erase is now available only through explicit `erase_sectors` metadata,
+or `configure_erase_sectors(...)`. `NATIVE_ERASE_SECTORS` lists the nine proven
+filesystem sectors above. Configuration accepts only those exact bases/sizes,
+without duplicates, and requires each complete extent inside an already
+permitted writable region. An empty configuration remains the default.
+The ordered halfword sequence must use one selected sector's unlock base and
+finish with `30` at that exact sector base. Chip erase, a changed target sector,
+interior addresses, code/configuration sectors and other widths still trap.
+
+**EMULATOR POLICY:** completion is immediate. At the final accepted command,
+the bus fills precisely that volatile baseline and mapped guest extent with
+`FF`. The final architectural `30` store is repaired before the next instruction
+or CPU stop boundary. Native polling therefore reads the actual erased array;
+no fabricated busy/status word or function result is supplied. Snapshot fields
+separate erase requests from successful sector commits, including rejected
+requests whose geometry would extend beyond a shorter loaded image.
+
+Validation:114 NOR checks pass, including31 new erase cases. Independent guest
+code verifies a64KiB sector and the last8KiB sector, their unchanged neighbors,
+no mutation before the final store, whole-extent `FF` contents and repeated
+native-style halfword/word polling. External files and `FirmwareImage.data`
+remain unchanged. The controlled held-guest continuation also completes native
+erase polling and then reaches the next clock/power configuration access at
+`080EBE94`. A clean end-to-end run remains a separate acceptance check.
+
 ## SecSi byte-read transport and explicit identity data
 
 **CONFIRMED runtime:** the unlocked virtual-storage continuation reaches copied
@@ -156,15 +190,16 @@ program/protection commands, invalid data regions and missing policy labels.
 ## Implemented boundary and validation
 
 The model implements bounded AMD halfword programming only when a caller
-explicitly supplies writable regions. Identification-only remains the original
-profile's default. Program transport requires the ordered unlock sequence and
-an aligned destination entirely inside an allowed range. A zero-to-one request
-stops diagnostically rather than pretending programming succeeded.
+explicitly supplies writable regions; sector erase additionally requires the
+known geometry opt-in above. Identification-only remains the original profile's
+default. Program transport requires the ordered unlock sequence and an aligned
+destination entirely inside an allowed range. A zero-to-one request stops
+diagnostically rather than pretending programming succeeded.
 
 The executable bus keeps a separate mutable array; accepted data stores change
 that array and command stores are repaired before the next instruction or run
 boundary. The external input and immutable FirmwareImage data stay unchanged.
-No persistence file is written. Erase, suspend and resume remain unsupported.
+No persistence file is written. Chip erase, suspend and resume remain unsupported.
 The snapshot distinguishes protocol program requests from successful array
 commits; a rejected zero-to-one request does not count as programmed data.
 Rejected stores crossing the mapped image end restore their entire mapped

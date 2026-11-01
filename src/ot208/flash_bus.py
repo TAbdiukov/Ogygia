@@ -1,6 +1,6 @@
 """Executable NOR view; command stores never become image bytes.
 
-Explicit bounded program operations change an in-memory array copy. The external
+Explicit bounded program/sector-erase operations change an in-memory array copy. The external
 input and FirmwareImage.data stay immutable. Completion is immediate policy;
 native callers poll the actual resulting array rather than fabricated success.
 """
@@ -48,15 +48,26 @@ class FlashBus:
             operation = self.flash.command(address - self.base, width, value)
             if operation is not None:
                 kind, offset, data = operation
-                if kind != 'program':
+                if kind == 'program':
+                    previous = int.from_bytes(self.baseline[offset:offset + 2], 'little')
+                    if data & ~previous:
+                        raise Trap(f'Unsupported NOR program zero-to-one transition at {offset:#x}')
+                    self.baseline[offset:offset + 2] = (previous & data).to_bytes(2, 'little')
+                    self.flash.programmed_halfwords += 1
+                    self.machine.trace('flash', 'program', offset=offset, width=2,
+                                       value=previous & data, completion='immediate virtual policy')
+                elif kind == 'erase':
+                    if (self.flash.erase_size(offset) != data
+                            or not 0 <= offset < offset + data <= len(self.baseline)):
+                        raise Trap('Unsupported NOR erase extent outside the confirmed array')
+                    erased = b'\xFF' * data
+                    self.baseline[offset:offset + data] = erased
+                    self.machine.write(self.base + offset, erased)
+                    self.flash.erased_sectors += 1
+                    self.machine.trace('flash', 'sector_erase', offset=offset, size=data,
+                                       completion='immediate virtual policy; actual erased array readback')
+                else:
                     raise Trap(f'Unsupported NOR array mutation {kind}')
-                previous = int.from_bytes(self.baseline[offset:offset + 2], 'little')
-                if data & ~previous:
-                    raise Trap(f'Unsupported NOR program zero-to-one transition at {offset:#x}')
-                self.baseline[offset:offset + 2] = (previous & data).to_bytes(2, 'little')
-                self.flash.programmed_halfwords += 1
-                self.machine.trace('flash', 'program', offset=offset, width=2,
-                                   value=previous & data, completion='immediate virtual policy')
             self.machine.trace('flash', 'command', address=address, width=width,
                 value=value, state=self.flash.state, pc=self.machine.cpu.reg(15))
             (self.read_gate.arm if self.flash.state == 'ARRAY' else self.read_gate.disarm)()
