@@ -18,7 +18,7 @@ backend. Firmware, C exports and generated raw inventories remain outside Git.
 | M2-T01 First executable slice | Complete | External image runs to genuine strict blockers with register/access/block diagnostics. | Actual image execution, not just synthetic tests. |
 | M2-T02 Narrow bootstrap blockers | In progress | Native reset, NOR query, memory/clock setup and nine scatterload/clear assertions pass. | Continue exact board/IRQ blockers; retain disproved literal/clear derivations. |
 | M3-T01 Tasking | In progress | STRONG INFERENCE: native Nucleus scheduler present and copied to SRAM; no task/message acceptance yet. | Two firmware tasks exchange a message; no blanket external success. |
-| M5-T01 Authentic frame | Open | UNKNOWN: LCD interface, geometry, pixel format. | Capture firmware-produced frame and producing trace; synthetic decoder tests alone do not pass. |
+| M5-T01 Authentic frame | Complete for startup logo | CONFIRMED: native 128x128 RGB565 ALCATEL logo, source59CE0, original LCD transfer081A300E; exact buffer hash and integrated PNG capture. | Real image, producing trace, native descriptors and visual inspection pass; this does not establish Home or general composition. |
 | M6-T01 Physical key | Open | UNKNOWN: event path and codes. | Physical key down/up reaches firmware and changes native frame. |
 
 First acceptance target is an authentic frame, then a physical key event and

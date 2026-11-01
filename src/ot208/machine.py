@@ -19,6 +19,7 @@ from .external_interrupts import ExternalInterrupts
 from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
+from .display import LCDFrameCapture
 
 
 class OT208Board:
@@ -29,9 +30,10 @@ class OT208Board:
         0x80320000: (2, (0xC, 0xD, 0xE, 0xF)),
         **{address: (4, None) for address in range(0x80310000, 0x80310104, 4)}}
     ADVANCED_SHADOWS = {address: ((2,), (2,)) for address in
-        (0x8016000C, 0x80150000, 0x8015000C, 0x80040000, 0x80040004, 0x8004000C,
+        (0x8016000C, 0x80150000, 0x80150004, 0x80150008, 0x8015000C, 0x80150010, 0x80150014,
+         0x80040000, 0x80040004, 0x8004000C,
          *range(0x80500800, 0x80500820, 4))}
-    ADVANCED_WRITES = {0x80000324: (1, 8, 0x80, 0x100), 0x80000314: (0x80,), 0x80000318: (1,), 0x80200400: (6000,),
+    ADVANCED_WRITES = {0x80000324: (1, 8, 0x80, 0x100, 0x400), 0x80000314: (0x80,), 0x80000318: (1,), 0x80200400: (6000,),
         0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (2968,),
         0x8021004C: (31,), 0x80500700: (0,)}
     def __init__(self, machine):
@@ -68,6 +70,8 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.timestamp and address == 0x80200230 and width == 4:
+            return (self.machine.instruction_clock() // p.timestamp_divisor) & 0xFFFFFF
         if (p.rtc_calendar and 0x80210000 <= address < 0x80210100 and
                 (p.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
             return self.machine.rtc.read(address, width)
@@ -107,7 +111,8 @@ class OT208Board:
                 return p.seed_low if address == 0x80200228 else p.seed_high
         if p.boot_registers and width == 2:
             identity = {0x80000000: p.software_revision, 0x80000008: p.hardware_code,
-                        0x8000F010: p.boot_flags, 0x80040018: self.config.get(address, p.reset_reason),
+                        0x8000F010: p.boot_flags, 0x8000F018: p.feature_flags,
+                        0x80040018: self.config.get(address, p.reset_reason),
                         0x80000010: 0}
             if address in identity:
                 return identity[address]
@@ -200,7 +205,7 @@ class OT208Board:
                 and address in (0x80010000, 0x80010008, 0x80010044, 0x80010050, 0x80010078)):
             self.config[address] = value
             return
-        if self.machine.profile.boot_registers and address == 0x80040008 and width == 4 and value == 0x1971:
+        if self.machine.profile.boot_registers and address == 0x80040008 and width in (2, 4) and value == 0x1971:
             self.config[address] = value
             return
         if (self.machine.profile.boot_registers and address in self.SHADOWS
@@ -226,14 +231,14 @@ class OT208Board:
 
 
 class OT208Machine(CoreMachine):
-    def __init__(self, firmware, profile=None, *, trace=None):
+    def __init__(self, firmware, profile=None, *, trace=None, stop_at=None):
         self.profile = profile or OT208Profile()
         p = self.profile
         registers = (None,) * 15 + (p.entry,)
         super().__init__(CPUModel(p.backend),
                          reset_state=ResetState(p.reset_cpsr, registers),
                          trace=trace, native_hooks='auto', arm7_unaligned=False,
-                         grouped_pending_hooks=True, sparse_code_hooks=True)
+                         grouped_pending_hooks=True, sparse_code_hooks=True, stop_at=stop_at)
         self._instruction_entries = 0
         self.instruction_meter = self.cpu.native_hooks.sparse_code
         if self.instruction_meter is not None:
@@ -244,6 +249,7 @@ class OT208Machine(CoreMachine):
             self.uc.hook_add(UC_HOOK_CODE, count)
         self.remap_pending = None
         self.remap_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.apply_remap)
+        self.frame_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.frame_boundary)
         self.load_image(firmware, base=p.image_base, format='raw')
         self.firmware_sha256 = hashlib.sha256(self.firmware.data).hexdigest()
         self.map_image(permissions='rwx' if p.nor_identification else 'rx')
@@ -260,7 +266,11 @@ class OT208Machine(CoreMachine):
         self.boot_power_contact = None
         self.downloads = DownloadPorts()
         self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
-        self.lcd = LCDController()
+        self.frame_events = deque(maxlen=64)
+        self.first_frame = None
+        self.display = LCDFrameCapture(self.read, p.frame_width, p.frame_height, p.coordinate_bias,
+                                       on_frame=self.frame_received)
+        self.lcd = LCDController(self.capture_transfer if p.capture_frames else None)
         self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
         self.flash = NorFlash(p.manufacturer_id, p.device_id)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
@@ -342,6 +352,33 @@ class OT208Machine(CoreMachine):
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
 
+    def capture_transfer(self, registers, command_state):
+        self.display.transfer(registers, command_state, pc=self.cpu.reg(15))
+
+    def frame_received(self, frame):
+        self.frame_events.append(frame)
+        if self.first_frame is None:
+            self.first_frame = frame
+            self.milestones['first_native_frame'] = True
+            self.trace('assertion', 'first_native_frame', passed=True, **frame.metadata)
+            if self.stop_at == 'first_native_frame':
+                self.frame_gate.arm()
+            if self.profile.release_boot_power and self.boot_power_contact is not None:
+                self.keypad.release(self.boot_power_contact)
+                self.trace('input', 'boot_power_released', contact=self.boot_power_contact,
+                           policy='release held power contact after first native frame')
+        self.trace('lcd', 'native_frame', **frame.metadata)
+
+    def frame_boundary(self, uc, address, width, user):
+        self.frame_gate.disarm()
+        self.pending = ('stop', 'first_native_frame')
+        uc.emu_stop()
+
+    def drain_frames(self):
+        frames = list(self.frame_events)
+        self.frame_events.clear()
+        return frames
+
     def ensure_boot_power(self):
         if not self.profile.boot_power or self.boot_power_installed:
             return
@@ -367,6 +404,11 @@ class OT208Machine(CoreMachine):
         self.trace('input', 'contact', contact=contact, pressed=pressed,
                    pc=self.cpu.reg(15), source='virtual physical contact')
 
+    def set_contact(self, contact, pressed):
+        if type(pressed) is not bool:
+            raise ValueError('Contact state must be boolean')
+        return (self.keypad.press if pressed else self.keypad.release)(contact)
+
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
                     firmware_sha256=self.firmware_sha256,
@@ -381,4 +423,4 @@ class OT208Machine(CoreMachine):
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
                     external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
-                    rtc=self.rtc.snapshot())
+                    rtc=self.rtc.snapshot(), display=self.display.snapshot())

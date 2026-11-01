@@ -262,7 +262,7 @@ def test_real_image_native_rtc_and_first_logo_transfer_boundary():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(capture_frames=False))
     with pytest.raises(Trap, match='framebuffer transfer handler is not configured'):
         machine.run(1000)
     assert machine.cpu.reg(15) == 0x081A300E
@@ -272,4 +272,49 @@ def test_real_image_native_rtc_and_first_logo_transfer_boundary():
     assert (rtc[0x80210050], rtc[0x80210054]) == (0xA357, 0x67D2)
     assert machine.lcd.registers[0x90000078] == 0x59CE0
     assert hashlib.sha256(machine.read(0x59CE0, 128*128*2)).hexdigest() == \
+        '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
+
+
+def test_real_image_captures_first_frame_and_stops_after_store():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value, stop_at='first_native_frame')
+    assert machine.run(1000) == 'first_native_frame'
+    assert machine.cpu.reg(15) == 0x081A3010
+    assert machine.device_transaction is None
+    assert machine.lcd.completed_transfers == 1
+    frame = machine.first_frame
+    assert (frame.width, frame.height) == (128, 128)
+    assert frame.metadata['canvas_sha256'] == \
+        '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
+    assert machine.drain_frames() == [frame]
+    assert not machine.keypad.pressed
+
+
+def test_real_image_continues_to_diagnostic_security_engine():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match=r'0x801700c8, width=4.*0xfedcba98'):
+        machine.run(1000)
+    assert machine.display.frame_count == 1
+    assert machine.cpu.reg(15) == 0x080D6A14
+    assert machine.board.config[0x80150010] == 0x13C
+    assert machine.board.config[0x80150014] == 0x7E
+
+
+def test_real_image_cli_exports_original_frame(tmp_path):
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    from ot208.cli import main
+    from PIL import Image
+    assert main([value, '--headless', '--stop-at', 'first-frame', '--output', str(tmp_path)]) == 0
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['result'] == 'first_native_frame'
+    frames = Path(diagnostic['frames_directory'])
+    assert Image.open(frames / 'first-frame.png').size == (128, 128)
+    assert hashlib.sha256((frames / 'first-frame.rgb565').read_bytes()).hexdigest() == \
         '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'

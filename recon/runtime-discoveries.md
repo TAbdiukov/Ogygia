@@ -14,3 +14,12 @@ device-owned documentation structure.
   this is not a different firmware image.
 - UNKNOWN: CPU revision, chipset, RTOS, physical memory map, LCD and keys.
 - Runtime execution has not yet been used to promote any platform hypothesis.
+
+## Accepted startup frame — 2026-11-01
+
+The original image now produces its authentic 128x128 ALCATEL logo through
+native LCD transfer and integrated PNG/raw capture. See
+[first-frame acceptance](../docs/devices/alcatel-ot208/first-frame.md) for the
+command, exact source/frame hashes, assertions and limits. Native key-event/UI
+transition acceptance remains open; the strict continuation stops at the
+Security Engine rather than fabricating transformed output.

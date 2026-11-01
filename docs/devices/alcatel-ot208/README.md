@@ -2,11 +2,12 @@
 
 ## Status and scope
 
-The diagnostic runner executes the supplied external image from its
-reset-visible ARM branch through its reset-window copies to the next genuine
-MMIO blocker. Its own main scatterload and clears pass byte assertions.
-Authentic GUI,
-tasking, input and persistence are not yet accepted. It never compiles the
+The runner executes the supplied external image from reset through its own
+bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
+copies/clears, panel commands and framebuffer hashes are asserted. It currently
+stops at the hardware Security Engine after that frame; Home, native task
+messages, interactive key transitions and persistence are not yet accepted.
+It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
 ## Run and configuration
@@ -15,7 +16,7 @@ From the source environment:
 
 ```powershell
 $env:PYTHONPATH='src'
-.\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --output C:\captures\ot208
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --headless --stop-at first-frame --output C:\captures\ot208
 ```
 
 Pass `--config FILE.json` or `FILE.toml`, then repeated `--set key=value`.
@@ -37,7 +38,18 @@ references and extracted inventories stay outside Git.
 
 ## Controls and host features
 
-The current runner is diagnostic only. No host key or LCD completion is claimed.
+`--window` shows original RGB pixels with an evidence-backed keypad shell;
+Enter=OK, F1/F2=softkeys, Left/Right=navigation, Escape=End and number-row
+scancodes=digits. Labels come from the firmware factory test. Up/Down/# have
+no established contact. Host contact transport is tested; the native key-event
+and visible UI-transition milestone remains open at the Security Engine stop.
+
+First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
+saved under a unique `frames` subdirectory of the output. `--capture-limit`
+bounds numbered PNGs (default64). `--stop-at first-frame` returns0 after the
+actual guest store completes; a later unsupported access returns1 with the
+already-rendered frame retained. The default headless budget is1000quanta;
+`--max-quanta 0` runs without a budget. Windowed runs have no default budget.
 
 ## Validation and limitations
 
@@ -69,6 +81,7 @@ the current virtual-board identity and deterministic seed inputs.
 ## Evidence index
 
 - [M0/M1 backlog](backlog.md)
+- [Authentic startup-frame acceptance](first-frame.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
 - [Debug/release packaging](packaging.md)

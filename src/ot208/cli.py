@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import uuid
 
 from phoneemu.errors import Trap
 from .machine import OT208Machine
@@ -13,36 +14,86 @@ from .profile import load_profile
 def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-208 original-firmware bring-up')
     parser.add_argument('firmware', type=Path)
+    parser.add_argument('--profile', choices=('alcatel-ot208',))
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
-    parser.add_argument('--max-quanta', type=int, default=10)
+    parser.add_argument('--max-quanta', type=int)
     parser.add_argument('--output', type=Path, default=Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'w5200emu/ot208/latest')
-    parser.add_argument('--trace', default='boot,mmio,assertion,cpu')
+    parser.add_argument('--trace', default='boot,mmio,assertion,cpu,lcd,input')
+    parser.add_argument('--stop-at', choices=('first-frame', 'first_native_frame'))
+    display = parser.add_mutually_exclusive_group()
+    display.add_argument('--window', action='store_true')
+    display.add_argument('--headless', action='store_true')
+    parser.add_argument('--scale', type=int, default=4)
+    parser.add_argument('--capture-limit', type=int, default=64)
     return parser
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.max_quanta <= 0:
-        parser.error('--max-quanta must be positive')
+    if args.max_quanta is not None and args.max_quanta < 0:
+        parser.error('--max-quanta must be zero (unlimited) or positive')
+    if args.capture_limit < 0:
+        parser.error('--capture-limit must be nonnegative')
     machine = None
+    window = None
     try:
         profile = load_profile(args.config, args.overrides)
         args.output.mkdir(parents=True, exist_ok=True)
+        frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
         categories = set(args.trace.split(','))
         with (args.output / 'trace.jsonl').open('w', encoding='utf8') as stream:
             def trace(category, event, **fields):
                 if category in categories or 'all' in categories:
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
-            machine = OT208Machine(args.firmware, profile, trace=trace)
+            machine = OT208Machine(args.firmware, profile, trace=trace,
+                                   stop_at='first_native_frame' if args.stop_at else None)
+            if args.window:
+                from .window import OT208Window
+                window = OT208Window(args.scale, on_contact=machine.set_contact)
+            saved_frames = 0
+            def collect_frames():
+                nonlocal saved_frames
+                from PIL import Image
+                for frame in machine.drain_frames():
+                    if window:
+                        window.displayRGBframe(frame.rgb, frame.width, frame.height)
+                    frames_directory.mkdir(parents=True, exist_ok=True)
+                    picture = Image.frombytes('RGB', (frame.width, frame.height), frame.rgb)
+                    if saved_frames == 0:
+                        picture.save(frames_directory / 'first-frame.png')
+                        (frames_directory / 'first-frame.rgb565').write_bytes(frame.raw)
+                        print(f'First firmware frame: {frame.width}x{frame.height}; {frames_directory}')
+                    if saved_frames < args.capture_limit:
+                        picture.save(frames_directory / f"frame-{frame.metadata['frame']:06d}.png")
+                    picture.save(frames_directory / 'last-frame.png')
+                    (frames_directory / 'last-frame.rgb565').write_bytes(frame.raw)
+                    with (frames_directory / 'frames.jsonl').open('a', encoding='utf8') as frame_log:
+                        frame_log.write(json.dumps(dict(firmware_sha256=machine.firmware_sha256,
+                                                        **frame.metadata)) + '\n')
+                    saved_frames += 1
             try:
-                result = machine.run(args.max_quanta, quantum=profile.quantum)
+                budget = args.max_quanta if args.max_quanta is not None else (0 if window else 1000)
+                completed = 0
+                result = 'budget_exhausted'
+                while budget == 0 or completed < budget:
+                    if window and not window.poll():
+                        result = 'window_closed'
+                        break
+                    result = machine.run(1, quantum=profile.quantum)
+                    completed += 1
+                    collect_frames()
+                    if result != 'budget_exhausted':
+                        break
                 diagnostic = machine.diagnostic(result)
                 code = 2 if result == 'budget_exhausted' else 0
             except Trap as error:
                 diagnostic = machine.diagnostic('diagnostic_stop', str(error))
                 code = 1
+            finally:
+                collect_frames()
+            diagnostic['frames_directory'] = str(frames_directory) if saved_frames else None
             (args.output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
             (args.output / 'reset-window.bin').write_bytes(machine.read(0, profile.boot_window_size))
             if machine.board.remap_state == 3:
@@ -54,6 +105,9 @@ def main(argv=None):
     except (ValueError, OSError) as error:
         print(f'OT-208: {error}', file=sys.stderr)
         return 1
+    finally:
+        if window:
+            window.close()
 
 
 if __name__ == '__main__':

@@ -299,6 +299,39 @@ in this log.
   are covered by the real-image regression. Standalone decoder image was
   visually inspected; automated capture acceptance is the following slice.
 
+## Integrated authentic frame acceptance — 2026-11-01
+
+- CONFIRMED: [first-frame acceptance](first-frame.md) runs the original image,
+  captures native DMA source pixels and exports the visually verified ALCATEL
+  startup logo. First-frame stop is at `081A3010`, after the original store,
+  with no pending MMIO fragment and one completed LCD transfer.
+- Original layer/ROI descriptors, `2A/2B/2C` panel packets and complete source
+  bounds are checked. Only the observed single zero-control RGB565 layer is
+  accepted; unsupported composition remains diagnostic. Host window displays
+  those pixels and routes physical scancodes to contacts without drawing UI.
+- EMULATOR POLICY: release the cold held power contact after this frame. This
+  is logged and overrideable; it is not a host-key/UI-transition acceptance.
+- Native timestamp `11C7CA` reads a **word** at `80200230`; wrap helper
+  `081CAC88` uses `01000000`, supporting a 24-bit count. Explicit instruction
+  admission/divisor time (default32) supplies deterministic progression; frequency
+  and gating are UNKNOWN. No read-count-driven time is used.
+- Native PWM/backlight halfwords `80150010=013C`, `80150014=007E` and gate
+  `400@80000324` are retained. Watchdog `1971@80040008` occurs with halfword
+  as well as the earlier word width; both exact forms are supported.
+- Native feature flag `8000F018` bit15 is explicitly configurable (default0).
+  Physical fuse value UNKNOWN; no image or guest globals are patched.
+- Next strict blocker: `080D6A14`, word seed `FEDCBA98@801700C8`. Source
+  ciphertext is **083FA000**, length808; `082825B0` is protected metadata,
+  correcting an initial source-pointer hypothesis. No zero/pass-through cipher
+  is implemented for the enabled native mode.
+- [Manufacturer MT6223 datasheet, section3.17](https://device.report/m/c9e153670c7ff6adbf1a964e21b7c7c3d0dd289b0269585cf77c5287654a6581.pdf#page=165)
+  matches the observed Security Engine registers. It documents stateful source,
+  seed and output operations and distinct disabled passthrough. The cipher and
+  selected internal parameters are not established by the supplied image.
+- Validation: compileall and131 relevant capture/LCD/window/real-image tests
+  pass. Two real CLI runs demonstrate clean first-frame acceptance and later
+  strict continuation separately. PNG and raw frame were visually/hash checked.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data

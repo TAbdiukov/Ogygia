@@ -9,6 +9,7 @@ FIRMWARE_SHA256 = '899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a
 
 @dataclass(frozen=True)
 class OT208Profile:
+    machine: str = 'alcatel-ot208'
     # BLX instructions establish ARMv5+, not the historical silicon revision.
     backend: str = 'ARM926'
     image_base: int = 0x08000000
@@ -54,13 +55,23 @@ class OT208Profile:
     uarts: bool = True
     i2c_setup: bool = True
     rtc_calendar: bool = True
+    capture_frames: bool = True
+    frame_width: int = 128
+    frame_height: int = 128
+    coordinate_bias: int = 128
+    timestamp: bool = True
+    timestamp_divisor: int = 32
+    feature_flags: int = 0
+    release_boot_power: bool = True
     poll_limit: int = 10000
 
     def __post_init__(self):
+        if self.machine != 'alcatel-ot208':
+            raise ValueError('OT-208 profile machine must be alcatel-ot208')
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
                      'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit',
                      'hardware_code', 'software_revision', 'boot_flags', 'reset_reason',
-                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'instructions_per_tick', 'power_cause', 'external_pin_levels'):
+                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'instructions_per_tick', 'power_cause', 'external_pin_levels', 'frame_width', 'frame_height', 'coordinate_bias', 'timestamp_divisor', 'feature_flags'):
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
@@ -68,14 +79,16 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup', 'rtc_calendar')):
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup', 'rtc_calendar', 'capture_frames', 'timestamp', 'release_boot_power')):
             raise ValueError('board policy switches must be boolean')
-        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels')):
+        if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
             raise ValueError('entry must be ARM aligned and memory bases page aligned')
-        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'low_ram_size', 'boot_window_size', 'instructions_per_tick')):
+        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'low_ram_size', 'boot_window_size', 'instructions_per_tick', 'frame_width', 'frame_height', 'timestamp_divisor')):
             raise ValueError('sizes and execution/poll budgets must be positive')
+        if self.frame_width * self.frame_height * 2 > 8 * 1024 * 1024:
+            raise ValueError('display canvas must fit the supported capture byte bound')
         if self.ram_size & 0xFFF or self.low_ram_size & 0xFFF or self.boot_window_size & 0xFFF:
             raise ValueError('memory sizes must be page aligned')
         if not 0x1000 <= self.boot_window_size < self.low_ram_size <= self.image_base:
