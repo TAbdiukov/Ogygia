@@ -100,13 +100,29 @@ this variant's authentic startup frame, **not** permanent avoidance of the
 Security Engine or authenticity of its SECURE_RO relative to the encrypted
 original image.
 
-Continuing this checkpoint reaches PC `0000222E`, a halfword `AA` command at
-`083A0AAA`, and stops at the unsupported native user-storage NOR command.
+Continuing the first-frame checkpoint originally reached PC `0000222E`, a
+halfword `AA` command at `083A0AAA`, and stopped at the native user-storage NOR command.
 The low-PC block at `2200` exactly matches this variant's ROM offset `26F890`;
 the store corresponds to source `0826F8BE`. This is a guest-copied flash helper,
 not application code originally located at file offset `222E`. Erased absent
 user storage is consistent with native initialization, but filesystem or
-persistence acceptance is still open at this checkpoint.
+persistence acceptance is still open.
+
+The explicit unlocked profile now permits the supported in-memory halfword
+program protocol only at flash offsets `3A0000..3F8000`, bounded by the scatter
+user-storage allocation and the supplied STUDYPARA section. The original profile
+keeps identification-only NOR. The copied helper also reads retained word
+`80010050` at PC `000003BA`; readback requires a prior native word write and
+remap state3. No reset value, adjacent-register read or access-width fallback is
+created. See [native NOR evidence](flash-evidence.md).
+
+**CONFIRMED runtime:** the integrated continuation performs801 native halfword
+programs, then stops at `080D68DC` on the first enabled Security Engine mode14
+output (`C0E`, seed `FEDCBA98`). Source writes1, output reads0; no cipher result
+is supplied. Both this variant and the original image retain the same first
+frame SHA above. The original still stops at its separate mode2 output at
+`080D6A4C`. The external section files remain unchanged; storage updates exist
+only in the emulator's independent volatile array.
 
 Regression coverage includes synthetic external-section assembly/hash/mapping
 failures, explicit variant selection, exact-width configuration boundaries,
