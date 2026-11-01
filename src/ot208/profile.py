@@ -67,6 +67,7 @@ class OT208Profile:
     security_engine: bool = True
     security_replay: str | None = None
     secro_policy: str = 'strict'
+    nvram_policy: str = 'strict'
     keypad_irq: bool = True
     poll_limit: int = 10000
 
@@ -99,6 +100,11 @@ class OT208Profile:
         if self.secro_policy == 'provided-clear' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or not self.security_engine or self.security_replay is not None):
             raise ValueError('provided-clear SECRO requires alnl1-unlocked, ui-first, enabled Security Engine and no replay')
+        if self.nvram_policy not in ('strict', 'virtual'):
+            raise ValueError('nvram_policy must be strict or explicitly selected virtual')
+        if self.nvram_policy == 'virtual' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or self.secro_policy != 'provided-clear'):
+            raise ValueError('virtual NVRAM requires alnl1-unlocked, ui-first and provided-clear SECRO')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
