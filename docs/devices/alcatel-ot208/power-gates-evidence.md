@@ -48,7 +48,52 @@ Other peripheral side effects remain board-owned, including the existing
 seed/ADC policy associated with a native CLEAR2 store. Gate writes alone
 produce no timing event, ready flag, DSP response or RF result.
 
-Validation:115 focused checks pass, covering reset-field positions, canonical
+Initial validation:115 focused checks passed, covering reset-field positions, canonical
 alias behavior, the bootstrap/L1 sequence, shared state, exact widths and
 diagnostic reserved/unknown accesses. Integration and resumed-image findings
 are recorded separately by the machine's runtime evidence.
+
+## Native paired CON4 write
+
+**CONFIRMED runtime:** the native immediate-mode helper writes halfword
+`F4C2` to `80000330` at PC `0819279E`, after its AFC and BPI setup.
+**CONFIRMED raw:** helper `08192768` reads `PDN_CON2` (`80000308`), clears
+selected AFC/BPI/BSI power-down request bits, then writes the result to CON2
+at `08192798` and the identical result to `80000330` at `0819279E`.
+Original reference C `sub_1929D0`, lines 431559–431584, supports this pair.
+
+The MT6223 Rev2.10 power-down table omits `330`, so it does not establish that
+register's reset, readback, bit layout or physical timing. The external N65
+family source [l1d_reg.h, line 1891](https://github.com/mtek-hack-hack/mtktest/blob/98370766a36fffb8b0dde1cc6dd144599ea184f6/%20mtktest%20--username%20qq413187589/N65/N65_V1/l1/l1d/l1d_reg.h#L1891)
+names it `PDN_CON4`; [IMM_MODE_BEGIN, lines 2243–2270](https://github.com/mtek-hack-hack/mtktest/blob/98370766a36fffb8b0dde1cc6dd144599ea184f6/%20mtktest%20--username%20qq413187589/N65/N65_V1/l1/l1d/m12190.c#L2243)
+performs the same CON2/CON4 paired write for the applicable chip family.
+This is supporting family-source evidence, not a recovered OT-208 schematic.
+
+The older manufacturer [MT6205B Rev1.03 manual, section 9.4, pages 174–175](https://manuals.plus/m/914fc12ecb8a1f280213707e880a18e5b3bde5db0b5a5ac285c3170b3f32c04b.pdf)
+documents a CON4 related to TDMA-aligned power-down requests. That related
+chip has different control fields; its layout and reset are not transferred
+to MT6223. The external PDF's page 175 was visually checked; its SHA-256 is
+`0d217abcea9f9ec4f831f2e54bc3c454dba1abbcab320cf04b040054180e9932`.
+The initial hypothesis that `330` was simply another full CON2
+alias was rejected: the native write sequence alone does not establish this.
+
+**STRONG INFERENCE:** `330` is a related power-control port receiving the MCU's
+known CON2 request word. The bounded implementation records that exact native
+payload only when preceded by the CON2 write at `08192798`, followed by the
+CON4 write at `0819279E`, with identical halfword values and unchanged canonical
+CON2. Another owned power-control write invalidates the pending pair. A pair
+can be consumed only once. Both PCs are supplied by the board's native access
+context; all ordinary documented CON0–3/set/clear behavior stays independent.
+
+No reset value or readback is supplied for CON4, even after a successful write.
+It does not alter the canonical CON2 value, infer unspecified fields, propagate
+a TDMA latch, ungate a physical device, or generate readiness, IRQ or RF output.
+Its last bus payload and accepted pair count are diagnostic evidence only.
+Unexpected CON4 callers, widths, values or order stop diagnostically; adjacent
+`334/338` accesses remain unowned pending native evidence.
+
+Extension validation: 138 checks pass with the external unlocked package
+configured. The native-tail regression executes the exact two unchanged
+halfword stores and returns normally; no register read or peripheral response
+is supplied for CON4. Unit checks also cover missing/wrong PCs, mismatched
+payloads, consumed/interrupted pairs and strict reads/widths/values.
