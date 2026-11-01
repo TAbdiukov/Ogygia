@@ -341,7 +341,9 @@ def test_real_image_explicit_external_security_replay_is_bounded():
     if not value or not replay:
         pytest.skip('OT208_FIRMWARE and explicit OT208_SE_REPLAY are required')
     machine = OT208Machine(value, OT208Profile(mode='ui-first', security_replay=replay, feature_flags=0))
-    with pytest.raises(Trap, match=r'0x80000314, width=2.*value=0x0'):
+    # The UART zero W1S command is now modeled. This historical feature=0
+    # experiment still hits its already-established native feature assertion.
+    with pytest.raises(Trap, match=r'Native firmware assertion at 0x081d4108'):
         machine.run(1000)
     assert machine.security.completed_replays == 1
     assert machine.security.replayed_words == 514
