@@ -6,6 +6,26 @@ compatibility policy. Locked-image development is shelved at the authentic logo.
 Hardware encryption/decryption remains UNKNOWN; this approval does not establish
 or replace arbitrary Security Engine outputs.
 
+## Approved clear provisioning policy
+
+```powershell
+$env:PYTHONPATH='src'
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --set variant=alnl1-unlocked --set ram_size=0xa000 --set mode=ui-first --set secro_policy=provided-clear --window
+```
+
+This explicit policy validates the complete image/SECRO hashes, native wrapper
+and ABI, mode, seed and every ordered source word. It supplies exactly514 words
+from the external package, then disarms. Guest instructions perform all stores
+to1E5A8 and return normally. No ROM or RAM task/global table is patched.
+Diagnostics label supplied provisioning compatibility and the still-unknown
+hardware cipher. Every other operation remains diagnostic in this profile.
+
+Validation:46 provisioning/component/native-copy checks pass. The actual native
+return at080D691E is observed only after every guest destination store; the full
+2056-byte destination exactly matches the external SECURE_RO input. An actual
+continuation performs76,642 native NOR program halfwords before the following
+new NVRAM-encryption boundary.
+
 ## RTC alarm fields
 
 The first approved provisioning probe completes514 ordered SECRO data pairs,
@@ -22,7 +42,7 @@ alarm interrupts. Thirty RTC tests pass, including alarm/calendar isolation,
 exact widths and still-unsupported holes.
 
 The actual continuation reaches a second native Security Engine call: encrypt1,
-source/destination1D55C, length76C, seedBB12BE00 at62D08, mode14. This operation is
+source/destination1D55C, length76C, seedBB13BE00 at62D08, mode14. This operation is
 outside the approved SECRO block and remains diagnostic. Its higher-level purpose
 is under investigation; the earlier514 supplied words do not justify returning
 unknown encryption results. External capture: `runs/approved-unlocked-alarm-fields`.

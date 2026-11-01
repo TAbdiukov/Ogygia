@@ -20,7 +20,7 @@ from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
 from .display import LCDFrameCapture
-from .security import SecurityEngine
+from .provisioning import create_security_engine
 from .security_operation import WRAPPERS, capture_native_security_call
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap)
@@ -301,8 +301,7 @@ class OT208Machine(CoreMachine):
         self.native_security_call_count = 0
         self.uarts = UARTController()
         self.rtc = RTCRegisters(reset_values={0x8021005C: p.power_cause})
-        self.security = SecurityEngine(mode=p.mode, firmware_data=self.firmware.data,
-                                       replay_manifest=p.security_replay)
+        self.security = create_security_engine(p, self.firmware.data)
         if self.security.replay is not None:
             self.trace('boot', 'external_security_compatibility_replay',
                        classification='EMULATOR POLICY', authentic_plaintext='NOT ESTABLISHED',
@@ -556,6 +555,8 @@ class OT208Machine(CoreMachine):
         fields['sequence'] = self.native_security_call_count
         self.native_security_calls.append(fields)
         self.trace('boot', 'native_security_operation', **fields)
+        if hasattr(self.security, 'begin_native_call'):
+            self.security.begin_native_call(fields)
 
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:
