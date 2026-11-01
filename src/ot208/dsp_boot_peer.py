@@ -19,6 +19,7 @@ READY, CONSUME_CHUNK, FINISH_PATCHES, RUN = 0x5555, 0x1111, 0x2222, 0x6666
 TABLES = (0x0823342C, 0x0823348C, 0x082334EC, 0x0823354C)
 PATCH_STORE_PCS = (0x0819797C, 0x08197984, 0x0819798C, 0x08197994)
 TRAILER_PC = 0x080EA8E4
+POST_TABLE, POST_STORE_PC = 0x0826DEB8, 0x0819757E
 _CONTROL_PORTS = frozenset((SHARE1, STATUS, CORE0_COMMAND, CORE1_COMMAND, PATCH_COMMAND))
 
 
@@ -63,6 +64,26 @@ class VirtualDSPBootPeer:
         self._chunk_bytes = tuple(b''.join(struct.pack('<4H', *record) for record in chunk)
                                    for chunk in self._chunks)
         self._buffer_end = BUFFER + max(max(map(len, self._chunk_bytes)), len(self._chunk_bytes[-1]) + 16)
+        post_records = []
+        for offset in range(0, 0x800, 8):
+            address, value, reserved = struct.unpack_from('<IHH', self._image, POST_TABLE - 0x08000000 + offset)
+            if address == 0:
+                break
+            if (reserved or address & 1 or not any(start <= address < end for start, end in (
+                    (0x50000000, 0x50000800), (0x58000000, 0x58000800),
+                    (0x80300000, 0x80300100), (0x80320000, 0x80320100)))):
+                raise ValueError('Virtual DSP boot peer post-ready table layout mismatch')
+            post_records.append((address, value))
+        else:
+            raise ValueError('Virtual DSP boot peer post-ready table has no bounded sentinel')
+        if not post_records:
+            raise ValueError('Virtual DSP boot peer post-ready table is empty')
+        self._post_records = tuple(post_records)
+        self._post_addresses = frozenset(address for address, _ in post_records)
+        table_offset = POST_TABLE - 0x08000000
+        self._post_table_bytes = self._image[table_offset:table_offset + 8 * (len(post_records) + 1)]
+        self._post_written = {}
+        self.post_table_index = 0
         self.phase = 'inactive'
         self.chunk_index = 0
         self._staged_words = []
@@ -101,7 +122,8 @@ class VirtualDSPBootPeer:
                'native PATCH1 configuration is incomplete or changed')
 
     def _known(self, address):
-        return type(address) is int and (address in _CONTROL_PORTS or BUFFER <= address < self._buffer_end)
+        return type(address) is int and (address in _CONTROL_PORTS or BUFFER <= address < self._buffer_end
+                                        or (self.phase == 'complete' and address in self._post_addresses))
 
     @staticmethod
     def _access(address, width, value=None):
@@ -141,6 +163,23 @@ class VirtualDSPBootPeer:
         self._authored[address] = value
 
     def write_override(self, address, width, value, *, pc, sp=None):
+        if pc == POST_STORE_PC or (self.phase == 'complete' and address in self._post_addresses):
+            self._access(address, width, value)
+            _guard(self.phase == 'complete' and pc == POST_STORE_PC,
+                   'post-ready configuration lacks the completed native boot exchange')
+            index = self.post_table_index
+            _guard(index < len(self._post_records) and (address, value) == self._post_records[index],
+                   'ordered external-image post-ready configuration mismatch')
+            self._code(0x08197578, 0x10)
+            if index == 0:
+                _guard(self._ordinary(POST_TABLE, len(self._post_table_bytes)) == self._post_table_bytes,
+                       'native post-ready configuration table changed')
+            _guard(self._ordinary(POST_TABLE + 8 * index, 8) == self._post_table_bytes[8 * index:8 * index + 8],
+                   'native post-ready configuration record changed')
+            self._post_written[address] = value
+            self._authored[address] = value
+            self.post_table_index += 1
+            return True
         if not self._known(address):
             return False
         # Earlier reset toggles/zero stores belong to the existing board
@@ -204,6 +243,9 @@ class VirtualDSPBootPeer:
         if not self._known(address):
             return None
         self._access(address, width)
+        if self.phase == 'complete' and address in self._post_addresses:
+            _guard(address in self._authored, 'unwritten post-ready configuration has no MCU-authored value')
+            return self._authored[address]
         if BUFFER <= address < self._buffer_end:
             _guard(address in self._authored, 'unwritten DSP buffer data has no known source')
             return self._authored[address]
@@ -246,5 +288,10 @@ class VirtualDSPBootPeer:
                     native_trailer_halfwords=self._trailer_words,
                     native_trailer_sha256=_digest(self._trailer) if self._trailer is not None else None,
                     completed_control_exchange=self.phase == 'complete',
+                    post_ready_table_records=len(self._post_records),
+                    post_ready_table_applied=self.post_table_index,
+                    post_ready_authored_locations=len(self._post_written),
+                    post_ready_table_sha256=_digest(self._post_table_bytes),
+                    post_ready_table_complete=self.post_table_index == len(self._post_records),
                     dsp_isa_execution='not implemented', algorithm_outputs='unsupported',
                     physical_boot_timing_and_execution='UNKNOWN')

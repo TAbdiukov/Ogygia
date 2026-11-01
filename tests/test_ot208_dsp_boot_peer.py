@@ -24,6 +24,9 @@ def fixture(monkeypatch):
     for address, values, code in zip(boot.TABLES, (flags, pages, addresses, instructions), ('H', 'H', 'H', 'I')):
         struct.pack_into('<48' + code, image, address - 0x08000000, *values)
     struct.pack_into('<8H', image, 0x236DC0, 4, 18, 32, 46, 18, 32, 46, 48)
+    post_records = ((0x8030000C, 0), (0x5000008C, 0), (0x58000056, 0x9999))
+    for index, record in enumerate((*post_records, (0, 0))):
+        struct.pack_into('<IHH', image, boot.POST_TABLE - 0x08000000 + 8 * index, *record, 0)
     monkeypatch.setattr(boot, 'UNLOCKED_SHA256', digest(image))
     low, sram = bytearray(0x100000), bytearray(0xA000)
     struct.pack_into('<4I', low, 0xF82C, *boot.TABLES)
@@ -93,6 +96,17 @@ def trailer(fixture):
         fixture['peer'].write_override(boot.BUFFER + 16 + 2 * index, 2,
             int.from_bytes(fixture['trailer'][2 * index:2 * index + 2], 'little'),
             pc=boot.TRAILER_PC, sp=fixture['trailer_sp'])
+
+
+def complete(fixture):
+    peer = fixture['peer']
+    first_three(fixture)
+    stage(fixture, 3)
+    trailer(fixture)
+    peer.write_override(boot.PATCH_COMMAND, 2, 0x2222, pc=0x081979DE)
+    peer.write_override(boot.CORE0_COMMAND, 2, 0x6666, pc=0x0819756A)
+    peer.write_override(boot.CORE1_COMMAND, 2, 0x6666, pc=0x08197570)
+    assert peer.read_override(boot.STATUS, 2, pc=0x08197572) == 0x5555
 
 
 def test_initial_ready_is_causal_not_a_constant_or_early_boot_reset_side_effect(fixture):
@@ -229,6 +243,52 @@ def test_factory_requires_verified_image_and_complete_native_patch_source_layout
         boot.VirtualDSPBootPeer(image, memory_read=fixture['read'], patch_backing=fixture['patch'])
 
 
+def test_post_ready_table_retains_only_the_ordered_native_external_configuration(fixture):
+    peer = fixture['peer']
+    complete(fixture)
+    with pytest.raises(Trap, match='no MCU-authored value'):
+        peer.read_override(0x58000056, 2, pc=0)
+    original = peer.read_override(boot.BUFFER, 2, pc=0)
+    assert original == fixture['chunks'][3][0][0]
+    for address, value in ((0x8030000C, 0), (boot.BUFFER, 0), (0x58000056, 0x9999)):
+        assert peer.write_override(address, 2, value, pc=boot.POST_STORE_PC)
+        assert peer.read_override(address, 2, pc=0) == value
+    state = peer.snapshot()
+    assert state['post_ready_table_applied'] == state['post_ready_table_records'] == 3
+    assert state['post_ready_table_complete']
+    assert state['completed_control_exchange'] and len(peer.patch_records) == 44
+    assert peer.read_override(0x60100000, 2, pc=0x081976A6) is None
+    with pytest.raises(Trap):
+        peer.write_override(0x8030000C, 2, 0, pc=boot.POST_STORE_PC)
+
+
+@pytest.mark.parametrize('failure', ['before_boot', 'order', 'value', 'pc', 'width', 'code', 'table', 'later_change'])
+def test_post_ready_table_has_no_early_fallback_or_unknown_configuration_acceptance(fixture, failure):
+    peer = fixture['peer']
+    if failure != 'before_boot':
+        complete(fixture)
+    address, value, width, pc = 0x8030000C, 0, 2, boot.POST_STORE_PC
+    if failure == 'order':
+        address = boot.BUFFER
+    elif failure == 'value':
+        value = 1
+    elif failure == 'pc':
+        pc += 2
+    elif failure == 'width':
+        width = 4
+    elif failure == 'code':
+        fixture['image'][0x197578] ^= 1
+    elif failure == 'table':
+        fixture['image'][0x26DEB8] ^= 2
+    elif failure == 'later_change':
+        peer.write_override(address, width, value, pc=pc)
+        address = boot.BUFFER
+        fixture['image'][0x26DEC0] ^= 2
+    with pytest.raises(Trap):
+        peer.write_override(address, width, value, pc=pc)
+    assert peer.post_table_index == (1 if failure == 'later_change' else 0)
+
+
 def test_real_external_patch_serialization_matches_independent_raw_evidence_hashes():
     path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not path:
@@ -240,3 +300,5 @@ def test_real_external_patch_serialization_matches_independent_raw_evidence_hash
         '234e91dc5f9c3601eda39125d87b853aed212864cf41518a8505ecf303136a2d',
         'e079b316fe030b2ea862393966626ab3f0fd90c7d6db6efecb2fc26bd687086d',
         '605dd30caf8e1cc7438756294d135e4ce0e63050fa9d8986a12637f2719b2231']
+    assert len(peer._post_records) == 129
+    assert digest(peer._post_table_bytes) == '7810c89d3ff5419ad8917112208d14886f4ad4298f0fedc5b8d3fe42ddbdde94'

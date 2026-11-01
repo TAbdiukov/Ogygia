@@ -55,3 +55,28 @@ the virtual patch list stays runtime state. Source windows are ordinary-memory
 captures, not DSP/SE output reads. Runtime integration and native boot/UI
 acceptance remain separate checks; a successful control exchange cannot stand
 in for DSP instruction execution or later essential algorithm responses.
+
+## Finite post-ready MCU configuration
+
+**CONFIRMED static native contract:** unlocked `08197578..08197586` walks
+external table `0826DEB8`, storing each record's halfword value at its address
+with `STRH` at `0819757E`. Its129 records have8-byte stride and a zero-address
+sentinel at `0826E2C0`. The complete1040-byte table, including that sentinel,
+has SHA256 `7810c89d3ff5419ad8917112208d14886f4ad4298f0fedc5b8d3fe42ddbdde94`.
+Original C lines436041–436042 independently describe this loop. Some records
+clear the same software-patch buffer after the boot exchange has completed;
+they are configuration stores, not another patch chunk or DSP response.
+
+**EMULATOR POLICY:** after the final validated boot response, the peer retains
+only this finite table's ordered MCU stores. Native PC, code, live table,
+address, halfword width and value must agree. Reordered, changed, early or
+additional stores stop diagnostically. Readback requires an actual earlier
+MCU-authored value. This adds no acknowledgement or algorithm result, and
+`60100000` remains unowned. Raw `081976A6` later reads that address once and
+stores it at low RAM `BB428`; its producer and meaning remain UNKNOWN.
+
+Validation:26 peer tests plus24 passive PATCH1 tests passed with the external
+unlocked image, including real patch/table hashes. The separate optional raw
+CALRCOUT test executes30 configurations times8 unknown-bit values (240 native
+executions) and passed all30 comparisons. Neither test establishes native
+arrival at this post-ready table or a later UI/key milestone.
