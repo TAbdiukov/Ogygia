@@ -1,4 +1,4 @@
-# TDMA counter and inactive interrupt positions
+# TDMA counter, inactive interrupts and passive startup timing
 
 The explicit unlocked image executes these accesses. Physical clock calibration
 remains **UNKNOWN**. The model does not generate TDMA interrupts or radio events.
@@ -51,8 +51,39 @@ this requires neither an active-buffer transfer nor generated interrupt.
 In-frame or other unobserved positions, event enables, changed wraps and pause
 behavior remain diagnostic.
 
+## Passive baseband startup timing
+
+**CONFIRMED runtime:** after the two AFC configuration writes, unlocked L1
+reaches halfword `2F00` to `80200188` at PC `08198512`.
+**CONFIRMED raw:** the same native routine reads three external-image halfwords
+at `0826DBDC/DE/E0`, then stores them to `80200188/18C/190` at
+`08198512/18/1E`. Its next store at `08198520` writes halfword zero to
+`80200180`. Original reference C `sub_198A68`, lines 437143–437146,
+supports this sequence; the native stores establish their widths.
+
+Manufacturer section 7.1.1, PDF page 264, and Table 35, page 269, identify:
+
+| Offset | Register | Retained fields |
+| --- | --- | --- |
+| `180` | `DTXCON` | Four transmit suppression flags, bits 0–3 |
+| `188` | `BDLCON` | RX ADC setup bits 8–15 and hold bits 0–5 |
+| `18C` | `BULCON1` | TX DAC setup bits 8–15 and hold bits 0–7 |
+| `190` | `BULCON2` | APC hysteresis bits 0–7 |
+
+Page 264 was visually checked from the external primary PDF (SHA256
+`8b23c73ad3f610ba640be676079352859f462f942145c9a0125f91e2d65dfb0c`).
+The broad 16-bit `BDLCON` row in Table 35 does not define its reserved bits
+6–7; the detailed field table establishes the implemented `FF3F` mask.
+The map provides no reset values for these four registers, so an unprogrammed
+read stops diagnostically. Programmed defined fields are retained for readback;
+reserved bits read zero by explicit emulator policy. No window, ADC/DAC signal,
+event-latch propagation, transmit activity or interrupt is generated. All event
+enables remain unsupported, preserving the boundary around this passive slice.
+
 Validation: TDMA unit checks cover counter progression, inclusive wrap,
 fractional timing, widths, monotonic clock checks, inactive-position readback
-and rejected active/unknown behavior. Real-image evidence above records actual
-getter and first inactive-position arrival; it does not establish later event
-delivery or GUI interaction.
+and rejected active/unknown behavior. Passive startup checks cover the native
+store order, independent readback, detailed field masks, exact halfword widths
+and uninterrupted counter progression. Real-image evidence records the actual
+getter, inactive-position and first baseband-configuration arrivals; it does
+not establish later event delivery or GUI interaction.

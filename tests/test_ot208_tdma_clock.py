@@ -1,7 +1,7 @@
 """Native TDMA halfword sampling advances with instructions, never reads."""
 import pytest
 
-from ot208.tdma_clock import BASE, DEFAULT_WRAP, TDMAClock
+from ot208.tdma_clock import BASE, DEFAULT_WRAP, PASSIVE_CONFIG_MASKS, TDMAClock
 from phoneemu.errors import Trap
 
 
@@ -200,3 +200,70 @@ def test_unobserved_validation_positions_are_rejected_without_state_change(posit
     with pytest.raises(Trap, match='validation position'):
         tdma.write(BASE + 0xC, 2, position)
     assert tdma.read(BASE + 0xC, 2) == 0
+
+
+def test_native_startup_window_configuration_retains_values_and_counter_phase():
+    clock = Clock(123)
+    tdma = TDMAClock(clock, instructions_per_qbit=4)
+    clock.now += 10
+    configuration = {0x188: 0x2F00, 0x18C: 0x971E, 0x190: 0x35, 0x180: 0}
+    for offset, value in configuration.items():
+        tdma.write(BASE + offset, 2, value)
+        assert tdma.read(BASE + offset, 2) == value
+    assert tdma.counter == 2 and tdma.phase == 2
+    assert tdma.snapshot()['passive_configuration'] == {
+        BASE + offset: value for offset, value in configuration.items()}
+    clock.now += 2 + 4 * 15000
+    assert tdma.read(BASE, 2) == 3
+    for offset, value in configuration.items():
+        assert tdma.read(BASE + offset, 2) == value
+    assert tdma.snapshot()['events_and_interrupts'] == 'unsupported'
+    with pytest.raises(Trap, match='Unknown essential'):
+        tdma.write(BASE + 0x154, 2, 0xFFFF)
+
+
+@pytest.mark.parametrize('offset', PASSIVE_CONFIG_MASKS)
+def test_passive_configuration_has_no_invented_reset_and_readback_is_independent(offset):
+    tdma = TDMAClock(Clock())
+    with pytest.raises(Trap, match='no prior native'):
+        tdma.read(BASE + offset, 2)
+    tdma.write(BASE + offset, 2, PASSIVE_CONFIG_MASKS[offset])
+    assert tdma.read(BASE + offset, 2) == PASSIVE_CONFIG_MASKS[offset]
+    tdma.write(BASE + offset, 2, 0)
+    assert tdma.read(BASE + offset, 2) == 0
+    for other in PASSIVE_CONFIG_MASKS.keys() - {offset}:
+        with pytest.raises(Trap, match='no prior native'):
+            tdma.read(BASE + other, 2)
+
+
+@pytest.mark.parametrize('offset', PASSIVE_CONFIG_MASKS)
+@pytest.mark.parametrize('width', [0, 1, 4, 8, True, 2.0])
+def test_passive_configuration_preserves_exact_halfword_access(offset, width):
+    tdma = TDMAClock(Clock())
+    with pytest.raises(Trap, match='width'):
+        tdma.read(BASE + offset, width)
+    with pytest.raises(Trap, match='width'):
+        tdma.write(BASE + offset, width, 0)
+    assert tdma.passive_configuration == {}
+
+
+@pytest.mark.parametrize(('offset', 'value'), [
+    (0x180, 0x10), (0x188, 0x40), (0x188, 0x80), (0x18C, 0x10000), (0x190, 0x100),
+    *((offset, value) for offset in PASSIVE_CONFIG_MASKS for value in (-1, True, None, 0.0)),
+])
+def test_passive_reserved_or_invalid_fields_stop_without_changing_state_or_time(offset, value):
+    clock = Clock()
+    tdma = TDMAClock(clock)
+    tdma.write(BASE + offset, 2, 0)
+    before = tdma.snapshot()
+    clock.now += 123
+    with pytest.raises(Trap, match='passive configuration'):
+        tdma.write(BASE + offset, 2, value)
+    assert tdma.passive_configuration == {offset: 0}
+    assert tdma.counter == before['counter'] and tdma.last_instruction == before['last_instruction']
+
+
+@pytest.mark.parametrize('base', [0xFFFFFF00, 0xFFFFFE70, -4, True])
+def test_base_leaves_room_for_entire_supported_register_extent(base):
+    with pytest.raises(ValueError):
+        TDMAClock(Clock(), base=base)

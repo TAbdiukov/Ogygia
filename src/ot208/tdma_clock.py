@@ -12,6 +12,9 @@ BASE = 0x80200000
 DEFAULT_WRAP = 4999
 INACTIVE_EVENT_POSITION = 10000
 INACTIVE_EVENT_OFFSETS = frozenset((0x10, 0x14, 0x18))
+# Only configuration is retained. Event enable registers and radio events are
+# unsupported; these fields cannot synthesize a transmit/receive completion.
+PASSIVE_CONFIG_MASKS = {0x180: 0xF, 0x188: 0xFF3F, 0x18C: 0xFFFF, 0x190: 0xFF}
 
 
 class TDMAClock:
@@ -20,13 +23,14 @@ class TDMAClock:
             raise ValueError('TDMA clock requires a monotonic instruction-count callback')
         if type(instructions_per_qbit) is not int or instructions_per_qbit <= 0:
             raise ValueError('instructions_per_qbit must be a positive integer')
-        if type(base) is not int or base < 0 or base & 3 or base > 0xFFFFFFFF - 0x18:
+        if type(base) is not int or base < 0 or base & 3 or base > 0xFFFFFFFF - 0x190:
             raise ValueError('TDMA base must be word aligned within the 32-bit address space')
         self.clock, self.base = clock, base
         self.instructions_per_qbit = instructions_per_qbit
         self.wrap = DEFAULT_WRAP
         self.counter = self.phase = 0
         self.inactive_events = {}
+        self.passive_configuration = {}
         self.event_validation_position = 0  # Documented TDMA_EVTVAL reset.
         self.epoch_instruction = self.last_instruction = self._now()
 
@@ -47,7 +51,8 @@ class TDMAClock:
         return self.counter
 
     def _access(self, address, width, direction):
-        if type(address) is not int or address - self.base not in (0, 4, 8, 0xC, *INACTIVE_EVENT_OFFSETS):
+        if type(address) is not int or address - self.base not in (
+                0, 4, 8, 0xC, *INACTIVE_EVENT_OFFSETS, *PASSIVE_CONFIG_MASKS):
             raise Trap(f'Unknown essential TDMA {direction}: address={address!r}, width={width!r}')
         if type(width) is not int or width != 2:
             raise Trap(f'Unsupported TDMA access width: address={address:#010x}, width={width!r}')
@@ -55,6 +60,11 @@ class TDMAClock:
 
     def read(self, address, width):
         offset = self._access(address, width, 'read')
+        if offset in PASSIVE_CONFIG_MASKS:
+            if offset not in self.passive_configuration:
+                raise Trap('TDMA passive configuration has no prior native programmed value')
+            self.advance()
+            return self.passive_configuration[offset]
         if offset in INACTIVE_EVENT_OFFSETS:
             if offset not in self.inactive_events:
                 raise Trap('TDMA interrupt event has no prior native programmed position')
@@ -67,6 +77,12 @@ class TDMAClock:
 
     def write(self, address, width, value):
         offset = self._access(address, width, 'write')
+        if offset in PASSIVE_CONFIG_MASKS:
+            if type(value) is not int or value < 0 or value & ~PASSIVE_CONFIG_MASKS[offset]:
+                raise Trap('Unsupported TDMA passive configuration: reserved or invalid fields')
+            self.advance()
+            self.passive_configuration[offset] = value
+            return
         if offset == 0:
             raise Trap('TDMA TQCNT is read-only')
         if offset == 0xC:
@@ -93,6 +109,8 @@ class TDMAClock:
                     event_validation_position=self.event_validation_position,
                     programmed_inactive_events={self.base + offset: value
                                                 for offset, value in self.inactive_events.items()},
+                    passive_configuration={self.base + offset: value
+                                           for offset, value in self.passive_configuration.items()},
                     phase_instructions=self.phase,
                     instructions_per_qbit=self.instructions_per_qbit,
                     epoch_instruction=self.epoch_instruction,
