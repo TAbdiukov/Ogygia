@@ -42,6 +42,28 @@ parameters, would resolve this normal secure-boot boundary.
 - `082825B0` instead identifies protected metadata. The initial source-pointer
   interpretation was disproved by the actual stack and subsequent load.
 
+## Read-only native-call evidence
+
+Trace event `boot/native_security_operation` and diagnostic fields
+`native_security_calls` retain attempted native calls. Exact-image selection
+and a variant-specific wrapper SHA-256 guard the entry ABI: r0 selects encrypt
+only when equal to1; r1 is source, r2 byte count, r3 seed pointer, stack words0/1
+are raw mode/destination. Raw mode and effective `mode & E` are kept separately.
+
+The observer reads only bounded declared ordinary-memory regions, never an SE
+output or another device register. It records PC/LR/SP, arguments, seed, source
+hash, file offset and pre-call engine counters. Live-memory and immutable-image
+digests are distinct. The source digest describes memory at entry, not a
+validated BSRC stream; alignment and source/destination overlap are reported.
+No payload is logged, no guest memory is written and no result is supplied.
+
+CONFIRMED raw trailer: after an odd number of output words, the wrapper writes
+two zeros to BSRC without reading outputs. Mode2 therefore declares221 outputs
+plus two trailing source-only writes; mode14 declares514 outputs and no trailer.
+These are future hardware-trace requirements, not implemented cipher results.
+Independent observer tests and both actual strict-image runs retain zero output
+reads and the original diagnostic stop locations.
+
 ## Unlocked package still requests mode14
 
 **CONFIRMED runtime:** the explicit `alnl1-unlocked` scatter variant reaches

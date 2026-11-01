@@ -6,7 +6,7 @@ from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_HOOK_CODE
-from .profile import OT208Profile
+from .profile import OT208Profile, FIRMWARE_SHA256
 from .flash import NorFlash
 from .flash_bus import FlashBus
 from .bootstrap import assert_bootstrap
@@ -21,6 +21,7 @@ from .uart import UARTController
 from .rtc import RTCRegisters
 from .display import LCDFrameCapture
 from .security import SecurityEngine
+from .security_operation import WRAPPERS, capture_native_security_call
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap)
 
@@ -296,6 +297,8 @@ class OT208Machine(CoreMachine):
         self._pending_contact_irq = False
         self.native_key_events = deque(maxlen=256)
         self.native_key_event_count = 0
+        self.native_security_calls = deque(maxlen=8)
+        self.native_security_call_count = 0
         self.uarts = UARTController()
         self.rtc = RTCRegisters(reset_values={0x8021005C: p.power_cause})
         self.security = SecurityEngine(mode=p.mode, firmware_data=self.firmware.data,
@@ -349,6 +352,10 @@ class OT208Machine(CoreMachine):
         assertion_offset = 0x1D3EAC if p.variant == UNLOCKED_VARIANT else 0x1D4108
         self.uc.hook_add(UC_HOOK_CODE, self.native_assertion,
                          begin=p.image_base + assertion_offset, end=p.image_base + assertion_offset)
+        if self.variant_metadata is not None or self.firmware_sha256 == FIRMWARE_SHA256:
+            security_entry = p.image_base + WRAPPERS[p.variant][0]
+            self.uc.hook_add(UC_HOOK_CODE, self.observe_native_security,
+                             begin=security_entry, end=security_entry)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -543,6 +550,13 @@ class OT208Machine(CoreMachine):
         raise Trap(f'Native firmware assertion at {address:#010x}; '
                    f'lr={fields["lr"]:#010x}, arguments={fields["arguments"]}')
 
+    def observe_native_security(self, uc, address, width, user):
+        fields = capture_native_security_call(self, address)
+        self.native_security_call_count += 1
+        fields['sequence'] = self.native_security_call_count
+        self.native_security_calls.append(fields)
+        self.trace('boot', 'native_security_operation', **fields)
+
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:
             raise ValueError('Contact state must be boolean')
@@ -566,4 +580,6 @@ class OT208Machine(CoreMachine):
                     rtc=self.rtc.snapshot(), display=self.display.snapshot(), security=self.security.snapshot(),
                     native_key_event_count=self.native_key_event_count,
                     native_key_events=list(self.native_key_events),
+                    native_security_call_count=self.native_security_call_count,
+                    native_security_calls=list(self.native_security_calls),
                     pending_contact_irq=self._pending_contact_irq)

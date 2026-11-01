@@ -445,6 +445,9 @@ in this log.
 
 ## Static leads awaiting native arrival
 
+The dated initial leads below are historical and superseded by the accepted
+display/key-label evidence above; unvisited peripheral behavior remains open.
+
 These are not runtime acceptance claims. Raw LCD code has byte command/data
 ports `0x90009000/0x90009100`, halfword status/start registers, and word layer
 descriptors. Initialization/flush code agrees on 128x128 geometry; RGB565 is
