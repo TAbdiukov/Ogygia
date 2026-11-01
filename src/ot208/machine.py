@@ -394,12 +394,22 @@ class OT208Machine(CoreMachine):
             raise ValueError('Run budget must be positive')
         try:
             for _ in range(max_quanta):
+                if self.profile.timers:
+                    self.timers.advance()
+                    self.publish_timer_irq()
                 self.publish_keypad_irq()
                 if self.profile.interrupts and self.interrupts.can_deliver:
                     if self.cpu.take_exception('irq'):
                         self.trace('cpu', 'native_irq_entry', pending=self.interrupts.pending,
                                    pc=self.cpu.reg(15))
-                result = super().run(1, quantum=quantum or self.profile.quantum)
+                allowance = quantum or self.profile.quantum
+                if self.profile.timers:
+                    deadline = self.timers.instructions_until_timeout()
+                    if deadline is not None:
+                        if deadline <= 0:
+                            raise Trap('GPT deadline must advance by at least one instruction')
+                        allowance = min(allowance, deadline)
+                result = super().run(1, quantum=allowance)
                 if result != 'budget_exhausted':
                     return result
             return 'budget_exhausted'
@@ -474,21 +484,36 @@ class OT208Machine(CoreMachine):
     def publish_keypad_irq(self):
         if not self._pending_contact_irq or not self.profile.interrupts:
             return
-        if not self.milestones.get('native_scatterload_complete'):
+        line = self.native_irq_line(8)
+        if line is None:
             return
-        map_offset = 0x22DA74 if self.profile.variant == UNLOCKED_VARIANT else 0x22DBD8
-        table = self.firmware.data[map_offset:map_offset + 32]
-        expected = bytearray(32)
-        for hardware, logical in enumerate(table):
-            if logical >= 32:
-                raise Trap('Native interrupt map profile is incompatible with this image')
-            expected[logical] = hardware
-        if self.read(0xE5D8, 32) != expected:
-            return  # Firmware has not installed its inverse mapping yet.
-        line = expected[8]
         self.interrupts.request(line)
         self._pending_contact_irq = False
         self.trace('input', 'keypad_irq_requested', logical_source=8, hardware_line=line)
+
+    def native_irq_line(self, logical):
+        """Validate the inverse map produced by native boot; never seed it."""
+        if not self.milestones.get('native_scatterload_complete'):
+            return None
+        map_offset = 0x22DA74 if self.profile.variant == UNLOCKED_VARIANT else 0x22DBD8
+        table = self.firmware.data[map_offset:map_offset + 32]
+        if len(table) != 32:
+            raise Trap('Native interrupt map profile is incompatible with this image')
+        expected = bytearray(32)
+        for hardware, mapped_logical in enumerate(table):
+            if mapped_logical >= 32:
+                raise Trap('Native interrupt map profile is incompatible with this image')
+            expected[mapped_logical] = hardware
+        if self.read(0xE5D8, 32) != expected:
+            return None  # Firmware has not installed its inverse mapping yet.
+        return expected[logical]
+
+    def publish_timer_irq(self):
+        if not self.profile.interrupts:
+            return
+        line = self.native_irq_line(10)
+        if line is not None:
+            self.interrupts.set_level(line, self.timers.irq_asserted)
 
     def observe_native_key(self, uc, address, width, user):
         if self.read(address, 2) != b'\xA0\x47':

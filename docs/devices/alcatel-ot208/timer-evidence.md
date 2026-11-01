@@ -32,8 +32,22 @@ request to remain asserted until the read-clear status is consumed; a single
 pulse would be insufficient. The controller now retains device levels through
 EOI and distinguishes them from edge requests. Synthetic timer/controller tests
 verify read-clear withdrawal without dropping another peripheral's request.
-Native mapping/coupling and scheduler execution must be validated separately.
+Machine execution now advances GPT at each CPU slice boundary and limits a slice
+to the next timer deadline. Logical source10 is coupled to a controller level
+only after native scatterload and an exact comparison of the firmware-created
+inverse map at `E5D8` against its variant's ROM table. The host does not install
+the map. A read-clear status withdraws that level at the following boundary.
+Physical calibration and native scheduler execution remain separate acceptance
+requirements.
 
 Validation:63 timer/controller tests and449 configured OT-208 checks pass.
 An actual original-image run retains the authentic first frame and strict
 mode2 stop at080D6A4C. This does not establish native periodic tasking.
+
+Integration validation adds five independent delivery tests: both variant map
+locations, deadline-bounded CPU work, level assertion/read-clear withdrawal,
+uninstalled-map isolation and an earlier caller budget. Together the focused
+timer/controller/delivery scope passes68 tests. Configured native checks retain
+the original mode2 boundary and the unlocked mode14 boundary after its801 flash
+programs; no periodic GPT expiration occurs before either stop. Neither result
+establishes task wakeups or an interactive host-key transition.
