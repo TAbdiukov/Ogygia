@@ -124,6 +124,20 @@ frame SHA above. The original still stops at its separate mode2 output at
 `080D6A4C`. The external section files remain unchanged; storage updates exist
 only in the emulator's independent volatile array.
 
+The unlocked bytes skip the earlier mode2 metadata operation because SECINFO's
+preceding size word is `77777777`, larger than the native `1400` limit. The
+normal feature flag remains `8000`; no emulator-side flag transition is used.
+The final SECRO reader still selects enabled mode14 for the supplied
+`SECURE_RO` input hash listed above. Native calls
+`081A9D68 -> 080D6944 -> 080D6924 -> 080D6900 -> 080D685C` derive source
+`083FA000`, length `0x808`, destination `1E5A8` and seed `FEDCBA98`.
+The cipher wrapper explicitly clears DIS bit0 before its control store; passing
+an odd mode would not produce passthrough. **No legitimate clear-data reader
+was observed in this native path.** See the complete
+[Security Engine call-chain evidence](security-engine.md#unlocked-package-still-requests-mode14).
+The package name therefore does not establish that its sections can reach Home
+without hardware-supported SECRO processing.
+
 Regression coverage includes synthetic external-section assembly/hash/mapping
 failures, explicit variant selection, exact-width configuration boundaries,
 the native callback fallback and optional real-image bootstrap/frame tests.

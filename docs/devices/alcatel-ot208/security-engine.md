@@ -42,6 +42,50 @@ parameters, would resolve this normal secure-boot boundary.
 - `082825B0` instead identifies protected metadata. The initial source-pointer
   interpretation was disproved by the actual stack and subsequent load.
 
+## Unlocked package still requests mode14
+
+**CONFIRMED runtime:** the explicit `alnl1-unlocked` scatter variant reaches
+its own enabled mode14 operation after its native logo and801 volatile NOR
+halfword programs. Its cipher input is the supplied `SECURE_RO` file mapped at
+`083FA000`, length `0x808` (2056bytes), SHA-256
+`68d4728015be70a0c9266cf45a8c3f48edab0210778ee570c3d74b78171340b0`.
+That hash describes the input to this variant's cipher request; it does not
+establish plaintext identity for the original image's different ciphertext.
+
+The native chain is `081A9D68 -> 080D6944 -> 080D6924 -> 080D6900 -> 080D685C`.
+The first call supplies header `08001000`, SECINFO `0828249C`, destination
+`0001E5A8`, maximum length `0x808` and verification argument1. Header words
+at offsets `40/44` select `083FA000` and `0x808`. Native helper `08182DB8`
+reads the unchanged normal feature flag `8000@8000F018` and returns1.
+The word preceding SECINFO is `77777777`, exceeding the native signature-size
+bound `1400`, so this image's own bytes skip the earlier mode2 verification.
+Execution still reaches the final data-decryption call with a nonzero destination.
+
+`080D6924` supplies the native default seed `FEDCBA98`; `080D6900` selects
+mode14 because its ROM enable byte at `0823B640` is1. That byte equals the
+original image's relocated byte at `0823B7A4`. The actual `080D685C` arguments
+are decrypt0, source `083FA000`, length `0x808`, seed pointer, mode14 and
+destination `0001E5A8`. It writes control `C0E`, seed and the first source word,
+then stops strictly on the first read of `801700D0` at `080D68DC`: source writes1,
+output reads0. No host-supplied output or changed feature flag is used.
+
+**CONFIRMED raw instructions:** `080D688E..080D689E` preserves control bits
+above the mode nibble, inserts the requested nibble, then clears bit0 before
+the control store. Thus an odd requested mode would still leave the documented
+DIS bit clear; it cannot select passthrough through this wrapper. No legitimate
+clear-data reader was observed in this native call chain. The ROM-byte-disabled
+return branch supplies no data copy and is not selected by these image bytes.
+The corresponding original C routines `D6ADC`, `183040`, `182FC0` and `D69CC`
+(reference lines233288–233358,414726–414768,233222–233257) support the raw/runtime
+interpretation; the reference C is not executed or compiled.
+
+**STRONG INFERENCE:** this package's clear-looking SECRO is a provisioning
+input requiring the target's encrypted placement, rather than an already
+encrypted runtime partition. The native mode14 request and independently
+researched download-agent receive/encrypt/store path support that inference;
+they do not establish a software cipher formula or missing chip parameters.
+The [research log](security-research.md) records the download-agent evidence.
+
 ## Optional external replay
 
 An explicit `ui-first` profile can supply a hash-guarded external reference
