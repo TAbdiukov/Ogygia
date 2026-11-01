@@ -37,8 +37,13 @@ read value is established. The optional shared dictionary stores canonical
 state; old diagnostic alias entries never imply an operation order.
 
 The native bootstrap CLEAR0 `B800` changes bank0 reset `B04D` to `004D`.
-The observed L1 read/modify/write then clears `0040`, leaving `000D`.
+The isolated L1 read/modify/write clears `0040`, leaving `000D`.
 This derivation does not require an invented all-ones reset or a zero read.
+An independent fresh native release regression observes `000C`: the native
+path also clears DMA bit0 before release. A held-state continuation that added
+the canonical model later did not reconstruct that prior command. Canonical
+reset/alias state is therefore accepted from fresh boot, not inferred by
+replaying only the last diagnostic alias value.
 Other peripheral side effects remain board-owned, including the existing
 seed/ADC policy associated with a native CLEAR2 store. Gate writes alone
 produce no timing event, ready flag, DSP response or RF result.

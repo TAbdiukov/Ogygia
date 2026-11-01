@@ -256,6 +256,29 @@ def test_real_approved_virtual_profile_reaches_native_l1_dispatch():
     assert machine.queue_evidence.snapshot()['two_task_message_exchange_confirmed'] is False
 
 
+def test_real_virtual_dsp_peer_accepts_native_release_before_any_ready_output():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
+    from unicorn import UC_HOOK_CODE
+    machine = OT208Machine(value, OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+        mode='ui-first', secro_policy='provided-clear', nvram_policy='virtual', dsp_policy='boot-peer'))
+
+    def after_release(uc, address, size, user):
+        machine.pending = ('stop', 'validated_dsp_release')
+        uc.emu_stop()
+
+    machine.uc.hook_add(UC_HOOK_CODE, after_release, begin=0x080EA944, end=0x080EA944)
+    assert machine.run(2000) == 'validated_dsp_release'
+    peer = machine.board.dsp_peer.snapshot()
+    assert peer['phase'] == 'initial_ready'
+    assert peer['initial_ready_reads'] == peer['final_ready_reads'] == 0
+    assert peer['consumed_patch_records'] == 0
+    # The fresh native path also clears the DMA power-down bit before release.
+    assert machine.board.power_gates.read_override(0x80000300, 2) == 0xC
+    assert machine.native_key_event_count == 0
+
+
 def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw():
     machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False),
                               cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *a, **kw: None)

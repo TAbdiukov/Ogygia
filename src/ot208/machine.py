@@ -112,7 +112,8 @@ class OT208Board:
             return self.machine.afc.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.timers and address in (
                 0x80200000, 0x80200004, 0x80200008, 0x8020000C,
-                0x80200010, 0x80200014, 0x80200018):
+                0x80200010, 0x80200014, 0x80200018,
+                0x80200180, 0x80200188, 0x8020018C, 0x80200190):
             return self.machine.tdma_clock.read(address, width)
         if self.startup is not None:
             value = self.startup.read_override(address, width)
@@ -215,7 +216,8 @@ class OT208Board:
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
                 and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
-                                0x80200010, 0x80200014, 0x80200018)):
+                                0x80200010, 0x80200014, 0x80200018,
+                                0x80200180, 0x80200188, 0x8020018C, 0x80200190)):
             self.machine.tdma_clock.write(address, width, value)
             return
         if (self.startup is not None and not (address == 0x80000700 and width == 2)

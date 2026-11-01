@@ -227,3 +227,14 @@ integration; the peer/profile/control integration has167 focused passes and
 one original-input skip, plus49 selected peer/profile checks. Six policy-guard
 checks pass. These are separate checkpoints; the earlier full run does not
 cover subsequent changes.
+
+The passive TDMA window fields BDLCON/BULCON1/BULCON2/DTXCON now retain only
+their documented masks after native writes, with no invented reset or active
+event. Actual halfword values2F00/971E/0035/0000 complete at08198512..8520;
+the continuation next reaches BFE read80410010 at080EC180. A separate fresh
+native regression validates DSP release without any ready response or patch
+records. Its first expectation of bank0=000D was disproved: this fresh native
+path also clears DMA bit0, producing000C. The isolated B04D→004D→000D unit
+sequence remains valid but does not summarize all intervening native writes.
+The corrected fresh release regression passes; the component's277 TDMA/AFC/APC
+checks pass separately.
