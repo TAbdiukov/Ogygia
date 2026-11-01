@@ -5,7 +5,8 @@ import hashlib
 from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
-from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_HOOK_CODE
+from unicorn import (UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_HOOK_CODE,
+                     UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE)
 from .profile import OT208Profile, FIRMWARE_SHA256
 from .flash import NorFlash, NATIVE_ERASE_SECTORS
 from .flash_bus import FlashBus
@@ -36,6 +37,8 @@ from .dsp_boot_peer import VirtualDSPBootPeer
 from .afc import AFCRegisters
 from .bfe_config import BFEConfiguration
 from .analog_revision import AnalogRevisionInput
+from .bpi import BPIRegisters
+from .opaque_dsp_word import OpaqueDSPBootWord
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -103,6 +106,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        opaque = getattr(self.machine, 'opaque_dsp_word', None)
+        if opaque is not None:
+            value = opaque.read_override(address, width, pc=self.machine.cpu.reg(15),
+                                         sp=self.machine.cpu.reg(13), r4=self.machine.cpu.reg(4))
+            if value is not None:
+                self.machine.arm_opaque_sequence()
+                return value
         if self.analog_revision is not None:
             value = self.analog_revision.read_override(address, width, pc=self.machine.cpu.reg(15))
             if value is not None:
@@ -122,6 +132,8 @@ class OT208Board:
             return self.machine.apc.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80240000 <= address < 0x80241000:
             return self.machine.afc.read(address, width)
+        if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80230000 <= address < 0x80231000:
+            return self.machine.bpi.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.timers and address in (
                 0x80200000, 0x80200004, 0x80200008, 0x8020000C,
                 0x80200010, 0x80200014, 0x80200018,
@@ -208,7 +220,8 @@ class OT208Board:
         if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             return
-        if self.power_gates is not None and self.power_gates.write_override(address, width, value):
+        if self.power_gates is not None and self.power_gates.write_override(
+                address, width, value, pc=self.machine.cpu.reg(15)):
             if address >= 0x80000310:
                 self.config[address] = value  # Retain command history separately from canonical state.
             if self.machine.profile.seed_completion and address == 0x80000328 and value == 1:
@@ -228,6 +241,10 @@ class OT208Board:
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
                 and 0x80240000 <= address < 0x80241000):
             self.machine.afc.write(address, width, value)
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
+                and 0x80230000 <= address < 0x80231000):
+            self.machine.bpi.write(address, width, value)
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
                 and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
@@ -373,6 +390,7 @@ class OT208Board:
 class OT208Machine(CoreMachine):
     def __init__(self, firmware, profile=None, *, trace=None, stop_at=None):
         self.profile = profile or OT208Profile()
+        self.opaque_dsp_word = None
         p = self.profile
         registers = (None,) * 15 + (p.entry,)
         super().__init__(CPUModel(p.backend),
@@ -408,6 +426,9 @@ class OT208Machine(CoreMachine):
                 memory_read=self.read, patch_backing=self.board.config)
             self.trace('boot', 'virtual_dsp_boot_peer', classification='EMULATOR POLICY',
                        scope='validated boot-control exchange only; DSP ISA and algorithms unsupported')
+            self.install_opaque_dsp_guard(OpaqueDSPBootWord(self.firmware.data,
+                memory_read=self.diagnostic_memory_read, peer_snapshot=self.board.dsp_peer.snapshot,
+                enabled=True))
         self.interrupts = InterruptController()
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
         self.keypad = Keypad(on_change=self.keypad_changed)
@@ -440,6 +461,7 @@ class OT208Machine(CoreMachine):
                     if p.variant == UNLOCKED_VARIANT else None)
         self.apc = APCRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.afc = AFCRegisters() if p.variant == UNLOCKED_VARIANT else None
+        self.bpi = BPIRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -462,12 +484,14 @@ class OT208Machine(CoreMachine):
             self.map_device(0x80400000, 0x1000, self.board, 'bounded passive audio configuration; active operations unsupported')
             self.map_device(0x80410000, 0x1000, self.board, 'bounded passive BFE configuration; calibration and samples unsupported')
             self.map_device(0x80250000, 0x1000, self.board, 'passive APC mode configuration; DAC operations unsupported')
-            self.map_device(0x80240000, 0x1000, self.board, 'passive AFC configuration; DAC operations unsupported')
+            self.map_device(0x80240000, 0x1000, self.board, 'AFC digital configuration/code; analog response unsupported')
+            self.map_device(0x80230000, 0x1000, self.board, 'MCU-authored BPI digital configuration; RF events unsupported')
         self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
         for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
             self.map_device(address, 0x1000, self.board, 'observed startup configuration')
         if self.board.dsp_peer is not None:
             self.map_device(0x58000000, 0x1000, self.board, 'virtual DSP boot-control peer; algorithms unsupported')
+            self.map_device(0x60100000, 0x1000, self.board, 'guarded nonessential DSP boot word; other data unknown')
         for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
             self.map_device(address, 0x1000, self.board, 'bounded native download port')
         self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
@@ -504,6 +528,67 @@ class OT208Machine(CoreMachine):
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
+
+    def read(self, address, size):
+        opaque = getattr(self, 'opaque_dsp_word', None)
+        if opaque is not None:
+            opaque.check_functional_read(address, size)
+        return super().read(address, size)
+
+    def diagnostic_memory_read(self, address, size):
+        """Inspect bytes without making unknown data a functional model input."""
+        return super().read(address, size)
+
+    def install_opaque_dsp_guard(self, guard):
+        if self.opaque_dsp_word is not None:
+            raise ValueError('An opaque DSP guard is already installed')
+        self.opaque_dsp_word = guard
+        self.opaque_sequence_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.observe_opaque_instruction)
+        self._opaque_sequence_write_hook = None
+        start, end = guard.unknown_range
+        # ARM multiple-register accesses can cover64 bytes. Filter by overlap
+        # in Python after this widened start range, including unaligned loads.
+        self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_opaque_read, begin=start - 63, end=end - 1)
+        self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_write, begin=start - 63, end=end - 1)
+        self.uc.hook_add(UC_HOOK_CODE, self.observe_opaque_fetch, begin=start - 3, end=end - 1)
+
+    def arm_opaque_sequence(self):
+        self.opaque_sequence_gate.arm()
+        if self._opaque_sequence_write_hook is not None:
+            raise Trap('Opaque native sequence write guard was already armed')
+        self._opaque_sequence_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_sequence_write)
+        self.trace('boot', 'nonessential_opaque_dsp_word', **self.opaque_dsp_word.snapshot())
+
+    def _check_opaque(self, check, *args, **kwargs):
+        try:
+            check(*args, **kwargs)
+        except Trap as error:
+            self.pending = ('trap', str(error))
+            self.uc.emu_stop()
+
+    def observe_opaque_instruction(self, uc, address, width, user):
+        self._check_opaque(self.opaque_dsp_word.observe_instruction, address,
+                           r0=self.cpu.reg(0), r1=self.cpu.reg(1))
+        if not self.opaque_dsp_word.sequence_pending:
+            self.opaque_sequence_gate.disarm()
+            if self._opaque_sequence_write_hook is not None:
+                self.uc.hook_del(self._opaque_sequence_write_hook)
+                self._opaque_sequence_write_hook = None
+            self.trace('boot', 'opaque_dsp_register_discarded', **self.opaque_dsp_word.snapshot())
+
+    def observe_opaque_read(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_dsp_word.check_guest_read, address, width)
+
+    def observe_opaque_write(self, uc, access, address, width, value, user):
+        if not self.opaque_dsp_word.sequence_pending:
+            self._check_opaque(self.opaque_dsp_word.observe_guest_write, address, width, value, pc=self.cpu.reg(15))
+
+    def observe_opaque_sequence_write(self, uc, access, address, width, value, user):
+        if self.opaque_dsp_word.sequence_pending:
+            self._check_opaque(self.opaque_dsp_word.observe_guest_write, address, width, value, pc=self.cpu.reg(15))
+
+    def observe_opaque_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_dsp_word.check_code_fetch, address, width)
 
     def queue_remap(self, operation):
         self.remap_pending = operation
@@ -754,9 +839,11 @@ class OT208Machine(CoreMachine):
                     bsi=self.bsi.snapshot() if self.bsi is not None else None,
                     apc=self.apc.snapshot() if self.apc is not None else None,
                     afc=self.afc.snapshot() if self.afc is not None else None,
+                    bpi=self.bpi.snapshot() if self.bpi is not None else None,
                     power_gates=self.board.power_gates.snapshot() if self.board.power_gates is not None else None,
                     dsp_patch=self.board.patch.snapshot() if self.board.patch is not None else None,
                     dsp_boot_peer=self.board.dsp_peer.snapshot() if self.board.dsp_peer is not None else None,
+                    opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
                     afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
                     bfe_configuration=self.board.bfe.snapshot() if self.board.bfe is not None else None,
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,

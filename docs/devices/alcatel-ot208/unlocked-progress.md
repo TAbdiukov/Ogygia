@@ -13,8 +13,9 @@ $env:PYTHONPATH='src'
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles\ot208-unlocked.toml --window
 ```
 
-It enables the two user-approved policies below. The firmware/package remains
-external; strict profiles still stop on unsupported Security Engine outputs.
+It enables the approved provisioning/storage and virtual revision policies,
+plus the explicitly labelled guarded DSP boot peer described below. The package
+remains external; strict profiles stop on unsupported Security Engine outputs.
 
 ## Approved clear provisioning policy
 
@@ -263,3 +264,41 @@ PC080EC40E, after62,564,870 admissions. Validation:111 focused revision, raw-cod
 noninterference, profile and board checks pass; one original-image check skips
 because that invocation did not configure it. Home and key/UI acceptance remain
 open.
+
+## Digital output initialization and guarded unused DSP data
+
+The coefficient model preserves native halfword payloads while retaining the
+documented ten-bit fields. The native22 writes include012A (298), disproving
+the detailed manual prose's nine-bit signed range; its diagrams and overview
+instead specify ten bits. The contradiction remains recorded in
+[BFE evidence](bfe-config-evidence.md), without claiming a tested FIR response.
+
+The AFC immediate-mode command now copies the native DAT0 word into its
+documented digital output buffer, only after that word is known. This records
+a force-power request, not a voltage, elapsed analog power-up, RF result or
+ready flag. BPI likewise retains only MCU-authored configuration and digital
+output. A guarded paired CON2→CON4 write records the exact native echo; its
+MT6223 reset/readback/layout and TDMA-alignment effects remain UNKNOWN.
+
+CONFIRMED clean-start capture `runs/native-dsp-boot-clean-20261102`:62,565,085
+admissions,124,812 program halfwords,24 task creations, two validated L1
+dispatches and one paired CON4 write. It reaches BSI D0_CON halfword177F at
+080E5838. This verifies the current sequence from reset, independently of
+development continuations that upgraded host models while paused.
+
+The DSP boot-word guard is installed only with the explicit boot-peer policy.
+It has not issued any representative in that native capture. All65536 possible
+source halfwords execute through the unchanged return tail with identical final
+registers; only an otherwise-unused two-byte RAM slot differs. The policy may
+use an opaque representative there only after the complete guarded peer/table
+exchange. It verifies register discard instruction by instruction, traps on
+divergence, and retains byte-level guards against guest reads, instruction
+fetches and functional model reads until known overwrites replace the bytes.
+Named diagnostic reads may inspect the stored state. Unknown DSP algorithms
+and any later consumption remain unsupported. See
+[opaque-word evidence](opaque-dsp-word-evidence.md).
+
+Validation:98 focused component/board/launch checks pass with one original-input
+skip;17 CPU integration checks separately pass. The opaque-word checks include
+the exhaustive raw return-tail proof. Native patch-upload, two-task message,
+new-frame and physical-key transition acceptance are still open.

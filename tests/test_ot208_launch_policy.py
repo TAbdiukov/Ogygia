@@ -49,6 +49,8 @@ def stub_machine(monkeypatch, digest):
         def read(self, address, size):
             return bytes(size)
 
+        diagnostic_memory_read = read
+
     monkeypatch.setattr(cli, 'OT208Machine', Machine)
     return instances
 

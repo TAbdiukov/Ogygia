@@ -129,10 +129,10 @@ def main(argv=None):
             diagnostic['support_limit'] = LOCKED_SUPPORT_LIMIT if locked_logo_cap else None
             diagnostic['automatic_logo_cap'] = locked_logo_cap and args.stop_at is None
             (args.output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
-            (args.output / 'reset-window.bin').write_bytes(machine.read(0, profile.boot_window_size))
+            (args.output / 'reset-window.bin').write_bytes(machine.diagnostic_memory_read(0, profile.boot_window_size))
             if machine.board.remap_state == 3:
-                (args.output / 'low-ram.bin').write_bytes(machine.read(0, profile.low_ram_size))
-                (args.output / 'sram.bin').write_bytes(machine.read(profile.ram_base, profile.ram_size))
+                (args.output / 'low-ram.bin').write_bytes(machine.diagnostic_memory_read(0, profile.low_ram_size))
+                (args.output / 'sram.bin').write_bytes(machine.diagnostic_memory_read(profile.ram_base, profile.ram_size))
             print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
             print(f'Diagnostics: {args.output}')
             if window and not args.exit_on_stop and diagnostic['result'] != 'window_closed':
