@@ -68,7 +68,7 @@ already-rendered frame retained. The default headless budget is1000quanta;
 Build standalone Windows diagnostic executables with the source environment:
 
 ```powershell
-.\scripts\build_ot208.ps1 -Mode both -Firmware C:\firmware\ot208.bin
+.\scripts\build_ot208.ps1 -Mode both -Firmware C:\firmware\ot208.bin -FirmwareStopAt first-frame
 ```
 
 Packages and their source/file-hash manifests go to unique directories outside

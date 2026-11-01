@@ -19,6 +19,20 @@ No firmware image, reference C or runtime captures are packaged. Smoke traces
 are stored outside each distribution. Existing packages are preserved; new
 builds use unique stage names and do not delete a user-selected directory.
 
-Reproduce with `scripts/build_ot208.ps1 -Mode both -Firmware EXTERNAL_IMAGE`.
+Reproduce a diagnostic checkpoint with `scripts/build_ot208.ps1 -Mode both -Firmware EXTERNAL_IMAGE`.
 The script prints the retained package directories and captures the current
 source hashes again; it does not silently identify a diagnostic as successful boot.
+
+## First-frame verification
+
+Use `-FirmwareStopAt first-frame` to require actual native first-frame exit0,
+the milestone, a rendered PNG and complete RGB565 bytes. The script checks
+raw file length against geometry and hashes against both native-source and
+canvas metadata. Add `-ExpectedFrameSha256` with the accepted hash from
+[first-frame evidence](first-frame.md) for a pinned reproduction.
+
+The default firmware budget is1000quanta, enough for the recorded initial
+panel delays. Help, native helper identity, source isolation/change detection
+and package-file hashes remain independent checks. Firmware/C and smoke
+captures remain outside the distribution. A first-frame pass still does not
+claim complete boot or a native key event.

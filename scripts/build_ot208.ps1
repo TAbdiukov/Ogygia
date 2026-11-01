@@ -2,9 +2,15 @@ param(
     [ValidateSet("debug", "release", "both")][string]$Mode = "debug",
     [string]$OutputRoot,
     [string]$Firmware = $env:OT208_FIRMWARE,
-    [ValidateRange(1, 1000000)][int]$FirmwareQuanta = 100
+    [ValidateRange(1, 1000000)][int]$FirmwareQuanta = 1000,
+    [ValidateSet("diagnostic", "first-frame")][string]$FirmwareStopAt = "diagnostic",
+    [string]$ExpectedFrameSha256
 )
 $ErrorActionPreference = "Stop"
+if ($ExpectedFrameSha256 -and ($FirmwareStopAt -ne "first-frame" -or
+    $ExpectedFrameSha256 -notmatch '^[0-9a-fA-F]{64}$')) {
+    throw "-ExpectedFrameSha256 requires -FirmwareStopAt first-frame and a SHA-256 digest."
+}
 
 # This standalone bring-up package never installs over dist or another package.
 # Every build has a new external staging directory; no cleanup deletes user files.
@@ -113,19 +119,54 @@ try {
         $taskFirmwareSmoke = [ordered]@{ result = "skipped"; reason = "No external -Firmware or OT208_FIRMWARE input supplied" }
         if ($taskFirmware) {
             $taskCapture = Join-Path $taskStage "firmware-smoke"
-            & $taskExecutable $taskFirmware --max-quanta $FirmwareQuanta --trace boot,assertion --output $taskCapture *> (Join-Path $taskStage "firmware-smoke.log")
+            $taskSmokeArguments = @($taskFirmware, "--headless", "--max-quanta", $FirmwareQuanta,
+                                    "--trace", "boot,assertion,lcd", "--output", $taskCapture)
+            if ($FirmwareStopAt -eq "first-frame") { $taskSmokeArguments += @("--stop-at", "first-frame") }
+            & $taskExecutable @taskSmokeArguments *> (Join-Path $taskStage "firmware-smoke.log")
             $taskFirmwareExit = $LASTEXITCODE
             $taskDiagnosticPath = Join-Path $taskCapture "diagnostic.json"
-            if ($taskFirmwareExit -ne 1 -or -not (Test-Path -LiteralPath $taskDiagnosticPath -PathType Leaf)) {
-                throw "Expected a captured strict diagnostic (exit 1); got exit $taskFirmwareExit. Inspect $taskStage"
+            if (-not (Test-Path -LiteralPath $taskDiagnosticPath -PathType Leaf)) {
+                throw "Firmware smoke emitted no diagnostic snapshot (exit $taskFirmwareExit). Inspect $taskStage"
             }
             $taskDiagnostic = Get-Content -LiteralPath $taskDiagnosticPath -Raw | ConvertFrom-Json
-            if ($taskDiagnostic.result -ne "diagnostic_stop" -or -not $taskDiagnostic.error) {
-                throw "Firmware smoke did not emit the expected strict diagnostic."
+            if ($taskDiagnostic.firmware_sha256 -ne $taskFirmwareHash -or
+                (Get-FileHash -LiteralPath $taskFirmware -Algorithm SHA256).Hash.ToLowerInvariant() -ne $taskFirmwareHash) {
+                throw "Firmware smoke identity differs from its unchanged external input."
             }
-            $taskFirmwareSmoke = [ordered]@{ result = "diagnostic_stop"; exit_code = $taskFirmwareExit;
-                firmware_sha256 = $taskFirmwareHash; diagnostic = $taskDiagnosticPath;
-                error = $taskDiagnostic.error; boot_acceptance = $false; gui_acceptance = $false }
+            if ($FirmwareStopAt -eq "first-frame") {
+                if ($taskFirmwareExit -ne 0 -or $taskDiagnostic.result -ne "first_native_frame" -or
+                    -not $taskDiagnostic.milestones.first_native_frame -or $taskDiagnostic.error) {
+                    throw "First-frame smoke requires clean exit 0 and the native-frame milestone; got exit $taskFirmwareExit."
+                }
+                $taskFrameRaw = Join-Path $taskDiagnostic.frames_directory "first-frame.rgb565"
+                $taskFramePNG = Join-Path $taskDiagnostic.frames_directory "first-frame.png"
+                if (-not (Test-Path -LiteralPath $taskFrameRaw -PathType Leaf) -or
+                    -not (Test-Path -LiteralPath $taskFramePNG -PathType Leaf)) {
+                    throw "First-frame smoke is missing native raw pixels or the rendered PNG."
+                }
+                $taskFrameHash = (Get-FileHash -LiteralPath $taskFrameRaw -Algorithm SHA256).Hash.ToLowerInvariant()
+                $taskFrameMetadata = $taskDiagnostic.display.last_frame
+                if ($taskFrameHash -ne $taskFrameMetadata.canvas_sha256 -or
+                    $taskFrameHash -ne $taskFrameMetadata.native_sha256 -or
+                    (Get-Item -LiteralPath $taskFrameRaw).Length -ne 2 * $taskDiagnostic.display.width * $taskDiagnostic.display.height -or
+                    ($ExpectedFrameSha256 -and $taskFrameHash -ne $ExpectedFrameSha256.ToLowerInvariant())) {
+                    throw "First native frame bytes, metadata, geometry or expected digest disagree."
+                }
+                $taskFirmwareSmoke = [ordered]@{ result = "first_native_frame"; exit_code = $taskFirmwareExit;
+                    stop_at = $FirmwareStopAt; quanta_budget = $FirmwareQuanta;
+                    firmware_sha256 = $taskFirmwareHash; diagnostic = $taskDiagnosticPath;
+                    frame_sha256 = $taskFrameHash; frame_raw = $taskFrameRaw; frame_png = $taskFramePNG;
+                    width = $taskDiagnostic.display.width; height = $taskDiagnostic.display.height;
+                    first_frame_acceptance = $true; boot_acceptance = $false; interactive_key_acceptance = $false }
+            } else {
+                if ($taskFirmwareExit -ne 1 -or $taskDiagnostic.result -ne "diagnostic_stop" -or -not $taskDiagnostic.error) {
+                    throw "Expected a captured strict diagnostic (exit 1); got exit $taskFirmwareExit. Inspect $taskStage"
+                }
+                $taskFirmwareSmoke = [ordered]@{ result = "diagnostic_stop"; exit_code = $taskFirmwareExit;
+                    stop_at = $FirmwareStopAt; quanta_budget = $FirmwareQuanta;
+                    firmware_sha256 = $taskFirmwareHash; diagnostic = $taskDiagnosticPath;
+                    error = $taskDiagnostic.error; boot_acceptance = $false; interactive_key_acceptance = $false }
+            }
         }
         $taskSourceAfter = Get-OT208SourceHashes
         $taskMixed = (ConvertTo-Json -InputObject $taskSourceBefore -Compress) -ne (ConvertTo-Json -InputObject $taskSourceAfter -Compress)
@@ -136,9 +177,18 @@ try {
             checkpoint_mixed = $taskMixed; selected_native_sha256 = $taskNativeHash;
             help_smoke = "passed"; firmware_smoke = $taskFirmwareSmoke;
             package_files = $taskPackageHashes;
-            scope = "Diagnostic bring-up package; runtime firmware is external; no boot/frame/key acceptance" }
+            scope = "Original-firmware bring-up checkpoint; runtime image external; frame acceptance only when explicitly verified; no completed boot or key acceptance" }
         $taskManifestPath = Join-Path $taskStage "build-manifest.json"
         $taskManifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $taskManifestPath -Encoding UTF8
+        $taskReport = @("# OT-208 Windows $taskMode checkpoint", "",
+            "Source revision: $taskRevision", "Source changed during packaging: $taskMixed",
+            "Executable: $taskExecutable", "Package files with verified hashes: $($taskPackageHashes.Count)",
+            "Help smoke: passed", "Firmware smoke: $($taskFirmwareSmoke.result)",
+            "Firmware SHA-256: $taskFirmwareHash", "First frame SHA-256: $($taskFirmwareSmoke.frame_sha256)",
+            "", "Complete boot and interactive native-key acceptance remain unverified.",
+            "Firmware, decompiler C and runtime captures are excluded from the package.",
+            "Detailed source hashes, package hashes and evidence paths: build-manifest.json", "")
+        $taskReport | Set-Content -LiteralPath (Join-Path $taskStage "build-report.md") -Encoding UTF8
         if ($taskMixed) { Write-Warning "Source changed during packaging; checkpoint_mixed=true. Rebuild at a stable revision." }
         Write-Output "OT-208 $taskMode package: $taskExecutable"
         Write-Output "Contents/hash/validation manifest: $taskManifestPath"
