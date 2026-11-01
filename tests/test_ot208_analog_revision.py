@@ -137,9 +137,9 @@ def test_wrong_external_image_and_missing_memory_callback_are_rejected(fixture):
 
 
 def test_real_external_unlocked_native_consumers_and_strict_default():
-    path = os.environ.get('OT208_UNLOCKED_DIR')
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not path:
-        pytest.skip('OT208_UNLOCKED_DIR not supplied')
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
     image, _ = load_unlocked(path)
 
     def read(address, size):

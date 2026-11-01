@@ -59,6 +59,8 @@ def main(argv=None):
             print('UI-first: explicit external Security Engine replay; cipher and plaintext authenticity are unverified.')
         if profile.dsp_policy == 'boot-peer':
             print('Unlocked compatibility: virtual DSP boot-control peer; DSP execution and algorithms are unsupported.')
+        if profile.analog_revision is not None:
+            print(f'Explicit virtual analog revision: {profile.analog_revision:#06x}; physical handset revision is unknown.')
         args.output.mkdir(parents=True, exist_ok=True)
         frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
         categories = set(args.trace.split(','))

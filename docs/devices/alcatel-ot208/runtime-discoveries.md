@@ -538,6 +538,33 @@ in this log.
   task-message exchange and a physical-key UI transition remain open. See
   [unlocked progress](unlocked-progress.md) for policies and captures.
 
+## Analog setup and explicitly approved revision input — 2026-11-02
+
+- CONFIRMED: passive APC/AFC and TDMA window programming reaches native BFE
+  initialization at080EC180. Documented register masks/resets support bounded
+  retained configuration, not calibration, RF or DAC output.
+- UNKNOWN: CALRCOUT bits15:13 at80500404 have no documented reset. Two hundred
+  forty independent executions of the exact raw native helper prove these
+  bits affect only a writeback to the same read-only lane and a freed stack
+  local; they do not affect branches, final registers or writable outputs.
+  A guarded exact-PC/function policy may use opaque representative0 for that
+  nonessential lane only. Other reads stay diagnostic; no calibration value is
+  claimed. The external report and optional raw-code regression preserve this
+  evidence.
+- UNKNOWN: analog revision80500004. Legacy8C01/8D00 labels belong to C63216/
+  D63216 workaround paths and do not identify this handset. Copying a digital
+  revision or choosing those legacy IDs was rejected for lack of evidence.
+- The actual native stop is H16 read80500004 at080EC38E. The user explicitly
+  approved labelled virtual analog-board revision0. Its profile default remains
+  unknown; the active unlocked profile alone sets0. Image/live-code guards
+  restrict it to three established native readers; it supplies no calibration
+  or RF result. Native continuation then reaches H16 FFFF at80410020,
+  PC080EC40E, after62,564,870 admissions and124,812 program halfwords.
+- The virtual DSP peer recognizes the native release sequence but has not yet
+  accepted patch upload or produced its boot-ready response in the integrated
+  run. Finite post-ready table retention is a guarded binary-derived contract,
+  not runtime acceptance. Key/visible-transition acceptance remains open.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

@@ -55,6 +55,24 @@ def test_dsp_boot_peer_policy_default_is_strict_and_override_is_explicit():
     assert profile.dsp_policy == 'boot-peer'
 
 
+@pytest.mark.parametrize('change', [dict(variant='original'), dict(mode='strict'),
+    dict(startup_config=False), dict(analog_revision=-1), dict(analog_revision=0x10000),
+    dict(analog_revision=True), dict(analog_revision='0')])
+def test_analog_revision_has_no_implicit_value_or_unsupported_profile(change):
+    options = dict(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first', analog_revision=0x1234)
+    options.update(change)
+    with pytest.raises(ValueError, match='analog_revision'):
+        OT208Profile(**options)
+
+
+def test_analog_revision_default_is_unknown_and_runtime_override_is_explicit():
+    assert OT208Profile().analog_revision is None
+    assert load_profile('profiles/ot208-unlocked.toml').analog_revision == 0
+    profile = load_profile(overrides=['variant=alnl1-unlocked', 'ram_size=0xa000',
+                                     'mode=ui-first', 'analog_revision=0x1234'])
+    assert profile.analog_revision == 0x1234
+
+
 def test_real_image_first_strict_blocker():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:

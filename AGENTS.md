@@ -44,3 +44,8 @@ The user explicitly approved supplying the unlocked package's exact clear SECRO
 through a guarded compatibility policy, and separately approved reversible
 virtual encoding of firmware-created NVRAM records. Keep these policies labelled;
 they are not the chip cipher. Unknown/imported ciphertext remains unsupported.
+The user also approved explicit virtual analog-board revision0 for unlocked
+bring-up. Keep it restricted to verified native identity readers and labelled
+as virtual input; the physical revision remains UNKNOWN. Strict profiles must
+retain an unknown default. This approval does not permit calibration or RF
+results to be fabricated.

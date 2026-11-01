@@ -34,6 +34,8 @@ from .queue_evidence import NativeQueueEvidence
 from .apc import APCRegisters
 from .dsp_boot_peer import VirtualDSPBootPeer
 from .afc import AFCRegisters
+from .bfe_config import BFEConfiguration
+from .analog_revision import AnalogRevisionInput
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -58,6 +60,9 @@ class OT208Board:
         self.remap_state = 0
         self.config = {}
         self.dsp_peer = None
+        self.analog_revision = (AnalogRevisionInput(machine.firmware.data, memory_read=machine.read,
+                                                   value=machine.profile.analog_revision)
+                                if machine.profile.analog_revision is not None else None)
         self.power_gates = (PowerGates(self.config)
                             if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.clock_setup else None)
         self.startup = (StartupConfiguration(self.config)
@@ -65,6 +70,9 @@ class OT208Board:
         self.patch = (DSPPatchConfiguration(self.config)
                       if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.afe = (AFEConfiguration(self.config)
+                    if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
+        self.bfe = (BFEConfiguration(self.config, machine=machine,
+                                    opaque_calrcout=machine.profile.mode == 'ui-first')
                     if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.seed_state = 'idle'
         self.conversions = 0
@@ -95,11 +103,15 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if self.analog_revision is not None:
+            value = self.analog_revision.read_override(address, width, pc=self.machine.cpu.reg(15))
+            if value is not None:
+                return value
         if self.dsp_peer is not None:
             value = self.dsp_peer.read_override(address, width, pc=self.machine.cpu.reg(15))
             if value is not None:
                 return value
-        for peripheral in (self.power_gates, self.patch, self.afe):
+        for peripheral in (self.power_gates, self.patch, self.afe, self.bfe):
             if peripheral is not None:
                 value = peripheral.read_override(address, width)
                 if value is not None:
@@ -190,6 +202,9 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.analog_revision is not None and self.analog_revision.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15))):
+            return
         if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             return
@@ -199,7 +214,7 @@ class OT208Board:
             if self.machine.profile.seed_completion and address == 0x80000328 and value == 1:
                 self.seed_state = 'enabled'
             return
-        for peripheral in (self.patch, self.afe):
+        for peripheral in (self.patch, self.afe, self.bfe):
             if peripheral is not None and peripheral.write_override(address, width, value):
                 return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
@@ -445,6 +460,7 @@ class OT208Machine(CoreMachine):
             self.map_device(0x80030000, 0x1000, self.board, 'documented DMA configuration; transfers unsupported')
             self.map_device(0x80220000, 0x1000, self.board, 'bounded BSI data latches; transfers unsupported')
             self.map_device(0x80400000, 0x1000, self.board, 'bounded passive audio configuration; active operations unsupported')
+            self.map_device(0x80410000, 0x1000, self.board, 'bounded passive BFE configuration; calibration and samples unsupported')
             self.map_device(0x80250000, 0x1000, self.board, 'passive APC mode configuration; DAC operations unsupported')
             self.map_device(0x80240000, 0x1000, self.board, 'passive AFC configuration; DAC operations unsupported')
         self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
@@ -742,6 +758,8 @@ class OT208Machine(CoreMachine):
                     dsp_patch=self.board.patch.snapshot() if self.board.patch is not None else None,
                     dsp_boot_peer=self.board.dsp_peer.snapshot() if self.board.dsp_peer is not None else None,
                     afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
+                    bfe_configuration=self.board.bfe.snapshot() if self.board.bfe is not None else None,
+                    analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
                     external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),

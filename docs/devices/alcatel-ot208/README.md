@@ -54,6 +54,9 @@ Continue the unlocked package with its explicit compatibility profile:
 Its clear SECRO data comes only from the supplied external package. Virtual
 storage supports firmware-created records and a native-validated virtual test
 identity; it does not decrypt imported ciphertext or recover factory data.
+The active profile also uses an explicitly approved virtual analog revision0
+and a guarded DSP boot-control peer. Both are labelled compatibility policies;
+the real analog revision and DSP instruction execution remain unestablished.
 
 Rerun the supplied scanner with explicit external input and output paths:
 

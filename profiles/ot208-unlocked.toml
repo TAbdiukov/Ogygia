@@ -8,3 +8,5 @@ secro_policy = "provided-clear"
 nvram_policy = "virtual"
 # Virtual peer consumes only the guarded native boot/patch protocol; no DSP ISA.
 dsp_policy = "boot-peer"
+# Explicit user-approved virtual input; the handset's analog revision is unknown.
+analog_revision = 0

@@ -238,3 +238,28 @@ path also clears DMA bit0, producing000C. The isolated B04D→004D→000D unit
 sequence remains valid but does not summarize all intervening native writes.
 The corrected fresh release regression passes; the component's277 TDMA/AFC/APC
 checks pass separately.
+
+## Analog initialization and revision policy
+
+Documented passive BFE/MIXED configuration reaches a read of80500404 whose
+CALRCOUT high3 bits have no documented reset. The exact helper only echoes
+those bits to their own read-only lane and a freed stack local. The optional
+raw-code regression executes30 configurations with all8 possible lanes, proving
+identical branches, final registers and writable outputs. An exact-PC/live-code
+guard therefore permits opaque representative0 for this nonessential lane in
+unlocked UI-first mode; general reads and calibration commands stay diagnostic.
+
+The next essential unknown is analog revision80500004 at080EC38E. Manufacturer
+documentation and family sources establish no handset value. Legacy8C01/8D00
+workarounds do not identify MT6223, so they were not selected. The user approved
+explicit virtual analog-board revision0: `analog_revision=0` appears in the
+active profile and CLI. The general default isNone/diagnostic; only three
+verified native readers may consume a configured input. See
+[analog revision evidence](analog-revision-evidence.md). The physical revision
+remains UNKNOWN, and this input supplies no algorithm/calibration result.
+
+Controlled continuation reaches native FIR configuration H16FFFF at80410020,
+PC080EC40E, after62,564,870 admissions. Validation:111 focused revision, raw-code
+noninterference, profile and board checks pass; one original-image check skips
+because that invocation did not configure it. Home and key/UI acceptance remain
+open.

@@ -72,6 +72,7 @@ class OT208Profile:
     secro_policy: str = 'strict'
     nvram_policy: str = 'strict'
     dsp_policy: str = 'strict'
+    analog_revision: int | None = None
     keypad_irq: bool = True
     poll_limit: int = 10000
 
@@ -114,6 +115,11 @@ class OT208Profile:
         if self.dsp_policy == 'boot-peer' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or not self.startup_config):
             raise ValueError('DSP boot-peer requires alnl1-unlocked, ui-first and startup configuration')
+        if self.analog_revision is not None:
+            if type(self.analog_revision) is not int or not 0 <= self.analog_revision <= 0xFFFF:
+                raise ValueError('analog_revision must be null or an explicit unsigned halfword')
+            if self.variant != 'alnl1-unlocked' or self.mode != 'ui-first' or not self.startup_config:
+                raise ValueError('Explicit analog_revision requires alnl1-unlocked, ui-first and startup configuration')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels', 'coordinate_bias', 'feature_flags')):
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
