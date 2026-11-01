@@ -3,8 +3,9 @@
 The physical handset's `80500004` analog revision value remains **UNKNOWN**.
 `AnalogRevisionInput` supplies a value only when explicitly configured and only
 to three verified native consumers in the exact supported external unlocked
-image. Its default `None` remains diagnostic. No active profile selects a value
-as part of this component change.
+image. Its general default `None` remains diagnostic. The user explicitly
+approved virtual revision0 for the active unlocked profile; that input is
+labelled in the CLI and diagnostics and does not identify the handset.
 
 ## Native consumers
 
@@ -58,5 +59,5 @@ physical revision as unknown. No analog sample, calibration result, radio
 response or completion status is produced.
 
 Tests use independent synthetic inputs for explicit values, and an optional
-`OT208_UNLOCKED_DIR` check validates the real external image and all three native
+`OT208_UNLOCKED_FIRMWARE` check validates the real external image and all three native
 consumer spans. An explicit test value is not evidence of the handset's ID.
