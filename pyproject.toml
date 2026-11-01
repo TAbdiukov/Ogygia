@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "w5200emu"
 dynamic = ["version"]
-description = "Original-firmware LG W5200, Alcatel OT-715 and OT-756 emulator"
+description = "Original-firmware LG W5200 and Alcatel phone emulators"
 requires-python = ">=3.11"
 dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8"]
 
@@ -27,6 +27,7 @@ ot756 = ["native/*.c"]
 [tool.setuptools.data-files]
 "share/w5200emu/devices" = ["devices/schema.json"]
 "share/w5200emu/devices/lg-w5200" = ["devices/lg-w5200/definition.json", "devices/lg-w5200/language-guide.json"]
+"share/w5200emu/devices/alcatel-ot208" = ["devices/alcatel-ot208/definition.json"]
 "share/w5200emu/devices/alcatel-ot715" = ["devices/alcatel-ot715/definition.json", "devices/alcatel-ot715/language-guide.json"]
 "share/w5200emu/devices/alcatel-ot756" = ["devices/alcatel-ot756/definition.json", "devices/alcatel-ot756/language-guide.json"]
 

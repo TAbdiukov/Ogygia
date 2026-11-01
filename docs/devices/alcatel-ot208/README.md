@@ -19,6 +19,12 @@ $env:PYTHONPATH='src'
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --headless --stop-at first-frame --output C:\captures\ot208
 ```
 
+The shared `run.py` launcher also recognizes the exact supported image by
+hash, independent of its filename. `--machine alcatel-ot208` or
+`--profile alcatel-ot208` selects it explicitly; conflicting known devices fail.
+`--config` may contain validated `machine="alcatel-ot208"`. AT channel discovery
+reports that none are implemented, without loading firmware.
+
 Pass `--config FILE.json` or `FILE.toml`, then repeated `--set key=value`.
 Unknown settings are errors. The built-in ARM926 backend is an emulator policy
 for evidenced ARMv5+ code; exact historical core and physical clock are unknown.

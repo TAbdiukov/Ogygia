@@ -1,0 +1,103 @@
+{
+  "$schema": "../schema.json",
+  "schema_version": 1,
+  "id": "alcatel-ot208",
+  "display_name": "Alcatel OT-208",
+  "entrypoints": {
+    "cli": "ot208.cli:main",
+    "parser": "ot208.cli:build_parser",
+    "machine": "ot208.machine:OT208Machine",
+    "settings": "ot208.profile:load_profile",
+    "image_identity": "ot208.firmware:is_ot208",
+    "detector": "ot208.firmware:is_ot208"
+  },
+  "cpu": {
+    "architecture": "ARMv5+",
+    "backend": "ARM926",
+    "backend_policy": "ARMv5-compatible execution; not a silicon identification",
+    "silicon": null,
+    "silicon_confidence": "UNKNOWN",
+    "endianness": "little",
+    "clock_hz": null,
+    "confidence": "STRONG INFERENCE",
+    "implementation": "src/ot208/machine.py:OT208Machine",
+    "evidence": ["docs/devices/alcatel-ot208/runtime-discoveries.md", "tests/test_ot208_backend.py"]
+  },
+  "firmware": {
+    "formats": ["supported external 4 MiB raw image"],
+    "bundled": false,
+    "automatic_detection": true,
+    "compatibility_sha256": "899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0",
+    "confidence": "CONFIRMED",
+    "implementation": "src/ot208/firmware.py:is_ot208; src/ot208/machine.py:OT208Machine",
+    "evidence": ["docs/devices/alcatel-ot208/backlog.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+  },
+  "memory": [
+    {
+      "name": "Native reset copy, remap and scatterload with boundary assertions",
+      "confidence": "CONFIRMED",
+      "limits": "Recorded guest copies and clears pass; reset-visible alias and physical capacities remain virtual-board hypotheses",
+      "implementation": "src/ot208/machine.py:OT208Machine; src/ot208/bootstrap.py:assert_bootstrap",
+      "symbol_authority": "src/ot208/profile.py; src/ot208/bootstrap.py",
+      "evidence": ["docs/devices/alcatel-ot208/memory-map.csv", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    }
+  ],
+  "peripherals": [
+    {
+      "name": "Native first ALCATEL startup frame",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "limits": "Original 128x128 startup logo and producing command/framebuffer path are accepted; Home and later UI rendering remain open",
+      "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py; src/ot208/window.py:OT208Window",
+      "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    },
+    {
+      "name": "Physical-contact keypad transport and host ownership",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; HOST_FIXTURE",
+      "limits": "Exact active-low accesses and host press/release ownership are tested; native UI key event and visible transition remain unaccepted",
+      "implementation": "src/ot208/keypad.py:Keypad; src/ot208/window.py:OT208Window",
+      "evidence": ["docs/devices/alcatel-ot208/README.md", "tests/test_ot208_keypad.py", "tests/test_ot208_window.py"]
+    },
+    {
+      "name": "Narrow NOR identification, interrupt latches and instruction-based timer",
+      "confidence": "TENTATIVE",
+      "virtual_policy": true,
+      "limits": "Configured NOR identity, pulse arbitration and instruction/tick ratio do not establish the physical chip, clock, full tasking or persistent flash programming",
+      "implementation": "src/ot208/flash.py:NorFlash; src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers",
+      "evidence": ["docs/devices/alcatel-ot208/runtime-discoveries.md", "docs/devices/alcatel-ot208/evidence-ledger.csv"]
+    }
+  ],
+  "hle": [
+    {
+      "name": "Strict unknown service and essential MMIO diagnostics",
+      "confidence": "CONFIRMED",
+      "limits": "No generic return-zero service fallback; task/message operation, Security Engine decryption and complete UI readiness are unaccepted",
+      "implementation": "src/ot208/machine.py:OT208Board; src/phoneemu/machine.py:CoreMachine",
+      "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    }
+  ],
+  "at_channels": [],
+  "host_defaults": {
+    "numpad_arrangement": "phone",
+    "rotation_controls": false,
+    "rotation": 0,
+    "save_state_directory": "savestates",
+    "timing_mode": "deterministic",
+    "native_poll_cache": false,
+    "allow_any_input": false,
+    "at_socket_host": "127.0.0.1",
+    "at_socket_port": 0
+  },
+  "model_settings": {
+    "example": "profiles/ot208-bringup.toml",
+    "reference": "docs/devices/alcatel-ot208/README.md",
+    "policy": "Experimental exact-image bring-up. Native first frame is accepted; interactive UI, native task/message exchanges, persistence, save states and AT interfaces remain open. Unknown essential behavior stays diagnostic in both strict and UI-first modes."
+  },
+  "documentation": {
+    "index": "docs/devices/alcatel-ot208/README.md",
+    "status": "docs/devices/alcatel-ot208/backlog.md",
+    "runtime": "docs/devices/alcatel-ot208/runtime-discoveries.md",
+    "shared": "docs/shared/README.md"
+  }
+}

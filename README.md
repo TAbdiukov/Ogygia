@@ -14,6 +14,13 @@ effort. It can take multiple seconds per frame and is primarily for development
 and investigation. Shared launcher and host features do not imply equal
 performance or compatibility across the devices.
 
+Experimental [Alcatel OT-208 bring-up](docs/devices/alcatel-ot208/README.md)
+executes the original bootstrap and renders its authentic 128x128 ALCATEL
+startup logo. Its current strict run stops at the hardware Security Engine;
+Home, interactive UI transitions, task/message exchanges and persistence remain
+open. The launcher recognizes its exact supported external image regardless of
+filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.
+
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and
 optional direct typing through original firmware routines. Their supported
@@ -54,7 +61,7 @@ Keep a packaged directory together and provide your own image:
 ```
 
 The launcher recognizes the supported OT-715 vector layout and the exact supported
-OT-756 image; other images retain LG's loader. `--machine` selects any registered
+OT-756 and OT-208 images; other images retain LG's loader. `--machine` selects any registered
 model explicitly. Filenames and extensions do not select a device; model/profile
 selectors must agree. OT-756 uses model-owned [HLE launch defaults](docs/devices/alcatel-ot756/launch-defaults.md)
 without a separate JSON file. Its startup inputs retain their historical Home
@@ -294,6 +301,7 @@ results do not validate later changes automatically.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
+- [Alcatel OT-208](docs/devices/alcatel-ot208/README.md): experimental bootstrap, first-frame evidence and open milestones.
 - [LG implementation status](docs/devices/lg-w5200/implementation-plan.md): supported coverage and remaining issues.
 - [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage, compatibility policies and remaining issues.
 - [OT-756 compatibility status](docs/devices/alcatel-ot756/OT756_STATUS.md): supported routes, open limits and fixed validation records; [bring-up history](docs/devices/alcatel-ot756/status-history.md) preserves earlier checkpoints.

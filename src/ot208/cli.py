@@ -13,8 +13,9 @@ from .profile import load_profile
 
 def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-208 original-firmware bring-up')
-    parser.add_argument('firmware', type=Path)
+    parser.add_argument('firmware', type=Path, nargs='?')
     parser.add_argument('--profile', choices=('alcatel-ot208',))
+    parser.add_argument('--at-list-channels', action='store_true')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
     parser.add_argument('--max-quanta', type=int)
@@ -32,6 +33,11 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.at_list_channels:
+        print('No implemented AT channels for Alcatel OT-208.')
+        return 0
+    if args.firmware is None:
+        parser.error('firmware is required unless --at-list-channels is used')
     if args.max_quanta is not None and args.max_quanta < 0:
         parser.error('--max-quanta must be zero (unlimited) or positive')
     if args.capture_limit < 0:
