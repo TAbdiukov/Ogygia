@@ -1,12 +1,19 @@
 start,size,type,permissions,confidence,evidence,limits
 0x00000000,0x174,Reset-visible image window then low RAM,RX then RWX,STRONG INFERENCE,Native reset copy and controller values 2 then 3; runtime-discoveries.md,Full physical alias/remap behavior UNKNOWN
-0x00000174,UNKNOWN,Low RAM,RWX,STRONG INFERENCE,Firmware low absolute globals and runtime remap,Capacity is EMULATOR POLICY until boundary evidence
+0x00000174,UNKNOWN,Low RAM,RWX,STRONG INFERENCE,Firmware low absolute globals and runtime remap; native task records and TCBs,Configured 0x100000 low RAM is EMULATOR POLICY; physical capacity UNKNOWN
 0x08000000,0x400000,External image and NOR command bus,RX plus modeled commands,CONFIRMED,Original image or explicit scatter variant; native NOR helper,Physical chip identity is explicit EMULATOR POLICY
-0x083A0000,0x58000,Unlocked filesystem allocation,Volatile W16 program protocol,CONFIRMED,Native descriptor35A4 and nine-sector region table; flash-evidence.md,Original profile stays identification-only; erase and persistence unsupported
-0x40000000,UNKNOWN,Internal SRAM,RWX,STRONG INFERENCE,Native helper copied to 0x400083F0 and executed,Capacity UNKNOWN beyond observed accesses
+0x08000100,0xA,SecSi protocol-selected identity view,R8 only,CONFIRMED,Native AA/55/88 entry and ten byte loads; flash-evidence.md and unlocked-progress.md,Separate virtual identity input only; wider reads and factory layout/data UNKNOWN
+0x083A0000,0x58000,Unlocked filesystem allocation,Volatile W16 program and exact sector erase,CONFIRMED,Native descriptor35A4 and nine-sector region table; flash-evidence.md,Explicit unlocked policy only; chip erase and persistence unsupported; external image unchanged
+0x40000000,UNKNOWN,Internal SRAM and copied native RTOS code,RWX,STRONG INFERENCE,Executed bootstrap helpers and validated native L1 exception frames; unlocked-progress.md,Configured original 0x9000 and unlocked 0xA000 spans are policy; physical capacity UNKNOWN
 0x80000000,UNKNOWN,Identity registers,Exact widths only,CONFIRMED,Native halfword identity reads; runtime-discoveries.md,Register values are overrideable EMULATOR POLICY
 0x80010000,UNKNOWN,Reset/memory controller,Exact widths only,STRONG INFERENCE,Native word writes and halfword transitions at 0x80010040,No range-wide fallback
+0x80000300,0x30,Power-down canonical fields and SET/CLEAR aliases,Selected R16/W16 and W1S/W1C,STRONG INFERENCE,Manufacturer field/reset masks and native gate writes; power-gates-evidence.md,Exact documented addresses only; reserved fields and alias reads diagnostic; no ready/timing synthesis
 0x80110000,UNKNOWN,Keypad samples and control,Exact widths only,STRONG INFERENCE,Raw active-low halfword samples 0x80110004/08/0C,No host-key runtime acceptance
+0x80200000,0x1C,TDMA counter and inactive interrupt positions,Exact H16 forms only,STRONG INFERENCE,Native counter wait and manufacturer register map; tdma-evidence.md,Instruction rate and phase are policy; active events and changed wraps unsupported
+0x80220000,UNKNOWN,BSI boot data and inactive-slot configuration,Selected W32/R32 data and H16 control forms,STRONG INFERENCE,Native L1 boot-context read and inactive setup; bsi-evidence.md,Virtual cold data only; active RF events and immediate transfers remain diagnostic
+0x80310000,0x104,PATCH1 configuration,Native W32 startup and selected R16/W16,CONFIRMED,Native early16-descriptor word setup and later halfword setup; dsp-patch-evidence.md,Reserved accesses diagnostic; no DSP execution or completion response
+0x80400000,UNKNOWN,AFE passive configuration,Selected H16 forms and write-only coefficients,STRONG INFERENCE,Native disabled voice/audio initialization plus manufacturer map; afe-config-evidence.md,Exact whitelist only; audio starts and interfaces unsupported
+0x80500000,UNKNOWN,MIXED passive analog configuration,Selected H16 forms only,STRONG INFERENCE,Native gains and disabled analog power setup; afe-config-evidence.md,No guessed analog revision at80500004; AGC and analog starts unsupported
 0x90000000,UNKNOWN,LCD status and transfer engine,Exact widths only,CONFIRMED,Native halfword status/start plus word layer descriptors and real startup frame,Only evidenced single zero-control layer composition accepted
 0x90009000,0x1,LCD command port,W8,CONFIRMED,Raw STRB and actual 128x128 panel window commands; first-frame.md,Startup output accepted under explicit virtual GPIO strap policy
 0x90009100,0x1,LCD data port,W8,CONFIRMED,Raw STRB in 0x081A3024,Pixel transfer may use layer engine rather than direct port

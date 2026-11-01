@@ -28,6 +28,8 @@
     "bundled": false,
     "automatic_detection": true,
     "compatibility_sha256": "899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0",
+    "unlocked_composed_sha256": "4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb",
+    "limits": "Automatic detection owns the exact original image. ALNL1 requires explicit variant selection and verified external scatter sections; no firmware is bundled.",
     "confidence": "CONFIRMED",
     "implementation": "src/ot208/firmware.py:is_ot208; src/ot208/machine.py:OT208Machine; src/ot208/variant.py:load_unlocked",
     "evidence": ["docs/devices/alcatel-ot208/backlog.md", "docs/devices/alcatel-ot208/runtime-discoveries.md", "docs/devices/alcatel-ot208/unlocked-variant.md"]
@@ -37,8 +39,8 @@
       "name": "Native reset copy, remap and scatterload with boundary assertions",
       "confidence": "CONFIRMED",
       "limits": "Recorded guest copies and clears pass; reset-visible alias and physical capacities remain virtual-board hypotheses",
-      "implementation": "src/ot208/machine.py:OT208Machine; src/ot208/bootstrap.py:assert_bootstrap",
-      "symbol_authority": "src/ot208/profile.py; src/ot208/bootstrap.py",
+      "implementation": "src/ot208/machine.py:OT208Machine; src/ot208/bootstrap.py:assert_bootstrap; src/ot208/variant.py:assert_unlocked_bootstrap",
+      "symbol_authority": "src/ot208/profile.py; src/ot208/bootstrap.py; src/ot208/variant.py",
       "evidence": ["docs/devices/alcatel-ot208/memory-map.csv", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     }
   ],
@@ -47,7 +49,7 @@
       "name": "Native first ALCATEL startup frame",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Original 128x128 startup logo and producing command/framebuffer path are accepted; Home and later UI rendering remain open",
+      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy; Home and later UI rendering remain open.",
       "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py; src/ot208/window.py:OT208Window",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     },
@@ -60,10 +62,10 @@
       "evidence": ["docs/devices/alcatel-ot208/README.md", "tests/test_ot208_keypad.py", "tests/test_ot208_window.py"]
     },
     {
-      "name": "Configured NOR identity and bounded volatile halfword programming",
+      "name": "Configured NOR identity and bounded volatile program/sector erase",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Configured IDs do not establish historical hardware. Only the explicit unlocked variant permits programming nine evidenced filesystem sectors; erase and persistent storage remain unsupported",
+      "limits": "The explicit unlocked virtual-storage profile permits halfword programming and exact sector erase in nine evidenced filesystem sectors. Configured IDs and immediate completion are policy; chip erase and persistence remain unsupported.",
       "implementation": "src/ot208/flash.py:NorFlash; src/ot208/flash_bus.py:FlashBus",
       "evidence": ["docs/devices/alcatel-ot208/flash-evidence.md", "docs/devices/alcatel-ot208/unlocked-variant.md"]
     },
@@ -72,18 +74,76 @@
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "BINARY; DOCUMENTATION; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "Instruction timing, restart phase and arbitration are policy; native periodic expirations, scheduler wakeups and physical calibration remain unaccepted",
+      "limits": "Instruction timing, restart phase and arbitration are policy. Native periodic GPT expirations and timer-driven task wakeups remain unaccepted; observed L1 dispatch alone does not establish either.",
       "implementation": "src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/timer-evidence.md", "tests/test_ot208_timer_delivery.py"]
+    },
+    {
+      "name": "Native task creation and validated L1 dispatch",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "limits": "Clean unlocked evidence confirms 24 native task creations and two L1 task dispatches. DRVHISR is excluded from normal task acceptance; task messages, keypad worker arrival and GUI keys remain open.",
+      "implementation": "src/ot208/task_evidence.py:NativeTaskEvidence; src/ot208/queue_evidence.py:NativeQueueEvidence",
+      "evidence": ["docs/devices/alcatel-ot208/unlocked-progress.md", "docs/devices/alcatel-ot208/queue-evidence.md", "tests/test_ot208_task_evidence.py"]
+    },
+    {
+      "name": "TDMA counter and inactive interrupt-position configuration",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
+      "virtual_policy": true,
+      "limits": "The native counter wait completes with explicit instruction timing and zero phase. Physical calibration, active TDMA events and radio interrupts remain unsupported.",
+      "implementation": "src/ot208/tdma_clock.py:TDMAClock",
+      "evidence": ["docs/devices/alcatel-ot208/tdma-evidence.md", "tests/test_ot208_tdma_clock.py"]
+    },
+    {
+      "name": "Passive clock gates, PATCH1 and AFE configuration",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
+      "limits": "Exact documented gate aliases and native word/halfword configuration are retained. DSP execution, invented readiness, sleep requests and audio activity are not established by configuration writes.",
+      "implementation": "src/ot208/power_gates.py:PowerGates; src/ot208/dsp_patch.py:DSPPatchConfiguration; src/ot208/afe_config.py:AFEConfiguration",
+      "evidence": ["docs/devices/alcatel-ot208/power-gates-evidence.md", "docs/devices/alcatel-ot208/dsp-patch-evidence.md", "docs/devices/alcatel-ot208/afe-config-evidence.md"]
+    },
+    {
+      "name": "BSI boot context and inactive-slot configuration",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
+      "virtual_policy": true,
+      "limits": "Boot-data reset values are explicit virtual inputs. Passive slot/control forms are tested; immediate transfers, active RF events and external transceiver responses remain diagnostic.",
+      "implementation": "src/ot208/bsi.py:BSIRegisters",
+      "evidence": ["docs/devices/alcatel-ot208/bsi-evidence.md", "tests/test_ot208_bsi.py"]
     }
   ],
   "hle": [
     {
       "name": "Strict unknown service and essential MMIO diagnostics",
       "confidence": "CONFIRMED",
-      "limits": "No generic return-zero service fallback; task/message operation, Security Engine decryption and complete UI readiness are unaccepted",
+      "limits": "No generic return-zero service fallback. Strict original and unlocked research still stop on essential cipher outputs; explicit compatibility policies do not implement the hardware cipher. Native task messages and complete UI readiness remain open.",
       "implementation": "src/ot208/machine.py:OT208Board; src/phoneemu/machine.py:CoreMachine",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    },
+    {
+      "name": "Explicit external clear-SECRO provisioning",
+      "confidence": "CONFIRMED",
+      "virtual_policy": true,
+      "limits": "Unlocked ui-first/provided-clear only; one guarded operation supplies the exact external provisioning file. This is not chip decryption or evidence about original-image plaintext.",
+      "implementation": "src/ot208/provisioning.py:ProvidedClearSecurityEngine",
+      "evidence": ["docs/devices/alcatel-ot208/unlocked-progress.md", "docs/devices/alcatel-ot208/security-engine.md"]
+    },
+    {
+      "name": "Explicit reversible virtual encoding of firmware-created NVRAM",
+      "confidence": "CONFIRMED",
+      "virtual_policy": true,
+      "limits": "Unlocked virtual-storage policy requires native call/path/checksum provenance. Unknown or imported ciphertext is rejected; state is volatile and native persistent readback remains unaccepted.",
+      "implementation": "src/ot208/nvram_security.py:VirtualNvramSecurityEngine; src/ot208/nvram_codec.py:VirtualNvramCodec",
+      "evidence": ["docs/devices/alcatel-ot208/nvram-evidence.md", "docs/devices/alcatel-ot208/unlocked-progress.md"]
+    },
+    {
+      "name": "SecSi byte transport with an explicit virtual identity slot",
+      "confidence": "CONFIRMED",
+      "virtual_policy": true,
+      "limits": "The unlocked virtual-storage profile reads an external native-default prefix with a native-derived check byte. Factory identity and physical SecSi layout are UNKNOWN; unknown data and wider reads remain diagnostic.",
+      "implementation": "src/ot208/flash.py:NorFlash; src/ot208/flash_bus.py:FlashBus; src/ot208/variant.py:unlocked_virtual_identity",
+      "evidence": ["docs/devices/alcatel-ot208/flash-evidence.md", "docs/devices/alcatel-ot208/unlocked-progress.md"]
     }
   ],
   "at_channels": [],
@@ -100,8 +160,9 @@
   },
   "model_settings": {
     "example": "profiles/ot208-bringup.toml",
+    "unlocked_example": "profiles/ot208-unlocked.toml",
     "reference": "docs/devices/alcatel-ot208/README.md",
-    "policy": "Experimental exact-image bring-up. Native first frame is accepted; interactive UI, native task/message exchanges, persistence, save states and AT interfaces remain open. Unknown essential behavior stays diagnostic in both strict and UI-first modes."
+    "policy": "Normal original-image launches stop at the accepted native logo. Active unlocked bring-up explicitly selects provided-clear SECRO and virtual NVRAM; native task creation/L1 dispatch is confirmed. Task messages, GUI keys, persistence, save states and AT interfaces remain open. Unknown essential behavior stays diagnostic."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot208/README.md",
