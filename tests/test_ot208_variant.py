@@ -175,6 +175,18 @@ def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_bo
         unlocked.write(0x80000318, 2, 0x777)
 
 
+def test_native_uart_zero_powerdown_set_is_noop_and_keeps_exact_width():
+    machine = SimpleNamespace(profile=OT208Profile(downloads=False), cpu=SimpleNamespace(reg=lambda n: 0),
+                              trace=lambda *args, **kwargs: None)
+    board = OT208Board(machine)
+    board.write(0x80000314, 2, 0x80)
+    board.write(0x80000314, 2, 0)
+    assert board.config[0x80000314] == 0x80
+    for width in (1, 4):
+        with pytest.raises(Trap):
+            board.write(0x80000314, width, 0)
+
+
 def test_emi50_readback_requires_native_write_remap_and_exact_word_access():
     machine = SimpleNamespace(profile=OT208Profile(downloads=False),
                               cpu=SimpleNamespace(reg=lambda n: 0),

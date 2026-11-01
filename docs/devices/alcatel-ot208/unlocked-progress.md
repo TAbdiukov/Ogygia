@@ -81,3 +81,17 @@ initial protected storage, not yet native tasking or a key/frame transition.
 
 Validation:116 codec/context/transport/native-provisioning checks pass;
 compileall and whitespace checks pass. No arbitrary SE operation is enabled.
+
+## UART gate no-op
+
+Raw unlocked081AC6F8 corresponds to original1ACDE0: the UART gate helper
+selects bits8/100 for channels0/1 and leaves the selected mask zero for channel2.
+The documented PDN_SET1 write-one-to-set register80000314 therefore treats that
+exact halfword zero store as a no-op. Existing retained state is preserved;
+other widths remain diagnostic. Two focused configuration checks pass.
+
+An actual fresh unlocked run then reaches50,498,540 admitted instructions and
+108,045 native program halfwords before a new NOR AA/55/88 sequence at00002A80.
+External research capture: `runs/live-unlocked-20261101`. Further diagnostic
+continuation can reuse the paused guest while models are refined; milestone
+acceptance still requires an independent clean-start verification.

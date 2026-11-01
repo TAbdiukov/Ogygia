@@ -139,6 +139,9 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.machine.profile.advanced_startup and address == 0x80000314
+                and width == 2 and value == 0):
+            return  # PDN_SET1 is W1S; native UART channel2 writes no selected bit.
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.advanced_startup
                 and width == 2 and address in UNLOCKED_TIMING_LATCHES):
             if value != 0:
