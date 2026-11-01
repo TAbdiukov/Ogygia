@@ -1,0 +1,77 @@
+"""Continuous TDMA counter with explicit instruction-clock timing policy.
+
+MT6223 Rev2.10 section7.1 describes inclusive counting through TDMA_WRAP;
+its register map documents 14-bit TQCNT and WRAP/WRAPIMD reset4999. The
+counter's initial phase and instructions/qbit ratio here are virtual policy.
+Event timing, changed latched wraps, pause and IRQ generation are unmodeled.
+"""
+from phoneemu.errors import Trap
+
+
+BASE = 0x80200000
+DEFAULT_WRAP = 4999
+
+
+class TDMAClock:
+    def __init__(self, clock, *, instructions_per_qbit=32, base=BASE):
+        if not callable(clock):
+            raise ValueError('TDMA clock requires a monotonic instruction-count callback')
+        if type(instructions_per_qbit) is not int or instructions_per_qbit <= 0:
+            raise ValueError('instructions_per_qbit must be a positive integer')
+        if type(base) is not int or base < 0 or base & 3 or base > 0xFFFFFFFF - 8:
+            raise ValueError('TDMA base must be word aligned within the 32-bit address space')
+        self.clock, self.base = clock, base
+        self.instructions_per_qbit = instructions_per_qbit
+        self.wrap = DEFAULT_WRAP
+        self.counter = self.phase = 0
+        self.epoch_instruction = self.last_instruction = self._now()
+
+    def _now(self, now=None):
+        value = self.clock() if now is None else now
+        if type(value) is not int or value < 0:
+            raise Trap('TDMA instruction clock must return a nonnegative integer')
+        return value
+
+    def advance(self, now=None):
+        now = self._now(now)
+        if now < self.last_instruction:
+            raise Trap(f'TDMA instruction clock moved backwards: {now} < {self.last_instruction}')
+        ticks, self.phase = divmod(self.phase + now - self.last_instruction,
+                                  self.instructions_per_qbit)
+        self.counter = (self.counter + ticks) % (self.wrap + 1)
+        self.last_instruction = now
+        return self.counter
+
+    def _access(self, address, width, direction):
+        if type(address) is not int or address - self.base not in (0, 4, 8):
+            raise Trap(f'Unknown essential TDMA {direction}: address={address!r}, width={width!r}')
+        if type(width) is not int or width != 2:
+            raise Trap(f'Unsupported TDMA access width: address={address:#010x}, width={width!r}')
+        return address - self.base
+
+    def read(self, address, width):
+        offset = self._access(address, width, 'read')
+        self.advance()
+        return self.counter if offset == 0 else self.wrap
+
+    def write(self, address, width, value):
+        offset = self._access(address, width, 'write')
+        if offset == 0:
+            raise Trap('TDMA TQCNT is read-only')
+        if type(value) is not int or value != DEFAULT_WRAP:
+            raise Trap('Unsupported TDMA wrap change: latched/deferred event semantics require evidence')
+        # Reasserting the documented existing value creates no event, resets
+        # no phase, and cannot be used as a synthetic completion handshake.
+        self.advance()
+
+    def snapshot(self):
+        self.advance()
+        return dict(counter=self.counter, wrap=self.wrap, wrap_immediate=self.wrap,
+                    phase_instructions=self.phase,
+                    instructions_per_qbit=self.instructions_per_qbit,
+                    epoch_instruction=self.epoch_instruction,
+                    last_instruction=self.last_instruction,
+                    policy='EMULATOR POLICY: continuous instruction-clock TDMA counter; zero phase at construction',
+                    physical_clock_calibration='UNKNOWN',
+                    rtccount_relationship='separate RTC/slow-clock domain; no calibrated ratio established',
+                    events_and_interrupts='unsupported')
