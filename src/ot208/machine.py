@@ -18,6 +18,7 @@ from .timers import GPTTimers
 from .external_interrupts import ExternalInterrupts
 from .keypad import Keypad
 from .uart import UARTController
+from .rtc import RTCRegisters
 
 
 class OT208Board:
@@ -30,7 +31,7 @@ class OT208Board:
     ADVANCED_SHADOWS = {address: ((2,), (2,)) for address in
         (0x8016000C, 0x80150000, 0x8015000C, 0x80040000, 0x80040004, 0x8004000C,
          *range(0x80500800, 0x80500820, 4))}
-    ADVANCED_WRITES = {0x80000324: (1, 8, 0x80, 0x100), 0x80000318: (1,), 0x80200400: (6000,),
+    ADVANCED_WRITES = {0x80000324: (1, 8, 0x80, 0x100), 0x80000314: (0x80,), 0x80000318: (1,), 0x80200400: (6000,),
         0x80200404: (0,), 0x8020016C: (3,), 0x8027000C: (2968,),
         0x8021004C: (31,), 0x80500700: (0,)}
     def __init__(self, machine):
@@ -67,6 +68,9 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if (p.rtc_calendar and 0x80210000 <= address < 0x80210100 and
+                (p.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
+            return self.machine.rtc.read(address, width)
         if p.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
             return self.config.get(address, 0)
         if p.uarts and (0x80130000 <= address < 0x80131000 or 0x80180000 <= address < 0x80181000):
@@ -117,6 +121,10 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.machine.profile.rtc_calendar and 0x80210000 <= address < 0x80210100 and
+                (self.machine.profile.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
+            self.machine.rtc.write(address, width, value)
+            return
         if self.machine.profile.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
             self.config[address] = value
             return
@@ -247,6 +255,7 @@ class OT208Machine(CoreMachine):
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
         self.keypad = Keypad(on_change=self.keypad_changed)
         self.uarts = UARTController()
+        self.rtc = RTCRegisters(reset_values={0x8021005C: p.power_cause})
         self.boot_power_installed = False
         self.boot_power_contact = None
         self.downloads = DownloadPorts()
@@ -371,4 +380,5 @@ class OT208Machine(CoreMachine):
                     instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
-                    external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot())
+                    external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
+                    rtc=self.rtc.snapshot())

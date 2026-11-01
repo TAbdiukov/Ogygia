@@ -1,5 +1,6 @@
 """Strict OT-208 intake and observed bootstrap regressions."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import struct
@@ -249,9 +250,26 @@ def test_real_image_i2c_setup_reaches_native_rtc_initialization():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE is not configured')
-    machine = OT208Machine(value)
+    machine = OT208Machine(value, OT208Profile(rtc_calendar=False))
     with pytest.raises(Trap, match=r'0x80210014, width=2'):
         machine.run(100)
     assert machine.cpu.reg(15) == 0x081A71C6
     assert machine.board.config[0x80070010] == 0x20
     assert machine.board.config[0x80070048] == 2
+
+
+def test_real_image_native_rtc_and_first_logo_transfer_boundary():
+    value = os.environ.get('OT208_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_FIRMWARE is not configured')
+    machine = OT208Machine(value)
+    with pytest.raises(Trap, match='framebuffer transfer handler is not configured'):
+        machine.run(1000)
+    assert machine.cpu.reg(15) == 0x081A300E
+    rtc = machine.rtc.registers
+    assert (rtc[0x80210014], rtc[0x80210018], rtc[0x8021001C]) == (0, 0, 0)
+    assert (rtc[0x80210020], rtc[0x80210028], rtc[0x8021002C]) == (1, 1, 9)
+    assert (rtc[0x80210050], rtc[0x80210054]) == (0xA357, 0x67D2)
+    assert machine.lcd.registers[0x90000078] == 0x59CE0
+    assert hashlib.sha256(machine.read(0x59CE0, 128*128*2)).hexdigest() == \
+        '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'

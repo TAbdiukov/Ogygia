@@ -53,6 +53,7 @@ class OT208Profile:
     boot_power: bool = True
     uarts: bool = True
     i2c_setup: bool = True
+    rtc_calendar: bool = True
     poll_limit: int = 10000
 
     def __post_init__(self):
@@ -67,7 +68,7 @@ class OT208Profile:
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('mode must be strict or ui-first; unknown services always trap')
-        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup')):
+        if any(type(getattr(self, n)) is not bool for n in ('remap', 'boot_registers', 'nor_identification', 'memory_controller', 'clock_setup', 'seed_completion', 'assert_bootstrap', 'board_init', 'interrupts', 'startup_config', 'downloads', 'gpio', 'lcd', 'advanced_startup', 'timers', 'boot_inputs', 'keypad', 'boot_power', 'uarts', 'i2c_setup', 'rtc_calendar')):
             raise ValueError('board policy switches must be boolean')
         if any(getattr(self, n) > 0xFFFF for n in ('hardware_code', 'software_revision', 'boot_flags', 'reset_reason', 'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'power_cause', 'external_pin_levels')):
             raise ValueError('board identity values must be halfwords')

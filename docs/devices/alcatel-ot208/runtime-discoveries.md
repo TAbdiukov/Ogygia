@@ -272,6 +272,33 @@ in this log.
 - Validation: external-image contact/keymap, conversion retrigger, UART final
   state and I2C-to-RTC regressions, plus keypad/UART/external-pin unit checks.
 
+## Native RTC and first logo transfer boundary — 2026-11-01
+
+- CONFIRMED runtime: native `081A71A8` writes raw calendar fields (seconds,
+  minutes, hours=0; day/month=1; raw year=9), validates readback, then native
+  cold initialization writes weekday/control fields. It creates signatures
+  `A357@80210050` and `67D2@80210054` itself. None are installed by the host.
+- EMULATOR POLICY: exact halfword field latches reset to zero, write readback
+  is immediate, unused read/ack `80210004` returns idle zero, calendar frozen.
+  Physical year base, oscillator and hidden protection/commit semantics UNKNOWN.
+- Firmware executes panel initialization byte commands, then sets `2A/2B`
+  windows to 0..127 and command `2C`. Halfword display gate `80@80000314`
+  is distinct from earlier `80000324` writes.
+- CONFIRMED real-image first transfer: PC `081A300E`, halfword `8000@9000000C`.
+  Global flags `80000010` select layer0, ROI/layer position `00800080`,
+  dimensions `00800080`, zero control and buffer `00059CE0`.
+- Native 32768-byte RGB565 buffer SHA-256:
+  `00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885`.
+  External decode is visually the legible ALCATEL mobile phones startup logo
+  and website. This is original guest-rendered content. At this checkpoint
+  integrated transfer still traps until its capture handler is configured.
+- Raw field packing supports source pixels from relative ROI/layer positions
+  with stride `2*width`. Nonzero transforms, alpha and multilayer composition
+  remain UNKNOWN; no controller model/orientation is inferred from phone era.
+- Validation: actual RTC/signature writes and exact first-logo buffer hash
+  are covered by the real-image regression. Standalone decoder image was
+  visually inspected; automated capture acceptance is the following slice.
+
 ## Static leads awaiting native arrival
 
 These are not runtime acceptance claims. Raw LCD code has byte command/data
