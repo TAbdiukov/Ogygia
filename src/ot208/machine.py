@@ -7,7 +7,7 @@ from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from unicorn import UC_PROT_ALL, UC_PROT_READ, UC_PROT_EXEC, UC_HOOK_CODE
 from .profile import OT208Profile, FIRMWARE_SHA256
-from .flash import NorFlash
+from .flash import NorFlash, NATIVE_ERASE_SECTORS
 from .flash_bus import FlashBus
 from .bootstrap import assert_bootstrap
 from .interrupts import InterruptController
@@ -23,6 +23,10 @@ from .display import LCDFrameCapture
 from .provisioning import create_security_engine
 from .security_operation import WRAPPERS, capture_native_security_call
 from .nvram_context import capture_native_nvram_context
+from .startup_config import StartupConfiguration
+from .task_evidence import NativeTaskEvidence
+from .tdma_clock import TDMAClock
+from .bsi import BSIRegisters
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -46,6 +50,8 @@ class OT208Board:
         self.accesses = deque(maxlen=64)
         self.remap_state = 0
         self.config = {}
+        self.startup = (StartupConfiguration(self.config)
+                        if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.seed_state = 'idle'
         self.conversions = 0
         self.last_poll = None
@@ -75,6 +81,20 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80220000 <= address < 0x80221000:
+            return self.machine.bsi.read(address, width)
+        if p.variant == UNLOCKED_VARIANT and p.timers and address in (
+                0x80200000, 0x80200004, 0x80200008, 0x8020000C,
+                0x80200010, 0x80200014, 0x80200018):
+            return self.machine.tdma_clock.read(address, width)
+        if self.startup is not None:
+            value = self.startup.read_override(address, width)
+            if value is not None:
+                return value
+        if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000114 and width == 2:
+            return self.config.get(address, 0)  # SLEEP_CON reset; native IRQ clears MCU/AHB requests.
+        if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x8000011C and width == 2:
+            return self.config.get(address, 0x33)  # Documented DSP selector fields reset to3 each.
         if (p.variant == UNLOCKED_VARIANT and p.advanced_startup and width == 2
                 and address in UNLOCKED_TIMING_LATCHES):
             return self.config.get(address, 0)
@@ -139,6 +159,26 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
+                and 0x80220000 <= address < 0x80221000):
+            self.machine.bsi.write(address, width, value)
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
+                and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
+                                0x80200010, 0x80200014, 0x80200018)):
+            self.machine.tdma_clock.write(address, width, value)
+            return
+        if (self.startup is not None and not (address == 0x80000700 and width == 2)
+                and self.startup.write_override(address, width, value)):
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.clock_setup
+                and address == 0x80000114 and width == 2 and value == 0):
+            self.config[address] = 0
+            return  # An actual sleep request remains diagnostic until modeled.
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.clock_setup
+                and address == 0x8000011C and width == 2 and not value & ~0x77):
+            self.config[address] = value
+            return
         if (self.machine.profile.advanced_startup and address == 0x80000314
                 and width == 2 and value == 0):
             return  # PDN_SET1 is W1S; native UART channel2 writes no selected bit.
@@ -149,8 +189,9 @@ class OT208Board:
             self.config[address] = value
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.advanced_startup
-                and width == 2 and (address, value) in ((0x80000318, 0x76C), (0x80000328, 0x11))):
-            # Native unlocked 0x080EBE88 uses the mode1 table pair (0011,076C).
+                and width == 2 and (address, value) in ((0x80000318, 0x76C), (0x80000328, 0x11),
+                                                       (0x80000318, 0x440), (0x80000328, 0x33D))):
+            # Native 0x080EBE88 uses the supplied mode1 and mode0 table pairs.
             # These are power-down SET2/CLEAR2 commands, not completion status.
             self.config[address] = value
             return
@@ -230,7 +271,8 @@ class OT208Board:
                 return
         if (self.machine.profile.clock_setup and width == 2 and
                 address in (0x80000320, 0x80000100, 0x80000110, 0x80000118, 0x80000700)):
-            self.config[address] = value
+            self.config[address] = ((self.config.get(address, 0) & 0xFFFF0000) | value
+                                    if address == 0x80000700 else value)
             return
         if (self.machine.profile.memory_controller and self.remap_state == 3 and width == 4
                 and address in (0x80010000, 0x80010008, 0x80010044, 0x80010050, 0x80010078)):
@@ -320,8 +362,13 @@ class OT208Machine(CoreMachine):
                                        on_frame=self.frame_received)
         self.lcd = LCDController(self.capture_transfer if p.capture_frames else None)
         self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
+        self.tdma_clock = (TDMAClock(self.instruction_clock, instructions_per_qbit=p.tdma_divisor)
+                           if p.variant == UNLOCKED_VARIANT else None)
+        self.bsi = (BSIRegisters(boot_data=p.bsi_boot_data, boot_aux=p.bsi_boot_aux)
+                    if p.variant == UNLOCKED_VARIANT else None)
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
+            erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
             secsi_regions=((0x100, unlocked_virtual_identity(self.firmware.data)),)
                 if p.variant == UNLOCKED_VARIANT and p.nvram_policy == 'virtual' else (),
             secsi_policy='EMULATOR POLICY: virtual test identity from external native prefix and native check digit'
@@ -335,6 +382,9 @@ class OT208Machine(CoreMachine):
         self.map_device(0x80200000, 0x1000, self.board, 'observed boot seed conversion')
         self.map_device(0x80500000, 0x1000, self.board, 'observed board initialization')
         self.map_device(0x80020000, 0x1000, self.board, 'native interrupt controller')
+        if p.variant == UNLOCKED_VARIANT and p.startup_config:
+            self.map_device(0x80030000, 0x1000, self.board, 'documented DMA configuration; transfers unsupported')
+            self.map_device(0x80220000, 0x1000, self.board, 'bounded BSI data latches; transfers unsupported')
         self.map_device(0x80070000, 0x1000, self.board, 'observed I2C startup latches')
         for address in (0x50000000, 0x80300000, 0x80310000, 0x80320000):
             self.map_device(address, 0x1000, self.board, 'observed startup configuration')
@@ -363,6 +413,10 @@ class OT208Machine(CoreMachine):
             security_entry = p.image_base + WRAPPERS[p.variant][0]
             self.uc.hook_add(UC_HOOK_CODE, self.observe_native_security,
                              begin=security_entry, end=security_entry)
+        self.task_evidence = NativeTaskEvidence(self) if p.variant == UNLOCKED_VARIANT else None
+        if self.task_evidence is not None:
+            for task_pc in self.task_evidence.hook_pcs:
+                self.uc.hook_add(UC_HOOK_CODE, self.observe_native_task, begin=task_pc, end=task_pc)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -574,6 +628,17 @@ class OT208Machine(CoreMachine):
             else:
                 self.security.begin_native_call(fields)
 
+    def observe_native_task(self, uc, address, width, user):
+        event = self.task_evidence.observe(address)
+        self.trace('boot', 'native_task_boundary', **event)
+        if not event['errors']:
+            if event['kind'] == 'task_creation_return':
+                self.milestones['native_task_creation'] = True
+            elif event['kind'] == 'native_task_dispatch':
+                self.milestones['native_task_dispatch'] = True
+            elif event['kind'] == 'native_drvkbd_worker_entry':
+                self.milestones['native_key_worker_entry'] = True
+
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:
             raise ValueError('Contact state must be boolean')
@@ -591,6 +656,8 @@ class OT208Machine(CoreMachine):
                     interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
                     downloads=self.downloads.snapshot(), lcd=self.lcd.snapshot(),
                     instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
+                    tdma_clock=self.tdma_clock.snapshot() if self.tdma_clock is not None else None,
+                    bsi=self.bsi.snapshot() if self.bsi is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
                     external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
@@ -599,4 +666,5 @@ class OT208Machine(CoreMachine):
                     native_key_events=list(self.native_key_events),
                     native_security_call_count=self.native_security_call_count,
                     native_security_calls=list(self.native_security_calls),
+                    native_tasks=self.task_evidence.snapshot() if self.task_evidence is not None else None,
                     pending_contact_irq=self._pending_contact_irq)

@@ -62,6 +62,9 @@ class OT208Profile:
     coordinate_bias: int = 128
     timestamp: bool = True
     timestamp_divisor: int = 32
+    tdma_divisor: int = 32
+    bsi_boot_data: int = 0
+    bsi_boot_aux: int = 0
     feature_flags: int = 0x8000
     release_boot_power: bool = True
     security_engine: bool = True
@@ -79,7 +82,7 @@ class OT208Profile:
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
                      'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit',
                      'hardware_code', 'software_revision', 'boot_flags', 'reset_reason',
-                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'instructions_per_tick', 'power_cause', 'external_pin_levels', 'frame_width', 'frame_height', 'coordinate_bias', 'timestamp_divisor', 'feature_flags'):
+                     'manufacturer_id', 'device_id', 'seed_low', 'seed_high', 'gpio_input0', 'gpio_input1', 'instructions_per_tick', 'power_cause', 'external_pin_levels', 'frame_width', 'frame_height', 'coordinate_bias', 'timestamp_divisor', 'tdma_divisor', 'bsi_boot_data', 'bsi_boot_aux', 'feature_flags'):
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
@@ -109,7 +112,7 @@ class OT208Profile:
             raise ValueError('board identity values must be halfwords')
         if self.entry & 3 or self.image_base & 0xFFF or self.ram_base & 0xFFF:
             raise ValueError('entry must be ARM aligned and memory bases page aligned')
-        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'low_ram_size', 'boot_window_size', 'instructions_per_tick', 'frame_width', 'frame_height', 'timestamp_divisor')):
+        if any(getattr(self, n) <= 0 for n in ('quantum', 'poll_limit', 'ram_size', 'low_ram_size', 'boot_window_size', 'instructions_per_tick', 'frame_width', 'frame_height', 'timestamp_divisor', 'tdma_divisor')):
             raise ValueError('sizes and execution/poll budgets must be positive')
         if self.frame_width * self.frame_height * 2 > 8 * 1024 * 1024:
             raise ValueError('display canvas must fit the supported capture byte bound')

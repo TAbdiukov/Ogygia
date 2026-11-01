@@ -124,3 +124,37 @@ is a sector-relative AA/55/80 erase-setup command at00002800. The nine-sector
 native allocation remains the mutation boundary. Validation:113 configured
 NOR/variant checks pass, including native-default identity and checksum guards.
 The user's seven-minute commit hold was observed before committing this slice.
+
+## Native interrupts, timing and task dispatch
+
+The unlocked board now wires the bounded nine-sector erase model, shared-width
+DMA/ACIF configuration, native clock table pairs, documented DSP clock selectors
+and the IRQ handler's sleep-request clear. Sleep requests, DMA transfers and
+unvisited completion behavior remain diagnostic. Word/halfword ACIF writes
+share one retained value and preserve untouched bits.
+
+The IRQ profiling timer reads the documented TDMA quarter-bit counter, not the
+separate RTC-domain24-bit count. `tdma_divisor=32` and a zero construction phase
+are explicit virtual timing policies. It advances with admitted instructions
+through0..4999 inclusive. The native disable sequence programs out-of-frame
+10000 positions for three interrupt events, reasserts wrap4999, sets EVTVAL4939
+and waits for the counter to return to the old validation position+2. That real
+wait completes; active events and changed/deferred wraps remain unsupported.
+See [TDMA evidence](tdma-evidence.md).
+
+Read-only exact-image task observers independently confirm24 native creation
+returns before the strict security boundary. Controlled unlocked continuation
+then reaches two scheduler entries and a fully validated L1 task dispatch, with
+its native TCB, stack and exception frame. The keypad worker, task message
+exchange and host-key UI transition remain unaccepted. No host scheduler or task
+state is installed.
+
+L1 reads the retained BSI D0 data word at80220008 as boot/debug context; it is
+not an arithmetic result or RF measurement. `bsi_boot_data`/`bsi_boot_aux` are
+explicit virtual cold-latch inputs, default0; physical reset values are UNKNOWN.
+Immediate RF-transfer commands remain diagnostic. See [BSI evidence](bsi-evidence.md).
+The continuation reaches62,525,217 admissions and124,812 program halfwords, then
+stops on a halfword DSP patch descriptor at80310000. This address is PATCH1,
+not the neighboring MCU/DSP shared-register bank. Configuration work is separate
+from execution of the DSP. Validation:259 configured board/component/task checks
+pass, with no claim of a new interactive frame.
