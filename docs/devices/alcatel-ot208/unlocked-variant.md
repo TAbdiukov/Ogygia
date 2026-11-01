@@ -1,0 +1,115 @@
+# Explicit ALNL1 unlocked scatter variant
+
+The user's separate `OT208_ALNL1_Unlocked` package can execute its own bootstrap
+and render the original 128x128 ALCATEL startup logo. It is a **different image**
+from the original encrypted 4 MiB input. Selection is explicit; this result does
+not establish original-image decryption, Home, task exchange or a native key
+transition. The original profile retains its strict Security Engine boundary.
+
+## Run and input identity
+
+Pass the external package directory, or its `ROM` file, to the OT-208 runner:
+
+```powershell
+$env:PYTHONPATH='src'
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --set variant=alnl1-unlocked --set ram_size=0xa000 --headless --stop-at first-frame --output C:\captures\ot208-alnl1-logo
+```
+
+`variant=original` remains the default. The unlocked loader verifies every
+supplied file's exact size and SHA-256 before mapping anything. It does not
+strip native MAUI structures, compile reference C, write an assembled image
+into the repository or modify an input file. A changed package needs separate
+variant evidence instead of a permissive loader fallback.
+
+**CONFIRMED** input identities and runtime mapping:
+
+| File | Address | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ROM | `08000000` | 2631720 | `bdc2237b8414675fae1ab4d6a78fcfdd8b738e7c7379d3268db7498f157e81c9` |
+| CUSTPACK_ROM | `08283800` | 916948 | `034ce5ac97cd213c9dd827bb8b8d8b77806c4148e91f98fbe6f02a8952a0ea5a` |
+| STUDYPARA_ROM | `083F8000` | 3436 | `014a7b96b89e7277a0b93587f0b133ee0d4682dce7ebf33eae3d2ee2b7bfa22f` |
+| JUMP_TABLE | `083F9000` | 2072 | `1560512143f0888b4bc41b1db34b83e0018fdaa26a56170e38ac15422319c0ed` |
+| SECURE_RO | `083FA000` | 2056 | `68d4728015be70a0c9266cf45a8c3f48edab0210778ee570c3d74b78171340b0` |
+
+`scat.sca` is19859bytes, SHA-256
+`57891b90890309a5fc3abd86f7474f753215bf29fb7595aa5e8f1f0000505f47`.
+Its declared SRAM extent is `40000000..4000A000`. Mapping addresses agree with
+native pointers in the supplied sections and their placement in the related
+original image. Section headers are mapped guest data, not transport prefixes.
+
+**EMULATOR POLICY:** the host constructs a4MiB flash view from those sections;
+unprovided bytes remain erased `FF`. This is not a claim that the absent user
+storage originally contained `FF`. The resulting view has SHA-256
+`4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb`.
+Per-file hashes, paths, extents and this policy appear in `variant_metadata`
+inside every diagnostic snapshot.
+
+## Native bootstrap and observers
+
+**CONFIRMED:** reset still executes the low window and native remap copy, but
+code relocation starts at file offset `1A4`. For example, boot BLX destinations
+are now `08192A1C`, `081002B0` and `081927C0`. Keeping the original fixed-PC
+assertion observer at `081D4108` falsely classifies ordinary unlocked code as an
+assertion. The unlocked observer instead uses raw-confirmed `081D3EAC`.
+
+Original instructions produce the following copies before PC `08001450`:
+
+| Source | Destination | Size |
+| --- | --- | --- |
+| `082729BC` | `0000478C` | `9B7C` |
+| `0827C590` | `40000000` | `5EC0` |
+| `0826EBEC` | `00000140` | `AA4` |
+| `0827C538` | `000E0000` | `58` |
+
+Variant assertions verify these copies and the native zero fills; no host
+scatterload, task table or framebuffer is preinstalled.
+
+**CONFIRMED static/runtime correspondence:** native keymap pointer `42DD8`
+becomes `0823C1E8`; its41bytes match the original keymap, including physical
+power contact6. The interrupt-map source moves to file offset `22DA74`.
+The UI-key callback instruction moves to `0801F1B6`; key/event globals
+`712BE/712C0` and handler table `7132C` stay at their original RAM addresses.
+The observer follows the native kind3/null-column fallback to column0 in both
+variants. These facts do not by themselves accept delivery of a host key.
+
+## Narrow additional configuration
+
+**CONFIRMED:** native `080EBE88` loads mode1 halfword pair `(0011,076C)` from
+`08230B94`, writes `076C@80000318`, then `0011@80000328`. Only the unlocked
+profile accepts this new pair. These are clock/power configuration commands,
+not a successful peripheral completion or a range-wide MMIO fallback.
+
+Copied native `40003324` reads/modifies the seven halfword event-enable latches
+`80200150/154/158/15C/160/164/168`. The unlocked model accepts only the observed
+zero-clearing halfword stores and zero reset reads. Nonzero event enables trap
+until event generation is established; these initialization accesses do not
+invent TDMA events or timing completion.
+
+## Recorded acceptance and first continuation blocker
+
+The2026-11-01 controlled run used the original supplied sections, the selected
+unlocked profile, held-power boot policy and SRAM size `A000`. It returned0 at
+PC `081A2AD4`, immediately after the actual LCD transfer store at `081A2AD2`.
+The firmware's buffer at `59CE0` contains32768RGB565bytes. Source/canvas SHA-256:
+
+`00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885`.
+
+The runner retained the128x128PNG/raw capture and metadata. No Security Engine
+seed, source or output operation occurred before that stop. This establishes
+this variant's authentic startup frame, **not** permanent avoidance of the
+Security Engine or authenticity of its SECURE_RO relative to the encrypted
+original image.
+
+Continuing this checkpoint reaches PC `0000222E`, a halfword `AA` command at
+`083A0AAA`, and stops at the unsupported native user-storage NOR command.
+The low-PC block at `2200` exactly matches this variant's ROM offset `26F890`;
+the store corresponds to source `0826F8BE`. This is a guest-copied flash helper,
+not application code originally located at file offset `222E`. Erased absent
+user storage is consistent with native initialization, but filesystem or
+persistence acceptance is still open at this checkpoint.
+
+Regression coverage includes synthetic external-section assembly/hash/mapping
+failures, explicit variant selection, exact-width configuration boundaries,
+the native callback fallback and optional real-image bootstrap/frame tests.
+Real variant checks use `OT208_UNLOCKED_FIRMWARE`; unset input skips rather than
+passes. The original-image checks still use their separate `OT208_FIRMWARE`.

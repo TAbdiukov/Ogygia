@@ -21,6 +21,8 @@ from .uart import UARTController
 from .rtc import RTCRegisters
 from .display import LCDFrameCapture
 from .security import SecurityEngine
+from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
+                      load_unlocked, assert_unlocked_bootstrap)
 
 
 class OT208Board:
@@ -71,6 +73,9 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if (p.variant == UNLOCKED_VARIANT and p.advanced_startup and width == 2
+                and address in UNLOCKED_TIMING_LATCHES):
+            return self.config.get(address, 0)
         if p.security_engine and address in (0x801700C0, 0x801700C4, 0x801700C8, 0x801700CC, 0x801700D0):
             return self.machine.security.read(address, width)
         if p.timestamp and address == 0x80200230 and width == 4:
@@ -129,6 +134,18 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.advanced_startup
+                and width == 2 and address in UNLOCKED_TIMING_LATCHES):
+            if value != 0:
+                raise Trap(f'Unlocked TDMA event enable is unsupported: {address:#010x}, value={value:#x}')
+            self.config[address] = value
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.advanced_startup
+                and width == 2 and (address, value) in ((0x80000318, 0x76C), (0x80000328, 0x11))):
+            # Native unlocked 0x080EBE88 uses the mode1 table pair (0011,076C).
+            # These are power-down SET2/CLEAR2 commands, not completion status.
+            self.config[address] = value
+            return
         if self.machine.profile.security_engine and address in (0x801700C0, 0x801700C4, 0x801700C8, 0x801700CC, 0x801700D0):
             self.machine.security.write(address, width, value)
             return
@@ -256,7 +273,13 @@ class OT208Machine(CoreMachine):
         self.remap_pending = None
         self.remap_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.apply_remap)
         self.frame_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.frame_boundary)
-        self.load_image(firmware, base=p.image_base, format='raw')
+        self.variant_metadata = None
+        if p.variant == UNLOCKED_VARIANT:
+            variant_image, self.variant_metadata = load_unlocked(firmware, base=p.image_base)
+            self.load_image(firmware, base=p.image_base, format='raw',
+                            loader=lambda path, **options: variant_image)
+        else:
+            self.load_image(firmware, base=p.image_base, format='raw')
         self.firmware_sha256 = hashlib.sha256(self.firmware.data).hexdigest()
         self.map_image(permissions='rwx' if p.nor_identification else 'rx')
         # Reset-visible bytes are a mapping hypothesis, not preinstalled vectors.
@@ -313,13 +336,15 @@ class OT208Machine(CoreMachine):
             self.map_device(address, 0x1000, self.board, 'native UART configuration and FIFOs')
         if p.assert_bootstrap:
             def check(uc, address, width, user):
-                assert_bootstrap(self)
+                (assert_unlocked_bootstrap if p.variant == UNLOCKED_VARIANT else assert_bootstrap)(self)
             self.uc.hook_add(UC_HOOK_CODE, check,
                 begin=p.image_base + 0x1450, end=p.image_base + 0x1450)
+        key_observer_offset = 0x1F1B6 if p.variant == UNLOCKED_VARIANT else 0x1F0AA
         self.uc.hook_add(UC_HOOK_CODE, self.observe_native_key,
-                         begin=p.image_base + 0x1F0AA, end=p.image_base + 0x1F0AA)
+                         begin=p.image_base + key_observer_offset, end=p.image_base + key_observer_offset)
+        assertion_offset = 0x1D3EAC if p.variant == UNLOCKED_VARIANT else 0x1D4108
         self.uc.hook_add(UC_HOOK_CODE, self.native_assertion,
-                         begin=p.image_base + 0x1D4108, end=p.image_base + 0x1D4108)
+                         begin=p.image_base + assertion_offset, end=p.image_base + assertion_offset)
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -447,7 +472,8 @@ class OT208Machine(CoreMachine):
             return
         if not self.milestones.get('native_scatterload_complete'):
             return
-        table = self.firmware.data[0x22DBD8:0x22DBF8]
+        map_offset = 0x22DA74 if self.profile.variant == UNLOCKED_VARIANT else 0x22DBD8
+        table = self.firmware.data[map_offset:map_offset + 32]
         expected = bytearray(32)
         for hardware, logical in enumerate(table):
             if logical >= 32:
@@ -468,8 +494,12 @@ class OT208Machine(CoreMachine):
         if not 0 <= code < 21 or not 0 <= kind < 4:
             raise Trap('Native UI callback key fields are outside the observed table')
         handler = self.cpu.reg(4)
+        expected = self.u32(0x7132C + 16 * code + 4 * kind)
+        if kind == 3 and expected == 0:
+            # Native original 0x0801F076..7E / unlocked 0x0801F182..8A.
+            expected = self.u32(0x7132C + 16 * code)
         self.assertion('native_key_callback_table',
-                       handler == self.u32(0x7132C + 16 * code + 4 * kind),
+                       handler == expected,
                        code=code, kind=kind, handler=handler)
         self.native_key_event_count += 1
         event = dict(sequence=self.native_key_event_count, code=code, kind=kind,
@@ -491,6 +521,7 @@ class OT208Machine(CoreMachine):
 
     def diagnostic(self, result, error=None):
         return dict(machine='alcatel-ot208', result=result, error=error,
+                    variant=self.profile.variant, variant_metadata=self.variant_metadata,
                     firmware_sha256=self.firmware_sha256,
                     settings=self.profile.snapshot(), registers=self.cpu.snapshot(),
                     recent_blocks=list(self.recent_blocks),

@@ -10,6 +10,7 @@ FIRMWARE_SHA256 = '899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a
 @dataclass(frozen=True)
 class OT208Profile:
     machine: str = 'alcatel-ot208'
+    variant: str = 'original'
     # BLX instructions establish ARMv5+, not the historical silicon revision.
     backend: str = 'ARM926'
     image_base: int = 0x08000000
@@ -71,6 +72,8 @@ class OT208Profile:
     def __post_init__(self):
         if self.machine != 'alcatel-ot208':
             raise ValueError('OT-208 profile machine must be alcatel-ot208')
+        if self.variant not in ('original', 'alnl1-unlocked'):
+            raise ValueError('variant must be original or explicitly selected alnl1-unlocked')
         for name in ('image_base', 'entry', 'reset_cpsr', 'boot_window_size',
                      'ram_base', 'ram_size', 'low_ram_size', 'quantum', 'poll_limit',
                      'hardware_code', 'software_revision', 'boot_flags', 'reset_reason',
@@ -78,6 +81,8 @@ class OT208Profile:
             value = getattr(self, name)
             if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
                 raise ValueError(f'{name} must be an unsigned 32-bit integer')
+        if self.variant == 'alnl1-unlocked' and self.ram_size < 0xA000:
+            raise ValueError('alnl1-unlocked scatter requires explicit ram_size >= 0xa000')
         if self.backend not in ('ARM926', 'TI925T'):
             raise ValueError('backend must be ARM926 or TI925T')
         if self.mode not in ('strict', 'ui-first'):

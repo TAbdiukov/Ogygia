@@ -1,0 +1,174 @@
+"""Explicit external scatter intake must not replace the original image silently."""
+import hashlib
+import json
+import os
+from pathlib import Path
+from collections import deque
+from types import SimpleNamespace
+
+import pytest
+
+from ot208 import variant
+from ot208.machine import OT208Machine, OT208Board
+from ot208.profile import OT208Profile, load_profile
+from phoneemu.errors import Trap
+
+
+def synthetic_package(tmp_path, monkeypatch):
+    sections = []
+    mapping = [('ROM', 0x08000000, b'independent reset sample'),
+               ('CUSTPACK_ROM', 0x08283800, b'asset sample'),
+               ('STUDYPARA_ROM', 0x083F8000, b'study sample'),
+               ('JUMP_TABLE', 0x083F9000, b'jump sample'),
+               ('SECURE_RO', 0x083FA000, b'secure sample')]
+    scatter = '\n'.join(f'{"__HIDDEN_SECURE_RO" if name == "SECURE_RO" else name} {address:#010x} 0x1000'
+                        for name, address, _ in mapping).encode()
+    (tmp_path / 'scat.sca').write_bytes(scatter)
+    monkeypatch.setattr(variant, 'SCATTER_SHA256', hashlib.sha256(scatter).hexdigest())
+    for name, address, data in mapping:
+        (tmp_path / name).write_bytes(data)
+        sections.append((name, address, len(data), hashlib.sha256(data).hexdigest()))
+    monkeypatch.setattr(variant, 'SECTIONS', tuple(sections))
+    return mapping
+
+
+def test_scatter_sections_keep_every_byte_and_only_unprovided_gaps_are_erased(tmp_path, monkeypatch):
+    mapping = synthetic_package(tmp_path, monkeypatch)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    image, metadata = variant.load_unlocked(tmp_path)
+    assert len(image.data) == 0x400000 and image.base == 0x08000000
+    assert image.format == 'ot208-unlocked-scatter'
+    assert metadata['variant'] == 'alnl1-unlocked'
+    for name, address, data in mapping:
+        offset = address - image.base
+        assert image.data[offset:offset + len(data)] == data
+        assert image.data[offset + len(data)] == 0xFF
+    assert metadata['composed_sha256'] == hashlib.sha256(image.data).hexdigest()
+    assert metadata['original_cipher_plaintext'] == 'NOT ESTABLISHED'
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+    assert variant.load_unlocked(tmp_path / 'ROM')[0].data == image.data
+
+
+@pytest.mark.parametrize('name', ['ROM', 'CUSTPACK_ROM', 'STUDYPARA_ROM', 'JUMP_TABLE', 'SECURE_RO'])
+def test_each_external_section_is_hash_guarded(tmp_path, monkeypatch, name):
+    synthetic_package(tmp_path, monkeypatch)
+    path = tmp_path / name
+    data = bytearray(path.read_bytes())
+    data[0] ^= 1
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match=f'{name} identity mismatch'):
+        variant.load_unlocked(tmp_path)
+
+
+def test_scatter_path_mapping_and_hash_are_both_checked(tmp_path, monkeypatch):
+    synthetic_package(tmp_path, monkeypatch)
+    scatter = tmp_path / 'scat.sca'
+    scatter.write_bytes(scatter.read_bytes().replace(b'0x083fa000', b'0x083fa004'))
+    with pytest.raises(ValueError, match='scatter identity mismatch'):
+        variant.load_unlocked(tmp_path)
+    monkeypatch.setattr(variant, 'SCATTER_SHA256', hashlib.sha256(scatter.read_bytes()).hexdigest())
+    with pytest.raises(ValueError, match='evidenced SECURE_RO mapping'):
+        variant.load_unlocked(tmp_path)
+    with pytest.raises(ValueError, match='directory or ROM'):
+        variant.load_unlocked(tmp_path / 'SECURE_RO')
+
+
+def test_overlapping_or_out_of_flash_sections_are_rejected(tmp_path):
+    (tmp_path / 'a').write_bytes(b'abcd')
+    digest = hashlib.sha256(b'abcd').hexdigest()
+    for sections, message in [
+        ((('a', 0x08000000, 4, digest), ('a', 0x08000002, 4, digest)), 'overlaps'),
+        ((('a', 0x07FFFFFF, 4, digest),), 'outside'),
+        ((('a', 0x083FFFFE, 4, digest),), 'outside'),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            variant._assemble(tmp_path, sections)
+
+
+def test_variant_selection_is_explicit_and_requires_evidenced_sram_capacity():
+    assert OT208Profile().variant == 'original'
+    with pytest.raises(ValueError, match='explicit ram_size'):
+        OT208Profile(variant='alnl1-unlocked')
+    with pytest.raises(ValueError, match='variant must'):
+        OT208Profile(variant='guess')
+    with pytest.raises(ValueError, match='unsigned 32-bit'):
+        OT208Profile(variant='alnl1-unlocked', ram_size='bad')
+    selected = load_profile(overrides=['variant=alnl1-unlocked', 'ram_size=0xa000'])
+    assert selected.variant == 'alnl1-unlocked' and selected.ram_size == 0xA000
+
+
+def test_real_unlocked_native_bootstrap_and_first_frame():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external scatter directory is not configured')
+    machine = OT208Machine(value, OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+                                              boot_power=True), stop_at='first_native_frame')
+    assert machine.run(1000) == 'first_native_frame'
+    assert machine.milestones['native_scatterload_complete']
+    assert machine.variant_metadata['variant'] == 'alnl1-unlocked'
+    assert machine.security.output_reads == 0
+    assert machine.u32(0x42DD8) == 0x0823C1E8
+    # The old assertion callback PC is ordinary code in this variant; the new
+    # callback is installed at 0x081D3EAC without replacing guest instructions.
+    assert machine.read(0x081D4108, 2) == machine.firmware.data[0x1D4108:0x1D410A]
+    assert machine.cpu.reg(15) == 0x081A2AD4
+    assert machine.first_frame is not None
+    assert machine.display.frame_count == 1
+    assert machine.first_frame.metadata['native_sha256'] == '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
+    assert machine.variant_metadata['original_cipher_plaintext'] == 'NOT ESTABLISHED'
+
+
+def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_board():
+    def board(variant_name):
+        machine = SimpleNamespace(profile=OT208Profile(variant=variant_name, ram_size=0xA000,
+                                                        downloads=False),
+                                  cpu=SimpleNamespace(reg=lambda n: 0),
+                                  trace=lambda *a, **kw: None)
+        return OT208Board(machine)
+    unlocked = board('alnl1-unlocked')
+    original = board('original')
+    for address in variant.UNLOCKED_TIMING_LATCHES:
+        assert unlocked.read(address, 2) == 0
+        unlocked.write(address, 2, 0)
+        assert unlocked.read(address, 2) == 0
+        with pytest.raises(Trap, match='TDMA event enable is unsupported'):
+            unlocked.write(address, 2, 0x1234)
+        for width in (1, 4):
+            with pytest.raises(Trap):
+                unlocked.read(address, width)
+            with pytest.raises(Trap):
+                unlocked.write(address, width, 0)
+        with pytest.raises(Trap):
+            original.read(address, 2)
+    unlocked.write(0x80000318, 2, 0x76C)
+    unlocked.write(0x80000328, 2, 0x11)
+    with pytest.raises(Trap):
+        original.write(0x80000318, 2, 0x76C)
+    with pytest.raises(Trap):
+        unlocked.write(0x80000318, 2, 0x777)
+
+
+@pytest.mark.parametrize('address', [0x0801F0AA, 0x0801F1B6])
+@pytest.mark.parametrize('kind,selected,fallback,actual', [
+    (1, 0x08001235, 0, 0x08001235),
+    (3, 0x08004567, 0x08001235, 0x08004567),
+    (3, 0, 0x08001235, 0x08001235),
+])
+def test_native_key_observer_follows_guest_kind3_null_fallback(address, kind, selected, fallback, actual):
+    code = 4
+    values = {0x7132C + 16 * code + 4 * kind: selected,
+              0x7132C + 16 * code: fallback}
+    memory = {0x712BE: code.to_bytes(2, 'little'), 0x712C0: kind.to_bytes(2, 'little'),
+              address: b'\xA0\x47'}
+    fake = SimpleNamespace(read=lambda a, n: memory[a], u32=lambda a: values[a],
+                           cpu=SimpleNamespace(reg=lambda n: actual),
+                           native_key_event_count=0, native_key_events=deque(),
+                           instruction_clock=lambda: 100, trace=lambda *a, **k: None)
+    def assertion(name, condition, **fields):
+        if not condition:
+            raise Trap(name)
+    fake.assertion = assertion
+    OT208Machine.observe_native_key(fake, None, address, 2, None)
+    assert fake.native_key_event_count == 1
+    assert fake.native_key_events[0]['kind'] == kind
+    assert fake.native_key_events[0]['handler'] == actual
