@@ -24,7 +24,7 @@ from .provisioning import create_security_engine
 from .security_operation import WRAPPERS, capture_native_security_call
 from .nvram_context import capture_native_nvram_context
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
-                      load_unlocked, assert_unlocked_bootstrap)
+                      load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
 
 class OT208Board:
@@ -321,7 +321,11 @@ class OT208Machine(CoreMachine):
         self.lcd = LCDController(self.capture_transfer if p.capture_frames else None)
         self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
-            writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else ())
+            writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
+            secsi_regions=((0x100, unlocked_virtual_identity(self.firmware.data)),)
+                if p.variant == UNLOCKED_VARIANT and p.nvram_policy == 'virtual' else (),
+            secsi_policy='EMULATOR POLICY: virtual test identity from external native prefix and native check digit'
+                if p.variant == UNLOCKED_VARIANT and p.nvram_policy == 'virtual' else None)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
         self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')

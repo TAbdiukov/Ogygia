@@ -95,3 +95,32 @@ An actual fresh unlocked run then reaches50,498,540 admitted instructions and
 External research capture: `runs/live-unlocked-20261101`. Further diagnostic
 continuation can reuse the paused guest while models are refined; milestone
 acceptance still requires an independent clean-start verification.
+
+## Security-sector identity and native validation
+
+The native AA/55/88 sequence enters the selected flash driver's SecSi view;
+byte loads read exactly offsets100..109 and AA/55/90/00 exits. This is the
+ten-byte NVRAM LID0050 `IMEI IMEISV` request. Its logical-to-physical sector
+mapping and the handset's factory identity remain UNKNOWN. Strict models supply
+no data; the explicit virtual-storage profile supplies a labelled virtual slot.
+
+Disproved policies: erasedFF bytes complete transport but fail the native
+seven-byte checksum; copying the image's unmodified identity default also fails.
+Descriptor5234 selects external native default082321B6, ten bytes with SHA-256
+`161b0b20a90c8e9b9d3437317d97ce2a5d05014b5908995d112c3da59915be21`.
+Its stored check byte is0 while actual native080CBB2C computes2.
+
+The virtual slot now preserves that external default's first seven bytes and
+last two bytes, deriving byte7 by the proved native rule: for each packed byte,
+add its low nibble and the decimal digit sum of twice its high nibble; the
+check digit is the negative total modulo10. Independent raw execution confirms
+100 vectors. Identity bytes are read from the external runtime image, never
+bundled; the guest's validator, resource flags, globals and instructions are
+unchanged. This virtual test identity is not a recovered factory IMEI.
+
+A new clean boot passes SecSi and the native identity check, reaching60,723,406
+admitted instructions and124,025 native program halfwords. The next actual stop
+is a sector-relative AA/55/80 erase-setup command at00002800. The nine-sector
+native allocation remains the mutation boundary. Validation:113 configured
+NOR/variant checks pass, including native-default identity and checksum guards.
+The user's seven-minute commit hold was observed before committing this slice.

@@ -13,6 +13,10 @@ from phoneemu.firmware import FirmwareImage
 
 
 UNLOCKED_VARIANT = 'alnl1-unlocked'
+UNLOCKED_IMAGE_SHA256 = '4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb'
+IDENTITY_DEFAULT_OFFSET = 0x2321B6
+IDENTITY_DEFAULT_SIZE = 10
+IDENTITY_DEFAULT_SHA256 = '161b0b20a90c8e9b9d3437317d97ce2a5d05014b5908995d112c3da59915be21'
 SCATTER_SHA256 = '57891b90890309a5fc3abd86f7474f753215bf29fb7595aa5e8f1f0000505f47'
 # name, runtime address, supplied length, SHA-256: metadata only, no image bytes.
 SECTIONS = (
@@ -95,3 +99,43 @@ def assert_unlocked_bootstrap(machine):
         machine.assertion(f'clear_{destination:08x}', machine.read(destination, size) == bytes(size),
                           destination=destination, size=size)
     machine.mark('native_scatterload_complete', pc=machine.cpu.reg(15))
+
+
+def unlocked_identity_default(firmware_data):
+    """Initialize an explicit virtual slot from this image's native LID50 default.
+
+    No identity bytes are bundled here. This is emulator-owned provisioning,
+    never evidence of the dumped handset's factory OTP or historical identity.
+    """
+    if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
+        raise ValueError('Virtual identity requires the verified external unlocked image')
+    firmware_data = bytes(firmware_data)
+    if len(firmware_data) != 0x400000 or hashlib.sha256(firmware_data).hexdigest() != UNLOCKED_IMAGE_SHA256:
+        raise ValueError('Virtual identity unlocked image identity mismatch')
+    result = firmware_data[IDENTITY_DEFAULT_OFFSET:IDENTITY_DEFAULT_OFFSET + IDENTITY_DEFAULT_SIZE]
+    if hashlib.sha256(result).hexdigest() != IDENTITY_DEFAULT_SHA256:
+        raise ValueError('Virtual identity native default identity mismatch')
+    return result
+
+
+def native_imei_check_digit(prefix):
+    """The native seven-byte packed-BCD checksum (unlocked 080CBB2C)."""
+    if (not isinstance(prefix, (bytes, bytearray, memoryview)) or len(prefix) != 7
+            or any((value & 15) > 9 or value >> 4 > 9 for value in prefix)):
+        raise ValueError('Virtual identity prefix must contain seven decimal packed-BCD bytes')
+    total = 0
+    for value in prefix:
+        doubled = 2 * (value >> 4)
+        total += (value & 15) + doubled // 10 + doubled % 10
+    return (-total) % 10
+
+
+def unlocked_virtual_identity(firmware_data):
+    """Provision a labelled virtual test identity, preserving the native prefix.
+
+    The image's default check byte is invalid under its own validator. Compute
+    that byte using the proved native rule; do not alter the image or validator.
+    """
+    result = bytearray(unlocked_identity_default(firmware_data))
+    result[7] = native_imei_check_digit(result[:7])
+    return bytes(result)

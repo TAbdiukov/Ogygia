@@ -97,6 +97,55 @@ def test_variant_selection_is_explicit_and_requires_evidenced_sram_capacity():
     assert selected.variant == 'alnl1-unlocked' and selected.ram_size == 0xA000
 
 
+def test_virtual_identity_uses_only_guarded_external_native_default(monkeypatch):
+    image = bytearray(b'\xFF' * 0x400000)
+    payload = bytes(range(variant.IDENTITY_DEFAULT_SIZE))
+    offset = variant.IDENTITY_DEFAULT_OFFSET
+    image[offset:offset + len(payload)] = payload
+    monkeypatch.setattr(variant, 'UNLOCKED_IMAGE_SHA256', hashlib.sha256(image).hexdigest())
+    monkeypatch.setattr(variant, 'IDENTITY_DEFAULT_SHA256', hashlib.sha256(payload).hexdigest())
+    result = variant.unlocked_identity_default(memoryview(image))
+    assert result == payload and isinstance(result, bytes)
+    image[offset] ^= 255
+    assert result == payload
+    with pytest.raises(ValueError, match='unlocked image identity'):
+        variant.unlocked_identity_default(image)
+    monkeypatch.setattr(variant, 'UNLOCKED_IMAGE_SHA256', hashlib.sha256(image).hexdigest())
+    with pytest.raises(ValueError, match='native default identity'):
+        variant.unlocked_identity_default(image)
+    for value in (None, 'path', b'short image'):
+        with pytest.raises(ValueError):
+            variant.unlocked_identity_default(value)
+
+
+def test_real_unlocked_identity_slot_is_initialized_from_native_external_default():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external scatter directory is not configured')
+    machine = OT208Machine(value, load_profile('profiles/ot208-unlocked.toml'))
+    start = variant.IDENTITY_DEFAULT_OFFSET
+    original = machine.firmware.data[start:start + variant.IDENTITY_DEFAULT_SIZE]
+    expected = variant.unlocked_virtual_identity(machine.firmware.data)
+    assert expected[:7] == original[:7] and expected[8:] == original[8:]
+    assert expected[7] == variant.native_imei_check_digit(original[:7])
+    assert machine.flash.secsi_regions == ((0x100, 0x10A, expected),)
+    assert 'virtual test identity' in machine.flash.secsi_policy
+    assert hashlib.sha256(original).hexdigest() == variant.IDENTITY_DEFAULT_SHA256
+    assert machine.flash.snapshot()['secsi']['factory_identity'] == 'UNKNOWN'
+
+
+@pytest.mark.parametrize('prefix,expected', [(bytes(7), 0), (bytes([0x12]) * 7, 2),
+                                            (bytes([0x99]) * 7, 4)])
+def test_native_virtual_identity_check_digit(prefix, expected):
+    assert variant.native_imei_check_digit(prefix) == expected
+
+
+@pytest.mark.parametrize('prefix', [b'short', bytes(8), bytes([0xFA]) * 7, None])
+def test_virtual_identity_rejects_non_decimal_or_wrong_length_prefix(prefix):
+    with pytest.raises(ValueError):
+        variant.native_imei_check_digit(prefix)
+
+
 def test_real_unlocked_native_bootstrap_and_first_frame():
     value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not value:
