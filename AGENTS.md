@@ -30,3 +30,13 @@ the supplied binary/C evidence, implement the narrow supported behavior, add
 a regression test, and continue toward the firmware-generated GUI and input
 milestones. Keep unknown behavior diagnostic until supported; this experience
 does not justify blanket success returns or invented hardware behavior.
+
+# Current OT-208 scope
+
+The user has shelved further locked/original-image bring-up. Normal launches
+of that exact image should render its native startup logo, stop there and
+clearly show that the logo is its current support limit. Preserve its existing
+evidence and regressions; do not pursue its cipher as the active milestone.
+Continue executable bring-up and GUI/input milestones with the explicitly
+selected external ALNL1 unlocked package. Keep compatibility policies visible
+and narrow; the existing restrictions on invented hardware outputs still apply.

@@ -21,7 +21,12 @@ backend. Firmware, C exports and generated raw inventories remain outside Git.
 | M2-T04 Periodic GPT and level IRQ | Model complete; native expiration unaccepted | CONFIRMED documentation/raw countdown and read-clear/bitmap EOI contract; instruction timing and restart are policy. | Independent deadline/controller tests pass; neither strict boot reaches a periodic expiration before its cipher stop. |
 | M3-T01 Tasking | In progress | STRONG INFERENCE: native Nucleus scheduler present and copied to SRAM; no task/message acceptance yet. | Two firmware tasks exchange a message; no blanket external success. |
 | M5-T01 Authentic frame | Complete for startup logo | CONFIRMED: native 128x128 RGB565 ALCATEL logo, source59CE0, original LCD transfer081A300E; exact buffer hash and integrated PNG capture. | Real image, producing trace, native descriptors and visual inspection pass; this does not establish Home or general composition. |
-| M6-T01 Physical key | Pending enabled security transforms | Label/keymap and native IRQ path established; original requires mode2 then14; the explicit unlocked variant still requests mode14 after801 program operations. | Establish the cipher/parameters or authentic hardware outputs; physical key down/up must then reach a native callback and change frame. Host tests alone do not pass. |
+| M6-T01 Physical key on unlocked firmware | Active bring-up | Label/keymap and native IRQ path established; the explicit unlocked variant requests mode14 after801 program operations. | Resolve its provisioning boundary under an explicit supported policy; physical key down/up must reach a native callback and change frame. Host tests alone do not pass. |
+
+The locked/original image is intentionally scoped to its native startup logo.
+Further locked-image cipher work is shelved at the user's request; the recorded
+strict mode2 evidence remains available. Active continuation, tasking and key
+milestones apply to the external unlocked package.
 
 First acceptance target is an authentic frame, then a physical key event and
 visible UI transition. A diagnostic stop is progress evidence, not either target.
