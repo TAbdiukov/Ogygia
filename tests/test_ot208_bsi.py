@@ -1,7 +1,7 @@
 """BSI boot context is retained data, never a made-up RF response."""
 import pytest
 
-from ot208.bsi import BASE, BSIRegisters
+from ot208.bsi import BASE, CONTROL_OFFSETS, BSIRegisters
 from phoneemu.errors import Trap
 
 
@@ -21,7 +21,8 @@ def test_default_zero_is_labelled_as_policy_and_reads_do_not_change_data():
         assert bsi.read(BASE + 0x10, 4) == 0
     assert bsi.snapshot() == before
     assert before['configured_boot_data'] == before['configured_boot_aux'] == 0
-    assert before['controls_and_transfers'] == before['rf_responses'] == 'unsupported'
+    assert before['rf_responses'] == 'unsupported'
+    assert 'active transfers unsupported' in before['controls_and_transfers']
 
 
 def test_native_marker_selects_second_retained_word_without_special_device_behavior():
@@ -65,10 +66,9 @@ def test_invalid_word_write_cannot_modify_retained_context(value):
     assert bsi.snapshot() == before
 
 
-@pytest.mark.parametrize('offset,value', [(0, 0xA7), (0, 0xAF), (4, 0x1F),
-                                       (0xC, 20), (0x190, 0xFFFFFFFF),
-                                       (0x194, 15), (0x1A0, 0), (0x1A4, 44),
-                                       (9, 0), (0x14, 0)])
+@pytest.mark.parametrize('offset,value', [(0x190, 0xFFFFFFFF), (0x194, 15),
+                                       (0x1A0, 0), (0x198, 0), (0x19C, 0),
+                                       (0x18, 0), (0x180, 0), (9, 0)])
 def test_controls_immediate_transfers_and_unobserved_registers_remain_diagnostic(offset, value):
     bsi = BSIRegisters()
     before = bsi.snapshot()
@@ -92,3 +92,80 @@ def test_relocated_instance_keeps_exact_address_bounds():
     assert bsi.read(0x12340010, 4) == 13
     with pytest.raises(Trap, match='Unknown essential BSI'):
         bsi.read(BASE + 8, 4)
+
+
+def test_native_control_reset_and_complete_inactive_initialization_path():
+    bsi = BSIRegisters(0xABCD, 0x1357)
+    assert bsi.read(BASE, 2) == 0
+    native_control = bsi.read(BASE, 2) & 0xFEFF
+    bsi.write(BASE, 2, native_control)
+    assert len(CONTROL_OFFSETS) == 44
+    for offset in sorted(CONTROL_OFFSETS):
+        bsi.write(BASE + offset, 2, 20)
+    bsi.write(BASE, 2, native_control | 0x100)
+    for offset in sorted(CONTROL_OFFSETS):
+        bsi.write(BASE + offset, 2, 20)
+    bsi.write(BASE, 2, 0xA7)
+    bsi.write(BASE + 0x1A4, 2, 44)
+    assert bsi.read(BASE, 2) == 0xA7
+    assert bsi.read(BASE + 0x1A4, 2) == 44
+    assert bsi.registers == {8: 0xABCD, 0x10: 0x1357}
+    snapshot = bsi.snapshot()
+    expected = {BASE + offset: 20 for offset in CONTROL_OFFSETS}
+    assert snapshot['inactive_write_controls'] == snapshot['inactive_active_controls'] == expected
+    assert snapshot['rf_responses'] == 'unsupported'
+
+
+def test_active_buffer_control_selection_never_fills_an_unprogrammed_bank():
+    bsi = BSIRegisters()
+    with pytest.raises(Trap, match='no prior native'):
+        bsi.read(BASE + 4, 2)
+    bsi.write(BASE + 4, 2, 20)
+    assert bsi.read(BASE + 4, 2) == 20
+    bsi.write(BASE, 2, 0x100)
+    with pytest.raises(Trap, match='no prior native'):
+        bsi.read(BASE + 4, 2)
+    bsi.write(BASE + 4, 2, 20)
+    assert bsi.read(BASE + 4, 2) == 20
+    with pytest.raises(Trap, match='active-buffer data read'):
+        bsi.read(BASE + 8, 4)
+    with pytest.raises(Trap, match='active-buffer data write'):
+        bsi.write(BASE + 8, 4, 1)
+
+
+@pytest.mark.parametrize('value', [8, 0xAF, 0x1FF, 0x200, -1, True, None])
+def test_immediate_transfer_and_unsupported_control_fields_never_succeed(value):
+    bsi = BSIRegisters()
+    before = bsi.snapshot()
+    with pytest.raises(Trap, match='immediate transfer or reserved'):
+        bsi.write(BASE, 2, value)
+    assert bsi.snapshot() == before
+
+
+@pytest.mark.parametrize('offset', [4, 0x13C, 0x144, 0x174])
+@pytest.mark.parametrize('value', [0, 19, 0x1F, 0x3FF, True, None])
+def test_only_observed_reserved_event20_slot_configuration_is_passive(offset, value):
+    bsi = BSIRegisters()
+    with pytest.raises(Trap, match='inactive event20'):
+        bsi.write(BASE + offset, 2, value)
+    assert bsi.write_controls == bsi.active_controls == {}
+
+
+@pytest.mark.parametrize('offset', [0, 4, 0x13C, 0x144, 0x174, 0x1A4])
+@pytest.mark.parametrize('width', [1, 4, 8, True])
+def test_passive_control_path_preserves_exact_halfword_widths(offset, width):
+    bsi = BSIRegisters()
+    with pytest.raises(Trap, match='width'):
+        bsi.read(BASE + offset, width)
+    with pytest.raises(Trap, match='width'):
+        bsi.write(BASE + offset, width, 0)
+
+
+@pytest.mark.parametrize('value', [0, 28, 43, 45, 0xFFFF, True, None])
+def test_unprogrammed_pair_count_and_unobserved_pair_requests_are_diagnostic(value):
+    bsi = BSIRegisters()
+    with pytest.raises(Trap, match='no prior native'):
+        bsi.read(BASE + 0x1A4, 2)
+    with pytest.raises(Trap, match='only native44-slot'):
+        bsi.write(BASE + 0x1A4, 2, value)
+    assert bsi.pair_count is None
