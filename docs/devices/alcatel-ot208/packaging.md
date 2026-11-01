@@ -1,5 +1,33 @@
 # Standalone OT-208 checkpoint builds
 
+## Accepted first-frame packages — sourcef6f7944
+
+Debug and release packages were built from a clean, immutable detached
+worktree at `f6f794422d079355f54d2498463d0218d1f2f48f`. Each passed help and
+the original external-image first-frame run with exit0 at081A3010,128x128,
+and the pinned raw/native/canvas hash from [frame evidence](first-frame.md).
+Both manifests record `checkpoint_mixed=false` and246 hashed package files.
+
+Retained stage names under `%LOCALAPPDATA%\w5200emu\ot208\packages`:
+
+- `debug-33a2c581f0c74860b8a39937fd274036`
+- `release-57ecdc0635644a2b82e82bfea4139137`
+
+Each stage contains `dist/w5200emu-<mode>/w5200emu-<mode>.exe`, its adjacent
+runtime dependencies, `build-manifest.json`, `build-report.md` and external
+smoke evidence. Keep the executable with its distribution directory.
+
+The source audit checked154 project modules, including transitive shared-device
+imports: all came from the immutable build worktree, with no mutable-root source
+imports. The selected native helper matches its package hash; pygame's default
+font asset is included and has a valid font header. Firmware, reference C and
+runtime captures are excluded from the distribution itself.
+
+The actual release window was also opened with the original image, visually
+reviewed showing the complete native logo and fitted keypad, then closed
+normally with exit0. This accepts the startup display only. Full secure boot,
+native key-to-UI transition and persistence remain unaccepted.
+
 ## 2026-11-01 diagnostic checkpoint
 
 The independent `scripts/build_ot208.ps1` built debug and release Windows
