@@ -121,7 +121,7 @@ keeps identification-only NOR. The copied helper also reads retained word
 remap state3. No reset value, adjacent-register read or access-width fallback is
 created. See [native NOR evidence](flash-evidence.md).
 
-**CONFIRMED runtime:** the integrated continuation performs801 native halfword
+**Historical strict-profile checkpoint:** the integrated continuation performs801 native halfword
 programs, then stops at `080D68DC` on the first enabled Security Engine mode14
 output (`C0E`, seed `FEDCBA98`). Source writes1, output reads0; no cipher result
 is supplied. Both this variant and the original image retain the same first
@@ -141,7 +141,11 @@ an odd mode would not produce passthrough. **No legitimate clear-data reader
 was observed in this native path.** See the complete
 [Security Engine call-chain evidence](security-engine.md#unlocked-package-still-requests-mode14).
 The package name therefore does not establish that its sections can reach Home
-without hardware-supported SECRO processing.
+without hardware-supported SECRO processing. The active
+[unlocked compatibility profile](unlocked-progress.md) explicitly supplies the
+package's exact clear provisioning data and virtual encoding for native-created
+runtime storage. Those policies pass this boundary without implementing the
+hardware cipher; unknown/imported ciphertext remains diagnostic.
 
 Regression coverage includes synthetic external-section assembly/hash/mapping
 failures, explicit variant selection, exact-width configuration boundaries,

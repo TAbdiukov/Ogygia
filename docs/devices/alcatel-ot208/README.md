@@ -14,8 +14,10 @@ decompiler C or embeds the image. Unknown services and essential MMIO trap.
 The separately supplied [ALNL1 unlocked scatter variant](unlocked-variant.md)
 also renders its own native startup frame through explicit hash-guarded intake.
 Active bring-up uses the supplied clear-data provisioning and virtual runtime
-storage policies approved by the user. Native protected-file initialization now
-continues beyond the logo; the hardware cipher remains unimplemented.
+storage policies approved by the user. Native protected-file initialization,
+bounded flash erase/program and validated L1 task dispatch continue beyond the
+logo. DSP/peripheral initialization is the active boundary; the hardware cipher
+remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
 ## Run and configuration
 
@@ -43,6 +45,16 @@ is retained only as a `ui-first` transport fixture. Its clear-feature-flag
 configuration is disproved for normal boot and it does not resolve mode2 or
 establish authentic decryption. First startup-frame acceptance needs no replay.
 
+Continue the unlocked package with its explicit compatibility profile:
+
+```powershell
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --headless --output C:\captures\ot208-unlocked --max-quanta 2000
+```
+
+Its clear SECRO data comes only from the supplied external package. Virtual
+storage supports firmware-created records and a native-validated virtual test
+identity; it does not decrypt imported ciphertext or recover factory data.
+
 Rerun the supplied scanner with explicit external input and output paths:
 
 ```powershell
@@ -59,7 +71,7 @@ references and extracted inventories stay outside Git.
 Enter=OK, F1/F2=softkeys, Left/Right=navigation, Escape=End and number-row
 scancodes=digits. Labels come from the firmware factory test. Up/Down/# have
 no established contact. Host contact transport is tested; the native key-event
-and visible UI-transition milestone remains open at the Security Engine stop.
+and visible UI-transition milestone remains open during unlocked bring-up.
 The window fits the desktop using integer scaling and retains the authentic
 frame when stopped. Close it normally, or use `--exit-on-stop` for automation.
 
@@ -111,6 +123,9 @@ the current virtual-board identity and deterministic seed inputs.
 - [Active unlocked continuation and approved profiles](unlocked-progress.md)
 - [Native NVRAM record evidence](nvram-evidence.md)
 - [NOR program and filesystem-region evidence](flash-evidence.md)
+- [TDMA instruction clock](tdma-evidence.md), [BSI configuration](bsi-evidence.md) and [power gates](power-gates-evidence.md)
+- [Passive DSP patch configuration](dsp-patch-evidence.md) and [AFE configuration](afe-config-evidence.md)
+- [Read-only native MMI queue observation](queue-evidence.md)
 - [Security research and disproved alternatives](security-research.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
