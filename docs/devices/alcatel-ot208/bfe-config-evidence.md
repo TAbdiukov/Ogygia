@@ -39,12 +39,18 @@ and reject nonzero writes; that reserved-bit policy is explicit.
 | `80500400` | BBTX_AC_CON0 | `3FFF` | `0000` |
 | `80500404` | BBTX_AC_CON1 | writable `1FFF` only | low13=`0`; high3 UNKNOWN |
 | `80500408` | BBTX_AC_CON2 | `1FEF` | `0000` |
+| `80410020..5C`, stride4 | RX_RAM1 coefficient fields | `03FF` | `0000` |
+| `80410070..AC`, stride4 | RX_RAM0 coefficient fields | `03FF` | `0000` |
 
 BBTX control0 bit15 is read-only CALRCDONE, reset0. Bit14 starts calibration
 and remains unsupported. Control1 bits15:13 are read-only CALRCOUT with an
 unspecified reset. Writes cannot establish either read-only output; their echo
 bits are discarded. Control1's ordinary full-register read therefore remains
 diagnostic, including after a write. No calibration-complete bit is synthesized.
+The control1 diagram resets CALRCCNT to0 while the same page's prose calls22 a
+default and calibration programming value. The model follows the diagram's0
+as an explicit reset choice; this is not an unambiguous physical measurement.
+Calibration starts remain diagnostic under either interpretation.
 
 ## Guarded nonessential CALRCOUT representative
 
@@ -76,7 +82,7 @@ and `8D00` only select a workaround involving `80500500`; they do not establish
 the phone's identity. A separately selected virtual board revision is distinct
 from this component's passive fields and from recovered hardware evidence.
 
-Validation:28 component checks pass with external unlocked firmware configured.
+The initial control slice passed28 component checks with external unlocked firmware configured.
 They cover reset/mask retention, exact widths, unsupported starts/reserved bits,
 read-only write echoes and strict generic output reads. Independent fixtures
 check the opaque policy's profile/image/PC/code guards. An isolated raw native
@@ -87,3 +93,34 @@ The separately checked opaque proof covers240 raw function executions.
 The actual unlocked continuation reaches the same revision boundary after
 62,564,848 admitted instructions. Only the native startup frame is accepted;
 this configuration slice does not establish a GUI key event or radio operation.
+
+## Native coefficient-table writes
+
+CONFIRMED runtime: after an explicitly selected virtual analog revision, native
+`080EC40E` writes halfword `FFFF` to `80410020`. Raw `080EC400` reads a signed
+halfword count from external ROM `0826DDB8`, copies that many halfwords to
+word-spaced `80410020` fields, then repeats from `0826DDD0` to `80410070`.
+Both supplied counts are11; each documented bank has16 entries. No coefficient
+read, filtering result or RX sample is required by this initialization loop.
+
+The [manufacturer's section5.2.5.1](https://device.report/m/c9e153670c7ff6adbf1a964e21b7c7c3d0dd289b0269585cf77c5287654a6581.pdf#page=230)
+specifies ten-bit coefficients, agreeing with register diagrams showing bits9:0.
+Detailed register prose gives a conflicting nine-bit signed range. That
+contradiction is preserved: the external native table includes `012A` (298),
+which a signed nine-bit interpretation would change to a negative value.
+The ten-bit field interpretation is STRONG INFERENCE, not a claim of measured
+silicon behavior or a tested FIR response.
+
+The component accepts exact halfword field encodings `0000..03FF` and valid
+ten-bit signed extensions `FE00..FFFF`. It retains field bits9:0, rejects other
+reserved encodings, and records each complete architectural write payload
+separately. Thus `FFFF` remains `FFFF` in bus metadata while field readback is
+`03FF`; `012A` remains298. Coefficients are loaded from the external image at
+runtime and are not embedded in the emulator.
+
+Extension validation:71 component checks plus30 independent opaque-proof cases
+pass,101 total. The latter execute240 raw function runs. The component checks
+include an isolated real-image execution of both `080EC400` loops, comparing all
+22 actual addresses, widths and payloads to the externally read tables. This
+accepts passive configuration only; active RX/TX windows, samples and DSP/RF
+outputs remain unsupported.

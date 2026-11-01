@@ -21,7 +21,7 @@ def test_documented_resets_do_not_invent_unknown_outputs():
     with pytest.raises(Trap, match='CALRCOUT is UNKNOWN'):
         registers.read_override(bfe.CALRCOUT, 2)
     assert registers.read_override(0x80500004, 2) is None
-    assert registers.read_override(0x80410020, 2) is None
+    assert registers.read_override(0x804100B0, 2) is None
     assert registers.snapshot()['opaque_calrcout_reads'] == 0
 
 
@@ -138,7 +138,7 @@ def test_opaque_policy_requires_exact_profile_image_and_live_code(monkeypatch):
 
 def test_unknown_addresses_and_invalid_state_do_not_gain_defaults():
     registers = bfe.BFEConfiguration({})
-    for address in (0x80500004, 0x80500500, 0x80410004, 0x80410020, 0x80410070):
+    for address in (0x80500004, 0x80500500, 0x80410004, 0x80410022, 0x804100B0):
         assert registers.read_override(address, 2) is None
         assert registers.write_override(address, 2, 0) is False
     with pytest.raises(Trap, match='read-only output bits'):
@@ -191,3 +191,62 @@ def test_external_raw_native_rmw_reaches_unknown_mixed_id_without_calibration():
     assert registers.opaque_reads == 1
     assert registers.read_override(bfe.CALIBRATION, 2) & 0xC000 == 0
     assert all(width == 2 for _, width, _ in accesses)
+
+
+@pytest.mark.parametrize('value,field', [(0xFFFF, 0x3FF), (0xFFF1, 0x3F1),
+                                       (0xFE00, 0x200), (0x012A, 0x12A),
+                                       (0, 0), (0x03FF, 0x3FF)])
+def test_coefficient_payload_and_ten_bit_field_are_distinct(value, field):
+    registers = bfe.BFEConfiguration({})
+    assert registers.write_override(0x80410020, 2, value)
+    assert registers.read_override(0x80410020, 2) == field
+    snapshot = registers.snapshot()
+    assert snapshot['coefficient_bus_writes']['80410020'] == value
+    assert snapshot['coefficient_field_mask'] == 0x3FF
+    assert 'prose range contradicts' in snapshot['coefficient_mask_confidence']
+
+
+@pytest.mark.parametrize('value', [0x0400, 0x1234, 0xFDFF, 0xFC00])
+def test_coefficient_unknown_reserved_encodings_do_not_get_masked_to_success(value):
+    registers = bfe.BFEConfiguration({})
+    with pytest.raises(Trap, match='coefficient encoding'):
+        registers.write_override(0x80410070, 2, value)
+    assert registers.coefficient_writes == 0
+    assert registers.read_override(0x80410070, 2) == 0
+
+
+def test_external_native_coefficient_loops_use_bounded_halfword_tables():
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not path:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_WRITE
+    from unicorn.arm_const import UC_ARM_REG_LR
+    image = load_unlocked(path)[0].data
+    expected = []
+    for source, destination in [(0x26DDB8, 0x80410020), (0x26DDD0, 0x80410070)]:
+        count = int.from_bytes(image[source:source + 2], 'little', signed=True)
+        assert count == 11 and count <= 16
+        for index in range(count):
+            offset = source + 2 + index * 2
+            expected.append((destination + index * 4, 2,
+                             int.from_bytes(image[offset:offset + 2], 'little')))
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0x08000000, 0x400000)
+    uc.mem_write(0x08000000, image)
+    uc.mem_map(0x80410000, 0x1000)
+    registers, actual = bfe.BFEConfiguration({}), []
+
+    def write(cpu, kind, address, width, value, user):
+        actual.append((address, width, value))
+        assert registers.write_override(address, width, value)
+
+    uc.hook_add(UC_HOOK_MEM_WRITE, write, begin=0x80410000, end=0x80410FFF)
+    uc.reg_write(UC_ARM_REG_LR, 0x08000001)
+    uc.emu_start(0x080EC401, 0x08000000, count=1000)
+    assert actual == expected
+    assert registers.coefficient_writes == 22
+    for address, width, value in expected:
+        assert address in bfe.COEFFICIENTS and width == 2
+        assert registers.backing[address] == value & 0x3FF
+        assert registers.coefficient_bus_writes[address] == value
