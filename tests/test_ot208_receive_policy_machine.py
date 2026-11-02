@@ -22,11 +22,12 @@ def create_machine():
     image = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not image:
         pytest.skip('external unlocked firmware is not configured')
-    def create(*, selected=False):
+    def create(*, selected=False, deferred=False):
         profile = load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
         profile = replace(profile, entry=0x08000000, reset_cpsr=0x13, remap=False,
             boot_power=False, boot_inputs=False, assert_bootstrap=False, capture_frames=False,
-            receive_policy='virtual-underflow' if selected else 'strict')
+            receive_policy='virtual-underflow' if selected else 'strict',
+            deferred_receive_policy='virtual-underflow' if deferred else 'strict')
         return OT208Machine(image, profile)
     return create
 
