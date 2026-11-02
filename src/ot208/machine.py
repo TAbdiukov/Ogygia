@@ -47,6 +47,7 @@ from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
 from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy
 from .afe_pending_audio_start import AFEPendingAudioStart
 from .vbi_pending_audio_notification import VBIPendingAudioNotification
+from .analog_audio_power_request import AnalogAudioPowerRequest
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -189,6 +190,12 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        analog_power = getattr(self.machine, 'analog_audio_power_request', None)
+        if analog_power is not None:
+            value = analog_power.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
         vbi = getattr(self.machine, 'vbi_pending_audio_notification', None)
         if vbi is not None:
             value = vbi.read_override(address, width,
@@ -526,6 +533,11 @@ class OT208Board:
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             self.machine.trace('boot', 'native_vbi_pending_audio_notification', **vbi.trace_snapshot())
             return
+        analog_power = getattr(self.machine, 'analog_audio_power_request', None)
+        if (analog_power is not None and analog_power.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            self.machine.trace('boot', 'native_analog_audio_power_request', **analog_power.trace_snapshot())
+            return
         if (self.dsp_configuration is not None
                 and self.machine.cpu.reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
                 and self.dsp_configuration.runtime_zero_mode_preflight(address, width, value,
@@ -771,6 +783,7 @@ class OT208Machine(CoreMachine):
         self.dsp_upsample_fir_copy = None
         self.afe_pending_audio_start = None
         self.vbi_pending_audio_notification = None
+        self.analog_audio_power_request = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -861,6 +874,10 @@ class OT208Machine(CoreMachine):
                     afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
                     sherif_snapshot=lambda: self.board.sherif.snapshot(),
                     sherif_words=lambda: self.board.sherif.known_words, enabled=True)
+                self.analog_audio_power_request = AnalogAudioPowerRequest(self.firmware.data,
+                    self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                    afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
+                    vbi_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(), enabled=True)
             self.board.dsp_configuration.configure_audio_interrupts(
                 audio_snapshot=self.board.dsp_audio_configuration.snapshot,
                 bridge_snapshot=self.board.dsp_bridge.snapshot)
@@ -1892,6 +1909,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'afe_pending_audio_start', None) is not None else None),
                     vbi_pending_audio_notification=(self.vbi_pending_audio_notification.snapshot()
                         if getattr(self, 'vbi_pending_audio_notification', None) is not None else None),
+                    analog_audio_power_request=(self.analog_audio_power_request.snapshot()
+                        if getattr(self, 'analog_audio_power_request', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()

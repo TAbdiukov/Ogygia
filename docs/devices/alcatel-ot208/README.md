@@ -168,6 +168,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Passive native audio FIR configuration copy](dsp-upsample-fir-copy-evidence.md)
 - [Guarded pending audio-operation request, without DSP completion](afe-pending-audio-start-evidence.md)
 - [Pending native MCU-to-DSP audio notification](vbi-pending-audio-notification-evidence.md)
+- [Guarded queued analog-audio power request](analog-audio-power-request-evidence.md)
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Approved bounded receive test continuation for one identified job](virtual-receive-job-underflow-proposal.md)
 - [Receive callbacks alongside native MCU audio-active bookkeeping](receive-job-audio-state-evidence.md)

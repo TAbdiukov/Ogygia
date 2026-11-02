@@ -23,13 +23,14 @@ the enlarged-looking gray strokes are native asset content. This establishes
 native image decoding and display refresh, not Home or completed animation.
 See [the pixel and producer evidence](post-logo-animation.md).
 
-Two complete external checkpoints under
-`cold-unlocked-bounded-gaps-20261103` establish the latest boundaries:
+Selected complete external checkpoints under
+`cold-unlocked-bounded-gaps-20261103` establish these recorded boundaries:
 
 | Checkpoint | Confirmed boundary | Diagnostic SHA256 |
 | --- | --- | --- |
 | `afe-start-to-vbi-request-checkpoint` | H16 `0838→80320004`, PC`08184B86`, CPU184,997,352/device199,312,008 | `04833c3058215b772082def86bb7ab6688a6915d5e4c739dad56784e81a5a0f2` |
 | `vbi-output-to-audio-active-receive-checkpoint` | Deferred2216 H16 read at`0818365E`, CPU185,153,931/device199,468,587 | `8b41633690220a05ade94844f57e6a7c9307cd77de37b8940aa2530dd9d8fa98` |
+| `marker-history-to-analog-audio-power-checkpoint` | H16 `00FF→80500208`, PC`080D8EAA`, CPU185,317,338/device199,631,994 | `468d04c58bb79c4c58fca8604aec677086eb5d050d85dc71b0f39b7aba4fc7f2` |
 
 At the second checkpoint,2220 actual MCU command3 records remain pending.
 The selected identified-job input has supplied6633 approved test words and
@@ -38,6 +39,14 @@ are`0000/1002`. Ordinary audio state`45BAC` is`0010`, and the first native
 audio queue entry is consumed, producer/consumer1/1. These are MCU software
 states, not proof that the physical AFE/DSP executed, generated samples or
 acknowledged playback. Native key events remain0.
+
+Subsequent controlled headless execution publishes the already approved
+inputs through logical2223, retaining2228 pending MCU commands. Job-input
+words reach6657. The firmware itself consumes the queued marker, advancing
+its real consumer counter555→556; the accounting refinement creates no extra
+marker input or callback. It then reaches the analog power request in the
+table above. Frames3 and native key events0 remain unchanged. Physical power
+stabilization, sound generation and DSP acknowledgement remain unsupported.
 
 ## Current MMI work and asynchronous audio
 
@@ -70,7 +79,10 @@ DSP-produced result. Later MED code reads`5800041C` at`081880E6`, authors
 request1 at`08188108`, then requires response2 at`08188112`; its bounded
 sleep/assert path is real firmware. A retained MCU-authored0 or1 does not
 establish response2. Whether this later audio dependency prevents Home is
-still **UNKNOWN**; the MMI task is independently progressing.
+still **UNKNOWN**; the MMI task is independently progressing. Later saved MED
+context already contains the native sleep return`0818813B` inside this wait,
+and actual SHERIF history retains its request1 store. A read-only observer
+attached after that entry cannot establish that the wait was unvisited.
 
 ## Next native observers and remaining acceptance
 

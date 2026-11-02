@@ -212,3 +212,11 @@ request in each later epoch. All224 configured component/profile/Board checks
 pass without skips. Saved MED state independently proves that the native
 playback acknowledgement wait has already begun; no response2 is supplied.
 Current Home and physical-key acceptance remain open.
+
+Firmware consumes its queued marker itself, advancing555→556, and reaches
+the next analog-audio output00FF@80500208 at080D8EAA, CPU185,317,338. The
+primary manual recommends this word; a bounded owner captures its exact first
+queued request while retaining unknown physical readback/stabilization. Native
+helper-return and related AFE/VBI/Board checks pass413 cases without skips.
+All2228 DSP commands and existing audio requests remain pending. No audio
+reply, samples or physical-ready input is supplied; Home/key remains open.

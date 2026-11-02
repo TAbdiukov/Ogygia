@@ -1915,6 +1915,38 @@ in this log.
   Compilation and whitespace checks pass. This remains the same approved
   job-input scope, with all2224 requests and AFE/VBI outputs pending.
 
+### Marker callback consumed natively; analog-audio power output boundary
+
+- CONFIRMED controlled continuation through the224-checked marker refinement
+  publishes12 actual receive words, reaching6657 job words and next serial2224.
+  Firmware consumes pending marker854 itself, advancing issued/consumed555→556.
+  Its accepted-write barrier becomes30009, beyond the earlier pending-write
+  count30003 because intervening MCU stores are real. No counter was rebased.
+- The next stop is H16 `80500208=00FF` at080D8EAA,
+  CPU185,317,338/device199,631,994. All2228 captured receive commands and the
+  AFE/VBI outputs remain pending. Programs285,498, frames3 and key callbacks0.
+- Complete external `marker-history-to-analog-audio-power-checkpoint` has
+  matching RAM, SRAM, trace and diagnostic SHA256
+  `468d04c58bb79c4c58fca8604aec677086eb5d050d85dc71b0f39b7aba4fc7f2`.
+  The preceding analog control word is0. This actual MCU output is being
+  checked against the native register-write queue, raw code, supplied C and
+  primary hardware register evidence; it establishes no physical power-ready
+  state, analog stabilization, samples or DSP playback acknowledgement.
+- CONFIRMED primary: printed page311 recommends full word00FF for the
+  analog-audio power-control register. Its five documented R/W controls do not
+  establish the reserved lanes' physical readback or power stabilization.
+  The bounded owner captures this one authored request from the actual first
+  consumed register-write queue entry and preservesFF in shared backing.
+- Raw code and supplied C establish that zero ordinary operation guards skip
+  all later device accesses in this native queue-helper tail. The external
+  regression runs its unchanged return to080D9784 without additional reads or
+  outputs. Full-port readback, future stop/retry and generic zero overwrite
+  remain diagnostic after the captured request; AFE/VBI outputs stay pending.
+- The configured analog/AFE/VBI component/native/Board/guard union passes413
+  checks without skips in29.03 seconds. Compilation and whitespace checks pass.
+  This is a focused regression, not a new full-repository run or Home/audio
+  acceptance claim.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

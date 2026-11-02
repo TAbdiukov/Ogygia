@@ -125,6 +125,8 @@ class AFEConfiguration:
             # The separate bounded owner captured an MCU start request. This
             # does not establish a quiescent engine or permit a passive stop.
             raise Trap('Unsupported OT208 AFE pending audio start: future operation overwrite remains diagnostic')
+        if address == 0x80500208 and self.backing.get(address) == 0xFF:
+            raise Trap('Unsupported OT208 pending analog audio power request: future overwrite remains diagnostic')
         if address == 0x80400018 and self.retain_iir_request and type(value) is int and value == 8:
             if any(type(self.backing.get(operation)) is not int or self.backing[operation] != 0
                    for operation in (0x80400000, 0x80400020)):
