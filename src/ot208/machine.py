@@ -48,6 +48,7 @@ from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy
 from .afe_pending_audio_start import AFEPendingAudioStart
 from .vbi_pending_audio_notification import VBIPendingAudioNotification
 from .analog_audio_power_request import AnalogAudioPowerRequest
+from .virtual_initial_playback_ack import VirtualInitialPlaybackAck
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -190,6 +191,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        playback_ack = getattr(self.machine, 'virtual_initial_playback_ack', None)
+        if playback_ack is not None:
+            value = playback_ack.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_initial_playback_ack_input', **playback_ack.snapshot())
+                return value
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
         if analog_power is not None:
             value = analog_power.read_override(address, width,
@@ -552,6 +560,10 @@ class OT208Board:
             return
         if (self.sherif is not None and self.sherif.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15))):
+            playback_ack = getattr(self.machine, 'virtual_initial_playback_ack', None)
+            if (playback_ack is not None and playback_ack.observe_native_request(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                self.machine.trace('boot', 'native_initial_playback_ack_request', **playback_ack.snapshot())
             marker_input = getattr(self.machine, 'virtual_frame_marker', None)
             if (marker_input is not None and marker_input.observe_native_request(address, width, value,
                     pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
@@ -784,6 +796,7 @@ class OT208Machine(CoreMachine):
         self.afe_pending_audio_start = None
         self.vbi_pending_audio_notification = None
         self.analog_audio_power_request = None
+        self.virtual_initial_playback_ack = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -878,6 +891,15 @@ class OT208Machine(CoreMachine):
                     self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
                     afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
                     vbi_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(), enabled=True)
+                if p.playback_ack_policy == 'virtual-initial-ack':
+                    self.virtual_initial_playback_ack = VirtualInitialPlaybackAck(self.firmware.data,
+                        memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                        authored_word=lambda: (self.board.sherif.known_words.get(0x5800041C),
+                            self.board.sherif.word_known_mask(0x5800041C)),
+                        sherif_snapshot=lambda: self.board.sherif.snapshot(),
+                        afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
+                        vbi_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(),
+                        device_clock=self.device_clock, enabled=True)
             self.board.dsp_configuration.configure_audio_interrupts(
                 audio_snapshot=self.board.dsp_audio_configuration.snapshot,
                 bridge_snapshot=self.board.dsp_bridge.snapshot)
@@ -1911,6 +1933,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'vbi_pending_audio_notification', None) is not None else None),
                     analog_audio_power_request=(self.analog_audio_power_request.snapshot()
                         if getattr(self, 'analog_audio_power_request', None) is not None else None),
+                    virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
+                        if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()

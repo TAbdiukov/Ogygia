@@ -142,3 +142,10 @@ strict; the active unlocked profile selects this separately approved test input.
 The terminal callback shape remains unvisited and UNKNOWN: stop diagnostically
 if it differs from the guarded context. This approval supplies no later job,
 generic receiver behavior, assertion bypass or Home/key acceptance.
+The prepared initial playback-acknowledgement candidate is not approved.
+Keep playback_ack_policy=strict in the active unlocked profile until the user
+authorizes its separate deliberately virtual reply2. Earlier frame/receive
+inputs do not authorize it. Missing request history must remain diagnostic;
+do not reconstruct a request or its age to make a paused run eligible.
+The user has revoked desktop/cursor automation. Continue implementation,
+tests and headless firmware execution without desktop input or focus control.

@@ -43,6 +43,8 @@ deferred_receive_policy = "virtual-underflow"
 # Separately approved continuation for actual requests5..2740 of job444CC.
 # Deliberate raw zero triplets only; no physical RF/DSP completion or later job.
 receive_job_policy = "virtual-underflow"
+# Prepared initial playback-reply candidate is unapproved and remains disabled.
+playback_ack_policy = "strict"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

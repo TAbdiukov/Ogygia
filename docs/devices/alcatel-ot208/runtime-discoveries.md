@@ -1947,6 +1947,28 @@ in this log.
   This is a focused regression, not a new full-repository run or Home/audio
   acceptance claim.
 
+### Actual first-sleep playback poll; new reply remains disabled
+
+- CONFIRMED controlled headless execution passes the queued analogFF output
+  and reaches the diagnostic breakpoint before08188112, CPU185,320,692/
+  device199,635,348. MED is at native poll iteration1, SP27FA4, with kernel
+  clock855 and its first sleep expired. The MCU-authored word is still fully
+  known1; no DSP reply2 has been supplied.
+- Complete external `analog-power-to-playback-ack-checkpoint` has diagnostic
+  SHA256 `1b8b2ff4eccc2473e77008b0e848d26c666216f8a9a52409c44767281d3ec4d31`.
+  Programs285,498, frames3, native keys0, job-input words6657 and2228 pending
+  receive commands remain separate evidence. Home/key acceptance remains OPEN.
+- The original request record has rolled out of the64-entry authoritative
+  SHERIF suffix. CONFIRMED: the prepared disabled input owner rejects this
+  paused object's missing causal history. No older record or request age is
+  invented to make it eligible. A new headless reset with a disabled request
+  observer is running from before CPU execution; its request outcome is pending.
+- The prepared one-reply policy remains unapproved, intrinsically disabled
+  and explicitly strict in the active profile. Positive isolated native branch
+  tests use labelled synthetic history, not an eligibility claim for the paused
+  object. The481-check component/profile/Board/predecessor union passes without
+  skips in43.66 seconds; compilation and whitespace pass.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

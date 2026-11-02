@@ -83,6 +83,7 @@ class OT208Profile:
     receive_policy: str = 'strict'
     deferred_receive_policy: str = 'strict'
     receive_job_policy: str = 'strict'
+    playback_ack_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
@@ -134,6 +135,12 @@ class OT208Profile:
         if self.dsp_policy == 'boot-peer' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or not self.startup_config):
             raise ValueError('DSP boot-peer requires alnl1-unlocked, ui-first and startup configuration')
+        if self.playback_ack_policy not in ('strict', 'virtual-initial-ack'):
+            raise ValueError('playback_ack_policy must be strict or explicitly selected virtual-initial-ack')
+        if self.playback_ack_policy == 'virtual-initial-ack' and (
+                self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or not self.startup_config or self.dsp_policy != 'boot-peer'):
+            raise ValueError('virtual-initial-ack playback input requires the unlocked ui-first boot-peer startup profile')
         if self.calibration_policy not in ('strict', 'virtual-failure'):
             raise ValueError('calibration_policy must be strict or explicitly selected virtual-failure')
         if self.calibration_policy == 'virtual-failure' and (self.variant != 'alnl1-unlocked'

@@ -220,3 +220,12 @@ queued request while retaining unknown physical readback/stabilization. Native
 helper-return and related AFE/VBI/Board checks pass413 cases without skips.
 All2228 DSP commands and existing audio requests remain pending. No audio
 reply, samples or physical-ready input is supplied; Home/key remains open.
+
+The exact analog request passes. A headless diagnostic breakpoint reaches
+the actual first-sleep playback poll08188112 at CPU185,320,692. The native
+request remains1 and no DSP reply2 is supplied. The original request has aged
+out of the bounded MCU history, so the prepared input owner correctly rejects
+held bootstrap. A fresh reset now observes request provenance with its input
+disabled. The separate one-reply candidate remains unapproved and explicitly
+strict in the active profile;481 relevant checks pass without skips, with
+positive branch fixtures explicitly separated from live eligibility.
