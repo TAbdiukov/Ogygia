@@ -388,3 +388,123 @@ the repeated visits in that continuation, not a Home Screen, second TDMA
 frame, physical DSP response or host-key event. The option remains default
 off; the parent machine enables it only with its explicit virtual frame-input
 policy. No files have been committed during the user-directed hold.
+
+### Nonzero R1 in the repeated command observer
+
+**CONFIRMED runtime:** after four native runtime command3 requests and a fresh
+MCU-authored A2 read, the controlled continuation from the source-cold A4
+checkpoint reaches command read `5000008A` at
+`080ED48A` with R1=`00000011`. Admission is96,586,289 and device tick108,111,371;
+SP=`40005C54`, LR=`4000182B`. The earlier A4 observer completed283 visits and
+the command observer282, with persistent unknown mask0303. The cold A4
+checkpoint diagnostic SHA256 is
+`d707b540b2aa199030cda570d62a81facd6fd9bf3332a4fc15e2c9a80fd59bb8`;
+the separate controlled command-context checkpoint SHA256 is
+`3cdb238e8279f39f15728fe5582622a166559ce42e46716277b057f8f6a74116`.
+The prior R1=0 command proof cannot admit this state at its old gate.
+
+The supplied binary and original C were inspected before extending the model.
+Raw unlocked `080ED48A` matches original `000ED306`; the later tail at
+`080ED4C2` matches `000ED33E`. Original `sub_ED180`, lines256115/122/129/138,
+supports the transformed R1 value and following sample order. Executed raw
+instructions remain the controlling evidence.
+
+**CONFIRMED raw:** let the new command word be x and old command cache y.
+Equality preserves entry R1. On inequality, `080ED492` loads the known disabled
+debug byte0 into R1, skips the logger and stores x at `B9F76`. Thus the old
+gate `080ED4AC` leaves R1=`11` on equality and0 on inequality.
+**DISPROVED:** the existing command gate already discarded arbitrary incoming
+R1. The unknown R5 is overwritten by known slave argument0 at `080ED4A6`, R0
+by known next cache `B9F78=0` at `080ED4A8`, and flags by their CMP at `4AA`;
+those clobbers alone do not discard the differing R1.
+
+The actual ordinary MCU flag word `BB544=0002` has bit13 clear. Native
+`4C2/4C4/4C6/4C8` loads and tests that word, taking the fixed branch to `4EE`.
+That instruction loads R0=`80200140`; `4F0` reads documented, actually disabled
+TDMA EVTENA1 at `80200154` into R7. At `4F2`, native `LDRH R1,[R6,#12]`
+loads the known ordinary cache `B9F7A=0`, finally discarding the R1 difference.
+The following known CMP at `4F4` establishes NZCV60000000 at gate `4F6`.
+No R1 value controls a branch, address, store or call between the old gate and
+this clobber on the verified bit13-clear branch.
+
+The new command-specific sequence is:
+
+```text
+48C -> 48E -> 490 -> 4A6 -> 4A8 -> 4AA -> 4AC -> 4C2 -> 4C4
+    -> 4C6 -> 4C8 -> 4EE -> 4F0 -> 4F2 -> 4F4 -> 4F6
+```
+
+The prefix is `080ED`. It executes16 native instructions before the final
+gate; the unequal debug-off route adds `492/494/496/4A4`, for20. The
+four-instruction timing limitation is preserved. The final state has
+R0=`80200140`, R1=0, R5=`BB544`, R7=0 and NZCV60000000, with all other entry
+registers preserved. APB register `8030000C` is **not read in this command
+window**; its earlier A4 observation is a separate proof.
+
+The constructor and idle `configure_repeated_reads` now accept optional
+`known_tdma_enable1`. The callback must expose the actual TDMA owner and return
+exact integer0; None, a boolean or nonzero value cannot stand in for disabled
+configuration. A nonzero-R1 repeated command visit also requires the existing
+known slave0 and next-cache0 guards, known `BB544` bit13-clear branching, and
+the next ordinary cache `B9F7A=0`. The captured flag value is retained, including
+its actual shift flags, and all sources are rechecked at the final gate.
+First-use nonzero R1 stays diagnostic. The R1=0 command path keeps its original
+shorter gate and does not acquire another device dependency.
+
+```python
+guard.configure_repeated_reads(
+    enabled=True,
+    known_tdma_enable1=lambda: tdma.read(0x80200154, 2),
+)
+```
+
+Every representative instruction is checked. R1 remains the actual entry value
+until its native load, R5 changes only at the actual flag-word literal load,
+R7 only at the known TDMA load, and R0/flags follow the verified branch and
+loads. Changed sources, cache values, registers, flags, stores or branches
+stop without releasing the uncertainty gate. The cache remains logically x
+on both paths and its bytes stay unknown; mask0303 and first-use counters are
+preserved. The representative0 is not a DSP result, status or acknowledgement,
+and no command3 request is completed by this debug-only discard.
+
+Additional external-image SHA256 evidence:
+
+| Range | SHA256 |
+| --- | --- |
+| `080ED48A+6Eh` | `1433095d4f7d767a1425a26d041239f5cada2c908046cd6823b5e82978faaa62` |
+| `080ED650+0Ch` | `c0b454d9be5f91df5f1ff07af224d8f8fb285ad5eff872e0ce95e49c5b3ef86c` |
+
+Validation: all51 new checks pass, including393,216 unchanged native
+executions: all65,536 command values, each with old cache equal to the value
+and with old cache its bitwise complement, for incoming R1=`11`, `B9F68` and
+`FFFFFFFF`. Full
+register/CPSR convergence, the sole unequal-path cache store, unchanged ROM,
+and16/20 instruction counts are checked. The48 fast cases cover additional
+R1 values and known flag words, unknown/wrong TDMA/slave/cache sources,
+mid-tail context changes, final-source changes and persistent unknown-cache
+consumption rejection. The unrelated APB callback is explicitly never consulted
+by this command extension. All143 existing nonexhaustive debug/reuse checks
+also pass; their five previously executed long differential cases were
+explicitly deselected in this validation. Compile and whitespace checks pass.
+Machine integration and the continuing real-image result are recorded
+separately by their owner.
+
+Machine runtime-debug integration passes21 configured checks with no skips.
+The new case loads R1=11 through unchanged native instructions from an
+explicit known-MCU fixture, executes the real `80200154` halfword read and
+finishes at4F6 with unknown mask0303 and all four requests still pending.
+The Machine constructor supplies the deferred real TDMA-owner callback only
+under the selected repeated-observer policy.
+
+**CONFIRMED controlled runtime:** the current command observer completes its
+283rd visit, including its first longer command-R1 gate. A4 has283 completed
+visits; the command cache remains unknown. CPU/CPSR, clocks, RAM, prior issued
+counts and unknown lanes were unchanged by installing the model extension.
+Execution then continues157,270 native admissions to the separate essential
+receive-data read, H16 `500000B0` at `081835CE`, CPU96,743,559/device108,268,641.
+The approved FM interface reaches724 native address failures; NOR programs
+remain127,176. The only frame is still the startup logo and UI key callbacks0.
+The external `runtime-b0-consumer-checkpoint/diagnostic.json` SHA256 is
+`438abe1af69cd3be43d47e621aaef6d7c551f94b26d6fba29063aeed45e5c9da`.
+The new stop is a functional receiver result consumer, not permission to use
+an old calibration test input or the debug representative as its result.

@@ -29,8 +29,11 @@ three initial response cycles use a separately approved explicit
 [bounded virtual policy](virtual-sim-initial-retries-candidate.md). Controlled
 runtime now completes all three remaining attempts and their native cleanup.
 The MMI task's FM initialization uses the separately approved unresponsive
-interface policy, with twelve initial native command failures accepted.
-Continuation currently investigates a separate same-word DSP update. The
+interface policy, with724 native address failures accepted. A fresh reset run
+also traverses four native timing groups, captures four pending runtime DSP
+requests and reads a subsequently MCU-written mode word through its freshness
+guard. Controlled continuation passes the extended debug observer and reaches
+an essential receive-result consumer; no DSP result is supplied. The
 screen remains the native startup logo. See
 [the clean-source evidence](runtime-discoveries.md#clean-source-verification-through-the-second-activation-2026-11-02).
 See [queue acceptance](queue-evidence.md#native-cold-run-acceptance) and

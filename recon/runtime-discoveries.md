@@ -96,3 +96,18 @@ complete MCU zero-mode writer has occurred after the first request; this is
 being checked as fresh MCU data, not a DSP completion. Added BDL1..3 positions
 remain passive and distinct from existing timed BDL0. Home/key acceptance
 remains open.
+
+The 2026-11-03 fresh reset run independently records all four runtime DSP
+requests and accepts a fresh MCU A2 word using its own1/4 baseline followed
+by the actual2/8 writer. Its loaded Board stops at the A4 observer. A controlled
+debug-routing refresh passes A4 and reaches a changed R1=11 context at the next
+command observer080ED48A, CPU96,586,289. Unknown command/cache data is still
+diagnostic there pending a longer native clobber proof. The device ledger
+records separate immutable cold and controlled checkpoints.
+
+The extended native command observer now completes at080ED4F6 with its cache
+still unknown. Controlled runtime advances to a genuinely functional B0
+receive-data read at081835CE, CPU96,743,559/device108,268,641. It feeds persistent
+native calculations, so neither a debug representative nor the earlier
+calibration test input is supplied. FM address failures reach724; Home and
+physical-key/UI-transition acceptance remain open.

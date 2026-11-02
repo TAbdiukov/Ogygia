@@ -97,12 +97,12 @@ def entry(machine):
     machine.cpu.branch(debug.READ_PC | 1)
 
 
-def run_fragment(context):
+def run_fragment(context, *, stop_pc=STOP_PC):
     machine = context['machine']
     paths = []
     def stop(uc, pc, width, user):
         paths.append(pc)
-        if pc == STOP_PC:
+        if pc == stop_pc:
             machine.pending = ('stop', 'isolated_runtime_debug_observer')
             uc.emu_stop()
     hook = machine.uc.hook_add(UC_HOOK_CODE, stop)
@@ -216,3 +216,29 @@ def test_native_guest_cache_load_stops_even_after_debug_pass(fragment):
     with pytest.raises(Trap, match='guest RAM read'):
         machine.run(1, quantum=2)
     assert machine.cpu.reg(7) == 0 and c['model'].unknown_byte_mask == 0x303
+
+
+def test_nonzero_command_r1_runs_to_real_tdma_and_cache_clobber(fragment):
+    c = fragment(complete=True)
+    machine, model = c['machine'], c['model']
+    # A fresh genuinely known MCU word makes the unchanged native prefix load
+    # R1=11, matching the real stop; no register is patched during execution.
+    c['known'][0x58000032] = 0x11
+    machine.write(debug.COMMAND_FLAG_WORD, struct.pack('<H', 2))
+    machine.write(debug.COMMAND_R1_CACHE, bytes(2))
+    entry(machine)
+    paths = run_fragment(c, stop_pc=0x080ED4F6)
+    state = model.snapshot()
+    assert paths[-1] == 0x080ED4F6 and 0x080ED4F0 in paths and 0x080ED4F2 in paths
+    assert not model.sequence_pending and machine._active_opaque_control is None
+    assert machine.cpu.reg(1) == machine.cpu.reg(7) == 0
+    assert model.unknown_byte_mask == 0x303 and model.known_overwrite_bytes == 0
+    command = state['sites'][1]
+    assert command['extended_r1_count'] == 1 and command['last_discard_pc'] == 0x080ED4F6
+    assert command['last_tdma_enable1'] == 0 and command['last_command_flag_word'] == 2
+    accesses = [row for category, event, row in c['events'] if category == 'mmio' and event == 'access']
+    assert any(row['pc'] == 0x080ED4F0 and row['address'] == 0x80200154
+               and row['width'] == 2 and row['value'] == 0 for row in accesses)
+    assert machine.dsp_runtime_request.snapshot()['pending_request_count'] == 4
+    with pytest.raises(Trap, match='unknown DSP debug-cache bytes'):
+        machine.read(debug.COMMAND_CACHE, 2)

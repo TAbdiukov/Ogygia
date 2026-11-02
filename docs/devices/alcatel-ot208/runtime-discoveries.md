@@ -1455,6 +1455,53 @@ in this log.
   `61ec283bd154fcaf25146f34459370cbc0af919306551f4f39fd738af1843afe`.
   The native startup logo remains the only frame, with zero UI key callbacks.
 
+### Fresh reset verification of runtime request ownership — 2026-11-03
+
+- The new external `cold-unlocked-runtime-requests-20261103` run starts from
+  reset with current provisioning, SIM, FM, timing-parameter and runtime-request
+  constructors. It traverses all four timing groups and captures all four
+  command3 requests. Its own first-request mode baseline is1call/4stores; a
+  later complete native producer establishes2calls/8stores. The exact A2 getter
+  succeeds once, while all four DSP requests remain pending.
+- The loaded Board predates the separately checked nonessential-debug routing
+  update and stops at A4/080ED3F6, CPU96,586,256. The immutable
+  `source-a4-checkpoint` diagnostic SHA256 is
+  `d707b540b2aa199030cda570d62a81facd6fd9bf3332a4fc15e2c9a80fd59bb8`.
+  This is the cold-source acceptance boundary; no later pass is relabelled as
+  an uninterrupted corrected-source cold launch.
+- A controlled Board routing refresh then executes the proved A4 discard and
+  reaches command debug observer080ED48A, CPU96,586,289/device108,111,371.
+  Its entry R1=11 differs from the earlier zero-context proof and remains
+  diagnostic while the longer clobber path is checked. The independent A4
+  pass is complete; the command pass has not admitted another representative.
+  The `command-debug-context-checkpoint` diagnostic SHA256 is
+  `3cdb238e8279f39f15728fe5582622a166559ce42e46716277b057f8f6a74116`.
+- NOR halfword programs remain127,176, frames1/startup logo, UI key callbacks0.
+  Fresh MCU mode data and discarded unknown debug data do not establish a DSP
+  result, radio operation, Home or physical-key acceptance.
+
+### Extended command observer and essential receive result
+
+- CONFIRMED: the native command observer has a longer register-discard path
+  when entry R1 is nonzero. Actual LDRH080ED4F2 loads known ordinary cache0;
+  CMP080ED4F4 clobbers flags and the gate releases at080ED4F6. This path uses
+  actual TDMA EVTENA1=0, known slave0, matching next cache and native bit13-clear
+  branching. APB8030000C is not read by this command extension.
+- All51 new checks pass, including393,216 unchanged native executions varying
+  every command halfword and equal/complement cache for three entry R1 values.
+  The143 existing nonexhaustive checks pass; five historical long differential
+  cases were explicitly deselected. Machine routing passes21 checks, no skips.
+- Controlled continuation completes the283rd native command observer visit and
+  continues157,270 admissions to a new essential receive-result read, H16 B0
+  at081835CE, CPU96,743,559/device108,268,641. The computation forwards this
+  result and its B6/B8 siblings into persistent native processing; it cannot be
+  admitted through the discarded-debug proof. No new input is supplied.
+- FM native address failures reach724, NOR programs127,176, requests4pending,
+  frame1/startup logo and UI key callbacks0. The external
+  `runtime-b0-consumer-checkpoint` diagnostic SHA256 is
+  `438abe1af69cd3be43d47e621aaef6d7c551f94b26d6fba29063aeed45e5c9da`.
+  A fresh reset verification of the complete updated constructor is underway.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

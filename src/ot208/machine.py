@@ -886,7 +886,9 @@ class OT208Machine(CoreMachine):
             if p.frame_control_policy == 'virtual-input':
                 self.opaque_dsp_debug_cache.configure_repeated_reads(enabled=True,
                     known_word32=lambda: (self.board.sherif.known_words.get(0x58000032)
-                        if self.board.sherif.word_known_mask(0x58000032) == 0xFFFF else None))
+                        if self.board.sherif.word_known_mask(0x58000032) == 0xFFFF else None),
+                    known_tdma_enable1=lambda: (self.tdma_clock.read(0x80200154, 2)
+                        if self.tdma_clock is not None else None))
             self.opaque_dsp_debug_discard = OpaqueDSPDebugDiscard(self.firmware.data, enabled=True,
                 memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
                 word_known_mask=self.board.sherif.word_known_mask,
