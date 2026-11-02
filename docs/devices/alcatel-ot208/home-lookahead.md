@@ -146,6 +146,36 @@ network-registration wait in this immediate dispatcher sequence, but this is
 not proof that deeper service calls or later screen callbacks cannot wait for
 SIM/L1 readiness. Finishing FM alone therefore gives no Home guarantee.
 
+## Concrete next L1 epochs
+
+**CONFIRMED captured state/raw:** the current native job at `444CC` has issued8
+records and consumed0, with target `AB4`hex=2740. Its software result consumer
+`0819A7F4` dequeues the context/results, calls parser `081A63A5`, increments
+the consumed count at `0819A8AE`, and invokes done callback `080F8289` only
+when that count reaches the target. The relationship2740=5*548 is arithmetic;
+it does not by itself identify five RF bands or prove Home waits for the job.
+
+The next four native request records are already queued: `BB620=8`,
+`BB624=4`. Result consumption refills that queue through `081834E8`; a later
+frame callback `080EDE10` programs another request batch. The current request
+capture intentionally owns only the first four-slot batch. Fresh epochs and
+reused slots need their own native provenance; they cannot reuse old words as
+DSP completions. One scalable verified request contract could cover many
+samples, so2740 is not a count of2740 separate emulator fixes.
+
+The callback FIFO places `08197419(arg0)` and a NULL delimiter before deferred
+`08183655(arg3)`. The first is the separate frame-marker consumer at
+`0819741E`. Deferred slot3 belongs to the following callback epoch and reads
+`50000110/116/118` at `0818365E/676/67A` under the selected ROM byte order.
+An isolated characterization of the first three result records does not prove
+that either later callback will run with the same stack/timing context.
+
+**TENTATIVE later lead:** helper `080EA3D8` reads `58000162/168` at
+`080EA3DE/3E8`; selected bit conditions lead to further `58000164/166` and
+`50000178` reads. They forward functional numeric/timing data. The DSP producer,
+physical field meanings and whether this helper executes before Home are
+**UNKNOWN**. These addresses are investigation leads, not accepted device data.
+
 ## Remaining work and acceptance risks
 
 - The finite FM absence route is relatively narrow: complete its guarded
