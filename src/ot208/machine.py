@@ -1014,8 +1014,14 @@ class OT208Machine(CoreMachine):
                 enabled=True)
             self.virtual_fm_no_ack.configure_startup_rmw_probes(enabled=True)
             self.virtual_fm_no_ack.configure_remaining_startup_probes(enabled=True)
+            self.virtual_fm_id_no_ack = VirtualFMIDNoAck(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                gpio_snapshot=self.gpio.snapshot, mmio_history=lambda: list(self.board.gpio_accesses),
+                legacy_snapshot=self.virtual_fm_no_ack.trace_snapshot, enabled=True)
             self.trace('boot', 'virtual_fm_no_ack_policy', classification='EMULATOR POLICY',
                 scope='guarded native FM address probes use virtual non-acknowledgment; physical tuner UNKNOWN')
+            self.trace('boot', 'virtual_fm_id_no_ack_policy', classification='EMULATOR POLICY',
+                scope='six guarded generic ID address failures after 375 complete legacy probes; no tuner data')
         self.frame_events = deque(maxlen=64)
         self.first_frame = None
         self.display = LCDFrameCapture(self.read, p.frame_width, p.frame_height, p.coordinate_bias,

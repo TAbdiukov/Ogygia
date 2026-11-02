@@ -1,7 +1,7 @@
-# Prepared final generic FM ID address failure
+# Final generic FM ID address failure
 
 This is a default-off narrow extension of the user-approved unresponsive FM
-startup interface. At preparation, the actual whole-phone run has not reached
+startup interface. At constructor wiring, the actual whole-phone run has not reached
 this generic probe. Its caller/stack requirements are predictions from native
 instructions plus isolated execution, to be checked against runtime before
 selection. Physical pin levels and tuner identity/presence remain UNKNOWN.
@@ -62,8 +62,12 @@ Constructor callbacks are `memory_read`, `registers`, `gpio_snapshot`,
 `trace_snapshot`. Machine routing must place this guard before the legacy FM
 guard, which otherwise diagnoses its exhausted request budget at the same
 address/PC. A pending sequence must also receive normal write preflight and
-instruction observation. No Machine/profile file is changed by this prepared
-component.
+instruction observation. The Machine now constructs this separate guard under
+the existing explicit `fm_serial_policy=virtual-no-ack` selection, after the
+legacy model's two finite startup extensions. It binds the actual legacy
+`trace_snapshot`, actual GPIO snapshot and dedicated GPIO access history.
+Strict policy constructs neither FM input owner. Wiring supplies no admission:
+the exact frame, waveform and complete375/2625 legacy proof must pass first.
 
 ## Checks
 
@@ -78,3 +82,19 @@ ID output byte. An exhaustive native differential checks all32768 combinations
 of the other DIN3 bits, preserving the generic saved return and converging to
 the same extracted value and flags. Pure checks reject stale legacy history,
 wrong frame/counter/buffer/pins/code, old waveforms and escaped pending values.
+
+`tests/test_ot208_fm_id_integration.py` checks real constructor selection and
+bindings, rejects the unproved initial Machine frame before any input, then
+executes the same six-attempt fragment through actual Machine instruction
+gates and GPIO-history callbacks. An explicitly labelled test double supplies
+only the earlier legacy epoch; independent RAM describes the already-acquired
+native lock. Incomplete legacy counts or a pending legacy sequence stop before
+the first input. Pending native extraction blocks another device's write before
+mutation. This remains isolated fragment evidence, not actual whole-phone
+generic-ID arrival or GUI acceptance.
+
+Validation with the external unlocked package: eight new Machine integration
+checks pass. The existing FM constructor/routing and prepared generic-ID
+component suites add36 passing checks, including the six-attempt native loop
+and exhaustive32768-lane differential. No supplied image or reference C is
+added to the repository.
