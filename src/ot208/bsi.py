@@ -4,9 +4,12 @@ Native L1 reads D0_DAT as retained boot context, optionally D1_DAT when its
 marker matches. Their physical reset contents are UNKNOWN. Configured initial
 values are not RF responses. Only the observed D0 24-bit immediate transmit
 sequence is supported. Opt-in guarded receive-batch write-bank configuration
-is retained without validation or transmission; RF input/timed events stay strict.
+is retained without validation or transmission. A later direct D0 sequence
+requires non-immediate peer provenance and stable actual validation timing;
+RF input, active timed readback and timed transfers stay strict.
 """
 from collections import deque
+from copy import deepcopy
 
 from phoneemu.errors import Trap
 
@@ -36,7 +39,7 @@ TDMA_BSI_ENABLE_ADDRESSES = (0x80200158, 0x8020015C)
 
 class BSIRegisters:
     def __init__(self, boot_data=0, boot_aux=0, *, base=BASE, on_transmit=None,
-                 tdma_enable_snapshot=None):
+                 tdma_enable_snapshot=None, tdma_timing_snapshot=None):
         if type(base) is not int or base < 0 or base & 3 or base > 0xFFFFFFFF - 0x1A4:
             raise ValueError('BSI base must be word aligned within the 32-bit address space')
         for name, value in (('boot_data', boot_data), ('boot_aux', boot_aux)):
@@ -57,6 +60,64 @@ class BSIRegisters:
         self.on_transmit = on_transmit
         self.event_enables = {}  # This slice exposes only guest-programmed readback.
         self.initialize_passive_timed_slots(tdma_enable_snapshot=tdma_enable_snapshot)
+        self.initialize_post_timed_immediate(tdma_timing_snapshot=tdma_timing_snapshot)
+
+    def initialize_post_timed_immediate(self, *, tdma_timing_snapshot=None):
+        """Attach actual validation timing without replaying or clearing history."""
+        if tdma_timing_snapshot is not None and not callable(tdma_timing_snapshot):
+            raise ValueError('BSI post-timed immediate staging requires a callable TDMA timing snapshot or None')
+        if not hasattr(self, 'tdma_timing_snapshot'):
+            self.tdma_timing_snapshot = None
+            self.post_timed_immediate_staging_count = 0
+            self.post_timed_immediate_transmission_count = 0
+            self._post_timed_epoch = self._post_timed_timing_binding = None
+            self._post_timed_last_tick = self._post_timed_last_qbit = None
+        if tdma_timing_snapshot is not None:
+            self.tdma_timing_snapshot = tdma_timing_snapshot
+
+    def _post_timed_peers(self):
+        if (self.base != BASE or self.pair_count != 44
+                or set(self.write_controls) != CONTROL_OFFSETS
+                or set(self.active_controls) != CONTROL_OFFSETS):
+            raise Trap('Unsupported BSI post-timed immediate: complete known native peer histories are required')
+        for offset in CONTROL_OFFSETS:
+            expected = PASSIVE_TIMED_SLOT_CONTROLS.get(offset)
+            for bank in (self.write_controls, self.active_controls):
+                value = bank[offset]
+                if (type(value) is not int or not (value == 20 or (
+                        expected is not None and value == expected) or (
+                        bank is self.active_controls and offset == 4 and value == IMMEDIATE_SLOT_CONTROL))):
+                    raise Trap('Unsupported BSI post-timed immediate: a peer has unknown or additional immediate-event provenance')
+        return self._require_disabled_tdma_bsi()
+
+    def _post_timed_timing(self, *, first=False):
+        callback = getattr(self, 'tdma_timing_snapshot', None)
+        if callback is None:
+            raise Trap('Unsupported BSI post-timed immediate: no actual TDMA validation timing owner')
+        if not first and callback is not getattr(self, '_post_timed_timing_binding', None):
+            raise Trap('Unsupported BSI post-timed immediate: validation owner changed after native staging')
+        try:
+            state = callback()
+        except Exception as error:
+            raise Trap('Unsupported BSI post-timed immediate: validation timing snapshot unavailable') from error
+        events = state.get('timed_events') if isinstance(state, dict) else None
+        keys = ('wrap', 'event_validation_position', 'epoch_instruction', 'instructions_per_qbit')
+        if (not isinstance(events, dict) or any(type(state.get(key)) is not int for key in (*keys, 'last_instruction', 'counter'))
+                or type(events.get('validation_count')) is not int
+                or type(events.get('total_qbits')) is not int
+                or state['wrap'] != 4999 or not 0 <= state['event_validation_position'] < state['wrap']
+                or state['epoch_instruction'] < 0 or state['instructions_per_qbit'] <= 0
+                or events['validation_count'] < 0 or events['total_qbits'] < 0
+                or state['last_instruction'] < state['epoch_instruction']
+                or events['total_qbits'] != (state['last_instruction'] - state['epoch_instruction']) // state['instructions_per_qbit']
+                or state['counter'] != events['total_qbits'] % (state['wrap'] + 1)):
+            raise Trap('Unsupported BSI post-timed immediate: incomplete or inconsistent validation timing provenance')
+        epoch = tuple(state[key] for key in keys) + (events['validation_count'],)
+        if not first and (epoch != getattr(self, '_post_timed_epoch', None)
+                or state['last_instruction'] < self._post_timed_last_tick
+                or events['total_qbits'] < self._post_timed_last_qbit):
+            raise Trap('Unsupported BSI post-timed immediate: TDMA validation crossed or regressed after native staging')
+        return epoch, state['last_instruction'], events['total_qbits'], callback
 
     def initialize_passive_timed_slots(self, *, tdma_enable_snapshot=None):
         """Add opt-in passive receive-batch programming, preserving history.
@@ -163,6 +224,7 @@ class BSIRegisters:
                 return
             self.control = value
             self.tx_phase = 'control' if value == IMMEDIATE_STAGING_CONTROL else 'idle'
+            self._post_timed_epoch = self._post_timed_timing_binding = None
             if value == IMMEDIATE_STAGING_CONTROL:
                 self.active_data.pop(8, None)  # A new native request needs a fresh data store.
             return
@@ -172,10 +234,14 @@ class BSIRegisters:
                 self._retain_passive_timed_slot(offset, value)
                 return
             if offset == 4 and value == IMMEDIATE_SLOT_CONTROL and type(value) is int:
-                if self.passive_timed_slot_write_count:
-                    raise Trap('Unsupported BSI immediate staging after passive timed programming: validation effects UNKNOWN')
                 if self.control != IMMEDIATE_STAGING_CONTROL or self.tx_phase != 'control':
                     raise Trap('Unsupported BSI immediate slot outside the native active staging sequence')
+                if self.passive_timed_slot_write_count:
+                    self._post_timed_peers()
+                    epoch, tick, qbit, binding = self._post_timed_timing(first=True)
+                    self._post_timed_epoch, self._post_timed_timing_binding = epoch, binding
+                    self._post_timed_last_tick, self._post_timed_last_qbit = tick, qbit
+                    self.post_timed_immediate_staging_count += 1
                 self.active_controls[offset] = value
                 self.tx_phase = 'data'
                 return
@@ -204,6 +270,10 @@ class BSIRegisters:
                     or self.tx_phase != 'data'
                     or self.active_controls.get(4) != IMMEDIATE_SLOT_CONTROL):
                 raise Trap('Unsupported BSI active-buffer data write')
+            if self.passive_timed_slot_write_count:
+                self._post_timed_peers()
+                _, tick, qbit, _ = self._post_timed_timing()
+                self._post_timed_last_tick, self._post_timed_last_qbit = tick, qbit
             self.active_data[offset] = value
             self.tx_phase = 'armed'
             return
@@ -212,14 +282,17 @@ class BSIRegisters:
             self.passive_timed_data_write_count += 1
 
     def _transmit(self, command):
-        if self.passive_timed_slot_write_count:
-            raise Trap('Unsupported BSI immediate transfer after passive timed programming: validation effects UNKNOWN')
         if (self.control != IMMEDIATE_STAGING_CONTROL or self.tx_phase != 'armed'
                 or self.pair_count != 44 or set(self.active_controls) != CONTROL_OFFSETS
                 or self.active_controls.get(4) != IMMEDIATE_SLOT_CONTROL
-                or any(value != 20 for offset, value in self.active_controls.items() if offset != 4)
+                or (not self.passive_timed_slot_write_count and any(
+                    value != 20 for offset, value in self.active_controls.items() if offset != 4))
                 or 8 not in self.active_data):
-            raise Trap('Unsupported BSI immediate transfer: requires one fresh D0 word and known inactive peers')
+            raise Trap('Unsupported BSI immediate transfer: requires one fresh D0 word and known peer event provenance')
+        post_timed = bool(self.passive_timed_slot_write_count)
+        if post_timed:
+            self._post_timed_peers()
+            epoch, tick, qbit, _ = self._post_timed_timing()
         data = self.active_data[8]
         length = ((IMMEDIATE_SLOT_CONTROL >> 8) & 0x7F) + 1
         wire_value = data & ((1 << length) - 1)
@@ -233,12 +306,19 @@ class BSIRegisters:
                       clock_inverted=bool(command & 1),
                       chip_select_inverted=bool(command & 0x20),
                       chip_select_short_pulse=bool(command & 0x10))
+        if post_timed:
+            record['post_timed_provenance'] = dict(validation_epoch=list(epoch),
+                last_instruction=tick, total_qbits=qbit,
+                non_d0_possible_event_ids='only initialized20 or admitted timed0..11; no other immediate1F',
+                active_timed_buffer_readback='UNKNOWN; no validation copy fabricated')
+            self.post_timed_immediate_transmission_count += 1
         self.control = command & ~8  # IMOD is a write-only request, never a completion status.
         self.tx_phase = 'idle'
+        self._post_timed_epoch = self._post_timed_timing_binding = None
         self.transmission_count += 1
         self.transmissions.append(record)
         if self.on_transmit is not None:
-            self.on_transmit(dict(record))
+            self.on_transmit(deepcopy(record))
 
     def snapshot(self):
         return dict(policy='EMULATOR POLICY: retained BSI data with configured virtual cold-boot inputs',
@@ -264,9 +344,17 @@ class BSIRegisters:
                         selected_bank='active' if self.control & 0x100 else 'write',
                         scope='exact D0..D19 bounded receive-batch formats under known disabled TDMA BSI banks; '
                               'no validation, active-bank readback, timed transmission or RF result'),
+                    post_timed_immediate=dict(
+                        timing_owner_configured=getattr(self, 'tdma_timing_snapshot', None) is not None,
+                        staging_count=getattr(self, 'post_timed_immediate_staging_count', 0),
+                        transmission_count=getattr(self, 'post_timed_immediate_transmission_count', 0),
+                        staged_validation_epoch=(list(self._post_timed_epoch)
+                            if getattr(self, '_post_timed_epoch', None) is not None else None),
+                        scope='fresh direct D0 control/data with non-immediate peer possibilities and stable actual validation epoch; '
+                              'no exact active timed readback, validation copy, timed transfer or RF result'),
                     timed_events='unsupported; enable writes do not generate events or automatic validation updates',
                     transmit_phase=self.tx_phase, transmission_count=self.transmission_count,
-                    recent_transmissions=[dict(record, bits_msb_first=list(record['bits_msb_first']))
+                    recent_transmissions=[dict(deepcopy(record), bits_msb_first=list(record['bits_msb_first']))
                                           for record in self.transmissions],
                     transmit_timing='EMULATOR POLICY: atomic digital stream capture; no physical serial timing',
                     physical_reset_contents='UNKNOWN', rf_responses='unsupported',

@@ -1070,7 +1070,9 @@ class OT208Machine(CoreMachine):
                                 on_transmit=self.bsi_transmitted,
                                 tdma_enable_snapshot=(lambda: {address: self.board.config.get(address)
                                     for address in (0x80200158, 0x8020015C)})
-                                    if p.mode == 'ui-first' and p.startup_config else None)
+                                    if p.mode == 'ui-first' and p.startup_config else None,
+                                tdma_timing_snapshot=(self.tdma_clock.snapshot
+                                    if p.mode == 'ui-first' and p.startup_config else None))
                     if p.variant == UNLOCKED_VARIANT else None)
         self.apc = APCRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.afc = AFCRegisters() if p.variant == UNLOCKED_VARIANT else None

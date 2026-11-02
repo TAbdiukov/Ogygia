@@ -181,9 +181,12 @@ length or reserved encoding is enabled. Diagnostics retain the exact controls,
 write count and last actual disabled-enable snapshot. This supplies no RF
 response, wire waveform, ready value, IRQ or successful transfer.
 
-Active-buffer validation is still unmodeled. After any captured timed control,
-the model therefore rejects active control reads, new immediate staging and
-IMOD triggers rather than supplying a stale active-bank view. Write-bank
+Active-buffer validation is still unmodeled. This initial timed-slot slice
+rejected active control reads, new immediate staging and IMOD triggers rather
+than supplying a stale active-bank view. A later [direct D0 extension](bsi-post-timed-immediate-evidence.md)
+admits only fresh immediate staging/output with known non-immediate peer
+possibilities and an unchanged actual validation epoch; exact active timed
+readback remains diagnostic. Write-bank
 readback remains the MCU's retained data. No validation copy or active-buffer
 data is synthesized. `initialize_passive_timed_slots()` can add the new empty
 ledger and explicit callback to a held object without invoking the callback,

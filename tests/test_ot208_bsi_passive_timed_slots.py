@@ -143,12 +143,15 @@ def test_unmodeled_validation_never_supplies_stale_active_readback_or_immediate_
     bsi.write(BASE + 4, 2, 0x1700)
     bsi.write(BASE + 8, 4, 0x6184)
     bsi.write(BASE, 2, 0x1A7)
-    for operation in (lambda: bsi.read(BASE + 4, 2), lambda: bsi.read(BASE + 0xC, 2),
-                      lambda: bsi.write(BASE + 4, 2, 0x177F), lambda: bsi.write(BASE, 2, 0xAF)):
+    for operation in (lambda: bsi.read(BASE + 4, 2), lambda: bsi.read(BASE + 0xC, 2)):
         before = bsi.snapshot()
         with pytest.raises(Trap, match='validation effects UNKNOWN'):
             operation()
         assert bsi.snapshot() == before
+    with pytest.raises(Trap, match='no actual TDMA validation timing owner'):
+        bsi.write(BASE + 4, 2, 0x177F)
+    with pytest.raises(Trap, match='one fresh D0 word'):
+        bsi.write(BASE, 2, 0xAF)
     assert bsi.transmission_count == 0
 
 

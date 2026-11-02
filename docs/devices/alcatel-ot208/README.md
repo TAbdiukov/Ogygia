@@ -159,6 +159,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Native NVRAM record evidence](nvram-evidence.md)
 - [NOR program and filesystem-region evidence](flash-evidence.md)
 - [TDMA instruction clock](tdma-evidence.md), [BSI configuration](bsi-evidence.md) and [power gates](power-gates-evidence.md)
+- [Guarded CPU-authored BSI output after timed programming](bsi-post-timed-immediate-evidence.md)
 - [Passive DSP patch configuration](dsp-patch-evidence.md) and [AFE configuration](afe-config-evidence.md)
 - [Bounded pending runtime DSP requests and fresh MCU mode data](dsp-runtime-request-evidence.md)
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
