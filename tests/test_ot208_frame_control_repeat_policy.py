@@ -38,9 +38,10 @@ def test_active_profile_explicitly_selects_approved_repeat_policy():
     assert parsed['frame_control_repeat_policy'] == 'verified-requests'
     assert load_profile(ACTIVE_PROFILE).frame_control_repeat_policy == 'verified-requests'
     selected = load_profile(ACTIVE_PROFILE,
-        overrides=['frame_control_repeat_policy=strict'])
+        overrides=['frame_control_repeat_policy=strict', 'deferred_receive_policy=strict'])
     baseline = load_profile(ACTIVE_PROFILE).snapshot()
     baseline['frame_control_repeat_policy'] = 'strict'
+    baseline['deferred_receive_policy'] = 'strict'
     assert selected.snapshot() == baseline
     assert ACTIVE_PROFILE.read_bytes() == raw
 
@@ -90,6 +91,8 @@ def test_machine_constructor_selects_only_requested_reuse_without_issuing_input(
     if not path:
         pytest.skip('external unlocked firmware is not configured')
     overrides = [] if selection is None else ['frame_control_repeat_policy=' + selection]
+    if selection == 'strict':
+        overrides.append('deferred_receive_policy=strict')
     profile = replace(load_profile(ACTIVE_PROFILE, overrides=overrides),
         entry=0x08000000, reset_cpsr=0x13, remap=False, boot_power=False,
         boot_inputs=False, assert_bootstrap=False, capture_frames=False)
