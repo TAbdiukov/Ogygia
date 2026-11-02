@@ -9,8 +9,9 @@ image launches intentionally stop at that logo and show its current support
 limit. Further locked-image bring-up is shelved. The unlocked run completes
 all five encoded frames of its [native startup animation](post-logo-animation.md)
 and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
-with Opties/SOS. Internal contacts reach normal native key preprocessing,
-which waits for unsupported startup-melody shutdown. A physical host-key UI
+with Opties/SOS. Internal contacts reach normal native key preprocessing;
+startup-melody stop completes through [native cleanup](native-audio-stop-runtime.md),
+followed by the current analog audio-control boundary. A physical host-key UI
 transition, SIM-present Home and persistence remain open.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
@@ -154,6 +155,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Key preprocessing blocked on native audio stop](keypad-down-up-native-audio-stop-evidence.md)
 - [Approved bounded first audio-stop test policy](virtual-wt-stop-service-proposal.md)
 - [Unknown-preserving native audio-off register clear](opaque-audio-off-control.md)
+- [Actual native audio-stop cleanup and state2](native-audio-stop-runtime.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)

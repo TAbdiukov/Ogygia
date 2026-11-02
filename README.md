@@ -20,8 +20,9 @@ startup logo. Normal launches stop there and show that this is the locked
 image's current support limit; further locked-image bring-up is shelved.
 The unlocked variant completes its native startup animation and reaches the
 [no-SIM standby screen](docs/devices/alcatel-ot208/no-sim-standby.md).
-An internal key reaches native UI preprocessing, which waits for unsupported
-startup-melody shutdown. Physical-key UI transitions, SIM-present Home and
+An internal key reaches native UI preprocessing. Its startup-melody stop now
+completes through native cleanup; analog audio controls remain the next boundary.
+Physical-key UI transitions, SIM-present Home and
 persistence remain open. The launcher recognizes
 its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.

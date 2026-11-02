@@ -26,9 +26,11 @@ standby transfer. This is the no-SIM GUI milestone; SIM-present Home remains
 unverified. Exactly one approved initial audio-start test reply is consumed.
 
 Internal headless LSK down/up reaches the native keypad worker and normal MMI
-preprocessing. MMI then waits synchronously for startup-melody stop. Native
-synth task, buffer draining and end-handler work remain required; the spent
-startup reply supplies none of those later inputs. The
+preprocessing. MMI then requests startup-melody stop. The separately approved
+bounded policy now lets the unchanged native synth task drain its buffers and
+run the [real end handler to software state2](native-audio-stop-runtime.md).
+Analog audio-control handling remains the next boundary; the spent startup
+reply supplies none of those later operations. The
 [audio-stop capture](keypad-down-up-native-audio-stop-evidence.md) records the
 actual dependency. No physical host-key UI transition has yet been accepted.
 Implementation and tests continue without desktop/cursor control. Dated
