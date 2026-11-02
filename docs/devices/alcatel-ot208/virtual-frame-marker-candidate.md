@@ -175,3 +175,57 @@ Combined validation with the original input, machine-routing and strict native
 handshake regressions passes108 checks. The held-state cases include adopting
 legacy first-use fields into a new instance without losing its initial proof
 count or SP; neither upgrade path creates a request.
+
+## Prepared explicit profile selection for verified requests
+
+**CONFIRMED controlled runtime, 2026-11-03:** after the separately approved
+nine-word receive-underflow pass, the continuation reaches the existing exact
+frame-marker consumer again at`0819741E`, admission96,744,192 /
+device108,269,274. Its original one-input guard stops before a second value.
+The actual native consumer frame is again`40005C44`, calibration state is0C,
+and the existing code/caller/cleanup guards match. Passive request serial283
+has authoritative accepted-write count6312, later than the first input's
+barrier71. A pure preflight on a deep copy, with the prepared reuse option
+enabled, accepts the existing input1234. The live original still has exactly
+one issued input; this is not acceptance of a repeated live response.
+
+The source now exposes a separate selector:
+
+```toml
+# Prepared review option; intrinsic/default/active policy remains strict.
+frame_control_repeat_policy = "verified-requests"
+```
+
+Its intrinsic value is`strict`, retaining the initial one-input limit even
+when`frame_control_policy="virtual-input"` is selected. The active unlocked
+TOML remains strict or unset for this new selector. `verified-requests`
+requires the already explicit unlocked virtual-input policy and its validation
+chain. Only that explicit selection makes the Machine constructor call
+`configure_repeated_requests(enabled=True)` on the existing guarded component.
+It records the separate policy in boot diagnostics.
+
+Construction issues no input, creates no request token, consumes no request,
+does not mutate SHERIF and does not establish a counter barrier. Subsequent
+admission still requires the actual accepted native store, fresh counter,
+unconsumed token and every original consumer-state/code/frame guard. No timer,
+held word1 or repeated read can generate an input credit. Strict and absent
+selection retain their diagnostic second-consumer boundary.
+
+This option is prepared for review. The user's earlier approval covered the
+initial input; the newly observed repeat remains disabled pending separate
+selection/approval. Its scope is one explicit virtual accepted value per
+verified native request, not a recovered physical DSP completion, a periodic
+automatic response or command3 algorithm execution. The received-data policy
+and unrelated unknown hardware remain separate.
+
+`tests/test_ot208_frame_control_repeat_policy.py` covers defaults, active-file
+preservation, invalid selector types/values, dependency validation, external
+profile overrides, actual Machine selection and zero input/request side effects
+at construction. Existing reuse and native integration regressions retain
+their per-store guards, original assertion behavior and unknown RAM protection.
+
+Configured validation with the external unlocked image passes135 checks:
+27 new selector/constructor checks plus108 existing frame-input, verified-store
+reuse, native Machine integration and strict handshake checks. There are no
+skips. Whitespace validation passes. This validation enables no repeated input
+in the continuing live run or active TOML.

@@ -79,6 +79,7 @@ class OT208Profile:
     dsp_policy: str = 'strict'
     calibration_policy: str = 'strict'
     frame_control_policy: str = 'strict'
+    frame_control_repeat_policy: str = 'strict'
     receive_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
@@ -140,6 +141,11 @@ class OT208Profile:
             raise ValueError('frame_control_policy must be strict or explicitly selected virtual-input')
         if self.frame_control_policy == 'virtual-input' and self.calibration_policy != 'virtual-failure':
             raise ValueError('virtual-input frame_control_policy requires the explicit unlocked virtual-failure profile')
+        if self.frame_control_repeat_policy not in ('strict', 'verified-requests'):
+            raise ValueError('frame_control_repeat_policy must be strict or explicitly selected verified-requests')
+        if (self.frame_control_repeat_policy == 'verified-requests'
+                and self.frame_control_policy != 'virtual-input'):
+            raise ValueError('verified-requests frame_control_repeat_policy requires the explicit virtual-input policy')
         if self.receive_policy not in ('strict', 'virtual-underflow'):
             raise ValueError('receive_policy must be strict or explicitly selected virtual-underflow')
         if self.receive_policy == 'virtual-underflow' and (

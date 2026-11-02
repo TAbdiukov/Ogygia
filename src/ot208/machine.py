@@ -886,6 +886,10 @@ class OT208Machine(CoreMachine):
                         word_known_mask=self.board.sherif.word_known_mask,
                         failure_snapshot=self.virtual_calibration_failure.snapshot,
                         backup_snapshot=self.opaque_bfe_backup.snapshot, enabled=True)
+                    if p.frame_control_repeat_policy == 'verified-requests':
+                        self.virtual_frame_marker.configure_repeated_requests(enabled=True)
+                        self.trace('boot', 'virtual_frame_marker_reuse_policy', classification='EMULATOR POLICY',
+                            scope='one virtual accepted input per verified new native request; no physical DSP completion')
                     self.trace('boot', 'virtual_frame_marker_input', classification='EMULATOR POLICY',
                                scope='one exact accepted test input; physical DSP producer and algorithms UNKNOWN')
             self.opaque_dsp_debug_cache = OpaqueDSPDebugCache(self.firmware.data, enabled=True,
