@@ -144,6 +144,13 @@ channel7. It preserves all eight pending requests, both finite providers and
 ROM. No callee is stubbed. The whole-job scheduling test uses explicitly
 synthetic ordinary-state fixtures; it is not a live end-to-end scan result.
 
+**UNKNOWN terminal callback shape:** the current deferred guard requires a
+following argument6 immediate callback and a four-slot batch. The native
+`080EDE10` empty-request path may omit that callback after the last requests
+are scheduled. The provider will stop diagnostically if the final real context
+differs. The synthetic terminal exercise does not establish this queue shape;
+actual arrival must resolve it before any guard adjustment.
+
 External tests use `OT208_UNLOCKED_FIRMWARE`, `OT208_RECEIVE_JOB_CHECKPOINT`
 and `OT208_RECEIVE_JOB_CHARACTERIZATION`. Missing optional evidence skips its
 check and is not a pass. Firmware, supplied C, captures and numerical artifacts
