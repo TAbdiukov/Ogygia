@@ -1854,8 +1854,9 @@ in this log.
   Registers, low RAM, SRAM, trace and frame match this stopped context.
 - All2220 captured receive requests remain pending and the approved job
   provider remains at6633 words, next serial2216. Programs285,498, native
-  frames3 and key callbacks0. The essential playback acknowledgement has not
-  been supplied or reached by this continuation; Home/key remain OPEN.
+  frames3 and key callbacks0. No playback acknowledgement has been supplied;
+  retained native request1 and MED's saved sleep return show its wait has
+  already started. Home/key remain OPEN.
 - CONFIRMED raw and supporting C: AudioManager returns1 from ordinary
   state10; copied native code ORs1000 into current flags, then housekeeping
   copies current to previous and clears current. The transition's earlier
@@ -1874,6 +1875,45 @@ in this log.
   firmware performs conversion, filtering and queue publication. All2220
   commands and both audio output requests remain pending. Compilation and
   whitespace checks pass; no live prefix is reset or reconstructed.
+
+### Audio transition passes; actual marker omission disproves count floor
+
+- CONFIRMED controlled headless execution publishes the12 approved words for
+  native2216..2219 without resetting any input or request history. The next
+  stop is deferred2220 at0818365E, CPU185,313,931/device199,628,587. Job words
+  are6645, captured/pending commands2224, native frames3 and key callbacks0.
+- The callback FIFO has returned to its normal three-entry tail: next main,
+  marker, NULL. Its marker has not yet executed; deferred and main callbacks
+  precede it. The actual issued/consumed marker counter remains555 and fresh
+  CPU request854 is pending. The old batch-based floor incorrectly requires556.
+  DISPROVED: every receive batch is preceded by one consumed marker callback;
+  the verified native audio transition omitted one. No marker input or counter
+  is fabricated to repair this mismatch.
+- Complete external `audio-active-next-marker-count-checkpoint` under the
+  continuing run has matching RAM/trace and diagnostic SHA256
+  `e1e4fcbe9cc4c828175a6fc978a639235d071ef179dbdbae233839f2394d5a91`.
+  Its actual host-provider export and read-only UI observer export are retained.
+- CONFIRMED executed MMI observations: the native settings read returns at
+  CPU185,266,990; message0A55 callback returns at185,267,147. Dispatch returns
+  and08053044 executes its early indication-cache branch. The full Home
+  prerequisite route has not been established by that address hit. No new
+  display transfer occurs.
+- CONFIRMED saved MED context and actual SHERIF history: request1 was written
+  at08188108 and remains fully known1 at5800041C. MED's saved return0818813B
+  is in its native sleep2/acknowledgement loop. No response2 is supplied.
+  DISPROVED inference: absence of hits from an observer attached after this
+  request means that the loop has not executed. Its next entry is now observed
+  with a diagnostic breakpoint; no hardware response or firmware patch is used.
+- The marker refinement binds the current actual555/pending854 observation to
+  the retained completed omission and the exact next deferred epoch. It keeps
+  all counters unchanged. Later epochs require one actual consumption, a fresh
+  native request, unchanged superseded count and an advanced accepted-write
+  barrier. Additional omissions and stale marker progress stay diagnostic.
+- The configured component/profile/Board union passes224 checks without skips
+  in40.26 seconds. Both actual three-read and twelve-read Board drains execute
+  before the queued marker and preserve its actual555/pending854 state.
+  Compilation and whitespace checks pass. This remains the same approved
+  job-input scope, with all2224 requests and AFE/VBI outputs pending.
 
 ## Static leads awaiting native arrival
 

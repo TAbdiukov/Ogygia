@@ -171,6 +171,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Approved bounded receive test continuation for one identified job](virtual-receive-job-underflow-proposal.md)
 - [Receive callbacks alongside native MCU audio-active bookkeeping](receive-job-audio-state-evidence.md)
+- [Exact omitted-marker and later native consumption accounting](receive-job-audio-marker-history-evidence.md)
 - [Frozen complete OT-208 regression, 2026-11-03](validation-2026-11-03.md)
 - [Read-only native MMI queue observation](queue-evidence.md)
 - [Security research and disproved alternatives](security-research.md)

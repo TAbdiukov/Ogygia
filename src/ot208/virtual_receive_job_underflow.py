@@ -3,6 +3,7 @@
 Publication is not a physical sample or a DSP response. MCU request history,
 native queues, conversion, filters and pending requests keep their own owners.
 """
+import copy
 import hashlib
 import json
 import struct
@@ -281,7 +282,97 @@ class VirtualReceiveJobUnderflowInputs:
                'empty scheduling is only supported for the final deferred input at an exhausted native credit boundary')
         return True
 
-    def _timing_proof(self, initial, deferred, batch, slot, empty_boundary=False):
+    def _marker_observation(self, marker):
+        pending = marker.get('pending_request')
+        names = ('observed_native_requests', 'superseded_unconsumed_requests', 'accepted_write_barrier')
+        _guard(all(type(marker.get(key)) is int and marker[key] >= 0 for key in names)
+               and marker.get('pending_request_eligible') is True and isinstance(pending, dict)
+               and pending.get('consumed') is False
+               and all(type(pending.get(key)) is int and pending[key] > 0
+                       for key in ('serial', 'owner_write_count', 'producer_sp'))
+               and pending['serial'] == marker['observed_native_requests']
+               and marker['observed_native_requests'] == marker['issued_test_inputs']
+                   + marker['superseded_unconsumed_requests'] + 1
+               and pending['owner_write_count'] > marker['accepted_write_barrier']
+               and not pending['producer_sp'] & 3
+               and 0x40000000 <= pending['producer_sp'] < 0x4000A000,
+               'fresh frame-marker consumer history requires its actual eligible unconsumed native request')
+        return dict(marker_count=marker['issued_test_inputs'], request_serial=pending['serial'],
+            owner_write_count=pending['owner_write_count'], accepted_barrier=marker['accepted_write_barrier'],
+            superseded=marker['superseded_unconsumed_requests'])
+
+    def _audio_marker_history_proof(self, marker, epoch, batch, slot, active_audio, omitted_marker):
+        """Account for one proved omitted callback, without altering marker counts."""
+        previous = self._triplet
+        history = previous.get('audio_marker_history') if isinstance(previous, dict) else None
+        required = batch + (slot == 3)
+        if history is None and marker['issued_test_inputs'] >= required:
+            return None  # Every old context retains its unchanged marker floor.
+        _guard(active_audio and not omitted_marker,
+               'only the established MCU audio context can account for its single marker omission')
+        observation = self._marker_observation(marker)
+        if history is None:
+            # A held owner has no invented historical counter/token cache. Bind
+            # its *current* observation to the actual exported completed
+            # omitted triplet and exact next native deferred callback instead.
+            latest = self._latest
+            _guard(self._stage == 0 and slot == 3 and isinstance(previous, dict)
+                   and previous.get('coexisting_active_audio_state') is True
+                   and previous.get('audio_marker_omitted') is True
+                   and isinstance(latest, dict)
+                   and all(type(latest.get(key)) is int and latest[key] == value
+                       for key, value in dict(logical_serial=self._serial - 1, batch=batch, slot=2, stage=2, value=0).items())
+                   and latest.get('coexisting_mcu_audio_state10') is True
+                   and latest.get('native_marker_omitted_in_transition') is True
+                   and type(latest.get('device_tick')) is int and latest['device_tick'] == self._last_tick
+                   and self._batch is not None and self._batch['number'] == batch
+                   and previous['epoch'] == self._batch['epoch']
+                   and epoch == tuple(value + 1 for value in previous['epoch'])
+                   and observation['marker_count'] == required - 1,
+                   'one missing frame-marker consumer requires the actual immediately preceding omitted audio epoch')
+            anchor = dict(verified_omission_count=1, completed_omitted_serial=latest['logical_serial'],
+                completed_omitted_epoch=list(previous['epoch']), first_normal_serial=self._serial,
+                first_normal_epoch=list(epoch), first_observed_marker_count=observation['marker_count'])
+            return dict(anchor=anchor, last_epoch=list(epoch), **observation)
+        _guard(isinstance(history, dict) and isinstance(history.get('anchor'), dict)
+               and history['anchor'].get('verified_omission_count') == 1
+               and type(history['anchor'].get('verified_omission_count')) is int
+               and isinstance(history.get('last_epoch'), list) and len(history['last_epoch']) == 3
+               and all(type(value) is int for value in history['last_epoch'])
+               and all(type(history.get(key)) is int and history[key] >= 0 for key in observation),
+               'the retained single-omission marker proof is incomplete')
+        anchor = history['anchor']
+        _guard(all(type(anchor.get(key)) is int for key in
+                   ('completed_omitted_serial', 'first_normal_serial', 'first_observed_marker_count'))
+               and 4 < anchor['completed_omitted_serial'] < anchor['first_normal_serial'] <= JOB_TARGET
+               and anchor['first_normal_serial'] == anchor['completed_omitted_serial'] + 1
+               and anchor['first_normal_serial'] % 4 == 0
+               and anchor['first_observed_marker_count'] == anchor['first_normal_serial'] // 4
+               and all(isinstance(anchor.get(key), list) and len(anchor[key]) == 3
+                       and all(type(value) is int for value in anchor[key])
+                       for key in ('completed_omitted_epoch', 'first_normal_epoch'))
+               and anchor['first_normal_epoch'] == [value + 1 for value in anchor['completed_omitted_epoch']]
+               and history['last_epoch'][0] >= anchor['first_normal_epoch'][0]
+               and history['marker_count'] >= anchor['first_observed_marker_count'],
+               'the retained marker anchor is not the one demonstrated audio omission')
+        prior_epoch = tuple(history['last_epoch'])
+        if epoch == prior_epoch:
+            _guard(all(observation[key] == history[key] for key in observation),
+                   'one callback epoch changed its actual marker count/request/consumption history')
+        else:
+            _guard(self._stage == 0 and epoch[0] > prior_epoch[0] and epoch[2] > prior_epoch[2]
+                   and observation['marker_count'] == history['marker_count'] + 1
+                   and observation['request_serial'] == history['request_serial'] + 1
+                   and observation['superseded'] == history['superseded']
+                   and observation['accepted_barrier'] >= history['owner_write_count']
+                   and observation['owner_write_count'] > observation['accepted_barrier'],
+                   'a later audio epoch requires actual consumption of the previous marker and one fresh native request')
+        _guard(observation['marker_count'] >= required - 1,
+               'the proven single omission cannot account for additional missing marker consumers')
+        return dict(anchor=dict(history['anchor']), last_epoch=list(epoch), **observation)
+
+    def _timing_proof(self, initial, deferred, batch, slot, empty_boundary=False,
+                      active_audio=False, omitted_marker=False):
         timing = self._timing()
         expected = dict(wrap=4999, register_bias=0, event_validation_position=4939,
                         event_enable1=0, instructions_per_qbit=32, epoch_instruction=0)
@@ -341,10 +432,10 @@ class VirtualReceiveJobUnderflowInputs:
                and marker.get('sequence_pending') is False and marker.get('repeated_requests_enabled') is True
                and type(marker.get('issued_test_inputs')) is int
                and type(marker.get('consumed_observed_requests')) is int
-               and marker['issued_test_inputs'] == marker.get('consumed_observed_requests')
-               and marker['issued_test_inputs'] >= batch + (slot == 3),
+               and marker['issued_test_inputs'] == marker.get('consumed_observed_requests'),
                'the actual guarded frame-marker consumer history must precede this native callback')
-        return tick, epoch
+        history = self._audio_marker_history_proof(marker, epoch, batch, slot, active_audio, omitted_marker)
+        return tick, epoch, history
 
     def _audio_active_proof(self):
         """Ordinary MCU state10 is not AFE/DSP completion or audio output."""
@@ -525,20 +616,25 @@ class VirtualReceiveJobUnderflowInputs:
         first_sp, channels, gains, coexisting_audio_request, active_audio, omitted_marker = self._context(
             pc, sp, count, slot, expected_gain, empty_boundary)
         batch = (self._serial - 1) // 4 + 1
-        tick, epoch = self._timing_proof(*prefix, batch, slot, empty_boundary)
+        tick, epoch, marker_history = self._timing_proof(*prefix, batch, slot, empty_boundary,
+            active_audio, omitted_marker)
         self._audio_active_epoch_proof(active_audio, omitted_marker, epoch, slot)
         if self._stage == 0:
             self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest,
                                  empty_boundary=empty_boundary, coexisting_audio_request=coexisting_audio_request,
-                                 coexisting_active_audio_state=active_audio, audio_marker_omitted=omitted_marker)
+                                 coexisting_active_audio_state=active_audio, audio_marker_omitted=omitted_marker,
+                                 audio_marker_history=marker_history)
             self._triplet_request_digest = request_digest
             if slot == 0:
                 self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
+        else:
+            self._triplet['audio_marker_history'] = marker_history
         self._latest = dict(logical_serial=self._serial, batch=batch, slot=slot, stage=self._stage,
             address=address, pc=pc, value=0, channel=channel_for(self._serial),
             gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick,
             empty_scheduling_boundary=empty_boundary, coexisting_pending_mcu_audio_request=coexisting_audio_request,
-            coexisting_mcu_audio_state10=active_audio, native_marker_omitted_in_transition=omitted_marker)
+            coexisting_mcu_audio_state10=active_audio, native_marker_omitted_in_transition=omitted_marker,
+            single_audio_marker_omission_accounted=marker_history is not None)
         self._last_job, self._last_tick = job, tick
         if self._first_tick is None:
             self._first_tick = tick
@@ -564,6 +660,8 @@ class VirtualReceiveJobUnderflowInputs:
             first_device_tick=self._first_tick, last_device_tick=self._last_tick,
             first_four_request_digest=self._prefix_digest,
             native_job_state=None if self._last_job is None else dict(self._last_job),
+            **(dict(audio_marker_accounting=copy.deepcopy(self._triplet['audio_marker_history']))
+               if self._triplet is not None and self._triplet.get('audio_marker_history') is not None else {}),
             sequence_pending=False, pending_requests='all actual captured requests remain pending',
             dsp_completion_readiness_acknowledgements_irqs='not supplied',
             strict_boundary='only logical requests5..2740 of this job; other jobs/results/consumers unsupported')

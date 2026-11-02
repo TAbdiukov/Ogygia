@@ -22,11 +22,10 @@ def active_audio_machine(create_machine):
     capture = os.environ.get('OT208_RECEIVE_JOB_AUDIO_STATE_CHECKPOINT')
     if not capture:
         pytest.skip('external complete audio-active receive checkpoint is not configured')
-    root = Path(capture)
-    assert not (root / 'INVALID-CAPTURE.json').exists()
-    diagnostic = json.loads((root / 'diagnostic.json').read_text())
-
-    def create(*, selected=True, predecessors=True):
+    def create(*, selected=True, predecessors=True, checkpoint=None):
+        root = Path(checkpoint or capture)
+        assert not (root / 'INVALID-CAPTURE.json').exists()
+        diagnostic = json.loads((root / 'diagnostic.json').read_text())
         machine = create_machine(selected=True, deferred=True, job=selected)
         machine.memory.unmap(0)
         machine.map_region(0, 0x100000, 'captured audio-active receive native RAM')
@@ -90,6 +89,57 @@ def active_audio_machine(create_machine):
         machine.cpu.branch(0x0818365F)
         return machine, diagnostic, clock, timing, (initial, deferred, marker)
     return create
+
+
+@pytest.mark.parametrize('word_count', [3, 12])
+def test_native_next_marker_epoch_uses_observed_request_without_inventing_consumption(active_audio_machine, word_count):
+    capture = os.environ.get('OT208_RECEIVE_JOB_AUDIO_MARKER_CHECKPOINT')
+    if not capture:
+        pytest.skip('external complete next audio-marker checkpoint is not configured')
+    machine, diagnostic, clock, timing, finite = active_audio_machine(checkpoint=capture)
+    policy = machine.virtual_receive_job_underflow
+    assert policy.snapshot()['issued_test_words'] == 6645
+    assert policy.snapshot()['next_logical_serial'] == 2220
+    requests = machine.dsp_runtime_request.snapshot()
+    assert requests['pending_request_count'] == 2224
+    before = (machine.afe_pending_audio_start.snapshot(),
+        machine.vbi_pending_audio_notification.snapshot(), machine.interrupts.snapshot(),
+        machine.read(0x45BAC, 24), copy.deepcopy(finite))
+    assert finite[2]['issued_test_inputs'] == finite[2]['consumed_observed_requests'] == 555
+    assert finite[2]['pending_request']['serial'] == 854
+    filters = [machine.read(0xBAA2C + 2 * channel, 2) for channel in range(27, 31)]
+
+    def observe(uc, pc, width, user):
+        if pc == 0x400018D0 and policy.snapshot()['issued_test_words'] == 6645 + word_count:
+            machine.pending = ('stop', 'native_audio_marker_epoch_callback_return')
+            uc.emu_stop()
+        else:
+            clock['now'] += 1
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, observe)
+    try:
+        assert CoreMachine.run(machine, 1, quantum=10000) == 'native_audio_marker_epoch_callback_return'
+    finally:
+        machine.uc.hook_del(hook)
+    reads = [(row['address'], row['pc'], row['width'], row['value'])
+        for row in machine.board.accesses if row['direction'] == 'read']
+    expected = [(0x50000110, 0x0818365E, 2, 0),
+        (0x50000116, 0x08183676, 2, 0), (0x50000118, 0x0818367A, 2, 0)]
+    if word_count == 12:
+        expected += [(0x500000A0 + 32 * slot + offset, pc, 2, 0)
+            for slot in range(3) for offset, pc in zip((0x10, 0x16, 0x18),
+                (0x081835CE, 0x081835E6, 0x081835EA))]
+    assert reads == expected
+    assert not [row for row in machine.board.accesses if row['direction'] == 'write']
+    assert machine.read(0x458AC, 8) == struct.pack('<2I', 2219 + word_count // 3, 2219)
+    for index in range(word_count // 3):
+        assert machine.read(0xBAA2C + 2 * (27 + index), 2) != filters[index]
+    assert (machine.afe_pending_audio_start.snapshot(),
+        machine.vbi_pending_audio_notification.snapshot(), machine.interrupts.snapshot(),
+        machine.read(0x45BAC, 24), finite) == before
+    assert machine.dsp_runtime_request.snapshot() == requests
+    assert machine.read(0xBB544, 4) == struct.pack('<2H', 0, 0x1002)
+    assert machine.read(0x08000000, len(machine.firmware.data)) == machine.firmware.data
 
 
 def test_native_deferred2216_preserves_pending_audio_and_publishes_only_approved_triplet(active_audio_machine):

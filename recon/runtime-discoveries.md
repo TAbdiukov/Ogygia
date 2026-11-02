@@ -202,3 +202,13 @@ and confines marker omission to the transition epoch. The189-check union and
 final50-check affected rerun pass without skips, including12 unchanged native
 receive reads. No DSP completion, added input scope or Home/key acceptance is
 inferred. Desktop/cursor control remains disabled.
+
+The audio context passes12 actual reads, then deferred2220 exposes the old
+marker-count floor. The native transition omitted one marker callback; the
+following normal callback tail still places its new marker after receive work.
+The refined proof anchors the current555/pending854 observation to that actual
+omission, preserves all counters, and requires real consumption and a fresh
+request in each later epoch. All224 configured component/profile/Board checks
+pass without skips. Saved MED state independently proves that the native
+playback acknowledgement wait has already begun; no response2 is supplied.
+Current Home and physical-key acceptance remain open.
