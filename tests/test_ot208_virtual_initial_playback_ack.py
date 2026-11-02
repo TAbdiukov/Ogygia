@@ -118,6 +118,51 @@ def test_synthetic_observed_request_delegates_initial1_then_requires_native_two_
     assert c['model'].snapshot()['invalidating_native_write']
 
 
+def test_synthetic_enabled_from_reset_delegates_known_precondition_then_follows_native_request_sleep(context):
+    c = context
+    c['model'] = virtual.VirtualInitialPlaybackAck(c['image'], **c['args'], enabled=True)
+    c['authored'][0] = 0
+    before = c['model'].snapshot()
+    assert read(c, pc=virtual.PRECONDITION_PC) is None
+    assert not c['reads'] and c['model'].snapshot() == before
+    assert c['authored'] == [0, 0xFFFF]
+    # Explicit synthetic native-store metadata: after the unchanged firmware
+    # checks control0, its authoritative owner records the real request1.
+    c['authored'][0] = 1
+    c['regs'].update({0: 1, 4: 0x58000400, 5: 0, 15: virtual.REQUEST_PC})
+    c['sherif']['recent'].pop()
+    assert c['model'].observe_native_request(virtual.ADDRESS, 2, 1,
+        pc=virtual.REQUEST_PC, sp=virtual.FRAME_SP)
+    c['regs'].update({0: 0x58000400, 4: 0x2BD, 15: virtual.READ_PC})
+    assert read(c) is None
+    assert c['model'].snapshot()['issued_test_inputs'] == 0
+    c['sherif']['recent'].append(dict(operation='read', address=virtual.ADDRESS, width=2))
+    c['regs'][5] = 1
+    c['clock']['now'] += 200
+    struct.pack_into('<I', c['sram'], virtual.KERNEL_CLOCK - 0x40000000, 202)
+    assert read(c) == 2
+    assert c['authored'] == [1, 0xFFFF]
+    with pytest.raises(Trap): read(c, pc=virtual.PRECONDITION_PC)
+
+
+@pytest.mark.parametrize('width,pc', [(1, virtual.PRECONDITION_PC), (4, virtual.PRECONDITION_PC),
+    (True, virtual.PRECONDITION_PC), (2, virtual.PRECONDITION_PC + 2), (2, virtual.READ_PC)])
+def test_enabled_pre_request_delegate_is_exact_width_and_native_consumer(context, width, pc):
+    c = context
+    c['model'].enabled = True
+    with pytest.raises(Trap): read(c, width=width, pc=pc)
+    assert not c['reads'] and c['model'].snapshot()['recorded_native_requests'] == 0
+    assert c['model'].snapshot()['issued_test_inputs'] == 0
+
+
+def test_precondition_read_cannot_delegate_after_the_request_is_owned(context):
+    c = context
+    c['model'].capture_existing_request()
+    c['model'].enabled = True
+    with pytest.raises(Trap): read(c, pc=virtual.PRECONDITION_PC)
+    assert c['model'].snapshot()['issued_test_inputs'] == 0
+
+
 def observed_context(c):
     """Synthetic source-cold metadata, explicitly distinct from a live store."""
     c['regs'].update({0: 1, 4: 0x58000400, 5: 0, 15: virtual.REQUEST_PC})
@@ -327,6 +372,68 @@ def test_actual_unchanged_native_poll_branch_with_explicit_synthetic_retained_hi
     assert reads == [(virtual.ADDRESS, 2, 2 if enabled else None)]
     assert owner.snapshot()['issued_test_inputs'] == int(enabled)
     assert authored == (1, 0xFFFF) and bytes(cpu.mem_read(virtual.ADDRESS, 2)) == b'\x01\0'
+    assert bytes(cpu.mem_read(0, len(low))) == low
+    assert bytes(cpu.mem_read(0x40000000, len(sram))) == sram
+    assert bytes(cpu.mem_read(0x08000000, len(image))) == image
+
+
+def test_unchanged_native_precondition_request_and_first_sleep_with_explicit_entry_fixture():
+    """Constructed entry state; the native instructions create the request proof."""
+    path, capture = os.environ.get('OT208_UNLOCKED_FIRMWARE'), os.environ.get('OT208_PLAYBACK_ACK_CHECKPOINT')
+    if not path or not capture:
+        pytest.skip('external unlocked image and real playback-poll checkpoint are not configured')
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, arm_const as arm
+    image, root = load_unlocked(path)[0].data, Path(capture)
+    diagnostic = json.loads((root / 'diagnostic.json').read_text())
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    for address, size in ((0, 0x100000), (0x08000000, 0x400000),
+                          (0x40000000, 0xA000), (0x58000000, 0x1000)):
+        cpu.mem_map(address, size)
+    low, sram = (root / 'low-ram.bin').read_bytes(), (root / 'sram.bin').read_bytes()
+    cpu.mem_write(0, low)
+    cpu.mem_write(0x08000000, image)
+    cpu.mem_write(0x40000000, sram)
+    ids = [getattr(arm, f'UC_ARM_REG_R{n}') for n in range(13)] + [
+        arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR, arm.UC_ARM_REG_PC]
+    cpu.reg_write(arm.UC_ARM_REG_CPSR, diagnostic['registers']['cpsr'])
+    for register, value in zip(ids, diagnostic['registers']['registers']): cpu.reg_write(register, value)
+    # Explicit fixture changes, not a recovered earlier CPU checkpoint: enter
+    # the unchanged precondition with its documented base and initial counter.
+    cpu.reg_write(ids[4], 0x58000400)
+    cpu.reg_write(ids[5], 0)
+    authored, accesses = [0, 0xFFFF], []
+    sherif = copy.deepcopy(diagnostic['known_mcu_sherif'])
+    sherif['recent'] = []
+    owner = virtual.VirtualInitialPlaybackAck(image, memory_read=cpu.mem_read,
+        registers=lambda n: cpu.reg_read(ids[n]), authored_word=lambda: tuple(authored),
+        sherif_snapshot=lambda: sherif, afe_start_snapshot=lambda: diagnostic['afe_pending_audio_start'],
+        vbi_snapshot=lambda: diagnostic['vbi_pending_audio_notification'],
+        device_clock=lambda: diagnostic['device_clock_ticks'], enabled=True)
+    def code(cpu, pc, width, user):
+        if pc == 0x08188136: cpu.emu_stop()
+    def read_bus(cpu, access, address, width, value, user):
+        pc = cpu.reg_read(ids[15])
+        assert owner.read_override(address, width, pc=pc, sp=cpu.reg_read(ids[13])) is None
+        cpu.mem_write(address, authored[0].to_bytes(width, 'little'))
+        sherif['recent'].append(dict(operation='read', address=address, width=width))
+        accesses.append(('read', pc, authored[0]))
+    def write_bus(cpu, access, address, width, value, user):
+        pc = cpu.reg_read(ids[15])
+        authored[0] = value  # Exact native MCU output, not a candidate reply.
+        sherif['counts']['writes'] += 1
+        sherif['recent'].append(dict(operation='write', address=address, width=width, pc=pc))
+        assert owner.observe_native_request(address, width, value, pc=pc, sp=cpu.reg_read(ids[13]))
+        accesses.append(('write', pc, value))
+    cpu.hook_add(UC_HOOK_CODE, code)
+    cpu.hook_add(UC_HOOK_MEM_READ, read_bus, begin=virtual.ADDRESS, end=virtual.ADDRESS + 1)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write_bus, begin=virtual.ADDRESS, end=virtual.ADDRESS + 1)
+    cpu.emu_start(virtual.PRECONDITION_PC | 1, 0, count=50)
+    assert cpu.reg_read(ids[15]) == 0x08188136 and cpu.reg_read(ids[0]) == 2
+    assert accesses == [('read', virtual.PRECONDITION_PC, 0),
+        ('write', virtual.REQUEST_PC, 1), ('read', virtual.READ_PC, 1)]
+    assert owner.snapshot()['recorded_native_requests'] == 1
+    assert owner.snapshot()['issued_test_inputs'] == 0 and authored == [1, 0xFFFF]
     assert bytes(cpu.mem_read(0, len(low))) == low
     assert bytes(cpu.mem_read(0x40000000, len(sram))) == sram
     assert bytes(cpu.mem_read(0x08000000, len(image))) == image

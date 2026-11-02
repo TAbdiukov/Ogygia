@@ -1,4 +1,4 @@
-"""The prepared playback input remains strict until separately selected."""
+"""Only explicit selection enables the approved single initial playback input."""
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,9 +11,10 @@ def active():
     return load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
 
 
-def test_intrinsic_and_checked_in_profiles_leave_the_unapproved_input_disabled():
+def test_intrinsic_default_is_strict_and_active_approved_selection_is_explicit():
     assert OT208Profile().playback_ack_policy == 'strict'
-    assert active().playback_ack_policy == 'strict'
+    assert active().playback_ack_policy == 'virtual-initial-ack'
+    assert replace(active(), playback_ack_policy='strict').playback_ack_policy == 'strict'
 
 
 def test_prepared_input_requires_its_own_explicit_selection():

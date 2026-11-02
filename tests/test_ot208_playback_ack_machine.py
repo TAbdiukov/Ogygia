@@ -22,11 +22,10 @@ ADDRESS, READ_PC = 0x5800041C, 0x08188112
 
 @pytest.fixture
 def playback_machine(create_machine):
+    base_profile = create_machine().profile
     def create(*, selected=False, captured=False):
-        machine = create_machine()
-        if selected:
-            machine = OT208Machine(os.environ['OT208_UNLOCKED_FIRMWARE'],
-                replace(machine.profile, playback_ack_policy='virtual-initial-ack'))
+        machine = OT208Machine(os.environ['OT208_UNLOCKED_FIRMWARE'],
+            replace(base_profile, playback_ack_policy='virtual-initial-ack' if selected else 'strict'))
         if not captured:
             return machine
         capture = os.environ.get('OT208_PLAYBACK_ACK_CHECKPOINT')
@@ -75,7 +74,7 @@ def playback_machine(create_machine):
     return create
 
 
-def test_default_constructor_has_no_unapproved_playback_input(playback_machine):
+def test_explicit_strict_constructor_has_no_playback_input(playback_machine):
     machine = playback_machine()
     assert machine.profile.playback_ack_policy == 'strict'
     assert machine.virtual_initial_playback_ack is None

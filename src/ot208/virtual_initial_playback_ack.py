@@ -1,8 +1,9 @@
-"""Disabled candidate for one explicit initial playback-control test input.
+"""One explicitly selected virtual initial playback-control test input.
 
 The MCU-authored control word stays1. No DSP engine, samples, interrupt,
 physical timing or recovered playback response is implemented by this class.
-User approval is required before selecting the deliberately virtual value2.
+The user approved this single deliberately virtual value2 after verified
+request/wait provenance. Intrinsic defaults remain disabled.
 """
 import copy
 import hashlib
@@ -14,6 +15,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 
 
 ADDRESS, REQUEST_PC, READ_PC = 0x5800041C, 0x08188108, 0x08188112
+PRECONDITION_PC = 0x081880E6
 FRAME_SP, MED_TCB, KERNEL_CLOCK = 0x27FA4, 0x280AC, 0x40005ED8
 CAPTURED_POLL_ITERATION = 1
 CODE_WINDOWS = ((0x08187EFC, 0x27C), (0x0816CC50, 0x24),
@@ -231,6 +233,13 @@ class VirtualInitialPlaybackAck:
             _guard(False, 'later playback status reads are outside the single prepared test input')
         if not self.enabled:
             return None
+        if (self._request is None and type(self.enabled) is bool and self.enabled is True
+                and type(address) is int and type(width) is int and width == 2
+                and type(pc) is int and pc == PRECONDITION_PC):
+            # Before the native request, the firmware checks its established
+            # MCU control0. Delegate this exact read to KnownMCUSherif; do not
+            # create a request, supply a value or consume test-input credit.
+            return None
         _guard(type(self.enabled) is bool and self.enabled is True
                and type(address) is int and type(width) is int and width == 2
                and type(pc) is int and pc == READ_PC and self._request is not None,
@@ -274,7 +283,7 @@ class VirtualInitialPlaybackAck:
 
     def snapshot(self):
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
-            policy='UNAPPROVED DISABLED CANDIDATE: one deliberate virtual initial playback test2',
+            policy='EMULATOR POLICY: one explicitly selected virtual initial playback test2',
             actual_poll_iteration=CAPTURED_POLL_ITERATION,
             recorded_native_requests=int(self._request is not None), issued_test_inputs=int(self._issued is not None),
             request=copy.deepcopy(self._request), latest_input=copy.deepcopy(self._issued),

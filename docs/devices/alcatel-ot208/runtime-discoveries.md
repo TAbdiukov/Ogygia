@@ -1969,6 +1969,25 @@ in this log.
   object. The481-check component/profile/Board/predecessor union passes without
   skips in43.66 seconds; compilation and whitespace pass.
 
+### Single virtual playback reply separately approved
+
+- The user explicitly approves the prepared single virtual audio-start reply
+  after a fresh native request and first wait are verified. The active profile
+  now explicitly selects `playback_ack_policy=virtual-initial-ack`; intrinsic
+  defaults stay strict. This authorizes one deliberate test2, not sound,
+  physical DSP processing, samples, later replies or a fabricated request.
+- Normal selected startup preserves the exact native pre-request control
+  read081880E6, delegating established MCU data without creating input credit.
+  A native isolated regression executes precondition0, request1, initial poll1
+  and the real sleep2 callsite. Positive reply tests retain their explicitly
+  synthetic metadata label; the earlier held object still lacks eligibility.
+- The configured post-approval playback/analog/AFE/VBI/guard union passes489
+  checks without skips in37.01 seconds. All56 device-definition checks pass
+  separately; compilation and whitespace pass. No live test2 has been supplied
+  yet. The fresh input-disabled reset run reaches CPU135,713,536, with one
+  native logo frame and182,876 flash programs, then exhausts its ordinary work
+  budget. It continues without model/CPU/RAM changes toward request capture.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

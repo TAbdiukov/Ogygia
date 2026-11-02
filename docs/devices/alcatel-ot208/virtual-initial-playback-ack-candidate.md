@@ -1,10 +1,11 @@
-# Disabled initial playback acknowledgment candidate
+# Approved single virtual initial playback reply
 
-Status on 2026-11-03: **UNAPPROVED; intrinsically disabled**. This candidate
-can supply one deliberate H16 test value `2` to the initial playback-control
-consumer. The supplied material does not recover the DSP response. Approval of
-earlier frame, receive, AFE or VBI policies does not authorize this separate
-input. Active firmware execution has not received this value.
+The user separately approved one deliberate H16 test value `2` to the initial
+playback-control consumer after a fresh native request and first wait are
+verified. The active unlocked profile explicitly selects this policy; intrinsic
+defaults remain disabled. The supplied material does not recover the physical
+DSP response, and this approval authorizes no other reply, samples or engine
+execution. Active firmware execution has not received the value yet.
 
 ## Observed request and native consumer
 
@@ -97,13 +98,27 @@ tests/test_ot208_virtual_initial_playback_ack.py`, using external
 `OT208_UNLOCKED_FIRMWARE` and `OT208_PLAYBACK_ACK_CHECKPOINT` inputs. Firmware,
 reference C and runtime captures remain outside the repository.
 
-The intrinsic and checked-in unlocked profile both keep
-`playback_ack_policy="strict"`. The prepared opt-in selector is
+The intrinsic profile keeps `playback_ack_policy="strict"`. Following separate
+user approval, the active unlocked profile explicitly selects
 `virtual-initial-ack`, restricted to the unlocked ui-first boot-peer startup
-profile. It is not selected or authorized by preparing the implementation.
+profile. The earlier prepared checkpoint3c65bc3 retained strict selection.
 Four Machine checks and twelve profile checks pass without skips, including
 the actual strict native read1 and unchanged rejection of lost held history.
 The broader playback/analog/AFE/VBI/guard union passes481 configured checks
 without skips in43.66 seconds. Compilation, whitespace and independent review
 pass. A fresh headless reset with an input-disabled request observer has
 started; its actual request/eligibility outcome is still pending.
+
+Enabled startup also preserves the exact native pre-request H16 read at
+`081880E6`, delegating the already authored MCU value without a test value,
+token or input credit. Other pre-request consumers and widths remain strict.
+The current suite passes60 checks, including unchanged native execution from
+that precondition through request1, initial poll1 and the sleep2 callsite.
+Its earlier-entry registers/control0 are explicit isolated test fixtures;
+this does not claim that the new source-cold run has reached that point.
+
+After the approval and startup-precondition change, the broader playback/
+analog/AFE/VBI/guard union passes489 checks without skips in37.01 seconds.
+The separate56 device-definition checks pass without skips. Compilation and
+whitespace checks pass. These results preserve the distinction between the
+actual missing-history rejection and constructed positive branch fixtures.
