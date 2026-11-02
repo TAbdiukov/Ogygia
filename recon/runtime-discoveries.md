@@ -267,3 +267,16 @@ is spent. The configured standby/routing/definition union passes66 checks with
 zero skips. SIM-present Home and physical-key visible transition remain OPEN.
 See docs/devices/alcatel-ot208/no-sim-standby.md for complete capture identities,
 normal boot-power contact scope and the isolated/native key-registration proof.
+
+The next audio-stop dependency now has a concrete disabled seven-event test
+policy. Native isolated CIRQ/ISR/HISR/task execution produces state5, drains
+four buffers, authors control3 and queues shutdown2/1; it does not establish
+timed cleanup or state2. The new mailbox/status/timing convention remains
+explicitly virtual and unapproved. A separate fresh headless run captures one
+actual native stop store with zero new inputs and no invalidation; its complete
+checkpoint is recorded in the device WT-stop proposal. An earlier debugger
+pre-hook replay was falsely classified as another request; that hypothesis is
+disproved, the old invalidated capture is preserved, and fresh history is used.
+The following partial clear preserves14 unknown bits, with exhaustive native
+convergence and later-read diagnostics. The final affected147 checks pass with
+zero skips; physical-key UI-transition acceptance remains OPEN.

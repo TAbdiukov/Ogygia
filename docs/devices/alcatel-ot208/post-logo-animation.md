@@ -88,6 +88,12 @@ Rendering the last encoded frame does not establish the later animation
 completion callback or Home. A separate regression compares every pixel of
 native captures2..7 with the independently decoded asset frames.
 
+Later controlled execution visits the native completion callback and cached
+startup-indication replay, then renders [no-SIM standby](no-sim-standby.md).
+An independent normal-profile cold run reproduces that application screen.
+This later evidence extends the animation checkpoint; physical timing,
+SIM-present idle and a physical-key visible transition remain unverified.
+
 ## Regression and reproduction
 
 Keep both firmware and captures external. Set `OT208_UNLOCKED_FIRMWARE` to the

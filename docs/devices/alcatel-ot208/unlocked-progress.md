@@ -34,6 +34,15 @@ actual dependency. No physical host-key UI transition has yet been accepted.
 Implementation and tests continue without desktop/cursor control. Dated
 checkpoints below preserve earlier boundaries and their original scope.
 
+A [prepared first audio-stop policy](virtual-wt-stop-service-proposal.md)
+remains disabled under `wt_stop_policy=strict`, pending separate user approval.
+Its seven deliberately virtual notifications run through the original
+interrupt/HISR/task path in isolated tests and queue native cleanup. A new
+headless run continuously observes the real first stop request with zero new
+inputs supplied. Timed cleanup, native stop completion and the UI transition
+remain runtime work. The following register clear has an independently checked
+[unknown-preserving owner](opaque-audio-off-control.md).
+
 The accepted M3 cold checkpoint confirms24 task creations,25 validated task
 dispatches, keypad-worker entry and one matched native L4-to-MMI queue exchange.
 The active profile now uses the documented nominal GPT/TDMA clock ratio;

@@ -2106,6 +2106,51 @@ in this log.
   transcribed diagnostic-hash typo; correcting that test expectation changes
   no capture or emulator behavior.
 
+### First audio-stop service prepared; real request observed with input off
+
+- CONFIRMED raw state3 enters stop-byte store080E90CE, not the state6
+  store080E90D8. The normal key preprocessing path writes12749=1 and waits
+  for its own native synth cleanup. A single idle0 notification is DISPROVED:
+  the native task must first produce state5/end-commandFFFE and drain buffers.
+- The explicit new candidate supplies exactly seven source31 notifications
+  and42 guarded halfword test reads: six control2, then one idle-test0 after
+  actual native control3. Mailbox08/notification19, quiet lanes, status0 and
+  one-tick scheduling are deliberately virtual conventions, physically UNKNOWN.
+  Each event requires native progress, source/callback registration and live
+  code/parent revalidation. It writes no guest RAM and invokes no host callback
+  into firmware. The normal profile remains `wt_stop_policy=strict`.
+- Isolated unchanged-CPU tests run all seven CIRQ/ISR/HISR/task paths, the real
+  stop producer, native control3 and buffer head0→4, ending at the queued
+  audio-off wait2/1. No TDMA frame or native state2 is claimed. The exact later
+  VBI839 output guard has constructed positive/negative coverage; its actual
+  runtime arrival remains unvisited. Raw code corrects its AM tuple to0/1/2/2.
+- CONFIRMED a separate headless reset reproduces native standby. Before any
+  postboot key, its unused disabled stop observer is replaced by the final
+  reviewed disabled instance without CPU/RAM/clock changes or lost history.
+  The real first stop is continuously observed at device221,858,119 and commits
+  at221,858,120, CPU195,350,121/PC080E90D0. Complete external checkpoint
+  `cold-unlocked-wt-stop-observer-20261103/first-native-playing-stop-committed-checkpoint`
+  has diagnostic SHA256
+  `8420c8935709990cd0094c43138f31379d219f059bb2121a830b23750d479999`.
+  Request1, invalidationNone, notifications0. No new input has been activated.
+- DISPROVED observer hypothesis: re-entering the same unexecuted pre-store
+  instruction after a debugger stop means another native request. The fix
+  admits only identical registers/clocks/context before any accepted store.
+  The earlier falsely invalidated capture remains preserved and rejected;
+  no token or age is reconstructed to rescue it.
+- The following5800037E RMW has a bounded opaque owner: native low2-bit clear
+  establishes only mask0003; upper14 bits remain UNKNOWN. Exact register/flag
+  clobbers are proven across all65536 input words. Component252-check union
+  and Board/native integration6 checks pass without skips; no full-known zero,
+  physical DSP result, later audio status or engine completion is supplied.
+- The broader candidate/predecessor union passes491 cases without skips.
+  After final guard hardening and added actual-token/839 checks, the final
+  affected union passes147 without skips in16.48 seconds. Compilation,
+  whitespace and independent review pass. See the
+  [disabled proposal](virtual-wt-stop-service-proposal.md) and
+  [opaque clear](opaque-audio-off-control.md). Separate approval is still
+  required for the proposed new DSP inputs; physical-key UI acceptance is OPEN.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

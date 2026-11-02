@@ -49,6 +49,7 @@ from .afe_pending_audio_start import AFEPendingAudioStart
 from .vbi_pending_audio_notification import VBIPendingAudioNotification
 from .analog_audio_power_request import AnalogAudioPowerRequest
 from .virtual_initial_playback_ack import VirtualInitialPlaybackAck
+from .virtual_wt_stop_service import VirtualWTStopService
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -69,6 +70,7 @@ from .virtual_calibration_failure import VirtualCalibrationFailureInputs
 from .virtual_frame_marker import VirtualFrameMarkerInput
 from .opaque_dsp_masked_echo import OpaqueDSPMaskedFieldEcho
 from .opaque_dsp_bit0_control import OpaqueDSPBit0ControlEcho
+from .opaque_audio_off_control import OpaqueDSPAudioOffControl
 from .auxadc import AuxiliaryADC
 from .virtual_auxadc import VirtualAuxiliaryADC
 from .dma_idle import DMAIdleStatus
@@ -191,6 +193,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        wt_stop = getattr(self.machine, 'virtual_wt_stop_service', None)
+        if wt_stop is not None:
+            value = wt_stop.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_first_wt_stop_read', **wt_stop.snapshot())
+                return value
         playback_ack = getattr(self.machine, 'virtual_initial_playback_ack', None)
         if playback_ack is not None:
             value = playback_ack.read_override(address, width,
@@ -287,6 +296,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_debug_discard', None),
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                        getattr(self.machine, 'opaque_audio_off_control', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
@@ -481,10 +491,16 @@ class OT208Board:
                                         getattr(self.machine, 'virtual_fm_no_ack', None),
                                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                                        getattr(self.machine, 'opaque_audio_off_control', None),
                                         getattr(self.machine, 'virtual_sim_deactivation', None))
                 and pending_control.write_override(address, width, value,
                     pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             return  # Preflight pending SIM sequences before another owner can mutate state.
+        wt_stop = getattr(self.machine, 'virtual_wt_stop_service', None)
+        if (wt_stop is not None and wt_stop.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            self.machine.trace('boot', 'native_first_wt_stop_output', **wt_stop.snapshot())
+            return
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if (runtime is not None and runtime.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
@@ -505,6 +521,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_debug_discard', None),
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                        getattr(self.machine, 'opaque_audio_off_control', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
@@ -797,6 +814,7 @@ class OT208Machine(CoreMachine):
         self.vbi_pending_audio_notification = None
         self.analog_audio_power_request = None
         self.virtual_initial_playback_ack = None
+        self.virtual_wt_stop_service = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -807,6 +825,7 @@ class OT208Machine(CoreMachine):
         self.opaque_dsp_debug_discard = None
         self.opaque_dsp_masked_echo = None
         self.opaque_dsp_bit0_control = None
+        self.opaque_audio_off_control = None
         self.opaque_idle_emi_fence = None
         self.opaque_idle_emi_recovery = None
         self.opaque_sim_status = None
@@ -921,6 +940,19 @@ class OT208Machine(CoreMachine):
                 peer_words=self.board.dsp_peer.mcu_authored_words,
                 configuration_words=lambda: dict(self.board.dsp_configuration.registers),
                 audio_words=lambda: dict(self.board.dsp_audio_configuration.registers))
+            if p.mode == 'ui-first' and p.startup_config:
+                self.install_wt_stop_service(VirtualWTStopService(self.firmware.data,
+                    memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                    initial_ack_snapshot=lambda: (self.virtual_initial_playback_ack.snapshot()
+                        if self.virtual_initial_playback_ack is not None else None),
+                    afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
+                    vbi_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(),
+                    analog_power_snapshot=lambda: self.analog_audio_power_request.snapshot(),
+                    sherif_snapshot=self.board.sherif.snapshot,
+                    authored_word=lambda address: (self.board.sherif.known_words.get(address),
+                        self.board.sherif.word_known_mask(address)),
+                    device_clock=self.device_clock, on_irq=self.publish_wt_stop_irq,
+                    enabled=p.wt_stop_policy == 'virtual-first-stop'))
             self.board.dsp_configuration.configure_runtime_zero_mode(
                 known_word=lambda address: self.board.sherif.known_words.get(address))
             self.opaque_frame_marker = OpaqueDSPFrameMarker(self.firmware.data, enabled=True,
@@ -945,6 +977,11 @@ class OT208Machine(CoreMachine):
                 sherif_snapshot=self.board.sherif.snapshot,
                 word_known_mask=self.board.sherif.word_known_mask,
                 record_partial=self.board.sherif.record_bit0_control_update, enabled=True)
+            self.opaque_audio_off_control = OpaqueDSPAudioOffControl(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                sherif_snapshot=self.board.sherif.snapshot,
+                record_partial=self.board.sherif.record_audio_ctrl2_clear,
+                word_known_mask=self.board.sherif.word_known_mask, enabled=True)
             self.opaque_afe_coefficients = OpaqueAFECoefficientRead(self.firmware.data,
                 enabled=True, memory_read=self.diagnostic_memory_read,
                 afe_snapshot=self.board.afe.snapshot, registers=lambda n: self.cpu.reg(n))
@@ -1380,6 +1417,39 @@ class OT208Machine(CoreMachine):
         self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_write, begin=start - 63, end=end - 1)
         self.uc.hook_add(UC_HOOK_CODE, self.observe_opaque_fetch, begin=start - 3, end=end - 1)
 
+    def install_wt_stop_service(self, service):
+        if self.virtual_wt_stop_service is not None:
+            raise ValueError('A first WT stop service observer is already installed')
+        self.virtual_wt_stop_service = service
+        self._wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
+        # Include stores beginning before the byte: native multiple-register
+        # writes may span it. The provider filters the exact overlap and PC.
+        self._wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_wt_stop_store, begin=0x12749 - 63, end=0x12749)
+
+    def observe_wt_stop_instruction(self, uc, address, width, user):
+        service = self.virtual_wt_stop_service
+        before = service.next_deadline()
+        if self._check_opaque(service.observe_native_instruction, address):
+            if service.next_deadline() != before:
+                self.request_deadline_reschedule()
+
+    def observe_wt_stop_store(self, uc, access, address, width, value, user):
+        self._check_opaque(self.virtual_wt_stop_service.observe_native_store,
+            address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+
+    def publish_wt_stop_irq(self):
+        line = self.native_irq_line(31)
+        if not self.profile.interrupts or line is None:
+            raise Trap('Virtual first WT stop requires the native installed DSP interrupt map')
+        if self.interrupts.requests & (1 << line):
+            raise Trap('Virtual first WT stop cannot replace an existing DSP interrupt request')
+        self.interrupts.request(line)
+        self.request_deadline_reschedule()
+        self.trace('input', 'virtual_first_wt_stop_irq', logical_source=31, hardware_line=line,
+                   classification='explicit virtual notification; physical DSP source/timing UNKNOWN')
+
     def install_opaque_debug_guard(self, guard):
         if self.opaque_debug_control is not None:
             raise ValueError('An opaque DSP debug-control guard is already installed')
@@ -1404,6 +1474,7 @@ class OT208Machine(CoreMachine):
                  else 'virtual_fm_no_ack_read' if control is getattr(self, 'virtual_fm_no_ack', None)
                  else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
                  else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
+                 else 'opaque_audio_off_clear' if control is getattr(self, 'opaque_audio_off_control', None)
                  else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
                  else 'nonessential_opaque_sim_control_probe' if control in (
@@ -1442,6 +1513,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'virtual_fm_id_no_ack_sample', **control.trace_snapshot())
             elif control is getattr(self, 'opaque_dsp_bit0_control', None):
                 self.trace('boot', 'opaque_dsp_bit0_echo_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_audio_off_control', None):
+                self.trace('boot', 'opaque_audio_off_clear_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_retry_status', None):
@@ -1615,6 +1688,9 @@ class OT208Machine(CoreMachine):
                     getattr(self, 'virtual_sim_initial_retries', None)):
             if sim is not None:
                 sim.advance()
+        wt_stop = getattr(self, 'virtual_wt_stop_service', None)
+        if wt_stop is not None and wt_stop.advance():
+            self.trace('boot', 'virtual_first_wt_stop_notification', **wt_stop.snapshot())
 
     def timed_device_deadlines(self):
         deadlines = []
@@ -1631,6 +1707,13 @@ class OT208Machine(CoreMachine):
             if absolute is not None:
                 if type(absolute) is not int:
                     raise Trap('Virtual SIM deadline must be an absolute integer device tick')
+                deadlines.append(absolute - self.device_clock())
+        wt_stop = getattr(self, 'virtual_wt_stop_service', None)
+        if wt_stop is not None:
+            absolute = wt_stop.next_deadline()
+            if absolute is not None:
+                if type(absolute) is not int:
+                    raise Trap('Virtual first WT stop deadline must be an absolute integer device tick')
                 deadlines.append(absolute - self.device_clock())
         return [value for value in deadlines if value is not None]
 
@@ -1937,6 +2020,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'analog_audio_power_request', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
+                    virtual_wt_stop_service=(self.virtual_wt_stop_service.snapshot()
+                        if getattr(self, 'virtual_wt_stop_service', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()
@@ -1997,6 +2082,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_fm_id_no_ack', None) is not None else None),
                     opaque_dsp_bit0_control=(self.opaque_dsp_bit0_control.snapshot()
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
+                    opaque_audio_off_control=(self.opaque_audio_off_control.snapshot()
+                        if getattr(self, 'opaque_audio_off_control', None) is not None else None),
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
