@@ -161,6 +161,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [TDMA instruction clock](tdma-evidence.md), [BSI configuration](bsi-evidence.md) and [power gates](power-gates-evidence.md)
 - [Passive DSP patch configuration](dsp-patch-evidence.md) and [AFE configuration](afe-config-evidence.md)
 - [Bounded pending runtime DSP requests and fresh MCU mode data](dsp-runtime-request-evidence.md)
+- [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Read-only native MMI queue observation](queue-evidence.md)
 - [Security research and disproved alternatives](security-research.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
