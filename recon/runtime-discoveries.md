@@ -139,3 +139,12 @@ at the first actual548-credit empty-request boundary at0818365E,
 CPU115,873,956. Its changed callback/batch shape stays diagnostic pending
 native evidence; the earlier finite providers remain unchanged. The original
 startup logo remains the only frame and native UI key callbacks remain0.
+
+The narrow empty-credit branch now executes the approved deferred548 triplet
+without a fresh event. The next actual boundary is native H16 BSI control
+80220004=177F at080E5838, CPU115,875,411. A separate source-cold CLI run at
+4d8efb6 reproduces that essential write, with548 pending commands, all548
+test triplets and all FM probes complete, without model refreshes or guest
+patches. Its counter is115,875,405; see the device ledger for separate hashes
+and scope. Active-bank validation/RF outcomes remain diagnostic, and Home/key
+acceptance remains open.

@@ -1668,6 +1668,33 @@ in this log.
   pass56, without skips. These validate the selection slice, not a completed
   whole-job scan or uninterrupted boot beyond this boundary.
 
+### Empty-credit continuation and independent cold launch
+
+- The evidenced empty-source branch now admits the same approved deferred
+  triplet, retaining the earlier timing request/withdrawal count. CONFIRMED
+  controlled runtime publishes result548; the job consumer remains547.
+  New-policy words1632, next logical serial549, all548 commands pending.
+  CPU/RAM/clocks and every input/request history are unchanged by model upgrade.
+- Execution reaches a new H16 BSI slot-control write at080E5838:
+  `80220004=177F`, after native `80220000=01A7`. The existing conservative
+  post-timed-bank guard stops before that write. CPU115,875,411,
+  device130,190,062; programs137,214, logo frame1 and native UI callbacks0.
+  External `empty-credit-to-bsi-immediate-checkpoint/diagnostic.json` SHA256:
+  `4f7ad8eaea7a2f9f1602491237acaab83f5c92c82861ade1110a0a08927597dc`.
+- CONFIRMED independent source-cold CLI run at4d8efb6 reaches the same
+  essential BSI write without class/model refreshes, CPU/RAM patches or
+  synthetic task/queue substitutions. It captures548 pending commands,
+  all548 approved test triplets and all375+6 FM requests. Its stopped counters
+  are CPU115,875,405/device130,190,061. This separately observed run is not
+  claimed to have identical counters to the instrumented controlled run.
+- The cold runner exits1 for the diagnostic, with one native logo frame and
+  zero UI key callbacks. Its external `cold-unlocked-approved-job-20261103`
+  folder retains source/profile hashes, complete trace, RAM and native frames.
+  Diagnostic SHA256:
+  `dab85d29a7f1839314e69e51295a347ab92643e5863eda9f0d58f3fe118537d4`.
+  Home and physical-key acceptance remain OPEN; no BSI validation, RF response
+  or DSP completion is inferred from this cold reproduction.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
