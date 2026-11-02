@@ -51,6 +51,11 @@ class _PendingCodeState(ctypes.Structure):
     _fields_ = [("callback", ctypes.c_void_p), ("active", ctypes.c_uint32)]
 
 
+class _PendingCPSRState(_PendingCodeState):
+    _fields_ = [('reg_read', ctypes.c_void_p), ('cpsr_register', ctypes.c_uint32),
+                ('mask', ctypes.c_uint32), ('value', ctypes.c_uint32), ('reserved', ctypes.c_uint32)]
+
+
 class _PendingGroupState(ctypes.Structure):
     _fields_ = [('active', ctypes.c_uint32), ('count', ctypes.c_uint32),
                 ('stopped', ctypes.c_uint32), ('reserved', ctypes.c_uint32),
@@ -347,6 +352,19 @@ def _load_library():
         library.phoneemu_pending_group_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
             ctypes.c_uint32, ctypes.c_void_p]
         library.phoneemu_pending_group_filter.restype = None
+    library._phoneemu_pending_cpsr_layout = False
+    if all(hasattr(library, name) for name in ('phoneemu_pending_cpsr_support',
+            'phoneemu_pending_cpsr_size', 'phoneemu_pending_cpsr_filter', 'phoneemu_pending_cpsr_group_filter')):
+        for name in ('phoneemu_pending_cpsr_support', 'phoneemu_pending_cpsr_size'):
+            function = getattr(library, name)
+            function.argtypes, function.restype = [], ctypes.c_uint32
+        if (library.phoneemu_pending_cpsr_support() == 1
+                and library.phoneemu_pending_cpsr_size() == ctypes.sizeof(_PendingCPSRState)):
+            library._phoneemu_pending_cpsr_layout = True
+            for name in ('phoneemu_pending_cpsr_filter', 'phoneemu_pending_cpsr_group_filter'):
+                function = getattr(library, name)
+                function.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_void_p]
+                function.restype = None
     library._phoneemu_pending_sparse_layout = False
     if all(hasattr(library, name) for name in (
             'phoneemu_pending_sparse_size', 'phoneemu_pending_sparse_filter')):
@@ -2281,6 +2299,61 @@ class NativeHooks:
         gate.hook = self._register(uc, UC_HOOK_CODE,
             self.library.phoneemu_pending_code_filter, ctypes.byref(gate._state), (gate, guarded))
         gate.backend = 'native'
+        return gate
+
+    @property
+    def pending_cpsr_available(self):
+        return self.available and bool(getattr(self.library, '_phoneemu_pending_cpsr_layout', False))
+
+    def pending_cpsr_hook(self, uc, callback, *, mask, value=0):
+        """An armed instruction gate whose callback requires a live CPSR match.
+
+        The optional native predicate avoids entering Python while masked. The
+        original guarded callback, pending-slot order and pre-meter stop remain
+        intact. Older helpers retain the same per-instruction Python predicate.
+        """
+        if not callable(callback):
+            raise TypeError('CPSR-boundary callback must be callable')
+        if (uc._arch != UC_ARCH_ARM or type(mask) is not int or not 0 < mask <= 0xFFFFFFFF
+                or type(value) is not int or not 0 <= value <= 0xFFFFFFFF or value & ~mask):
+            raise ValueError('CPSR predicate requires an ARM engine and a nonzero u32 mask with bounded value')
+
+        def predicate(engine, address, size, data):
+            if engine.reg_read(UC_ARM_REG_CPSR) & mask == value:
+                return callback(engine, address, size, data)
+        predicate._phoneemu_callback_kind = _callback_kind(callback)
+
+        group = self.pending_group
+        if not self.pending_cpsr_available or group is not None and not group.native_members:
+            gate = self.pending_code_hook(uc, predicate)
+            gate.predicate_backend = 'python'
+            return gate
+        state = _PendingCPSRState(reg_read=ctypes.cast(binding.uclib.uc_reg_read, ctypes.c_void_p),
+                                 cpsr_register=UC_ARM_REG_CPSR, mask=mask, value=value)
+        if group is not None:
+            if group.uc is not uc:
+                raise ValueError('Pending group belongs to another engine')
+            gate = group.add(predicate)
+            state.callback = group._state.callbacks[gate._slot]
+            entry = _NativeCodeEntry(ctypes.cast(self.library.phoneemu_pending_cpsr_group_filter, ctypes.c_void_p),
+                                     ctypes.addressof(state), 0, 0)
+            gate._native_entry = entry
+            group._state.callbacks[gate._slot] = ctypes.addressof(entry)
+            group._state.reserved |= 1 << gate._slot
+        else:
+            gate = PendingCodeHook(uc, predicate)
+            gate._state = state
+
+            @binding.uccallback(uc, binding.HOOK_CODE_CFUNC)
+            def guarded(engine, address, size, unused):
+                self._python_callback(_callback_kind(callback), predicate, engine, address, size, None)
+
+            state.callback = ctypes.cast(guarded, ctypes.c_void_p)
+            gate.hook = self._register(uc, UC_HOOK_CODE, self.library.phoneemu_pending_cpsr_filter,
+                                      ctypes.byref(state), (gate, guarded))
+            gate.backend = 'native'
+        gate._cpsr_state = state
+        gate.predicate_backend = 'native'
         return gate
 
     @property

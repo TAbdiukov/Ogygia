@@ -48,6 +48,13 @@ typedef struct pending_code_state {
     volatile u32 active;
 } pending_code_state;
 
+/* Optional ABI1 tail; ordinary gates and their published prefix are unchanged. */
+typedef struct pending_cpsr_state {
+    pending_code_state pending;
+    void *reg_read;
+    u32 cpsr_register, mask, value, reserved;
+} pending_cpsr_state;
+
 /* Opt-in observer ordering: independently armed consumers run in registration
  * order at one instruction boundary, before later code observers. */
 typedef struct pending_code_group {
@@ -280,6 +287,37 @@ __declspec(dllexport) void phoneemu_pending_code_filter(
         ((code_callback)state->callback)(uc, address, size, (void *)0);
 }
 
+__declspec(dllexport) u32 phoneemu_pending_cpsr_support(void) { return 1; }
+__declspec(dllexport) u32 phoneemu_pending_cpsr_size(void) { return (u32)sizeof(pending_cpsr_state); }
+
+static int pending_cpsr_matches(void *uc, pending_cpsr_state *state) {
+    u32 cpsr = 0;
+    /* Read failures enter the ordinary guarded Python predicate, never silently
+     * suppress a boundary. No PC, register, instruction or time is changed. */
+    return !state->reg_read
+        || ((register_read)state->reg_read)(uc, (int)state->cpsr_register, &cpsr) != 0
+        || (cpsr & state->mask) == state->value;
+}
+
+__declspec(dllexport) void phoneemu_pending_cpsr_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    pending_cpsr_state *state = (pending_cpsr_state *)context;
+    if (state->pending.active && pending_cpsr_matches(uc, state))
+        ((code_callback)state->pending.callback)(uc, address, size, (void *)0);
+}
+
+__declspec(dllexport) void phoneemu_pending_cpsr_group_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    native_code_entry *entry = (native_code_entry *)context;
+    pending_cpsr_state *state = (pending_cpsr_state *)entry->context;
+    if (pending_cpsr_matches(uc, state)) {
+        entry->reserved = 1; /* This invocation entered guarded Python. */
+        ((code_callback)state->pending.callback)(uc, address, size, (void *)0);
+    }
+}
+
 __declspec(dllexport) u32 phoneemu_pending_group_size(void) {
     return (u32)sizeof(pending_code_group);
 }
@@ -298,7 +336,9 @@ __declspec(dllexport) void phoneemu_pending_group_filter(
             if (group->reserved & ((u32)1 << index)) {
                 native_code_entry *entry = (native_code_entry *)group->callbacks[index];
                 entry->prior_python = python_seen;
+                entry->reserved = 0;
                 ((code_callback)entry->callback)(uc, address, size, entry);
+                python_seen |= entry->reserved & 1;
             } else {
                 ((code_callback)group->callbacks[index])(uc, address, size, (void *)0);
                 python_seen = 1;
@@ -985,6 +1025,7 @@ __declspec(dllexport) void phoneemu_committed_poll_boundary(
     /* Invoke the original guarded Python pending member at this very boundary.
      * Its board proof and exception/stop semantics remain the fallback policy. */
     state->fallback_used = 1;
+    entry->reserved = 1;
     ((code_callback)state->fallback)(uc, address, size, (void *)0);
 }
 

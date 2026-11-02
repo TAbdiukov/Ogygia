@@ -141,6 +141,51 @@ Python implementation. `native_hooks="python"` explicitly selects that path;
 it cannot be loaded. Runtime snapshots report the selected backend and any
 fallback reason. Architectural CPU snapshots remain unchanged.
 
+## Optional live CPSR predicate
+
+`pending_cpsr_hook(uc, callback, mask=0x80, value=0)` creates an independently
+armed instruction-boundary gate whose callback requires a matching live ARM
+CPSR. It retains the ordinary `arm/disarm/close` interface. The optional native
+predicate avoids entering Python while the mask does not match; it reads CPSR
+through the same Unicorn C register transport used by the existing MMIO guards.
+It changes no guest register, instruction, deadline or interrupt state. This
+uses actual instruction boundaries, including native MSR and exception returns,
+without relying on translation-block boundaries or predicting successor PCs.
+
+The ordinary pending gate defaults and ABI1 structures remain unchanged.
+Separate optional CPSR exports validate an extended state layout. Missing,
+older or incompatible extensions retain the exact per-instruction Python
+predicate; `gate.predicate_backend` reports `native` or `python`. A native
+register-read error also enters the original guarded Python predicate rather
+than suppressing an eligible boundary. The mask must be a nonzero32-bit integer;
+the value must fit inside it, and only ARM engines are supported.
+
+Grouped gates retain their original slot and live registration order before
+later sparse observers/admission metering. The native entry reports whether it
+actually entered Python, so later native consumers retain their conservative
+earlier-observer check. Stops and errors continue through the original guarded
+callback. No stopped successor is admitted. Ordinary native entries keep the
+same layout; the formerly reserved per-entry word carries only this invocation's
+Python-entry marker. Existing committed-poll Python fallbacks publish it too.
+
+Validation:38 focused checks pass with four intentional skips for native-only
+checks in Python configurations. They cover register/immediate MSR, MOVS/SUBS/
+LDM exception returns, failed ARM conditions, earlier-consumer CPSR changes,
+cached translation, lifetime/errors, legacy fallback, read failure, grouped
+ordering and exact pre-meter stop. The related pending/group/sparse/committed-
+poll/native scope passes132 checks with22 backend/input-dependent skips.
+A masked200,000-instruction synthetic loop retains exactly200,000 admissions.
+Three-run medians were0.852s for the prior armed Python mask check and0.00714s
+for the native predicate. These isolate observer overhead; they do not measure
+whole-firmware speed or change the emulated clock.
+
+Fresh source runs must load the rebuilt optional helper. An existing process
+keeps its loaded DLL and capabilities; do not replace a helper library inside
+an already installed group. A loaded Windows DLL may prevent rebuilding its
+path. Build to a separate ignored/external output for staged verification, or
+close its owning process before rebuilding the standard `build/native` helper
+with the documented builder. Keep generated binaries and metadata out of Git.
+
 ## Explicit pending-consumer groups
 
 `CoreMachine(grouped_pending_hooks=True)` optionally installs one native
