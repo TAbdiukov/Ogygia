@@ -363,10 +363,126 @@ Thus421 distinct configured checks pass after completing that omitted case.
 Compilation and whitespace checks pass. No whole-phone second-batch admission,
 DSP completion or new GUI/key milestone is claimed by these component checks.
 
-The subsequent controlled whole-phone continuation accepts all four new MCU
+## Bounded capture for the identified native job
+
+**CONFIRMED controlled runtime:** all eight command stores from the first two
+batches have executed. The continuing run subsequently stops at deferred
+slot 3's essential read `0818365E`, CPU 96,903,505/device 108,428,587. The external
+`cold-unlocked-runtime-debug-20261103/deferred-receive-first-read-checkpoint/diagnostic.json`
+has SHA256
+`5eee0873444c9a8a00e77f931e8818f178acf15c69c67e027d103760d2f95ad9`.
+At this point the native MCU queue already has producer 12/consumer 8. Its next
+four 12-byte records are real native outputs, although command stores 9–12 have
+not yet executed. The third batch is not a new DSP reply or a completed
+earlier request.
+
+**CONFIRMED raw and captured RAM:** the active native job is ordinary object
+`444CC`. Its producer/parser/completion callbacks are respectively
+`080E3845`, `081A63A5`, `080F8289`; its wrap length is 548 and finite target 2740.
+Captured issued count is 12, consumed count 3, native issue limit 548, issue
+index 12 and consume index 3. The active-job array has only its fifth slot
+`45860=444CC` populated. The pending-job FIFO at `45850` has producer 12,
+consumer 3, and each unread pointer identifies this same job. The independent
+six-byte result FIFO has producer 3/consumer 3.
+
+Native filler `081834E8` obtains each record through `0819A760`, appends it to
+the four-entry ring at `BB628`, and advances `BB620`. The callback selects an
+active job, checks its issued count against the native issue limit, increments
+issued, calls the job's producer, advances/wraps its issue index, appends the
+job pointer to the 16-entry pending FIFO, and advances that FIFO's producer.
+The command caller later advances `BB624`, matches the dequeued record to its
+own frame, programs native BSI/BPI parameters and stores command 3 normally.
+The original C's `sub_18374C` supports this shape but incorrectly folds the
+producer operand into a constant; unchanged raw instructions control the
+counter and ring interpretation.
+
+Native result consumer `0819A7F4` advances the pending/result FIFO consumers,
+dispatches the saved job parser, wraps the result index and increments job
+consumed count. It calls the job's completion callback only when consumed
+reaches the target. Its corresponding original C is `sub_19A9F0`. Capturing
+these ordinary counters does not establish how a DSP result was produced.
+
+The native issue limit is distinct from the total target. Setter `0819A740`
+adds credit and clamps it to the target. For this job, callback `0819BA3C`
+uses the job pointer at `6AE5C=444CC`, grants its wrap-sized 548 credit, and
+reschedules using the retained native interval `6AE60=1583D0`. The callback and
+setter code, those ordinary source globals and the fixed job are pinned by
+the optional capture contract. The accepted issue limits are therefore the
+conservative finite sequence 548, 1096, 1644, 2192, 2740, with plateaus allowed.
+This is a specific native-source guard, not universal credit semantics or a
+physical timing claim. The captured first/current epochs establish the initial
+548 plateau; later increments remain static and isolated-test evidence until
+the continuing run executes them.
+
+**CONFIRMED raw terminal distinction:** when issued becomes 2740,
+`0819A788/78A` clears the active scheduling slot before the last record is
+appended. That scheduling retirement occurs before the remaining results
+are consumed. It is not job completion. The final command batch can therefore
+retain the identified job in its unread pending FIFO while its active slot
+is 0. Clearing that slot earlier, another active job, changed callbacks, a
+different target or a restarted/wrong wrap stays diagnostic.
+
+The new constructor option `allow_job_batches=False` preserves the existing
+four-request default and separately selected eight-request scope. A selected
+constructor records intent before startup but must validate every native
+admission and the identified job. A held component can instead call
+`configure_job_batches(enabled=True)` after its actual first eight captures.
+This creates no request, resets no counter, reconstructs no old ring hash and
+changes no guest state. Machine/profile/input-policy wiring is separate.
+
+Each selected admission still requires the existing unchanged caller, row,
+global mode checks, bounded SP/frame, exact command/width/registers, physical
+slot and frame-to-record match. Logical consumer must be the next captured
+serial; ring index is that serial modulo 4; producer must equal the end of
+the current four-entry batch. The native job issued count and pending-FIFO
+producer must equal this producer. Its consumed count must equal both native
+pending/result FIFO consumers, remain monotonic and not exceed already
+captured commands. Result producer must lie between consumed and the prior
+capture count, with depth at most 4. Pending-job depth is at most 16, and every
+unread pointer must still name `444CC`. Both job wrap indices must equal their
+respective counters modulo 548. Stable-point credit/job/FIFO history may not
+regress; an interrupted partial update is diagnostic rather than normalized.
+
+Fresh BSI control count is five times the logical request serial. BPI data
+count is five times (serial + 1), including its five initial stores. The five
+current BSI and BPI pairs and known-disabled TDMA enable banks retain their
+existing checks. Partial/malformed queues, stale parameter counts, different
+jobs and any request beyond the fixed 2740 target stop before capture.
+
+All accepted outputs remain pending historical captures, including those whose
+ordinary MCU result counters later advance. No admission supplies a DSP read,
+result, acknowledgement, ready bit, interrupt or completion. Original mode
+baseline/callback binding and all retired read aliases remain unchanged.
+Full diagnostic history is finite at 2740 records; per-event `trace_snapshot()`
+continues to copy only the latest record and constant-size counters/job proof.
+This target is the native job's output limit, not an established Home-screen
+prerequisite or a completion percentage for the emulator.
+
+`tests/test_ot208_dsp_runtime_request_job_batches.py` exercises constructor and
+held selection, unchanged historical records, malformed/partial queues,
+foreign jobs, credit sources/limits, stale BSI/BPI, monotonicity, wrap checks,
+terminal scheduling retirement, strict aliases and the finite target. The
+external fixture executes the unchanged native queue filler twice and twelve
+unchanged command stores across further batches, with zero device reads and
+unchanged ROM. It explicitly declares prior MCU result-consumption and
+parameter-programming prefixes; it supplies no device samples or input adapter.
+Configure this external capture through `OT208_RUNTIME_JOB_CHECKPOINT`.
+
+Validation: 45 new identified-job checks pass with the external deferred-read
+checkpoint configured, including all 2740 guarded synthetic admissions and
+the unchanged native filler/command-store experiment. The 421 existing
+runtime-request, second-batch, retirement, Machine, fresh-mode and underflow
+checks also pass with their external checkpoints configured, for 466 distinct
+configured checks and no skips. Compilation and whitespace checks pass.
+No whole-phone third-batch admission or further GUI/key milestone is claimed
+by these component checks.
+
+### Earlier controlled acceptance of the eight-request scope
+
+The earlier controlled whole-phone continuation accepts all four new MCU
 stores. Its first four captured request records remain unchanged, all eight
 requests remain pending, and the original mode baseline is preserved. Machine
-construction selects this finite output capability with the explicit unlocked
+construction selects that finite eight-output capability with the explicit unlocked
 verified-request profile; Board trace events use the bounded snapshot. The
 separate Machine-routing suite passes22 configured checks with no skips.
 
@@ -380,3 +496,16 @@ logo, native UI key callbacks0. The external
 `5eee0873444c9a8a00e77f931e8818f178acf15c69c67e027d103760d2f95ad9`.
 The earlier extra retirement for slot3 therefore blocks an actual essential
 consumer rather than exposing historical data as a fresh result.
+
+### Identified-job wiring scope
+
+The selected unlocked verified-request configuration now enables the identified
+job capability at construction. Intrinsic capture defaults retain4, and the
+separate second-batch option retains8. The live held model enables the new
+capability after its actual eight records, preserving their exact dictionaries
+and the original mode baseline. This metadata change supplies no result or
+completion. No ninth whole-phone command has yet been admitted at this point;
+the firmware reaches the next receive-input limit first. Source-native
+queue-filler experiments cover requests9..20, and finite synthetic checks cover
+the complete2740 bound. The Machine routing checks pass22 cases after wiring;
+an incomplete native predecessor remains diagnostic before any request.

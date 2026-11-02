@@ -133,12 +133,13 @@ def test_selected_constructor_installs_runtime_owner_but_unfinished_boot_cannot_
     assert isinstance(machine.dsp_runtime_request, DSPRuntimeRequestCapture)
     assert machine.dsp_runtime_request.snapshot()['enabled']
     assert machine.dsp_runtime_request.snapshot()['second_batch_enabled']
-    assert machine.dsp_runtime_request.snapshot()['native_request_limit'] == 8
+    assert machine.dsp_runtime_request.snapshot()['job_batches_enabled']
+    assert machine.dsp_runtime_request.snapshot()['native_request_limit'] == 2740
     callbacks = machine.dsp_runtime_request._mode_callbacks
     assert callbacks[0] == machine.board.dsp_configuration.snapshot
     assert callbacks[1] == machine.dsp_calibration.read_override
     machine.cpu.branch(REQUEST_PC | 1)
-    with pytest.raises(Trap, match='completed boot exchange'):
+    with pytest.raises(Trap, match='DSP runtime request'):
         machine.board.write(0x5000008A, 2, 3)
     assert machine.dsp_runtime_request.snapshot()['request_count'] == 0
 

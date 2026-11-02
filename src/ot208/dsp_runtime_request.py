@@ -24,6 +24,14 @@ RETIRED_BOOT_RANGES = ((0x50000000, 0x50000004), (0x58000002, 0x58000004))
 RECEIVE_RESULT_WORDS = tuple(0x50000000 + offset + 32 * slot
     for slot in range(4) for offset in (0xB0, 0xB6, 0xB8))
 RECEIVE_RESULT_RANGES = tuple((address, address + 2) for address in RECEIVE_RESULT_WORDS)
+JOB = 0x444CC
+JOB_WRAP, JOB_TARGET = 548, 2740
+JOB_CALLBACKS = (0x080E3845, 0x081A63A5, 0x080F8289)
+JOB_QUEUE = 0x45850
+JOB_WINDOWS = ((0x081834E8, 0x98), (0x0819A760, 0x94),
+               (0x0819A7F4, 0xE4), (0x0819A8D8, 0x44),
+               (0x080E3844, 0x1C), (0x081A63A4, 0x54), (0x080F8288, 0x1C),
+               (0x0819A740, 0x20), (0x0819BA3C, 0x24))
 
 
 def _guard(condition, detail):
@@ -34,11 +42,14 @@ def _guard(condition, detail):
 class DSPRuntimeRequestCapture:
     def __init__(self, firmware_data, *, memory_read, registers, peer_snapshot,
                  bsi_snapshot, bpi_snapshot, tdma_enable_snapshot, enabled=False,
-                 configuration_snapshot=None, fresh_mode_readback=None, allow_second_batch=False):
+                 configuration_snapshot=None, fresh_mode_readback=None, allow_second_batch=False,
+                 allow_job_batches=False):
         if type(enabled) is not bool:
             raise ValueError('DSP runtime request capture enable must be boolean')
         if type(allow_second_batch) is not bool:
             raise ValueError('DSP second-batch capture selection must be boolean')
+        if type(allow_job_batches) is not bool:
+            raise ValueError('DSP identified-job capture selection must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
             raise ValueError('DSP runtime request capture requires the external unlocked image')
         self._image = bytes(firmware_data)
@@ -56,6 +67,7 @@ class DSPRuntimeRequestCapture:
         self._tdma_enables = tdma_enable_snapshot
         self._requests, self._sp = [], None
         self._allow_second_batch = allow_second_batch
+        self._allow_job_batches, self._job_state = allow_job_batches, None
         self.blocked_reads = 0
         self._mode_callbacks = ((configuration_snapshot, fresh_mode_readback)
                                 if configuration_snapshot is not None else None)
@@ -75,6 +87,20 @@ class DSPRuntimeRequestCapture:
                 getattr(self, '_allow_second_batch', False) and 4 < len(self._requests) <= 8),
                 'held second-batch selection requires all four earlier native requests')
         self._allow_second_batch = enabled
+
+    def configure_job_batches(self, enabled=False):
+        """Opt in to one identified native MCU job, without resetting history."""
+        if type(enabled) is not bool:
+            raise ValueError('DSP identified-job capture selection must be boolean')
+        if enabled:
+            _guard(len(self._requests) == 8 or (
+                getattr(self, '_allow_job_batches', False) and 8 < len(self._requests) <= JOB_TARGET),
+                'held identified-job selection requires all eight earlier native requests')
+        self._allow_job_batches = enabled
+
+    def _request_limit(self):
+        return (JOB_TARGET if getattr(self, '_allow_job_batches', False)
+                else 8 if getattr(self, '_allow_second_batch', False) else 4)
 
     @property
     def sequence_pending(self):
@@ -97,7 +123,7 @@ class DSPRuntimeRequestCapture:
 
     def _context(self, address, sp):
         serial = len(self._requests)
-        limit = 8 if getattr(self, '_allow_second_batch', False) else 4
+        limit = self._request_limit()
         _guard(serial < limit,
                'the bounded request prefix is already captured; another MCU batch is not selected/supported')
         batch, index = divmod(serial, 4)
@@ -131,6 +157,49 @@ class DSPRuntimeRequestCapture:
                and self._ordinary(0x45A2A, 1) == bytes((index,)),
                'native published parameter indices differ from this request')
         return serial, batch, index, frame, record, producer, consumer
+
+    def _job_proof(self, serial, producer):
+        """Validate ordinary native job/FIFO state; never infer a DSP reply."""
+        for address, size in JOB_WINDOWS:
+            self._code(address, size)
+        _guard(self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275),
+               'identified-job native queue filler/result callbacks changed')
+        words = struct.unpack('<11I', self._ordinary(JOB, 0x2C))
+        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET) and words[10] & 0xFF == 0,
+               'identified native job callbacks, wrap, target or active flags changed')
+        _guard(self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0),
+               'identified job timer/credit source changed')
+        issued, consumed, issue_limit, issue_index, consume_index = words[5:10]
+        queue = struct.unpack('<25I', self._ordinary(JOB_QUEUE, 0x64))
+        active = queue[:5]
+        _guard(active[:4] == (0, 0, 0, 0)
+               and active[4] == (0 if producer == JOB_TARGET else JOB),
+               'another active job or an unsupported terminal job unlink changed the producer')
+        _guard(issued == producer == queue[5] and consumed == queue[6] == queue[24]
+               and 0 <= consumed <= serial < issued <= JOB_TARGET
+               and 1 <= issued - consumed <= 16,
+               'identified job and pending/result FIFO counters disagree or exceed native capacity')
+        result_producer = queue[23]
+        _guard(consumed <= result_producer <= serial and result_producer - consumed <= 4,
+               'native result FIFO producer/consumer is unbounded or predates its captured MCU requests')
+        _guard(issue_limit in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP) and issued <= issue_limit
+               and issue_index == issued % JOB_WRAP and consume_index == consumed % JOB_WRAP,
+               'native job issue limit or exact producer/consumer wrap index changed')
+        pending = queue[7:23]
+        _guard(all(pending[index % 16] == JOB for index in range(consumed, issued)),
+               'the unread native pending-job FIFO contains a different job')
+        state = dict(address=JOB, issued=issued, consumed=consumed, issue_limit=issue_limit,
+            issue_index=issue_index, consume_index=consume_index,
+            pending_job_producer=queue[5], pending_job_consumer=queue[6],
+            result_fifo_producer=result_producer, result_fifo_consumer=queue[24],
+            scheduling_retired=producer == JOB_TARGET)
+        previous = getattr(self, '_job_state', None)
+        if previous is not None:
+            _guard(all(state[key] >= previous[key] for key in (
+                'issued', 'consumed', 'issue_limit', 'pending_job_producer',
+                'pending_job_consumer', 'result_fifo_producer', 'result_fifo_consumer')),
+                'native identified-job/FIFO history regressed or restarted')
+        return state
 
     def _parameters(self, index, serial):
         peer = self._peer()
@@ -171,9 +240,9 @@ class DSPRuntimeRequestCapture:
         _guard(isinstance(bpi, dict) and type(bpi.get('petev')) is int
                and bpi['petev'] == 0 and isinstance(bpi.get('write_slots'), dict),
                'native BPI write-bank capture is unavailable')
-        if serial >= 4:
+        if serial >= 4 or getattr(self, '_allow_job_batches', False):
             _guard(type(bpi.get('data_writes')) is int and bpi['data_writes'] == 5 * (serial + 2),
-                   'the second batch requires its fresh five-store native BPI prefix')
+                   'each extended request requires its fresh five-store native BPI prefix')
         bpi_words = {}
         for slot in (*range(4 * index, 4 * index + 4), 35 + index):
             value = bpi['write_slots'].get(slot)
@@ -220,6 +289,7 @@ class DSPRuntimeRequestCapture:
                and type(value) is int and value == 3,
                'only the exact native halfword command3 is supported')
         serial, batch, index, frame, record, producer, consumer = self._context(address, sp)
+        job = self._job_proof(serial, producer) if getattr(self, '_allow_job_batches', False) else None
         bsi_words, bpi_words = self._parameters(index, serial)
         baseline = (self._configuration_proof() if serial == 0 and self._mode_callbacks is not None else None)
         self._requests.append(dict(sequence=serial + 1, logical_serial=serial + 1,
@@ -228,6 +298,9 @@ class DSPRuntimeRequestCapture:
             queue_record_address=0xBB628 + 12 * index, queue_record_sha256=hashlib.sha256(record).hexdigest(),
             native_frame_sha256=hashlib.sha256(frame).hexdigest(),
             bsi_data_words=bsi_words, bpi_data_words=bpi_words, state='pending; DSP execution unsupported'))
+        if job is not None:
+            self._requests[-1]['native_job'] = dict(job)
+            self._job_state = job
         self._sp = sp
         if serial == 0:
             self._mode_baseline = baseline
@@ -254,8 +327,11 @@ class DSPRuntimeRequestCapture:
 
     @staticmethod
     def _copy_request(request):
-        return dict(request, bsi_data_words=dict(request['bsi_data_words']),
-                    bpi_data_words=dict(request['bpi_data_words']))
+        copied = dict(request, bsi_data_words=dict(request['bsi_data_words']),
+                      bpi_data_words=dict(request['bpi_data_words']))
+        if 'native_job' in request:
+            copied['native_job'] = dict(request['native_job'])
+        return copied
 
     def _snapshot_metadata(self):
         count = len(self._requests)
@@ -263,7 +339,12 @@ class DSPRuntimeRequestCapture:
             classification='CONFIRMED MCU-authored receive-setup-associated request capture',
             request_count=count, pending_request_count=count,
             second_batch_enabled=getattr(self, '_allow_second_batch', False),
-            native_request_limit=8 if getattr(self, '_allow_second_batch', False) else 4,
+            job_batches_enabled=getattr(self, '_allow_job_batches', False),
+            native_request_limit=self._request_limit(),
+            identified_job=dict(address=JOB, wrap=JOB_WRAP, target=JOB_TARGET,
+                callbacks=list(JOB_CALLBACKS),
+                last_validated_state=(dict(self._job_state) if getattr(self, '_job_state', None) is not None else None),
+                scope='ordinary MCU queue/job counters only; no DSP execution or completion inferred'),
             captured_batch_count=(count + 3) // 4, complete_mcu_output_batches=count // 4,
             sequence_pending=False, command_slots=list(COMMAND_SLOTS), frame_sp=self._sp,
             pending=bool(count), blocked_reads=self.blocked_reads,
@@ -284,8 +365,8 @@ class DSPRuntimeRequestCapture:
             dsp_execution_acknowledgements_readiness_results_irqs='unsupported',
             command3_algorithm_and_result_layout='UNKNOWN',
             timeout_or_completion='not implemented or inferred',
-            source_scope='one native caller frame; first four-slot MCU batch plus at most one explicitly selected '
-                         'second batch; slot reuse captures MCU output only and never implies completion')
+            source_scope='one native caller frame; default four requests, optional second batch or explicitly '
+                         'identified finite2740-output native job; no inferred DSP completion')
 
     def snapshot(self):
         return dict(self._snapshot_metadata(),
