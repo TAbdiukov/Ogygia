@@ -179,6 +179,24 @@
       "limits": "User-approved address non-acknowledgment input requires verified native MMI/FM callers, actual GPIO direction/output/address waveform and fresh retry epochs. Only the sampled bit is supplied; native masks discard other unknown input lanes. No tuner register data, physical pin level, successful radio operation or measurement is supplied. Later callers remain diagnostic until checked; full GUI acceptance remains open.",
       "implementation": "src/ot208/virtual_fm_no_ack.py:VirtualFMNoAck",
       "evidence": ["docs/devices/alcatel-ot208/gpio46-serial-evidence.md", "tests/test_ot208_virtual_fm_no_ack.py", "tests/test_ot208_fm_serial_integration.py"]
+    },
+    {
+      "name": "Explicit verified-request frame-control test input",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "Separately approved accepted test value requires a fresh native CPU store, unconsumed token and original caller/state/code/frame guards. No timer or retained word creates credit. Physical DSP completion and algorithms remain unsupported; intrinsic reuse defaults retain one input.",
+      "implementation": "src/ot208/virtual_frame_marker.py:VirtualFrameMarkerInput",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-frame-marker-candidate.md", "tests/test_ot208_virtual_frame_marker_reuse.py"]
+    },
+    {
+      "name": "Explicit finite receive-underflow test triplets",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "Separate approvals cover nine immediate raw zero words and three first-batch deferred words only, guarded by native requests, callbacks, saved channel/gain and timing epochs. Native conversion, filters and queues execute unchanged. All words are deliberately virtual; physical measurements and companion meanings remain UNKNOWN. Later receiver inputs stay diagnostic.",
+      "implementation": "src/ot208/virtual_receive_underflow.py:VirtualReceiveUnderflowInputs; src/ot208/virtual_deferred_receive_underflow.py:VirtualDeferredReceiveUnderflowInputs",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-receive-underflow-proposal.md", "docs/devices/alcatel-ot208/virtual-deferred-receive-underflow-proposal.md", "tests/test_ot208_deferred_receive_policy_machine.py"]
     }
   ],
   "at_channels": [],

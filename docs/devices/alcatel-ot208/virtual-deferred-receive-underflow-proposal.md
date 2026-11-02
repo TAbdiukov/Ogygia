@@ -1,10 +1,10 @@
 # Deferred receive underflow input proposal
 
-The separate `VirtualDeferredReceiveUnderflowInputs` component is **default off
-and awaiting separate approval**. It prepares exactly three deliberately virtual
-zero halfwords for the first batch's deferred slot3. The earlier approval covers
-only the nine immediate words; it does not authorize this additional triplet.
-No active profile or live runtime selection is changed by this component.
+The separate `VirtualDeferredReceiveUnderflowInputs` component is **intrinsically
+off and separately approved for explicit unlocked-profile selection**. The user
+approved exactly three deliberately virtual zero halfwords for the first batch's
+deferred slot3, independently of the earlier nine immediate words. Later inputs
+remain strict. This selection recovers no physical radio or DSP output.
 
 | Order | Native PC | Halfword address | Proposed raw test word |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ key transition.
 
 Machine exposes `deferred_receive_policy="virtual-underflow"` as a separate
 explicit selector. Its intrinsic default and the current active unlocked
-profile remain `strict`; immediate-word selection does not select the deferred
+profile now explicitly selects the separately approved triplet; immediate-word selection alone does not select the deferred
 provider. The option requires both the approved initial-input policy and the
 verified-request frame-input policy. Its constructor binds their actual owners
 and the actual request/timing owners; it creates no input credit.
@@ -140,3 +140,22 @@ skips. Machine tests reject an unproved initial frame, execute the unchanged
 three-read conversion/filter/queue path through Board routing, preserve all
 eight pending records and verify unsupported consumers still delegate to strict
 retirement. Compilation and whitespace checks pass. No live word is enabled.
+
+## Approved live continuation
+
+The user approved this exact deferred triplet. A controlled selection at the
+frozen read preserves CPU/CPSR, clocks, RAM and all eight request records.
+Native firmware reads all three test words, performs its own conversion and
+channel3 filter update, and writes the fourth six-byte result record. The
+initial nine-word provider remains at9 issued words, and the deferred provider
+finishes at3. Every captured DSP request remains pending.
+
+Execution continues279 admissions to the next immediate consumer at081835CE,
+CPU96,903,784/device108,428,866. The initial provider stops at its original
+nine-word limit before any next-batch value. Later immediate/deferred words
+remain unsupported; this approval does not silently broaden either provider.
+The external `approved-deferred-triplet-next-immediate-checkpoint/diagnostic.json`
+SHA256 is `219fa5b4e46e0e463fcac3ad8866321d0d6320d8b845a031e5c736c2e6c5468c`.
+The post-selection deferred/profile/Machine/request suites pass159 cases with
+no skips. Device-definition validation also passes56 checks. The only frame is
+still the native startup logo and UI key callbacks0; Home/input acceptance OPEN.

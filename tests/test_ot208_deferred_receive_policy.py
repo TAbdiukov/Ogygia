@@ -11,9 +11,9 @@ def active():
     return load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
 
 
-def test_intrinsic_and_current_active_deferred_inputs_stay_strict():
+def test_intrinsic_deferred_input_is_strict_and_active_selection_is_explicit():
     assert OT208Profile().deferred_receive_policy == 'strict'
-    assert active().deferred_receive_policy == 'strict'
+    assert active().deferred_receive_policy == 'virtual-underflow'
 
 
 def test_explicit_deferred_selection_requires_existing_approved_input_chain():

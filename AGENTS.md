@@ -119,3 +119,11 @@ request token and every original caller/state/code/frame guard. No timer,
 retained word or generic repeated read can create credit. This remains a
 virtual accepted test value, not physical DSP completion or algorithm execution;
 intrinsic reuse defaults retain the original one-input limit.
+The user separately approved the first batch's deferred receive-underflow
+triplet: three further raw zero halfwords at its verified native consumer.
+Keep this provider separate from the initial nine words and bind it to the
+older first-batch slot3 history, saved channel/gain, completed initial policy,
+accepted marker and actual later timing epoch. Native conversion, one filter
+update and queue write remain firmware work. Physical companion meanings and
+radio measurements remain UNKNOWN. Later immediate/deferred inputs stay strict;
+intrinsic deferred-input defaults are off and the active profile selects it.

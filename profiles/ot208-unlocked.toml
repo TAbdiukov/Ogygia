@@ -38,6 +38,8 @@ frame_control_repeat_policy = "verified-requests"
 # Approved finite nine-word receive underflow test pass; no physical RF samples.
 # Deferred slot3 and later epochs remain diagnostic.
 receive_policy = "virtual-underflow"
+# Separately approved first-batch deferred slot3: three further test words only.
+deferred_receive_policy = "virtual-underflow"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

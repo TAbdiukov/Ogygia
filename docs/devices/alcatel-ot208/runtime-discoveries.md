@@ -1596,6 +1596,27 @@ in this log.
   second-batch changes have separate focused/native evidence; no full-suite
   claim is made for those later revisions. Home/key acceptance remains open.
 
+### Approved first deferred receive triplet
+
+- The user separately approves three raw zero H16 words for first-batch slot3.
+  Intrinsic deferred inputs stay off; the active profile explicitly selects
+  this finite pass. Old saved channel3/gain168 and original request history
+  distinguish it from the newer staged channels4..7. Physical companion fields
+  and measurements remain UNKNOWN; this is a labelled virtual test vector.
+- CONFIRMED controlled continuation delivers exactly3 words and executes the
+  native conversion, one filter update and fourth queue record. The initial
+  provider remains at9 words and all eight commands remain pending. No guest
+  instruction, register, queue or filter is patched by the provider.
+- After279 admissions, the next actual stop is second-batch immediate B0 at
+  081835CE, CPU96,903,784/device108,428,866. The original nine-word limit remains
+  diagnostic there. The scan recurs; completing one batch does not complete
+  its2740-result job or prove Home waits for that job.
+- Post-selection deferred/profile/Machine/request checks pass159 cases and
+  device-definition checks pass56, no skips in either run. The external
+  `approved-deferred-triplet-next-immediate-checkpoint` diagnostic SHA256 is
+  `219fa5b4e46e0e463fcac3ad8866321d0d6320d8b845a031e5c736c2e6c5468c`.
+  Frames1/startup logo and UI key callbacks0; Home/input acceptance remains OPEN.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
