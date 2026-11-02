@@ -155,3 +155,11 @@ no RF/status input. Three digital outputs later, logical request549 stops at
 output as receive-prefix data. CPU116,354,670, native programs138,210, all548
 commands pending. The exact extra-write/prefix provenance is under analysis;
 no counter is reset and Home/key acceptance remains open.
+
+The first-gap proof then advances live execution through1096 native test
+records, retaining1096 pending commands. At CPU138,914,731 the same exact BPI
+gap recurs before request1097. Native flash writes reach190,112 and startup
+record initialization is in group2. The bounded recurrence now rechecks every
+actual gap and absolute cursor at the four nonterminal548-credit boundaries;
+it never creates a gap from a counter ordinal. Native1097 and strict negative
+regressions pass; later arrival, Home and physical-key acceptance remain open.

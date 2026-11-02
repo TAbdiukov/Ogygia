@@ -36,7 +36,8 @@ JOB_WINDOWS = ((0x081834E8, 0x98), (0x0819A760, 0x94),
 BPI_GAP_WINDOWS = ((0x080EC448, 0x1C), (0x080EC464, 0xB0),
                    (0x08192768, 0x4C), (0x081927B4, 0x0C),
                    (0x080E57F8, 0x34), (0x081985E4, 0x50))
-BPI_FIRST_CREDIT_GAP = (
+BPI_CREDIT_BOUNDARIES = tuple(range(JOB_WRAP, JOB_TARGET, JOB_WRAP))
+BPI_CREDIT_GAP = (
     (0x80230000, 2, 14), (0x802300B0, 2, 0xFFFF),
     (0x802300B4, 2, 0xFFFF), (0x802300B8, 2, 0x3FFF),
     (0x80230000, 2, 15), (0x802300AC, 2, 0),
@@ -226,7 +227,7 @@ class DSPRuntimeRequestCapture:
                'the exact ordered native BPI gap/five-store prefix is missing or changed')
 
     def _bpi_prefix_proof(self, bpi, words, serial, job):
-        """Account for one evidenced MCU output gap; never rebase a counter."""
+        """Account for exact bounded native credit gaps, never rebase a counter."""
         if serial < 4 and not getattr(self, '_allow_job_batches', False):
             return None  # Preserve the separately bounded original four-request contract.
         total = bpi.get('data_writes')
@@ -235,59 +236,72 @@ class DSPRuntimeRequestCapture:
         previous = self._requests[-1] if serial else None
         cursor = previous.get('bpi_prefix_proof') if previous is not None else None
         current_rows = self._bpi_store_rows(words)
+        recent = bpi.get('recent_writes')
+        gap_visible = serial in BPI_CREDIT_BOUNDARIES and isinstance(recent, list) and any(
+            isinstance(row, dict) and row.get('address') == 0x802300AC for row in recent)
         if cursor is not None:
             _guard(isinstance(cursor, dict) and type(cursor.get('logical_serial')) is int
                    and cursor['logical_serial'] == serial
-                   and type(cursor.get('data_writes')) is int
-                   and cursor.get('gap_after_logical_serial') == JOB_WRAP
-                   and cursor.get('accounted_intervening_data_writes') == 1
-                   and total == cursor['data_writes'] + 5,
-                   'BPI data history must advance the prior accepted absolute cursor by exactly five stores')
-            self._bpi_recent_suffix(bpi, current_rows)
-            return dict(cursor, logical_serial=serial + 1,
-                        previous_data_writes=cursor['data_writes'], data_writes=total,
-                        intervening_data_writes=0)
-        recent = bpi.get('recent_writes')
-        first_gap_visible = serial == JOB_WRAP and isinstance(recent, list) and any(
-            isinstance(row, dict) and row.get('address') == 0x802300AC for row in recent)
-        if total == 5 * (serial + 2) and not first_gap_visible:
-            return None  # The original absolute-count proof remains unchanged.
-        _guard(getattr(self, '_allow_job_batches', False) and serial == JOB_WRAP
-               and total == 5 * (serial + 1) + 1 + 5
+                   and type(cursor.get('data_writes')) is int and cursor['data_writes'] >= 0
+                   and type(cursor.get('gap_after_logical_serial')) is int
+                   and cursor['gap_after_logical_serial'] in BPI_CREDIT_BOUNDARIES
+                   and cursor['gap_after_logical_serial'] < serial
+                   and type(cursor.get('accounted_intervening_data_writes')) is int
+                   and 1 <= cursor['accounted_intervening_data_writes'] <= (
+                       cursor['gap_after_logical_serial'] // JOB_WRAP),
+                   'the prior accepted absolute BPI cursor or bounded credit-gap history changed')
+            previous_total = cursor['data_writes']
+            accounted = cursor['accounted_intervening_data_writes']
+            previous_gap = cursor['gap_after_logical_serial']
+            if total == previous_total + 5 and not gap_visible:
+                self._bpi_recent_suffix(bpi, current_rows)
+                return dict(cursor, logical_serial=serial + 1,
+                            previous_data_writes=previous_total, data_writes=total,
+                            intervening_data_writes=0)
+        else:
+            previous_total, accounted, previous_gap = 5 * (serial + 1), 0, 0
+            if total == previous_total + 5 and not gap_visible:
+                return None  # The original absolute-count proof remains unchanged.
+        _guard(getattr(self, '_allow_job_batches', False) and serial in BPI_CREDIT_BOUNDARIES
+               and serial > previous_gap and accounted < len(BPI_CREDIT_BOUNDARIES)
+               and total == previous_total + 1 + 5
                and isinstance(job, dict) and job['address'] == JOB
                and (job['issued'], job['consumed'], job['issue_limit'],
-                    job['issue_index'], job['consume_index']) == (552, 548, 1096, 4, 0),
+                    job['issue_index'], job['consume_index']) == (serial + 4, serial, serial + JOB_WRAP, 4, 0),
                'each extended request requires its fresh five-store native BPI prefix; another output gap is unproved')
-        expected = dict(sequence=548, logical_serial=548, batch=137, slot=3,
+        expected = dict(sequence=serial, logical_serial=serial, batch=serial // 4, slot=3,
             queue_ring_index=3, address=COMMAND_SLOTS[3], width=2, command=3,
-            pc=REQUEST_PC, queue_producer=548, queue_consumer=548)
+            pc=REQUEST_PC, queue_producer=serial, queue_consumer=serial)
         _guard(isinstance(previous, dict) and all(type(previous.get(key)) is int and previous[key] == value
-               for key, value in expected.items()), 'the actual last first-credit request must anchor the BPI gap')
+               for key, value in expected.items()), 'the actual last exhausted-credit request must anchor the BPI gap')
         prior_job = previous.get('native_job')
         _guard(isinstance(prior_job, dict) and all(type(prior_job.get(key)) is int and prior_job[key] == value
-               for key, value in dict(address=JOB, issued=548, issue_limit=548, issue_index=0).items())
+               for key, value in dict(address=JOB, issued=serial, issue_limit=serial, issue_index=0).items())
                and isinstance(previous.get('bpi_data_words'), dict)
                and set(previous['bpi_data_words']) == {0x80230004 + 4 * slot for slot in (12, 13, 14, 15, 38)}
                and all(type(value) is int and 0 <= value <= 0x3FF for value in previous['bpi_data_words'].values()),
-               'the immutable first-credit admission lacks its original native job/BPI proof')
+               'the immutable exhausted-credit admission lacks its original native job/BPI proof')
+        new_accounted = accounted + 1
         _guard(all(type(bpi.get(key)) is int and bpi[key] == value for key, value in
-                   dict(control_writes=15, event_enable_writes=33, opaque_enable_writes=11,
+                   dict(control_writes=12 + 3 * new_accounted,
+                        event_enable_writes=27 + 6 * new_accounted,
+                        opaque_enable_writes=9 + 2 * new_accounted,
                         pin_drive_configuration=7, immediate_output=0).items())
                and bpi.get('active_slots') == {},
                'the independently commanded BPI output/control history changed')
         for address, size in BPI_GAP_WINDOWS:
             self._code(address, size)
         gap_rows = [dict(address=address, width=width, value=value)
-                    for address, width, value in BPI_FIRST_CREDIT_GAP]
+                    for address, width, value in BPI_CREDIT_GAP]
         history = self._bpi_store_rows(previous['bpi_data_words']) + gap_rows + current_rows
         self._bpi_recent_suffix(bpi, history)
         digest = lambda value: hashlib.sha256(json.dumps(
             value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-        return dict(logical_serial=serial + 1, previous_data_writes=5 * (serial + 1),
+        return dict(logical_serial=serial + 1, previous_data_writes=previous_total,
             data_writes=total, receive_prefix_data_writes=5, intervening_data_writes=1,
-            accounted_intervening_data_writes=1, gap_after_logical_serial=JOB_WRAP,
+            accounted_intervening_data_writes=new_accounted, gap_after_logical_serial=serial,
             native_gap_history_sha256=digest(history), anchor_request_sha256=digest(previous),
-            scope='exact first-credit native BPI immediate output; no counter rebase or hardware response')
+            scope='exact bounded native credit-gap BPI output; no counter rebase or hardware response')
 
     def _parameters(self, index, serial, job=None):
         peer = self._peer()

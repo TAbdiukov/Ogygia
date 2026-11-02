@@ -1719,6 +1719,32 @@ in this log.
   history is separately exported without rewriting any of its548 records.
   BSI component/Board checks pass308 cases without skips. Home/key remain OPEN.
 
+### Second scan pass and actual recurring BPI gap
+
+- CONFIRMED controlled runtime with the50b6f8b capture refinement admits
+  request549 and continues through all1096 receive test records. The initial
+  finite providers remain at9+3 words; the job provider reaches3276 words
+  and next serial1097. All1096 captured commands remain pending.
+- The next actual stop is again080EE04E, CPU138,914,731/device153,229,382.
+  BPI count5492 is the previous accepted5486 plus the same independent
+  immediate output and five fresh prefix stores. Its exact ordered suffix
+  matches the first gap. Controls/enables/opaque counters18/39/13 each
+  advance by the known3/6/2 interval. BSI controls5485, post-timed outputs6.
+- Native NOR programs reach190,112. The captured initialization group byte
+  is2 (the third group); idle first-visit flag remains0. Frames1/startup logo
+  and UI key callbacks0. Home/input acceptance remains OPEN.
+- External `bsi-output-to-request1097-checkpoint/diagnostic.json` SHA256:
+  `7d72e12192d9f1ce35b6a1ab5eed26b3e8bd5f1ac71969877a479870a9224763`.
+  Its untouched1096-record host export SHA256 is
+  `5b51199ef667ee4c2631343cc5c28b696f7ede1438d564fa1e38683c6016b206`.
+- The refined bounded rule checks each actual gap, renewed native credit and
+  absolute cursor at548/1096/1644/2192. It permits a normal five-store
+  transition when credit renewed without an empty pause; no gap is inferred
+  from elapsed time or ordinal. Actual1097 and clearly synthetic future-bound
+  checks pass. The focused513-case union and overlapping root433-case subset
+  both pass without skips. Later native boundaries and terminal arrival remain
+  unvisited; see [BPI provenance](dsp-runtime-bpi-prefix-evidence.md).
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

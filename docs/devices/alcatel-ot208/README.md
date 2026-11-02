@@ -162,7 +162,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Guarded CPU-authored BSI output after timed programming](bsi-post-timed-immediate-evidence.md)
 - [Passive DSP patch configuration](dsp-patch-evidence.md) and [AFE configuration](afe-config-evidence.md)
 - [Bounded pending runtime DSP requests and fresh MCU mode data](dsp-runtime-request-evidence.md)
-- [Exact BPI output and receive-prefix provenance at the first credit gap](dsp-runtime-bpi-prefix-evidence.md)
+- [Exact BPI output and receive-prefix provenance across bounded credit gaps](dsp-runtime-bpi-prefix-evidence.md)
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Approved bounded receive test continuation for one identified job](virtual-receive-job-underflow-proposal.md)
 - [Frozen complete OT-208 regression, 2026-11-03](validation-2026-11-03.md)

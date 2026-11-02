@@ -26,11 +26,11 @@ def history_digest(records):
 
 
 @pytest.fixture
-def captured():
+def captured(request):
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
-    capture = os.environ.get('OT208_RUNTIME_BPI_GAP_CHECKPOINT')
+    capture = os.environ.get(getattr(request, 'param', 'OT208_RUNTIME_BPI_GAP_CHECKPOINT'))
     if not firmware or not capture:
-        pytest.skip('external unlocked firmware and request549 BPI-gap checkpoint are not configured')
+        pytest.skip('external unlocked firmware and BPI credit-gap checkpoint are not configured')
     root = Path(capture)
     diagnostic = json.loads((root / 'diagnostic.json').read_text())
     host = json.loads((root / 'dsp-request-host-state.json').read_text())
@@ -66,7 +66,7 @@ def captured():
         configuration_snapshot=lambda: diagnostic['dsp_configuration'],
         fresh_mode_readback=forbidden_mode_read)
     bound = host.pop('mode_callbacks_were_bound')
-    assert bound is True and len(host['_requests']) == 548
+    assert bound is True and len(host['_requests']) == diagnostic['dsp_runtime_request']['request_count']
     for record in host['_requests']:
         for field in ('bsi_data_words', 'bpi_data_words'):
             record[field] = {int(key): value for key, value in record[field].items()}
