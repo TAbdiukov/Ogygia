@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import pytest
 from unicorn import UC_HOOK_CODE
 
-from ot208.dsp_runtime_request import DSPRuntimeRequestCapture, REQUEST_PC
+from ot208.dsp_runtime_request import DSPRuntimeRequestCapture, REQUEST_PC, MODE_READ_PC
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile, load_profile
 from phoneemu.errors import Trap
-from test_ot208_dsp_runtime_request import build_context
+from test_ot208_dsp_runtime_request import build_context, configure_fresh_mode
 
 
 @pytest.fixture
@@ -130,6 +130,9 @@ def test_selected_constructor_installs_runtime_owner_but_unfinished_boot_cannot_
     machine, context = machines(prepared=False)
     assert isinstance(machine.dsp_runtime_request, DSPRuntimeRequestCapture)
     assert machine.dsp_runtime_request.snapshot()['enabled']
+    callbacks = machine.dsp_runtime_request._mode_callbacks
+    assert callbacks[0] == machine.board.dsp_configuration.snapshot
+    assert callbacks[1] == machine.dsp_calibration.read_override
     machine.cpu.branch(REQUEST_PC | 1)
     with pytest.raises(Trap, match='completed boot exchange'):
         machine.board.write(0x5000008A, 2, 3)
@@ -152,3 +155,26 @@ def test_wrong_width_runtime_command_is_rejected_before_boot_owner(machines):
     with pytest.raises(Trap, match='exact native halfword'):
         machine.board.write(0x5000008A, 4, 3)
     assert calls == [] and machine.dsp_runtime_request.snapshot()['request_count'] == 0
+
+
+def test_board_requires_new_runtime_baseline_before_direct_fresh_mcu_getter(machines):
+    machine, context = machines()
+    configure_fresh_mode(context)
+    args = dict(context['args'], memory_read=machine.read, registers=machine.cpu.reg)
+    machine.dsp_runtime_request = DSPRuntimeRequestCapture(machine.firmware.data,
+        enabled=True, **args, **context['mode_callbacks'])
+    native_request(machine)
+    machine.cpu.branch(MODE_READ_PC | 1)
+    with pytest.raises(Trap, match='post-first-request'):
+        machine.board.read(0x500000A2, 2)
+    assert context['delegated'] == []
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    assert machine.board.read(0x500000A2, 2) == 0
+    assert len(context['delegated']) == 1
+    state = machine.dsp_runtime_request.snapshot()
+    assert state['fresh_mode_readback']['baseline'] == [1, 4]
+    assert state['fresh_mode_readback']['reads'] == 1 and state['pending_request_count'] == 1
+    assert machine._active_opaque_control is None
+    for address in (0x500000B0, 0x5000008C, 0x50000000):
+        with pytest.raises(Trap, match='runtime request is pending'):
+            machine.board.read(address, 2)

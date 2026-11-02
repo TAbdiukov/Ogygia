@@ -126,3 +126,77 @@ The external `runtime-dsp-request-first-checkpoint/diagnostic.json` SHA256 is
 `3644da86855bc9b8d08a5956a81036c577421cfdee01a4bf17b458436c301cf3`.
 This verifies first-slot Machine routing, not the later slots or a cold run
 through the entire accumulated model.
+
+## Fresh MCU-authored A2 after the first runtime request
+
+**CONFIRMED controlled runtime:** the complete bounded parameter batch now
+issues all four native command3 requests. The next stopped read is exact H16
+`500000A2` at native getter `080ED3DA`, admission96,586,257. The immutable
+pre-first-command checkpoint has one complete native zero-mode call and four
+validated stores. At this read, the configuration owner has two complete calls,
+eight validated stores and pending index0. Thus another complete MCU producer
+ran after the first runtime request. This establishes fresh MCU-authored mode
+data, not a command3 acknowledgement, DSP completion or radio measurement.
+
+The [existing calibration-mode evidence](dsp-calibration-evidence.md#narrow-fresh-mcu-mode-word-readback)
+and `DSPConfiguration.runtime_zero_mode_preflight` establish the producer:
+native `40002B7E` writes A2=0, and only the fourth ordered store completes the
+call. The existing `DSPCalibrationRequestCapture` getter guard validates the
+current retained zero word, the native getter ROM, copied caller and veneer,
+native registers and saved callback return. Original reference C around
+line256088 supports observing and caching this mode word rather than polling
+for DSP readiness. Its physical field meaning remains **UNKNOWN**.
+
+The runtime-request owner now accepts optional paired constructor callbacks
+`configuration_snapshot` and `fresh_mode_readback`. Both default toNone.
+The latter must directly invoke the existing calibration owner's guarded
+`read_override`, rather than re-enter Board routing or an old boot fallback.
+The new owner adds freshness relative to the runtime epoch; it does not replace
+or weaken the existing full native getter guard.
+
+Only the **first successfully admitted runtime request** captures the complete
+zero-mode `(calls,writes)` baseline and original callback binding. Failed
+request/provenance checks arm neither. Later slots and reads never refresh that
+baseline. Typed metadata must establish the same image,12/12 initial stores,
+18/18 parent stores, complete configuration, an installed zero-mode producer,
+pending index0 and exact nonnegative integer counters with writes=4*calls.
+Missing data, booleans, partial calls and inconsistent counters stop.
+
+Only exact halfword A2 at `080ED3DA` can use the exception. Calls must have
+increased beyond the first baseline and write growth must equal four stores
+per new call. The delegate must return exact integer0, and the producer proof
+must remain unchanged across that delegation. None, a boolean, another value,
+a different PC/width/address or a failed existing getter guard remains
+diagnostic. Repeated valid native getters may read the established fresh MCU
+word without consuming it or acknowledging any command.
+
+There is no public late-attachment/backfill API. A model already holding
+requests without its first baseline cannot reconstruct that baseline from the
+current two calls/eight writes. Replacing its original callback binding is
+also rejected. Controlled replay must admit the first request against the
+actual earlier producer evidence; attaching callbacks after it does not
+establish freshness.
+
+This one-word exception leaves all four requests pending, preserves the full
+retired command/staging and old boot-control ranges, supplies no DSP output
+and arms no opaque-register sequence. Disabling new request admission cannot
+restore retired aliases; the same established fresh-MCU-word proof remains
+required for A2. Other measurement/status/boot words stay diagnostic.
+
+Validation:194 configured runtime-request and calibration checks pass with no
+skips. Cases include the first1/4 baseline versus later2/8 producer, four
+pending requests retained, no baseline refresh on subsequent slots or repeated
+reads, rejected old/partial/inconsistent/missing counters, strict default and
+late/replaced callbacks, exact getter address/width, rejected delegate values,
+propagated native guard failure, producer mutation during delegation and
+persistent retirement after capture is disabled. Machine wiring and the
+continuing real getter execution are separately verified by their owner.
+
+Machine integration passes18 configured checks without skips. The selected
+constructor binds the real configuration owner and direct calibration getter;
+Board read routing rejects the first-request baseline and permits the later
+complete MCU-writer proof without completing a request. The independent20
+runtime debug-routing checks execute both native nonessential A4/8A tails with
+four pending requests, preserving unknown cache bytes and all discard gates.
+These are isolated native regressions; the newly started full reset run is
+recorded separately once it reaches this boundary.

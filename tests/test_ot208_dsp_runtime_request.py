@@ -258,3 +258,188 @@ def test_external_native_command_stores_follow_same_four_slot_prefix_without_dsp
     assert writes == [(runtime.REQUEST_PC, address, 2, 3) for address in runtime.COMMAND_SLOTS]
     assert not reads and context['model'].snapshot()['pending_request_count'] == 4
     assert bytes(cpu.mem_read(0x08000000, len(image))) == image
+
+
+def configure_fresh_mode(context, *, calls=1, returned=0):
+    config = dict(firmware_sha256=runtime.UNLOCKED_IMAGE_SHA256, writes=12, expected_writes=12,
+        complete=True, parent_writes=18, parent_expected_writes=18, parent_configuration_complete=True,
+        runtime_zero_mode_configured=True, runtime_zero_mode_pending_index=0,
+        runtime_zero_mode_calls=calls, runtime_zero_mode_validated_requests=4 * calls)
+    delegated = []
+    def guarded_getter(address, width, **kwargs):
+        # Independent delegate fixture. The existing calibration suite and the
+        # Machine composition test exercise its full native getter guard.
+        delegated.append((address, width, kwargs))
+        return returned
+    callbacks = dict(configuration_snapshot=lambda: config, fresh_mode_readback=guarded_getter)
+    context.update(config=config, delegated=delegated, mode_callbacks=callbacks)
+    context['model'] = runtime.DSPRuntimeRequestCapture(context['image'], enabled=True, **context['args'], **callbacks)
+    return context
+
+
+def read_fresh_mode(context, **changes):
+    args = dict(address=runtime.MODE_WORD, width=2, pc=runtime.MODE_READ_PC, sp=0x40002000, r2=9)
+    args.update(changes)
+    return context['model'].read_override(**args)
+
+
+def test_fresh_mode_baseline_is_first_request_only_and_does_not_complete_any_pending_request(context):
+    configure_fresh_mode(context)
+    assert request(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['baseline'] == [1, 4]
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    for index in range(1, 4):
+        prepare(context, index)
+        assert request(context)
+    before = context['model'].snapshot()
+    assert read_fresh_mode(context) == 0
+    assert context['delegated'] == [(runtime.MODE_WORD, 2, dict(pc=runtime.MODE_READ_PC, sp=0x40002000, r2=9))]
+    after = context['model'].snapshot()
+    assert before['requests'] == after['requests']
+    assert after['pending_request_count'] == 4 and after['pending'] and not after['sequence_pending']
+    assert after['fresh_mode_readback']['baseline'] == [1, 4] and after['fresh_mode_readback']['reads'] == 1
+    assert after['invalidated_command_buffer_range'] == before['invalidated_command_buffer_range']
+
+
+def test_known_fresh_mcu_word_can_be_read_again_without_refreshing_baseline_or_acknowledging(context):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    assert read_fresh_mode(context) == read_fresh_mode(context) == 0
+    assert context['model'].snapshot()['fresh_mode_readback']['reads'] == 2
+    context['config'].update(runtime_zero_mode_calls=1, runtime_zero_mode_validated_requests=4)
+    with pytest.raises(Trap, match='post-first-request'):
+        read_fresh_mode(context)
+    assert len(context['delegated']) == 2
+    assert context['model'].snapshot()['pending_request_count'] == 1
+
+
+@pytest.mark.parametrize('calls,writes,pending', [(1, 4, 0), (0, 0, 0), (2, 7, 0), (2, 8, 1),
+    (2, 12, 0), (False, 0, 0), (2, True, 0), (2, 8, False)])
+def test_old_partial_inexact_or_untyped_mode_producer_never_reaches_delegate(context, calls, writes, pending):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=calls, runtime_zero_mode_validated_requests=writes,
+                             runtime_zero_mode_pending_index=pending)
+    with pytest.raises(Trap):
+        read_fresh_mode(context)
+    assert context['delegated'] == [] and context['model'].snapshot()['fresh_mode_readback']['reads'] == 0
+
+
+@pytest.mark.parametrize('field', ['firmware_sha256', 'complete', 'parent_configuration_complete',
+    'runtime_zero_mode_configured', 'runtime_zero_mode_pending_index', 'runtime_zero_mode_calls',
+    'runtime_zero_mode_validated_requests'])
+def test_missing_mode_producer_provenance_cannot_authorize_readback(context, field):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    del context['config'][field]
+    with pytest.raises(Trap):
+        read_fresh_mode(context)
+    assert context['delegated'] == []
+
+
+@pytest.mark.parametrize('changes', [dict(width=1), dict(width=4), dict(width=True), dict(width=2.0),
+    dict(pc=runtime.MODE_READ_PC + 2), dict(address=0x500000A0), dict(address=0x500000B0)])
+def test_fresh_mode_exception_covers_only_exact_halfword_a2_at_the_native_getter(context, changes):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    with pytest.raises(Trap):
+        read_fresh_mode(context, **changes)
+    assert context['delegated'] == []
+
+
+@pytest.mark.parametrize('returned', [None, False, 1, 0x5555, 0.0])
+def test_missing_wrong_or_noninteger_delegate_value_is_not_a_mode_word(context, returned):
+    configure_fresh_mode(context, returned=returned)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    with pytest.raises(Trap, match='exact MCU word zero'):
+        read_fresh_mode(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['reads'] == 0
+
+
+def test_default_stays_strict_and_late_callback_attachment_cannot_backfill_first_baseline(context):
+    assert request(context)
+    with pytest.raises(Trap, match='runtime request is pending'):
+        read_fresh_mode(context)
+    context['model']._mode_callbacks = (lambda: {}, lambda *args, **kwargs: 0)
+    with pytest.raises(Trap, match='pre-first-request baseline'):
+        read_fresh_mode(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['baseline'] is None
+
+
+def test_replacing_original_callback_binding_after_first_request_is_rejected(context):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    callbacks = context['model']._mode_callbacks
+    context['model']._mode_callbacks = (callbacks[0], callbacks[1])
+    with pytest.raises(Trap, match='callback binding'):
+        read_fresh_mode(context)
+    assert context['delegated'] == []
+
+
+def test_incomplete_baseline_or_failed_native_request_never_arms_fresh_mode(context):
+    configure_fresh_mode(context)
+    context['config']['runtime_zero_mode_pending_index'] = 1
+    with pytest.raises(Trap, match='zero-mode provenance'):
+        request(context)
+    assert context['model'].snapshot()['request_count'] == 0
+    assert context['model'].snapshot()['fresh_mode_readback']['baseline'] is None
+    context['config']['runtime_zero_mode_pending_index'] = 0
+    context['regs'][4] = 1
+    with pytest.raises(Trap, match='registers'):
+        request(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['baseline'] is None
+
+
+def test_original_delegate_guard_failure_remains_diagnostic(context):
+    configure_fresh_mode(context)
+    callbacks = context['mode_callbacks']
+    def rejected_getter(*args, **kwargs):
+        raise Trap('native full getter/frame guard failed')
+    callbacks['fresh_mode_readback'] = rejected_getter
+    context['model'] = runtime.DSPRuntimeRequestCapture(context['image'], enabled=True, **context['args'], **callbacks)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    with pytest.raises(Trap, match='full getter/frame'):
+        read_fresh_mode(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['reads'] == 0
+
+
+def test_provenance_cannot_change_during_delegated_getter(context):
+    configure_fresh_mode(context)
+    def changed_getter(*args, **kwargs):
+        context['config'].update(runtime_zero_mode_calls=3, runtime_zero_mode_validated_requests=12)
+        return 0
+    callbacks = context['mode_callbacks'] | dict(fresh_mode_readback=changed_getter)
+    context['model'] = runtime.DSPRuntimeRequestCapture(context['image'], enabled=True, **context['args'], **callbacks)
+    assert request(context)
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    with pytest.raises(Trap, match='provenance changed'):
+        read_fresh_mode(context)
+    assert context['model'].snapshot()['fresh_mode_readback']['reads'] == 0
+    assert context['model'].snapshot()['pending_request_count'] == 1
+
+
+def test_disabling_new_capture_retains_other_alias_retirement_with_fresh_mode_configured(context):
+    configure_fresh_mode(context)
+    assert request(context)
+    context['model'].enabled = False
+    context['config'].update(runtime_zero_mode_calls=2, runtime_zero_mode_validated_requests=8)
+    assert read_fresh_mode(context) == 0
+    for address in (0x5000008A, 0x500000B0, 0x50000000):
+        with pytest.raises(Trap, match='runtime request is pending'):
+            context['model'].read_override(address, 2, pc=runtime.MODE_READ_PC)
+    assert context['model'].snapshot()['pending_request_count'] == 1
+
+
+@pytest.mark.parametrize('options', [dict(configuration_snapshot=lambda: {}),
+    dict(fresh_mode_readback=lambda *args, **kwargs: 0),
+    dict(configuration_snapshot=False, fresh_mode_readback=lambda *args, **kwargs: 0),
+    dict(configuration_snapshot=lambda: {}, fresh_mode_readback=0)])
+def test_fresh_mode_callbacks_must_be_paired_and_callable_at_construction(context, options):
+    with pytest.raises(ValueError, match='paired callable'):
+        runtime.DSPRuntimeRequestCapture(context['image'], **context['args'], **options)

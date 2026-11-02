@@ -9,7 +9,7 @@ import struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .bsi import BASE as BSI_BASE, CONTROL_OFFSETS, PASSIVE_TIMED_SLOT_CONTROLS
-from .dsp_calibration import INVALIDATED_START, INVALIDATED_END
+from .dsp_calibration import INVALIDATED_START, INVALIDATED_END, MODE_WORD, MODE_READ_PC
 
 
 REQUEST_PC = 0x080EE04E
@@ -27,7 +27,8 @@ def _guard(condition, detail):
 
 class DSPRuntimeRequestCapture:
     def __init__(self, firmware_data, *, memory_read, registers, peer_snapshot,
-                 bsi_snapshot, bpi_snapshot, tdma_enable_snapshot, enabled=False):
+                 bsi_snapshot, bpi_snapshot, tdma_enable_snapshot, enabled=False,
+                 configuration_snapshot=None, fresh_mode_readback=None):
         if type(enabled) is not bool:
             raise ValueError('DSP runtime request capture enable must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
@@ -38,11 +39,19 @@ class DSPRuntimeRequestCapture:
         if any(not callable(callback) for callback in (
                 memory_read, registers, peer_snapshot, bsi_snapshot, bpi_snapshot, tdma_enable_snapshot)):
             raise ValueError('DSP runtime request capture requires ordinary memory/register and request metadata callbacks')
+        if ((configuration_snapshot is None) != (fresh_mode_readback is None)
+                or configuration_snapshot is not None and (
+                    not callable(configuration_snapshot) or not callable(fresh_mode_readback))):
+            raise ValueError('Runtime fresh mode readback requires paired callable configuration snapshot/readback callbacks')
         self.enabled, self._read, self._regs = enabled, memory_read, registers
         self._peer, self._bsi, self._bpi = peer_snapshot, bsi_snapshot, bpi_snapshot
         self._tdma_enables = tdma_enable_snapshot
         self._requests, self._sp = [], None
         self.blocked_reads = 0
+        self._mode_callbacks = ((configuration_snapshot, fresh_mode_readback)
+                                if configuration_snapshot is not None else None)
+        self._mode_binding_at_request, self._mode_baseline = None, None
+        self.fresh_mode_reads = 0
 
     @property
     def sequence_pending(self):
@@ -144,6 +153,37 @@ class DSPRuntimeRequestCapture:
             bpi_words[0x80230004 + 4 * slot] = value
         return bsi_words, bpi_words
 
+    def _configuration_proof(self):
+        state = self._mode_callbacks[0]()
+        expected = dict(firmware_sha256=UNLOCKED_IMAGE_SHA256, writes=12, expected_writes=12,
+            complete=True, parent_writes=18, parent_expected_writes=18, parent_configuration_complete=True,
+            runtime_zero_mode_configured=True, runtime_zero_mode_pending_index=0)
+        _guard(isinstance(state, dict) and all(type(state.get(key)) is type(value) and state[key] == value
+            for key, value in expected.items()), 'complete native configuration and zero-mode provenance are required')
+        calls, writes = state.get('runtime_zero_mode_calls'), state.get('runtime_zero_mode_validated_requests')
+        _guard(type(calls) is int and calls >= 0 and type(writes) is int and writes == 4 * calls,
+               'zero-mode producer counts do not establish complete four-store calls')
+        return calls, writes
+
+    def _fresh_mode_value(self, width, *, pc, sp, r2):
+        callbacks = getattr(self, '_mode_callbacks', None)
+        baseline = getattr(self, '_mode_baseline', None)
+        _guard(type(width) is int and width == 2 and baseline is not None
+               and callbacks is getattr(self, '_mode_binding_at_request', None),
+               'fresh mode readback requires the original pre-first-request baseline and callback binding')
+        calls, writes = self._configuration_proof()
+        old_calls, old_writes = baseline
+        _guard(calls > old_calls and writes - old_writes == 4 * (calls - old_calls),
+               'no complete post-first-request native zero-mode producer establishes A2')
+        # This direct delegate retains the existing calibration owner's full
+        # getter/code/register/frame/current-word guards. Never call Board.read.
+        value = callbacks[1](MODE_WORD, width, pc=pc, sp=sp, r2=r2)
+        _guard(type(value) is int and value == 0, 'delegated native mode getter did not establish exact MCU word zero')
+        _guard(self._configuration_proof() == (calls, writes),
+               'native zero-mode provenance changed during the delegated getter')
+        self.fresh_mode_reads = getattr(self, 'fresh_mode_reads', 0) + 1
+        return value
+
     def write_override(self, address, width, value, *, pc, sp=None):
         if not self.enabled or pc != REQUEST_PC:
             return False
@@ -152,17 +192,24 @@ class DSPRuntimeRequestCapture:
                'only the exact native halfword command3 is supported')
         index, frame, record, producer, consumer = self._context(address, sp)
         bsi_words, bpi_words = self._parameters(index)
+        baseline = (self._configuration_proof() if index == 0 and self._mode_callbacks is not None else None)
         self._requests.append(dict(sequence=index + 1, slot=index, address=address, width=2,
             command=3, pc=REQUEST_PC, frame_sp=sp, queue_producer=producer, queue_consumer=consumer,
             queue_record_address=0xBB628 + 12 * index, queue_record_sha256=hashlib.sha256(record).hexdigest(),
             native_frame_sha256=hashlib.sha256(frame).hexdigest(),
             bsi_data_words=bsi_words, bpi_data_words=bpi_words, state='pending; DSP execution unsupported'))
         self._sp = sp
+        if index == 0:
+            self._mode_baseline = baseline
+            self._mode_binding_at_request = self._mode_callbacks
         return True
 
     def read_override(self, address, width, *, pc=None, sp=None, r2=None):
         if not self._requests or type(address) is not int:
             return None
+        if (address == MODE_WORD and pc == MODE_READ_PC
+                and getattr(self, '_mode_callbacks', None) is not None):
+            return self._fresh_mode_value(width, pc=pc, sp=sp, r2=r2)
         ranges = ((INVALIDATED_START, INVALIDATED_END), *RETIRED_BOOT_RANGES)
         if type(width) is not int or width <= 0:
             _guard(not any(start <= address < end for start, end in ranges),
@@ -186,6 +233,11 @@ class DSPRuntimeRequestCapture:
             invalidation_scope='preserves prior command7 staging retirement; not a recovered command3 result layout',
             retired_boot_control_ranges=[list(extent) for extent in RETIRED_BOOT_RANGES] if requests else [],
             historical_boot_acknowledgements='retired after runtime request; never replayed by this owner',
+            fresh_mode_readback=dict(configured=getattr(self, '_mode_callbacks', None) is not None,
+                baseline=None if getattr(self, '_mode_baseline', None) is None else list(self._mode_baseline),
+                reads=getattr(self, 'fresh_mode_reads', 0), address=MODE_WORD, pc=MODE_READ_PC,
+                scope='only complete post-first-request MCU zero-mode producer plus existing full native getter guard; '
+                      'no DSP acknowledgement or pending-request completion'),
             dsp_execution_acknowledgements_readiness_results_irqs='unsupported',
             command3_algorithm_and_result_layout='UNKNOWN',
             timeout_or_completion='not implemented or inferred',

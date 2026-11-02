@@ -53,7 +53,8 @@ from .opaque_bfe_backup import OpaqueBFEBackup
 from .opaque_bfe_setup import OpaqueBFECalibrationSetup
 from .dsp_calibration import DSPCalibrationRequestCapture
 from .opaque_frame_marker import OpaqueDSPFrameMarker
-from .opaque_dsp_debug_cache import OpaqueDSPDebugCache
+from .opaque_dsp_debug_cache import (OpaqueDSPDebugCache, A4_READ as DSP_DEBUG_A4,
+                                     COMMAND_READ as DSP_DEBUG_COMMAND)
 from .opaque_dsp_debug_discard import OpaqueDSPDebugDiscard
 from .slow_clock import SlowClockFrequencyRequest, OWNED as SLOW_CLOCK_PORTS
 from .virtual_calibration_failure import VirtualCalibrationFailureInputs
@@ -184,6 +185,21 @@ class OT208Board:
         p = self.machine.profile
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if runtime is not None:
+            # These exact nonessential observers preserve unknown cache bytes
+            # and prove the native register/flag discard. They do not consume
+            # a DSP response or revive retired boot/calibration data.
+            debug = getattr(self.machine, 'opaque_dsp_debug_cache', None)
+            pc = self.machine.cpu.reg(15)
+            if isinstance(debug, OpaqueDSPDebugCache) and (address, pc) in (
+                    (DSP_DEBUG_A4.address, DSP_DEBUG_A4.read_pc),
+                    (DSP_DEBUG_COMMAND.address, DSP_DEBUG_COMMAND.read_pc)):
+                value = debug.read_override(address, width, pc=pc,
+                    sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                if value is not None:
+                    if (debug.sequence_pending
+                            and getattr(self.machine, '_active_opaque_control', None) is not debug):
+                        self.machine.arm_opaque_control_sequence(debug)
+                    return value
             value = runtime.read_override(address, width,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
             if value is not None:
@@ -1027,7 +1043,11 @@ class OT208Machine(CoreMachine):
                 peer_snapshot=self.board.dsp_peer.snapshot, bsi_snapshot=self.bsi.snapshot,
                 bpi_snapshot=self.bpi.snapshot,
                 tdma_enable_snapshot=lambda: {address: self.board.config.get(address)
-                    for address in (0x80200158, 0x8020015C)}, enabled=True)
+                    for address in (0x80200158, 0x8020015C)}, enabled=True,
+                configuration_snapshot=(self.board.dsp_configuration.snapshot
+                    if self.dsp_calibration is not None else None),
+                fresh_mode_readback=(self.dsp_calibration.read_override
+                    if self.dsp_calibration is not None else None))
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),

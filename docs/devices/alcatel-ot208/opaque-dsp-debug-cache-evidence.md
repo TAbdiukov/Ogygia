@@ -223,6 +223,35 @@ would therefore be unsupported. Caller-side handling, physical register
 semantics and any required persistent uncertainty would need their own proof.
 Neither return-value guesses nor whole-function skipping are implemented.
 
+## Routing after native runtime requests
+
+**CONFIRMED raw and isolated native fragments:** the A4 read at `080ED3F6`
+and command-word observation at `080ED48A` retain their finite debug-cache
+tails with runtime requests pending. Neither site is an essential command-result consumer: its unknown
+halfword is copied only into the corresponding unknown cache, and its live
+registers and flags are discarded by the already verified known-MCU reads.
+The physical words, command3 algorithm, acknowledgements and results remain
+**UNKNOWN**. The command observation does not assert that the pending word is
+still3 or supply its historical boot value.
+
+The Board now offers only these exact address/PC pairs to the existing actual
+`OpaqueDSPDebugCache` before runtime command-buffer retirement. The owner still
+checks the exact halfword width, external code, copied caller/veneer, saved
+frame, disabled logger, cache uncertainty, pass order and known clobber source,
+then arms the ordinary native instruction gate. A disabled or absent owner
+falls through to retirement. Wrong sites, unguarded consumers and all other
+retired staging/status reads retain their diagnostic behavior. This changes
+no generic read priority and supplies no command completion.
+
+`tests/test_ot208_runtime_debug_routing.py` executes the unchanged two native
+tails through the actual Machine hooks with four pending request captures.
+Its isolated prior-MCU metadata/configuration doubles are explicitly labelled;
+this is fragment execution, not a reset-to-runtime result. It verifies the
+persistent `0303` unknown cache mask, genuine RAM-consumption traps, native
+gate arming, rejection of malformed/unsupported reads and preserved repeated
+pass guards. Repeated observers do not consume or complete any pending DSP
+request. Twenty checks pass with the external unlocked package.
+
 The separate scalar proof for `58000172` varied all65,536 words with no cache
 or stores and one fixed8-instruction path. Under trace byte `5FA0=0`, CMP at
 `080ED5D2` overwrites flags; literal load at `080ED5E4` overwrites R0. At gate
