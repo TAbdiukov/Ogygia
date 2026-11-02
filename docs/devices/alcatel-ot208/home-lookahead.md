@@ -205,6 +205,14 @@ then RTC/getter and the conditional idle-screen route. Their deeper native
 operations may still require work. This captured MMI wait is for NVRAM,
 not directly for scan-job completion; Home and key acceptance remain open.
 
+At the later request549 checkpoint, raw getter`0811C884` follows ordinary
+pointer`[4844]=0828A340` and reads external-ROM byte`0828A3CA=0`. With this
+captured state, the dispatcher would select`08031F7A→080685FC`. The native
+idle helper's first-visit flag`733A4` is0 and width/height globals`66EC/66F0`
+are both128. The bytes and getter are **CONFIRMED**; future branch selection
+remains **TENTATIVE**, since remaining initialization can change the RAM
+pointer or other screen state. This observation supplies no screen or callback.
+
 ## Identified receive job's completion path
 
 **CONFIRMED raw, not whole-job runtime acceptance:** parser`081A63A4`
