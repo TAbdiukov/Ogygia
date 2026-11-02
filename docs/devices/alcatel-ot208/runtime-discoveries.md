@@ -1584,6 +1584,18 @@ in this log.
   diagnostic SHA256 is
   `5eee0873444c9a8a00e77f931e8818f178acf15c69c67e027d103760d2f95ad9`.
 
+### Frozen complete regression
+
+- At isolated commit5adbbaf, all154 OT-208 test files complete with6,582 passes,
+  one skip and no failures/errors in1261.759s. Both firmware inputs and the
+  receive checkpoint are external and configured. The only skip lacks the
+  separate OT208_SE_REPLAY artifact; it is not a pass.
+- The detached source/import/DLL provenance and external log/JUnit hashes are
+  recorded in [the validation evidence](validation-2026-11-03.md). Continuing
+  working-tree changes cannot affect that result. Later frame-reuse and
+  second-batch changes have separate focused/native evidence; no full-suite
+  claim is made for those later revisions. Home/key acceptance remains open.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
