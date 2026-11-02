@@ -45,6 +45,7 @@ from .sherif import KnownMCUSherif
 from .dsp_bridge import DSPBridgeWrites
 from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
 from .dsp_runtime_request import DSPRuntimeRequestCapture
+from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .opaque_debug_assert import OpaqueDSPDebugControl
 from .opaque_audio_control import OpaqueDSPAudioControl
 from .opaque_vlb_control import OpaqueAFEVLBControl
@@ -183,6 +184,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        receive = getattr(self.machine, 'virtual_receive_underflow', None)
+        if receive is not None:
+            value = receive.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_receive_underflow_input', **receive.snapshot())
+                return value
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if runtime is not None:
             # These exact nonessential observers preserve unknown cache bytes
@@ -713,6 +721,7 @@ class OT208Machine(CoreMachine):
         self.opaque_bfe_setup = None
         self.dsp_calibration = None
         self.dsp_runtime_request = None
+        self.virtual_receive_underflow = None
         self.virtual_calibration_failure = None
         self.virtual_frame_marker = None
         self.opaque_frame_marker = None
@@ -1056,6 +1065,13 @@ class OT208Machine(CoreMachine):
                     if self.dsp_calibration is not None else None),
                 fresh_mode_readback=(self.dsp_calibration.read_override
                     if self.dsp_calibration is not None else None))
+        if p.receive_policy == 'virtual-underflow':
+            self.virtual_receive_underflow = VirtualReceiveUnderflowInputs(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                request_snapshot=self.dsp_runtime_request.snapshot,
+                timing_snapshot=self.tdma_clock.snapshot, device_clock=self.device_clock, enabled=True)
+            self.trace('boot', 'virtual_receive_underflow_policy', classification='EMULATOR POLICY',
+                scope='one guarded nine-word underflow test pass; no physical measurements, DSP completion or deferred-slot input')
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -1779,6 +1795,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
+                    virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()
+                        if getattr(self, 'virtual_receive_underflow', None) is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
                     opaque_debug_control=self.opaque_debug_control.snapshot() if self.opaque_debug_control is not None else None,
                     opaque_audio_control=self.opaque_audio_control.snapshot() if self.opaque_audio_control is not None else None,
