@@ -1,0 +1,434 @@
+"""Default-off virtual underflow test continuation for one identified MCU job.
+
+Publication is not a physical sample or a DSP response. MCU request history,
+native queues, conversion, filters and pending requests keep their own owners.
+"""
+import hashlib
+import json
+import struct
+
+from phoneemu.errors import Trap
+from .variant import UNLOCKED_IMAGE_SHA256
+from .virtual_receive_underflow import COPIES, READ_PCS, READ_OFFSETS
+from .virtual_deferred_receive_underflow import READS as DEFERRED_READS
+from .dsp_runtime_request import JOB, JOB_WRAP, JOB_TARGET, JOB_CALLBACKS, JOB_WINDOWS
+
+
+IMMEDIATE_PCS = tuple(READ_PCS)
+DEFERRED_PCS = tuple(row[1] for row in DEFERRED_READS)
+RESULT_ADDRESSES = frozenset(0x500000A0 + 32 * slot + offset
+                            for slot in range(4) for offset in READ_OFFSETS)
+CODE_WINDOWS = (*JOB_WINDOWS, (0x081834E8, 0x1CC), (0x08183654, 0x80),
+                (0x080EE570, 0x88), (0x080EE368, 0xBC), (0x080EF274, 0x50),
+                (0x0818FEC8, 0x94), (0x080EBF14, 0x54),
+                (0x081984B4, 0x24), (0x081A1F64, 0x68))
+CHANNEL_ROWS = ((1, 0, 0), (125, 0, 0), (174, 850, 0),
+                (473, 338, 124), (548, 338, 124))
+
+
+def _guard(condition, detail):
+    if not condition:
+        raise Trap('Unsupported OT208 virtual receive-job underflow input: ' + detail)
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def channel_for(logical_serial):
+    """The identified native job maps its zero-based548 cursor through these rows."""
+    cursor = (logical_serial - 1) % JOB_WRAP
+    return cursor + next(offset for limit, offset, _ in CHANNEL_ROWS if cursor < limit)
+
+
+class VirtualReceiveJobUnderflowInputs:
+    def __init__(self, firmware_data, *, memory_read, registers, request_query,
+                 initial_policy_snapshot, deferred_policy_snapshot, marker_snapshot,
+                 timing_snapshot, device_clock=None, enabled=False):
+        if type(enabled) is not bool:
+            raise ValueError('Virtual receive-job underflow enable must be boolean')
+        if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
+            raise ValueError('Virtual receive-job underflow requires the external unlocked image')
+        self._image = bytes(firmware_data)
+        if len(self._image) != 0x400000 or hashlib.sha256(self._image).hexdigest() != UNLOCKED_IMAGE_SHA256:
+            raise ValueError('Virtual receive-job underflow unlocked image identity mismatch')
+        if any(not callable(callback) for callback in (memory_read, registers, request_query,
+                initial_policy_snapshot, deferred_policy_snapshot, marker_snapshot, timing_snapshot)):
+            raise ValueError('Virtual receive-job underflow requires real memory/register, request and policy/timing callbacks')
+        if device_clock is not None and not callable(device_clock):
+            raise ValueError('Virtual receive-job underflow clock must be callable or None')
+        self.enabled, self._read, self._regs = enabled, memory_read, registers
+        self._query, self._initial, self._deferred = request_query, initial_policy_snapshot, deferred_policy_snapshot
+        self._marker, self._timing, self._clock = marker_snapshot, timing_snapshot, device_clock
+        self._serial, self._stage, self._words = 5, 0, 0
+        self._prefix_digest = self._triplet_request_digest = self._prefix_history_digest = None
+        self._early_request_digests = {}
+        self._batch = self._triplet = self._last_job = self._latest = None
+        self._last_tick = self._first_tick = None
+
+    @property
+    def sequence_pending(self):
+        return False
+
+    def _ordinary(self, address, size):
+        _guard(type(address) is int and type(size) is int and size > 0 and any(
+            start <= address < address + size <= end for start, end in (
+                (0, 0x100000), (0x08000000, 0x08400000), (0x40000000, 0x4000A000))),
+            'guard source is outside bounded ordinary memory')
+        data = self._read(address, size)
+        _guard(isinstance(data, (bytes, bytearray, memoryview)) and len(data) == size,
+               'ordinary-memory capture is incomplete')
+        return bytes(data)
+
+    def _words_at(self, address, count):
+        return struct.unpack('<' + 'I' * count, self._ordinary(address, 4 * count))
+
+    def _code(self):
+        for address, size in (*CODE_WINDOWS, (0x0826DBBE, 1), (0x0826DE30, 4),
+                              (0x0826EA28, 60), (0x08236ECC, 0x3C), (0x08236F20, 0x30)):
+            offset = address - 0x08000000
+            _guard(self._ordinary(address, size) == self._image[offset:offset + size],
+                   'native job/consumer/converter/queue code or ROM table changed')
+        for destination, source, size in COPIES:
+            offset = source - 0x08000000
+            _guard(self._ordinary(destination, size) == self._image[offset:offset + size],
+                   'copied native dispatcher/filter code changed')
+        _guard(self._ordinary(0x0826DBBE, 1) == b'\x01'
+               and self._ordinary(0x0826DE30, 4) == struct.pack('<i', -6000),
+               'only the characterized ordering and native normalization are admitted')
+        _guard(self._ordinary(0x6ACC4, 60) == b''.join(struct.pack('<3I', *row) for row in CHANNEL_ROWS),
+               'identified job channel cursor mapping changed')
+
+    def _completed_prefix(self):
+        initial, deferred = self._initial(), self._deferred()
+        if not (isinstance(initial, dict) and initial.get('issued_test_words') == 9
+                and isinstance(deferred, dict) and deferred.get('issued_test_words') == 3):
+            return None
+        _guard(all(state.get('enabled') is True and state.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
+                   and state.get('sequence_pending') is False for state in (initial, deferred))
+               and type(initial.get('issued_test_words')) is int
+               and type(deferred.get('issued_test_words')) is int
+               and initial.get('delivered_test_triplets') == 3
+               and deferred.get('source_request_sequence') == 4
+               and deferred.get('source_batch') == 1 and deferred.get('source_slot') == 3,
+               'the separately approved first four triplets must have their actual owners and provenance')
+        _guard(type(initial.get('last_device_tick')) is int and type(deferred.get('last_device_tick')) is int
+               and initial['last_device_tick'] < deferred['last_device_tick'],
+               'the first-batch deferred input must follow its immediate input epoch')
+        if self._prefix_digest is None:
+            records = []
+            for serial in range(1, 9):
+                result = self._query(serial)
+                _guard(isinstance(result, dict) and isinstance(result.get('request'), dict)
+                       and result.get('requested_logical_serial') == serial,
+                       'the first eight actual MCU records are required once to bind prior approval history')
+                records.append(result['request'])
+            first_digest = _digest(records[:4])
+            _guard(first_digest == initial.get('pending_request_digest')
+                   and _digest(records) == deferred.get('pending_request_digest'),
+                   'completed finite providers are not tied to this actual request history')
+            self._prefix_digest, self._prefix_history_digest = first_digest, _digest(records)
+            self._early_request_digests = {serial: _digest(records[serial - 1]) for serial in range(5, 9)}
+        _guard(initial.get('pending_request_digest') == self._prefix_digest
+               and deferred.get('pending_request_digest') == self._prefix_history_digest,
+               'completed first-four policy history changed')
+        return initial, deferred
+
+    def _request_proof(self):
+        state = self._query(self._serial)
+        _guard(isinstance(state, dict) and state.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
+               and state.get('enabled') is True and state.get('pending') is True
+               and state.get('sequence_pending') is False and state.get('job_batches_enabled') is True
+               and type(state.get('native_request_limit')) is int and state['native_request_limit'] == JOB_TARGET
+               and state.get('first_four_request_digest') == self._prefix_digest
+               and type(state.get('requested_logical_serial')) is int
+               and state['requested_logical_serial'] == self._serial,
+               'one actual captured request from the selected identified-job owner is required')
+        count = state.get('request_count')
+        _guard(type(count) is int and self._serial <= count <= JOB_TARGET and count % 4 == 0
+               and all(type(state.get(key)) is int and state[key] == count
+                       for key in ('pending_request_count', 'record_count'))
+               and all(type(state.get(key)) is int and state[key] == count // 4
+                       for key in ('captured_batch_count', 'complete_mcu_output_batches')),
+               'a complete actual MCU batch must exist and every captured request must stay pending')
+        job = state.get('identified_job')
+        _guard(isinstance(job, dict) and all(type(job.get(key)) is int and job[key] == value
+               for key, value in dict(address=JOB, wrap=JOB_WRAP, target=JOB_TARGET).items())
+               and job.get('callbacks') == list(JOB_CALLBACKS),
+               'the request owner identifies a different job')
+        request = state.get('request')
+        batch, slot = divmod(self._serial - 1, 4)
+        expected = dict(sequence=self._serial, logical_serial=self._serial, batch=batch + 1,
+            slot=slot, queue_ring_index=slot, address=0x5000008A + 4 * slot, width=2,
+            command=3, pc=0x080EE04E, queue_producer=4 * (batch + 1), queue_consumer=self._serial,
+            queue_record_address=0xBB628 + 12 * slot)
+        _guard(isinstance(request, dict) and all(type(request.get(key)) is int and request[key] == value
+            for key, value in expected.items()), 'captured logical request, batch, slot or native command changed')
+        for key in ('queue_record_sha256', 'native_frame_sha256'):
+            value = request.get(key)
+            _guard(type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value),
+                   'captured request lost native queue/frame provenance')
+        if self._serial >= 9:
+            native = request.get('native_job')
+            _guard(isinstance(native, dict)
+                   and all(type(native.get(key)) is int for key in ('address', 'issued', 'pending_job_producer', 'consumed'))
+                   and native.get('address') == JOB
+                   and native.get('issued') == request['queue_producer']
+                   and native.get('pending_job_producer') == native.get('issued')
+                   and type(native.get('consumed')) is int
+                   and 0 <= native['consumed'] <= self._serial - 1 < native['issued'],
+                   'later requests require their actual native identified-job admission proof')
+        digest = _digest(request)
+        _guard(self._serial not in self._early_request_digests
+               or digest == self._early_request_digests[self._serial],
+               'the finite-prefix request differs from its validated historical record')
+        _guard(self._stage == 0 or digest == self._triplet_request_digest,
+               'captured request changed during one test triplet')
+        words = request.get('bsi_data_words')
+        port = 0x80220068 + 0x10 * slot
+        _guard(isinstance(words, dict) and not (port in words and str(port) in words),
+               'captured MCU gain-code word is absent or ambiguous')
+        gain_code = words.get(port, words.get(str(port)))
+        _guard(type(gain_code) is int and 0 <= gain_code <= 0xFFFFFFFF,
+               'captured MCU gain-code word is not a known raw32-bit request')
+        return count, slot, digest, gain_code
+
+    def _gain_proof(self, gain_code):
+        channel = channel_for(self._serial)
+        band = 2 if channel <= 124 or channel >= 975 else 3
+        row = 1 if gain_code & 0x1000 else 0
+        offset = 0x08236F20 + 0x18 * (band - 2) + 12 * row
+        base = self._words_at(offset + 4, 1)[0]
+        adjustment = struct.unpack('<h', self._ordinary(offset + 8, 2))[0]
+        quotient = (gain_code >> 7) & 0x1F
+        _guard(base == (0x1005 if row else 5)
+               and adjustment == (140 if band == 2 else 148) + 160 * row
+               and gain_code == (base | (quotient << 7))
+               and 2 <= quotient <= (8 if row else 21),
+               'stored MCU gain code is outside the verified native quantization rows')
+        table = self._ordinary(0x4065C + 0x34 * band, 0x34)
+        entries = [struct.unpack_from('<hb', table, 4 * index) for index in range(13)]
+        _guard(entries[-1][0] == -1 and all(0 <= entries[index][0] < entries[index + 1][0]
+               for index in range(11)), 'native gain-correction table is malformed or lacks its bounded sentinel')
+        correction = next(value for limit, value in entries if limit < 0 or limit >= channel)
+        table_digest = hashlib.sha256(table).hexdigest()
+        _guard(self._stage == 0 or table_digest == self._triplet['gain_table_digest'],
+               'native gain-correction provenance changed during one test triplet')
+        return 24 * quotient - adjustment + 12 - correction, table_digest
+
+    def _job_proof(self, count):
+        words = self._words_at(JOB, 11)
+        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET) and words[10] & 0xFF == 0
+               and self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0),
+               'identified job callbacks, wrap, target, flags or timer credit source changed')
+        issued, consumed, limit, issue_index, consume_index = words[5:10]
+        queue = self._words_at(0x45850, 25)
+        result = queue[23]
+        _guard(queue[:4] == (0, 0, 0, 0) and queue[4] == (0 if issued == JOB_TARGET else JOB)
+               and issued == queue[5] and consumed == queue[6] == queue[24]
+               and 0 <= consumed <= result < count <= issued <= JOB_TARGET
+               and result == self._serial - 1 and issued - consumed <= 16 and result - consumed < 4,
+               'native job/result counters do not identify the next bounded request or FIFO has no space')
+        _guard(self._words_at(0xBB620, 2) == (issued, count) and 0 <= issued - count <= 4,
+               'actual MCU request ring counters differ from issued job/captured output history')
+        _guard(limit in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP) and issued <= limit
+               and issue_index == issued % JOB_WRAP and consume_index == consumed % JOB_WRAP
+               and all(queue[7 + index % 16] == JOB for index in range(consumed, issued)),
+               'native credit plateau, wrap cursor or unread job FIFO provenance changed')
+        state = dict(issued=issued, consumed=consumed, issue_limit=limit, result_producer=result)
+        if self._last_job is not None:
+            _guard(all(state[key] >= self._last_job[key] for key in state),
+                   'native job or result history regressed/restarted')
+        _guard(self._ordinary(0x458B4 + 6 * ((result - 1) % 4), 6) == struct.pack('<3H', 0, 0, 2),
+               'the preceding native callback has not produced its actual underflow record')
+        if self._words == 0:
+            _guard(result == 4 and consumed == 3
+                   and self._ordinary(0x458B4, 24) == struct.pack('<3H', 0, 0, 2) * 4
+                   and self._ordinary(0xBAA2C, 8) == struct.pack('<4h', *([-887] * 4)),
+                   'the first four native queue/filter results must already exist')
+        return state
+
+    def _timing_proof(self, initial, deferred, batch, slot):
+        timing = self._timing()
+        expected = dict(wrap=4999, register_bias=0, event_validation_position=4939,
+                        event_enable1=0, instructions_per_qbit=32, epoch_instruction=0)
+        _guard(isinstance(timing, dict) and all(type(timing.get(key)) is int and timing[key] == value
+            for key, value in expected.items()), 'the observed TDMA clock/configuration is required')
+        events = timing.get('timed_events')
+        request = events.get('dsp_interrupt_request') if isinstance(events, dict) else None
+        counts = request.get('event_counts') if isinstance(request, dict) else None
+        _guard(isinstance(events, dict) and events.get('enabled') == 0x3007
+               and isinstance(request, dict) and request.get('enabled') is True
+               and request.get('asserted') is False and request.get('pulse_end_qbit') is None
+               and all(type(request.get(key)) is int and request[key] == 2
+                       for key in ('programmed_position', 'active_position'))
+               and isinstance(counts, dict) and type(counts.get('asserted')) is int
+               and type(counts.get('withdrawn')) is int and counts['asserted'] == counts['withdrawn']
+               and counts['asserted'] >= 3,
+               'actual DSP timing requests and withdrawals with an inactive pulse are required')
+        total, tick, counter = events.get('total_qbits'), timing.get('last_instruction'), timing.get('counter')
+        validation = events.get('validation_count')
+        _guard(type(total) is int and type(tick) is int and type(counter) is int
+               and total == tick // 32 and total % 5000 == counter and 3382 <= counter < 4941
+               and type(validation) is int and validation == total // 5000 + 1
+               and tick > deferred['last_device_tick']
+               and (self._last_tick is None or tick >= self._last_tick),
+               'test triplet crossed or regressed its native callback/clock epoch')
+        if self._clock is not None:
+            now = self._clock()
+            _guard(type(now) is int and now == tick, 'device clock and TDMA epoch disagree')
+        epoch = (total // 5000, validation, counts['withdrawn'])
+        if self._stage:
+            _guard(epoch == self._triplet['epoch'], 'one triplet must remain in its actual callback epoch')
+        elif slot < 3:
+            if slot == 0:
+                prior = self._batch['epoch'] if self._batch is not None else (
+                    initial['last_device_tick'] // 32 // 5000,
+                    initial['last_device_tick'] // 32 // 5000 + 1, 2)
+                _guard(epoch[0] > prior[0] and epoch[2] > prior[2],
+                       'a new immediate batch needs a fresh actual timing request/withdrawal epoch')
+            else:
+                _guard(self._batch is not None and self._batch['number'] == batch
+                       and epoch == self._batch['epoch'], 'three immediate results must share their native epoch')
+        else:
+            _guard(self._batch is not None and self._batch['number'] == batch
+                   and epoch[0] > self._batch['epoch'][0] and epoch[2] > self._batch['epoch'][2],
+                   'deferred slot3 requires its own later actual timing request/withdrawal')
+        marker = self._marker()
+        _guard(isinstance(marker, dict) and marker.get('enabled') is True
+               and marker.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
+               and marker.get('sequence_pending') is False and marker.get('repeated_requests_enabled') is True
+               and type(marker.get('issued_test_inputs')) is int
+               and type(marker.get('consumed_observed_requests')) is int
+               and marker['issued_test_inputs'] == marker.get('consumed_observed_requests')
+               and marker['issued_test_inputs'] >= batch + (slot == 3),
+               'the actual guarded frame-marker consumer history must precede this native callback')
+        return tick, epoch
+
+    def _context(self, pc, sp, count, slot, expected_gain):
+        immediate = slot < 3
+        _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
+               'native caller frame is outside bounded SRAM')
+        if immediate:
+            first_sp = sp
+            expected = {0: 0x500000A0 + 32 * slot, 1: 0xBB544,
+                        2: 0x500000A0 if self._stage == 0 else 0,
+                        3: READ_OFFSETS[self._stage], 4: slot, 5: 3}
+            if self._stage == 2:
+                expected[6] = 0
+            for offset, value in ((0x14, 0xB9F28), (0x18, 0xB9EE8), (0x2C, 0x400018D1)):
+                _guard(self._words_at(sp + offset, 1)[0] == value, 'native immediate caller frame/return changed')
+        else:
+            first_sp = sp if self._stage == 0 else self._triplet['first_sp']
+            _guard(sp == first_sp - (0x14 if self._stage else 0),
+                   'native deferred stack allocation changed')
+            expected = {0: 0x50000100, 1: 0x60 if self._stage == 0 else 0,
+                        3: READ_OFFSETS[self._stage]}
+            if self._stage:
+                expected[2] = 1
+            if self._stage == 2:
+                expected[5] = 0
+            _guard(self._words_at(first_sp + 0x10, 1)[0] == 0x400018D1,
+                   'native deferred caller return changed')
+        expected.update({13: sp, 15: pc})
+        _guard(all(type(self._regs(n)) is int and self._regs(n) == value for n, value in expected.items()),
+               'native read operands, slot, loop bound or prior test-word dependency changed')
+        if self._stage:
+            _guard(first_sp == self._triplet['first_sp'], 'one triplet changed its native frame')
+        _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4)) and self._ordinary(0xBB5F2, 1) == b'\x04'
+               and self._ordinary(0xBB544, 12) == struct.pack('<HHII', 0, 2, 5000, 256)
+               and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
+               and self._words_at(0xB9F3C, 1)[0] == 0x080EE571,
+               'native batch shape, flags, filler, result callback or converter changed')
+        channels = struct.unpack('<4H', self._ordinary(0xBB5F4, 8))
+        gains = struct.unpack('<4h', self._ordinary(0xBB600, 8))
+        expected_channels = tuple(channel_for(count - 3 + index) for index in range(4))
+        _guard(channels == expected_channels, 'current native channel array is not the latest captured request batch')
+        batch = (self._serial - 1) // 4 + 1
+        if immediate:
+            _guard(count == 4 * batch and channels[slot] == channel_for(self._serial),
+                   'immediate native array is not this logical request batch')
+            _guard(gains[slot] == expected_gain,
+                   'native current gain does not match this historical MCU request code/correction')
+            if slot or self._stage:
+                _guard(self._batch is not None and channels == self._batch['channels']
+                       and gains == self._batch['gains'], 'native immediate batch parameters changed during publication')
+            _guard(self._ordinary(0xBB61C, 4) == struct.pack('<Hh', channels[3], gains[3]),
+                   'deferred saved channel/gain were not copied from this native immediate batch')
+        else:
+            _guard(self._batch is not None and self._batch['number'] == batch
+                   and count in (4 * batch, min(JOB_TARGET, 4 * (batch + 1)))
+                   and self._ordinary(0xBB61C, 4) == struct.pack('<Hh',
+                       self._batch['channels'][3], self._batch['gains'][3])
+                   and self._batch['gains'][3] == expected_gain,
+                   'deferred channel/gain do not belong to the saved earlier logical request batch')
+        producer, consumer = self._words_at(0xB9E3C, 2)
+        _guard(0 < consumer <= producer and producer - consumer == 3,
+               'native callback FIFO capacity/consumed prefix changed')
+        def record(index):
+            return self._words_at(0xB9E44 + 8 * (index % 16), 2)
+        _guard(record(consumer - 1) == ((0x08183581, 6) if immediate else (0x08183655, 3))
+               and (record(consumer), record(consumer + 1), record(consumer + 2)) == (
+                   ((0x08197419, 0), (0, 0), (0x08183655, 3)) if immediate else
+                   ((0x08183581, 6), (0x08197419, 0), (0, 0))),
+               'native callback ring does not identify this immediate/deferred invocation')
+        self._code()
+        return first_sp, channels, gains
+
+    def read_override(self, address, width, *, pc, sp, r2=None):
+        if not self.enabled or pc not in (*IMMEDIATE_PCS, *DEFERRED_PCS) or address not in RESULT_ADDRESSES:
+            return None
+        prefix = self._completed_prefix()
+        if prefix is None:
+            return None
+        _guard(self._serial <= JOB_TARGET, 'the identified job test-input limit is exhausted')
+        slot = (self._serial - 1) % 4
+        expected_pc = (IMMEDIATE_PCS if slot < 3 else DEFERRED_PCS)[self._stage]
+        _guard(type(address) is int and address == 0x500000A0 + 32 * slot + READ_OFFSETS[self._stage]
+               and type(width) is int and width == 2 and type(pc) is int and pc == expected_pc,
+               'only the next logical request exact ordered halfword reads are admitted')
+        count, slot, request_digest, gain_code = self._request_proof()
+        job = self._job_proof(count)
+        expected_gain, gain_table_digest = self._gain_proof(gain_code)
+        first_sp, channels, gains = self._context(pc, sp, count, slot, expected_gain)
+        batch = (self._serial - 1) // 4 + 1
+        tick, epoch = self._timing_proof(*prefix, batch, slot)
+        if self._stage == 0:
+            self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest)
+            self._triplet_request_digest = request_digest
+            if slot == 0:
+                self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
+        self._latest = dict(logical_serial=self._serial, batch=batch, slot=slot, stage=self._stage,
+            address=address, pc=pc, value=0, channel=channel_for(self._serial),
+            gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick)
+        self._last_job, self._last_tick = job, tick
+        if self._first_tick is None:
+            self._first_tick = tick
+        self._words += 1
+        self._stage += 1
+        if self._stage == 3:
+            self._stage = 0
+            self._serial += 1
+        return 0
+
+    def write_override(self, address, width, value, *, pc, sp=None):
+        return False
+
+    def snapshot(self):
+        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            policy='EMULATOR POLICY: explicit virtual underflow continuation for one identified native job',
+            selection='default off; separate whole-job input approval required before live selection',
+            classification='deliberate raw0/0/0 test words; physical samples, no-signal meanings and companion semantics UNKNOWN',
+            identified_job=dict(address=JOB, wrap=JOB_WRAP, target=JOB_TARGET, callbacks=list(JOB_CALLBACKS)),
+            issued_test_words=self._words, published_triplets=self._words // 3,
+            first_logical_serial=5, next_logical_serial=self._serial, next_word_index=self._stage,
+            latest_input=None if self._latest is None else dict(self._latest),
+            first_device_tick=self._first_tick, last_device_tick=self._last_tick,
+            first_four_request_digest=self._prefix_digest,
+            native_job_state=None if self._last_job is None else dict(self._last_job),
+            sequence_pending=False, pending_requests='all actual captured requests remain pending',
+            dsp_completion_readiness_acknowledgements_irqs='not supplied',
+            strict_boundary='only logical requests5..2740 of this job; other jobs/results/consumers unsupported')
+
+    def trace_snapshot(self):
+        return self.snapshot()

@@ -47,6 +47,7 @@ from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
+from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
 from .opaque_debug_assert import OpaqueDSPDebugControl
 from .opaque_audio_control import OpaqueDSPAudioControl
 from .opaque_vlb_control import OpaqueAFEVLBControl
@@ -185,6 +186,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        receive_job = getattr(self.machine, 'virtual_receive_job_underflow', None)
+        if receive_job is not None:
+            value = receive_job.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_receive_job_underflow_input', **receive_job.trace_snapshot())
+                return value
         deferred = getattr(self.machine, 'virtual_deferred_receive_underflow', None)
         if deferred is not None:
             value = deferred.read_override(address, width,
@@ -731,6 +739,7 @@ class OT208Machine(CoreMachine):
         self.dsp_runtime_request = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
+        self.virtual_receive_job_underflow = None
         self.virtual_calibration_failure = None
         self.virtual_frame_marker = None
         self.opaque_frame_marker = None
@@ -1096,6 +1105,16 @@ class OT208Machine(CoreMachine):
                 device_clock=self.device_clock, enabled=True)
             self.trace('boot', 'virtual_deferred_receive_underflow_policy', classification='EMULATOR POLICY',
                 scope='one guarded deferred triplet; older batch slot3 only; no physical RF or DSP completion')
+        if p.receive_job_policy == 'virtual-underflow':
+            self.virtual_receive_job_underflow = VirtualReceiveJobUnderflowInputs(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                request_query=self.dsp_runtime_request.request_snapshot_for,
+                initial_policy_snapshot=self.virtual_receive_underflow.snapshot,
+                deferred_policy_snapshot=self.virtual_deferred_receive_underflow.snapshot,
+                marker_snapshot=self.virtual_frame_marker.snapshot,
+                timing_snapshot=self.tdma_clock.snapshot, device_clock=self.device_clock, enabled=True)
+            self.trace('boot', 'virtual_receive_job_underflow_policy', classification='EMULATOR POLICY',
+                scope='guarded zero test triplets for captured logical requests5..2740 of job444CC; no physical RF or DSP completion')
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -1823,6 +1842,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_receive_underflow', None) is not None else None),
                     virtual_deferred_receive_underflow=(self.virtual_deferred_receive_underflow.snapshot()
                         if getattr(self, 'virtual_deferred_receive_underflow', None) is not None else None),
+                    virtual_receive_job_underflow=(self.virtual_receive_job_underflow.snapshot()
+                        if getattr(self, 'virtual_receive_job_underflow', None) is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
                     opaque_debug_control=self.opaque_debug_control.snapshot() if self.opaque_debug_control is not None else None,
                     opaque_audio_control=self.opaque_audio_control.snapshot() if self.opaque_audio_control is not None else None,

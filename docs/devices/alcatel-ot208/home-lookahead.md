@@ -176,6 +176,23 @@ that either later callback will run with the same stack/timing context.
 physical field meanings and whether this helper executes before Home are
 **UNKNOWN**. These addresses are investigation leads, not accepted device data.
 
+## Identified receive job's completion path
+
+**CONFIRMED raw, not whole-job runtime acceptance:** parser`081A63A4`
+updates ordinary result array`1CD54`; its underflow/overflow categories2/3
+add6550. Done callback`080F8288` queues prefix`444BC` into the native16-entry
+completion queue`443E4` through`0819ACEC`, using the existing critical-section
+calls. Later queue dispatch invokes prefix callback`0819B07C`. On a matching
+generation, `0819B634` unlinks/disables periodic credit node`6ACA0`, then
+`080EFBC4` releases the object.
+
+This inspected local chain contains no new DSP read, hardware-ready poll or
+directly scheduled RF job. A higher-level consumer may subsequently request
+another acquisition; whether it does so before Home remains **UNKNOWN**.
+The [prepared identified-job test continuation](virtual-receive-job-underflow-proposal.md)
+has a finite2740-result boundary and supplies no subsequent job's inputs.
+The continuing live run has not completed this chain.
+
 ## Remaining work and acceptance risks
 
 - The finite FM absence route is relatively narrow: complete its guarded

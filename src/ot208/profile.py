@@ -82,6 +82,7 @@ class OT208Profile:
     frame_control_repeat_policy: str = 'strict'
     receive_policy: str = 'strict'
     deferred_receive_policy: str = 'strict'
+    receive_job_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
@@ -160,6 +161,12 @@ class OT208Profile:
                 self.receive_policy != 'virtual-underflow'
                 or self.frame_control_repeat_policy != 'verified-requests'):
             raise ValueError('deferred receive input requires the explicit immediate input and verified frame-request policies')
+        if self.receive_job_policy not in ('strict', 'virtual-underflow'):
+            raise ValueError('receive_job_policy must be strict or explicitly selected virtual-underflow')
+        if self.receive_job_policy == 'virtual-underflow' and (
+                self.deferred_receive_policy != 'virtual-underflow'
+                or self.frame_control_repeat_policy != 'verified-requests'):
+            raise ValueError('receive job input requires the explicit immediate/deferred inputs and verified frame-request policies')
         if self.sim_policy not in ('strict', 'virtual-no-atr'):
             raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr')
         if self.sim_policy == 'virtual-no-atr' and (self.variant != 'alnl1-unlocked'

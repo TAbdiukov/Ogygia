@@ -127,3 +127,11 @@ FM address failures. The nine-word provider supplies nothing there. See the
 device ledger for immutable captures, finite source/input scopes and tests.
 The [Home look-ahead](../docs/devices/alcatel-ot208/home-lookahead.md) separates
 the remaining FM/MMI route, queued L1 work and unverified dependencies.
+
+The separately approved first deferred triplet now executes through native
+conversion, channel3 filtering and result publication. All eight requests
+remain pending; the finite providers stop at9+3 words. At CPU96,903,784 the
+next actual boundary is the second batch's immediate B0 read at081835CE.
+A separate, default-off [identified-job continuation](../docs/devices/alcatel-ot208/virtual-receive-job-underflow-proposal.md)
+is prepared for review; no further live sample is selected. The original
+startup logo remains the only frame and native UI key callbacks remain0.

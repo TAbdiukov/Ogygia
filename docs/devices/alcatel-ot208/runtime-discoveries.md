@@ -1617,6 +1617,34 @@ in this log.
   `219fa5b4e46e0e463fcac3ad8866321d0d6320d8b845a031e5c736c2e6c5468c`.
   Frames1/startup logo and UI key callbacks0; Home/input acceptance remains OPEN.
 
+### Prepared identified-job receive test continuation
+
+- CONFIRMED native boundary: the second immediate batch repeats the same
+  consumer after the separately approved first four triplets. The immutable
+  capture above provides its actual first read, request history and queued
+  callbacks. The finite9+3 providers remain exhausted and unchanged.
+- A separate default-off `receive_job_policy="virtual-underflow"` prepares
+  raw0/0/0 test triplets only for captured logical requests5..2740 belonging
+  to job444CC. It requires completed finite owners, exact pending request
+  history, native queues/callbacks/channel/gain, fresh timing epochs and
+  guarded frame-input history. It supplies no readiness, status, IRQ or
+  DSP completion. Whole-job input selection is not approved or enabled.
+- CONFIRMED isolated native execution: unchanged firmware consumes the
+  second immediate batch through Board routing, publishes three native
+  underflow records and updates channels4..6. All eight commands remain
+  pending; the finite owners and ROM remain unchanged. This is an isolated
+  regression, not an uninterrupted boot or Home acceptance.
+- Disproved hypothesis: gain168 and filter−887 are not constants across
+  this scan. Native gain/code characterization covers all2740 positions;
+  the candidate instead correlates actual historical MCU BSI gain codes
+  with the native correction table. Physical samples and companion meanings
+  remain UNKNOWN. See the [proposal and validation](virtual-receive-job-underflow-proposal.md).
+- The prepared component/profile/Board regressions, finite receive suites
+  and relevant launch/policy/device checks pass556 cases without skips in
+  38.13s, with both external images, three receive checkpoints and the
+  external native gain-characterization artifact configured. This focused
+  result does not replace the separately scoped frozen full-suite record.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
