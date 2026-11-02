@@ -167,6 +167,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Exact BPI output and receive-prefix provenance across bounded credit gaps](dsp-runtime-bpi-prefix-evidence.md)
 - [Passive native audio FIR configuration copy](dsp-upsample-fir-copy-evidence.md)
 - [Guarded pending audio-operation request, without DSP completion](afe-pending-audio-start-evidence.md)
+- [Pending native MCU-to-DSP audio notification](vbi-pending-audio-notification-evidence.md)
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Approved bounded receive test continuation for one identified job](virtual-receive-job-underflow-proposal.md)
 - [Frozen complete OT-208 regression, 2026-11-03](validation-2026-11-03.md)

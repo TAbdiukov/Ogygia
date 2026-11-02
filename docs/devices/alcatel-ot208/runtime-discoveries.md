@@ -1806,6 +1806,35 @@ in this log.
   Frame3 still equals the first GIF image, and all host/native key counts0;
   Home/key acceptance remains OPEN.
 
+### Pending AFE start reaches the native DSP notification output
+
+- CONFIRMED controlled headless continuation accepts the one actual AFE start
+  request and its unchanged900 configuration read/reassert, without executing
+  an audio engine or generating any DSP/MCU interrupt. The shared operation
+  word retains the authored1 and remains pending, never known-off0.
+- Execution reaches H16 `80320004=0838` at `08184B86`,
+  CPU184,997,352/device199,312,008. Frames3, native key callbacks0 and
+  NOR programs285,498 remain unchanged. All2220 receive commands remain
+  pending; approved job-input words6633, next logical serial2216.
+- The complete external `cold-unlocked-bounded-gaps-20261103/afe-start-to-vbi-request-checkpoint`
+  contains matching low RAM, SRAM, diagnostic, trace and retained native frame.
+  Diagnostic SHA256:
+  `04833c3058215b772082def86bb7ab6688a6915d5e4c739dad56784e81a5a0f2`.
+  This continuation follows the previously documented pure model upgrades;
+  only its prefix through frame2 is source-cold.
+- CONFIRMED raw and supplied family source identify the output as the
+  MCU-to-DSP VBI reset/notification request. Capturing the actual CPU output
+  does not establish DSP receipt, execution, playback acknowledgement or
+  physical timing. The later essential playback acknowledgement remains
+  unsupported. Home and the physical-host-key transition remain OPEN.
+- The exact one-notification output capture, its native callback return and
+  Machine routing pass341 configured checks together with their AFE/SHERIF
+  predecessors, zero skips, in18.52 seconds. The owner retains a pending
+  notification and supplies no readback, interrupt, response or completion.
+- The user has revoked desktop/cursor automation. Further development and
+  runtime investigation use headless execution; no host key was sent during
+  the stopped-window investigation, and its test window is closed.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

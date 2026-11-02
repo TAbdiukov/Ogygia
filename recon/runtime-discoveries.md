@@ -181,3 +181,13 @@ process's later diagnostic had no matching latest RAM; its partial copy is
 marked invalid and not used. The new bounded coexistence rule passes139
 configured component/profile/Board checks, including12 unchanged native reads.
 No new hardware input scope or completion is supplied; Home/key remains open.
+
+Controlled headless execution now passes the exact pending AFE start and its
+unchanged900 configuration tail. It stops at the native H16 DSP-notification
+write80320004=0838/08184B86, CPU184,997,352/device199,312,008. Matching RAM,
+trace, diagnostic and frame are retained in the external
+`afe-start-to-vbi-request-checkpoint` directory. Audio operation remains a
+pending MCU request; all2220 receive requests remain pending. No DSP result,
+completion or IRQ is supplied. Host/native key events remain0. Development
+continues headlessly following the user's revocation of desktop/cursor control;
+Home and physical-key acceptance remain open.

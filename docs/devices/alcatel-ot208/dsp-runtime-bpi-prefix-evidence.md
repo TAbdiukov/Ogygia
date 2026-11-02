@@ -191,3 +191,16 @@ BPI checkpoints. Compilation and explicit whitespace checks pass. This overlaps
 the earlier focused counts and does not add a live GUI or future-gap claim.
 The overlapping root request/second-batch/job/query/Board/retirement subset
 passes433 cases without skips in59.97 seconds, with both real BPI checkpoints.
+
+## Later controlled arrival at all four bounded gaps
+
+The independent reset run at13c1002, followed by the separately recorded pure
+FIR/AFE/receive-context model upgrades after frame2, reaches2220 captured
+requests. Its `afe-start-to-vbi-request-checkpoint` retains the complete
+request history and matching native RAM; diagnostic SHA256 is
+`04833c3058215b772082def86bb7ab6688a6915d5e4c739dad56784e81a5a0f2`.
+This establishes actual arrival and acceptance at1644 and2192 as well as the
+two earlier gaps. The last retained BPI proof records four accounted gaps;
+none was created by resetting a counter or changing prior history. All2220
+DSP commands remain pending. This does not establish the terminal2740 context,
+DSP execution, Home or physical-key acceptance.
