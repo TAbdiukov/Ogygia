@@ -1160,6 +1160,8 @@ class OT208Machine(CoreMachine):
                 initial_policy_snapshot=self.virtual_receive_underflow.snapshot,
                 deferred_policy_snapshot=self.virtual_deferred_receive_underflow.snapshot,
                 marker_snapshot=self.virtual_frame_marker.snapshot,
+                afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
+                vbi_notification_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(),
                 timing_snapshot=self.tdma_clock.snapshot, device_clock=self.device_clock, enabled=True)
             self.trace('boot', 'virtual_receive_job_underflow_policy', classification='EMULATOR POLICY',
                 scope='guarded zero test triplets for captured logical requests5..2740 of job444CC; no physical RF or DSP completion')

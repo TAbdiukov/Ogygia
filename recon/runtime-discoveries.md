@@ -191,3 +191,14 @@ pending MCU request; all2220 receive requests remain pending. No DSP result,
 completion or IRQ is supplied. Host/native key events remain0. Development
 continues headlessly following the user's revocation of desktop/cursor control;
 Home and physical-key acceptance remain open.
+
+The exact VBI notification now passes through unchanged native code. Firmware
+then marks its audio manager active in ordinary memory. Deferred2216 reaches
+a new native bookkeeping shape0/1002 with a two-entry callback tail, at
+CPU185,153,931/device199,468,587. The complete matching capture and raw/C
+cross-check identify the CPU flag/marker producers. A narrow context extension
+keeps the same approved job inputs, requires the actual pending AFE/VBI owners
+and confines marker omission to the transition epoch. The189-check union and
+final50-check affected rerun pass without skips, including12 unchanged native
+receive reads. No DSP completion, added input scope or Home/key acceptance is
+inferred. Desktop/cursor control remains disabled.

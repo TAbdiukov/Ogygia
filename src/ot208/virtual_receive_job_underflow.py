@@ -31,6 +31,8 @@ CHANNEL_ROWS = ((1, 0, 0), (125, 0, 0), (174, 850, 0),
                 (473, 338, 124), (548, 338, 124))
 AUDIO_FLAG_CODE_WINDOWS = ((0x080EAA64, 0x1C), (0x080D9F48, 0x54),
                            (0x080D97CC, 0x2C))
+AUDIO_ACTIVE_CODE_WINDOWS = ((0x080D9650, 0x164), (0x08184AF8, 0x10C))
+AUDIO_ACTIVE_COPIES = (*EMPTY_COPIES[:2], (0x40004A2C, 0x08280FBC, 12))
 
 
 def _guard(condition, detail):
@@ -51,7 +53,8 @@ def channel_for(logical_serial):
 class VirtualReceiveJobUnderflowInputs:
     def __init__(self, firmware_data, *, memory_read, registers, request_query,
                  initial_policy_snapshot, deferred_policy_snapshot, marker_snapshot,
-                 timing_snapshot, device_clock=None, enabled=False):
+                 timing_snapshot, device_clock=None, enabled=False,
+                 afe_start_snapshot=None, vbi_notification_snapshot=None):
         if type(enabled) is not bool:
             raise ValueError('Virtual receive-job underflow enable must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
@@ -72,6 +75,18 @@ class VirtualReceiveJobUnderflowInputs:
         self._early_request_digests = {}
         self._batch = self._triplet = self._last_job = self._latest = None
         self._last_tick = self._first_tick = None
+        self._afe_start = self._vbi_notification = None
+        if afe_start_snapshot is not None or vbi_notification_snapshot is not None:
+            self.configure_audio_active_provenance(afe_start_snapshot=afe_start_snapshot,
+                vbi_notification_snapshot=vbi_notification_snapshot)
+
+    def configure_audio_active_provenance(self, *, afe_start_snapshot, vbi_notification_snapshot):
+        """Attach actual output owners without resetting any approved-input history."""
+        if (not callable(afe_start_snapshot) or not callable(vbi_notification_snapshot)
+                or getattr(self, '_afe_start', None) is not None
+                or getattr(self, '_vbi_notification', None) is not None):
+            raise ValueError('Receive audio-state provenance requires one fresh paired AFE/VBI callback binding')
+        self._afe_start, self._vbi_notification = afe_start_snapshot, vbi_notification_snapshot
 
     @property
     def sequence_pending(self):
@@ -331,6 +346,69 @@ class VirtualReceiveJobUnderflowInputs:
                'the actual guarded frame-marker consumer history must precede this native callback')
         return tick, epoch
 
+    def _audio_active_proof(self):
+        """Ordinary MCU state10 is not AFE/DSP completion or audio output."""
+        afe_callback, vbi_callback = getattr(self, '_afe_start', None), getattr(self, '_vbi_notification', None)
+        _guard(callable(afe_callback) and callable(vbi_callback),
+               'MCU audio-state10 requires actual pending AFE and VBI output owners')
+        _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0x10, 0, 1, 1, 0x08184AF9, 0x20040)
+               and self._ordinary(0x45B78, 1) == b'\0' and self._ordinary(0xBB4C0, 1) == b'\x01',
+               'MCU audio-state10 requires the exact consumed first packet and native marker-byte postcondition')
+        afe, notification = afe_callback(), vbi_callback()
+        for state, expected in ((afe, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+                mcu_start_requests=1, pending_engine_request=True, mcu_configuration_reads=1,
+                mcu_configuration_reasserts=1, shared_operation_bus_word=1)),
+                (notification, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+                    mcu_notification_requests=1, pending_notification=True))):
+            _guard(isinstance(state, dict) and all(type(state.get(key)) is type(value) and state[key] == value
+                for key, value in expected.items()), 'the real MCU AFE/VBI requests must both remain pending')
+        for key, expected in (
+                ('captured_start', dict(address=0x80400020, width=2, value=1, pc=0x081845A2)),
+                ('captured_configuration_read', dict(address=0x80400024, width=2, value=0x900, pc=0x081845A4)),
+                ('captured_configuration_reassert', dict(address=0x80400024, width=2, value=0x900, pc=0x081845B0))):
+            record = afe.get(key)
+            _guard(isinstance(record, dict) and record == expected
+                   and all(type(record.get(field)) is int for field in expected),
+                   'actual AFE request/read/reassert provenance changed')
+        record = notification.get('captured_request')
+        expected = dict(address=0x80320004, width=2, value=0x838, pc=0x08184B86)
+        _guard(isinstance(record, dict) and all(type(record.get(key)) is int and record[key] == value
+               for key, value in expected.items()) and isinstance(record.get('proof'), dict)
+               and record['proof'].get('afe_start_pending') is True,
+               'actual pending VBI notification was not tied to the AFE request')
+        for address, size in AUDIO_ACTIVE_CODE_WINDOWS:
+            offset = address - 0x08000000
+            _guard(self._ordinary(address, size) == self._image[offset:offset + size],
+                   'native audio-manager state return or callback state producer changed')
+        for destination, source, size in AUDIO_ACTIVE_COPIES:
+            offset = source - 0x08000000
+            _guard(self._ordinary(destination, size) == self._image[offset:offset + size],
+                   'copied audio flag/marker producer, copy-reset code or audio-manager thunk changed')
+
+    def _audio_active_epoch_proof(self, active, omitted_marker, epoch, slot):
+        if not active:
+            _guard(self._triplet is None or not self._triplet.get('coexisting_active_audio_state', False),
+                   'the established MCU audio-state10 scheduling context disappeared')
+            return
+        previous = self._triplet
+        if self._stage:
+            return  # The common triplet epoch and context guards already bind this word.
+        _guard(previous is not None and self._latest is not None
+               and self._latest.get('logical_serial') == self._serial - 1,
+               'MCU audio-state10 needs the immediately preceding approved native result')
+        if previous.get('coexisting_active_audio_state', False):
+            if epoch == previous['epoch']:
+                _guard(omitted_marker is previous.get('audio_marker_omitted', False),
+                       'one native callback epoch changed its audio transition marker scheduling')
+            if omitted_marker:
+                _guard(previous.get('audio_marker_omitted', False) and epoch == previous['epoch'],
+                       'omitted-marker scheduling is restricted to the actual audio transition epoch')
+        else:
+            _guard(omitted_marker and slot == 3 and previous.get('coexisting_audio_request', False)
+                   and self._latest.get('slot') == 2
+                   and epoch == tuple(value + 1 for value in previous['epoch']),
+                   'the first MCU audio-state10 callback must follow its actual pending-request transition')
+
     def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False):
         immediate = slot < 3
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
@@ -363,6 +441,9 @@ class VirtualReceiveJobUnderflowInputs:
             _guard(first_sp == self._triplet['first_sp'], 'one triplet changed its native frame')
         flags = self._ordinary(0xBB544, 12)
         coexisting_audio_request = not empty_boundary and flags == struct.pack('<HHII', 2, 2, 5000, 256)
+        active_audio = not empty_boundary and flags == struct.pack('<HHII', 0, 0x1002, 5000, 256)
+        if active_audio:
+            self._audio_active_proof()
         if coexisting_audio_request:
             _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040)
                    and self._ordinary(0xBB4C0, 1) == b'\x00',
@@ -374,10 +455,12 @@ class VirtualReceiveJobUnderflowInputs:
         if self._stage:
             _guard(coexisting_audio_request is self._triplet.get('coexisting_audio_request', False),
                    'one triplet changed its pending-audio/current-flag provenance')
+            _guard(active_audio is self._triplet.get('coexisting_active_audio_state', False),
+                   'one triplet changed its MCU audio-state10 provenance')
         _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4))
                and self._ordinary(0xBB5F2, 1) == (b'\x00' if empty_boundary else b'\x04')
                and flags == struct.pack('<HHII', 2 if coexisting_audio_request else 0,
-                                        0 if empty_boundary else 2, 5000, 256)
+                                        0 if empty_boundary else 0x1002 if active_audio else 2, 5000, 256)
                and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
                and self._words_at(0xB9F3C, 1)[0] == 0x080EE571,
                'native batch shape, flags, filler, result callback or converter changed')
@@ -404,18 +487,24 @@ class VirtualReceiveJobUnderflowInputs:
                    and self._batch['gains'][3] == expected_gain,
                    'deferred channel/gain do not belong to the saved earlier logical request batch')
         producer, consumer = self._words_at(0xB9E3C, 2)
-        _guard(0 < consumer <= producer and producer - consumer == (1 if empty_boundary else 3),
+        omitted_marker = active_audio and producer - consumer == 2
+        _guard(0 < consumer <= producer and producer - consumer == (1 if empty_boundary else 2 if omitted_marker else 3),
                'native callback FIFO capacity/consumed prefix changed')
         def record(index):
             return self._words_at(0xB9E44 + 8 * (index % 16), 2)
         expected_tail = (((0, 0),) if empty_boundary else (
+            ((0, 0), (0x08183655, 3)) if immediate and omitted_marker else
+            ((0x08183581, 6), (0, 0)) if omitted_marker else
             ((0x08197419, 0), (0, 0), (0x08183655, 3)) if immediate else
             ((0x08183581, 6), (0x08197419, 0), (0, 0))))
         _guard(record(consumer - 1) == ((0x08183581, 6) if immediate else (0x08183655, 3))
                and tuple(record(consumer + index) for index in range(len(expected_tail))) == expected_tail,
                'native callback ring does not identify this immediate/deferred invocation')
         self._code(empty_boundary)
-        return first_sp, channels, gains, coexisting_audio_request
+        if self._stage:
+            _guard(omitted_marker is self._triplet.get('audio_marker_omitted', False),
+                   'one triplet changed its native marker scheduling mode')
+        return first_sp, channels, gains, coexisting_audio_request, active_audio, omitted_marker
 
     def read_override(self, address, width, *, pc, sp, r2=None):
         if not self.enabled or pc not in (*IMMEDIATE_PCS, *DEFERRED_PCS) or address not in RESULT_ADDRESSES:
@@ -433,20 +522,23 @@ class VirtualReceiveJobUnderflowInputs:
         job = self._job_proof(count)
         empty_boundary = self._empty_boundary_proof(count, slot, job)
         expected_gain, gain_table_digest = self._gain_proof(gain_code)
-        first_sp, channels, gains, coexisting_audio_request = self._context(
+        first_sp, channels, gains, coexisting_audio_request, active_audio, omitted_marker = self._context(
             pc, sp, count, slot, expected_gain, empty_boundary)
         batch = (self._serial - 1) // 4 + 1
         tick, epoch = self._timing_proof(*prefix, batch, slot, empty_boundary)
+        self._audio_active_epoch_proof(active_audio, omitted_marker, epoch, slot)
         if self._stage == 0:
             self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest,
-                                 empty_boundary=empty_boundary, coexisting_audio_request=coexisting_audio_request)
+                                 empty_boundary=empty_boundary, coexisting_audio_request=coexisting_audio_request,
+                                 coexisting_active_audio_state=active_audio, audio_marker_omitted=omitted_marker)
             self._triplet_request_digest = request_digest
             if slot == 0:
                 self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
         self._latest = dict(logical_serial=self._serial, batch=batch, slot=slot, stage=self._stage,
             address=address, pc=pc, value=0, channel=channel_for(self._serial),
             gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick,
-            empty_scheduling_boundary=empty_boundary, coexisting_pending_mcu_audio_request=coexisting_audio_request)
+            empty_scheduling_boundary=empty_boundary, coexisting_pending_mcu_audio_request=coexisting_audio_request,
+            coexisting_mcu_audio_state10=active_audio, native_marker_omitted_in_transition=omitted_marker)
         self._last_job, self._last_tick = job, tick
         if self._first_tick is None:
             self._first_tick = tick

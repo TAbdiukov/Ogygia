@@ -1835,6 +1835,46 @@ in this log.
   runtime investigation use headless execution; no host key was sent during
   the stopped-window investigation, and its test window is closed.
 
+### Native audio-active bookkeeping changes the next receive callback
+
+- CONFIRMED controlled headless execution captures0838 at08184B86 and runs
+  the unchanged callback return. Firmware ORs10 into its ordinary audio-manager
+  state; this is software bookkeeping, not DSP receipt or playback completion.
+  Both AFE and VBI requests remain pending with no generated interrupt/reply.
+- The next actual guard stop is deferred receive2216 at0818365E,
+  CPU185,153,931/device199,468,587. The current/previous frame flags are
+  exactly0/1002, the native audio queue is consumed1/1 with state10, and
+  BB4C0 is1. Its callback FIFO now has two remaining entries (next immediate,
+  then NULL), rather than the former immediate/marker/NULL triple.
+- The complete external `vbi-output-to-audio-active-receive-checkpoint` under
+  `cold-unlocked-bounded-gaps-20261103` has diagnostic SHA256
+  `8b41633690220a05ade94844f57e6a7c9307cd77de37b8940aa2530dd9d8fa98`.
+  Its actual host-provider state SHA256 is
+  `76b07c41b56253b0da89531e2445ed5c91a39d45c93a0a208632e8dc103cdc9a`.
+  Registers, low RAM, SRAM, trace and frame match this stopped context.
+- All2220 captured receive requests remain pending and the approved job
+  provider remains at6633 words, next serial2216. Programs285,498, native
+  frames3 and key callbacks0. The essential playback acknowledgement has not
+  been supplied or reached by this continuation; Home/key remain OPEN.
+- CONFIRMED raw and supporting C: AudioManager returns1 from ordinary
+  state10; copied native code ORs1000 into current flags, then housekeeping
+  copies current to previous and clears current. The transition's earlier
+  marker byte0 skips one marker enqueue before native code restores byte1.
+  This explains the observed flags and two-entry FIFO without a DSP result.
+- The narrow extension admits only nonempty0/1002/5000/256, the consumed
+  first packet/state10, actual still-pending AFE/VBI owner records and unchanged
+  manager/producer/copy-reset/thunk code. A missing-marker FIFO is confined to
+  this first transition epoch; later ordinary FIFO scheduling retains the
+  original fresh marker requirement. No extra bitmask, job, word, event or
+  acknowledgement is admitted. Empty and other audio/flag contexts stay strict.
+- The configured job/component/profile/Board union passes189 checks without
+  skips in35.26 seconds. After the final same-epoch scheduling guard tightening,
+  all50 affected component/Board checks pass again without skips in9.16 seconds.
+  Native regression executes deferred2216 and immediate2217..2219 for12 reads;
+  firmware performs conversion, filtering and queue publication. All2220
+  commands and both audio output requests remain pending. Compilation and
+  whitespace checks pass; no live prefix is reset or reconstructed.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
