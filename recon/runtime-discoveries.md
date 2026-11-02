@@ -280,3 +280,13 @@ disproved, the old invalidated capture is preserved, and fresh history is used.
 The following partial clear preserves14 unknown bits, with exhaustive native
 convergence and later-read diagnostics. The final affected147 checks pass with
 zero skips; physical-key UI-transition acceptance remains OPEN.
+
+The user now approves the bounded seven-event stop policy. Actual controlled
+firmware consumes all seven inputs, drains its buffers, authors control3 and
+queues839 through real frame work. Its own end handler reaches software state2
+atCPU195,362,037. Runtime disproves the constructed AM countdown1 hypothesis:
+literal9050=45B74 makes the native store target45B78, while AM45BB0 remains0.
+The corrected guards and actual native tail pass208 configured checks with
+zero skips. No guest memory patch, physical DSP completion or eighth input is
+supplied. The following essential analog read80500208/D8EE8 is the next real
+blocker; native UI callback/physical-key visible transition remain OPEN.

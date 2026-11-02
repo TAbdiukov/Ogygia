@@ -2151,6 +2151,43 @@ in this log.
   [opaque clear](opaque-audio-off-control.md). Separate approval is still
   required for the proposed new DSP inputs; physical-key UI acceptance is OPEN.
 
+### Approved bounded stop reaches real native cleanup and state2
+
+- The user separately approves the prepared seven-notification/42-read stop
+  policy. The active profile selects `wt_stop_policy=virtual-first-stop`;
+  intrinsic defaults remain strict. Controlled activation preserves the genuine
+  observed request, all guest state/clocks and previously spent input history.
+- CONFIRMED actual continuation consumes exactly seven notifications, observes
+  the native stop-byte clear, drains four buffers and captures native control3.
+  The real TDMA/native-frame path then reaches queued VBI839 at080D9844,
+  CPU195,359,594. Complete external checkpoint
+  `cold-unlocked-wt-stop-observer-20261103/approved-wt-stop-to-native-vbi839-checkpoint`
+  has diagnostic SHA256
+  `2dc41364816eb66f9422923692fe9980796157da31cc0a8cea38979f36689286`.
+- DISPROVED constructed countdown assumption: literal080D9050 is45B74,
+  so080D9048 stores byte45B78=1, not AM45BB0. Runtime AM tuple is0/0/2/2,
+  with the native queue already drained. Both passive output/opaque guards
+  now require that actual flag and zero countdown, pinning the literal/code.
+  This corrects an ordinary-context guard; no new test input is added.
+- The actual839 store and37E RMW now execute unchanged. SHERIF37E records
+  only known-zero mask0003; upper14 bits remain UNKNOWN and generic reads
+  still reject. The native task's own end handler writes object12748 state2
+  at0813D328, observed at0813D32A/CPU195,362,037. Queue counters are2/2;
+  exactly seven notifications remain spent with no eighth deadline or input.
+  Complete `approved-stop-to-native-state2-checkpoint` has diagnostic SHA256
+  `b789e297da4f431090fcf189b77d27577f5586afe5f79094a15e00db27cefa75`.
+- The source-corrected component/native/Board/profile/token/definition union
+  passes208 checks without skips in30.58 seconds, including actual839 and
+  opaque-tail replays. Compilation and whitespace pass. This is native software
+  cleanup, not physical DSP/audio-engine completion or a UI transition.
+- After internal LSK release, actual CPU195,367,248 stops at essential H16
+  analog read80500208/080D8EE8. Native key callback count remains0 and current
+  screen36E5. Complete `native-state2-to-analog-control-read-checkpoint` has
+  diagnostic SHA256
+  `372132a9d049007999dfc3b88b7923fc198c2c9a4aa2ad786b0dcba1046bc9a2`.
+  The old full-word guard correctly rejects unknown reserved-lane readback;
+  no value0, physical power result or extra DSP notification is supplied.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

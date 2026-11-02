@@ -4,7 +4,9 @@ External tests execute unchanged firmware instructions. Their AM queue/stack
 entry is explicitly constructed, not a claim of a live WT-stop arrival.
 """
 import hashlib
+import json
 import os
+from pathlib import Path
 import struct
 
 import pytest
@@ -23,9 +25,10 @@ def context(image):
     owner = build_context(image)['memory']
     assert owner.try_activate()
     low, sram = bytearray(0x100000), bytearray(0xA000)
-    struct.pack_into('<HHHHIIIIII', low, echo.AM_BASE, 0, 0, 1, 0, 2, 2,
+    struct.pack_into('<HHHHIIIIII', low, echo.AM_BASE, 0, 0, 0, 0, 2, 2,
                      0x08184AF9, 0x00020040, 0x080D97F5, 0)
     low[echo.FLAG_ADDRESS] = 1
+    low[echo.OFF_FLAG_ADDRESS] = 1
     for offset, value in ((0, echo.AM_BASE), (4, 0x080D977F), (36, 0x40003255)):
         struct.pack_into('<I', sram, SP - 0x40000000 + offset, value)
     for destination, source, size in echo.COPIES:
@@ -122,7 +125,7 @@ def test_exact_sequence_records_only_two_known_zero_bits_then_discards_register_
 
 @pytest.mark.parametrize('bad', ['width', 'bool_width', 'pc', 'sp', 'r0', 'r1', 'r2', 'r4', 'r5',
     'lr', 'saved_r4', 'callback_return', 'caller_return', 'code', 'copy', 'state', 'queue',
-    'callback', 'argument', 'flag', 'known', 'partial'])
+    'callback', 'argument', 'flag', 'countdown', 'off_flag', 'known', 'partial'])
 def test_only_exact_initial_callback_and_uninitialized_word_can_start(c, bad):
     changes = {}
     if bad == 'width': changes['width'] = 4
@@ -135,8 +138,9 @@ def test_only_exact_initial_callback_and_uninitialized_word_can_start(c, bad):
         c['sram'][SP - 0x40000000 + dict(saved_r4=0, callback_return=4, caller_return=36)[bad]] ^= 1
     elif bad == 'code': c['live'][echo.READ_PC - 0x08000000] ^= 1
     elif bad == 'copy': c['sram'][0x3250] ^= 1
-    elif bad in ('state', 'queue', 'callback', 'argument', 'flag'):
-        address = echo.FLAG_ADDRESS if bad == 'flag' else echo.AM_BASE + dict(state=0, queue=12, callback=24, argument=28)[bad]
+    elif bad in ('state', 'queue', 'callback', 'argument', 'flag', 'countdown', 'off_flag'):
+        address = (echo.FLAG_ADDRESS if bad == 'flag' else echo.OFF_FLAG_ADDRESS if bad == 'off_flag'
+                   else echo.AM_BASE + dict(state=0, queue=12, callback=24, argument=28, countdown=4)[bad])
         c['low'][address] ^= 1
     elif bad == 'known': c['owner'].write_override(echo.ADDRESS, 2, 0xA55A, pc=0x08000000)
     else: c['owner'].record_audio_ctrl2_clear()
@@ -303,3 +307,96 @@ def test_all_65536_native_words_preserve_upper14_in_same_word_and_converge_at_kn
     assert len(writes) == 65536 and baseline[0:2] == (1, 0) and baseline[-1] == 0x60000033
     assert bytes(cpu.mem_read(0, len(c['low']))) == bytes(c['low'])
     assert bytes(cpu.mem_read(0x40000000, len(c['sram']))) == bytes(c['sram'])
+
+
+def test_actual_839_capture_native_tail_preserves_zero_countdown_and_unknown_control_bits():
+    """Actual captured RAM/registers; only the pending MCU output is recorded.
+
+    This isolated tail fixture supplies no virtual WT event or DSP reply and
+    does not claim that the live paused process accepted839 or reached state2.
+    """
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+    import unicorn.arm_const as arm
+    capture = os.environ.get('OT208_AUDIO_OFF_CHECKPOINT')
+    if not capture:
+        pytest.skip('complete external native839 checkpoint is not configured')
+    root, image = Path(capture), external_image()
+    diagnostic_bytes = (root / 'diagnostic.json').read_bytes()
+    assert hashlib.sha256(diagnostic_bytes).hexdigest() == '2dc41364816eb66f9422923692fe9980796157da31cc0a8cea38979f36689286'
+    diagnostic = json.loads(diagnostic_bytes)
+    low, sram = (root / 'low-ram.bin').read_bytes(), (root / 'sram.bin').read_bytes()
+    words = {int(address, 16): value for address, value in
+             json.loads((root / 'sherif-authored-words.json').read_text()).items()}
+    assert struct.unpack_from('<4I', low, echo.AM_BASE) == (0, 0, 2, 2)
+    assert low[echo.FLAG_ADDRESS] == 0 and low[echo.OFF_FLAG_ADDRESS] == 1
+    assert struct.unpack_from('<I', image, 0xD9050)[0] == 0x45B74
+    owner = sherif.KnownMCUSherif(image, enabled=True,
+        peer_snapshot=lambda: diagnostic['dsp_boot_peer'],
+        configuration_snapshot=lambda: diagnostic['dsp_configuration'],
+        audio_snapshot=lambda: diagnostic['dsp_audio_configuration'],
+        opaque_snapshot=lambda: diagnostic['opaque_dsp_word'],
+        peer_words=lambda: {}, configuration_words=lambda: {}, audio_words=lambda: {})
+    # Restore the actual authoritative map/masks as captured. Active readiness
+    # still revalidates the real diagnostic owners; it cannot reseed the map.
+    owner._words = dict(words)
+    owner._known_masks = {address: 0xFFFF for address in words}
+    for address, state in diagnostic['known_mcu_sherif']['partial_words'].items():
+        owner._words[int(address)] = state['representative']
+        owner._known_masks[int(address)] = state['known_mask']
+    owner.active = True
+    owner.counts = dict(diagnostic['known_mcu_sherif']['counts'])
+    assert owner.snapshot()['full_known_words_sha256'] == diagnostic['known_mcu_sherif']['full_known_words_sha256']
+    assert owner.word_known_mask(echo.ADDRESS) == 0
+    before_known = owner.known_words
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    for base, data in ((0, low), (0x40000000, sram), (0x08000000, image),
+                       (0x58000000, bytes(0x1000)), (0x80320000, bytes(0x1000))):
+        cpu.mem_map(base, len(data))
+        cpu.mem_write(base, data)
+    ids = [getattr(arm, f'UC_ARM_REG_R{n}') for n in range(13)] + [arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR, arm.UC_ARM_REG_PC]
+    cpu.reg_write(arm.UC_ARM_REG_CPSR, diagnostic['registers']['cpsr'])
+    for register, value in zip(ids, diagnostic['registers']['registers']): cpu.reg_write(register, value)
+    model = echo.OpaqueDSPAudioOffControl(image, memory_read=cpu.mem_read,
+        registers=lambda n: cpu.reg_read(ids[n]), sherif_snapshot=owner.snapshot,
+        word_known_mask=owner.word_known_mask, record_partial=owner.record_audio_ctrl2_clear, enabled=True)
+    writes = []
+    def read(uc, kind, address, size, value, user):
+        assert address == echo.ADDRESS and size == 2
+        result = model.read_override(address, size, pc=uc.reg_read(ids[15]),
+            sp=uc.reg_read(ids[13]), r2=uc.reg_read(ids[2]))
+        assert result == 0
+        uc.mem_write(address, result.to_bytes(size, 'little'))
+    def write(uc, kind, address, size, value, user):
+        pc = uc.reg_read(ids[15])
+        writes.append((pc, address, size, value))
+        if model.sequence_pending:
+            assert model.write_override(address, size, value, pc=pc, sp=uc.reg_read(ids[13]))
+            model.observe_guest_write(address, size, value, pc=pc)
+        else:
+            assert (pc, address, size, value) in (
+                (0x080D9844, 0x80320004, 2, 0x839),
+                (0x081844F8, echo.FLAG_ADDRESS, 1, 1))
+    def code(uc, pc, size, user):
+        if model.sequence_pending:
+            model.observe_instruction(pc, r0=uc.reg_read(ids[0]), r1=uc.reg_read(ids[1]),
+                r2=uc.reg_read(ids[2]), cpsr=uc.reg_read(arm.UC_ARM_REG_CPSR), sp=uc.reg_read(ids[13]))
+        if pc == echo.PATH[-1]: uc.emu_stop()
+    cpu.hook_add(UC_HOOK_MEM_READ, read, begin=0x58000000, end=0x58000FFF)
+    cpu.hook_add(UC_HOOK_MEM_READ, read, begin=0x80320000, end=0x80320FFF)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write)
+    cpu.hook_add(UC_HOOK_CODE, code)
+    assert cpu.reg_read(ids[15]) == 0x080D9844
+    cpu.emu_start(0x080D9845, 0, count=40)
+    assert model.snapshot()['completed'] and cpu.reg_read(ids[15]) == echo.PATH[-1]
+    assert writes == [(0x080D9844, 0x80320004, 2, 0x839),
+                      (0x081844F8, echo.FLAG_ADDRESS, 1, 1),
+                      (echo.STORE_PC, echo.ADDRESS, 2, 0)]
+    expected_low = bytearray(low)
+    expected_low[echo.FLAG_ADDRESS] = 1
+    assert bytes(cpu.mem_read(0, len(low))) == expected_low
+    assert bytes(cpu.mem_read(0x40000000, len(sram))) == sram
+    assert bytes(cpu.mem_read(0x08000000, len(image))) == image
+    assert owner.known_words == before_known and owner.word_known_mask(echo.ADDRESS) == 3
+    assert cpu.reg_read(ids[0]) == 1 and cpu.reg_read(ids[1]) == 0
+    assert cpu.reg_read(arm.UC_ARM_REG_CPSR) == 0x60000033
+    with pytest.raises(Trap, match='consume unknown bits'): owner.read_override(echo.ADDRESS, 2)

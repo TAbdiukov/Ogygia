@@ -11,11 +11,12 @@ from .provisioning import UNLOCKED_SHA256
 
 
 ADDRESS, READ_PC, STORE_PC = 0x5800037E, 0x080D9856, 0x080D985C
-AM_BASE, FLAG_ADDRESS = 0x45BAC, 0x45B77
+AM_BASE, FLAG_ADDRESS, OFF_FLAG_ADDRESS = 0x45BAC, 0x45B77, 0x45B78
 KNOWN_MASK, UNKNOWN_MASK = 3, 0xFFFC
 PATH = (0x080D9858, 0x080D985A, STORE_PC, 0x080D985E, 0x080D977E,
         0x080D9784, 0x080D9786, 0x080D9788, 0x080D978A)
-WINDOWS = ((0x080D97F4, 0x84), (0x080D9650, 0x148), (0x081844F4, 0x0C))
+WINDOWS = ((0x080D97F4, 0x84), (0x080D9650, 0x148), (0x081844F4, 0x0C),
+           (0x080D9048, 0x0C))
 COPIES = ((0x40003200, 0x0827F790, 0xE4), (0x40004A2C, 0x08280FBC, 0x0C))
 
 
@@ -71,10 +72,11 @@ class OpaqueDSPAudioOffControl:
                    'copied native audio-frame caller or thunk changed')
 
     def _context(self):
-        _guard(self._word(AM_BASE, 2) == 0 and self._word(AM_BASE + 4, 2) == 1
+        _guard(self._word(AM_BASE, 2) == 0 and self._word(AM_BASE + 4, 2) == 0
                and self._word(AM_BASE + 8) == self._word(AM_BASE + 12) == 2
                and self._word(AM_BASE + 24) == 0x080D97F5
-               and self._word(AM_BASE + 28) == 0 and self._word(FLAG_ADDRESS, 1) == 1,
+               and self._word(AM_BASE + 28) == 0 and self._word(FLAG_ADDRESS, 1) == 1
+               and self._word(OFF_FLAG_ADDRESS, 1) == 1,
                'the first native audio-off callback/state/consumed queue changed')
 
     def _metadata(self, expected_mask):

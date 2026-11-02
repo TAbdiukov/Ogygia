@@ -218,7 +218,7 @@ def test_complete_synthetic_component_protocol_has_only_seven_ordered_inputs(wt_
     assert f.owner.snapshot()['captured_native_control3'] == dict(address=CONTROL, width=2, value=3, pc=0x080DCCA8)
 
 
-def arrange_component_shutdown_output(f, *, am_words=(0, 1, 2, 2)):
+def arrange_component_shutdown_output(f, *, am_words=(0, 0, 2, 2)):
     capture_component_request(f)
     for _ in range(7):
         start_component_event(f)
@@ -226,6 +226,7 @@ def arrange_component_shutdown_output(f, *, am_words=(0, 1, 2, 2)):
         finish_component_event(f)
     sp = 0x40005C34
     f.put(0x45BAC, struct.pack('<4I', *am_words))
+    f.put(0x45B78, b'\x01')
     f.word(0x45BC4, 0x080D97F5)
     f.word(0x45BC8, 0)
     f.word(sp, 0x45BAC)
@@ -249,10 +250,20 @@ def test_constructed_exact_dequeued_shutdown_output_is_captured_once_without_rep
         f.owner.write_override(0x80320004, 2, 0x839, pc=0x080D9844, sp=sp)
 
 
-@pytest.mark.parametrize('am_words', [(0, 0, 2, 2), (0, 1, 2, 1)])
-def test_unwritten_countdown_or_unconsumed_queue_cannot_capture_shutdown(wt_fixture, am_words):
+@pytest.mark.parametrize('am_words', [(0, 1, 2, 2), (0, 0, 2, 1)])
+def test_changed_am_countdown_or_unconsumed_queue_cannot_capture_shutdown(wt_fixture, am_words):
     f = wt_fixture
     sp = arrange_component_shutdown_output(f, am_words=am_words)
+    before = f.owner.snapshot()
+    with pytest.raises(Trap):
+        f.owner.write_override(0x80320004, 2, 0x839, pc=0x080D9844, sp=sp)
+    assert f.owner.snapshot() == before
+
+
+def test_missing_actual_audio_clock_off_flag_cannot_capture_shutdown(wt_fixture):
+    f = wt_fixture
+    sp = arrange_component_shutdown_output(f)
+    f.put(0x45B78, b'\0')
     before = f.owner.snapshot()
     with pytest.raises(Trap):
         f.owner.write_override(0x80320004, 2, 0x839, pc=0x080D9844, sp=sp)

@@ -19,7 +19,7 @@ CONTROL, MAILBOX, STATUS = 0x5800041C, 0x58000008, 0x80320010
 TICK_END, TASK_END, HISR_END = 0x080DCC7E, 0x080DCD36, 0x080E94C0
 END_STORE, END_COMMIT = 0x0813D328, 0x0813D32A
 VBI_STOP = 0x80320004
-CODE_WINDOWS = ((0x080E908C, 0x94), (0x080E9BAC, 0xBC),
+CODE_WINDOWS = ((0x080E908C, 0x94), (0x080E9BAC, 0xBC), (0x080D9048, 0xC),
                 (0x080F1090, 0x148), (0x080E9418, 0xAC),
                 (0x080DCBB0, 0x298), (0x0813D2F8, 0x410),
                 (0x081CA38C, 0xA8), (0x08184ACC, 0x20),
@@ -406,7 +406,8 @@ class VirtualWTStopService:
             return False  # The authoritative MCU SHERIF owner must capture3.
         _guard((width, value, pc, self._event, self._stage) == (2, 0x839, 0x080D9844, 7, 7)
                and self._vbi_stop is None
-               and self._ordinary(0x45BAC, 16) == struct.pack('<4I', 0, 1, 2, 2)
+               and self._ordinary(0x45BAC, 16) == struct.pack('<4I', 0, 0, 2, 2)
+               and self._ordinary(0x45B78, 1) == b'\x01'
                and self._u32(0x45BC4) == 0x080D97F5 and self._u32(0x45BC8) == 0,
                'only the exact first dequeued native shutdown notification839 is supported')
         self._code()

@@ -1,5 +1,11 @@
 # Approved first WT stop-service test policy
 
+The separately approved policy now has controlled runtime evidence through
+the native software state2 store. Exactly seven notifications were used; the
+real frame queue and end handler perform cleanup. The next essential analog
+read remains diagnostic. See [runtime findings](runtime-discoveries.md#approved-bounded-stop-reaches-real-native-cleanup-and-state2).
+The preparation tests and limits below retain their individual historical scope.
+
 ## Selection and scope
 
 The user separately approved this bounded policy on 2026-11-03. The active
@@ -159,8 +165,22 @@ existing SHERIF output parameters, and requests VBI notification839 at
 `080D9844`. The candidate captures only that exact pending MCU output with
 the correct dequeued queue2/2, native callback/caller frame and register
 operands. Raw `080D977A` advances the consumer before invoking the callback.
-Raw `080D9048` authors the ordinary countdown byte1, so the VBI output sees
-AM words `(0,1,2,2)`, rather than a fabricated known-off engine result.
+Raw `080D9048` loads literal `45B74` from `080D9050`; its byte store at+4
+authors the audio-clock-off request `45B78=1`. It does not change AM countdown
+`45BB0`. The corrected exact guard requires AM words `(0,0,2,2)` and that
+separate request byte1, with the setter/literal included in live code checks.
+
+**DISPROVED constructed hypothesis:** the earlier positive fixture expected
+`(0,1,2,2)` because it misidentified the helper's literal as the AM base.
+The approved real run completed all seven notifications and its real TDMA
+frame before exposing this mistaken passive guard at the native839 write.
+The complete external checkpoint is
+`runs/cold-unlocked-wt-stop-observer-20261103/approved-wt-stop-to-native-vbi839-checkpoint`,
+diagnostic SHA256
+`2dc41364816eb66f9422923692fe9980796157da31cc0a8cea38979f36689286`.
+It preserves all seven input records, the native stop request/clear/control3,
+queue2/2 and the actual literal/register/frame provenance. Runtime wins over
+the mistaken constructed fixture; no event history is reset to fix the guard.
 
 The subsequent `5800037E` clear has a separate opaque owner: the CPU clears
 low2 bits while all upper14 bits remain unknown. It supplies no new DSP test
@@ -175,7 +195,7 @@ Unknown later essential behavior remains diagnostic.
 
 ## Validation and acceptance limit
 
-The current focused component/native suite passes58 checks with zero skips
+The preparation's focused component/native suite passed58 checks with zero skips
 using the external image and actual pre-store capture. It covers disabled
 observation, exact pause replay, missing/changed request provenance, later
 stop rewrites, ordered widths/PCs/base operands, changed code/parents after
@@ -201,9 +221,20 @@ external isolated research reached the native pre839 write but stopped there
 without accepting it or supplying the later37E operation. That research does
 not extend the native regression or establish state2.
 
+After correcting the actual839 context, the focused component/native suite
+passes60 checks with zero skips in2.76 seconds. It includes the original58
+coverage, the actual separate request-byte guard, and execution of the
+original839 halfword store using the complete real seven-event checkpoint
+and its actual bounded host history. That regression advances only one native
+instruction, retains all seven input records and authored control3, changes no
+ordinary RAM/SRAM, and generates no further interrupt or input. It establishes
+passive acceptance of the authored output in the isolated regression, not
+state2 or a new live UI transition.
+
 Tests use `OT208_UNLOCKED_FIRMWARE` and
 `OT208_WT_STOP_PRESTORE_CHECKPOINT`; missing external evidence skips. No
 skipped check is counted as passing.
+The actual839 regression additionally uses `OT208_WT_STOP_VBI_CHECKPOINT`.
 
 `tests/test_ot208_wt_stop_observed.py` separately restores the actual exported
 host observation fields from the fresh committed capture. It verifies that
@@ -214,7 +245,7 @@ still rejects input without repair. These checks use
 `OT208_WT_STOP_OBSERVED_CHECKPOINT` and
 `OT208_WT_STOP_INVALIDATED_CHECKPOINT`; they do not activate the live process.
 
-The broader candidate/predecessor union passed491 checks with zero skips.
+Before the actual839 correction, the broader candidate/predecessor union passed491 checks with zero skips.
 After the final guard hardening, the affected141 checks passed with zero
 skips; the final58 focused checks also include the three constructed839
 cases added without changing that reviewed source. These are scoped unions,
@@ -222,5 +253,5 @@ not a new full-repository regression claim.
 The final configured affected union, including the three added839 cases,
 three actual-host-token checks, Board/profile integration and device
 definitions, passes147 checks without skips in16.48 seconds. The reviewed
-component source remains SHA256
+component source at that preparation milestone was SHA256
 `9de826414bbae01abcb79ad4b6853434ce0f90ddd115d192b439cba8864a1374`.

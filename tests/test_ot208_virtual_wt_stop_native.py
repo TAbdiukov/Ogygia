@@ -24,6 +24,18 @@ REGISTERS = tuple(getattr(arm, 'UC_ARM_REG_R' + str(n)) for n in range(13)) + (
     arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR, arm.UC_ARM_REG_PC)
 
 
+def restore_captured_wt_state(owner, root):
+    """Restore actual bounded host fields while retaining constructor callbacks."""
+    state = json.loads((Path(root) / 'wt-observer-state.json').read_text())
+    for key, value in state.items():
+        if value == 'callable/immutable-source-omitted':
+            continue
+        assert key in owner.__dict__, key
+        if key == '_pre' and value is not None:
+            value['registers'] = tuple(value['registers'])
+        owner.__dict__[key] = copy.deepcopy(value)
+
+
 @pytest.fixture
 def native_stop_fixture(wt_image):
     capture = os.environ.get('OT208_WT_STOP_PRESTORE_CHECKPOINT')
@@ -235,3 +247,63 @@ def test_seven_proposed_notifications_execute_native_cirq_hisr_task_and_queue_sh
     assert [row[3] for row in accesses if row[0] == 'read' and row[1] == 0x58000008] == [19] * 7
     # This test intentionally ends at the real queued frame-work wait. It
     # does not generate a TDMA frame, drain the queue or claim software state2.
+
+
+def test_actual_approved_native_vbi839_store_preserves_all_seven_inputs_and_guest_memory(wt_image):
+    capture = os.environ.get('OT208_WT_STOP_VBI_CHECKPOINT')
+    if not capture:
+        pytest.skip('complete actual seven-event native VBI839 checkpoint is not configured')
+    root = Path(capture)
+    assert not (root / 'INVALID-CAPTURE.json').exists()
+    diagnostic = json.loads((root / 'diagnostic.json').read_text())
+    low, sram = (root / 'low-ram.bin').read_bytes(), (root / 'sram.bin').read_bytes()
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    for address, size, data in ((0, 0x100000, low), (0x08000000, 0x400000, wt_image),
+                                (0x40000000, 0xA000, sram)):
+        cpu.mem_map(address, size)
+        cpu.mem_write(address, data)
+    cpu.reg_write(arm.UC_ARM_REG_CPSR, diagnostic['registers']['cpsr'])
+    for register, value in zip(REGISTERS, diagnostic['registers']['registers']):
+        cpu.reg_write(register, value)
+    assert cpu.reg_read(arm.UC_ARM_REG_PC) == 0x080D9844
+    words = {int(k, 16): value for k, value in
+             json.loads((root / 'sherif-authored-words.json').read_text()).items()}
+    clock, pulses, writes = diagnostic['device_clock_ticks'], [], []
+    owner = VirtualWTStopService(wt_image, memory_read=cpu.mem_read,
+        registers=lambda n: cpu.reg_read(REGISTERS[n]),
+        initial_ack_snapshot=lambda: diagnostic['virtual_initial_playback_ack'],
+        afe_start_snapshot=lambda: diagnostic['afe_pending_audio_start'],
+        vbi_snapshot=lambda: diagnostic['vbi_pending_audio_notification'],
+        analog_power_snapshot=lambda: diagnostic['analog_audio_power_request'],
+        sherif_snapshot=lambda: diagnostic['known_mcu_sherif'],
+        authored_word=lambda address: (words[address], 0xFFFF),
+        device_clock=lambda: clock, on_irq=lambda: pulses.append('unexpected'))
+    restore_captured_wt_state(owner, root)
+    before = owner.snapshot()
+    assert before['issued_notifications'] == before['completed_native_tick_events'] == 7
+    assert before['captured_pending_vbi839'] is None
+    assert low[0x45BAC:0x45BBC] == b'\0' * 8 + b'\x02\0\0\0' * 2
+    assert low[0x45B78] == 1 and low[0x45B77] == 0
+    # Raw D9048 loads this literal. Its STRB+4 targets45B78, not AM+4.
+    assert wt_image[0xD9050:0xD9054] == b'\x74\x5B\x04\0'
+    def unexpected_read(*args):
+        raise AssertionError('the native VBI store must not read a response')
+    def write(cpu, offset, width, value, user):
+        address, pc = 0x80320000 + offset, cpu.reg_read(arm.UC_ARM_REG_PC)
+        writes.append((address, width, value, pc))
+        assert owner.write_override(address, width, value, pc=pc,
+                                    sp=cpu.reg_read(arm.UC_ARM_REG_SP))
+    cpu.mmio_map(0x80320000, 0x1000, unexpected_read, None, write, None)
+    cpu.emu_start(0x080D9845, 0, count=1)
+    after = owner.snapshot()
+    assert cpu.reg_read(arm.UC_ARM_REG_PC) == 0x080D9846
+    assert writes == [(0x80320004, 2, 0x839, 0x080D9844)]
+    assert after['captured_pending_vbi839'] == dict(address=0x80320004, width=2,
+                                                  value=0x839, pc=0x080D9844)
+    assert after['virtual_inputs'] == before['virtual_inputs']
+    assert after['request'] == before['request']
+    assert after['issued_notifications'] == after['completed_native_tick_events'] == 7
+    assert not after['native_state2_observed'] and pulses == []
+    assert bytes(cpu.mem_read(0, len(low))) == low
+    assert bytes(cpu.mem_read(0x40000000, len(sram))) == sram
+    assert words[CONTROL] == 3
