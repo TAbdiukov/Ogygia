@@ -509,3 +509,39 @@ the firmware reaches the next receive-input limit first. Source-native
 queue-filler experiments cover requests9..20, and finite synthetic checks cover
 the complete2740 bound. The Machine routing checks pass22 cases after wiring;
 an incomplete native predecessor remains diagnostic before any request.
+
+### Constant-size historical request query
+
+`request_snapshot_for(logical_serial)` accepts a positive one-based integer;
+booleans, non-integers, zero and negative values raise `ValueError`. It returns
+the ordinary constant-size capture metadata, `record_count`,
+`requested_logical_serial`, `first_four_request_digest`, and `request`. The last
+field is a detached copy of that one historical MCU record, or `None` if the
+serial has not been captured. A missing record does not imply a reply, failed
+request, completion or permission to supply input. The query returns no full
+`requests` list and reads no guest memory, provider callback, device or clock.
+It preserves the existing full `snapshot()` and bounded `trace_snapshot()` APIs.
+
+The digest is SHA256 over the actual first four stored records serialized as
+canonical JSON (`sort_keys=True`, separators `(',', ':')`). New objects cache
+it after admitting the fourth request. A held older object without this cache
+computes it once from its actual historical records; it never reconstructs a
+record from the reused ring, adds job fields to an older schema, resets history
+or substitutes a current record. Before four records exist the digest is
+`None`. This is historical provenance, separate from any input policy's own
+live job, queue, caller and timing guards.
+
+Each query copies at most one record's BSI/BPI dictionaries and, when present,
+its native-job dictionary. Common job metadata is independently detached.
+Tests query first, middle, last and future serials with 2740 stored outputs and
+count exactly one record copy per existing serial, zero for missing serials,
+and no further JSON serialization after the cached fourth-record digest. They
+also cover invalid serials, unchanged memory/providers, detached mutation and
+held pre-helper eight-record history. Querying this metadata never enables an
+input policy or produces a DSP value.
+
+Validation: all 58 identified-job/query checks and 421 existing request,
+second-batch, retirement, Machine, fresh-mode and underflow checks pass with
+the external checkpoints configured: 479 distinct checks, no skips.
+Compilation and whitespace checks pass. These query checks establish bounded
+historical access, not acceptance of a further input policy or GUI/key milestone.

@@ -5,6 +5,7 @@ case executes the unchanged queue filler and command stores with captured RAM;
 later result-consumption/parameter prefixes remain labelled ordinary fixtures.
 """
 from copy import deepcopy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -88,7 +89,7 @@ def test_held_job_selection_preserves_all_eight_historical_records_and_arms_no_o
     assert state['dsp_execution_acknowledgements_readiness_results_irqs'] == 'unsupported'
 
 
-def test_constructor_job_intent_runs_every_admission_and_stops_at_finite_target(context):
+def test_constructor_job_intent_runs_every_admission_and_stops_at_finite_target(context, monkeypatch):
     selected(context)
     admit_prefix(context, runtime.JOB_TARGET)
     state = context['model'].trace_snapshot()
@@ -100,6 +101,26 @@ def test_constructor_job_intent_runs_every_admission_and_stops_at_finite_target(
     assert state['latest_request']['native_job']['consumed'] < runtime.JOB_TARGET
     assert state['timeout_or_completion'] == 'not implemented or inferred'
     assert 'requests' not in state
+    original_copy = context['model']._copy_request
+    copies = []
+    def counted_copy(record):
+        copies.append(record['logical_serial'])
+        return original_copy(record)
+    monkeypatch.setattr(context['model'], '_copy_request', counted_copy)
+    def no_serialization(*args, **kwargs):
+        pytest.fail('queries must reuse the digest cached at the actual fourth admission')
+    monkeypatch.setattr(runtime.json, 'dumps', no_serialization)
+    for serial in (1, runtime.JOB_WRAP, runtime.JOB_TARGET, runtime.JOB_TARGET + 1):
+        result = context['model'].request_snapshot_for(serial)
+        assert result['record_count'] == result['request_count'] == runtime.JOB_TARGET
+        assert result['requested_logical_serial'] == serial
+        assert result['native_request_limit'] == runtime.JOB_TARGET
+        assert 'requests' not in result and 'latest_request' not in result
+        if serial <= runtime.JOB_TARGET:
+            assert result['request']['logical_serial'] == serial
+        else:
+            assert result['request'] is None
+    assert copies == [1, runtime.JOB_WRAP, runtime.JOB_TARGET]
     prepare_job(context, runtime.JOB_TARGET)
     with pytest.raises(Trap, match='already captured'):
         request(context)
@@ -206,6 +227,88 @@ def test_job_capture_preserves_first_mode_epoch_and_read_retirement(context):
         with pytest.raises(Trap, match='pending without an implemented DSP response'):
             context['model'].read_override(address, 2)
     assert context['model'].snapshot()['pending_request_count'] == 12
+
+
+@pytest.mark.parametrize('serial', [None, True, False, 0, -1, 1.0, '1', b'1', [], {}])
+def test_request_query_rejects_nonpositive_or_noninteger_serial_without_callbacks(context, serial):
+    def unexpected(*args, **kwargs):
+        pytest.fail('metadata queries must not inspect guest state or request providers')
+    for name in ('_read', '_regs', '_peer', '_bsi', '_bpi', '_tdma_enables'):
+        setattr(context['model'], name, unexpected)
+    with pytest.raises(ValueError, match='positive integer logical serial'):
+        context['model'].request_snapshot_for(serial)
+    assert context['model']._requests == []
+
+
+def test_empty_and_future_request_queries_return_no_record_and_do_not_read_guest_state(context):
+    initial_reads = list(context['reads'])
+    empty = context['model'].request_snapshot_for(1)
+    assert empty['record_count'] == 0 and empty['request'] is None
+    assert empty['first_four_request_digest'] is None and not empty['pending']
+    assert context['reads'] == initial_reads
+    held_eight(context)
+    before = deepcopy(context['model'].snapshot())
+    memory_before = bytes(context['low']), bytes(context['sram'])
+    reads_before = list(context['reads'])
+    def unexpected(*args, **kwargs):
+        pytest.fail('metadata queries must not inspect guest state or advance any provider')
+    for name in ('_read', '_regs', '_peer', '_bsi', '_bpi', '_tdma_enables'):
+        setattr(context['model'], name, unexpected)
+    for serial in (9, runtime.JOB_TARGET + 1, 10 ** 12):
+        query = context['model'].request_snapshot_for(serial)
+        assert query['request'] is None
+        assert query['record_count'] == query['pending_request_count'] == 8
+        assert query['requested_logical_serial'] == serial
+        assert query['pending'] and not query['sequence_pending']
+    assert context['model'].snapshot() == before
+    assert context['reads'] == reads_before
+    assert memory_before == (bytes(context['low']), bytes(context['sram']))
+
+
+def test_request_query_returns_detached_records_and_constant_metadata(context):
+    selected(context)
+    admit_prefix(context, 12)
+    model = context['model']
+    records = model.snapshot()['requests']
+    expected_digest = hashlib.sha256(json.dumps(
+        records[:4], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    first, ninth = model.request_snapshot_for(1), model.request_snapshot_for(9)
+    assert first['request'] == records[0] and ninth['request'] == records[8]
+    assert first['first_four_request_digest'] == ninth['first_four_request_digest'] == expected_digest
+    first['request']['bsi_data_words'].clear()
+    first['request']['bpi_data_words'].clear()
+    first['request']['native_job']['consumed'] = -1
+    first['request']['logical_serial'] = -1
+    ninth['identified_job']['last_validated_state']['issued'] = -1
+    ninth['identified_job']['callbacks'].clear()
+    assert model.snapshot()['requests'] == records
+    assert model.request_snapshot_for(1)['first_four_request_digest'] == expected_digest
+    assert model.request_snapshot_for(9)['identified_job']['last_validated_state']['issued'] == 12
+
+
+def test_held_older_record_schema_caches_actual_history_digest_once(context, monkeypatch):
+    records = held_eight(context)
+    model = context['model']
+    # A held pre-helper object has these actual admitted records but no cache.
+    # No new job fields or re-read/reconstructed ring records may be added.
+    del model._first_four_request_digest
+    assert all('native_job' not in record for record in records)
+    expected = hashlib.sha256(json.dumps(
+        records[:4], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    serialization_calls = []
+    original_dumps = runtime.json.dumps
+    def counted_dumps(value, **kwargs):
+        serialization_calls.append(deepcopy(value))
+        return original_dumps(value, **kwargs)
+    monkeypatch.setattr(runtime.json, 'dumps', counted_dumps)
+    reads_before = list(context['reads'])
+    for serial in (9, 1, 8, 4):
+        query = model.request_snapshot_for(serial)
+        assert query['first_four_request_digest'] == expected
+        assert query['request'] == (records[serial - 1] if serial <= 8 else None)
+    assert serialization_calls == [records[:4]]
+    assert model.snapshot()['requests'] == records
+    assert context['reads'] == reads_before
 
 
 def test_external_native_filler_and_command_stores_capture_several_further_epochs():

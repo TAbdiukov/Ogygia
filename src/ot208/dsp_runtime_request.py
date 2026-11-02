@@ -4,6 +4,7 @@ Command3 is observed after native receive-associated parameter setup. Its
 algorithm, acknowledgement protocol and result layout remain UNKNOWN.
 """
 import hashlib
+import json
 import struct
 
 from phoneemu.errors import Trap
@@ -66,6 +67,7 @@ class DSPRuntimeRequestCapture:
         self._peer, self._bsi, self._bpi = peer_snapshot, bsi_snapshot, bpi_snapshot
         self._tdma_enables = tdma_enable_snapshot
         self._requests, self._sp = [], None
+        self._first_four_request_digest = None
         self._allow_second_batch = allow_second_batch
         self._allow_job_batches, self._job_state = allow_job_batches, None
         self.blocked_reads = 0
@@ -305,6 +307,8 @@ class DSPRuntimeRequestCapture:
         if serial == 0:
             self._mode_baseline = baseline
             self._mode_binding_at_request = self._mode_callbacks
+        if serial == 3:
+            self._cache_first_four_request_digest()
         return True
 
     def read_override(self, address, width, *, pc=None, sp=None, r2=None):
@@ -332,6 +336,13 @@ class DSPRuntimeRequestCapture:
         if 'native_job' in request:
             copied['native_job'] = dict(request['native_job'])
         return copied
+
+    def _cache_first_four_request_digest(self):
+        """Bind only stored MCU history, including for held older objects."""
+        if getattr(self, '_first_four_request_digest', None) is None and len(self._requests) >= 4:
+            self._first_four_request_digest = hashlib.sha256(json.dumps(
+                self._requests[:4], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        return getattr(self, '_first_four_request_digest', None)
 
     def _snapshot_metadata(self):
         count = len(self._requests)
@@ -376,3 +387,17 @@ class DSPRuntimeRequestCapture:
         """Bounded event metadata: copy only the latest captured MCU output."""
         return dict(self._snapshot_metadata(), record_count=len(self._requests),
                     latest_request=self._copy_request(self._requests[-1]) if self._requests else None)
+
+    def request_snapshot_for(self, logical_serial):
+        """Return metadata and one detached historical request, without guest reads.
+
+        A positive one-based serial beyond captured history returns request=None.
+        This is MCU output provenance, never a DSP result or a fresh input.
+        """
+        if type(logical_serial) is not int or logical_serial <= 0:
+            raise ValueError('DSP request query requires a positive integer logical serial')
+        count = len(self._requests)
+        return dict(self._snapshot_metadata(), record_count=count,
+            requested_logical_serial=logical_serial,
+            first_four_request_digest=self._cache_first_four_request_digest(),
+            request=self._copy_request(self._requests[logical_serial - 1]) if logical_serial <= count else None)
