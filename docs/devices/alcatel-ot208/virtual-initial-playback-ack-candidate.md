@@ -5,7 +5,8 @@ playback-control consumer after a fresh native request and first wait are
 verified. The active unlocked profile explicitly selects this policy; intrinsic
 defaults remain disabled. The supplied material does not recover the physical
 DSP response, and this approval authorizes no other reply, samples or engine
-execution. Active firmware execution has not received the value yet.
+execution. Controlled runtime has now consumed its one approved value; the
+MCU-authored storage word remains1 and later reply consumers stay diagnostic.
 
 ## Observed request and native consumer
 
@@ -122,3 +123,61 @@ analog/AFE/VBI/guard union passes489 checks without skips in37.01 seconds.
 The separate56 device-definition checks pass without skips. Compilation and
 whitespace checks pass. These results preserve the distinction between the
 actual missing-history rejection and constructed positive branch fixtures.
+
+## Fresh observed request and first-wait proof
+
+**CONFIRMED runtime, 2026-11-03:** a fresh headless reset run with the input
+disabled reached the genuine initial request and first subsequent poll. The
+complete external capture is
+`cold-unlocked-playback-observer-20261103/source-cold-observed-playback-request-checkpoint`,
+diagnostic SHA-256
+`b239e00d28429feb3a4570ea9d3bafeb8fbbc31de07ebf1787c472baab2f6184`.
+The run used the complete source-cold model path, with no hot model upgrades;
+the recorded source resolution matches executable source at `3c65bc3`.
+This supersedes the earlier statement that fresh observer eligibility is
+unvisited. The older checkpoint's lost-history bootstrap rejection still
+applies to that older state.
+
+The disabled observer captured the actual store at write ordinal29,962,
+device tick199,315,406 and kernel clock853. Its immutable request token records
+frame SHA-256
+`a68cc4df7552348b7f3bc68fec46b00af7045c2ec92ba008276f6ef30d4843c2`.
+At the new pause, CPU185,320,690/device199,635,346, native R5 is1 and kernel
+clock855. The MED timer has expired; the authoritative word remains `1/FFFF`.
+The original request row has aged out of the full 64-entry SHERIF suffix, but
+the continuously observed request token remains valid with no invalidating
+write. No test `2` had been supplied at this checkpoint.
+
+`test_ot208_playback_observed_native.py` loads that exact external host token,
+ordinary memory, pending AFE/VBI metadata and authoritative SHERIF map. All
+**seven checks pass, zero skips**, using `OT208_PLAYBACK_OBSERVED_CHECKPOINT`
+and the external unlocked firmware. The unchanged native read with the input
+disabled retains1 and enters its wait branch. In an isolated enabled native
+test, all guards accept the genuine observed token and its first native sleep;
+one test2 reaches `08188142`. This positive eligibility test needs no
+synthetic retained-history records. Width, PC, token-clock/count and later-write
+negative cases remain diagnostic.
+
+The native tests preserve the captured request token, all prior pending-owner
+metadata, RAM/SRAM/ROM and authoritative word1. Only isolated input selection,
+one input record and its monotonic current-write accounting advance in the
+enabled case. They do not execute a DSP engine, send an IRQ, produce audio or
+establish Home. Later playback consumers remain unsupported under this single
+reply policy.
+
+## Approved live input and first following image
+
+The same source-cold object retains its genuine token while selecting the
+approved policy. Register/CPSR, RAM, clocks, request and earlier-input histories
+are checked unchanged before activation. The single test2 is then consumed at
+`08188112`, device199,635,347/kernel855. Unchanged firmware enters the equality
+branch at CPU185,320,693 and its MED success-state store at185,320,823. No DSP
+engine runs; the authoritative word remains1 and all earlier AFE/VBI/analog
+requests retain their pending state.
+
+Frame4 arrives at CPU187,456,729 after the native LCD store. Its complete
+external `approved-reply-to-frame4-checkpoint` has diagnostic SHA256
+`ca916a8b46a97d0839cf3bc08fee6c417e8557f0a3e26b2780dd81b612d0e84a`.
+Every pixel equals encoded GIF frame1, raw SHA256
+`6924f232084d4f83c6939d921680abcf514b381316f1dbf4d93cc51879d8341c`.
+This confirms animation advancement; Home and host-key acceptance remain open.

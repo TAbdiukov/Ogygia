@@ -1988,6 +1988,42 @@ in this log.
   native logo frame and182,876 flash programs, then exhausts its ordinary work
   budget. It continues without model/CPU/RAM changes toward request capture.
 
+### Fresh causal request verified; approved reply and animation advancement
+
+- CONFIRMED a new headless reset reaches the first-sleep poll without model
+  upgrades, CPU/RAM patches or a playback reply. Its disabled continuous
+  observer captures the actual request at write ordinal29962,
+  device199,315,406/kernel853. The first subsequent poll is
+  CPU185,320,690/device199,635,346/kernel855, with no invalidating later write.
+  Source resolution matches executable text at3c65bc3; timers.py differs only
+  in line endings. The initial profile remains strict throughout that prefix.
+- Complete `source-cold-observed-playback-request-checkpoint` under the new
+  `cold-unlocked-playback-observer-20261103` run has diagnostic SHA256
+  `b239e00d28429feb3a4570ea9d3bafeb8fbbc31de07ebf1787c472baab2f6184`.
+  Actual observed host metadata now supplies positive native eligibility;
+  no synthetic retained history is needed. Seven real-token checks pass
+  without skips, including disabled wait1 and isolated accepted2 branches.
+- Controlled selection of the user-approved reply preserves CPU/RAM/clocks,
+  the actual token and all earlier request/input histories. Exactly one test2
+  is consumed at device199,635,347/kernel855. Unchanged MED code takes the
+  equality branch at CPU185,320,693 and success-state store at185,320,823.
+  Authoritative storage stays1; AFE/VBI/analog outputs and receive commands
+  remain pending. No physical DSP work, audio sample or IRQ is supplied.
+- Native frame4 arrives at CPU187,456,729. All16384 pixels match encoded GIF
+  frame1 exactly, raw SHA256
+  `6924f232084d4f83c6939d921680abcf514b381316f1dbf4d93cc51879d8341c`.
+  Its complete `approved-reply-to-frame4-checkpoint` diagnostic SHA256 is
+  `ca916a8b46a97d0839cf3bc08fee6c417e8557f0a3e26b2780dd81b612d0e84a`.
+  Job words6813/next serial2276, pending commands2280 and native key count0.
+- The actual-token and native image/projection union passes11 checks without
+  skips in2.51 seconds. Compilation and whitespace pass. This is animation
+  progress; Home and the physical-host-key transition remain OPEN.
+- Native frames5/6/7 match encoded frames2/3/4, completing visitation of all
+  five encoded images. Final encoded frame4 arrives at CPU192,626,937.
+  A complete last-encoded-frame checkpoint and all native PNGs are retained.
+  The seven actual-token and five image/projection checks plus56 device
+  definition checks pass68 cases without skips in3.93 seconds.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

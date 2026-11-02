@@ -220,7 +220,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE",
       "virtual_policy": true,
-      "limits": "Separately approved single H16 test2 requires the genuine continuously observed first MCU request, exact MED caller/task/frame, first native sleep and unchanged authoritative control1. Intrinsic defaults remain strict; the active unlocked profile explicitly selects the policy. Actual source-cold eligibility and live reply execution remain pending. The earlier paused state cannot reconstruct rolled-off request history. This supplies no physical DSP execution, sound, samples, recovered timing, later reply or Home/key acceptance.",
+      "limits": "Separately approved single H16 test2 requires the genuine continuously observed first MCU request, exact MED caller/task/frame, first native sleep and unchanged authoritative control1. A source-cold prefix establishes that request; controlled activation supplies exactly one reply and native code advances its startup animation through all five encoded frames. Intrinsic defaults stay strict and the active unlocked profile explicitly selects the policy. The earlier paused state cannot reconstruct rolled-off request history. This supplies no physical DSP execution, sound, samples, recovered timing, later reply or Home/key acceptance.",
       "implementation": "src/ot208/virtual_initial_playback_ack.py:VirtualInitialPlaybackAck; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/virtual-initial-playback-ack-candidate.md", "tests/test_ot208_virtual_initial_playback_ack.py", "tests/test_ot208_playback_ack_policy.py", "tests/test_ot208_playback_ack_machine.py"]
     }

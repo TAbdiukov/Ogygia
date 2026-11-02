@@ -65,6 +65,29 @@ reference C `sub_681D8` lines 124302–124351 and `sub_3B238` lines 79680–7969
 Several C callback targets and folded values are corrupt; the executed raw code,
 captured stack and current RAM pointers are authoritative.
 
+## Later native animation advancement
+
+The fresh input-disabled request-observer run reaches the initial playback
+poll with a genuine continuously observed token. Following the separately
+approved [single virtual reply](virtual-initial-playback-ack-candidate.md),
+controlled execution advances to native frame4 at CPU187,456,729. Every pixel
+equals encoded GIF frame1, rather than the earlier frame0. Its raw SHA256 is
+`6924f232084d4f83c6939d921680abcf514b381316f1dbf4d93cc51879d8341c`.
+The complete external `approved-reply-to-frame4-checkpoint` under
+`cold-unlocked-playback-observer-20261103` has diagnostic SHA256
+`ca916a8b46a97d0839cf3bc08fee6c417e8557f0a3e26b2780dd81b612d0e84a`.
+The renderer and LCD projection remain unchanged. This extends the earlier
+single-image evidence to actual animation advancement. Full completion,
+physical display timing, Home and a host-key transition remain separate claims.
+
+Native frames5/6/7 subsequently match encoded GIF frames2/3/4. All five
+distinct encoded frames have therefore been rendered by the unchanged native
+decoder and LCD path; the final frame arrives at CPU192,626,937. The external
+run retains each PNG and a complete `native-animation-last-encoded-frame-checkpoint`.
+Rendering the last encoded frame does not establish the later animation
+completion callback or Home. A separate regression compares every pixel of
+native captures2..7 with the independently decoded asset frames.
+
 ## Regression and reproduction
 
 Keep both firmware and captures external. Set `OT208_UNLOCKED_FIRMWARE` to the

@@ -229,3 +229,12 @@ held bootstrap. A fresh reset now observes request provenance with its input
 disabled. The separate one-reply candidate remains unapproved and explicitly
 strict in the active profile;481 relevant checks pass without skips, with
 positive branch fixtures explicitly separated from live eligibility.
+
+The fresh reset now supplies actual positive provenance: disabled observation
+records the genuine initial request, then the exact first-sleep poll. Controlled
+activation consumes the one separately approved reply2 while authoritative
+MCU storage stays1. Native MED returns successfully and the unchanged image
+decoder/LCD path renders every encoded frame of its five-frame animation.
+Real-token and image/projection regressions pass; Home/key remain open. The
+remaining approved receive input is the final triplet2740, whose empty audio
+flag tuple0/1000 is the next captured narrow guard boundary.

@@ -125,3 +125,64 @@ def test_capture_is_native_idle_image_refresh_before_any_host_key(evidence):
                                (0x293AC, 0x081D01A5)):
         assert struct.unpack_from('<I', ram, address)[0] == return_pc
     assert struct.unpack_from('<I', ram, 0x4A4D8)[0] == 0x080561B1
+
+
+def test_actual_post_reply_transfer_advances_to_encoded_animation_frame_one():
+    firmware_path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    capture = os.environ.get('OT208_POST_REPLY_FRAME_CHECKPOINT')
+    if not firmware_path or not capture:
+        pytest.skip('external unlocked firmware and post-reply frame checkpoint are required')
+    root = Path(capture)
+    diagnostic_bytes = (root / 'diagnostic.json').read_bytes()
+    assert sha256(diagnostic_bytes).hexdigest() == 'ca916a8b46a97d0839cf3bc08fee6c417e8557f0a3e26b2780dd81b612d0e84a'
+    diagnostic = json.loads(diagnostic_bytes)
+    assert diagnostic['firmware_sha256'] == UNLOCKED_IMAGE_SHA256
+    firmware = load_unlocked(firmware_path)[0].data
+    offset = RESOURCE_ADDRESS - 0x08000000
+    encoded_size = int.from_bytes(firmware[offset + 2:offset + 5], 'little')
+    with Image.open(BytesIO(firmware[offset + 8:offset + 8 + encoded_size])) as animation:
+        animation.seek(1)
+        expected_raw = _rgb565(animation.convert('RGB').tobytes())
+    assert sha256(expected_raw).hexdigest() == '6924f232084d4f83c6939d921680abcf514b381316f1dbf4d93cc51879d8341c'
+    assert (root / 'last-frame.rgb565').read_bytes() == expected_raw
+    ram = (root / 'low-ram.bin').read_bytes()
+    assert ram[0x59CE0:0x59CE0 + 32768] == expected_raw
+    assert diagnostic['display']['frame_count'] == diagnostic['lcd']['completed_transfers'] == 4
+    assert diagnostic['registers']['registers'][15] == 0x081A2AD4
+    assert diagnostic['native_key_event_count'] == 0
+    assert diagnostic['virtual_initial_playback_ack']['issued_test_inputs'] == 1
+    assert diagnostic['virtual_initial_playback_ack']['request']['source'] == 'observed-native-store'
+    assert diagnostic['virtual_initial_playback_ack']['invalidating_native_write'] is None
+    registers = {int(address): value for address, value in diagnostic['lcd']['registers'].items()}
+    display = diagnostic['display']
+    projection = LCDFrameCapture(lambda address, size: ram[address:address + size],
+        width=display['width'], height=display['height'], bias=display['coordinate_bias'])
+    frame = projection.transfer(registers, diagnostic['lcd']['command_state'], pc=0x081A2AD2)
+    assert frame.raw == expected_raw
+    with Image.open(root / 'frame-000004.png') as exported:
+        assert exported.convert('RGB').tobytes() == frame.rgb
+
+
+def test_actual_native_captures_visit_every_encoded_animation_frame():
+    firmware_path, run = os.environ.get('OT208_UNLOCKED_FIRMWARE'), os.environ.get('OT208_ANIMATION_RUN')
+    if not firmware_path or not run:
+        pytest.skip('external unlocked firmware and native animation run are required')
+    root = Path(run)
+    firmware = load_unlocked(firmware_path)[0].data
+    offset = RESOURCE_ADDRESS - 0x08000000
+    size = int.from_bytes(firmware[offset + 2:offset + 5], 'little')
+    with Image.open(BytesIO(firmware[offset + 8:offset + 8 + size])) as animation:
+        expected = []
+        for index in range(animation.n_frames):
+            animation.seek(index)
+            expected.append(_rgb565(animation.convert('RGB').tobytes()))
+    assert len(expected) == 5 and len(set(expected)) == 5
+    for native_index, encoded_index in ((2, 0), (3, 0), (4, 1), (5, 2), (6, 3), (7, 4)):
+        with Image.open(root / f'frame-{native_index:06d}.png') as native:
+            assert native.size == (128, 128)
+            assert _rgb565(native.convert('RGB').tobytes()) == expected[encoded_index]
+    checkpoint = root / 'native-animation-last-encoded-frame-checkpoint'
+    diagnostic = json.loads((checkpoint / 'diagnostic.json').read_text())
+    assert diagnostic['display']['frame_count'] == 7 and diagnostic['native_key_event_count'] == 0
+    assert diagnostic['virtual_initial_playback_ack']['issued_test_inputs'] == 1
+    assert (checkpoint / 'last-frame.rgb565').read_bytes() == expected[4]
