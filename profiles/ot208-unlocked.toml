@@ -46,7 +46,9 @@ receive_job_policy = "virtual-underflow"
 # Approved single virtual initial audio-start reply after a fresh native request
 # and verified first sleep. No physical DSP playback, sound or later replies.
 playback_ack_policy = "virtual-initial-ack"
-wt_stop_policy = "strict" # Prepared later stop service is not approved or enabled.
+# Separately approved finite first-stop service: seven guarded notifications,
+# 42 virtual halfword reads; no physical DSP completion or later stop policy.
+wt_stop_policy = "virtual-first-stop"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

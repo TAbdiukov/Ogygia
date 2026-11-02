@@ -152,7 +152,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Native no-SIM standby and input-readiness evidence](no-sim-standby.md)
 - [Verified native keypad routing](keypad-route-and-native-buffer-evidence.md)
 - [Key preprocessing blocked on native audio stop](keypad-down-up-native-audio-stop-evidence.md)
-- [Prepared disabled first audio-stop test policy](virtual-wt-stop-service-proposal.md)
+- [Approved bounded first audio-stop test policy](virtual-wt-stop-service-proposal.md)
 - [Unknown-preserving native audio-off register clear](opaque-audio-off-control.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)

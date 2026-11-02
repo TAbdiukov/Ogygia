@@ -1,19 +1,24 @@
-# Proposed first WT stop-service test input
+# Approved first WT stop-service test policy
 
 ## Selection and scope
 
-This is a concrete **disabled candidate requiring separate user approval**.
-Intrinsic `VirtualWTStopService.enabled` is false. Profile selection defaults
-to `wt_stop_policy='strict'`; the active profile must remain strict until the
-new input is approved. Installing its passive native-store observer does not
-supply a value or interrupt.
+The user separately approved this bounded policy on 2026-11-03. The active
+unlocked profile explicitly selects `wt_stop_policy='virtual-first-stop'`.
+Intrinsic `VirtualWTStopService.enabled` remains false and standalone profile
+selection still defaults to `strict`. Neither passive observation nor profile
+selection reconstructs a missing request or repairs an invalidated one.
 
-The prior approval covered one initial playback test2, which is already spent.
-It does not authorize these later notifications, quiet mailbox lanes, control2
-reads or idle-test0. No live instance has received the proposed new inputs as
-part of this preparation. This proposal supplies a deliberately virtual stop
-service, not recovered DSP behavior, physical playback or an implemented audio
-engine.
+This approval covers at most seven guarded notifications and 42 exact H16 test
+reads for one continuously observed native stop request. It is separate from
+the already-spent initial playback test2. The chosen mailbox/status/control
+inputs are deliberately virtual conventions, not recovered DSP behavior,
+physical playback or an implemented audio engine. Later unknown behavior stays
+diagnostic. Selection itself does not establish native stop completion or a
+host-key UI transition.
+
+The preparation evidence below retains its original disabled-policy scope and
+zero-input live captures. The isolated tests supplied their labelled test
+inputs; the historical captures are not relabelled as selected-policy results.
 
 The candidate is confined to the first playing-stop request for native object
 `12748`, through the actual normal MMI key-down/service call chain. It neither
@@ -88,12 +93,12 @@ DSP execution. AFE sample-service interrupts target the DSP; they do not
 establish a CPU notification19. Command-budget value18 is not a hardware
 deadline. Key timing is not an evidence-backed cause for source31.
 
-## Exact proposed convention
+## Exact approved convention
 
 Each of seven explicitly virtual source31 pulses admits the following ordered
 halfword accesses only:
 
-| Native access | PC | Proposed input/output |
+| Native access | PC | Selected test input/output |
 | --- | --- | --- |
 | Read `80320010` | `080E9BB6` | Virtual status0, discarded by this raw ISR |
 | Read `58000004` | `080E9BBC` | Virtual quiet-lane0 |
@@ -103,7 +108,7 @@ halfword accesses only:
 | Read `5800000C` | `080E9BFC` | Virtual quiet-lane0 |
 | Read `5800041C` | `080DCBB6` | Virtual control2 for events1–6; virtual idle-test0 for event7 |
 
-There are seven proposed IRQ pulses and42 proposed halfword reads. The quiet
+The approved limit is seven IRQ pulses and42 halfword test reads. The quiet
 lanes, ignored status0 and chosen mailbox08 are explicit conventions, not
 recovered reset data or an observed physical waveform.
 
@@ -186,14 +191,15 @@ This is an **isolated synthetic device/exception fixture**: its chosen IRQ
 stack and frozen TDMA counter do not reconstruct a complete banked CPU/device
 checkpoint. It ends at the native frame-queue wait. It does not establish
 full timed cleanup, native state2, a physical host-key event or a visible UI
-transition. The real source-cold selected-policy run remains the next runtime
-validation after separate approval.
+transition. The separately approved selected-policy run must still establish
+timed cleanup, native stop completion and the visible UI transition through
+runtime evidence; these isolated checks establish none of those results.
 
-The exact839 guard has positive and negative constructed component coverage;
-it has not been accepted by a live firmware run. Separate external isolated
-research reached the native pre839 write but stopped there without accepting
-it or supplying the later37E operation. That research does not extend this
-candidate's native regression or establish state2.
+At preparation, the exact839 guard had positive and negative constructed
+component coverage and had not been accepted by a live firmware run. Separate
+external isolated research reached the native pre839 write but stopped there
+without accepting it or supplying the later37E operation. That research does
+not extend the native regression or establish state2.
 
 Tests use `OT208_UNLOCKED_FIRMWARE` and
 `OT208_WT_STOP_PRESTORE_CHECKPOINT`; missing external evidence skips. No

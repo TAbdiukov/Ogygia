@@ -153,3 +153,17 @@ history remains diagnostic; do not reconstruct a request or its age to make a
 paused run eligible. The earlier paused object's missing history stays rejected.
 The user has revoked desktop/cursor automation. Continue implementation,
 tests and headless firmware execution without desktop input or focus control.
+The user separately approved the bounded first WT stop-service test policy.
+The active unlocked profile selects wt_stop_policy=virtual-first-stop; intrinsic
+defaults remain strict. Supply at most seven guarded source31 notifications
+and 42 exact H16 test reads for the first continuously observed native playing-
+stop request only: virtual status/quiet lanes0, notification19, six control2
+reads followed by one ending-token-guarded control0. These are deliberately
+virtual conventions, not recovered DSP timing, playback, samples or physical
+completion. Preserve the actual request/store/caller history, native producer,
+ring progress, code and predecessor checks; never reconstruct missing history
+or repair an invalidated paused request. The CPU must execute the original
+IRQ/HISR/task, command3, queued audio-off and end-handler paths. This approval
+does not supply an eighth event, another stop, restart, later DSP/AFE result,
+ordinary-memory patch, callback shortcut or host-key/UI acceptance. Keep later
+unknown essential behavior diagnostic and continue headlessly.

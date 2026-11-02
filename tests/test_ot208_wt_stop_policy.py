@@ -1,4 +1,4 @@
-"""The new virtual stop service is explicit and remains unselected."""
+"""The approved active stop policy leaves intrinsic defaults strict."""
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,12 +11,13 @@ def active():
     return load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
 
 
-def test_default_and_checked_in_unlocked_profile_keep_stop_service_strict():
-    assert OT208Profile().wt_stop_policy == active().wt_stop_policy == 'strict'
+def test_intrinsic_default_is_strict_and_active_profile_selects_the_approved_policy():
+    assert OT208Profile().wt_stop_policy == 'strict'
+    assert active().wt_stop_policy == 'virtual-first-stop'
 
 
-def test_separate_explicit_virtual_first_stop_selection():
-    assert replace(active(), wt_stop_policy='virtual-first-stop').wt_stop_policy == 'virtual-first-stop'
+def test_explicit_strict_override_still_disables_the_approved_active_input():
+    assert replace(active(), wt_stop_policy='strict').wt_stop_policy == 'strict'
 
 
 @pytest.mark.parametrize('value', [None, True, 0, 'virtual', 'automatic', 'complete'])
