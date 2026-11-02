@@ -1543,6 +1543,23 @@ in this log.
   passing check or a stable-source compatibility result. A frozen checkout
   will isolate the rerun from continuing implementation changes.
 
+### Approved fresh-request frame-input reuse
+
+- The user separately approves verified-request reuse of the existing frame
+  test value. Intrinsic reuse defaults remain strict; the active unlocked
+  profile explicitly selects it. No superseded token, timer or retained word
+  can create a response, and every original native consumer guard still applies.
+- CONFIRMED controlled continuation consumes request283 as its second total
+  input, then reaches the fifth native command3 store080EE04E,
+  CPU96,744,963/device108,270,045. Producer8/consumer5 and the fresh BSI/BPI
+  parameter prefix establish a second native batch. The four-record capture
+  limit remains diagnostic there; no DSP completion or deferred result is given.
+- Post-selection frame/selector/reuse/Machine checks pass130 cases without
+  skips. The external `fresh-frame-reuse-next-request-checkpoint` diagnostic
+  SHA256 is `2640426add914766b215fe0bf32fdb9549276ba293567c0d8b9090f7c4272b0f`.
+  Frames1/startup logo, UI key callbacks0. The next change is MCU-output capture,
+  not another hardware input or a Home claim.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

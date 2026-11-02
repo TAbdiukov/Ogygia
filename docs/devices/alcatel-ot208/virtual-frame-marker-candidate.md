@@ -192,13 +192,13 @@ one issued input; this is not acceptance of a repeated live response.
 The source now exposes a separate selector:
 
 ```toml
-# Prepared review option; intrinsic/default/active policy remains strict.
+# Approved explicit selection; the intrinsic reuse default remains strict.
 frame_control_repeat_policy = "verified-requests"
 ```
 
 Its intrinsic value is`strict`, retaining the initial one-input limit even
 when`frame_control_policy="virtual-input"` is selected. The active unlocked
-TOML remains strict or unset for this new selector. `verified-requests`
+TOML now explicitly selects this separately approved reuse policy. `verified-requests`
 requires the already explicit unlocked virtual-input policy and its validation
 chain. Only that explicit selection makes the Machine constructor call
 `configure_repeated_requests(enabled=True)` on the existing guarded component.
@@ -211,8 +211,8 @@ unconsumed token and every original consumer-state/code/frame guard. No timer,
 held word1 or repeated read can generate an input credit. Strict and absent
 selection retain their diagnostic second-consumer boundary.
 
-This option is prepared for review. The user's earlier approval covered the
-initial input; the newly observed repeat remains disabled pending separate
+The option was prepared for review with the user's earlier approval covering
+the initial input; preparation retained the one-input limit pending separate
 selection/approval. Its scope is one explicit virtual accepted value per
 verified native request, not a recovered physical DSP completion, a periodic
 automatic response or command3 algorithm execution. The received-data policy
@@ -229,3 +229,26 @@ Configured validation with the external unlocked image passes135 checks:
 reuse, native Machine integration and strict handshake checks. There are no
 skips. Whitespace validation passes. This validation enables no repeated input
 in the continuing live run or active TOML.
+
+## Approved verified-request reuse
+
+The user separately approved one existing test value per independently verified
+new native request. Intrinsic reuse defaults remain strict; the active unlocked
+profile explicitly selects `verified-requests`. The guard does not replay
+superseded requests or create credit from a timer or retained word.
+
+**CONFIRMED controlled runtime:** the second input consumes actual request283
+under every original consumer/state/code/frame guard. The accepted-write
+barrier advances from71 to6313, and the consumed request is no longer eligible.
+CPU/CPSR, clocks and RAM are unchanged by selecting the policy. Native execution
+continues771 admissions to the fifth command3 request at080EE04E,
+CPU96,744,963/device108,270,045. Its native queue has producer8/consumer5;
+the original request owner stops at its four-record limit without inventing a
+completion. This is additional MCU output capture work, independent of the
+receive-input approval. No deferred receiver word is supplied.
+
+The external `fresh-frame-reuse-next-request-checkpoint/diagnostic.json`
+SHA256 is `2640426add914766b215fe0bf32fdb9549276ba293567c0d8b9090f7c4272b0f`.
+The post-selection frame-input/selector/reuse/Machine suites pass130 checks
+with no skips. The startup logo is still the only frame and native UI key
+callbacks remain0. Home/key acceptance remains open.

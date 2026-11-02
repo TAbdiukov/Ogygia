@@ -32,15 +32,15 @@ def test_intrinsic_and_unlocked_defaults_retain_one_input_scope():
     assert OT208Profile(**values).frame_control_repeat_policy == 'strict'
 
 
-def test_active_profile_does_not_select_prepared_repeat_policy():
+def test_active_profile_explicitly_selects_approved_repeat_policy():
     raw = ACTIVE_PROFILE.read_bytes()
     parsed = tomllib.loads(raw.decode('utf8'))
-    assert parsed.get('frame_control_repeat_policy', 'strict') == 'strict'
-    assert load_profile(ACTIVE_PROFILE).frame_control_repeat_policy == 'strict'
+    assert parsed['frame_control_repeat_policy'] == 'verified-requests'
+    assert load_profile(ACTIVE_PROFILE).frame_control_repeat_policy == 'verified-requests'
     selected = load_profile(ACTIVE_PROFILE,
-        overrides=['frame_control_repeat_policy=verified-requests'])
+        overrides=['frame_control_repeat_policy=strict'])
     baseline = load_profile(ACTIVE_PROFILE).snapshot()
-    baseline['frame_control_repeat_policy'] = 'verified-requests'
+    baseline['frame_control_repeat_policy'] = 'strict'
     assert selected.snapshot() == baseline
     assert ACTIVE_PROFILE.read_bytes() == raw
 
@@ -103,7 +103,7 @@ def test_machine_constructor_selects_only_requested_reuse_without_issuing_input(
     machine = OT208Machine(path, profile, trace=lambda category, event, **fields:
         events.append((category, event, fields)))
     model = machine.virtual_frame_marker
-    selected = selection == 'verified-requests'
+    selected = profile.frame_control_repeat_policy == 'verified-requests'
     assert model is not None and model.enabled
     assert configure_calls == ([False, True] if selected else [False])
     state = model.snapshot()

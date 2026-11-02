@@ -33,6 +33,8 @@ calibration_policy = "virtual-failure"
 # Explicit user-approved input at the guarded native frame-control check;
 # this does not implement a physical DSP completion producer or algorithms.
 frame_control_policy = "virtual-input"
+# Approved reuse requires a fresh accepted native CPU request for each input.
+frame_control_repeat_policy = "verified-requests"
 # Approved finite nine-word receive underflow test pass; no physical RF samples.
 # Deferred slot3 and later epochs remain diagnostic.
 receive_policy = "virtual-underflow"

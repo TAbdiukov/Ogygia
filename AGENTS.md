@@ -112,3 +112,10 @@ no-signal value, recovered error, DSP completion or successful radio operation.
 The active unlocked profile explicitly selects this finite pass. Deferred slot3,
 later request epochs and other DSP/RF inputs remain diagnostic until supported
 by their own evidence and applicable authorization. Intrinsic defaults stay strict.
+The user also approved verified-request reuse of the existing frame-control
+test input. The active unlocked profile explicitly selects it. Each repeated
+value still requires a distinct accepted native CPU store, a fresh unconsumed
+request token and every original caller/state/code/frame guard. No timer,
+retained word or generic repeated read can create credit. This remains a
+virtual accepted test value, not physical DSP completion or algorithm execution;
+intrinsic reuse defaults retain the original one-input limit.
