@@ -36,10 +36,13 @@ frame_control_policy = "virtual-input"
 # Approved reuse requires a fresh accepted native CPU request for each input.
 frame_control_repeat_policy = "verified-requests"
 # Approved finite nine-word receive underflow test pass; no physical RF samples.
-# Deferred slot3 and later epochs remain diagnostic.
+# The finite initial provider retains its original boundary.
 receive_policy = "virtual-underflow"
 # Separately approved first-batch deferred slot3: three further test words only.
 deferred_receive_policy = "virtual-underflow"
+# Separately approved continuation for actual requests5..2740 of job444CC.
+# Deliberate raw zero triplets only; no physical RF/DSP completion or later job.
+receive_job_policy = "virtual-underflow"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

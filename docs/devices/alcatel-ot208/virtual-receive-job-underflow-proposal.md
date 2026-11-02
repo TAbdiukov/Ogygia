@@ -1,11 +1,16 @@
-# Identified receive-job underflow continuation proposal
+# Approved identified receive-job underflow continuation
 
-`VirtualReceiveJobUnderflowInputs` is **default off and awaiting separate
-approval**. The prepared policy supplies exactly one deliberately virtual
-raw`0/0/0` triplet per verified logical request5..2740 of the identified native
-job`444CC`. This is at most2736 further triplets/8208 halfwords. It does not
+The user has **separately approved** `VirtualReceiveJobUnderflowInputs` for
+bounded unlocked bring-up. Intrinsic defaults remain off; the active unlocked
+profile explicitly selects `receive_job_policy="virtual-underflow"`. The policy
+supplies exactly one deliberately virtual raw `0/0/0` triplet per verified
+logical request 5..2740 of the identified native job `444CC`. This is at most
+2736 further triplets/8208 halfwords. It does not
 extend the two finite providers implicitly: their approved first nine words and
 separate deferred triplet must already be complete and remain unchanged.
+Approval and selection do not establish a live continuation outcome. The
+pre-selection runtime boundary below remains the latest acceptance recorded
+here; terminal behavior, Home and the physical-key transition remain open.
 
 All three fields, including the companion words, are explicit virtual test data.
 Their physical meanings and real DSP producers remain **UNKNOWN**. Raw zero is
@@ -22,8 +27,8 @@ CPU96,903,784/device108,428,866. The external checkpoint is
 `cold-unlocked-runtime-debug-20261103/approved-deferred-triplet-next-immediate-checkpoint`.
 Eight MCU commands are captured, four native result records exist, and the
 result FIFO producer/consumer are4/3. The first four channel filters are-887.
-The stop is the earlier nine-word provider's deliberate limit. No continuation
-input is enabled in this proposal.
+The stop is the earlier nine-word provider's deliberate limit. This is the
+pre-selection checkpoint, not evidence of accepted whole-job continuation.
 
 The supplied C `sub_1837E4` at line415285 and `sub_1838BA` at line415338 support
 the immediate/deferred structure. Raw unlocked instructions establish the exact
@@ -125,8 +130,10 @@ Terminal scheduling-slot clearing at issued2740 is permitted under the known
 native rule. It is distinct from consumed2740 and does not claim job completion.
 After logical2740 no further test triplet is supplied. Other jobs, consumers,
 status ports, DSP algorithms, RF success and future jobs remain unsupported.
-No active profile is changed here; selecting this whole-job input requires
-separate approval.
+The user has now given the separate whole-job approval, and the active unlocked
+profile selects this bounded policy. Intrinsic and strict profiles remain off.
+Other jobs and unsupported terminal contexts retain their diagnostic boundary;
+selection supplies no live-outcome claim.
 
 ## Validation
 
@@ -161,4 +168,6 @@ these83 component cases,15 profile/Machine cases, the finite receive regressions
 and launch/other-policy/device checks, with both external images, all three
 receive checkpoints and the numerical artifact configured. This is focused
 candidate validation, distinct from the earlier frozen full OT-208 regression.
-No continuation policy is selected or live input supplied by this validation.
+That candidate validation did not establish live whole-phone continuation.
+The subsequent approval permits explicit selection within the guarded bounds;
+its runtime outcome must be recorded from the continuing firmware execution.

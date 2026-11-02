@@ -133,5 +133,9 @@ conversion, channel3 filtering and result publication. All eight requests
 remain pending; the finite providers stop at9+3 words. At CPU96,903,784 the
 next actual boundary is the second batch's immediate B0 read at081835CE.
 A separate, default-off [identified-job continuation](../docs/devices/alcatel-ot208/virtual-receive-job-underflow-proposal.md)
-is prepared for review; no further live sample is selected. The original
+was subsequently approved and explicitly selected. Controlled execution
+processes547 total results while retaining548 pending commands, then stops
+at the first actual548-credit empty-request boundary at0818365E,
+CPU115,873,956. Its changed callback/batch shape stays diagnostic pending
+native evidence; the earlier finite providers remain unchanged. The original
 startup logo remains the only frame and native UI key callbacks remain0.

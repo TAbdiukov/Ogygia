@@ -1645,6 +1645,29 @@ in this log.
   external native gain-characterization artifact configured. This focused
   result does not replace the separately scoped frozen full-suite record.
 
+### Approved identified-job continuation reaches the first credit boundary
+
+- The user separately approves the bounded job continuation. The active
+  unlocked profile selects it explicitly; intrinsic defaults remain strict.
+  Selection at the frozen serial5 read preserves CPU/CPSR, clocks, RAM,
+  request records, both finite providers and frame-marker history.
+- CONFIRMED controlled runtime:1629 further raw zero words traverse native
+  conversion, filtering and result queues. Together with the earlier four
+  triplets,547 results have been processed. All548 actual captured commands
+  remain pending; no DSP readiness, result-status, completion or IRQ is supplied.
+- The next actual stop is deferred serial548 at0818365E, CPU115,873,956.
+  At this548-credit plateau the native request queue is empty. The guard
+  correctly rejects the changed batch/callback shape instead of treating
+  retained data as another request. The empty-queue branch predicted in the
+  look-ahead now has an actual captured consumer context to investigate.
+- NOR programs reach137,214. Frames1/startup logo and UI key callbacks0;
+  Home/input acceptance remains OPEN. The external
+  `approved-receive-job-first-credit-boundary/diagnostic.json` SHA256 is
+  `d895b8028ad8fe43867938f88a086aef588ec0247694e82b146659563783fea8`.
+- Post-selection profile/Board/launch checks pass97 cases and metadata checks
+  pass56, without skips. These validate the selection slice, not a completed
+  whole-job scan or uninterrupted boot beyond this boundary.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

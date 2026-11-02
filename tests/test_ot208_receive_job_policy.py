@@ -11,9 +11,10 @@ def active():
     return load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
 
 
-def test_continuation_is_strict_in_intrinsic_and_current_active_profiles():
+def test_intrinsic_continuation_is_strict_and_active_selection_is_explicit():
     assert OT208Profile().receive_job_policy == 'strict'
-    assert active().receive_job_policy == 'strict'
+    assert active().receive_job_policy == 'virtual-underflow'
+    assert replace(active(), receive_job_policy='strict').receive_job_policy == 'strict'
 
 
 def test_continuation_requires_its_own_explicit_selection():

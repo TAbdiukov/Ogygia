@@ -417,7 +417,7 @@ class VirtualReceiveJobUnderflowInputs:
     def snapshot(self):
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='EMULATOR POLICY: explicit virtual underflow continuation for one identified native job',
-            selection='default off; separate whole-job input approval required before live selection',
+            selection='intrinsic default off; explicit whole-job profile selection required',
             classification='deliberate raw0/0/0 test words; physical samples, no-signal meanings and companion semantics UNKNOWN',
             identified_job=dict(address=JOB, wrap=JOB_WRAP, target=JOB_TARGET, callbacks=list(JOB_CALLBACKS)),
             issued_test_words=self._words, published_triplets=self._words // 3,

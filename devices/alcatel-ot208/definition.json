@@ -194,9 +194,18 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "Separate approvals cover nine immediate raw zero words and three first-batch deferred words only, guarded by native requests, callbacks, saved channel/gain and timing epochs. Native conversion, filters and queues execute unchanged. All words are deliberately virtual; physical measurements and companion meanings remain UNKNOWN. Later receiver inputs stay diagnostic.",
+      "limits": "Separate finite approvals cover nine immediate raw zero words and three first-batch deferred words only, guarded by native requests, callbacks, saved channel/gain and timing epochs. Native conversion, filters and queues execute unchanged. All words are deliberately virtual; physical measurements and companion meanings remain UNKNOWN. Later receiver inputs require the separately approved and explicitly selected identified-job policy.",
       "implementation": "src/ot208/virtual_receive_underflow.py:VirtualReceiveUnderflowInputs; src/ot208/virtual_deferred_receive_underflow.py:VirtualDeferredReceiveUnderflowInputs",
       "evidence": ["docs/devices/alcatel-ot208/virtual-receive-underflow-proposal.md", "docs/devices/alcatel-ot208/virtual-deferred-receive-underflow-proposal.md", "tests/test_ot208_deferred_receive_policy_machine.py"]
+    },
+    {
+      "name": "Explicit approved bounded identified-job receive test continuation",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE",
+      "virtual_policy": true,
+      "limits": "The active unlocked profile separately selects the user-approved virtual underflow policy for logical requests 5..2740 of native job 444CC only: at most 2736 further raw 0/0/0 triplets or 8208 halfwords after both finite providers complete. Each word requires actual captured commands, native job/queue/caller/code state, historical channel/gain and fresh timing/marker provenance. Native conversion, filters and queues remain unchanged; all captured DSP commands remain pending. Intrinsic defaults stay strict. No live whole-job continuation outcome is claimed yet; the terminal callback shape is unvisited and remains diagnostic if unsupported. Physical samples, companion meanings, no-signal interpretation, radio success, DSP status/acknowledgement/IRQ/completion and later jobs remain UNKNOWN or unsupported. Home and physical-key transition remain open.",
+      "implementation": "src/ot208/virtual_receive_job_underflow.py:VirtualReceiveJobUnderflowInputs; src/ot208/dsp_runtime_request.py:DSPRuntimeRequestCapture.request_snapshot_for; src/ot208/machine.py:OT208Machine",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-receive-job-underflow-proposal.md", "docs/devices/alcatel-ot208/dsp-runtime-request-evidence.md", "tests/test_ot208_virtual_receive_job_underflow.py", "tests/test_ot208_receive_job_policy.py", "tests/test_ot208_receive_job_machine.py"]
     }
   ],
   "at_channels": [],

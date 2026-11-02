@@ -125,5 +125,20 @@ Keep this provider separate from the initial nine words and bind it to the
 older first-batch slot3 history, saved channel/gain, completed initial policy,
 accepted marker and actual later timing epoch. Native conversion, one filter
 update and queue write remain firmware work. Physical companion meanings and
-radio measurements remain UNKNOWN. Later immediate/deferred inputs stay strict;
-intrinsic deferred-input defaults are off and the active profile selects it.
+radio measurements remain UNKNOWN. This finite provider does not authorize
+later inputs; intrinsic deferred-input defaults are off and the active profile
+selects it separately.
+The user subsequently approved the bounded receive-job underflow continuation
+for logical requests 5..2740 of the single identified native job at 444CC:
+at most 2736 additional deliberately virtual raw 0/0/0 triplets, or 8208
+halfwords. Keep this a separate explicit policy requiring both finite providers
+to have completed. Every word still requires its actual historical MCU command,
+native job/queue/caller/code state, historical channel/gain provenance and fresh
+timing/marker evidence. Native conversion, filters and queues remain firmware
+work, and every captured DSP command remains pending in its owner. No physical
+sample, no-signal meaning, companion semantics, radio success, DSP result/status,
+acknowledgement, IRQ or completion is established. Intrinsic defaults remain
+strict; the active unlocked profile selects this separately approved test input.
+The terminal callback shape remains unvisited and UNKNOWN: stop diagnostically
+if it differs from the guarded context. This approval supplies no later job,
+generic receiver behavior, assertion bypass or Home/key acceptance.
