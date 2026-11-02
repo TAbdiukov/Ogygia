@@ -81,3 +81,10 @@ gates. The current stop is runtime DSP command3 at5000008A/080EE04E,
 zero UI key callbacks. DSP completion and RF outputs remain unknown; Home/key
 acceptance stays open. The user has lifted the earlier commit hold and permits
 finished, checked changes to be committed and pushed.
+
+The guarded runtime owner now records the first native command3 as pending,
+without DSP execution or a response. Controlled execution continues77 native
+instructions to H16 FF1E at802000B8/080EDF72, CPU96,584,319. This is another
+timing-table parameter boundary; it does not establish a command3 result.
+Old boot/calibration aliases remain retired ahead of their historical owners.
+See [runtime request evidence](../docs/devices/alcatel-ot208/dsp-runtime-request-evidence.md).

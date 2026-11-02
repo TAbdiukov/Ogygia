@@ -1415,9 +1415,10 @@ in this log.
   transfer, active-buffer copy or hardware completion. Reserved alternate
   controls remain diagnostic. See [BSI evidence](bsi-evidence.md) and
   [TDMA evidence](tdma-evidence.md).
-- Current captured stop is command3 at5000008A/080EE04E,
+- The captured request boundary is command3 at5000008A/080EE04E,
   CPU96,584,242/device108,109,324. The boot-only DSP peer rejects it as a patch
-  command; a new runtime request model is still being checked separately.
+  command. A bounded [runtime request owner](dsp-runtime-request-evidence.md)
+  now captures the first native request as pending without supplying a reply.
   No stale boot acknowledgement, DSP completion or RF measurement is supplied.
   Frame count remains1/startup logo and UI key callbacks0. Home/key acceptance
   remains OPEN.
@@ -1427,6 +1428,13 @@ in this log.
   SRAM`dd184d6d5060775ba007d09ff8fd0d011949c1791949c799091de90dae34480a`;
   trace`b53d697982e65351705332892d51c2880c1ee74b8f286bc5747b6a1cb78fa45e`.
   This is controlled continuation of the documented source run.
+- CONFIRMED continuing runtime executes77 further native instructions after
+  the first command3 capture and reaches the next timing-table write, H16 FF1E
+  to802000B8 at080EDF72, CPU96,584,319/device108,109,401. No DSP read occurs in
+  that interval. The request remains pending; the timing table's remaining
+  bounded groups require their own evidence-backed passive capture. The new
+  external `runtime-dsp-request-first-checkpoint` diagnostic SHA256 is
+  `3644da86855bc9b8d08a5956a81036c577421cfdee01a4bf17b458436c301cf3`.
 - The user has now lifted the earlier major-visible-milestone commit hold and
   authorized normal checked commits and pushes. Earlier hold statements in
   this ledger describe their historical capture checkpoints.

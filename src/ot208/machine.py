@@ -44,6 +44,7 @@ from .dsp_audio_configuration import DSPAudioConfiguration
 from .sherif import KnownMCUSherif
 from .dsp_bridge import DSPBridgeWrites
 from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
+from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .opaque_debug_assert import OpaqueDSPDebugControl
 from .opaque_audio_control import OpaqueDSPAudioControl
 from .opaque_vlb_control import OpaqueAFEVLBControl
@@ -181,6 +182,12 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        runtime = getattr(self.machine, 'dsp_runtime_request', None)
+        if runtime is not None:
+            value = runtime.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
         if self.slow_clock is not None and address in SLOW_CLOCK_PORTS:
             value = self.slow_clock.read_override(address, width,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
@@ -407,6 +414,11 @@ class OT208Board:
                 and pending_control.write_override(address, width, value,
                     pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             return  # Preflight pending SIM sequences before another owner can mutate state.
+        runtime = getattr(self.machine, 'dsp_runtime_request', None)
+        if (runtime is not None and runtime.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            self.machine.trace('boot', 'native_dsp_runtime_request', **runtime.snapshot())
+            return
         if (self.slow_clock is not None and address in SLOW_CLOCK_PORTS
                 and self.slow_clock.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
@@ -681,6 +693,7 @@ class OT208Machine(CoreMachine):
         self.opaque_bfe_backup = None
         self.opaque_bfe_setup = None
         self.dsp_calibration = None
+        self.dsp_runtime_request = None
         self.virtual_calibration_failure = None
         self.virtual_frame_marker = None
         self.opaque_frame_marker = None
@@ -1005,6 +1018,13 @@ class OT208Machine(CoreMachine):
         self.afc = AFCRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.bpi = (BPIRegisters(enable_registers=p.mode == 'ui-first', machine=self)
                     if p.variant == UNLOCKED_VARIANT else None)
+        if p.variant == UNLOCKED_VARIANT and p.frame_control_policy == 'virtual-input':
+            self.dsp_runtime_request = DSPRuntimeRequestCapture(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                peer_snapshot=self.board.dsp_peer.snapshot, bsi_snapshot=self.bsi.snapshot,
+                bpi_snapshot=self.bpi.snapshot,
+                tdma_enable_snapshot=lambda: {address: self.board.config.get(address)
+                    for address in (0x80200158, 0x8020015C)}, enabled=True)
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -1726,6 +1746,8 @@ class OT208Machine(CoreMachine):
                     dsp_bridge=self.board.dsp_bridge.snapshot() if self.board.dsp_bridge is not None else None,
                     dsp_runtime_audio_copy=(self.board.dsp_runtime_audio_copy.snapshot()
                         if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
+                    dsp_runtime_request=(self.dsp_runtime_request.snapshot()
+                        if self.dsp_runtime_request is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
                     opaque_debug_control=self.opaque_debug_control.snapshot() if self.opaque_debug_control is not None else None,
                     opaque_audio_control=self.opaque_audio_control.snapshot() if self.opaque_audio_control is not None else None,
