@@ -120,11 +120,13 @@ Each admitted word requires all of the following:
 - Live native code, copied dispatcher/filter code, callback ring, caller/stack
   operands and ROM ordering/normalization/threshold/gain tables still match the
   external image. Unknown widths, order, slots, jobs or consumers remain strict.
-- The three immediate results share one native timing epoch. Deferred slot3
-  requires a later actual TDMA request and withdrawal. The pulse is inactive;
+- The three immediate results share one native timing epoch. Ordinary overlapping
+  deferred slot3 requires a later actual TDMA request and withdrawal. The pulse is inactive;
   counter, validation epoch and optional device clock agree and never regress.
   Real credit pauses may leave gaps, but elapsed time creates no input credit.
   The separately guarded frame-marker consumer must have actually run.
+  The separately proved empty-credit case below retains its prior request after
+  native disable; it creates no later request credit.
 
 Terminal scheduling-slot clearing at issued2740 is permitted under the known
 native rule. It is distinct from consumed2740 and does not claim job completion.
@@ -137,7 +139,7 @@ selection supplies no live-outcome claim.
 
 ## Validation
 
-83 component and external-input checks pass without skips. They include the
+The original83 component and external-input checks pass without skips. They include the
 unchanged-ROM second immediate batch's nine reads and native callbacks, a
 synthetic complete2736-triplet continuation through all548 wrap and credit
 boundaries, strict terminal exhaustion, native result publication requirements,
@@ -151,12 +153,11 @@ channel7. It preserves all eight pending requests, both finite providers and
 ROM. No callee is stubbed. The whole-job scheduling test uses explicitly
 synthetic ordinary-state fixtures; it is not a live end-to-end scan result.
 
-**UNKNOWN terminal callback shape:** the current deferred guard requires a
-following argument6 immediate callback and a four-slot batch. The native
-`080EDE10` empty-request path may omit that callback after the last requests
-are scheduled. The provider will stop diagnostically if the final real context
-differs. The synthetic terminal exercise does not establish this queue shape;
-actual arrival must resolve it before any guard adjustment.
+**UNKNOWN terminal runtime shape:** an empty-source branch has now been proved
+at the first credit boundary, as recorded below. The same native branch is
+guarded at exhausted548-sized plateaus, including2740 with scheduling already
+retired. Synthetic terminal coverage establishes the guard, not actual arrival
+at terminal2740. Any different real context remains diagnostic.
 
 External tests use `OT208_UNLOCKED_FIRMWARE`, `OT208_RECEIVE_JOB_CHECKPOINT`
 and `OT208_RECEIVE_JOB_CHARACTERIZATION`. Missing optional evidence skips its
@@ -171,3 +172,70 @@ candidate validation, distinct from the earlier frozen full OT-208 regression.
 That candidate validation did not establish live whole-phone continuation.
 The subsequent approval permits explicit selection within the guarded bounds;
 its runtime outcome must be recorded from the continuing firmware execution.
+
+## Confirmed first credit boundary
+
+The approved live continuation reaches deferred logical548 at`0818365E`,
+CPU115,873,956, with548 captured requests still pending and547 native results.
+The continuation has supplied1629 words/543 triplets; the two finite providers
+supplied the first four results. This is a credit pause, not terminal completion:
+issued=credit548 while the total target remains2740 and active slot`45860`
+still contains`444CC`. Native result producer/consumer and job consumed are547;
+the MCU request ring is empty at producer=consumer548.
+
+The frozen external checkpoint is
+`cold-unlocked-runtime-debug-20261103/approved-receive-job-first-credit-boundary`.
+Diagnostic SHA256 is
+`d895b8028ad8fe43867938f88a086aef588ec0247694e82b146659563783fea8`.
+Its immutable`receive-job-host-state.json`, SHA256
+`4d1388434ccb6e3b07c82ccccd56deb64e178b52ed386aec144c03be2f9e3f8dc`,
+preserves the actual provider counters, history digests and earlier batch epoch.
+The native regression restores this exported host state alongside unmodified
+captured RAM; it does not fabricate a preceding publication sequence.
+
+**CONFIRMED raw and runtime:** native job filler skips the job when issued has
+reached its credit limit. With no other job ready, the request filler returns
+without enqueueing. Equal`BB620/BB624` takes the empty branch at`080EDEE2`;
+`080EE064` publishes batch count0 and`080EE066` skips the next immediate callback
+and flag reassertion. The per-frame copy/reset has already changed`BB544/BB546`
+from0/2 to0/0. The conditional marker enqueue is also skipped. Callback FIFO
+producer836/consumer835 therefore identifies the old deferred record, followed
+by only a null delimiter. Current arrays remain channels882..885/gains164, and
+the saved older pair is885/164.
+
+The same native flag clears only bit0 of TDMA EVTENA0. Actual enabled value is
+`3006`, and the DSP timing-request lane is disabled and inactive. The cached
+immediate epoch(frame812, validation813, request count138) becomes deferred
+epoch(frame813, validation814, count138). No fresh request pulse occurs. The
+already-consumed marker138 preceded this empty frame; requiring that history
+does not enqueue or invent a new marker.
+
+The empty-context extension requires deferred slot3 at serial=count=issued=
+issue limit, a548-sized plateau, native consumed/result producer=serial−1,
+the exact empty MCU ring, cleared flag/count, one-record null FIFO tail and
+unchanged saved channel/gain/request history. It pins the native empty caller
+and exact copied flag reset, marker condition and TDMA disable code. Only the
+next native frame with the identical prior request/withdrawal count is admitted.
+Normal overlap still requires count4, its three-record FIFO tail and a fresh
+later request. No output, counter, event or readiness is created by this change.
+
+Original C`sub_19A95C` at line439205 and`sub_18374C` at line415262 corroborate
+credit exhaustion and no enqueue. C`sub_27F89C` around lines600884,601061 and
+601125 supports the flag/count/marker/timing branches. The actual binary and
+captured behavior control this interpretation.
+
+The new17 focused checks and the original83 pass together: **100 passed,
+0 skips**. They cover exact empty scheduling, malformed counters/credit/flags/
+FIFO/code/timing, retained causal epoch, replay and a labelled synthetic terminal
+guard case. The actual native548 regression executes all three reads unchanged,
+advances the native result queue to548/547, changes filter671 from−608 to−885,
+preserves all548 pending requests and keeps ROM unchanged. The disabled request
+lane remains at138 assertions/138 withdrawals. The additional external input
+is selected with`OT208_RECEIVE_JOB_CREDIT_CHECKPOINT`. Home, the physical-key
+transition and actual terminal arrival remain open.
+
+The combined boundary validation passes116 checks with0 skips in16.67 seconds:
+the original83 component cases,17 new boundary cases,12 profile cases and4 Board
+cases, including native548 routing with the actual exported host state. Compilation
+and explicit whitespace checks pass. This validates the narrow boundary change;
+the continuing live run and an updated cold launch are separate runtime evidence.

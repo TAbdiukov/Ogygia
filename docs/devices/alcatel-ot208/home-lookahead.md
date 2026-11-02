@@ -176,6 +176,35 @@ that either later callback will run with the same stack/timing context.
 physical field meanings and whether this helper executes before Home are
 **UNKNOWN**. These addresses are investigation leads, not accepted device data.
 
+## Runtime progression at the first scan credit boundary
+
+**CONFIRMED captured runtime:** the continuing run completes2625 legacy
+FM address failures across375 requests and all six generic ID failures.
+Ordinary RAM`657C` isFF. The exact store PC was not observed; the raw absence
+route and current byte support its completion. The read-only observer records
+entry to`0802E25C` at CPU107,808,040/device122,122,691, establishing return
+from the preceding15-call initialization tail.
+
+At the immutable `approved-receive-job-first-credit-boundary` checkpoint,
+saved MMI returns`08031F61→0802E29B` place it in call15 of the second20-call
+stage, `0802E8E4`. Its preceding14 direct calls have returned. Deeper frames
+`0802E987→08058967→08058A31→08058A09→08002129→081F9E13→081D413F→080FBEF5`
+identify a synchronous native NVRAM write and RTOS receive wait. Saved
+arguments specify LID64h, record13h (decimal19), buffer`B45DC`, length54h
+(84 bytes), write selector1. Queue`2815C` is empty with one waiter and the
+current task is NVRAM. Raw`08046CE8` emits request09E5; `080020CC` waits for
+matching09E6/LID/record confirmation. No new service blocker is established
+by this ordinary in-progress wait.
+
+**CONFIRMED raw; STRONG INFERENCE for purpose:** helper`08058924` loops50
+text records inside five-group initialization in`0802E8E4`; the captured
+group is0 and inner index17. The supplied C caller-group/message-template
+initialization supports that interpretation. Remaining top-level calls after
+this helper are`0802E880`, `0802EF98`, `0803A498`, `0803A46C`, `0804AB44`,
+then RTC/getter and the conditional idle-screen route. Their deeper native
+operations may still require work. This captured MMI wait is for NVRAM,
+not directly for scan-job completion; Home and key acceptance remain open.
+
 ## Identified receive job's completion path
 
 **CONFIRMED raw, not whole-job runtime acceptance:** parser`081A63A4`

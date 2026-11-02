@@ -21,7 +21,12 @@ RESULT_ADDRESSES = frozenset(0x500000A0 + 32 * slot + offset
 CODE_WINDOWS = (*JOB_WINDOWS, (0x081834E8, 0x1CC), (0x08183654, 0x80),
                 (0x080EE570, 0x88), (0x080EE368, 0xBC), (0x080EF274, 0x50),
                 (0x0818FEC8, 0x94), (0x080EBF14, 0x54),
-                (0x081984B4, 0x24), (0x081A1F64, 0x68))
+                (0x081984B4, 0x24), (0x081A1F64, 0x68), (0x080EDE10, 0x274))
+# Exact copied flag reset, conditional marker enqueue and native DTIRQ gating.
+# The empty-source branch supplies no new timing credit or completion.
+EMPTY_COPIES = ((0x40001820, 0x0827DDB0, 0x48),
+                (0x40003200, 0x0827F790, 0xE4),
+                (0x400036D8, 0x0827FC68, 0x30))
 CHANNEL_ROWS = ((1, 0, 0), (125, 0, 0), (174, 850, 0),
                 (473, 338, 124), (548, 338, 124))
 
@@ -83,13 +88,13 @@ class VirtualReceiveJobUnderflowInputs:
     def _words_at(self, address, count):
         return struct.unpack('<' + 'I' * count, self._ordinary(address, 4 * count))
 
-    def _code(self):
+    def _code(self, empty_boundary=False):
         for address, size in (*CODE_WINDOWS, (0x0826DBBE, 1), (0x0826DE30, 4),
                               (0x0826EA28, 60), (0x08236ECC, 0x3C), (0x08236F20, 0x30)):
             offset = address - 0x08000000
             _guard(self._ordinary(address, size) == self._image[offset:offset + size],
                    'native job/consumer/converter/queue code or ROM table changed')
-        for destination, source, size in COPIES:
+        for destination, source, size in (*COPIES, *(EMPTY_COPIES if empty_boundary else ())):
             offset = source - 0x08000000
             _guard(self._ordinary(destination, size) == self._image[offset:offset + size],
                    'copied native dispatcher/filter code changed')
@@ -248,7 +253,18 @@ class VirtualReceiveJobUnderflowInputs:
                    'the first four native queue/filter results must already exist')
         return state
 
-    def _timing_proof(self, initial, deferred, batch, slot):
+    def _empty_boundary_proof(self, count, slot, job):
+        if self._ordinary(0xBB5F2, 1) != b'\x00':
+            return False
+        _guard(slot == 3 and self._serial in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP)
+               and count == self._serial == job['issued'] == job['issue_limit']
+               and job['consumed'] == job['result_producer'] == self._serial - 1
+               and self._words_at(0xBB620, 2) == (count, count)
+               and self._ordinary(0xBB57C, 2) == struct.pack('<H', 0x3006),
+               'empty scheduling is only supported for the final deferred input at an exhausted native credit boundary')
+        return True
+
+    def _timing_proof(self, initial, deferred, batch, slot, empty_boundary=False):
         timing = self._timing()
         expected = dict(wrap=4999, register_bias=0, event_validation_position=4939,
                         event_enable1=0, instructions_per_qbit=32, epoch_instruction=0)
@@ -257,8 +273,8 @@ class VirtualReceiveJobUnderflowInputs:
         events = timing.get('timed_events')
         request = events.get('dsp_interrupt_request') if isinstance(events, dict) else None
         counts = request.get('event_counts') if isinstance(request, dict) else None
-        _guard(isinstance(events, dict) and events.get('enabled') == 0x3007
-               and isinstance(request, dict) and request.get('enabled') is True
+        _guard(isinstance(events, dict) and events.get('enabled') == (0x3006 if empty_boundary else 0x3007)
+               and isinstance(request, dict) and request.get('enabled') is (not empty_boundary)
                and request.get('asserted') is False and request.get('pulse_end_qbit') is None
                and all(type(request.get(key)) is int and request[key] == 2
                        for key in ('programmed_position', 'active_position'))
@@ -279,7 +295,9 @@ class VirtualReceiveJobUnderflowInputs:
             _guard(type(now) is int and now == tick, 'device clock and TDMA epoch disagree')
         epoch = (total // 5000, validation, counts['withdrawn'])
         if self._stage:
-            _guard(epoch == self._triplet['epoch'], 'one triplet must remain in its actual callback epoch')
+            _guard(epoch == self._triplet['epoch']
+                   and empty_boundary is self._triplet.get('empty_boundary', False),
+                   'one triplet must remain in its actual callback epoch and scheduling mode')
         elif slot < 3:
             if slot == 0:
                 prior = self._batch['epoch'] if self._batch is not None else (
@@ -291,9 +309,15 @@ class VirtualReceiveJobUnderflowInputs:
                 _guard(self._batch is not None and self._batch['number'] == batch
                        and epoch == self._batch['epoch'], 'three immediate results must share their native epoch')
         else:
-            _guard(self._batch is not None and self._batch['number'] == batch
-                   and epoch[0] > self._batch['epoch'][0] and epoch[2] > self._batch['epoch'][2],
-                   'deferred slot3 requires its own later actual timing request/withdrawal')
+            _guard(self._batch is not None and self._batch['number'] == batch,
+                   'deferred slot3 lost its earlier immediate batch')
+            previous = self._batch['epoch']
+            if empty_boundary:
+                _guard(epoch == (previous[0] + 1, previous[1] + 1, previous[2]),
+                       'empty deferred boundary must retain its actual prior request/withdrawal and next native frame')
+            else:
+                _guard(epoch[0] > previous[0] and epoch[2] > previous[2],
+                       'deferred slot3 requires its own later actual timing request/withdrawal')
         marker = self._marker()
         _guard(isinstance(marker, dict) and marker.get('enabled') is True
                and marker.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
@@ -305,7 +329,7 @@ class VirtualReceiveJobUnderflowInputs:
                'the actual guarded frame-marker consumer history must precede this native callback')
         return tick, epoch
 
-    def _context(self, pc, sp, count, slot, expected_gain):
+    def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False):
         immediate = slot < 3
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
                'native caller frame is outside bounded SRAM')
@@ -335,8 +359,9 @@ class VirtualReceiveJobUnderflowInputs:
                'native read operands, slot, loop bound or prior test-word dependency changed')
         if self._stage:
             _guard(first_sp == self._triplet['first_sp'], 'one triplet changed its native frame')
-        _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4)) and self._ordinary(0xBB5F2, 1) == b'\x04'
-               and self._ordinary(0xBB544, 12) == struct.pack('<HHII', 0, 2, 5000, 256)
+        _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4))
+               and self._ordinary(0xBB5F2, 1) == (b'\x00' if empty_boundary else b'\x04')
+               and self._ordinary(0xBB544, 12) == struct.pack('<HHII', 0, 0 if empty_boundary else 2, 5000, 256)
                and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
                and self._words_at(0xB9F3C, 1)[0] == 0x080EE571,
                'native batch shape, flags, filler, result callback or converter changed')
@@ -363,16 +388,17 @@ class VirtualReceiveJobUnderflowInputs:
                    and self._batch['gains'][3] == expected_gain,
                    'deferred channel/gain do not belong to the saved earlier logical request batch')
         producer, consumer = self._words_at(0xB9E3C, 2)
-        _guard(0 < consumer <= producer and producer - consumer == 3,
+        _guard(0 < consumer <= producer and producer - consumer == (1 if empty_boundary else 3),
                'native callback FIFO capacity/consumed prefix changed')
         def record(index):
             return self._words_at(0xB9E44 + 8 * (index % 16), 2)
+        expected_tail = (((0, 0),) if empty_boundary else (
+            ((0x08197419, 0), (0, 0), (0x08183655, 3)) if immediate else
+            ((0x08183581, 6), (0x08197419, 0), (0, 0))))
         _guard(record(consumer - 1) == ((0x08183581, 6) if immediate else (0x08183655, 3))
-               and (record(consumer), record(consumer + 1), record(consumer + 2)) == (
-                   ((0x08197419, 0), (0, 0), (0x08183655, 3)) if immediate else
-                   ((0x08183581, 6), (0x08197419, 0), (0, 0))),
+               and tuple(record(consumer + index) for index in range(len(expected_tail))) == expected_tail,
                'native callback ring does not identify this immediate/deferred invocation')
-        self._code()
+        self._code(empty_boundary)
         return first_sp, channels, gains
 
     def read_override(self, address, width, *, pc, sp, r2=None):
@@ -389,18 +415,21 @@ class VirtualReceiveJobUnderflowInputs:
                'only the next logical request exact ordered halfword reads are admitted')
         count, slot, request_digest, gain_code = self._request_proof()
         job = self._job_proof(count)
+        empty_boundary = self._empty_boundary_proof(count, slot, job)
         expected_gain, gain_table_digest = self._gain_proof(gain_code)
-        first_sp, channels, gains = self._context(pc, sp, count, slot, expected_gain)
+        first_sp, channels, gains = self._context(pc, sp, count, slot, expected_gain, empty_boundary)
         batch = (self._serial - 1) // 4 + 1
-        tick, epoch = self._timing_proof(*prefix, batch, slot)
+        tick, epoch = self._timing_proof(*prefix, batch, slot, empty_boundary)
         if self._stage == 0:
-            self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest)
+            self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest,
+                                 empty_boundary=empty_boundary)
             self._triplet_request_digest = request_digest
             if slot == 0:
                 self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
         self._latest = dict(logical_serial=self._serial, batch=batch, slot=slot, stage=self._stage,
             address=address, pc=pc, value=0, channel=channel_for(self._serial),
-            gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick)
+            gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick,
+            empty_scheduling_boundary=empty_boundary)
         self._last_job, self._last_tick = job, tick
         if self._first_tick is None:
             self._first_tick = tick

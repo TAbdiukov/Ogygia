@@ -39,8 +39,12 @@ def test_selected_job_policy_binds_actual_owners_and_delegates_before_prefix(cre
     assert policy.snapshot()['issued_test_words'] == 0
 
 
-def test_real_second_batch_uses_board_job_route_before_exhausted_finite_owners(create_machine):
-    capture = os.environ.get('OT208_RECEIVE_JOB_CHECKPOINT')
+@pytest.mark.parametrize('capture_variable,result_count,result_consumer,word_delta,request_count', [
+    ('OT208_RECEIVE_JOB_CHECKPOINT', 7, 3, 9, 8),
+    ('OT208_RECEIVE_JOB_CREDIT_CHECKPOINT', 548, 547, 3, 548)])
+def test_real_native_consumer_uses_board_job_route_before_exhausted_finite_owners(
+        create_machine, capture_variable, result_count, result_consumer, word_delta, request_count):
+    capture = os.environ.get(capture_variable)
     if not capture:
         pytest.skip('external receive-job checkpoint is not configured')
     root = Path(capture)
@@ -77,6 +81,26 @@ def test_real_second_batch_uses_board_job_route_before_exhausted_finite_owners(c
         initial_policy_snapshot=lambda: initial, deferred_policy_snapshot=lambda: deferred,
         marker_snapshot=lambda: marker, timing_snapshot=timing_snapshot,
         device_clock=lambda: clock['now'], enabled=True)
+    if result_count == 548:
+        # The live provider's bounded provenance is captured beside its actual
+        # guest state. Restore it exactly; no earlier samples or native work
+        # are synthesized to manufacture permission for this deferred input.
+        history = json.loads((root / 'receive-job-host-state.json').read_text())
+        fields = ('enabled', '_serial', '_stage', '_words', '_prefix_digest',
+            '_triplet_request_digest', '_prefix_history_digest', '_early_request_digests',
+            '_batch', '_triplet', '_last_job', '_latest', '_last_tick', '_first_tick')
+        assert set(history) == set(fields)
+        history['_early_request_digests'] = {int(key): value
+            for key, value in history['_early_request_digests'].items()}
+        for field in ('_batch', '_triplet'):
+            for key in ('channels', 'gains', 'epoch'):
+                if key in history[field]:
+                    history[field][key] = tuple(history[field][key])
+        for field in fields:
+            setattr(policy, field, history[field])
+        assert policy.snapshot() == diagnostic['virtual_receive_job_underflow']
+    previous_words = policy.snapshot()['issued_test_words']
+    previous_filters = machine.read(0xBAA2C, 0x800)
     machine.virtual_receive_job_underflow = policy
     strict_calls = []
     def strict_read(address, width, **kwargs):
@@ -88,7 +112,7 @@ def test_real_second_batch_uses_board_job_route_before_exhausted_finite_owners(c
     machine.uc.reg_write(UC_ARM_REG_CPSR, diagnostic['registers']['cpsr'])
     for register, value in enumerate(diagnostic['registers']['registers']):
         machine.cpu.set_reg(register, value)
-    machine.cpu.branch(0x081835CF)
+    machine.cpu.branch(diagnostic['registers']['registers'][15] | 1)
     def observe(uc, pc, width, user):
         if pc == 0x400018D0:
             machine.pending = ('stop', 'isolated_native_receive_job_test')
@@ -101,11 +125,17 @@ def test_real_second_batch_uses_board_job_route_before_exhausted_finite_owners(c
     finally:
         machine.uc.hook_del(hook)
     assert not strict_calls
-    assert policy.snapshot()['issued_test_words'] == 9
-    assert machine.read(0x458AC, 8) == struct.pack('<2I', 7, 3)
+    assert policy.snapshot()['issued_test_words'] == previous_words + word_delta
+    assert machine.read(0x458AC, 8) == struct.pack('<2I', result_count, result_consumer)
     assert machine.read(0x458B4, 24) == struct.pack('<3H', 0, 0, 2) * 4
-    assert struct.unpack('<8h', machine.read(0xBAA2C, 16)) == (-887,) * 7 + (-608,)
-    assert requests == diagnostic['dsp_runtime_request'] and requests['pending_request_count'] == 8
+    if result_count == 7:
+        assert struct.unpack('<8h', machine.read(0xBAA2C, 16)) == (-887,) * 7 + (-608,)
+    else:
+        expected_filters = bytearray(previous_filters)
+        assert struct.unpack_from('<h', expected_filters, 2 * 671)[0] == -608
+        struct.pack_into('<h', expected_filters, 2 * 671, -885)
+        assert machine.read(0xBAA2C, 0x800) == expected_filters
+    assert requests == diagnostic['dsp_runtime_request'] and requests['pending_request_count'] == request_count
     assert initial == diagnostic['virtual_receive_underflow']
     assert deferred == diagnostic['virtual_deferred_receive_underflow']
     assert machine.read(0x08000000, 0x400000) == machine.firmware.data
@@ -113,4 +143,4 @@ def test_real_second_batch_uses_board_job_route_before_exhausted_finite_owners(c
     machine.cpu.branch(0x0818365F)
     with pytest.raises(Trap):
         machine.board.read(0x50000110, 2)
-    assert policy.snapshot()['issued_test_words'] == 9
+    assert policy.snapshot()['issued_test_words'] == previous_words + word_delta
