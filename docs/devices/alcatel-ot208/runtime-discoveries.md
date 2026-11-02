@@ -2024,6 +2024,38 @@ in this log.
   The seven actual-token and five image/projection checks plus56 device
   definition checks pass68 cases without skips in3.93 seconds.
 
+### Final approved receive triplet reaches its terminal audio context
+
+- CONFIRMED controlled continuation renders all five encoded images, then
+  reaches deferred logical2740 at0818365E, CPU193,920,588/device220,428,587.
+  Approved job words8205, all2740 captured commands pending, result2739 and
+  empty source. Exact frame flags0/1000/5000/256 retain MCU audio-state10;
+  count0, FIFO current-deferred/NULL, retired source slot and DTIRQ3006 agree.
+- Complete `terminal-receive-with-audio-checkpoint` in the new run has
+  diagnostic SHA256 `5b8864187261ded30d9fff2ecd01742ce01305e7328a00c57ce51839935258c7`.
+  Its retained marker history advances684→685, request983→984 and barrier
+  35385→35427, past prior owner35426; new pending owner35448 is fresh.
+  Frame/validation advance once while the actual withdrawal count remains686.
+- Raw/copied code and supplied C establish that empty scheduling omits receive
+  bit2, while the ordinary active-audio path still produces1000. The narrow
+  extension admits only this final2740 empty context and the exact last three
+  approved words. It preserves the single-omission marker proof and requires
+  actual previous-marker consumption without inventing a new DSP timing pulse.
+  Earlier non-audio empty support is unchanged; no earlier audio plateau case
+  or later job gains input credit.
+- Native regression publishes the final underflow record through unchanged
+  conversion/filter/FIFO code, reaching8208 words/next2741 and queue2740/2739.
+  DISPROVED direct-channel filter assumption: native channel885 maps to filter
+  index671, with actual store40002324 atBAF6A. The test expectation is corrected;
+  no emulator behavior is changed to force that result. Actual runtime has not
+  yet drained this final result or invoked the native done callback.
+- The223-case component union passes without skips in30.31 seconds. The root
+  initial broad run reports248 passes/1 skip because its optional terminal
+  capture variable was unset. With the shared variable configured, all31
+  terminal/active-audio component and Board checks pass without skips in9.98
+  seconds, including the skipped native case. Compilation, whitespace and
+  independent review pass. All2740 DSP command records remain pending.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

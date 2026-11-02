@@ -7,7 +7,7 @@ import struct
 from types import SimpleNamespace
 
 import pytest
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot208.virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
@@ -140,6 +140,64 @@ def test_native_next_marker_epoch_uses_observed_request_without_inventing_consum
     assert machine.dsp_runtime_request.snapshot() == requests
     assert machine.read(0xBB544, 4) == struct.pack('<2H', 0, 0x1002)
     assert machine.read(0x08000000, len(machine.firmware.data)) == machine.firmware.data
+
+
+def test_native_last_approved_triplet_reaches_exact_job_limit_without_completing_dsp(active_audio_machine):
+    capture = os.environ.get('OT208_RECEIVE_JOB_TERMINAL_CHECKPOINT')
+    if not capture:
+        pytest.skip('external complete terminal audio/receive checkpoint is not configured')
+    machine, diagnostic, clock, timing, finite = active_audio_machine(checkpoint=capture)
+    policy = machine.virtual_receive_job_underflow
+    assert policy.snapshot()['issued_test_words'] == 8205
+    assert policy.snapshot()['next_logical_serial'] == 2740
+    requests, irq = machine.dsp_runtime_request.snapshot(), machine.interrupts.snapshot()
+    assert requests['pending_request_count'] == requests['request_count'] == 2740
+    before = (machine.afe_pending_audio_start.snapshot(),
+        machine.vbi_pending_audio_notification.snapshot(), machine.read(0x45BAC, 24), copy.deepcopy(finite))
+    request_pulse = copy.deepcopy(timing['timed_events']['dsp_interrupt_request'])
+    # The unchanged native channel mapper sends saved channel885 to index671.
+    filter_address, filter_writes = 0xBAA2C + 2 * 671, []
+
+    def observe(uc, pc, width, user):
+        if pc == 0x400018D0:
+            machine.pending = ('stop', 'native_terminal_audio_receive_return')
+            uc.emu_stop()
+        else:
+            clock['now'] += 1
+
+    def filter_write(uc, access, address, width, value, user):
+        filter_writes.append((address, width, value))
+
+    hooks = [machine.uc.hook_add(UC_HOOK_CODE, observe),
+        machine.uc.hook_add(UC_HOOK_MEM_WRITE, filter_write, begin=filter_address, end=filter_address + 1)]
+    try:
+        assert CoreMachine.run(machine, 1, quantum=10000) == 'native_terminal_audio_receive_return'
+    finally:
+        for hook in hooks:
+            machine.uc.hook_del(hook)
+    assert [(row['address'], row['pc'], row['width'], row['value'])
+        for row in machine.board.accesses if row['direction'] == 'read'] == [
+            (0x50000110, 0x0818365E, 2, 0), (0x50000116, 0x08183676, 2, 0),
+            (0x50000118, 0x0818367A, 2, 0)]
+    assert not [row for row in machine.board.accesses if row['direction'] == 'write']
+    assert len(filter_writes) == 1 and filter_writes[0][:2] == (filter_address, 2)
+    assert machine.read(0x458AC, 8) == struct.pack('<2I', 2740, 2739)
+    assert machine.read(0x458C6, 6) == struct.pack('<3H', 0, 0, 2)
+    assert policy.snapshot()['issued_test_words'] == 8208
+    assert policy.snapshot()['next_logical_serial'] == 2741
+    assert machine.read(0xBB544, 4) == struct.pack('<2H', 0, 0x1000)
+    assert machine.dsp_runtime_request.snapshot() == requests and machine.interrupts.snapshot() == irq
+    assert (machine.afe_pending_audio_start.snapshot(),
+        machine.vbi_pending_audio_notification.snapshot(), machine.read(0x45BAC, 24), finite) == before
+    assert timing['timed_events']['dsp_interrupt_request'] == request_pulse
+    assert machine.read(0x08000000, len(machine.firmware.data)) == machine.firmware.data
+    # Exhaustion is independent of whether native software has drained the
+    # published final result. No later input or second job gets any credit.
+    machine.cpu.branch(0x0818365F)  # Explicit negative replay fixture only.
+    before = policy.snapshot()
+    with pytest.raises(Trap, match='limit is exhausted'):
+        machine.board.read(0x50000110, 2)
+    assert policy.snapshot() == before and machine.dsp_runtime_request.snapshot() == requests
 
 
 def test_native_deferred2216_preserves_pending_audio_and_publishes_only_approved_triplet(active_audio_machine):

@@ -238,3 +238,13 @@ decoder/LCD path renders every encoded frame of its five-frame animation.
 Real-token and image/projection regressions pass; Home/key remain open. The
 remaining approved receive input is the final triplet2740, whose empty audio
 flag tuple0/1000 is the next captured narrow guard boundary.
+
+That terminal context is now guarded only for result2740: empty source and
+NULL-only callback FIFO, exact audio state, final input budget and actual
+previous-marker consumption with retained disabled-DTIRQ history. The223-case
+component union and configured31-case component/Board rerun pass without
+skips. Earlier non-audio empty support stays unchanged. Native regression
+publishes the final record at FIFO2740/2739 and rejects further input; later
+native job consumption is still firmware work. All2740 DSP commands remain
+pending. A direct channel885→filter885 assumption is disproved by the actual
+native write to filter671; only the test expectation was corrected.
