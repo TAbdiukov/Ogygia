@@ -148,3 +148,10 @@ test triplets and all FM probes complete, without model refreshes or guest
 patches. Its counter is115,875,405; see the device ledger for separate hashes
 and scope. Active-bank validation/RF outcomes remain diagnostic, and Home/key
 acceptance remains open.
+
+Guarded native BSI output now proceeds with stable validation provenance and
+no RF/status input. Three digital outputs later, logical request549 stops at
+080EE04E because the request-capture guard wrongly counts an intervening BPI
+output as receive-prefix data. CPU116,354,670, native programs138,210, all548
+commands pending. The exact extra-write/prefix provenance is under analysis;
+no counter is reset and Home/key acceptance remains open.

@@ -1695,6 +1695,30 @@ in this log.
   Home and physical-key acceptance remain OPEN; no BSI validation, RF response
   or DSP completion is inferred from this cold reproduction.
 
+### Guarded BSI output passes; request549 exposes BPI count assumption
+
+- CONFIRMED controlled runtime with the57d8f97 BSI refinement captures three
+  fresh CPU-authored D0 digital outputs. Each requires known disabled TDMA
+  banks, non-immediate peer provenance and one stable validation epoch.
+  No serial response, status, RF result or completion is supplied. Pure model
+  upgrade preserves CPU/RAM/clocks, all prior BSI records and pending requests.
+- Native execution continues to the next real command3 store, logical549,
+  at080EE04E. CPU116,354,670/device130,669,321; NOR programs138,210.
+  The receive provider remains at1632 words, next serial549, and548 commands
+  remain pending. Frames1/startup logo and UI key callbacks0.
+- The diagnostic is the request owner's fresh-five-store BPI counter guard.
+  Captured BSI control count2745 matches its expected prefix. BPI data count
+  is2751, one greater than5*(549+1)=2750. The bounded BPI history includes
+  an intervening immediate-output write and the latest five receive stores.
+  DISPROVED as a general assumption: every later BPI data write belongs to
+  one receive prefix. This does not justify ignoring extra writes or rebasing
+  counts; their exact native provenance is the next investigation.
+- The immutable external `bsi-output-to-request549-checkpoint/diagnostic.json`
+  SHA256 is `2fc498612e9700e034c0a0b41f28d7cdf421295799df55d33cf0ffb72ccf00a0`.
+  It retains exact BSI/BPI metadata, RAM and trace; the actual request-owner
+  history is separately exported without rewriting any of its548 records.
+  BSI component/Board checks pass308 cases without skips. Home/key remain OPEN.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
