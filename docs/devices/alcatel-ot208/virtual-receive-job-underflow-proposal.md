@@ -263,7 +263,8 @@ metadata rather than reconstructing6621 earlier test words.
 `080EAA64`, whose CPU instructions OR2 into`BB544` and clear`BB4C0`. It then
 appends the callback/data record. The actual pending queue at`45BAC` has native
 state0, producer1/consumer0, callback`08184AF9` and packed data`00020040`, matching
-the FIR caller's mode2/volume64. Original C`sub_D9D54`, lines236400–236412, calls
+the FIR caller's raw arguments2/0040. Matching family source identifies0040
+as the encoded sampling selection, not volume. Original C`sub_D9D54`, lines236400–236412, calls
 `sub_197E38`; lines436373–436377 corroborate OR2 and the ordinary marker clear.
 The separate static OR1000 route is not this captured state. No audio activation,
 DSP response, readiness or physical completion is inferred from the queue.

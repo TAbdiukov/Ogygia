@@ -45,6 +45,7 @@ from .sherif import KnownMCUSherif
 from .dsp_bridge import DSPBridgeWrites
 from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
 from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy
+from .afe_pending_audio_start import AFEPendingAudioStart
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -187,6 +188,13 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        audio_start = getattr(self.machine, 'afe_pending_audio_start', None)
+        if audio_start is not None:
+            value = audio_start.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'native_afe_start_configuration_read', **audio_start.trace_snapshot())
+                return value
         receive_job = getattr(self.machine, 'virtual_receive_job_underflow', None)
         if receive_job is not None:
             value = receive_job.read_override(address, width,
@@ -501,6 +509,11 @@ class OT208Board:
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
             self.machine.trace('boot', 'native_upsample_fir_copy', **upsample.trace_snapshot())
             return
+        audio_start = getattr(self.machine, 'afe_pending_audio_start', None)
+        if (audio_start is not None and audio_start.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            self.machine.trace('boot', 'native_afe_pending_start_request', **audio_start.trace_snapshot())
+            return
         if (self.dsp_configuration is not None
                 and self.machine.cpu.reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
                 and self.dsp_configuration.runtime_zero_mode_preflight(address, width, value,
@@ -744,6 +757,7 @@ class OT208Machine(CoreMachine):
         self.dsp_calibration = None
         self.dsp_runtime_request = None
         self.dsp_upsample_fir_copy = None
+        self.afe_pending_audio_start = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -825,6 +839,10 @@ class OT208Machine(CoreMachine):
             if p.mode == 'ui-first' and p.startup_config:
                 self.dsp_upsample_fir_copy = DSPUpsampleFIRCopy(self.firmware.data,
                     memory_read=self.read, registers=lambda n: self.cpu.reg(n), enabled=True)
+                self.afe_pending_audio_start = AFEPendingAudioStart(self.firmware.data,
+                    self.board.afe.backing, memory_read=self.read,
+                    registers=lambda n: self.cpu.reg(n),
+                    fir_snapshot=self.dsp_upsample_fir_copy.snapshot, enabled=True)
             self.board.dsp_configuration.configure_audio_interrupts(
                 audio_snapshot=self.board.dsp_audio_configuration.snapshot,
                 bridge_snapshot=self.board.dsp_bridge.snapshot)
@@ -1850,6 +1868,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
                     dsp_upsample_fir_copy=(self.dsp_upsample_fir_copy.snapshot()
                         if getattr(self, 'dsp_upsample_fir_copy', None) is not None else None),
+                    afe_pending_audio_start=(self.afe_pending_audio_start.snapshot()
+                        if getattr(self, 'afe_pending_audio_start', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()

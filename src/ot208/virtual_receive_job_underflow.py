@@ -366,7 +366,7 @@ class VirtualReceiveJobUnderflowInputs:
         if coexisting_audio_request:
             _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040)
                    and self._ordinary(0xBB4C0, 1) == b'\x00',
-                   'coexisting current flag2 requires the actual pending native audio request(mode2,volume64)')
+                   'coexisting current flag2 requires the actual pending native audio request(packet00020040)')
             for address, size in AUDIO_FLAG_CODE_WINDOWS:
                 offset = address - 0x08000000
                 _guard(self._ordinary(address, size) == self._image[offset:offset + size],
