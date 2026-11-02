@@ -248,3 +248,12 @@ publishes the final record at FIFO2740/2739 and rejects further input; later
 native job consumption is still firmware work. All2740 DSP commands remain
 pending. A direct channel885→filter885 assumption is disproved by the actual
 native write to filter671; only the test expectation was corrected.
+
+Internal headless LSK down/up reaches the native keypad worker and normal MMI
+key preprocessing. The suspected wrong IRQ route is DISPROVED: source8 maps
+to physical7 and the native KBD handler. Released ring01/02 shows down consumed
+and up buffered. MMI now waits synchronously for native startup-melody stop;
+MED state3/stopflag1 awaits its native synth task/end handler. No extra DSP
+reply, notification or completion is supplied. The 88-check routing union
+passes without skips; physical host-key and visible UI transition remain OPEN.
+See the device's keypad-route and native-audio-stop evidence records.

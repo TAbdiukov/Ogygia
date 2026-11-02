@@ -2056,6 +2056,28 @@ in this log.
   seconds, including the skipped native case. Compilation, whitespace and
   independent review pass. All2740 DSP command records remain pending.
 
+### Native keypad route verified; down waits for melody stop
+
+- CONFIRMED internal headless contact7 down/up reaches the native keypad
+  worker and normal MMI processing. Source8 resolves through the executed
+  inverse map to physical7 and the installed `KBD handler`, not EINT.
+  The contrary routing hypothesis is DISPROVED. Native status1 means held;
+  missing earlier matrix reads from a bounded trace does not prove a missed IRQ.
+- The held checkpoint has ring00/01; the later released checkpoint has01/02,
+  getter080E9195 and down already consumed. Applying the earlier queue/getter
+  values to the later capture is DISPROVED. Up remains queued while normal
+  key preprocessing synchronously requests startup-melody stop.
+- CONFIRMED MED waits for native object12748 state2 after its own stopflag1.
+  The object remains state3. Native synth task/end-handler work is required;
+  no host state store, callback invocation or later DSP reply is supplied.
+  The approved single startup reply does not authorize this later lifecycle.
+- [Routing evidence](keypad-route-and-native-buffer-evidence.md) and
+  [the downstream audio wait](keypad-down-up-native-audio-stop-evidence.md)
+  preserve complete external checkpoint identities and binary/C comparisons.
+  The routing regression and existing keypad/controller/eligibility union pass
+  88 checks without skips in1.69 seconds. Only an evidence comment changes
+  production code. Physical host-key and visible-transition acceptance stay OPEN.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

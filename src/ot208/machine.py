@@ -1788,6 +1788,8 @@ class OT208Machine(CoreMachine):
     def publish_keypad_irq(self):
         if not self._pending_contact_irq or not self.profile.interrupts:
             return
+        # Native080E9272 registers source8 as "KBD handler"; boot's inverse
+        # map selects its physical line (7 in the captured unlocked image).
         line = self.native_irq_line(8)
         if line is None:
             return
