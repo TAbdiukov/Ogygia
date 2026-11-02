@@ -128,8 +128,8 @@ No claim is made for live enablement, later request epochs, Home or a physical
 key transition.
 
 Machine exposes `deferred_receive_policy="virtual-underflow"` as a separate
-explicit selector. Its intrinsic default and the current active unlocked
-profile now explicitly selects the separately approved triplet; immediate-word selection alone does not select the deferred
+explicit selector. Its intrinsic default remains `strict`. The active unlocked
+profile explicitly selects the separately approved triplet; immediate-word selection alone does not select the deferred
 provider. The option requires both the approved initial-input policy and the
 verified-request frame-input policy. Its constructor binds their actual owners
 and the actual request/timing owners; it creates no input credit.
@@ -139,7 +139,8 @@ firmware/checkpoint inputs configured, giving137 passing focused cases with no
 skips. Machine tests reject an unproved initial frame, execute the unchanged
 three-read conversion/filter/queue path through Board routing, preserve all
 eight pending records and verify unsupported consumers still delegate to strict
-retirement. Compilation and whitespace checks pass. No live word is enabled.
+retirement. Compilation and whitespace checks pass. At that prepared checkpoint,
+no live word was enabled; the approved continuation is recorded below.
 
 ## Approved live continuation
 
