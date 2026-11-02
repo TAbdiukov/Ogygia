@@ -5,7 +5,8 @@ import struct
 import pytest
 
 from ot208.power_gates import (BASE, FIELD_MASKS, RESET_VALUES, PowerGates,
-                              NATIVE_CON2_WRITE_PC, NATIVE_CON4_WRITE_PC)
+                              NATIVE_CON2_WRITE_PC, NATIVE_CON4_WRITE_PC,
+                              NATIVE_MODE3_SET_PC, NATIVE_MODE3_CLEAR_PC, NATIVE_MODE3_CLEAR4_PC)
 from phoneemu.errors import Trap
 
 
@@ -72,7 +73,7 @@ def test_shared_backing_preserves_existing_canonical_values_and_unrelated_state(
     assert backing[BASE + 0x20] == 0xB800 and backing[0xDEADBEEF] == 123
 
 
-@pytest.mark.parametrize('offset', range(0, 0x34, 4))
+@pytest.mark.parametrize('offset', [*range(0, 0x34, 4), 0x38])
 @pytest.mark.parametrize('width', [0, 1, 4, 8, True, 2.0])
 def test_all_owned_views_require_exact_halfword_width(offset, width):
     power = PowerGates()
@@ -109,8 +110,7 @@ def test_invalid_halfword_values_are_rejected(value):
     assert power.snapshot() == before
 
 
-@pytest.mark.parametrize('address', [BASE - 4, BASE + 2, BASE + 0x34,
-                                    BASE + 0x38, 0x80300000, 0x80200218])
+@pytest.mark.parametrize('address', [BASE - 4, BASE + 2, BASE + 0x34, 0x80300000, 0x80200218])
 def test_unknown_controls_are_left_unhandled(address):
     power = PowerGates()
     before = power.snapshot()
@@ -225,4 +225,115 @@ def test_external_native_tail_authors_exact_halfword_pair_without_other_effects(
                         (NATIVE_CON4_WRITE_PC, BASE + 0x30, 2, 0xF4C2)]
     assert power.read_override(BASE + 8, 2) == power.con4_last_bus_value == 0xF4C2
     assert power.pending_con2_echo is None and power.con4_echo_writes == 1
+    assert power.snapshot()['peripheral_timing_and_ready'] == 'unsupported'
+
+
+def clear4_prefix(power, *, set_pc=NATIVE_MODE3_SET_PC, set_value=0,
+                  clear_pc=NATIVE_MODE3_CLEAR_PC, clear_value=0x23D):
+    assert power.write_override(BASE + 0x18, 2, set_value, pc=set_pc)
+    assert power.write_override(BASE + 0x28, 2, clear_value, pc=clear_pc)
+
+
+def test_mode3_clear4_is_a_separate_request_record_with_no_con2_alias_or_con4_readback():
+    power = PowerGates()
+    power.write_override(BASE + 8, 2, 0xF4C2, pc=NATIVE_CON2_WRITE_PC)
+    power.write_override(BASE + 0x30, 2, 0xF4C2, pc=NATIVE_CON4_WRITE_PC)
+    clear4_prefix(power)
+    canonical = power.read_override(BASE + 8, 2)
+    assert power.pending_clear4_echo == (0x23D, canonical)
+    assert power.write_override(BASE + 0x38, 2, 0x23D, pc=NATIVE_MODE3_CLEAR4_PC)
+    assert power.read_override(BASE + 8, 2) == canonical == 0xF4C2
+    assert power.con4_last_bus_value == 0xF4C2 and power.con4_echo_writes == 1
+    assert power.con4_clear_last_bus_value == 0x23D and power.con4_clear_echo_writes == 1
+    assert power.pending_clear4_echo is None and not power._mode3_set_pending
+    assert BASE + 0x38 not in power.backing
+    state = power.snapshot()['con4_clear_echo']
+    assert state['canonical_alias_and_physical_effects'] == 'unsupported; request record only'
+    with pytest.raises(Trap, match='read value is UNKNOWN'):
+        power.read_override(BASE + 0x38, 2)
+    with pytest.raises(Trap, match='ordered native mode3'):
+        power.write_override(BASE + 0x38, 2, 0x23D, pc=NATIVE_MODE3_CLEAR4_PC)
+
+
+@pytest.mark.parametrize('failure', ['missing_set', 'missing_clear', 'set_pc', 'set_value', 'clear_pc',
+                                    'clear_value', 'reordered', 'intervening', 'changed_canonical'])
+def test_clear4_cannot_be_admitted_without_its_exact_native_prefix(failure):
+    power = PowerGates()
+    if failure == 'missing_set':
+        power.write_override(BASE + 0x28, 2, 0x23D, pc=NATIVE_MODE3_CLEAR_PC)
+    elif failure == 'missing_clear':
+        power.write_override(BASE + 0x18, 2, 0, pc=NATIVE_MODE3_SET_PC)
+    elif failure == 'reordered':
+        power.write_override(BASE + 0x28, 2, 0x23D, pc=NATIVE_MODE3_CLEAR_PC)
+        power.write_override(BASE + 0x18, 2, 0, pc=NATIVE_MODE3_SET_PC)
+    else:
+        changes = {}
+        if failure == 'set_pc': changes['set_pc'] = NATIVE_MODE3_SET_PC + 2
+        elif failure == 'set_value': changes['set_value'] = 1
+        elif failure == 'clear_pc': changes['clear_pc'] = NATIVE_MODE3_CLEAR_PC + 2
+        elif failure == 'clear_value': changes['clear_value'] = 0x23C
+        clear4_prefix(power, **changes)
+        if failure == 'intervening':
+            power.write_override(BASE + 0x20, 2, 0)
+        elif failure == 'changed_canonical':
+            power.backing[BASE + 8] ^= 1
+    before = power.snapshot()
+    with pytest.raises(Trap, match='ordered native mode3'):
+        power.write_override(BASE + 0x38, 2, 0x23D, pc=NATIVE_MODE3_CLEAR4_PC)
+    assert power.snapshot() == before
+
+
+@pytest.mark.parametrize('pc', [None, 0, NATIVE_MODE3_CLEAR4_PC + 2, float(NATIVE_MODE3_CLEAR4_PC), True])
+def test_clear4_wrong_callers_do_not_consume_the_pending_request(pc):
+    power = PowerGates()
+    clear4_prefix(power)
+    before = power.snapshot()
+    with pytest.raises(Trap, match='ordered native mode3'):
+        power.write_override(BASE + 0x38, 2, 0x23D, pc=pc)
+    assert power.snapshot() == before
+
+
+@pytest.mark.parametrize('value', [-1, 0x10000, None, True, 1.0, 0, 0x23C])
+def test_clear4_values_are_strict_and_no_error_consumes_a_valid_prefix(value):
+    power = PowerGates()
+    clear4_prefix(power)
+    before = power.snapshot()
+    with pytest.raises(Trap):
+        power.write_override(BASE + 0x38, 2, value, pc=NATIVE_MODE3_CLEAR4_PC)
+    assert power.snapshot() == before
+
+
+@pytest.mark.parametrize('mode', range(4))
+def test_external_native_mode_helper_records_only_mode3_clear4_without_reads_or_responses(mode):
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE') or os.environ.get('OT208_UNLOCKED_DIR')
+    if not path:
+        pytest.skip('external unlocked firmware input is not configured')
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
+    from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_LR
+    image = load_unlocked(path)[0].data
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    cpu.mem_map(0x08000000, 0x400000)
+    cpu.mem_map(0x80000000, 0x1000)
+    cpu.mem_write(0x08000000, image)
+    power, writes, reads = PowerGates(), [], []
+    def write(cpu, access, address, width, value, user):
+        pc = cpu.reg_read(UC_ARM_REG_PC)
+        assert power.write_override(address, width, value, pc=pc)
+        writes.append((pc, address, width, value))
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=0x80000000, end=0x80000FFF)
+    cpu.hook_add(UC_HOOK_MEM_READ, lambda cpu, access, a, n, v, u: reads.append((a, n)),
+                 begin=0x80000000, end=0x80000FFF)
+    cpu.reg_write(UC_ARM_REG_R0, mode)
+    cpu.reg_write(UC_ARM_REG_LR, 0x08000001)
+    cpu.emu_start(0x080EBE89, 0x08000000, count=30)
+    clear, set_bits = struct.unpack_from('<HH', image, 0x230B94 + 4 * mode)
+    expected = [(NATIVE_MODE3_SET_PC, BASE + 0x18, 2, set_bits),
+                (NATIVE_MODE3_CLEAR_PC, BASE + 0x28, 2, clear)]
+    if mode == 3:
+        assert (clear, set_bits) == (0x23D, 0)
+        expected.append((NATIVE_MODE3_CLEAR4_PC, BASE + 0x38, 2, clear))
+    assert writes == expected and reads == []
+    assert power.read_override(BASE + 8, 2) == ((0xFFFF | set_bits) & ~clear)
+    assert power.con4_clear_echo_writes == (1 if mode == 3 else 0)
     assert power.snapshot()['peripheral_timing_and_ready'] == 'unsupported'

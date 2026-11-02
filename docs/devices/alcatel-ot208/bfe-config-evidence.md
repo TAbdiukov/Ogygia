@@ -74,6 +74,31 @@ UNKNOWN in diagnostics. This is an explicit representative for a proved ignored
 writeback, not a measured analog result or a generic read-by-PC workaround.
 The native instructions and their writable outputs remain unchanged.
 
+## Writable-control metadata for the later native backup
+
+**CONFIRMED runtime/raw:** the later unlocked state-machine function
+`080EB304` reads `80500404` at `080EB3C0`, then stores the halfword at
+`45A08` via `080EB3C2`. Original referenceC `sub_EB04C` atlines253750ff
+confirms this configuration backup and subsequent restore. The unknown
+CALRCOUT high-three-bit lane therefore persists in ordinary RAM; the earlier
+freed-stack/ignored-writeback proof does not authorize this new read.
+
+`calrcout_control_value()` exposes only the already retained writable low13
+bits as metadata for a separate bounded policy. It validates the stored value,
+does not invoke a register read, does not increment read/opaque counters and
+never establishes high-three-bit readback. Snapshot metadata states writable
+mask`1FFF` and unknown mask`E000`. Ordinary `80500404` reads still require
+the existing earlier call guard or stop diagnostically. The following native
+`80500408` read can use the existing exacthalfword configuration interface;
+its documented passive fields are already separately modeled.
+
+Any separate initial-backup policy must preserve unknown bits in the RAM
+shadow and reject future consumers until separately evidenced. These metadata
+accessors alone provide no new opaque read, restore permission, calibration
+result, readiness or DSP measurement. Tests verify all eight possible ignored
+RO write lanes leave the same known control metadata, invalid backing is not
+silently masked, counters remain unchanged, and full404 reads remain strict.
+
 ## Identity boundary and validation
 
 `080EC38E` reads halfword `80500004`. Its value and physical analog revision

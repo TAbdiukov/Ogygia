@@ -18,13 +18,22 @@ Experimental [Alcatel OT-208 bring-up](docs/devices/alcatel-ot208/README.md)
 executes the original bootstrap and renders its authentic 128x128 ALCATEL
 startup logo. Normal launches stop there and show that this is the locked
 image's current support limit; further locked-image bring-up is shelved.
-Home, interactive UI transitions, task/message exchanges and persistence remain
-open. The launcher recognizes its exact supported external image regardless of
+The unlocked variant confirms a native L4-to-MMI task-message exchange. Home,
+interactive UI transitions and persistence remain open. The launcher recognizes
+its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.
 An [explicit external unlocked scatter variant](docs/devices/alcatel-ot208/unlocked-variant.md)
 uses the explicit `profiles/ot208-unlocked.toml` compatibility configuration for
 active bring-up. Supplied clear provisioning data and virtual runtime storage
 allow native initialization to continue; they do not implement the chip cipher.
+Its approved virtual SIM test inputs include one no-response failure and a
+separate [first shutdown-completion policy](docs/devices/alcatel-ot208/virtual-sim-deactivation-candidate.md).
+A clean launch verifies native failure handling, shutdown and FIFO cleanup,
+then reaches the next activation. A separately approved bounded policy covers
+the [remaining three initial attempts](docs/devices/alcatel-ot208/virtual-sim-initial-retries-candidate.md);
+controlled runtime completes all three. MMI startup is continuing through a
+separately approved virtual unresponsive FM interface. Physical card/tuner
+behavior and Home/key support remain open.
 
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and

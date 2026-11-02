@@ -61,6 +61,22 @@ def main(argv=None):
             print('Unlocked compatibility: virtual DSP boot-control peer; DSP execution and algorithms are unsupported.')
         if profile.analog_revision is not None:
             print(f'Explicit virtual analog revision: {profile.analog_revision:#06x}; physical handset revision is unknown.')
+        if profile.calibration_policy == 'virtual-failure':
+            print('Unlocked compatibility: explicit virtual calibration-failure inputs; real measurements remain unknown.')
+        if profile.frame_control_policy == 'virtual-input':
+            print('Unlocked compatibility: explicit virtual frame-control input; real DSP completion remains unknown.')
+        if profile.adc_policy == 'virtual-battery':
+            print('Unlocked compatibility: virtual battery/temperature inputs; physical analog accuracy remains unknown.')
+        if profile.otp_marker_policy == 'virtual-unprovisioned':
+            print('Unlocked compatibility: explicit virtual provisioning marker; the factory value remains unknown.')
+        if profile.sim_policy == 'virtual-no-atr':
+            print('Unlocked compatibility: virtual silent SIM interface; command readback and response timing are test policies.')
+        if profile.sim_shutdown_policy == 'virtual-completion':
+            print('Unlocked compatibility: virtual SIM shutdown completion; physical timing remains unknown.')
+        if profile.sim_retry_policy == 'virtual-no-response':
+            print('Unlocked compatibility: bounded initial SIM retries use virtual no-response and shutdown events.')
+        if profile.fm_serial_policy == 'virtual-no-ack':
+            print('Unlocked compatibility: explicit serial-bus non-acknowledgment test input; FM hardware remains unknown.')
         args.output.mkdir(parents=True, exist_ok=True)
         frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
         categories = set(args.trace.split(','))

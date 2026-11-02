@@ -28,6 +28,9 @@ class RTCRegisters:
             raise ValueError('RTC base must be a page-aligned 32-bit address')
         self.base = base
         self.registers = dict.fromkeys((base + offset for offset in self.LATCH_OFFSETS), 0)
+        # RTC_CII_EN: ten documented R/W event enables. The existing frozen
+        # calendar policy never generates their counter-update events.
+        self.counter_increment_enable = 0
         # Overrides use absolute addresses, matching the MMIO read/write API.
         if reset_values is not None:
             if not isinstance(reset_values, dict):
@@ -53,18 +56,27 @@ class RTCRegisters:
         self._access(address, width, 'read')
         if address == self.base + self.READ_ACK_OFFSET:
             return 0
+        if address == self.base + 0x0C:
+            return self.counter_increment_enable
         if address in self.registers:
             return self.registers[address]
         self._reject(address, width, 'read')
 
     def write(self, address, width, value):
         self._access(address, width, 'write', value)
+        if address == self.base + 0x0C:
+            if value & ~0x3FF:
+                self._reject(address, width, 'write', value)
+            self.counter_increment_enable = value
+            return
         if address not in self.registers:
             self._reject(address, width, 'write', value)
         self.registers[address] = value
 
     def snapshot(self):
         return dict(base=self.base, registers=dict(self.registers),
+                    counter_increment_irq_enable=self.counter_increment_enable,
+                    counter_increment_events='not generated; calendar remains frozen',
                     read_ack_idle=0, calendar_progression='frozen',
                     policy='zero-reset; immediate-native-write-readback; firmware-owned-calendar-and-signatures',
                     physical_year_base_rate_and_commit_protocol='UNKNOWN')

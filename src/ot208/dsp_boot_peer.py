@@ -277,6 +277,10 @@ class VirtualDSPBootPeer:
     def patch_records(self):
         return tuple(self._records)
 
+    def mcu_authored_words(self):
+        """Copy actual MCU stores; virtual replies are never added here."""
+        return dict(self._authored)
+
     def snapshot(self):
         encoded = b''.join(struct.pack('<4H', *record) for record in self._records)
         return dict(policy='EMULATOR POLICY: virtual validated DSP boot-control peer only',

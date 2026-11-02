@@ -49,3 +49,57 @@ bring-up. Keep it restricted to verified native identity readers and labelled
 as virtual input; the physical revision remains UNKNOWN. Strict profiles must
 retain an unknown default. This approval does not permit calibration or RF
 results to be fabricated.
+The user separately approved an explicit virtual calibration-failure input for
+the initial unlocked DSP command7 consumer. Keep it opt-in and labelled as a
+deliberate out-of-range test input selecting native failure/cleanup. It is not
+a physical measurement, recovered error response or successful calibration.
+Other DSP/RF outputs remain diagnostic. The user has lifted the earlier
+major-milestone commit hold; commit and push finished, checked coherent work.
+The user also explicitly approved the prepared virtual frame-control input.
+Keep it guarded by actual native request/caller/state evidence, labelled as a
+virtual accepted test value, and separate from physical DSP completion or
+algorithm execution. Strict profiles retain their ordinary diagnostic behavior.
+The user separately approved virtual battery/temperature ADC inputs for channels
+6 and0. The active profile explicitly selects raw684/294, interpreted through
+native default conversion routines as about3.802V/25.025C. Publish them only
+after an actual native timing request, with fresh epochs and strict unknown
+channels. This is a labelled virtual-board policy, not physical measurements,
+SAR accuracy or RF calibration. Keep the default ADC policy strict.
+The user separately approved the prepared one-byte virtual provisioning-marker
+input FF at logical OTP offset0A for the exact unlocked native consumer. Keep
+it labelled and guarded; the physical marker and its meaning remain UNKNOWN.
+This approval supplies no other unknown security-sector byte, authentic factory
+data or assertion bypass. Default profiles retain strict OTP-marker behavior.
+The user separately approved the prepared virtual SIM test policy: one guarded
+cold-start command readback and one timed no-response failure through the native
+SIM interrupt/handler. Keep its command convention and delay labelled as virtual
+policy. Physical card presence and chip timing remain UNKNOWN. Other SIM
+behavior, including deactivation, stays diagnostic until supported; this is not
+permission for generic successful calls or invented card data. Intrinsic defaults
+remain strict, while the active unlocked profile explicitly selects this input.
+The user separately approved the prepared first virtual SIM shutdown extension:
+two exact native command readbacks and one timed shutdown-complete event through
+the native SIM handler. Keep it opt-in, labelled as virtual policy, and guarded
+by the completed initial failure, actual command stores and exclusive ownership
+handoff. Physical timing remains UNKNOWN. This approval does not supply card
+data, repeated activation/shutdown cycles or generic successful SIM behavior.
+The user subsequently approved the bounded virtual retry extension for exactly
+the remaining three initial activation/failure/shutdown attempts. Each requires
+fresh native commands, one timed no-response input, one timed shutdown-complete
+input and verified native result/cleanup. Keep absolute counters and one shared
+diagnostic uncertainty owner; do not reset previous evidence. This does not
+permit a fourth additional attempt, ATR/card data or general SIM behavior.
+Physical card presence, command readback and electrical timing remain UNKNOWN.
+Intrinsic retry defaults remain strict; the active unlocked profile explicitly
+selects this bounded test input. The earlier Home-milestone commit hold is lifted.
+The user also approved a virtual unresponsive FM interface during unlocked
+startup: supply a non-acknowledgment bit only at verified native FM address
+probes. Keep each caller/request/waveform guard narrow; later probes remain
+diagnostic until their evidence is checked. This supplies no tuner register
+data, successful radio operation, physical pin level or calibration result.
+Each verified legacy request admits at most seven native attempts and requires
+actual GPIO output/direction history for every sample. The separate prepared
+generic ID probe allows only its six native attempts after complete legacy
+startup evidence. Intrinsic FM defaults remain strict; the active unlocked
+profile selects this labelled input. Commit and push finished, checked work
+while continuing toward Home and the physical-key transition.

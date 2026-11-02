@@ -113,3 +113,149 @@ def test_actual_external_boot_control_fragment_uses_halfword_f():
     assert actual == [(BASE, 2, 0xF)]
     assert registers.snapshot()['petev'] == 1
     assert registers.snapshot()['immediate_output'] is None
+
+
+def test_optional_enable_fields_have_no_guessed_reset_or_tdma_output():
+    registers = BPIRegisters(enable_registers=True)
+    for offset in (0xB0, 0xB4):
+        with pytest.raises(Trap, match='reset is not selected'):
+            registers.read(BASE + offset, 2)
+        registers.write(BASE + offset, 2, 0xFFFF)
+        assert registers.read(BASE + offset, 2) == 0xFFFF
+    registers.write(BASE + 0xB0, 2, 0xFF8F)
+    assert registers.read(BASE + 0xB0, 2) == 0xFF8F
+    registers.write(BASE + 0xB8, 2, 0x3FF)
+    with pytest.raises(Trap, match='upper readback UNKNOWN'):
+        registers.read(BASE + 0xB8, 2)
+    snapshot = registers.snapshot()
+    assert snapshot['event_enable_fields'] == [0xFF8F, 0xFFFF, 0x3FF]
+    assert snapshot['immediate_output'] is None
+    assert snapshot['active_slots'] == snapshot['write_slots'] == {}
+    assert 'no automatic' in snapshot['tdma_events_and_validation']
+
+
+def test_unknown_enable_upper_writes_cannot_become_extra_events():
+    registers = BPIRegisters(enable_registers=True)
+    before = registers.snapshot()
+    for value in (0x400, 0x3FFF, 0xFFFF):
+        with pytest.raises(Trap, match='reserved enable bits'):
+            registers.write(BASE + 0xB8, 2, value)
+        assert registers.snapshot() == before
+
+
+def enable_echo_fixture(monkeypatch, pc=0x080E5818):
+    import hashlib
+    from types import SimpleNamespace
+    from ot208 import bpi
+    from ot208.profile import OT208Profile
+    from phoneemu.memory import MemoryRegion
+    image = bytes(range(256)) * (0x400000 // 256)
+    live = bytearray(image)
+    reads = []
+    execution_pc = [pc]
+    monkeypatch.setattr(bpi, 'UNLOCKED_IMAGE_SHA256', hashlib.sha256(image).hexdigest())
+    guards = {}
+    for key, (address, offset, size, _) in bpi.ENABLE_ECHO_GUARDS.items():
+        guards[key] = address, offset, size, hashlib.sha256(image[offset:offset + size]).hexdigest()
+    monkeypatch.setattr(bpi, 'ENABLE_ECHO_GUARDS', guards)
+
+    def read(address, size):
+        reads.append((address, size))
+        match = next(value for value in guards.values() if value[0] == address and value[2] == size)
+        return bytes(live[match[1]:match[1] + size])
+
+    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+                                                  mode='ui-first'),
+                              firmware=SimpleNamespace(data=image),
+                              cpu=SimpleNamespace(reg=lambda index: execution_pc[0]), read=read,
+                              memory=SimpleNamespace(descriptors=[
+                                  MemoryRegion(0x08000000, len(image), permissions='rx'),
+                                  MemoryRegion(0x40000000, 0xA000, permissions='rwx')]))
+    return BPIRegisters(enable_registers=True, machine=machine), machine, live, execution_pc, reads
+
+
+@pytest.mark.parametrize('pc', [0x080E5818, 0x40002A74, 0x40003436])
+def test_exact_native_enable_capture_retains_bus_payload_without_upper_semantics(monkeypatch, pc):
+    registers, _, _, _, reads = enable_echo_fixture(monkeypatch, pc)
+    registers.write(BASE + 0xB8, 2, 0x3FFF)
+    snapshot = registers.snapshot()
+    assert snapshot['event_enable_fields'][2] == 0x3FF
+    assert snapshot['event_enable_bus_writes'][2] == 0x3FFF
+    assert snapshot['opaque_enable_writes'] == 1 and len(reads) == 1
+    assert snapshot['defined_slot_count'] == 42
+    assert 'no extra slots/events' in snapshot['ena2_upper_bits']
+    assert snapshot['immediate_output'] is None
+    with pytest.raises(Trap, match='upper readback UNKNOWN'):
+        registers.read(BASE + 0xB8, 2)
+
+
+def test_native_enable_capture_requires_pc_image_and_immutable_live_code(monkeypatch):
+    from ot208 import bpi
+    registers, machine, live, pc, reads = enable_echo_fixture(monkeypatch)
+    pc[0] += 2
+    with pytest.raises(Trap, match='unproved native PC'):
+        registers.write(BASE + 0xB8, 2, 0x3FFF)
+    assert reads == []
+    pc[0] -= 2
+    offset = bpi.ENABLE_ECHO_GUARDS[pc[0]][1]
+    live[offset] ^= 1
+    with pytest.raises(Trap, match='live enable-store code fingerprint'):
+        registers.write(BASE + 0xB8, 2, 0x3FFF)
+    assert registers.opaque_enable_writes == 0
+    address, offset, size, _ = bpi.ENABLE_ECHO_GUARDS[pc[0]]
+    monkeypatch.setitem(bpi.ENABLE_ECHO_GUARDS, pc[0], (address, offset, size, '0' * 64))
+    with pytest.raises(Trap, match='immutable enable-store code fingerprint'):
+        registers.write(BASE + 0xB8, 2, 0x3FFF)
+    machine.firmware.data += b'!'
+    with pytest.raises(Trap, match='outside exact native capture'):
+        registers.write(BASE + 0xB8, 2, 0x3FFF)
+
+
+@pytest.mark.parametrize('offset', [0xB0, 0xB4, 0xB8])
+def test_enable_capture_keeps_halfword_width(offset):
+    registers = BPIRegisters(enable_registers=True)
+    with pytest.raises(Trap, match='halfword'):
+        registers.write(BASE + offset, 4, 0)
+    with pytest.raises(Trap, match='halfword'):
+        registers.read(BASE + offset, 1)
+    assert registers.event_enable_writes == 0
+
+
+def test_external_native_enable_sequence_is_only_configuration_capture():
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not path:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
+    from types import SimpleNamespace
+    from ot208.variant import load_unlocked
+    from ot208.profile import OT208Profile
+    from phoneemu.memory import MemoryRegion
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_WRITE
+    from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_LR
+    image = load_unlocked(path)[0].data
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0x08000000, len(image))
+    uc.mem_write(0x08000000, image)
+    # Other native stores in this leaf helper author BSI configuration only;
+    # this isolated instruction fixture supplies no device reads or responses.
+    uc.mem_map(0x80220000, 0x1000)
+    uc.mem_map(BASE, 0x1000)
+    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+                                                  mode='ui-first'),
+                              firmware=SimpleNamespace(data=image),
+                              cpu=SimpleNamespace(reg=lambda index: uc.reg_read(UC_ARM_REG_PC)),
+                              read=lambda address, size: bytes(uc.mem_read(address, size)),
+                              memory=SimpleNamespace(descriptors=[
+                                  MemoryRegion(0x08000000, len(image), permissions='rx')]))
+    registers, actual = BPIRegisters(enable_registers=True, machine=machine), []
+
+    def write(cpu, kind, address, width, value, user):
+        actual.append((address, width, value))
+        registers.write(address, width, value)
+
+    uc.hook_add(UC_HOOK_MEM_WRITE, write, begin=BASE, end=BASE + 0xFFF)
+    uc.reg_write(UC_ARM_REG_LR, 0x08000001)
+    uc.emu_start(0x080E57F9, 0x08000000, count=30)
+    assert actual == [(BASE, 2, 0xE), (BASE + 0xB0, 2, 0xFFFF),
+                      (BASE + 0xB4, 2, 0xFFFF), (BASE + 0xB8, 2, 0x3FFF)]
+    assert registers.event_enable_fields == [0xFFFF, 0xFFFF, 0x3FF]
+    assert registers.snapshot()['immediate_output'] is None

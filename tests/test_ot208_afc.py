@@ -25,7 +25,7 @@ def test_power_up_period_retains_full_documented_thirteen_bits(period):
     assert afc.read(BASE, 2) == 0
 
 
-@pytest.mark.parametrize('offset', [0, 4, 0x14])
+@pytest.mark.parametrize('offset', [0, 4, 8, 0xC, 0x10, 0x14])
 @pytest.mark.parametrize('width', [0, 1, 3, 4, 8, None, True, 2.0])
 def test_exact_halfword_access_required_without_mutation(offset, width):
     afc = AFCRegisters()
@@ -56,7 +56,7 @@ def test_period_rejects_out_of_range_and_inexact_values(value):
     assert afc.snapshot() == before
 
 
-@pytest.mark.parametrize('offset', [1, 2, 6, 8, 0xC, 0x10, 0x16, 0x18, 0x100, 0xFFFF])
+@pytest.mark.parametrize('offset', [1, 2, 6, 0x16, 0x18, 0x100, 0xFFFF])
 def test_data_buffers_and_unknown_registers_are_not_zero_or_latches(offset):
     afc = AFCRegisters()
     before = afc.snapshot()
@@ -193,3 +193,93 @@ def test_external_native_data_and_immediate_request_reach_next_strict_peripheral
                         (0x0819278A, 0x80230000, 2, 15)]
     assert cpu.reg_read(UC_ARM_REG_PC) == 0x0819278A
     assert afc.data0_write_buffer == afc.immediate_code == 0 and afc.control == 5
+
+
+@pytest.mark.parametrize('index', [1, 2, 3])
+@pytest.mark.parametrize('value', [0, 1, 0x1004, 0x1FFF])
+def test_remaining_write_buffers_require_native_data_and_never_become_analog_results(index, value):
+    afc = AFCRegisters()
+    address = BASE + 4 * (index + 1)
+    assert afc.snapshot()['data_write_buffers'] == [None] * 4
+    with pytest.raises(Trap, match='no prior native'):
+        afc.read(address, 2)
+    afc.write(address, 2, value)
+    assert afc.read(address, 2) == value and afc.snapshot()['data_write_buffers'][index] == value
+    assert afc.data0_write_buffer is None and afc.immediate_requests == 0 and afc.immediate_code is None
+
+
+@pytest.mark.parametrize('index', [1, 2, 3])
+@pytest.mark.parametrize('value', [-1, 0x2000, 0xFFFF, None, True, 1.0])
+def test_additional_buffer_reserved_or_inexact_data_stays_diagnostic(index, value):
+    afc = AFCRegisters()
+    before = afc.snapshot()
+    with pytest.raises(Trap, match=f'DAT{index} value'):
+        afc.write(BASE + 4 * (index + 1), 2, value)
+    assert afc.snapshot() == before
+
+
+@pytest.mark.parametrize('index', [1, 2, 3])
+@pytest.mark.parametrize('control', [1, 2, 4, 8, 0x10, 0x20])
+def test_other_buffers_do_not_bypass_active_read_write_or_unknown_control_modes(index, control):
+    afc = AFCRegisters()
+    afc.control = control
+    for operation in (lambda: afc.read(BASE + 4 * (index + 1), 2),
+                      lambda: afc.write(BASE + 4 * (index + 1), 2, 0)):
+        with pytest.raises(Trap, match='outside modeled write-buffer modes'):
+            operation()
+
+
+def test_only_dat0_updates_the_immediate_request_code():
+    afc = AFCRegisters()
+    afc.write(BASE + 4, 2, 7)
+    afc.write(BASE, 2, 5)
+    for index in (1, 2, 3):
+        afc.write(BASE + 4 * (index + 1), 2, index)
+        assert afc.immediate_code == 7 and afc.immediate_requests == 1
+    values = afc.snapshot()['data_write_buffers']
+    assert values == [7, 1, 2, 3]
+    values[1] = 0
+    assert afc.read(BASE + 8, 2) == 1
+
+
+def test_stopped_model_buffer_upgrade_preserves_dat0_and_other_established_fields():
+    afc = AFCRegisters()
+    afc.write(BASE + 4, 2, 0x1004)
+    afc.write(BASE, 2, 5)
+    for index in (1, 2, 3):
+        delattr(afc, f'data{index}_write_buffer')
+    afc.initialize_data_buffers()
+    assert afc.snapshot()['data_write_buffers'] == [0x1004, None, None, None]
+    assert afc.control == 5 and afc.immediate_code == 0x1004
+    afc.write(BASE + 8, 2, 5)
+    afc.initialize_data_buffers()
+    assert afc.read(BASE + 8, 2) == 5
+
+
+def test_external_native_frame_fragment_programs_all_four_write_buffers_without_output_event():
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE') or os.environ.get('OT208_UNLOCKED_DIR')
+    if not path:
+        pytest.skip('external unlocked firmware input is not configured')
+    import struct
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_WRITE
+    from unicorn.arm_const import UC_ARM_REG_PC
+    image = load_unlocked(path)[0].data
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    for address, size in ((0x40000000, 0xA000), (0xBB000, 0x1000), (BASE, 0x1000)):
+        cpu.mem_map(address, size)
+    # Runtime SRAM354E is a byte-for-byte copy of external ROM827FADE.
+    # Include the original PC-relative literal pool through3764.
+    cpu.mem_write(0x4000354E, image[0x27FADE:0x27FCF8])
+    values = (0, 0x1004, 0x1004, 0, 0x1FFF)
+    cpu.mem_write(0xBB54E, struct.pack('<5H', *values))
+    afc, stores = AFCRegisters(), []
+    def write(cpu, kind, address, width, value, user):
+        stores.append((cpu.reg_read(UC_ARM_REG_PC), address, width, value))
+        afc.write(address, width, value)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=BASE, end=BASE + 0xFFF)
+    cpu.emu_start(0x4000354F, 0x40003566, count=30)
+    assert stores == [(pc, BASE + offset, 2, value) for pc, offset, value in
+        zip((0x40003554, 0x40003558, 0x4000355C, 0x40003560, 0x40003564), range(0, 0x14, 4), values)]
+    assert afc.snapshot()['data_write_buffers'] == list(values[1:])
+    assert afc.immediate_requests == 0 and afc.immediate_code is None and afc.control == 0

@@ -72,26 +72,26 @@
     {
       "name": "GPT countdowns, read-clear status and mapped controller levels",
       "confidence": "STRONG INFERENCE",
-      "evidence_kind": "BINARY; DOCUMENTATION; HOST_FIXTURE",
+      "evidence_kind": "BINARY; DOCUMENTATION; HOST_FIXTURE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "Instruction timing, restart phase and arbitration are policy. Native periodic GPT expirations and timer-driven task wakeups remain unaccepted; observed L1 dispatch alone does not establish either.",
+      "limits": "Instruction timing, restart phase and arbitration are policy. Cold continuation observes native-programmed GPT expiration and its native interrupt handler. Timer-driven task wakeups remain unaccepted.",
       "implementation": "src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/timer-evidence.md", "tests/test_ot208_timer_delivery.py"]
     },
     {
-      "name": "Native task creation and validated L1 dispatch",
+      "name": "Native task creation, dispatch and keypad worker",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Clean unlocked evidence confirms 24 native task creations and two L1 task dispatches. DRVHISR is excluded from normal task acceptance; task messages, keypad worker arrival and GUI keys remain open.",
+      "limits": "Nominal-clock cold unlocked continuation confirms 24 task creations, 25 validated dispatches, keypad worker entry and one matched L4-to-MMI queue transfer. DRVHISR is excluded from normal task acceptance; Home and GUI key callbacks remain open.",
       "implementation": "src/ot208/task_evidence.py:NativeTaskEvidence; src/ot208/queue_evidence.py:NativeQueueEvidence",
       "evidence": ["docs/devices/alcatel-ot208/unlocked-progress.md", "docs/devices/alcatel-ot208/queue-evidence.md", "tests/test_ot208_task_evidence.py"]
     },
     {
-      "name": "TDMA counter and inactive interrupt-position configuration",
+      "name": "TDMA counter, buffered positions and bounded timing requests",
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "The native counter wait completes with explicit instruction timing and zero phase. Physical calibration, active TDMA events and radio interrupts remain unsupported.",
+      "limits": "Instruction timing and initial phase are explicit policy. Cold continuation observes timed MCU CTIRQ pulses. Explicit virtual battery inputs use native AUX timing; physical ADC/RF measurements, clock calibration and DSP algorithms remain unsupported.",
       "implementation": "src/ot208/tdma_clock.py:TDMAClock",
       "evidence": ["docs/devices/alcatel-ot208/tdma-evidence.md", "tests/test_ot208_tdma_clock.py"]
     },
@@ -104,11 +104,11 @@
       "evidence": ["docs/devices/alcatel-ot208/power-gates-evidence.md", "docs/devices/alcatel-ot208/dsp-patch-evidence.md", "docs/devices/alcatel-ot208/afe-config-evidence.md"]
     },
     {
-      "name": "BSI boot context and inactive-slot configuration",
+      "name": "BSI boot context, inactive slots and bounded immediate output",
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "Boot-data reset values are explicit virtual inputs. Passive slot/control forms are tested; immediate transfers, active RF events and external transceiver responses remain diagnostic.",
+      "limits": "Boot-data reset values are explicit virtual inputs. Cold continuation records ten bounded native immediate digital transmissions. Timed slots, external transceiver responses and RF results remain unsupported.",
       "implementation": "src/ot208/bsi.py:BSIRegisters",
       "evidence": ["docs/devices/alcatel-ot208/bsi-evidence.md", "tests/test_ot208_bsi.py"]
     }
@@ -117,7 +117,7 @@
     {
       "name": "Strict unknown service and essential MMIO diagnostics",
       "confidence": "CONFIRMED",
-      "limits": "No generic return-zero service fallback. Strict original and unlocked research still stop on essential cipher outputs; explicit compatibility policies do not implement the hardware cipher. Native task messages and complete UI readiness remain open.",
+      "limits": "No generic return-zero service fallback. Strict original and unlocked research still stop on essential cipher outputs; explicit compatibility policies do not implement the hardware cipher. One native L4-to-MMI transfer is confirmed; complete UI readiness remains open.",
       "implementation": "src/ot208/machine.py:OT208Board; src/phoneemu/machine.py:CoreMachine",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     },
@@ -144,6 +144,41 @@
       "limits": "The unlocked virtual-storage profile reads an external native-default prefix with a native-derived check byte. Factory identity and physical SecSi layout are UNKNOWN; unknown data and wider reads remain diagnostic.",
       "implementation": "src/ot208/flash.py:NorFlash; src/ot208/flash_bus.py:FlashBus; src/ot208/variant.py:unlocked_virtual_identity",
       "evidence": ["docs/devices/alcatel-ot208/flash-evidence.md", "docs/devices/alcatel-ot208/unlocked-progress.md"]
+    },
+    {
+      "name": "Explicit virtual SIM command readback and no-response failure",
+      "confidence": "CONFIRMED",
+      "virtual_policy": true,
+      "limits": "The approved unlocked policy admits one exact native cold-start command and one timed failure through the native SIM interrupt handler. Readback and timing are emulator policies; physical card presence, generic SIM behavior and deactivation remain unknown or unsupported. Enabled cold-run acceptance is recorded separately.",
+      "implementation": "src/ot208/virtual_sim_no_atr.py:VirtualSIMNoATR; src/ot208/machine.py:OT208Machine",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-sim-no-atr-candidate.md", "tests/test_ot208_virtual_sim_integration.py"]
+    },
+    {
+      "name": "Explicit first virtual SIM shutdown completion",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "Separately approved exact command readbacks and one timed shutdown-complete input use native stores, interrupt delivery and the firmware handler. Clean-source acceptance includes native FIFO cleanup. Physical timing and card data remain unknown; further cycles require their own explicit bounded policy.",
+      "implementation": "src/ot208/virtual_sim_deactivation.py:VirtualSIMDeactivation",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-sim-deactivation-candidate.md", "tests/test_ot208_virtual_sim_deactivation_integration.py"]
+    },
+    {
+      "name": "Explicit bounded remaining initial SIM attempts",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "User-approved test policy supplies one timed no-response and shutdown-complete input per fresh native request for exactly three further initial attempts. Controlled runtime completes these native handlers and cleanup, preserving cumulative counters and shared diagnostic uncertainty. Uninterrupted corrected-source Home and key transitions remain open. Physical card presence, command readback and timing are UNKNOWN; card data and further attempts remain unsupported.",
+      "implementation": "src/ot208/virtual_sim_initial_retries.py:VirtualSIMInitialRetries",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-sim-initial-retries-candidate.md", "tests/test_ot208_virtual_sim_initial_retries.py", "tests/test_ot208_sim_initial_retries_integration.py"]
+    },
+    {
+      "name": "Explicit unresponsive FM startup interface",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "User-approved address non-acknowledgment input requires verified native MMI/FM callers, actual GPIO direction/output/address waveform and fresh retry epochs. Only the sampled bit is supplied; native masks discard other unknown input lanes. No tuner register data, physical pin level, successful radio operation or measurement is supplied. Later callers remain diagnostic until checked; full GUI acceptance remains open.",
+      "implementation": "src/ot208/virtual_fm_no_ack.py:VirtualFMNoAck",
+      "evidence": ["docs/devices/alcatel-ot208/gpio46-serial-evidence.md", "tests/test_ot208_virtual_fm_no_ack.py", "tests/test_ot208_fm_serial_integration.py"]
     }
   ],
   "at_channels": [],
@@ -162,7 +197,7 @@
     "example": "profiles/ot208-bringup.toml",
     "unlocked_example": "profiles/ot208-unlocked.toml",
     "reference": "docs/devices/alcatel-ot208/README.md",
-    "policy": "Normal original-image launches stop at the accepted native logo. Active unlocked bring-up explicitly selects provided-clear SECRO and virtual NVRAM; native task creation/L1 dispatch is confirmed. Task messages, GUI keys, persistence, save states and AT interfaces remain open. Unknown essential behavior stays diagnostic."
+    "policy": "Normal original-image launches stop at the accepted native logo. Active unlocked bring-up explicitly selects provided-clear SECRO, virtual NVRAM and nominal clock-domain timing. Native tasks, keypad worker and one L4-to-MMI queue exchange are confirmed. Home, GUI keys, persistence, save states and AT remain open. Unknown essential behavior stays diagnostic."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot208/README.md",

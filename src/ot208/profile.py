@@ -71,7 +71,17 @@ class OT208Profile:
     security_replay: str | None = None
     secro_policy: str = 'strict'
     nvram_policy: str = 'strict'
+    otp_marker_policy: str = 'strict'
+    sim_policy: str = 'strict'
+    sim_shutdown_policy: str = 'strict'
+    sim_retry_policy: str = 'strict'
+    fm_serial_policy: str = 'strict'
     dsp_policy: str = 'strict'
+    calibration_policy: str = 'strict'
+    frame_control_policy: str = 'strict'
+    adc_policy: str = 'strict'
+    adc_voltage_raw: int | None = None
+    adc_temperature_raw: int | None = None
     analog_revision: int | None = None
     keypad_irq: bool = True
     poll_limit: int = 10000
@@ -110,11 +120,55 @@ class OT208Profile:
         if self.nvram_policy == 'virtual' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or self.secro_policy != 'provided-clear'):
             raise ValueError('virtual NVRAM requires alnl1-unlocked, ui-first and provided-clear SECRO')
+        if self.otp_marker_policy not in ('strict', 'virtual-unprovisioned'):
+            raise ValueError('otp_marker_policy must be strict or explicitly selected virtual-unprovisioned')
+        if self.otp_marker_policy == 'virtual-unprovisioned' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or self.nvram_policy != 'virtual' or not self.nor_identification):
+            raise ValueError('virtual-unprovisioned OTP marker requires the unlocked virtual-NVRAM profile and NOR')
         if self.dsp_policy not in ('strict', 'boot-peer'):
             raise ValueError('dsp_policy must be strict or explicitly selected boot-peer')
         if self.dsp_policy == 'boot-peer' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or not self.startup_config):
             raise ValueError('DSP boot-peer requires alnl1-unlocked, ui-first and startup configuration')
+        if self.calibration_policy not in ('strict', 'virtual-failure'):
+            raise ValueError('calibration_policy must be strict or explicitly selected virtual-failure')
+        if self.calibration_policy == 'virtual-failure' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or self.dsp_policy != 'boot-peer'):
+            raise ValueError('virtual-failure calibration_policy requires alnl1-unlocked, ui-first and DSP boot-peer')
+        if self.frame_control_policy not in ('strict', 'virtual-input'):
+            raise ValueError('frame_control_policy must be strict or explicitly selected virtual-input')
+        if self.frame_control_policy == 'virtual-input' and self.calibration_policy != 'virtual-failure':
+            raise ValueError('virtual-input frame_control_policy requires the explicit unlocked virtual-failure profile')
+        if self.sim_policy not in ('strict', 'virtual-no-atr'):
+            raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr')
+        if self.sim_policy == 'virtual-no-atr' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or self.frame_control_policy != 'virtual-input'
+                or not self.timers or not self.interrupts):
+            raise ValueError('virtual-no-atr SIM requires the unlocked virtual-input profile with timers and interrupts')
+        if self.sim_shutdown_policy not in ('strict', 'virtual-completion'):
+            raise ValueError('sim_shutdown_policy must be strict or explicitly selected virtual-completion')
+        if self.sim_shutdown_policy == 'virtual-completion' and self.sim_policy != 'virtual-no-atr':
+            raise ValueError('virtual-completion SIM shutdown requires the explicit virtual-no-atr SIM policy')
+        if self.sim_retry_policy not in ('strict', 'virtual-no-response'):
+            raise ValueError('sim_retry_policy must be strict or explicitly selected virtual-no-response')
+        if self.sim_retry_policy == 'virtual-no-response' and (
+                self.sim_policy != 'virtual-no-atr' or self.sim_shutdown_policy != 'virtual-completion'):
+            raise ValueError('virtual-no-response SIM retries require both explicit initial SIM policies')
+        if self.fm_serial_policy not in ('strict', 'virtual-no-ack'):
+            raise ValueError('fm_serial_policy must be strict or explicitly selected virtual-no-ack')
+        if self.fm_serial_policy == 'virtual-no-ack' and (
+                self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.frame_control_policy != 'virtual-input' or not self.gpio or not self.startup_config):
+            raise ValueError('virtual-no-ack FM serial input requires the unlocked virtual-input GPIO/startup profile')
+        if self.adc_policy not in ('strict', 'virtual-battery'):
+            raise ValueError('adc_policy must be strict or explicitly selected virtual-battery')
+        for name in ('adc_voltage_raw', 'adc_temperature_raw'):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or not 0 <= value <= 0x3FF):
+                raise ValueError(f'{name} must be null or an explicit unsigned 10-bit ADC input')
+        if self.adc_policy == 'virtual-battery' and (self.frame_control_policy != 'virtual-input'
+                or not self.timers or self.adc_voltage_raw is None or self.adc_temperature_raw is None):
+            raise ValueError('virtual-battery adc_policy requires the unlocked virtual-input profile, timers and both explicit raw inputs')
         if self.analog_revision is not None:
             if type(self.analog_revision) is not int or not 0 <= self.analog_revision <= 0xFFFF:
                 raise ValueError('analog_revision must be null or an explicit unsigned halfword')

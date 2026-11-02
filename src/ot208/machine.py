@@ -29,7 +29,7 @@ from .task_evidence import NativeTaskEvidence
 from .tdma_clock import TDMAClock
 from .bsi import BSIRegisters
 from .dsp_patch import DSPPatchConfiguration
-from .afe_config import AFEConfiguration
+from .afe_config import AFEConfiguration, OpaqueAFECoefficientRead
 from .power_gates import PowerGates
 from .queue_evidence import NativeQueueEvidence
 from .apc import APCRegisters
@@ -39,6 +39,45 @@ from .bfe_config import BFEConfiguration
 from .analog_revision import AnalogRevisionInput
 from .bpi import BPIRegisters
 from .opaque_dsp_word import OpaqueDSPBootWord
+from .dsp_configuration import DSPNativeConfiguration
+from .dsp_audio_configuration import DSPAudioConfiguration
+from .sherif import KnownMCUSherif
+from .dsp_bridge import DSPBridgeWrites
+from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
+from .opaque_debug_assert import OpaqueDSPDebugControl
+from .opaque_audio_control import OpaqueDSPAudioControl
+from .opaque_vlb_control import OpaqueAFEVLBControl
+from .opaque_vlb_set import OpaqueAFEVLBSet
+from .opaque_bfe_backup import OpaqueBFEBackup
+from .opaque_bfe_setup import OpaqueBFECalibrationSetup
+from .dsp_calibration import DSPCalibrationRequestCapture
+from .opaque_frame_marker import OpaqueDSPFrameMarker
+from .opaque_dsp_debug_cache import OpaqueDSPDebugCache
+from .opaque_dsp_debug_discard import OpaqueDSPDebugDiscard
+from .slow_clock import SlowClockFrequencyRequest, OWNED as SLOW_CLOCK_PORTS
+from .virtual_calibration_failure import VirtualCalibrationFailureInputs
+from .virtual_frame_marker import VirtualFrameMarkerInput
+from .opaque_dsp_masked_echo import OpaqueDSPMaskedFieldEcho
+from .opaque_dsp_bit0_control import OpaqueDSPBit0ControlEcho
+from .auxadc import AuxiliaryADC
+from .virtual_auxadc import VirtualAuxiliaryADC
+from .dma_idle import DMAIdleStatus
+from .sim_startup import SIMPassiveStartup
+from .opaque_idle_emi_fence import OpaqueIdleEMIFenceRead
+from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead
+from .opaque_sim_status import OpaqueSIMStatusRead
+from .opaque_sim_control import OpaqueSIMControlRead
+from .opaque_sim_status_second import OpaqueSIMSecondStatusRead
+from .virtual_sim_no_atr import VirtualSIMNoATR
+from .opaque_sim_diagnostics import OpaqueSIMDiagnostics
+from .opaque_sim_deactivation_probe import OpaqueSIMDeactivationProbe
+from .virtual_sim_deactivation import VirtualSIMDeactivation
+from .opaque_sim_retry_status import OpaqueSIMRetryStatusRead
+from .virtual_sim_initial_retries import VirtualSIMInitialRetries
+from .virtual_fm_no_ack import VirtualFMNoAck
+from .virtual_fm_id_no_ack import VirtualFMIDNoAck
+from .idle_sleep import MCUIdleSleep
+from .virtual_otp_marker import VirtualOTPMarkerInput
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
@@ -60,9 +99,21 @@ class OT208Board:
     def __init__(self, machine):
         self.machine = machine
         self.accesses = deque(maxlen=64)
+        self.gpio_accesses = deque(maxlen=128)
         self.remap_state = 0
         self.config = {}
         self.dsp_peer = None
+        self.dsp_configuration = None
+        self.dsp_audio_configuration = None
+        self.sherif = None
+        self.dsp_bridge = None
+        self.dsp_runtime_audio_copy = None
+        self.dma = (DMAIdleStatus()
+            if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
+        self.sim_startup = (SIMPassiveStartup(retain_baud_rate=True, retain_configuration=True,
+                                            retain_wait_time=True, retain_fifo_flush=True,
+                                            retain_retry_limits=True, retain_tide_configuration=True)
+                    if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.analog_revision = (AnalogRevisionInput(machine.firmware.data, memory_read=machine.read,
                                                    value=machine.profile.analog_revision)
                                 if machine.profile.analog_revision is not None else None)
@@ -72,22 +123,40 @@ class OT208Board:
                         if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.patch = (DSPPatchConfiguration(self.config)
                       if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
-        self.afe = (AFEConfiguration(self.config)
+        self.afe = (AFEConfiguration(self.config, retain_iir_request=machine.profile.dsp_policy == 'boot-peer')
                     if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
         self.bfe = (BFEConfiguration(self.config, machine=machine,
                                     opaque_calrcout=machine.profile.mode == 'ui-first')
                     if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config else None)
+        self.auxadc = (AuxiliaryADC(self.config,
+            timing_snapshot=(lambda: machine.tdma_clock.snapshot()) if machine.profile.timers else None)
+            if machine.profile.variant == UNLOCKED_VARIANT and machine.profile.startup_config
+            and machine.profile.frame_control_policy == 'virtual-input' else None)
+        if machine.profile.adc_policy == 'virtual-battery':
+            self.auxadc = VirtualAuxiliaryADC(self.config,
+                raw_samples={6: machine.profile.adc_voltage_raw, 0: machine.profile.adc_temperature_raw},
+                timing_snapshot=lambda: machine.tdma_clock.snapshot(), enabled=True)
         self.seed_state = 'idle'
+        self.slow_clock = None
         self.conversions = 0
         self.last_poll = None
         self.poll_count = 0
+        self.bounded_poll_waits = 0
+        self.last_bounded_poll_deadline = None
 
     def access(self, address, width, direction, value=None):
         event = dict(address=address, width=width, direction=direction,
                      value=value, pc=self.machine.cpu.reg(15), task='bootstrap')
         self.accesses.append(event)
+        if 0x80120000 <= address < 0x80121000:
+            self.gpio_accesses.append(event)
         self.machine.trace('mmio', 'access', **event)
         return event
+
+    def reschedule_timing(self):
+        callback = getattr(self.machine, 'request_deadline_reschedule', None)
+        if callback is not None:
+            callback()
 
     def read(self, address, width):
         try:
@@ -100,12 +169,78 @@ class OT208Board:
         self.poll_count = self.poll_count + 1 if key == self.last_poll else 1
         self.last_poll = key
         if self.poll_count > self.machine.profile.poll_limit:
+            pending_deadline = getattr(self.auxadc, 'pending_poll_deadline', None)
+            deadline = pending_deadline(address, width) if callable(pending_deadline) else None
+            if (type(deadline) is int and deadline > self.machine.device_clock()):
+                self.bounded_poll_waits = getattr(self, 'bounded_poll_waits', 0) + 1
+                self.last_bounded_poll_deadline = deadline
+                return value  # A verified pending event has a fixed future deadline; keep the poll count.
             raise Trap(f'Poll stalled: address={address:#010x}, width={width}, '
                        f'pc={key[2]:#010x}, value={value:#x}, count={self.poll_count}')
         return value
 
     def read_value(self, address, width):
         p = self.machine.profile
+        if self.slow_clock is not None and address in SLOW_CLOCK_PORTS:
+            value = self.slow_clock.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
+        fault = getattr(self.machine, 'virtual_calibration_failure', None)
+        if fault is not None and address in (0x500000B0, 0x500000B6, 0x500000B8):
+            value = fault.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
+        marker_input = getattr(self.machine, 'virtual_frame_marker', None)
+        if marker_input is not None and address == 0x50000232:
+            value = marker_input.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
+        for control in (getattr(self.machine, 'opaque_debug_control', None),
+                        getattr(self.machine, 'opaque_audio_control', None),
+                        getattr(self.machine, 'opaque_afe_coefficients', None),
+                        getattr(self.machine, 'opaque_afe_vlb', None),
+                        getattr(self.machine, 'opaque_afe_vlb_set', None),
+                        getattr(self.machine, 'opaque_bfe_backup', None),
+                        getattr(self.machine, 'opaque_bfe_setup', None),
+                        getattr(self.machine, 'opaque_dsp_debug_cache', None),
+                        getattr(self.machine, 'opaque_dsp_debug_discard', None),
+                        getattr(self.machine, 'opaque_dsp_masked_echo', None),
+                        getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                        getattr(self.machine, 'opaque_idle_emi_recovery', None),
+                        getattr(self.machine, 'opaque_idle_emi_fence', None),
+                        getattr(self.machine, 'opaque_sim_status', None),
+                        getattr(self.machine, 'opaque_sim_status_second', None),
+                        getattr(self.machine, 'opaque_sim_retry_status', None),
+                        getattr(self.machine, 'opaque_sim_control', None),
+                        getattr(self.machine, 'virtual_sim_initial_retries', None),
+                        getattr(self.machine, 'virtual_fm_id_no_ack', None),
+                        getattr(self.machine, 'virtual_fm_no_ack', None),
+                        getattr(self.machine, 'opaque_sim_diagnostics', None),
+                        getattr(self.machine, 'opaque_sim_deactivation_probe', None),
+                        getattr(self.machine, 'virtual_sim_deactivation', None),
+                        getattr(self.machine, 'virtual_sim_no_atr', None),
+                        getattr(self.machine, 'dsp_calibration', None),
+                        getattr(self.machine, 'opaque_frame_marker', None)):
+            if control is not None:
+                value = control.read_override(address, width, pc=self.machine.cpu.reg(15),
+                                              sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                if value is not None:
+                    if (control.sequence_pending
+                            and getattr(self.machine, '_active_opaque_control', None) is not control):
+                        self.machine.arm_opaque_control_sequence(control)
+                    return value
+        if self.sherif is not None:
+            value = self.sherif.read_override(address, width)
+            if value is not None:
+                return value
+        for bridge in (getattr(self, 'dsp_runtime_audio_copy', None), self.dsp_bridge):
+            if bridge is not None:
+                value = bridge.read_override(address, width)
+                if value is not None:
+                    return value
         opaque = getattr(self.machine, 'opaque_dsp_word', None)
         if opaque is not None:
             value = opaque.read_override(address, width, pc=self.machine.cpu.reg(15),
@@ -117,6 +252,15 @@ class OT208Board:
             value = self.analog_revision.read_override(address, width, pc=self.machine.cpu.reg(15))
             if value is not None:
                 return value
+        if self.dsp_configuration is not None:
+            value = self.dsp_configuration.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+            if value is not None:
+                return value
+        if self.dsp_audio_configuration is not None:
+            value = self.dsp_audio_configuration.read_override(address, width)
+            if value is not None:
+                return value
         if self.dsp_peer is not None:
             value = self.dsp_peer.read_override(address, width, pc=self.machine.cpu.reg(15))
             if value is not None:
@@ -126,6 +270,19 @@ class OT208Board:
                 value = peripheral.read_override(address, width)
                 if value is not None:
                     return value
+        if self.dma is not None and 0x80030000 <= address < 0x80031000:
+            value = self.dma.read_override(address, width)
+            if value is not None:
+                return value
+        sim = getattr(self, 'sim_startup', None)
+        if sim is not None and 0x80140000 <= address < 0x80141000:
+            value = sim.read_override(address, width)
+            if value is not None:
+                return value
+        if self.auxadc is not None and 0x80270000 <= address < 0x80270030:
+            value = self.auxadc.read_override(address, width, pc=self.machine.cpu.reg(15))
+            if value is not None:
+                return value
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80220000 <= address < 0x80221000:
             return self.machine.bsi.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80250000 <= address < 0x80251000:
@@ -136,8 +293,12 @@ class OT208Board:
             return self.machine.bpi.read(address, width)
         if p.variant == UNLOCKED_VARIANT and p.timers and address in (
                 0x80200000, 0x80200004, 0x80200008, 0x8020000C,
-                0x80200010, 0x80200014, 0x80200018,
-                0x80200180, 0x80200188, 0x8020018C, 0x80200190):
+                0x80200010, 0x80200014, 0x80200018, 0x80200020, 0x80200024, 0x80200030, 0x80200034,
+                0x80200154, 0x80200174, 0x80200180, 0x80200184, 0x80200188, 0x8020018C, 0x80200190):
+            return self.machine.tdma_clock.read(address, width)
+        if (p.variant == UNLOCKED_VARIANT and p.timers
+                and address in (0x80200150, 0x8020016C, 0x80200400, 0x80200404)
+                and getattr(getattr(self.machine, 'tdma_clock', None), 'timed_events', False)):
             return self.machine.tdma_clock.read(address, width)
         if self.startup is not None:
             value = self.startup.read_override(address, width)
@@ -146,8 +307,23 @@ class OT208Board:
         if (p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000100
                 and width == 2 and address in self.config):
             return self.config[address]  # PLLCON native configuration, never a lock/ready response.
+        if (p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000118
+                and type(width) is int and width == 2 and address in self.config):
+            value = self.config[address]
+            if type(value) is not int or not 0 <= value <= 0xFFFF:
+                raise Trap('Unsupported OT208 MCUCLK_CON: retained native configuration is invalid')
+            return value  # Actual MCU-authored R/W selectors, not a clock-speed or lock acknowledgement.
+        if (p.variant == UNLOCKED_VARIANT and p.memory_controller and self.remap_state == 3
+                and address in (0x80010000, 0x80010008) and type(width) is int and width == 4
+                and address in self.config):
+            value = self.config[address]
+            if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
+                raise Trap('Unsupported OT208 EMI timing: retained native configuration is invalid')
+            return value  # Native-authored timing control only; no memory transfer or physical-clock response.
         if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x80000114 and width == 2:
-            return self.config.get(address, 0)  # SLEEP_CON reset; native IRQ clears MCU/AHB requests.
+            # Native IRQ RMW uses this request shadow. Primary fields are WO:
+            # this is virtual-board control state, never a physical status read.
+            return self.config.get(address, 0)
         if p.variant == UNLOCKED_VARIANT and p.clock_setup and address == 0x8000011C and width == 2:
             return self.config.get(address, 0x33)  # Documented DSP selector fields reset to3 each.
         if (p.variant == UNLOCKED_VARIANT and p.advanced_startup and width == 2
@@ -156,7 +332,8 @@ class OT208Board:
         if p.security_engine and address in (0x801700C0, 0x801700C4, 0x801700C8, 0x801700CC, 0x801700D0):
             return self.machine.security.read(address, width)
         if p.timestamp and address == 0x80200230 and width == 4:
-            return (self.machine.instruction_clock() // p.timestamp_divisor) & 0xFFFFFF
+            clock = getattr(self.machine, 'device_clock', self.machine.instruction_clock)
+            return (clock() // p.timestamp_divisor) & 0xFFFFFF
         if (p.rtc_calendar and 0x80210000 <= address < 0x80210100 and
                 (p.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
             return self.machine.rtc.read(address, width)
@@ -175,7 +352,9 @@ class OT208Board:
             if 0x80020100 <= address < 0x80020200:
                 return self.machine.external_interrupts.read(address, width)
         if p.timers and 0x80100000 <= address < 0x80101000:
-            return self.machine.timers.read(address, width)
+            value = self.machine.timers.read(address, width)
+            self.machine.publish_timer_irq()
+            return value
         if (p.advanced_startup and address in self.ADVANCED_SHADOWS
                 and width in self.ADVANCED_SHADOWS[address][0]):
             return self.config.get(address, 0) & ((1 << (8 * width)) - 1)
@@ -214,8 +393,90 @@ class OT208Board:
     def write(self, address, width, value):
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
+        pending_control = getattr(self.machine, '_active_opaque_control', None)
+        if (pending_control is not None and pending_control.sequence_pending
+                and pending_control in (getattr(self.machine, 'virtual_sim_no_atr', None),
+                                        getattr(self.machine, 'opaque_sim_diagnostics', None),
+                                        getattr(self.machine, 'opaque_sim_deactivation_probe', None),
+                                        getattr(self.machine, 'opaque_sim_retry_status', None),
+                                        getattr(self.machine, 'virtual_sim_initial_retries', None),
+                                        getattr(self.machine, 'virtual_fm_no_ack', None),
+                                        getattr(self.machine, 'virtual_fm_id_no_ack', None),
+                                        getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                                        getattr(self.machine, 'virtual_sim_deactivation', None))
+                and pending_control.write_override(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            return  # Preflight pending SIM sequences before another owner can mutate state.
+        if (self.slow_clock is not None and address in SLOW_CLOCK_PORTS
+                and self.slow_clock.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            return
+        for control in (getattr(self.machine, 'opaque_debug_control', None),
+                        getattr(self.machine, 'opaque_audio_control', None),
+                        getattr(self.machine, 'opaque_afe_coefficients', None),
+                        getattr(self.machine, 'opaque_afe_vlb', None),
+                        getattr(self.machine, 'opaque_afe_vlb_set', None),
+                        getattr(self.machine, 'opaque_bfe_backup', None),
+                        getattr(self.machine, 'opaque_bfe_setup', None),
+                        getattr(self.machine, 'opaque_dsp_debug_cache', None),
+                        getattr(self.machine, 'opaque_dsp_debug_discard', None),
+                        getattr(self.machine, 'opaque_dsp_masked_echo', None),
+                        getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                        getattr(self.machine, 'opaque_idle_emi_recovery', None),
+                        getattr(self.machine, 'opaque_idle_emi_fence', None),
+                        getattr(self.machine, 'opaque_sim_status', None),
+                        getattr(self.machine, 'opaque_sim_status_second', None),
+                        getattr(self.machine, 'opaque_sim_retry_status', None),
+                        getattr(self.machine, 'opaque_sim_control', None),
+                        getattr(self.machine, 'virtual_sim_initial_retries', None),
+                        getattr(self.machine, 'virtual_fm_id_no_ack', None),
+                        getattr(self.machine, 'virtual_fm_no_ack', None),
+                        getattr(self.machine, 'opaque_sim_diagnostics', None),
+                        getattr(self.machine, 'opaque_sim_deactivation_probe', None),
+                        getattr(self.machine, 'virtual_sim_deactivation', None),
+                        getattr(self.machine, 'virtual_sim_no_atr', None),
+                        getattr(self.machine, 'dsp_calibration', None),
+                        getattr(self.machine, 'opaque_frame_marker', None)):
+            if (control is not None and control.write_override(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                if (control.sequence_pending
+                        and getattr(self.machine, '_active_opaque_control', None) is not control):
+                    self.machine.arm_opaque_control_sequence(control)
+                return
+        if (self.dsp_configuration is not None
+                and self.machine.cpu.reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
+                and self.dsp_configuration.runtime_zero_mode_preflight(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            return
+        if (self.dma is not None and 0x80030000 <= address < 0x80031000
+                and self.dma.write_override(address, width, value)):
+            return
+        sim = getattr(self, 'sim_startup', None)
+        if (sim is not None and 0x80140000 <= address < 0x80141000
+                and sim.write_override(address, width, value, pc=self.machine.cpu.reg(15))):
+            return
+        if (self.sherif is not None and self.sherif.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15))):
+            marker_input = getattr(self.machine, 'virtual_frame_marker', None)
+            if (marker_input is not None and marker_input.observe_native_request(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                self.machine.trace('boot', 'native_frame_marker_request', **marker_input.snapshot())
+            return
+        for bridge in (getattr(self, 'dsp_runtime_audio_copy', None), self.dsp_bridge):
+            if (bridge is not None and bridge.write_override(address, width, value,
+                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13),
+                    r0=self.machine.cpu.reg(0), r1=self.machine.cpu.reg(1), r2=self.machine.cpu.reg(2),
+                    r3=self.machine.cpu.reg(3))):
+                return
         if (self.analog_revision is not None and self.analog_revision.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15))):
+            return
+        if (self.dsp_configuration is not None and self.dsp_configuration.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), r1=self.machine.cpu.reg(1), sp=self.machine.cpu.reg(13))):
+            return
+        if (self.dsp_audio_configuration is not None and self.dsp_audio_configuration.write_override(
+                address, width, value, pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13),
+                r2=self.machine.cpu.reg(2), r3=self.machine.cpu.reg(3))):
             return
         if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
@@ -230,6 +491,9 @@ class OT208Board:
         for peripheral in (self.patch, self.afe, self.bfe):
             if peripheral is not None and peripheral.write_override(address, width, value):
                 return
+        if (self.auxadc is not None and 0x80270000 <= address < 0x80270030
+                and self.auxadc.write_override(address, width, value, pc=self.machine.cpu.reg(15))):
+            return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
                 and 0x80220000 <= address < 0x80221000):
             self.machine.bsi.write(address, width, value)
@@ -248,17 +512,32 @@ class OT208Board:
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
                 and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
-                                0x80200010, 0x80200014, 0x80200018,
-                                0x80200180, 0x80200188, 0x8020018C, 0x80200190)):
+                                0x80200010, 0x80200014, 0x80200018, 0x80200020, 0x80200024, 0x80200030, 0x80200034,
+                                0x802000B0, 0x802000B4, 0x802000D0,
+                                0x80200100, 0x80200104, 0x80200108, 0x8020010C, 0x802001DC,
+                                0x80200154, 0x80200174, 0x80200180, 0x80200184, 0x80200188, 0x8020018C, 0x80200190)):
             self.machine.tdma_clock.write(address, width, value)
+            self.reschedule_timing()
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
+                and address in (0x80200150, 0x8020016C, 0x80200400, 0x80200404)
+                and getattr(getattr(self.machine, 'tdma_clock', None), 'timed_events', False)):
+            self.machine.tdma_clock.write(address, width, value)
+            self.reschedule_timing()
             return
         if (self.startup is not None and not (address == 0x80000700 and width == 2)
                 and self.startup.write_override(address, width, value)):
             return
+        sleep = getattr(self.machine, 'idle_sleep', None)
+        if sleep is not None and address == 0x80000114 and sleep.write_override(
+                address, width, value, pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13)):
+            self.config[address] = value
+            self.machine.sleep_gate.arm()
+            return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.clock_setup
                 and address == 0x80000114 and width == 2 and value == 0):
             self.config[address] = 0
-            return  # An actual sleep request remains diagnostic until modeled.
+            return  # Native IRQ clears its MCU/AHB request bits after wake.
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.clock_setup
                 and address == 0x8000011C and width == 2 and not value & ~0x77):
             self.config[address] = value
@@ -303,6 +582,8 @@ class OT208Board:
             return
         if self.machine.profile.timers and 0x80100000 <= address < 0x80101000:
             self.machine.timers.write(address, width, value)
+            self.machine.publish_timer_irq()
+            self.reschedule_timing()
             return
         if self.machine.profile.advanced_startup and width == 2:
             if ((address in self.ADVANCED_SHADOWS and (address != 0x80500818 or
@@ -332,6 +613,7 @@ class OT208Board:
                 return  # A later native gate operation, not a new conversion.
         if self.machine.profile.interrupts and 0x80020000 <= address < 0x80021000:
             self.machine.interrupts.write(address, width, value)
+            self.reschedule_timing()
             return
         if self.machine.profile.board_init and address == 0x80500818 and width == 2 and value == 0x51:
             self.config[address] = value
@@ -391,6 +673,39 @@ class OT208Machine(CoreMachine):
     def __init__(self, firmware, profile=None, *, trace=None, stop_at=None):
         self.profile = profile or OT208Profile()
         self.opaque_dsp_word = None
+        self.opaque_debug_control = None
+        self.opaque_audio_control = None
+        self.opaque_afe_coefficients = None
+        self.opaque_afe_vlb = None
+        self.opaque_afe_vlb_set = None
+        self.opaque_bfe_backup = None
+        self.opaque_bfe_setup = None
+        self.dsp_calibration = None
+        self.virtual_calibration_failure = None
+        self.virtual_frame_marker = None
+        self.opaque_frame_marker = None
+        self.opaque_dsp_debug_cache = None
+        self.opaque_dsp_debug_discard = None
+        self.opaque_dsp_masked_echo = None
+        self.opaque_dsp_bit0_control = None
+        self.opaque_idle_emi_fence = None
+        self.opaque_idle_emi_recovery = None
+        self.opaque_sim_status = None
+        self.opaque_sim_status_second = None
+        self.opaque_sim_control = None
+        self.virtual_sim_no_atr = None
+        self.opaque_sim_diagnostics = None
+        self.opaque_sim_deactivation_probe = None
+        self.virtual_sim_deactivation = None
+        self.opaque_sim_retry_status = None
+        self.virtual_sim_initial_retries = None
+        self.virtual_fm_no_ack = None
+        self.virtual_fm_id_no_ack = None
+        self.idle_sleep = None
+        self.virtual_otp_marker = None
+        self._sleep_elapsed_ticks = 0
+        self._bfe_setup_memory_hooks = None
+        self._active_opaque_control = None
         p = self.profile
         registers = (None,) * 15 + (p.entry,)
         super().__init__(CPUModel(p.backend),
@@ -408,6 +723,9 @@ class OT208Machine(CoreMachine):
         self.remap_pending = None
         self.remap_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.apply_remap)
         self.frame_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.frame_boundary)
+        self.deadline_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.deadline_boundary)
+        self.irq_unmask_gate = self.cpu.native_hooks.pending_cpsr_hook(
+            self.uc, self.irq_unmask_boundary, mask=0x80, value=0)
         self.variant_metadata = None
         if p.variant == UNLOCKED_VARIANT:
             variant_image, self.variant_metadata = load_unlocked(firmware, base=p.image_base)
@@ -421,14 +739,222 @@ class OT208Machine(CoreMachine):
         self.map_region(0, p.boot_window_size, 'reset-visible image window', perms=5)
         self.write(0, self.firmware.data[:p.boot_window_size])
         self.board = OT208Board(self)
+        if p.variant == UNLOCKED_VARIANT and p.clock_setup:
+            self.board.slow_clock = SlowClockFrequencyRequest(self.firmware.data,
+                memory_read=self.diagnostic_memory_read,
+                known_control_request=lambda: self.board.config.get(0x80200218))
         if p.dsp_policy == 'boot-peer':
             self.board.dsp_peer = VirtualDSPBootPeer(self.firmware.data,
                 memory_read=self.read, patch_backing=self.board.config)
+            self.board.dsp_configuration = DSPNativeConfiguration(self.firmware.data,
+                memory_read=self.read, peer_snapshot=self.board.dsp_peer.snapshot)
+            self.board.dsp_audio_configuration = DSPAudioConfiguration(self.firmware.data,
+                memory_read=self.read, bootstrap_snapshot=self.board.dsp_configuration.snapshot)
+            self.board.dsp_bridge = DSPBridgeWrites(self.firmware.data, memory_read=self.read,
+                audio_snapshot=self.board.dsp_audio_configuration.snapshot)
+            if p.frame_control_policy == 'virtual-input':
+                self.board.dsp_bridge.configure_runtime_parameters(enabled=True)
+                self.board.dsp_runtime_audio_copy = DSPRuntimeAudioCopy(self.firmware.data,
+                    memory_read=self.read, bridge_snapshot=self.board.dsp_bridge.snapshot, enabled=True)
+            self.board.dsp_configuration.configure_audio_interrupts(
+                audio_snapshot=self.board.dsp_audio_configuration.snapshot,
+                bridge_snapshot=self.board.dsp_bridge.snapshot)
             self.trace('boot', 'virtual_dsp_boot_peer', classification='EMULATOR POLICY',
                        scope='validated boot-control exchange only; DSP ISA and algorithms unsupported')
+            if p.adc_policy == 'virtual-battery':
+                self.trace('boot', 'virtual_battery_adc_inputs', classification='EMULATOR POLICY',
+                           voltage_channel=6, temperature_channel=0,
+                           voltage_raw=p.adc_voltage_raw, temperature_raw=p.adc_temperature_raw,
+                           scope='native timing-triggered virtual board inputs; physical analog accuracy UNKNOWN')
             self.install_opaque_dsp_guard(OpaqueDSPBootWord(self.firmware.data,
                 memory_read=self.diagnostic_memory_read, peer_snapshot=self.board.dsp_peer.snapshot,
                 enabled=True))
+            self.board.sherif = KnownMCUSherif(self.firmware.data, enabled=True,
+                peer_snapshot=self.board.dsp_peer.snapshot,
+                configuration_snapshot=self.board.dsp_configuration.snapshot,
+                audio_snapshot=self.board.dsp_audio_configuration.snapshot,
+                opaque_snapshot=self.opaque_dsp_word.snapshot,
+                peer_words=self.board.dsp_peer.mcu_authored_words,
+                configuration_words=lambda: dict(self.board.dsp_configuration.registers),
+                audio_words=lambda: dict(self.board.dsp_audio_configuration.registers))
+            self.board.dsp_configuration.configure_runtime_zero_mode(
+                known_word=lambda address: self.board.sherif.known_words.get(address))
+            self.opaque_frame_marker = OpaqueDSPFrameMarker(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                word_known_mask=self.board.sherif.word_known_mask,
+                sherif_snapshot=self.board.sherif.snapshot)
+            self.install_opaque_debug_guard(OpaqueDSPDebugControl(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, sherif_snapshot=self.board.sherif.snapshot,
+                audio_snapshot=self.board.dsp_audio_configuration.snapshot,
+                bridge_snapshot=self.board.dsp_bridge.snapshot,
+                record_partial=self.board.sherif.record_debug_assert_update,
+                word_known_mask=self.board.sherif.word_known_mask))
+            self.opaque_audio_control = OpaqueDSPAudioControl(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, sherif_snapshot=self.board.sherif.snapshot,
+                audio_snapshot=self.board.dsp_audio_configuration.snapshot,
+                bridge_snapshot=self.board.dsp_bridge.snapshot,
+                record_partial=self.board.sherif.record_audio_par_update,
+                word_known_mask=self.board.sherif.word_known_mask,
+                known_afe_value=lambda: self.board.afe.read_override(0x80400018, 2))
+            self.opaque_dsp_bit0_control = OpaqueDSPBit0ControlEcho(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                sherif_snapshot=self.board.sherif.snapshot,
+                word_known_mask=self.board.sherif.word_known_mask,
+                record_partial=self.board.sherif.record_bit0_control_update, enabled=True)
+            self.opaque_afe_coefficients = OpaqueAFECoefficientRead(self.firmware.data,
+                enabled=True, memory_read=self.diagnostic_memory_read,
+                afe_snapshot=self.board.afe.snapshot, registers=lambda n: self.cpu.reg(n))
+            self.opaque_afe_vlb = OpaqueAFEVLBControl(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, afe_snapshot=self.board.afe.snapshot,
+                coefficient_snapshot=self.opaque_afe_coefficients.snapshot,
+                record_partial=self.board.afe.record_vlb_masked_clear,
+                word_known_mask=self.board.afe.word_known_mask, registers=lambda n: self.cpu.reg(n))
+            if self.board.dsp_runtime_audio_copy is not None:
+                self.opaque_afe_vlb_set = OpaqueAFEVLBSet(self.firmware.data, enabled=True,
+                    memory_read=self.diagnostic_memory_read, afe_snapshot=self.board.afe.snapshot,
+                    runtime_copy_snapshot=self.board.dsp_runtime_audio_copy.snapshot,
+                    record_partial=self.board.afe.record_vlb_masked_set,
+                    word_known_mask=self.board.afe.word_known_mask, registers=lambda n: self.cpu.reg(n))
+            self.opaque_bfe_backup = OpaqueBFEBackup(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                known_calrc_control=self.board.bfe.calrcout_control_value,
+                known_misc_value=lambda: self.board.bfe.read_override(0x80500408, 2))
+            self.opaque_bfe_setup = OpaqueBFECalibrationSetup(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                known_calrc_control=self.board.bfe.calrcout_control_value,
+                known_bfe_value=lambda address: self.board.bfe.read_override(address, 2))
+            self.dsp_calibration = DSPCalibrationRequestCapture(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                setup_snapshot=self.opaque_bfe_setup.snapshot,
+                configuration_snapshot=self.board.dsp_configuration.snapshot,
+                configuration_words=lambda: dict(self.board.dsp_configuration.registers))
+            if p.calibration_policy == 'virtual-failure':
+                self.virtual_calibration_failure = VirtualCalibrationFailureInputs(self.firmware.data,
+                    memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                    request_snapshot=self.dsp_calibration.snapshot, enabled=True)
+                self.opaque_bfe_backup.configure_failure_restore(
+                    self.virtual_calibration_failure.snapshot, enabled=True)
+                self.trace('boot', 'virtual_calibration_failure_inputs', classification='EMULATOR POLICY',
+                           scope='initial command7 out-of-range test input; no physical measurement or successful calibration')
+                if p.frame_control_policy == 'virtual-input':
+                    self.virtual_frame_marker = VirtualFrameMarkerInput(self.firmware.data,
+                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        marker_snapshot=self.opaque_frame_marker.snapshot,
+                        sherif_snapshot=self.board.sherif.snapshot,
+                        known_words=lambda: self.board.sherif.known_words,
+                        word_known_mask=self.board.sherif.word_known_mask,
+                        failure_snapshot=self.virtual_calibration_failure.snapshot,
+                        backup_snapshot=self.opaque_bfe_backup.snapshot, enabled=True)
+                    self.trace('boot', 'virtual_frame_marker_input', classification='EMULATOR POLICY',
+                               scope='one exact accepted test input; physical DSP producer and algorithms UNKNOWN')
+            self.opaque_dsp_debug_cache = OpaqueDSPDebugCache(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                known_apb_value=lambda: self.board.dsp_configuration.read_override(0x8030000C, 2),
+                known_slave_argument=lambda: self.board.sherif.known_words.get(0x58000038))
+            if p.frame_control_policy == 'virtual-input':
+                self.opaque_dsp_debug_cache.configure_repeated_reads(enabled=True,
+                    known_word32=lambda: (self.board.sherif.known_words.get(0x58000032)
+                        if self.board.sherif.word_known_mask(0x58000032) == 0xFFFF else None))
+            self.opaque_dsp_debug_discard = OpaqueDSPDebugDiscard(self.firmware.data, enabled=True,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                word_known_mask=self.board.sherif.word_known_mask,
+                sherif_snapshot=self.board.sherif.snapshot)
+            if p.frame_control_policy == 'virtual-input':
+                self.opaque_dsp_debug_discard.configure_repeated_reads(enabled=True)
+                self.opaque_sim_status = OpaqueSIMStatusRead(self.firmware.data,
+                    memory_read=self.read, sim_snapshot=self.board.sim_startup.snapshot,
+                    registers=lambda n: self.cpu.reg(n), enabled=True)
+                self.board.sim_startup.configure_timeout_request(enabled=True,
+                    status_discard_snapshot=self.opaque_sim_status.snapshot)
+                self.board.sim_startup.configure_handshake_configuration(enabled=True)
+                self.board.sim_startup.configure_initial_interrupt_mask(enabled=True,
+                    status_strobe_snapshot=self.opaque_sim_status.snapshot)
+                self.opaque_sim_control = OpaqueSIMControlRead(self.firmware.data,
+                    memory_read=self.read, sim_snapshot=self.board.sim_startup.snapshot,
+                    registers=lambda n: self.cpu.reg(n), enabled=True)
+                self.opaque_sim_status_second = OpaqueSIMSecondStatusRead(self.firmware.data,
+                    memory_read=self.read, sim_snapshot=self.board.sim_startup.snapshot,
+                    registers=lambda n: self.cpu.reg(n), first_status_snapshot=self.opaque_sim_status.snapshot,
+                    record_strobe=self.board.sim_startup.record_status_read_strobe, enabled=True)
+                if p.sim_policy == 'virtual-no-atr':
+                    self.virtual_sim_no_atr = VirtualSIMNoATR(self.firmware.data,
+                        memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                        sim_snapshot=self.board.sim_startup.snapshot,
+                        second_status_snapshot=self.opaque_sim_status_second.snapshot,
+                        clock=self.device_clock, on_irq=self.sim_irq_changed,
+                        on_activation=self.board.sim_startup.record_external_control_write,
+                        instructions_per_qbit=p.tdma_divisor, enabled=True)
+                    self.opaque_sim_diagnostics = OpaqueSIMDiagnostics(self.firmware.data,
+                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        sim_snapshot=self.board.sim_startup.snapshot,
+                        virtual_sim_snapshot=self.virtual_sim_no_atr.snapshot, enabled=True)
+                    self.opaque_sim_deactivation_probe = OpaqueSIMDeactivationProbe(self.firmware.data,
+                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        sim_snapshot=self.board.sim_startup.snapshot,
+                        failure_snapshot=self.virtual_sim_no_atr.snapshot,
+                        diagnostic_snapshot=self.opaque_sim_diagnostics.snapshot, enabled=True)
+                    if p.sim_shutdown_policy == 'virtual-completion':
+                        self.virtual_sim_deactivation = VirtualSIMDeactivation(self.firmware.data,
+                            memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                            sim_snapshot=self.board.sim_startup.snapshot,
+                            cold_snapshot=self.virtual_sim_no_atr.snapshot,
+                            diagnostic_snapshot=self.opaque_sim_diagnostics.snapshot,
+                            probe_snapshot=self.opaque_sim_deactivation_probe.snapshot,
+                            clock=self.device_clock, on_irq=self.sim_irq_changed,
+                            on_handoff=self.virtual_sim_no_atr.record_deactivation_handoff,
+                            on_write=self.board.sim_startup.record_external_deactivation_write,
+                            instructions_per_qbit=p.tdma_divisor, enabled=True)
+                        self.board.sim_startup.configure_post_cleanup_retry(self.firmware.data,
+                            memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                            shutdown_snapshot=self.virtual_sim_deactivation.snapshot, enabled=True)
+                        self.opaque_sim_retry_status = OpaqueSIMRetryStatusRead(self.firmware.data,
+                            memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                            sim_snapshot=self.board.sim_startup.snapshot,
+                            retry_snapshot=self.board.sim_startup.retry_configuration_snapshot,
+                            shutdown_snapshot=self.virtual_sim_deactivation.snapshot,
+                            record_strobe=self.board.sim_startup.record_retry_status_read_strobe, enabled=True)
+                        self.trace('boot', 'virtual_sim_shutdown_policy', classification='EMULATOR POLICY',
+                            scope='first shutdown command readback and timed completion; physical SIM timing UNKNOWN')
+                        if p.sim_retry_policy == 'virtual-no-response':
+                            self.board.sim_startup.configure_repeated_retry_epochs(enabled=True)
+                            self.opaque_sim_retry_status.configure_repeated_reads(enabled=True)
+                            self.virtual_sim_initial_retries = VirtualSIMInitialRetries(self.firmware.data,
+                                memory_read=self.read, diagnostic_memory_read=self.diagnostic_memory_read,
+                                registers=lambda n: self.cpu.reg(n),
+                                sim_snapshot=self.board.sim_startup.snapshot,
+                                retry_snapshot=self.board.sim_startup.retry_configuration_snapshot,
+                                retry_status_snapshot=self.opaque_sim_retry_status.snapshot,
+                                first_shutdown_snapshot=self.virtual_sim_deactivation.snapshot,
+                                diagnostics=self.opaque_sim_diagnostics,
+                                clock=self.device_clock, on_irq=self.sim_irq_changed,
+                                on_write=self.board.sim_startup.record_external_retry_epoch_write,
+                                on_epoch_complete=self.board.sim_startup.finish_retry_epoch,
+                                instructions_per_qbit=p.tdma_divisor, enabled=True)
+                            self.trace('boot', 'virtual_sim_initial_retry_policy', classification='EMULATOR POLICY',
+                                scope='exactly three further initial no-response/shutdown epochs; physical card and timing UNKNOWN')
+                    start, end = self.opaque_sim_diagnostics.unknown_range
+                    self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_sim_diagnostic_read,
+                                     begin=start - 63, end=end - 1)
+                    self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_sim_diagnostic_write,
+                                     begin=start - 63, end=end - 1)
+                    self.uc.hook_add(UC_HOOK_CODE, self.observe_sim_diagnostic_fetch,
+                                     begin=start - 3, end=end - 1)
+                    self.trace('boot', 'virtual_sim_no_atr_policy', classification='EMULATOR POLICY',
+                        scope='one virtual command readback and timed no-response failure; physical card and timing UNKNOWN')
+                self.opaque_dsp_masked_echo = OpaqueDSPMaskedFieldEcho(self.firmware.data, enabled=True,
+                    memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                    word_known_mask=self.board.sherif.word_known_mask,
+                    known_words=lambda: self.board.sherif.known_words,
+                    sherif_snapshot=self.board.sherif.snapshot,
+                    calibration_snapshot=self.dsp_calibration.snapshot)
+            start, end = self.opaque_dsp_debug_cache.unknown_range
+            self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_dsp_debug_cache_read, begin=start - 63, end=end - 1)
+            self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_dsp_debug_cache_write, begin=start - 63, end=end - 1)
+            self.uc.hook_add(UC_HOOK_CODE, self.observe_dsp_debug_cache_fetch, begin=start - 3, end=end - 1)
+            start, end = self.opaque_bfe_backup.unknown_range
+            self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_bfe_shadow_read, begin=start - 63, end=end - 1)
+            self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_bfe_shadow_write, begin=start - 63, end=end - 1)
+            self.uc.hook_add(UC_HOOK_CODE, self.observe_bfe_shadow_fetch, begin=start - 3, end=end - 1)
         self.interrupts = InterruptController()
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
         self.keypad = Keypad(on_change=self.keypad_changed)
@@ -449,19 +975,36 @@ class OT208Machine(CoreMachine):
         self.boot_power_contact = None
         self.downloads = DownloadPorts()
         self.gpio = GPIO(p.gpio_input0, p.gpio_input1)
+        if p.fm_serial_policy == 'virtual-no-ack':
+            self.virtual_fm_no_ack = VirtualFMNoAck(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                gpio_snapshot=self.gpio.snapshot, mmio_history=lambda: list(self.board.gpio_accesses),
+                enabled=True)
+            self.virtual_fm_no_ack.configure_startup_rmw_probes(enabled=True)
+            self.virtual_fm_no_ack.configure_remaining_startup_probes(enabled=True)
+            self.trace('boot', 'virtual_fm_no_ack_policy', classification='EMULATOR POLICY',
+                scope='guarded native FM address probes use virtual non-acknowledgment; physical tuner UNKNOWN')
         self.frame_events = deque(maxlen=64)
         self.first_frame = None
         self.display = LCDFrameCapture(self.read, p.frame_width, p.frame_height, p.coordinate_bias,
                                        on_frame=self.frame_received)
         self.lcd = LCDController(self.capture_transfer if p.capture_frames else None)
-        self.timers = GPTTimers(self.instruction_clock, instructions_per_tick=p.instructions_per_tick)
-        self.tdma_clock = (TDMAClock(self.instruction_clock, instructions_per_qbit=p.tdma_divisor)
+        self.timers = GPTTimers(self.device_clock, instructions_per_tick=p.instructions_per_tick)
+        self.tdma_clock = (TDMAClock(self.device_clock, instructions_per_qbit=p.tdma_divisor,
+                                     timed_events=p.mode == 'ui-first',
+                                     on_irq=self.tdma_irq_changed if p.mode == 'ui-first' else None,
+                                     on_event=self.tdma_event if p.mode == 'ui-first' else None)
                            if p.variant == UNLOCKED_VARIANT else None)
-        self.bsi = (BSIRegisters(boot_data=p.bsi_boot_data, boot_aux=p.bsi_boot_aux)
+        self.bsi = (BSIRegisters(boot_data=p.bsi_boot_data, boot_aux=p.bsi_boot_aux,
+                                on_transmit=self.bsi_transmitted,
+                                tdma_enable_snapshot=(lambda: {address: self.board.config.get(address)
+                                    for address in (0x80200158, 0x8020015C)})
+                                    if p.mode == 'ui-first' and p.startup_config else None)
                     if p.variant == UNLOCKED_VARIANT else None)
         self.apc = APCRegisters() if p.variant == UNLOCKED_VARIANT else None
         self.afc = AFCRegisters() if p.variant == UNLOCKED_VARIANT else None
-        self.bpi = BPIRegisters() if p.variant == UNLOCKED_VARIANT else None
+        self.bpi = (BPIRegisters(enable_registers=p.mode == 'ui-first', machine=self)
+                    if p.variant == UNLOCKED_VARIANT else None)
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -470,6 +1013,30 @@ class OT208Machine(CoreMachine):
             secsi_policy='EMULATOR POLICY: virtual test identity from external native prefix and native check digit'
                 if p.variant == UNLOCKED_VARIANT and p.nvram_policy == 'virtual' else None)
         self.flash_bus = FlashBus(self, self.flash) if p.nor_identification else None
+        if p.otp_marker_policy == 'virtual-unprovisioned':
+            self.virtual_otp_marker = VirtualOTPMarkerInput(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                flash_snapshot=self.flash.snapshot, enabled=True)
+            self.trace('boot', 'virtual_otp_provisioning_marker', classification='EMULATOR POLICY',
+                scope='one guarded logical offset0A byteFF; physical provisioning marker UNKNOWN')
+        if (p.variant == UNLOCKED_VARIANT and p.frame_control_policy == 'virtual-input'
+                and self.board.dma is not None and self.flash_bus is not None):
+            idle_bus_snapshot = lambda: dict(coherent_memory=True,
+                dma=self.board.dma.snapshot(), flash=self.flash.snapshot(),
+                pending_flash_restores=len(self.flash_bus.pending))
+            self.opaque_idle_emi_fence = OpaqueIdleEMIFenceRead(self.firmware.data,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                bus_snapshot=idle_bus_snapshot, enabled=True)
+            self.opaque_idle_emi_recovery = OpaqueIdleEMIRecoveryRead(self.firmware.data,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                bus_snapshot=idle_bus_snapshot, enabled=True)
+            self.map_device(0x24000000, 0x1000, self.board,
+                'exact discarded native IDLE EMI fence; reserved memory remains unsupported')
+            if p.clock_setup:
+                self.idle_sleep = MCUIdleSleep(self.firmware.data,
+                    memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                    clock=self.device_clock, enabled=True)
+                self.sleep_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.sleep_boundary)
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
         self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')
         self.map_device(0x80000000, 0x1000, self.board, 'hardware identity')
@@ -492,10 +1059,16 @@ class OT208Machine(CoreMachine):
         if self.board.dsp_peer is not None:
             self.map_device(0x58000000, 0x1000, self.board, 'virtual DSP boot-control peer; algorithms unsupported')
             self.map_device(0x60100000, 0x1000, self.board, 'guarded nonessential DSP boot word; other data unknown')
+            self.map_device(0x68107000, 0x1000, self.board, 'bounded native DSP bridge writes; reads/results unsupported')
+            self.map_device(0x68216000, 0x1000, self.board, 'bounded native DSP data-page writes; reads/results unsupported')
+            self.map_device(0x68217000, 0x1000, self.board, 'bounded native DSP data-page parameter writes; reads/results unsupported')
         for address in (0x6000F000, 0x60310000, 0x6800F000, 0x68310000):
             self.map_device(address, 0x1000, self.board, 'bounded native download port')
         self.map_device(0x80120000, 0x1000, self.board, 'observed GPIO configuration and straps')
         self.map_device(0x80110000, 0x1000, self.board, 'native keypad contacts')
+        if self.board.sim_startup is not None:
+            self.map_device(0x80140000, 0x1000, self.board,
+                'SIM disabled interrupt-enable latch; card/status/ATR remain unsupported')
         for address in (0x90000000, 0x90009000):
             self.map_device(address, 0x1000, self.board, 'native LCD controller and byte ports')
         for address in (0x80100000, 0x80150000, 0x80160000, 0x80210000, 0x80270000):
@@ -530,13 +1103,69 @@ class OT208Machine(CoreMachine):
                    backend_policy='ARMv5+ compatible execution hypothesis')
 
     def read(self, address, size):
+        self.check_ordinary_memory_read(address, size)
         opaque = getattr(self, 'opaque_dsp_word', None)
         if opaque is not None:
             opaque.check_functional_read(address, size)
+        bfe = getattr(self, 'opaque_bfe_backup', None)
+        if bfe is not None:
+            bfe.check_functional_read(address, size)
+        setup = getattr(self, 'opaque_bfe_setup', None)
+        if setup is not None:
+            setup.check_functional_read(address, size)
+        cache = getattr(self, 'opaque_dsp_debug_cache', None)
+        if cache is not None:
+            cache.check_functional_read(address, size)
+        sim = getattr(self, 'opaque_sim_diagnostics', None)
+        if sim is not None:
+            sim.check_functional_read(address, size)
         return super().read(address, size)
+
+    def check_ordinary_memory_read(self, address, size):
+        # Unicorn's MMIO callback ABI substitutes zero when a callback stops
+        # the guest. Host/model reads cannot use that ABI: there is no running
+        # guest to consume the pending trap, and reads could arm native guards.
+        if (type(address) is not int or type(size) is not int or address < 0
+                or size < 0 or address + size > 0x100000000):
+            raise ValueError('OT208 memory reads require a bounded 32-bit byte span')
+        if not any(region.base <= address and address + size <= region.base + region.size
+                   for region in self.memory.descriptors):
+            raise Trap(f'OT208 functional/diagnostic MMIO or unmapped memory read is unsupported: '
+                       f'{address:#010x}, size={size}')
+
+    def bsi_transmitted(self, record):
+        self.trace('boot', 'native_bsi_digital_transmit', pc=self.cpu.reg(15),
+                   classification='MCU-authored output; no RF response', **record)
+
+    def tdma_irq_changed(self, logical, asserted):
+        if not self.profile.interrupts:
+            return
+        line = self.native_irq_line(logical)
+        if line is None:
+            raise Trap('TDMA interrupt requires the native initialized inverse map')
+        self.interrupts.set_level(line, asserted)
+        self.trace('cpu', 'native_tdma_irq_level', logical_source=logical,
+                   hardware_line=line, asserted=asserted, instruction=self.instruction_clock())
+
+    def sim_irq_changed(self, asserted):
+        if not self.profile.interrupts:
+            raise Trap('Virtual SIM interrupt requires enabled native interrupt delivery')
+        line = self.native_irq_line(4)
+        if line is None:
+            raise Trap('Virtual SIM interrupt requires the native initialized inverse map')
+        self.interrupts.set_level(line, asserted)
+        self.trace('cpu', 'virtual_sim_irq_level', classification='EMULATOR POLICY',
+                   logical_source=4, hardware_line=line, asserted=asserted, device_clock=self.device_clock())
+
+    def tdma_event(self, record):
+        auxadc = getattr(self.board, 'auxadc', None)
+        if auxadc is not None:
+            auxadc.observe_tdma_event(record)
+        self.trace('timer', 'tdma_event', **record)
 
     def diagnostic_memory_read(self, address, size):
         """Inspect bytes without making unknown data a functional model input."""
+        self.check_ordinary_memory_read(address, size)
         return super().read(address, size)
 
     def install_opaque_dsp_guard(self, guard):
@@ -552,6 +1181,94 @@ class OT208Machine(CoreMachine):
         self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_write, begin=start - 63, end=end - 1)
         self.uc.hook_add(UC_HOOK_CODE, self.observe_opaque_fetch, begin=start - 3, end=end - 1)
 
+    def install_opaque_debug_guard(self, guard):
+        if self.opaque_debug_control is not None:
+            raise ValueError('An opaque DSP debug-control guard is already installed')
+        self.opaque_debug_control = guard
+        self.opaque_debug_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.observe_opaque_debug_instruction)
+        self._opaque_debug_write_hook = None
+
+    def arm_opaque_debug_sequence(self):
+        self.arm_opaque_control_sequence(self.opaque_debug_control)
+
+    def arm_opaque_control_sequence(self, control):
+        if self._opaque_debug_write_hook is not None:
+            raise Trap('An opaque DSP-control sequence was already armed')
+        if control is self.opaque_bfe_setup:
+            self.install_bfe_setup_memory_guards()
+        self._active_opaque_control = control
+        self.opaque_debug_gate.arm()
+        self._opaque_debug_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_debug_write)
+        event = ('virtual_sim_control_read' if control is getattr(self, 'virtual_sim_no_atr', None)
+                 else 'virtual_sim_deactivation_control_read' if control is getattr(self, 'virtual_sim_deactivation', None)
+                 else 'virtual_sim_initial_retry_sequence' if control is getattr(self, 'virtual_sim_initial_retries', None)
+                 else 'virtual_fm_no_ack_read' if control is getattr(self, 'virtual_fm_no_ack', None)
+                 else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
+                 else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
+                 else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
+                 else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
+                 else 'nonessential_opaque_sim_control_probe' if control in (
+                     getattr(self, 'opaque_sim_control', None), getattr(self, 'opaque_sim_deactivation_probe', None))
+                 else 'nonessential_opaque_dsp_control')
+        state = (control.trace_snapshot() if control in (getattr(self, 'virtual_fm_no_ack', None),
+                                                       getattr(self, 'virtual_fm_id_no_ack', None))
+                 else control.snapshot())
+        self.trace('boot', event, **state)
+
+    def observe_opaque_debug_instruction(self, uc, address, width, user):
+        control = self._active_opaque_control
+        if control is None:
+            return
+        self._check_opaque(control.observe_instruction, address,
+            r0=self.cpu.reg(0), r1=self.cpu.reg(1), r2=self.cpu.reg(2),
+            cpsr=self.cpu.cpsr, sp=self.cpu.reg(13))
+        if not control.sequence_pending:
+            self.opaque_debug_gate.disarm()
+            if self._opaque_debug_write_hook is not None:
+                self.uc.hook_del(self._opaque_debug_write_hook)
+                self._opaque_debug_write_hook = None
+            self._active_opaque_control = None
+            if control is getattr(self, 'virtual_sim_no_atr', None):
+                self.trace('boot', 'virtual_sim_activation_request', **control.snapshot())
+                self.request_deadline_reschedule()
+            elif control is getattr(self, 'virtual_sim_deactivation', None):
+                self.trace('boot', 'virtual_sim_deactivation_request', **control.snapshot())
+                self.request_deadline_reschedule()
+            elif control is getattr(self, 'virtual_sim_initial_retries', None):
+                self.trace('boot', 'virtual_sim_initial_retry_boundary', **control.snapshot())
+                self.request_deadline_reschedule()
+            elif control is getattr(self, 'virtual_fm_no_ack', None):
+                self.trace('boot', 'virtual_fm_no_ack_sample', **control.trace_snapshot())
+            elif control is getattr(self, 'virtual_fm_id_no_ack', None):
+                self.trace('boot', 'virtual_fm_id_no_ack_sample', **control.trace_snapshot())
+            elif control is getattr(self, 'opaque_dsp_bit0_control', None):
+                self.trace('boot', 'opaque_dsp_bit0_echo_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_sim_diagnostics', None):
+                self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
+            elif control is getattr(self, 'opaque_sim_retry_status', None):
+                self.trace('boot', 'opaque_sim_retry_status_discarded', **control.snapshot())
+            elif control in (getattr(self, 'opaque_sim_control', None),
+                             getattr(self, 'opaque_sim_deactivation_probe', None)):
+                self.trace('boot', 'opaque_sim_control_probe_masked', **control.snapshot())
+            else:
+                self.trace('boot', 'opaque_control_register_discarded', **control.snapshot())
+
+    def observe_opaque_debug_write(self, uc, access, address, width, value, user):
+        control = self._active_opaque_control
+        if control is not None and control.sequence_pending:
+            self._check_opaque(control.observe_guest_write,
+                               address, width, value, pc=self.cpu.reg(15))
+
+    def observe_sim_diagnostic_read(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_sim_diagnostics.check_guest_read, address, width)
+
+    def observe_sim_diagnostic_write(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_sim_diagnostics.observe_persistent_write,
+                           address, width, value, pc=self.cpu.reg(15))
+
+    def observe_sim_diagnostic_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_sim_diagnostics.check_code_fetch, address, width)
+
     def arm_opaque_sequence(self):
         self.opaque_sequence_gate.arm()
         if self._opaque_sequence_write_hook is not None:
@@ -562,9 +1279,11 @@ class OT208Machine(CoreMachine):
     def _check_opaque(self, check, *args, **kwargs):
         try:
             check(*args, **kwargs)
+            return True
         except Trap as error:
             self.pending = ('trap', str(error))
             self.uc.emu_stop()
+            return False
 
     def observe_opaque_instruction(self, uc, address, width, user):
         self._check_opaque(self.opaque_dsp_word.observe_instruction, address,
@@ -589,6 +1308,58 @@ class OT208Machine(CoreMachine):
 
     def observe_opaque_fetch(self, uc, address, width, user):
         self._check_opaque(self.opaque_dsp_word.check_code_fetch, address, width)
+
+    def observe_bfe_shadow_read(self, uc, access, address, width, value, user):
+        control = self.opaque_bfe_backup
+        was_pending = control.sequence_pending
+        if not self._check_opaque(control.check_guest_read, address, width):
+            return
+        if control.sequence_pending and not was_pending:
+            self._check_opaque(self.arm_opaque_control_sequence, control)
+
+    def observe_bfe_shadow_write(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_bfe_backup.observe_persistent_write,
+                           address, width, value, pc=self.cpu.reg(15))
+
+    def observe_bfe_shadow_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_bfe_backup.check_code_fetch, address, width)
+
+    def install_bfe_setup_memory_guards(self):
+        if self._bfe_setup_memory_hooks is not None:
+            return
+        span = self.opaque_bfe_setup.unknown_range
+        if span is None:
+            raise Trap('Opaque BFE setup stack guards require an admitted native frame')
+        start, end = span
+        self._bfe_setup_memory_hooks = (
+            self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_bfe_setup_read, begin=start - 63, end=end - 1),
+            self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_bfe_setup_write, begin=start - 63, end=end - 1),
+            self.uc.hook_add(UC_HOOK_CODE, self.observe_bfe_setup_fetch, begin=start - 3, end=end - 1))
+
+    def observe_bfe_setup_read(self, uc, access, address, width, value, user):
+        control = self.opaque_bfe_setup
+        was_pending = control.sequence_pending
+        if not self._check_opaque(control.check_guest_read, address, width):
+            return
+        if control.sequence_pending and not was_pending:
+            self._check_opaque(self.arm_opaque_control_sequence, control)
+
+    def observe_bfe_setup_write(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_bfe_setup.observe_persistent_write,
+                           address, width, value, pc=self.cpu.reg(15))
+
+    def observe_bfe_setup_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_bfe_setup.check_code_fetch, address, width)
+
+    def observe_dsp_debug_cache_read(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_dsp_debug_cache.check_guest_read, address, width)
+
+    def observe_dsp_debug_cache_write(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_dsp_debug_cache.observe_persistent_write,
+                           address, width, value, pc=self.cpu.reg(15))
+
+    def observe_dsp_debug_cache_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_dsp_debug_cache.check_code_fetch, address, width)
 
     def queue_remap(self, operation):
         self.remap_pending = operation
@@ -626,29 +1397,123 @@ class OT208Machine(CoreMachine):
         self.trace('memory', 'remap_complete', control=3, copied_size=len(copied),
                    policy='low RAM and high read-only image; physical wiring unconfirmed')
 
+    def request_deadline_reschedule(self):
+        self.deadline_gate.arm()
+
+    def deadline_boundary(self, uc, address, width, user):
+        self.deadline_gate.disarm()
+        self.pending = ('stop', 'device_deadline_reschedule')
+        uc.emu_stop()
+
+    def advance_timed_devices_once(self):
+        if self.profile.timers:
+            self.timers.advance()
+            self.publish_timer_irq()
+            if self.tdma_clock is not None:
+                self.tdma_clock.advance()
+        for sim in (getattr(self, 'virtual_sim_no_atr', None),
+                    getattr(self, 'virtual_sim_deactivation', None),
+                    getattr(self, 'virtual_sim_initial_retries', None)):
+            if sim is not None:
+                sim.advance()
+
+    def timed_device_deadlines(self):
+        deadlines = []
+        if self.profile.timers:
+            deadlines.append(self.timers.instructions_until_timeout())
+            if self.tdma_clock is not None:
+                deadlines.append(self.tdma_clock.instructions_until_event())
+        for sim in (getattr(self, 'virtual_sim_no_atr', None),
+                    getattr(self, 'virtual_sim_deactivation', None),
+                    getattr(self, 'virtual_sim_initial_retries', None)):
+            if sim is None:
+                continue
+            absolute = sim.next_deadline()
+            if absolute is not None:
+                if type(absolute) is not int:
+                    raise Trap('Virtual SIM deadline must be an absolute integer device tick')
+                deadlines.append(absolute - self.device_clock())
+        return [value for value in deadlines if value is not None]
+
+    def advance_timed_devices(self):
+        self.advance_timed_devices_once()
+        if getattr(self, 'idle_sleep', None) is not None and self.idle_sleep.sleeping:
+            self.advance_sleep_until_irq()
+
+    def advance_sleep_until_irq(self):
+        # CPU admissions stop; the configured virtual peripheral clock keeps
+        # running. Only existing device deadlines may produce a wake request.
+        for _ in range(4096):
+            if not self.idle_sleep.sleeping:
+                return
+            self.publish_keypad_irq()
+            if self.profile.interrupts and self.interrupts.can_deliver:
+                self.idle_sleep.wake(self.interrupts.snapshot(), time=self.device_clock())
+                self.trace('cpu', 'native_idle_wake', **self.idle_sleep.snapshot())
+                return
+            deadlines = self.timed_device_deadlines()
+            if not deadlines:
+                raise Trap('Unsupported OT208 CPU sleep: no modeled peripheral wake deadline')
+            if any(type(value) is not int or value <= 0 for value in deadlines):
+                raise Trap('Unsupported OT208 CPU sleep: invalid peripheral wake deadline')
+            self._sleep_elapsed_ticks += min(deadlines)
+            self.advance_timed_devices_once()
+        raise Trap('Unsupported OT208 CPU sleep: no eligible interrupt after4096 device deadlines')
+
+    def sleep_boundary(self, uc, address, width, user):
+        self.sleep_gate.disarm()
+        if not self._check_opaque(self.idle_sleep.commit_instruction, address,
+                r0=self.cpu.reg(0), r1=self.cpu.reg(1), r2=self.cpu.reg(2),
+                cpsr=self.cpu.cpsr, sp=self.cpu.reg(13)):
+            return
+        self.trace('cpu', 'native_idle_sleep', **self.idle_sleep.snapshot())
+        self.pending = ('stop', 'device_deadline_reschedule')
+        uc.emu_stop()
+
+    def irq_unmask_boundary(self, uc, address, width, user):
+        # Watch instructions only while an eligible source waits for the CPU's
+        # I bit. Native MSR/exception return can clear it within an allowance.
+        if not self.interrupts.can_deliver:
+            self.irq_unmask_gate.disarm()
+        elif not self.cpu.cpsr & 0x80:
+            self.irq_unmask_gate.disarm()
+            self.pending = ('stop', 'device_deadline_reschedule')
+            uc.emu_stop()
+
     def run(self, max_quanta=1, *, quantum=None):
         if type(max_quanta) is not int or max_quanta <= 0:
             raise ValueError('Run budget must be positive')
+        if quantum is not None and (type(quantum) is not int or quantum <= 0):
+            raise ValueError('Execution quantum must be a positive integer')
         try:
             for _ in range(max_quanta):
-                if self.profile.timers:
-                    self.timers.advance()
-                    self.publish_timer_irq()
-                self.publish_keypad_irq()
-                if self.profile.interrupts and self.interrupts.can_deliver:
-                    if self.cpu.take_exception('irq'):
-                        self.trace('cpu', 'native_irq_entry', pending=self.interrupts.pending,
-                                   pc=self.cpu.reg(15))
-                allowance = quantum or self.profile.quantum
-                if self.profile.timers:
-                    deadline = self.timers.instructions_until_timeout()
-                    if deadline is not None:
-                        if deadline <= 0:
-                            raise Trap('GPT deadline must advance by at least one instruction')
+                remaining = quantum or self.profile.quantum
+                while remaining > 0:
+                    self.advance_timed_devices()
+                    self.publish_keypad_irq()
+                    if self.profile.interrupts and self.interrupts.can_deliver:
+                        if self.cpu.take_exception('irq'):
+                            self.irq_unmask_gate.disarm()
+                            self.trace('cpu', 'native_irq_entry', pending=self.interrupts.pending,
+                                       pc=self.cpu.reg(15))
+                        else:
+                            self.irq_unmask_gate.arm()
+                    else:
+                        self.irq_unmask_gate.disarm()
+                    allowance = remaining
+                    for deadline in self.timed_device_deadlines():
+                        if type(deadline) is not int or deadline <= 0:
+                            raise Trap('Device deadline must advance by at least one instruction')
                         allowance = min(allowance, deadline)
-                result = super().run(1, quantum=allowance)
-                if result != 'budget_exhausted':
-                    return result
+                    before = self.instruction_clock()
+                    result = super().run(1, quantum=allowance)
+                    remaining -= self.instruction_clock() - before
+                    self.advance_timed_devices()
+                    if result == 'device_deadline_reschedule':
+                        continue  # Rebound the residual budget after the committed store.
+                    if result != 'budget_exhausted':
+                        return result
+                    break  # A genuine device deadline or the quantum allowance ended.
             return 'budget_exhausted'
         finally:
             if self.flash_bus:
@@ -658,6 +1523,9 @@ class OT208Machine(CoreMachine):
         # Pre-instruction admissions are deterministic virtual ticks, not cycles.
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
+
+    def device_clock(self):
+        return self.instruction_clock() + getattr(self, '_sleep_elapsed_ticks', 0)
 
     def capture_transfer(self, registers, command_state):
         self.display.transfer(registers, command_state, pc=self.cpu.reg(15))
@@ -830,11 +1698,20 @@ class OT208Machine(CoreMachine):
                     settings=self.profile.snapshot(), registers=self.cpu.snapshot(),
                     recent_blocks=list(self.recent_blocks),
                     recent_mmio=list(self.board.accesses), milestones=self.milestones,
+                    bounded_poll_waits=getattr(self.board, 'bounded_poll_waits', 0),
+                    last_bounded_poll_deadline=getattr(self.board, 'last_bounded_poll_deadline', None),
                     hardware=self.hardware_snapshot(), task='bootstrap', remap=self.board.remap_state,
                     flash=self.flash.snapshot(), seed_state=self.board.seed_state,
+                    virtual_otp_marker=(self.virtual_otp_marker.snapshot()
+                        if getattr(self, 'virtual_otp_marker', None) is not None else None),
+                    slow_clock=self.board.slow_clock.snapshot() if self.board.slow_clock is not None else None,
                     interrupts=self.interrupts.snapshot(), gpio=self.gpio.snapshot(),
                     downloads=self.downloads.snapshot(), lcd=self.lcd.snapshot(),
-                    instruction_admissions=self.instruction_clock(), timers=self.timers.snapshot(),
+                    instruction_admissions=self.instruction_clock(),
+                    device_clock_ticks=self.device_clock(),
+                    sleep_elapsed_ticks=getattr(self, '_sleep_elapsed_ticks', 0),
+                    idle_sleep=(self.idle_sleep.snapshot() if getattr(self, 'idle_sleep', None) is not None else None),
+                    timers=self.timers.snapshot(),
                     tdma_clock=self.tdma_clock.snapshot() if self.tdma_clock is not None else None,
                     bsi=self.bsi.snapshot() if self.bsi is not None else None,
                     apc=self.apc.snapshot() if self.apc is not None else None,
@@ -843,9 +1720,64 @@ class OT208Machine(CoreMachine):
                     power_gates=self.board.power_gates.snapshot() if self.board.power_gates is not None else None,
                     dsp_patch=self.board.patch.snapshot() if self.board.patch is not None else None,
                     dsp_boot_peer=self.board.dsp_peer.snapshot() if self.board.dsp_peer is not None else None,
+                    dsp_configuration=self.board.dsp_configuration.snapshot() if self.board.dsp_configuration is not None else None,
+                    dsp_audio_configuration=self.board.dsp_audio_configuration.snapshot() if self.board.dsp_audio_configuration is not None else None,
+                    known_mcu_sherif=self.board.sherif.snapshot() if self.board.sherif is not None else None,
+                    dsp_bridge=self.board.dsp_bridge.snapshot() if self.board.dsp_bridge is not None else None,
+                    dsp_runtime_audio_copy=(self.board.dsp_runtime_audio_copy.snapshot()
+                        if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
+                    opaque_debug_control=self.opaque_debug_control.snapshot() if self.opaque_debug_control is not None else None,
+                    opaque_audio_control=self.opaque_audio_control.snapshot() if self.opaque_audio_control is not None else None,
+                    opaque_afe_coefficients=self.opaque_afe_coefficients.snapshot() if self.opaque_afe_coefficients is not None else None,
+                    opaque_afe_vlb=self.opaque_afe_vlb.snapshot() if self.opaque_afe_vlb is not None else None,
+                    opaque_afe_vlb_set=(self.opaque_afe_vlb_set.snapshot()
+                        if getattr(self, 'opaque_afe_vlb_set', None) is not None else None),
+                    opaque_bfe_backup=self.opaque_bfe_backup.snapshot() if self.opaque_bfe_backup is not None else None,
+                    opaque_bfe_setup=self.opaque_bfe_setup.snapshot() if self.opaque_bfe_setup is not None else None,
+                    dsp_calibration=self.dsp_calibration.snapshot() if self.dsp_calibration is not None else None,
+                    virtual_calibration_failure=self.virtual_calibration_failure.snapshot() if self.virtual_calibration_failure is not None else None,
+                    virtual_frame_marker=self.virtual_frame_marker.snapshot() if self.virtual_frame_marker is not None else None,
+                    opaque_frame_marker=self.opaque_frame_marker.snapshot() if self.opaque_frame_marker is not None else None,
+                    opaque_dsp_debug_cache=self.opaque_dsp_debug_cache.snapshot() if self.opaque_dsp_debug_cache is not None else None,
+                    opaque_dsp_debug_discard=self.opaque_dsp_debug_discard.snapshot() if self.opaque_dsp_debug_discard is not None else None,
+                    opaque_dsp_masked_echo=self.opaque_dsp_masked_echo.snapshot() if self.opaque_dsp_masked_echo is not None else None,
+                    opaque_idle_emi_fence=(self.opaque_idle_emi_fence.snapshot()
+                        if getattr(self, 'opaque_idle_emi_fence', None) is not None else None),
+                    opaque_idle_emi_recovery=(self.opaque_idle_emi_recovery.snapshot()
+                        if getattr(self, 'opaque_idle_emi_recovery', None) is not None else None),
                     afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
                     bfe_configuration=self.board.bfe.snapshot() if self.board.bfe is not None else None,
+                    auxiliary_adc=self.board.auxadc.snapshot() if self.board.auxadc is not None else None,
+                    dma_idle=self.board.dma.snapshot() if self.board.dma is not None else None,
+                    sim_startup=(self.board.sim_startup.snapshot()
+                        if getattr(self.board, 'sim_startup', None) is not None else None),
+                    sim_retry_configuration=(self.board.sim_startup.retry_configuration_snapshot()
+                        if getattr(self.board, 'sim_startup', None) is not None else None),
+                    opaque_sim_status=(self.opaque_sim_status.snapshot()
+                        if getattr(self, 'opaque_sim_status', None) is not None else None),
+                    opaque_sim_status_second=(self.opaque_sim_status_second.snapshot()
+                        if getattr(self, 'opaque_sim_status_second', None) is not None else None),
+                    opaque_sim_control=(self.opaque_sim_control.snapshot()
+                        if getattr(self, 'opaque_sim_control', None) is not None else None),
+                    virtual_sim_no_atr=(self.virtual_sim_no_atr.snapshot()
+                        if getattr(self, 'virtual_sim_no_atr', None) is not None else None),
+                    opaque_sim_diagnostics=(self.opaque_sim_diagnostics.snapshot()
+                        if getattr(self, 'opaque_sim_diagnostics', None) is not None else None),
+                    opaque_sim_deactivation_probe=(self.opaque_sim_deactivation_probe.snapshot()
+                        if getattr(self, 'opaque_sim_deactivation_probe', None) is not None else None),
+                    opaque_sim_retry_status=(self.opaque_sim_retry_status.snapshot()
+                        if getattr(self, 'opaque_sim_retry_status', None) is not None else None),
+                    virtual_sim_deactivation=(self.virtual_sim_deactivation.snapshot()
+                        if getattr(self, 'virtual_sim_deactivation', None) is not None else None),
+                    virtual_sim_initial_retries=(self.virtual_sim_initial_retries.snapshot()
+                        if getattr(self, 'virtual_sim_initial_retries', None) is not None else None),
+                    virtual_fm_no_ack=(self.virtual_fm_no_ack.snapshot()
+                        if getattr(self, 'virtual_fm_no_ack', None) is not None else None),
+                    virtual_fm_id_no_ack=(self.virtual_fm_id_no_ack.snapshot()
+                        if getattr(self, 'virtual_fm_id_no_ack', None) is not None else None),
+                    opaque_dsp_bit0_control=(self.opaque_dsp_bit0_control.snapshot()
+                        if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,

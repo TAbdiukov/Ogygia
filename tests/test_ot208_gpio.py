@@ -26,3 +26,29 @@ def test_unknown_read_or_wrong_width_traps(address, width):
 def test_inputs_unknown_aliases_and_invalid_writes_trap(address, width, value):
     with pytest.raises(Trap):
         GPIO().write(address, width, value)
+
+
+def test_passive_write_epoch_counts_accepted_outputs_without_adding_input_knowledge():
+    gpio = GPIO()
+    assert gpio.snapshot()['accepted_writes'] == 0
+    assert gpio.snapshot()['write_counter_origin'] == 'from-construction'
+    gpio.write(0x80120024, 2, 0x2000)
+    gpio.write(0x801200E4, 2, 0x2000)
+    assert gpio.snapshot()['accepted_writes'] == 2
+    with pytest.raises(Trap): gpio.write(0x80120120, 2, 0x4000)
+    assert gpio.snapshot()['accepted_writes'] == 2
+    with pytest.raises(Trap): gpio.read(0x80120120, 2)
+
+
+def test_held_gpio_observer_baseline_preserves_existing_latches_and_labels_missing_history():
+    gpio = GPIO()
+    gpio.write(0x80120024, 2, 0x2000)
+    before = dict(gpio.registers), dict(gpio.inputs)
+    del gpio.accepted_writes
+    del gpio.write_counter_origin
+    assert gpio.snapshot()['accepted_writes'] == 0
+    assert gpio.snapshot()['write_counter_origin'] == 'observer-installation-baseline'
+    assert before == (gpio.registers, gpio.inputs)
+    gpio.write(0x801200E4, 2, 0x2000)
+    assert gpio.snapshot()['accepted_writes'] == 1
+    assert gpio.snapshot()['write_counter_origin'] == 'observer-installation-baseline'

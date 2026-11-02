@@ -33,6 +33,8 @@ def machine_fixture(monkeypatch, *, variant='original', installed=True, bootstra
     machine.read = read
     machine.instruction_clock = lambda: now[0]
     machine.timers = GPTTimers(machine.instruction_clock, instructions_per_tick=32)
+    machine.tdma_clock = None
+    machine.irq_unmask_gate = SimpleNamespace(arm=lambda: None, disarm=lambda: None)
     machine.interrupts = InterruptController(reset_mask=MASK32 & ~(1 << 9), reset_mode=1 << 9)
     def take_exception(kind):
         exceptions.append((kind, now[0]))

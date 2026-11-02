@@ -5,7 +5,8 @@
 Input identity and task gates are in [the backlog](backlog.md). The original
 firmware and decompiler C remain external. Runtime and binary evidence outrank
 decompiler types and control flow. Unknown external calls and essential MMIO
-stop diagnostically. No original-firmware frame or key event is accepted yet.
+stop diagnostically. Native startup-logo frames are accepted; Home and a native
+physical-key UI transition remain open.
 
 Every entry records the prior hypothesis, observation, confidence,
 implementation, validation and unresolved limits. Disproved hypotheses remain
@@ -564,6 +565,871 @@ in this log.
   accepted patch upload or produced its boot-ready response in the integrated
   run. Finite post-ready table retention is a guarded binary-derived contract,
   not runtime acceptance. Key/visible-transition acceptance remains open.
+
+## Native digital radio-control output — 2026-11-02
+
+- CONFIRMED: an independent cold boot at271b617 reaches62,565,085 admissions,
+  124,812 native program halfwords,24 task creations and two validated L1
+  dispatches. Passive FIR configuration, known AFC digital code0, BPI output0
+  and the guarded CON2→CON4 echo complete; no RF reply or ready flag is supplied.
+- The next native request is BSI D0_CON177F at080E5838. The raw helper writes
+  CON1A7, that halfword control, a native word payload and CONAF, then delays;
+  it performs no result/status read. Primary register semantics support a
+  bounded24-bit immediate output with fresh MCU-authored data. The component
+  retains the write-only request separately from R/W control fields; this is
+  not a fabricated completion acknowledgement.
+- Controlled continuation records ten actual native transmit requests, the last
+  with MCU word388, then reaches H16FFFF at80220190, PC080E5802, after62,721,411
+  admissions. Physical serial timing/voltage, RF responses, receive requests
+  and unsupported transfer formats remain unimplemented/diagnostic.
+- Validation:1735 configured OT-208 checks pass at271b617, with no skips. The
+  subsequent bounded-transmit component has126 configured checks passing.
+  New work is deliberately uncommitted until a major milestone under the
+  user's instruction. No native message/key/frame transition is claimed.
+
+## Native DSP boot-control exchange — 2026-11-02
+
+- CONFIRMED native execution under the explicit virtual-peer policy: the MCU
+  consumes one initial ready response, uploads44 ordered records in four chunks,
+  consumes three causal chunk acknowledgements, computes/writes its eight
+  trailer halfwords and consumes the final ready response. The129-entry
+  post-ready table is then written by native code.
+- Clean-start capture `runs/live-unlocked-patch-20261102` reaches62,724,255
+  admissions and124,812 program halfwords. The peer's consumed record hash is
+  `9b6a88d8606b1e5259213a940ef7aa97e9e643647f59a8b12f6e34866a83eeb6`;
+  records remain external runtime data. Physical DSP execution/results remain
+  UNKNOWN/unimplemented; the ready/ack responses are labelled emulator policy.
+- A separate clean native regression stops at the subsequent configuration
+  store and confirms all counts, ten BSI transmits and no issued opaque word.
+  It passes. The new stop is H16007F at5800004A, PC0819787E, in a separate
+  twelve-store native configuration helper. That write is not treated as an
+  unknown service with a fabricated success result.
+- Only the startup logo is visible. Native queue exchange, keypad worker/event,
+  Home and the key-driven visible transition remain open. The user's commit
+  hold remains in effect despite this internal bring-up progress.
+
+## Native audio configuration and discarded reads — 2026-11-02
+
+- CONFIRMED in controlled continuation: the MCU completes the separate twelve-
+  word DSP configuration, eighteen parent configuration stores, eighteen audio
+  table stores and280 bridge writes. These retain actual MCU-authored data;
+  they do not execute DSP algorithms. SHARE2_D2MCON changes0040→0050→0070 are
+  interrupt-enable configuration only and generate no interrupt or DSP result.
+- STRONG INFERENCE: bounded SHERIF slices are shared halfword memory. Only
+  full known MCU writes become readable words. The two native OR/store echoes
+  establish only bit2 of DP_DEBUG_ASSERT_CTRL and bits1:0 of DP_AUDIO_PAR;
+  uninitialized remaining bits stay unknown. A later native full8000 overwrite
+  makes the audio word fully known. Treating either initial word as resetzero
+  was rejected for lack of evidence.
+- CONFIRMED: a timer configuration within a CPU allowance can introduce an
+  earlier deadline. A post-store fence now recomputes the allowance without
+  repeating or abandoning the store. GPT read-clear immediately withdraws its
+  controller level before native EOI. Real-CPU regressions cover both cases.
+  Native TDMA control positions are double-buffered; programming a position
+  does not itself produce a pulse. The initialized inverse route maps CTIRQ1/2
+  to ordinary IRQ0/1. Routing these sources through FIQ was rejected against
+  the primary selector/reset definitions and native initialization.
+- CONFIRMED: the native equalizer reset performs18000 coefficient writes and
+  then45 halfword reads at080DA5D6. Primary documentation labels EQCOEF write-
+  only. Each read result is discarded before any use; exact instruction/write
+  guards admit opaque representatives without exposing coefficient readback.
+  All45 guards complete in the live continuation. Physical WO reads remain
+  UNKNOWN, and ordinary reads remain diagnostic.
+- The continuation reaches62,851,672 admissions,124,812 program halfwords and
+  the next H16 read80400018 at080D8D48. The previously retained bit3 bus request
+  does not establish physical readback: that bit is struck out in the primary
+  manual. This is the current evidence investigation, not an accepted reply.
+- Only the startup logo has rendered; native keys, Home and a key-driven
+  visible transition remain open. Captures stay outside the repository under
+  `runs/live-unlocked-audio-20261102`. All changes remain uncommitted under the
+  user's major-visible-milestone hold.
+
+## Native audio task handoff and first timed interrupts — 2026-11-02
+
+- CONFIRMED controlled continuation: the VLB masked echo completes while its
+  physical bit3 remains unknown. The following12+8 halfword DSP-memory writes
+  copy actual MCU RAM through the native helper at081A9C58; all300 guarded
+  bridge writes complete. No DSP response or calibration result is provided.
+- CONFIRMED: L1Audio reaches its native OR-consume/suspend event wait, yields
+  through the real kernel and allows other tasks to dispatch. The native
+  keypad worker is entered once. At62,988,645 admissions the observer has24
+  confirmed task creations and14 validated dispatches. Native UI key callbacks
+  remainzero, so worker entry does not establish an accepted key event.
+- CONFIRMED primary and runtime correction: the handler intentionally issues
+  both bitmap EOI at8002002C and binary EOI at80020044. The earlier assumption
+  that the latter requires a currently active claim was DISPROVED. The binary
+  command accepts only exact W32 codes0..31, clears that source's pending bit
+  and matching active claim, and leaves sustained device levels untouched.
+  A repeated valid EOI is legal. See [interrupt evidence](interrupt-routing-evidence.md).
+- CONFIRMED: one CTIRQ1 and one CTIRQ2 pulse reach the native run. Static/raw
+  evidence explains a CTIRQ1→AFE_Manager→audio-HISR→native-event-group wake
+  path; this is not a synthetic host event or proof of DSP execution.
+- The next actual stop is CALRCOUT H16 read80500404 at080EB3C0. The native code
+  saves the unknown high lane to RAM45A08, so immediate register discard alone
+  cannot justify a response. Its later consumers are under investigation.
+- Review found and corrected two additional host-boundary bugs: functional
+  byte reads could otherwise consume the MMIO callback ABI's stop-valuezero;
+  they now require a complete actual ordinary-memory mapping before callbacks.
+  A finite level interrupt could also be lost after a mid-allowance controller
+  or CPU unmask. Post-store fencing and a temporary CPU-mask watcher preserve
+  that eligibility, with real-CPU regressions at the exact unmask boundaries.
+- A new cold run was cancelled without an acceptance result because the
+  correctness watcher introduced Python work on every masked instruction.
+  Native filtering is being investigated without relaxing the check. Only
+  controlled continuation establishes the task/interrupt observations above.
+  Home/new GUI and physical-key transition remain open; the commit hold remains.
+
+## Cold verification through the initial calibration backup — 2026-11-02
+
+- A fresh standard-build run, with the rebuilt native CPSR predicate, reaches
+  62,988,741 admissions and124,812 program halfwords in62.0seconds. Capture:
+  `runs/cold-unlocked-bfe-backup-20261102`. It reproduces the native task and
+  keypad-worker progress, completes the guarded initial BFE backup, and stops
+  on the next CALRCOUT read at080EBB2E. The earlier staged-build cold run
+  separately reached the first backup boundary in61.68seconds. These are
+  cold-run results; neither establishes Home or a UI key callback.
+- CONFIRMED: the initial backup stores only known low13 control bits and opaque
+  high3 lanes to45A08. CPU/functional/fetch guards preserve byte45A09 bitsE0 as
+  unknown. Only a genuine known CPU overwrite releases the covered uncertainty.
+  Diagnostic inspection is explicit. See [backup evidence](opaque-bfe-backup-evidence.md).
+- The next native helper saves another unknown high lane to a stack temporary,
+  performs a same-word mask update and restores it only to its read-only source
+  register lanes. Its register-discard and persistent-stack handling are being
+  investigated. Boot patch payload retained at500000B0/B6/B8 does not establish
+  calibration measurements after a new request; those provenances are distinct.
+- Integrated validation at this checkpoint:2553 configured OT-208 checks pass
+  in252.71seconds, with original/unlocked/replay external inputs and no skips.
+  Eleven subsequent native-CPU backup integration checks separately pass,
+  including wide overlapping reads and instruction fetches. No commits are
+  made under the user's major-visible-milestone hold.
+
+## Calibration setup and a new MCU request — 2026-11-02
+
+- A new cold run completes all three bounded CALRCOUT stack windows, reaching
+  the H16 command7 store5000008A at080EBC20 after62,988,845 admissions. Capture:
+  `runs/live-unlocked-cal-setup-20261102`,61.34seconds to that boundary. The
+  stack's high3 lanes remain unknown after the short register guards release;
+  two exact later stack reads rearm the guards. No frame beyond the logo or UI
+  key callback is observed. See [setup evidence](opaque-bfe-setup-evidence.md).
+- CONFIRMED: the command and following argument come from the external state0
+  entry at08236D54, containing7/0. A narrow continuation captures that exact
+  MCU request and lets the existing known-MCU shared-memory owner accept its
+  following argument. It supplies no acknowledgement or measurement. The next
+  callback's measurement consumers are distinct from old patch-upload words
+  retained at the same addresses. See [calibration evidence](dsp-calibration-evidence.md).
+- The following actual stop is H160100 at80200174,080EDCF4. The initial
+  address-spacing hypothesis that this was EVTENA9 was DISPROVED by primary
+  documentation and matching family definitions: it is14-bit REGBIAS /
+  TQ_BIAS_CONT, resetzero. It adds an offset to selected event-position writes;
+  it does not enable a receive engine or produce a measurement. The bounded
+  bias latch is implemented and accepted natively.
+- The next actual request is H16FFD0 at80200030,080EDCFC,62,989,203 admissions.
+  This is BDLON0 with bias0100, giving position208; its following paired end
+  position and receive-enable semantics are being investigated. Counter and
+  CTIRQ positions are excluded from the bias. Undefined arithmetic wrapping
+  remains diagnostic. No ADC, RF sample, DSP result or completion is inferred.
+- Focused validation after setup wiring passes84 setup/backup/functional/AFE
+  integration checks. Separate setup machine coverage passes9 cases, and the
+  request-capture component passes48 cases including native command/argument
+  stores. These checks do not replace the earlier2553-check full checkpoint.
+  All work remains uncommitted under the user's hold.
+
+## Nominal clocks, native queue exchange and debug consumers — 2026-11-02
+
+- CONFIRMED primary clock correction: GPT prescale4 is nominal1kHz while the
+  TDMA qbit clock is nominal1.0833MHz. The earlier32-admissions-per-tick and
+  32-admissions-per-qbit profile conflated the domains. The active unlocked
+  profile now explicitly uses34667 and32 respectively. Physical CPU rate,
+  exact oscillator tap and phase remain UNKNOWN. Legacy captures retain their
+  original settings. See [clock evidence](clock-domain-evidence.md).
+- CONFIRMED cold M3 acceptance: a reset-to-runtime run creates24 native tasks,
+  validates25 dispatches and observes one native L4-to-MMI FIFO exchange with
+  matching four-word payload digests, zero native statuses and no evidence
+  gaps. The message is09BA, a pre-power-on keypad drain, not09D2 or an accepted
+  UI key event. The actual ring is empty; the decompiler's folded return1/key7
+  hypothesis is DISPROVED. See [queue acceptance](queue-evidence.md#native-cold-run-acceptance).
+- CONFIRMED controlled continuation: two guarded debug-cache reads A4/8A and
+  the scalar58000172 discard complete. Cache bytesB9F6E/F andB9F76/7 remain
+  logically unknown, combined byte mask303; no DSP value or acknowledgement
+  is established. A nonzero representative may take four more instructions,
+  so timing equivalence is not claimed. Full-function skipping is unsupported.
+- CONFIRMED: the new native duration1FFF request at80200220/0819C6CA
+  invalidates the prior boot seed's21C/224/228 outputs. A narrowly scoped
+  request-shadow echo of the already MCU-authored control1 permits the native
+  WO-control RMW and start request to return. Fresh status/result/IRQ remain
+  UNKNOWN. See [slow-clock boundary](slow-clock-evidence.md).
+- The continuation then accepts the documented RTC_CII_EN configuration1 at
+  08160F76. No RTC time or interrupt is generated. It reaches the essential
+  DSP measurement readB0 at080EB408,63,148,617 admissions. The historical boot
+  patch values atB0/B6/B8 do not establish calibration outputs.
+
+## Approved virtual calibration failure and guarded cleanup — 2026-11-02
+
+- The user explicitly approved the prepared virtual failure inputs7FFF/0/0
+  at the three exact native state1 consumers. The active unlocked profile
+  selects`calibration_policy=virtual-failure`; default/strict profiles do not.
+  These are deliberate out-of-range test inputs, not physical measurements,
+  a recovered DSP error or successful calibration. Other outputs stay strict.
+- CONFIRMED controlled continuation: all three ordered reads execute in the
+  actual cold-created machine and native code selects its failure branch.
+  The next stop is saved-RAM45A08 at080EB4AE,63,148,671 admissions. CALRCOUT
+  high3 lanes remain unknown and guarded. A subsequent bounded restore proof
+  admits only that exact read and its80500404 read-only echo, validates both
+  write callbacks and the native known-register clobber, and preserves the
+  unknown RAM maskE000. All eight raw high-lane variants converge;108 related
+  component and machine-integration checks pass. See [restore evidence](bfe-failure-restore-evidence.md).
+- CONFIRMED controlled continuation after that restore: native state becomes12
+  and returns. Before its next callback can run cleanup, the independent frame
+  control consumer at08197418 reaches a hard assertion at0819748A: the actually
+  MCU-written marker50000232 remains1, while the native guardB9E36 bit0 is0.
+  The consumer accepts0 or1234, but neither value has a current DSP producer.
+  At63,148,764 admissions the assertion arguments identify`m12160.c`, line3912.
+  No assertion is skipped, marker changed or guard bit forced. This boundary
+  is not evidence that the virtual calibration failure itself caused a crash.
+- A fresh reset run independently confirms all preceding nominal-clock,
+  debug-cache/scalar, slow-clock request, RTC configuration and virtual-failure
+  slices through the still-strict restore read at63,148,670 admissions. Capture:
+  `runs/cold-unlocked-virtual-failure-20261102`. A complete source run with the
+  newly wired restore now confirms its actual RO echo and known-register
+  clobber from reset: capture`runs/cold-unlocked-failure-restore-20261102`,
+  63,148,761 admissions in133.43seconds,24 task creations,36 validated
+  dispatches, accepted M3,124,812 program halfwords and unknown RAM maskE000.
+  It reaches the same unmodified frame-control assertion. Only one frame and
+  zero native UI key callbacks are recorded. Hot runs are not substituted for
+  this cold acceptance.
+- CONFIRMED ordinary-RAM evidence: native UEM timerID3 exists with callback
+  080BB449, argument3 and native duration118, derived from595 by the actual
+  scheduler conversion. The callback can eventually produce09D2. Absence of
+  that message does not establish a radio-readiness condition. The earlier
+  GPT-expiration-only timing interpretation is insufficient; the exact native
+  event-scheduler clock link remains under investigation.
+- Only the authentic startup logo has rendered. Home, native UI key callbacks
+  and a physical host key causing a visible transition remain OPEN. The current
+  capture is`runs/cold-unlocked-debug-windows-20261102`; hot additions are
+  controlled continuation evidence pending a new complete cold verification.
+  No staging or commits occur under the user's major-visible-milestone hold.
+
+## Approved frame-control input and actual diagnostic reuse — 2026-11-02
+
+- The user explicitly approved the prepared virtual frame-control input.
+  The active unlocked profile selects`frame_control_policy=virtual-input`;
+  default profiles remain strict. This is a deliberate accepted test value1234
+  at the exact native consumer, not recovered DSP completion or an algorithm.
+- CONFIRMED cold run:`runs/cold-unlocked-frame-input-20261102` reaches the
+  guarded read at0819741E, issues exactly one virtual input, and takes the
+  original native benign branch. Its recorded MCU word remains fully known1;
+  unknown CALRCOUT RAM bitsE000 remain guarded. No assertion instruction, guest
+  return, context bypass bit, timer or message is patched.
+- The next actual stop is repeated A4 read500000A4 at080ED3F6,63,149,478
+  admissions after136.74seconds. This visit's R1 isB9F68, not0; SP is40005C54,
+  and the saved native returns still match4000182B/0819A267. Known next cache
+  B9F70 is40, matching the retained MCU APB value40. The prior prepared short
+  reuse proof requiring R1=0 is therefore insufficient for this arrival.
+- CONFIRMED raw follow-up: after the known APB/cache comparison, equality
+  jumps to080ED430 and the next H16 load at080ED432 replaces R1 with the
+  genuinely MCU-authored58000032 word0. A bounded A4 extension through gate
+  080ED434 is being proved. R1 is not forced to0 by the emulator; native code
+  must execute that known load. Cache uncertainty remains303, and other
+  consumers remain diagnostic.
+- CONFIRMED controlled continuation: the extended A4 gate executes the actual
+  known58000032 load and verifies R1=0 at080ED434. The repeated command-cache
+  tail then completes, preserving unknown mask303. The separate scalar172
+  read is the next stop at63,149,523 admissions. Its independently proved
+  repeat option then completes another actual eight-instruction discard.
+- The next actual boundary is H16 read500000A4 at copied PC40002D00,
+  63,310,507 admissions. Raw code preserves low11 bits, replaces high5 from
+  native byteBB444=0, echoes the word at40002D0E, then overwrites R0 and flags
+  from the genuinely known58000042 word0. Supporting original Csub27F2C4
+  lines600646–600663 agrees. This is a masked control echo, not a calibration
+  result. A bounded echo proof and persistent partial-word metadata are being
+  implemented; generic A4 reads remain diagnostic.
+- At this checkpoint the native kernel clock remains1 and UEM timer remaining
+  count117. Repeated observer arrival does not by itself prove a new TDMA frame
+  or another timer tick. The display still contains only the startup logo and
+  native UI key callbacks remainzero. Home and visible key transition are OPEN.
+  All work remains uncommitted under the user's major-visible-milestone hold.
+
+## Masked DSP echo and auxiliary ADC selection — 2026-11-02
+
+- CONFIRMED controlled continuation: the exact masked A4 echo at40002D00
+  completes both store observations and its native known-register/flags clobber.
+  Only high maskF800 becomes known from MCU field0; low07FF remains unknown in
+  the reserved shared word. It is not inserted as fully known SHERIF data.
+  Generic A4 reads still stop. The new guard has66 configured component checks,
+  including4,096 native unknown-lane executions; separate real-machine fixture
+  coverage verifies the same routing and persistent uncertainty.
+- The next actual read is AUXADC_CON0 at80270000/08108B66,63,471,359 admissions.
+  Native descriptor1049C selects hardware channel6. The documented reset/control
+  slice preserves existing CON3=0B98 and captures native CON0 request40. It
+  supplies no sample, conversion, automatic clear, busy/idle reply or IRQ.
+- The following actual stop is another CON0 read at the same PC,63,472,374
+  admissions, descriptor104B4 selecting channel0. This is another native channel
+  configuration RMW, not yet a sample consumer. The initial conservative model
+  rejects post-request controls; a causal pre-trigger extension is being checked.
+- CONFIRMED current timing: AUX enables3, active positions2323/4675 for events
+  0/1, counter3511 and phase22 at the second read. Last matching event1 was at
+  63,349,600 admissions; the next scheduled matching event under these settings
+  is63,509,600. No event1 lies between the first request and second control read.
+  AUXEV0 is dedicated to SYN7/DAT7 and CON2 remains0. The legacy startup event1
+  position0 cannot be reused for this interval; that hypothesis is DISPROVED by
+  the active positions and actual event records. No ADC value is inferred.
+- The native kernel clock is now4 and the pending UEM count113. Only the logo
+  remains rendered, with no accepted UI key callback. No commits or staging
+  occur while Home and the physical-key visible-transition milestones remain open.
+
+- CONFIRMED fresh source run:`runs/cold-unlocked-pretrigger-adc-20261102`
+  reaches63,631,177 admissions in122.51seconds,69 validated native task
+  dispatches and the actual CON0 sample-consumption poll at08108C3A. All
+  preceding repeated-cache/scalar and masked-echo behavior is now cold-verified.
+  The approved frame input is issued once; five actual marker1 stores are
+  passively observed, without enabling repeated inputs or fabricating events.
+- CONFIRMED ADC causality: the first native CON0 write is at63,471,364
+  admissions, with event1 count393 and active comparator4675. The CPU reads0
+  then40 and writes40 then41. The existing TDMA model emits the actual event1
+  at63,509,600, with selected mask41. The later poll is diagnostic because
+  conversion/result/automatic-clear behavior is still UNKNOWN. Timing history
+  remains valid; this is a real post-trigger dependency, not a lost callback.
+- At this cold stop, kernel clock5, UEM remaining113,124,812 program halfwords,
+  one rendered logo and zero accepted UI key callbacks are recorded. No analog
+  sample, successful calibration, new UI frame or physical-key transition is
+  claimed. Home remains OPEN and the commit hold remains in force.
+
+## Approved virtual analog inputs and native IDLE — 2026-11-02
+
+- EMULATOR POLICY, explicitly approved: the active profile supplies raw684/294
+  only for requested channels6/0 after an actual AUXEV1 timing event. Strict
+  defaults and unknown channels remain diagnostic. Physical ADC accuracy and
+  SAR latency are UNKNOWN. This does not supply RF calibration results.
+- CONFIRMED fresh source run: external capture
+  `runs/cold-unlocked-virtual-battery-20261102` reaches69,920,761 admissions,
+  183 validated task dispatches and125,598 native flash program halfwords.
+  Three request epochs complete with six actual sample reads. Native averages,
+  conversions, brackets and L1 consumption evidence are recorded in
+  [ADC descriptor evidence](adc-descriptor-evidence.md). Only one startup logo
+  and zero accepted UI key callbacks are recorded; Home remains OPEN.
+- The first new native IDLE stop is W32 DMA_GLBSTA at80030000/40000E9A.
+  CONFIRMED documented reset RUN/IT fields are0, and the model accepts no DMA
+  starts. The narrow [DMA idle owner](dma-idle-evidence.md) supplies that exact
+  status; transfers, other channel registers and completions remain diagnostic.
+- Controlled continuation next reads H16 MCUCLK_CON80000118/40000EBA. Native
+  configuration0303 was already authored. Exact prior-write readback passes
+  the native comparison without a seeded reset or clock/lock acknowledgement.
+  Reset0303 and0343 hypotheses are DISPROVED: the selected primary fields
+  describe0383. See [clock control evidence](clock-control-evidence.md).
+- At69,920,790 admissions the next native read is H16 reserved24000000 at
+  copied IDLE40000ED0. Family source explicitly describes this as a
+  nonexistent-address EMI-drain/cache-bypass dummy read before clock switching:
+  STRONG INFERENCE for this build. It is not an established RAM/flash alias.
+  The actual sequence stores known1 to unrelated ordinary SRAM40006130,
+  discards the unknown scalar with MOVS0 and enters the clock helper. All65,536
+  possible read values converge after those three native instructions.
+- The guarded continuation requires coherent memory, a fresh native DMA idle
+  read, NOR ARRAY mode, equal accepted/completed flash operations and no pending
+  mapped restorations. It validates the real native store and clobber, keeps
+  the rest of the page diagnostic and creates no ordinary-memory alias.
+  Physical bus data, cache behavior and EMI latency remain UNKNOWN.
+- The next actual W32 read80010000/40001494 consumes prior native EMI timing
+  control. Exact00/08 prior-write readback allows native SRAM saving and clock
+  reconfiguration. At69,920,868 admissions the firmware writes H16 value3 to
+  SLEEP_CON80000114/40000F10. This CPU/AHB sleep request is the current boundary;
+  it is not silently treated as a passive write. No new GUI frame or accepted
+  physical key event is claimed. The user-directed commit hold remains active.
+
+- CONFIRMED controlled continuation: the native sleep3 store commits at its
+  first post-store boundary, with CPU I/F masked. The CPU then admits no
+  instructions while existing GPT/TDMA deadlines advance87,323 device ticks.
+  The actual TDMA hardware-line1 request becomes eligible at device70,008,192;
+  it wakes the CPU without acknowledging the controller or injecting an IRQ.
+  Native RestoreIRQ and ordinary exception entry execute afterward.
+- Device time is now explicitly separate from admissions:
+  `device_clock = instruction_admissions + sleep_elapsed_ticks`. Awake timing
+  ratios remain unchanged; the sleep offset advances only to existing modeled
+  device deadlines. This virtual policy is not physical CPU frequency or sleep
+  latency calibration. A queued host contact is published before waiting for
+  a later timer event. Strict profiles do not acquire this sleep policy.
+- At69,920,908 admissions/device70,008,231, the native IRQ clock-recovery
+  helper reads H16 reserved24000000 at40000F7E. Its next instruction MOVS3
+  discards the scalar before the clock veneer. RAM40006130 is now native3,
+  SP400053E4, LR40000DAC and CPSRB2. The first fence guard correctly rejects
+  this different caller. A separate recovery proof is required. SLEEP_CON's
+  retained request shadow remains3 here: no native read/clear has occurred
+  yet, and no physical WO-register readback or automatic clear is inferred.
+
+- CONFIRMED fresh source verification: external
+  `runs/cold-unlocked-native-sleep-20261102` reaches the same recovery read at
+  69,920,903 CPU admissions/device70,008,231 in166.98seconds. It completes the
+  first EMI fence and one actual sleep/wake interval of87,328 device ticks,
+  waking on TDMA line1 at70,008,192. The five-admission difference from the hot
+  run is attributable to the earlier diagnostic retries; no guest state is
+  reconstructed for this run. Kernel clock44/UEM remaining74,183 validated
+  dispatches,125,598 program halfwords, one logo and zero UI keys are recorded.
+  This cold checkpoint verifies the source through the sleep/wake boundary;
+  it does not yet verify a recovery-fence implementation or later GUI behavior.
+
+- Controlled continuation accepts the separate recovery fence, executes the
+  native clock restoration and later native SLEEP_CON clear0. The next IDLE
+  fence carries R3=3, disproving the assumption that prologue34 is invariant:
+  the loop skips the prologue and carries its actual elapsed-qbit count. The
+  guard now captures and preserves that known CPU value; source, frame, fresh
+  DMA-read and bus-quiescence checks remain unchanged. The focused regression
+  group passes84 checks, with the earlier exhaustive case excluded from rerun.
+- Further native continuation completes186 sleep/wake intervals and reaches
+  kernel clock120. A read-only external observer confirms the pending UEM timer
+  expiry, native3049 timeout construction/handling, the power callback/report,
+  actual NVRAM startup1F7D send and1F7E confirmation construction/send. The
+  confirmation's captured result byte is0. No firmware timer, queue or task
+  state is patched. The L4 confirmation handler and MMI09D2/UI path have not
+  yet been observed; their earlier static causal map is not runtime acceptance.
+- The actual stop is a new native parameter-copy store to68217F2C at081A9C68,
+  70,548,933 admissions/device82,074,013. Its source is ordinary RAM45C14,
+  with low-RAM frame SP2802C and direct saved return080F125B. The earlier
+  one-time copy used sourceEC96 and a different SRAM caller frame. Rewinding
+  its indices would erase evidence and admit an unsupported caller; a separate
+  bounded native reload contract is being investigated. This is MCU-authored
+  output, not a DSP result. The screen remains the startup logo, UI keys0 and
+  the commit hold stays active.
+
+- The distinct runtime12 copy is now guarded by its actual MED caller chain,
+  RAM45C14 source, null secondary source and ordered H16 writes. It preserves
+  the initial300-write proof and captures12 new outputs separately;141 related
+  checks pass. Actual continuation completes all12 with source digest
+  `a9b4bf57cc42c7af67a9e3a3cf013019454bd0dab8dbdf1923d0a50b5975c9f0`.
+- At70,549,420 admissions the next actual store is the first of two45-word
+  audio-coefficient copies at081854FC/68107E94. Sources6248E/626AA derive from
+  native pointer[8330]=62374 and the native input/output index0 fields. Their
+ 90-byte payloads exactly match the external STUDYPARA tables at083F8334/
+  083F8550. This confirms MCU input provenance, not DSP processing. The native
+  MED frame SP27FF4 and saved return0819CD1F differ from the initial copy's
+  caller. A separate runtime output owner is being implemented; reads/results
+  remain diagnostic. The logo, zero UI keys and open Home milestone persist.
+
+- Both runtime45-word blocks now complete through their own guarded owner.
+  The following native VLB read has only bit3 unknown: permitted values0/8
+  converge to MCU request8 through the actual OR8. The guarded native store
+  and independent global observation complete; AFE keeps knownFFF7/unknown8,
+  records request2 and still rejects generic readback. No physical audio,
+  filter completion or DSP result is supplied. Separate owner/native/gate
+  checks cover this path, including unrelated-MMIO preflight rejection.
+- CONFIRMED fresh source run `runs/cold-unlocked-runtime-audio-20261102`
+  reaches73,969,503 admissions/device85,494,585 in145.74seconds. It verifies
+  the new runtime12, runtime90 and VLB-set guards from reset,186 native sleep/
+  wake intervals,456 validated dispatches and125,598 native program halfwords.
+  Two native L4-to-MMI transfers match without queue gaps. Read-only probes
+  observe actual L4 NVRAM confirmation success,09D2 send and MMI31EFC/2EBA0
+  arrivals. The display still has one logo and zero accepted UI key callbacks;
+  arrival at those routines does not establish Home.
+- The new essential stop is SecSi logical offset0A/native byte10A at00002A88.
+  Native080D2D0C explicitly requests device1/offset10/length1. With the actual
+  eight-byte input55400A0A0A000000, byte0 selects a native assertion and every
+  nonzero byte selects normal return. An isolated native256-value differential
+  confirms these branches; it supplies no actual OTP value to the emulator.
+- The existing native default's SVN87 at082321B6+8 does not establish this
+  separate marker. The adjacent byte4D starts another BARCODE default and must
+  not be appended. Those proposed bindings are DISPROVED. No authentic10A
+  datum is present in the supplied inputs. A one-byte virtualFF input is being
+  prepared as a default-off policy for review; it is not inferred erased data,
+  physical provisioning or a blanket security-sector fill. It remains disabled
+  pending explicit approval under the user's no-invented-outputs instruction.
+
+- The user subsequently approved that exact virtualFF marker. The active profile
+  now explicitly selects `otp_marker_policy=virtual-unprovisioned`; intrinsic
+  defaults remain strict. The guarded input is issued once in controlled
+  continuation, the firmware takes its existing normal branch and exits SecSi
+  through its own commands. No identity window, ordinary flash bytes or native
+  assertion is changed. Physical marker data and its meaning remain UNKNOWN.
+- The next stop is the generic poll watchdog at83,496,502 admissions/device
+  95,021,584, reading CON0=40 at08108C3A for the10,001st repeated poll. This is
+  not evidence of a failed ADC model: the actual request began at device
+  94,895,163/TQ473 with AUXEV1 count590, position4675 and enable3. At the stop,
+  TQ4424/phase16 still precedes the next genuine event at95,029,600 by8,016
+  device ticks. The fixed repeat threshold therefore expires within a legal
+  bounded wait. The already approved raw sample policy needs no new output;
+  a narrow deadline-aware watchdog correction is being implemented. Home and
+  native key acceptance remain OPEN, and no commits are made.
+
+- The bounded watchdog correction leaves the poll count intact and permits
+  2,672 further reads only before the fixed deadline. The real AUXEV1 event at
+  device95,029,600 completes epoch5, and native code reads the approved raw684.
+  Five epochs/eight samples are now verified. The generic unrelated poll still
+  stops at10,001 in regression coverage; no new hardware value is supplied.
+- At84,397,233 admissions/device95,922,315, the next actual write is H16 zero
+  to80140010 at080F6EB4. CONFIRMED primary Table5/section3.9.1 identify the
+  16-bit SIM interface and SIM_IRQEN R/W fields, reset0. The new owner accepts
+  that exact interrupt-disable latch; it supplies no card presence, status,
+  ATR, clock completion or protocol reply. Forty-six checks include the actual
+  native store. Controlled continuation next reaches DMA channel5 START0 at
+  80030518/08187C48,84,397,241 admissions. A quiet stop/ack contract is being
+  checked; nonzero DMA starts, status replies and transfers remain unsupported.
+
+- The documented quiet DMA channel5 sequence now accepts only W32 START0 then
+  ACKINT8000, with no accepted transfer start or manufactured completion.
+  Native continuation executes both writes and then authors SIM_BRR05D1.
+  Primary fields decode this as ETU372/SIMCLK selector1; the model retains only
+  that known MCU configuration. Next, native SIM_CONF reset0/BIC80/write0
+  executes under documented R/W reset fields. Nonzero configuration and
+  card/status/clock responses remain diagnostic.
+- The next historical stop is WTIME80140048=09D4 at0822C09A,84,397,289 admissions.
+  Its count is a native configuration request, not evidence for counter-start
+  or timeout-completion timing. The upcoming STS read cannot use a reset0
+  assumption: visual primary table98 has dashes for all status resets. Its
+  raw result is overwritten by a known CONF load, so an exact discarded-read
+  proof is being prepared while generic physical status stays UNKNOWN.
+- Broader configured regression completed4,380 passes,0 failures and4 skips
+  in698.27seconds. All three original/unlocked/replay external inputs were
+  configured; no firmware-input checks skipped. The four skips are optional
+  native dispatcher/CPSR feature checks. External reports/test list are under
+  `research/regressions/20261102-approved-marker/`. Later DMA, ADC watchdog and
+  SIM additions also have their own focused checks; this is not a repeated full
+  suite claim for files added after collection. The commit hold remains active.
+
+- CONFIRMED subsequent controlled SIM continuation: native WTIME09D4 is
+  retained as configuration only. The exact first STS read0822C0A4 is followed
+  by a genuinely known CONF0 load; its scalar and unchanged flags converge
+  without a guest store for all65,536 possible values. Its guarded acceptance
+  does not establish a physical reset/status word or generic R/C behavior.
+  The native CONF80 write then records only a timeout-enable request; counter
+  start, gating, elapsed time and completion remain UNIMPLEMENTED.
+- Actual native COUNT1 flush, retry RMW0303→0301→0101, CONF3 handshake/TOUT-
+  disable request, second COUNT1 flush and TIDE argument2→encoded1 complete.
+  The earlier masked CONT read0817EE8A consumes only documented reset RW bits
+  SIMON/CSTOP and discards unknown WRST/reserved lanes through LSLS31. It
+  selects the native skip-deactivation branch; it does not activate a card.
+  Configuration and output-request retention generate no ATR, received data,
+  retry/error response, stopped-counter acknowledgement or IRQ.
+- CONFIRMED IRQEN0122 arrives at0817EE4A after84,397,605 admissions. Cumulative
+  accepted control-output history becomes3; accepted CONT/RX producers stay0.
+  The modeled eligible subset0122/value0 follows the genuine first R/C strobe,
+  inactive producer history and known-empty FIFO. Its RX/ATR producer-gating
+  premise is STRONG INFERENCE for the inactive virtual model, not a physical
+  card/pin observation. Unknown status lanesFEDD remain unknown and generic
+  STS reads remain diagnostic. The historical top-level zero-disable writer
+  remains080F6EB4; the separate nested IRQ-mask writer is0817EE4A.
+- CONFIRMED the second guarded STS read0817EE4C completes the native
+  ADDS R0,R5 replacement through0817EE50. The authoritative read-strobe epoch
+  advances1→2; subset0122/value0 and unknownFEDD are unchanged, while physical
+  full-status known mask remains0. No status20, IRQ or card input is issued.
+  The external native regression covers all65,536 scalar values and flags;
+  [second-status evidence](opaque-sim-second-status-evidence.md) records the
+  exact caller, frame, owner history and live-code guards.
+- Last strict controlled boundary: essential H16 CONT80140000 read0817EE62 at
+  84,397,619 CPU admissions/device95,922,701, with126,650 native program
+  halfwords. Unlike the earlier masked read, its OR1/store preserves unknown
+  WRST bit2: words0/4 author commands1/5. A reset-field proof cannot resolve
+  that write-only readback. At that capture the prepared
+  [virtual no-ATR candidate](virtual-sim-no-atr-candidate.md) was unapproved
+  and no live input was selected. Isolated virtual-input tests and offline
+  preflight were not runtime card activation or timeout acceptance. The screen
+  remained one startup logo, native UI key callbacks0.
+- These SIM advances are controlled continuations of the external
+  cold-unlocked-runtime-audio-20261102 source run, whose clean-reset acceptance
+  ended at the earlier OTP marker. They do not claim a fresh source-cold run
+  through the latest SIM edits. No assertion, task, queue or firmware bytes
+  are patched, and the user-directed commit hold remains in effect.
+- The user subsequently approved that exact virtual SIM test policy: one
+  scoped CONT WO/reserved read0 at0817EE62, the verified actual native cold1
+  store, and one delayed virtual no-ATR20 input at0822B8E6. The active profile
+  explicitly selects sim_policy=virtual-no-atr; intrinsic defaults remain
+  strict. The fixed175,000-cycle delay is emulator policy, not a recovered
+  chip ATRERR formula. Physical status/card presence, ATR bytes and later
+  deactivation/SIMOFF completion remain UNKNOWN/unsupported. At approval,
+  enabled-source acceptance remained pending; approval alone did not establish
+  native consumer or GUI arrival. The older strict capture remains historical
+  evidence and is not relabelled as an enabled cold run.
+- Raw lookahead only: the cold helper's EE68 return reaches0817F238. The
+  worker then arms its native timer through080D89BC and waits at0817F256;
+  its intervening instructions contain no direct SIM access. After that wait,
+  the next direct accesses are CONT80140000/0817F272,
+  FIFO_COUNT80140034/0817F276 and CONF80140004/0817F27E. The initial static
+  label of F276 as STS is DISPROVED: literal0817F398 is80140020, plus14
+  addresses FIFO_COUNT. Those later diagnostic operands enter a native varargs
+  call and are not automatically unused scalars; their read values are not
+  covered by the approved candidate. Any deactivation/SIMOFF path remains a
+  separate unsupported contract until actual arrival and evidence.
+- CONFIRMED fresh source run: external cold-unlocked-virtual-sim-20261102
+  completes the selected policy from reset. The verified native post-store
+  boundary starts at device95,922,686; assertion occurs exactly at the chosen
+  deadline97,789,353 through native logical4→hardware3. The registered native
+  SIM DRIVERHISR consumes20/withdraws the virtual level at97,790,383. The
+  snapshot records one virtual event, one input and no pending virtual IRQ.
+  Physical status known mask remains0; these are explicit test-policy inputs,
+  not a physical card-presence or recovered timeout result.
+- Actual unchanged firmware writes status20 at67D24/resultFD at67CC8, sets
+  its native event and resumes SIM TASK24860. The fresh strict stop is the
+  next full CONT read0817F272 at86,266,104 CPU admissions/device97,791,186,
+  SP246E4, with126,913 native program halfwords and685 validated dispatches.
+  The immutable sim-native-failure-checkpoint subdirectory preserves this
+  boundary; [SIM test evidence](virtual-sim-no-atr-candidate.md#fresh-enabled-native-acceptance)
+  lists the four capture hashes. Any following model upgrades are controlled
+  continuations and are not part of this cold acceptance. There is still one
+  startup-logo frame and zero native UI key callbacks. Home, physical-key
+  transition and deactivation/SIMOFF completion remain OPEN/unsupported;
+  no further SIM outputs are authorized by this one-event acceptance.
+- CONFIRMED later source-cold run: external
+  cold-unlocked-sim-diagnostics-20261102/masked-probe-checkpoint completes the
+  same native single-failure path plus the bounded diagnostic logger window,
+  reaching masked CONT read0817EE8A at86,266,229 CPU admissions/device97,791,311.
+  Its12 diagnostic unknown stack bytes remain guarded and none are released.
+  A fresh source run through the diagnostic guard does not yet establish
+  execution of the newer post-failure probe.
+- CONFIRMED controlled continuation: the separate post-failure probe admits
+  only STRONG INFERENCE written RW mask3/value1. Actual LDRH/LSLS31 kills
+  unknownFFFC and validates R0=80000000/N1/Z0/C0,V preserved atEE8E, then native
+  BPL falls through. Four admissions reach the essential full-word CONT read
+  at0817EE90,86,266,233 CPU/device97,791,315,SP246BC,CPSR80000033. The
+  authoritative SIM state and all12 prior unknown bytes remain unchanged.
+  No full RMW output, deactivation or SIMOFF value is supplied or approved.
+- The immutable essential-deactivation-checkpoint diagnostic SHA256 is
+  3112e195c6c5706437dcce2c9bf4501c915d06c44cee2ceea3a7d6725e766502.
+  [Probe evidence](opaque-sim-deactivation-probe-evidence.md) separates this
+  controlled acceptance from the source-cold EE8A boundary. Source now wires
+  the default-off standalone probe only under the approved explicit SIM
+  profile; that wiring awaits later cold verification. Native programs remain
+  126,913, rendered frames1/startup logo, UI key callbacks0. Home and key
+  transition remain OPEN and the commit hold remains active.
+- The user subsequently approved the prepared first virtual SIM shutdown test
+  policy. The active profile explicitly selects
+  sim_shutdown_policy=virtual-completion; intrinsic defaults remain strict.
+  This covers only exact CONT read1 conventions atEE90/EEB4, verified native
+  output1/IRQEN40/CONT0 ordering and one delayed virtualSIMOFF40 input at the
+  registered native consumer. The chosen8,000-tick delay is emulator policy,
+  not recovered electrical completion timing. Approval and isolated tests alone
+  are not actual completion acceptance.
+  The earlier essential-deactivation-checkpoint remains historical. Cleanup,
+  retries, other SIM/card outputs and Home/key acceptance remain open/strict.
+- CONFIRMED the enabled shutdown source-cold run reaches its IRQ40 writer at
+  EEB2 with actual native LR40003E29/IP40003D8D/R3FFFFFFF8. The earlier
+  isolated fixture's assumed LR_EEB1 is DISPROVED: copied event-clear code
+  BLXes IRQ restoration at40003E24 and returns through POP-PC instructions
+  without restoring caller-saved LR. The corrected guard verifies this exact
+  return context and bounded ROM/SRAM code copies; it rejects the old seed.
+  Source-cold acceptance ends at that original guard failure. A metadata-only
+  adapter-class update then permits controlled continuation to actual H16
+  COUNT1 write80140034 at0817EEFC, CPU86,276,175/device97,801,257. No guest
+  registers, RAM, queues or code are patched. The immutable
+  cold-unlocked-sim-shutdown-20261102/cleanup-write-checkpoint diagnostic SHA256
+  is230e122a75c0a13d167d0388eff77a3a31e4c41cebf08caeed6d812cfc14d5ce.
+- CONFIRMED the first native CONT0 gate starts the approved virtual shutdown
+  epoch at97,791,433. Its mapped logical4/hardware3 IRQ asserts exactly at
+  deadline97,799,433. The real SIM HISR consumes the sole virtual40 word and
+  withdraws the IRQ at97,800,463; native result3/status40 and the real event
+  path resume the SIM task. The next COUNT1 cleanup write is unsupported at
+  this capture. Four diagnostic unknown bytes remain protected; eight were
+  released only by native known overwrites. There are687 validated dispatches,
+  126,913 native NOR programs, one startup logo and zero UI-key callbacks.
+  This controlled completion does not establish physical SIM timing, repeated
+  epochs, Home or a physical-key transition. See
+  [shutdown evidence](virtual-sim-deactivation-candidate.md).
+
+### Clean-source verification through the second activation, 2026-11-02
+
+- CONFIRMED: the independent external source run
+  `cold-unlocked-sim-retry-boundary-20261102/second-activation-checkpoint`
+  executes from reset through the first approved no-response input, first
+  approved shutdown completion, native FIFO cleanup and native retry
+  configuration. No host-model replacement or guest-state modification was
+  used in this run. It supersedes the earlier controlled-only acceptance scope
+  above; the earlier failures and disproved return-address assumptions remain
+  evidence.
+- The next essential access is the second activation's full H16 CONT read at
+  `0817EE62`, CPU admissions86,276,372/device ticks97,801,454. There are126,913
+  native NOR halfword programs,24 task creations and687 validated dispatches.
+  The first virtual activation and shutdown owners have retired. The passive
+  retry ledger records its actual native parameter stores and discarded-status
+  strobe; it has supplied no further response, card byte or completion.
+- CONFIRMED: four earlier diagnostic unknown bytes remain protected at
+  `246F4/246F5/246F8/246F9`. Their retained numeric representatives do not make
+  them functional input. There is still exactly one native startup-logo frame
+  and zero native UI key callbacks. Home and physical-key transition remain
+  OPEN.
+- Immutable capture SHA256 values: diagnostic
+  `9197a3a3dd80cc3aa27fa4e1994acca84b32c782bf1b0be267b247efc935ce1f`;
+  low RAM `2f7879add32f4dcf11f7da547bd8dd36897a268e525a9e9b3a2b48605df1e763`;
+  SRAM `fc6416f153827dc977367f1858f24c9ccf12876e6844d3420d1cffe3b890a1e7`;
+  trace `1ce9f35dde257487ced77fc88ca4445c2d4849ea47dd4a566d27f014c920ff4c`.
+- UNKNOWN: physical SIM presence, write-only command readback and electrical
+  timing. At this capture the bounded proposal for the remaining three initial
+  attempts was unapproved and disabled. The existing first-event approvals did
+  not enable those additional outputs.
+- The user subsequently approved the exact bounded three-attempt extension.
+  The active unlocked profile explicitly selects
+  `sim_retry_policy=virtual-no-response`; intrinsic defaults remain strict.
+  Each virtual20/40 input requires a fresh native ACT/OFF request, separate
+  deadline and native result/cleanup. This supplies no card byte or fourth
+  additional attempt. Approval and isolated tests do not establish enabled
+  whole-phone acceptance, Home or host-key transition. The major-milestone
+  commit hold remains active.
+
+### First bounded retry accepted; second-worker assumption disproved
+
+- CONFIRMED clean-source acceptance with the approved bounded policy: the first
+  additional activation/no-response/shutdown/cleanup completes. ACT starts at
+  device97,801,456 with virtual failure deadline99,668,123. Its native OFF gate
+  starts at99,670,202 with completion deadline99,678,202. The real handlers
+  consume each input once and native cleanup retires the epoch. Native code
+  then executes the second worker's COUNT flush and retained-zero control probe.
+- The clean-source run stops at native RETRY H16 store`0100` at`0817EE30`,
+  CPU88,155,260/device99,680,342, after a real retained`0101` read at`0817EE2A`.
+  It still has126,913 native flash programs, one startup-logo frame and zero
+  native UI key callbacks. The native selector bytes are`1/2/2`; global`67CFB`
+  is now0. Local stack counter`SP+30` remains1 and is a different variable.
+- DISPROVED: all remaining workers preserve global retry/ACK selector1 and
+  therefore use CONF`43/43/03` with RETRY`0101`. Raw `0817EDE0` reads`67CFB` and
+  takes `EE2A/EE30/EE36` when it is0. Native R1 is`40`; the two real halfword
+  stores clear RX then TX limits (`0101→0100→0000`). The predicted native
+  configuration sequence is corrected to`43/40/00`, with last two retry limits0.
+  Later parameter writes remain predictions until actual acceptance.
+- Supporting original-image C was searched and matched as`sub_22B7B8`: it
+  explicitly tests`*(&loc_67CFA+1)==1`, adds ACK3 only in that branch and clears
+  retry fields otherwise. It collapses the alternate clear into one expression;
+  the actual unlocked binary performs two distinct H16 writes. Runtime/binary
+  access widths and ordering remain authoritative. No new virtual output is
+  needed to retain those known native parameter stores.
+- Immutable external capture:
+  `cold-unlocked-sim-bounded-retries-20261102/second-worker-retry-write-checkpoint`.
+  SHA256 diagnostic`b087586cb080f33828ca0c8fef44103ebe10134675a54542ff14503274879a80`,
+  low RAM`c98bc404ee91572c1cbeaaffa25fdf975572fd25ce2d3cf157166349a27ec7b6`,
+  SRAM`7698042dada9ef7e0a0a0a13e88ab417a2096983ee8c2db46a7bb1752f48d5be`,
+  trace`1ea0993058a5a19e13c0159ccfeb83f1a427906de5ad0b1f582865841195f18f`.
+  Subsequent model upgrades must be labelled controlled continuation; this
+  clean acceptance ends at the guard failure above. Home/key milestones and
+  the commit hold remain open.
+
+### Corrected clean launch reaches MMI FM initialization
+
+- CONFIRMED independent source launch
+  `cold-unlocked-corrected-retries-gpio-20261102/clean-gpio46-checkpoint`
+  verifies the corrected native second-worker branch from reset. It reaches
+  GPIO DIN3 H16 read`80120120` at`080E35FC`, CPU88,343,732/device99,868,814.
+  The first additional SIM attempt is retired and the second has issued its
+  actual ACT request and is waiting for its approved virtual deadline. Full
+  three-attempt completion remains unaccepted because this separate task stops.
+- The current task is CONFIRMED MMI: TCB29490/nameMMI/entry08031D99 and
+  stack28490+1000. The early L1 label inferred from the stack range alone is
+  DISPROVED. The native saved caller chain follows the09D2 power-on handler
+  into its QN8025 FM-driver startup routine. Physical tuner identity/presence
+  remains UNKNOWN. See [GPIO46 evidence](gpio46-serial-evidence.md).
+- CONFIRMED essential use: the GPIO helper extracts pin46 from bit14, then
+  the caller natively stores it atB7AA9. Aliased raw loads compare that byte
+  with0 and select serial acknowledgment or failure. The absence of a named C
+  reader is DISPROVED as a dead-data argument. Primary DIN3 reset isX, and the
+  configured output latch cannot establish the released input's value.
+- The source run preserves126,913 native NOR programs, one startup-logo frame
+  and zero native UI key callbacks. FM input remains strict. A prepared
+  virtual non-acknowledgment policy is disabled pending separate approval;
+  it supplies no tuner data, successful radio initialization or physical
+  calibration result. Home and physical-key transition remain OPEN.
+- Immutable SHA256: diagnostic
+  `bb769812bd5d9fd4dd3155ecdee00845ace369e44ba50734eee8935ecd6f1462`;
+  low RAM`941aa4a3ae713a1b3a9d63e748ec2a2500e4ca1ffe97b4746dc47e9610c3fa0c`;
+  SRAM`0ef3f1e2b9f71b8c04aa26e839e3f9caa187342c8be59dfac36b3481a6bf1e9a`;
+  trace`d9eb8c198dd2024a4ebedc3aa935cb41a4e777d438b53049953e8ee057a8d281`.
+  Earlier model-upgraded GPIO captures remain controlled continuations; this
+  independent source run verifies their corrected branch without hot upgrades.
+
+### Native SIM completion and twelve FM commands
+
+- CONFIRMED controlled continuation of `cold-unlocked-virtual-fm-20261102`:
+  all three additional SIM activation/failure/shutdown/cleanup epochs finish;
+  the original first epoch also remains retired. The finite controller reports
+  `finished`, three immutable completed records and12 cumulative CONT stores.
+  Its final retained-zero probe and the native failure-reporting path execute
+  without a fourth additional activation or card data. No host RTOS call or
+  guest-state patch is used.
+- The approved unresponsive-FM input also completes all84 native address
+  failures across the twelve verified initial writes. Each sample follows
+  actual address20 GPIO stores, native extraction, cached1, failure branch,
+  STOP and bounded retry. Firmware proceeds to its later initialization phase;
+  successful tuner operation or physical measurements are not supplied.
+- An earlier controlled branch stops after45 samples because the shared
+ 64-access diagnostic ring has lost nine address stores during interrupt bus
+  traffic. This is lost observer history, not evidence of an invalid firmware
+  waveform. The guard remains diagnostic rather than reconstructing missing
+  stores. Continuation instead uses the independent earlier paused source run,
+  whose complete second-command prefix is still captured. GPIO history now has
+  its own128-entry ring; full native address proof survives unrelated IRQ MMIO.
+  A regression covers that interleaving. Compact event snapshots retain counts
+  and the latest record while full diagnostics preserve immutable history.
+- The next essential stop is SHERIF H16 read5800037A at080ED02E,
+  CPU91,945,837/device103,470,919. Raw code ORs bit0 and stores to the same word;
+  untouched DSP bits and subsequent scalar/flag escape are under investigation.
+  No reset0, DSP result or new virtual success is supplied. Programs remain
+ 126,913, startup frames1 and UI key callbacks0. Home/key acceptance remains OPEN.
+- Immutable `sim-complete-dsp-rmw-checkpoint` SHA256: diagnostic
+  `040f8782f1bec1ec288db045df8a5fbe574e0ebe63e98d10aea8d0d076723a8b`;
+  low RAM`b66ddb379a809a473bbc135e4d6a6ee8c5b02d680454b18367fd7911eab6107a`;
+  SRAM`c8c0cbc6768e10b363a7e752921bea278e502960df9e08ef4826925f810ebbe4`;
+  trace`54887f7c3959d7456406cdc8e903062331619e1f8073cece6af8ba8fc384be0d`.
+  This is controlled acceptance following documented observer/model upgrades;
+  it is not relabelled as an uninterrupted corrected-source cold launch.
+- Configured FM component/GPIO/profile/Machine checks pass76 cases in11.61s,
+  including the full twelve-command native fragment and observer-history
+  regression. Earlier overlapping validation counts are not added to this one.
+  The major-visible-milestone commit hold remains active.
+
+### DSP bit0 update and complete first FM initialization routine
+
+- CONFIRMED controlled runtime accepts the bounded same-word DSP echo and
+  continues. The native H16 store records only bit0 as MCU-known; high15 remain
+  unknown, and generic reads remain diagnostic. The real return reloads known
+  mode1, replaces R1 with its native literal and compares that mode before the
+  gate at08196AFC. All65,536 source halfwords follow the same exact echo and
+  converge there. Because LDRH zero-extends, OR1's N/Z are already known; the
+  suspected unknown N flag is DISPROVED. The register operand still needs its
+  demonstrated clobber. See [bit0 evidence](opaque-dsp-bit0-control-evidence.md).
+- CONFIRMED the first subsequent FM read probe has SP2937C, return080E45DD
+  and the expected native read/RMW caller chain. Its pure preflight
+  preserves prior84 records and supplies no input. After the checked mode is
+  selected, actual runtime executes all36 requests/252 address failures of
+  FBDA0, including its11 read/modify/write pairs and14 direct writes.
+  Native failed reads return their own initialized0 after NACK/STOP; no tuner
+  byte or synthetic successful return is supplied.
+- Actual next request is register14/data87 at the post-initialization caller
+  080FB72F, SP29394. It stops at080E35FC, CPU93,537,929/device105,063,011.
+  The finite remainder is being checked from raw bounded control flow before
+  further address inputs. Native SIM is finished, NOR programs remain126,913,
+  frames1/startup logo and UI key callbacks0. The commit hold remains active.
+- Immutable external `fm-post-initialization-command-checkpoint` SHA256:
+  diagnostic`e4a0c98e8e13fec3f36aff54252ee20c49a304908bfe795f73378f63ff903743`,
+  low RAM`c9b967d0142d496a0bfd2877d91b356508c7ae958c9eb514cd2f54abe9b63c14`,
+  SRAM`82dceb5e0455ca4a05e8027ccf88ab3bf144766b6c46285f3ebdf491b15ac75e`,
+  trace`beeab459f06f244e0daa37359ab611d9b019326045e0954a386226b043d1c3af`.
+  It belongs to the documented model-upgraded `cold-unlocked-virtual-fm-20261102`
+  run; no uninterrupted corrected-source cold acceptance is inferred.
+
+### Timed radio parameter writes and current runtime request boundary
+
+- CONFIRMED: the approved finite FM guard continues through686 native address
+  failures, with no receive-data path or successful tuner response supplied.
+  Native NOR programs reach127,176. The independent final generic ID guard is
+  prepared and tested but has not reached native runtime acceptance.
+- Native receive-window programming writes ten exact H16 timing parameters.
+  The documented bias256 maps FF1E to position30; these are live parameter
+  values, not disabled negative sentinels. Eight newly reached BSI/BPI position
+  ports retain raw requests and biased positions only. Reads remain unknown;
+  actual off-chip activation gates remain zero-only/diagnostic.
+- A PDF text-extraction association of B0 with BSI14 is DISPROVED by the
+  visual primary register table: B0 is BSI0. The disabled output-bank evidence
+  permits parameter retention, not transfer execution or invented RF results.
+- The bounded BSI batch similarly programs native D0..D19 write-bank controls
+  and data, after actual TDMA disable stores. It supplies no input, immediate
+  transfer, active-buffer copy or hardware completion. Reserved alternate
+  controls remain diagnostic. See [BSI evidence](bsi-evidence.md) and
+  [TDMA evidence](tdma-evidence.md).
+- Current captured stop is command3 at5000008A/080EE04E,
+  CPU96,584,242/device108,109,324. The boot-only DSP peer rejects it as a patch
+  command; a new runtime request model is still being checked separately.
+  No stale boot acknowledgement, DSP completion or RF measurement is supplied.
+  Frame count remains1/startup logo and UI key callbacks0. Home/key acceptance
+  remains OPEN.
+- Immutable external `runtime-dsp-command-checkpoint` diagnostic SHA256 is
+  `dcd1df6ad20d62fbd9a5ddde24c7cc4c58994bc1cf4100bf936a35cda48a151a`;
+  low RAM`705578ae4d44378485587671c951d65f07087af0daf63a62d09db81a95cc7dc0`;
+  SRAM`dd184d6d5060775ba007d09ff8fd0d011949c1791949c799091de90dae34480a`;
+  trace`b53d697982e65351705332892d51c2880c1ee74b8f286bc5747b6a1cb78fa45e`.
+  This is controlled continuation of the documented source run.
+- The user has now lifted the earlier major-visible-milestone commit hold and
+  authorized normal checked commits and pushes. Earlier hold statements in
+  this ledger describe their historical capture checkpoints.
 
 ## Static leads awaiting native arrival
 

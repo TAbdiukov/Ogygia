@@ -1,4 +1,6 @@
 """Native OT-208 calendar ownership and strict RTC register boundaries."""
+import os
+
 import pytest
 
 from ot208.rtc import RTC_BASE, RTCRegisters
@@ -92,7 +94,67 @@ def test_alarm_fields_retain_native_settings_without_replacing_calendar_or_firin
     assert rtc.read(BASE + 4, 2) == 0
 
 
-@pytest.mark.parametrize('offset', [2, 6, 0x0C, 0x32, 0x3A, 0x46, 0x60, 0x100])
+@pytest.mark.parametrize('value', [0, 1, 2, 0x80, 0x200, 0x3FF])
+def test_counter_increment_enable_preserves_native_configuration_without_events(value):
+    rtc = RTCRegisters()
+    rtc.write(BASE + 0x14, 2, 17)
+    assert rtc.read(BASE + 0x0C, 2) == 0
+    rtc.write(BASE + 0x0C, 2, value)
+    assert rtc.read(BASE + 0x0C, 2) == value
+    assert rtc.read(BASE + 4, 2) == 0
+    assert rtc.read(BASE + 0x14, 2) == 17
+    assert rtc.snapshot()['counter_increment_irq_enable'] == value
+    assert rtc.snapshot()['counter_increment_events'].startswith('not generated')
+
+
+@pytest.mark.parametrize('width,value', [(1, 1), (4, 1), (True, 1), (2, True),
+                                      (2, 0x400), (2, 0x8000), (2, -1)])
+def test_counter_increment_reserved_busy_bits_and_wrong_accesses_remain_diagnostic(width, value):
+    rtc = RTCRegisters()
+    rtc.write(BASE + 0x0C, 2, 1)
+    with pytest.raises(Trap):
+        rtc.write(BASE + 0x0C, width, value)
+    if width != 2 or type(width) is not int:
+        with pytest.raises(Trap):
+            rtc.read(BASE + 0x0C, width)
+    assert rtc.read(BASE + 0x0C, 2) == 1
+
+
+@pytest.mark.parametrize('prior_irq_enable', [0, 1, 4, 7])
+def test_external_native_tick_enable_fragment_keeps_calendar_frozen(prior_irq_enable):
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not path:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external scatter directory is not configured')
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+    from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_PC
+    image, _ = load_unlocked(path)
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    for base, size in ((0, 0x100000), (0x08000000, 0x400000),
+                       (0x40000000, 0xA000), (BASE, 0x1000)):
+        cpu.mem_map(base, size)
+    cpu.mem_write(0x08000000, image.data)
+    cpu.reg_write(UC_ARM_REG_SP, 0x40005000)
+    rtc = RTCRegisters(reset_values={BASE + 8: prior_irq_enable})
+    writes = []
+    def read(cpu, kind, address, width, value, user):
+        if BASE <= address < BASE + 0x1000:
+            cpu.mem_write(address, rtc.read(address, width).to_bytes(width, 'little'))
+    def write(cpu, kind, address, width, value, user):
+        if BASE <= address < BASE + 0x1000:
+            rtc.write(address, width, value)
+            writes.append((cpu.reg_read(UC_ARM_REG_PC), address, width, value))
+    cpu.hook_add(UC_HOOK_MEM_READ, read)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write)
+    cpu.emu_start(0x08160F55, 0x08160F78, count=40)
+    assert cpu.reg_read(UC_ARM_REG_PC) == 0x08160F78
+    assert writes == [(0x08160F74, BASE + 8, 2, prior_irq_enable & ~4 | 2),
+                      (0x08160F76, BASE + 0x0C, 2, 1)]
+    assert rtc.read(BASE + 0x0C, 2) == 1 and rtc.read(BASE + 4, 2) == 0
+    assert rtc.read(BASE + 0x14, 2) == 0
+
+
+@pytest.mark.parametrize('offset', [2, 6, 0x32, 0x3A, 0x46, 0x60, 0x100])
 def test_unestablished_registers_remain_diagnostic(offset):
     rtc = RTCRegisters()
     with pytest.raises(Trap):

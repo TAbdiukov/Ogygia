@@ -17,6 +17,159 @@ It enables the approved provisioning/storage and virtual revision policies,
 plus the explicitly labelled guarded DSP boot peer described below. The package
 remains external; strict profiles stop on unsupported Security Engine outputs.
 
+The accepted M3 cold checkpoint confirms24 task creations,25 validated task
+dispatches, keypad-worker entry and one matched native L4-to-MMI queue exchange.
+The active profile now uses the documented nominal GPT/TDMA clock ratio;
+earlier fast-clock captures retain their separate reproduction settings.
+Home, UI key callbacks and a physical-key visible transition remain open.
+An independent clean-source run now verifies the approved first SIM
+no-response/shutdown sequence, native FIFO cleanup and parameter rewrite through
+the second activation at `0817EE62` (86,276,372 CPU admissions). The remaining
+three initial response cycles use a separately approved explicit
+[bounded virtual policy](virtual-sim-initial-retries-candidate.md). Controlled
+runtime now completes all three remaining attempts and their native cleanup.
+The MMI task's FM initialization uses the separately approved unresponsive
+interface policy, with twelve initial native command failures accepted.
+Continuation currently investigates a separate same-word DSP update. The
+screen remains the native startup logo. See
+[the clean-source evidence](runtime-discoveries.md#clean-source-verification-through-the-second-activation-2026-11-02).
+See [queue acceptance](queue-evidence.md#native-cold-run-acceptance) and
+[clock-domain evidence](clock-domain-evidence.md). The user has now approved
+explicit [virtual calibration-failure inputs](virtual-calibration-failure-candidate.md)
+to select native failure/cleanup; these are not physical measurements or
+successful calibration. The user has lifted the earlier major-visible-milestone
+commit hold; finished, checked changes can be committed and pushed while bring-up
+continues. Earlier dated hold references below describe their capture checkpoints.
+
+The enabled cold run completes the three virtual failure reads, guarded saved-
+control restore, repeated diagnostic paths, masked shared-word echo and three
+native ADC request epochs, with183 validated native task dispatches. Its approved
+virtual frame-control input takes the original native benign branch; the
+recorded MCU marker stays1. Native code consumes six selected samples and
+reaches the IDLE task after125,598 native flash program halfwords. See
+[runtime findings](runtime-discoveries.md) and [ADC evidence](auxadc-evidence.md).
+
+The user subsequently approved explicit [virtual battery/temperature inputs](virtual-auxadc-candidate.md).
+The active profile selects raw684/294, interpreted through native defaults
+as approximately3.802V/25.025C. This provides only those two selected channels
+after an actual timing event, with fresh request epochs; physical analog
+accuracy and other channels remain unsupported. A cold run verifies the enabled
+policy through the IDLE boundary. A further cold run verifies the first guarded
+memory fence, clock readbacks and native CPU sleep/wake. Controlled continuation
+then expires the real startup timer and sends native NVRAM startup request and
+confirmation messages. A further cold run also verifies bounded runtime audio
+copies and the native MMI power-on transfer. The active profile selects the
+separately approved [one-byte virtual provisioning marker](virtual-otp-marker-candidate.md);
+physical OTP data remains unknown. A deadline-aware polling guard allows a
+later ADC request to reach its actual trigger. The last strict controlled SIM
+checkpoint stops at the essential cold-start CONT read `0817EE62`, after
+84,397,619 CPU admissions/device95,922,701. The unknown WRST read lane changes
+the subsequent native command, so it cannot use a discarded-read exemption.
+The user has now approved the prepared virtual SIM test policy. A fresh enabled
+run verifies its single native cold-request/failure continuation. A later fresh
+run verifies the bounded diagnostic logger path through the next masked CONT
+probe. Controlled acceptance of that mask now stops at the essential full-word
+RMW read0817EE90. Home and physical-key acceptance remain open.
+
+The user subsequently approved the prepared first virtual SIM shutdown test
+policy. The active profile explicitly selects
+`sim_shutdown_policy=virtual-completion`; standalone/default profiles remain
+strict. Its two exact command-read conventions and one delayed SIMOFF40 input
+are labelled virtual test policy, not physical deactivation evidence. Its
+source-cold run reaches the IRQ40 writer; corrected-return-guard controlled
+continuation consumes the single virtual completion and reaches native cleanup.
+
+The user subsequently approved the prepared [virtual frame-control input](virtual-frame-marker-candidate.md).
+The active profile now explicitly selects`frame_control_policy=virtual-input`.
+It supplies one accepted test value at the verified native check, preserving
+the recorded MCU request and all unknown hardware boundaries. Physical DSP
+completion and algorithm execution remain UNKNOWN. The policy is cold-verified
+through the later ADC boundary; Home and UI input acceptance are still open.
+
+## Current SIM checkpoint
+
+**CONFIRMED fresh source checkpoint:**
+`runs/cold-unlocked-sim-diagnostics-20261102/masked-probe-checkpoint`
+verifies the approved single native SIM failure and bounded diagnostic logger
+path from reset, stopping at0817EE8A. It records86,266,229 CPU admissions/
+device97,791,311. The earlier virtual-sim run's immutable
+`sim-native-failure-checkpoint` remains separate acceptance through0817F272;
+neither capture is overwritten or relabelled as a later cold completion.
+
+The actual native SIM sequence now completes IRQ-disable0, quiet DMA-channel5
+START0/ACK8000, BRR05D1, CONF0, WTIME09D4, the first discarded STS read,
+TOUT-enable request80, two FIFO flushes, retry-limit RMW0303→0301→0101,
+handshake CONF3/TOUT-disable request, TIDE encoded1 and IRQEN0122. These are
+documented configuration fields and narrowly guarded MCU control requests;
+timeout execution, clock completion and card communication are unimplemented.
+See [SIM startup evidence](sim-startup-evidence.md).
+
+The second actual STS read at `0817EE4C` also completes its exact native ADDS
+clobber through `0817EE50`. Its owner records clear-strobe epoch2. The
+eligible subset0122/value0 is **STRONG INFERENCE in the inactive virtual model**,
+based on actual read-strobe history, no accepted CONT/RX producer and empty
+FIFO provenance. Remaining maskFEDD stays unknown; physical full-status known
+mask remains0. This supplies no ATR, status20, timeout completion or IRQ.
+The separate [second-status proof](opaque-sim-second-status-evidence.md)
+executes all65,536 scalar values through unchanged native instructions.
+
+That strict **essential** CONT read at `0817EE62` feeds OR1/store at EE64/EE66.
+Documented SIMON/CSTOP reset fields do not establish WO WRST or reserved-lane
+readback: possible words0/4 produce different commands1/5. The user subsequently
+approved the prepared [virtual silent-card test policy](virtual-sim-no-atr-candidate.md):
+one scoped WO/reserved-zero convention selecting actual native cold command1,
+followed by one delayed virtual no-ATR20 input at the registered native
+consumer. The active profile explicitly selects `sim_policy=virtual-no-atr`;
+intrinsic defaults and `--set sim_policy=strict` retain the diagnostic boundary.
+Its fixed delay is emulator policy, not a recovered hardware timeout formula.
+This approval supplies no ATR bytes, physical card-presence finding or later
+SIMOFF/deactivation result. In the fresh run, the verified EE68 boundary starts
+at device95,922,686. The chosen deadline97,789,353 asserts the actual mapped
+logical4/hardware3 controller level; registered native DRIVERHISR reads20 at
+97,790,383 and withdraws it. One event/input is recorded. Unchanged firmware
+stores resultFD and status20, sets its native event and resumes SIM task24860.
+This verifies the explicit virtual failure path, not physical card absence,
+successful activation or hardware timeout calibration.
+
+The earlier fresh run stops on the next strict CONT read at0817F272, after86,266,104
+CPU admissions/device97,791,186, with126,913 native program halfwords and685
+validated dispatches. Its frame count is still one startup logo and native UI
+key callbacks remain0. The later diagnostic guard proves the two scalars
+nonessential through the actual disabled logger while retaining12 unknown
+stack bytes; none become learned full CONT/FIFO values.
+
+**CONFIRMED controlled mask acceptance:** the separate
+[post-failure probe](opaque-sim-deactivation-probe-evidence.md) uses only
+STRONG INFERENCE written R/W mask3/value1 and kills unknownFFFC with native
+LSLS31. Four admissions after the source-cold EE8A stop reach essential
+CONT0817EE90 at86,266,233 CPU/device97,791,315, with R0=80000000 and
+CPSR80000033. All12 diagnostic unknown bytes remain guarded, with0 released.
+The immutable `essential-deactivation-checkpoint` records this controlled
+continuation; the probe's newer source wiring is not thereby cold-verified.
+No full RMW read convention or SIMOFF input had been supplied at that immutable
+checkpoint. The user has now approved the separate
+[first virtual shutdown policy](virtual-sim-deactivation-candidate.md), selected
+explicitly as `sim_shutdown_policy=virtual-completion`. It admits only the
+prepared EE90/EEB4 read conventions, verified native1/IRQ40/0 stores and one
+virtual40 consumer after the fixed8,000-device-tick deadline. That timing is
+emulator policy, not a recovered chip formula or physical pin result. Its
+fresh enabled source run reaches IRQ40 writerEEB2, where runtime disproves the
+isolated fixture's seeded LR_EEB1 assumption. Correctly verified native copied
+code leaves caller-saved LR40003E29/IP40003D8D/R3FFFFFFF8. Updating the adapter
+guard alone permits controlled continuation through both commands and the real
+SIM HISR/event path to COUNT1 cleanup at0817EEFC. The immutable
+`cold-unlocked-sim-shutdown-20261102/cleanup-write-checkpoint` records
+86,276,175 CPU admissions/device97,801,257. The virtual IRQ asserts exactly at
+97,799,433 after its97,791,433 start, and the real native consumer reads the
+sole40 word at97,800,463, producing result3/status40. Four diagnostic unknown
+bytes remain protected; eight were cleared only by native known overwrites.
+This controlled checkpoint has687 validated dispatches,126,913 native NOR
+programs, one startup logo and zero UI-key callbacks. A later clean-reset run
+of the corrected source is separate verification. Further requests, the next
+cleanup write and other outputs remain diagnostic. Native MMI
+power-on arrival does not establish Home or a physical-key transition. The
+user-directed commit hold remains active.
+
 ## Approved clear provisioning policy
 
 ```powershell
@@ -302,3 +455,60 @@ Validation:98 focused component/board/launch checks pass with one original-input
 skip;17 CPU integration checks separately pass. The opaque-word checks include
 the exhaustive raw return-tail proof. Native patch-upload, two-task message,
 new-frame and physical-key transition acceptance are still open.
+
+Integrated validation at271b617:1735 OT-208 checks pass in124.92seconds with
+the original image, unlocked package and historical replay inputs configured;
+no input-dependent check skips. This covers that checkpoint, before subsequent
+BSI bring-up edits. At the user's request, further work remains uncommitted
+until a major milestone such as the Home screen.
+
+Uncommitted continuation: ten guarded native BSI immediate requests complete,
+then native event-mask writesFFFF/F and guarded BPI masksFFFF/FFFF/3FFF complete.
+The raw32-bit MCU payload is authoritative; the lower24-bit wire projection is
+labelled STRONG INFERENCE because the manual does not explicitly settle its
+alignment for lengths below32. No RF reply, timed transfer or readiness result
+is generated. The next actual stop is RXCON halfword026F at80200184,
+PC080EDB6E, after62,721,434 admissions. Current focused BSI/BPI/board/opaque-CPU
+checks pass209 cases with the unlocked input configured and no skips. These
+edits remain in the working tree under the user's major-milestone commit hold.
+
+The subsequent clean native run completes the DSP peer exchange:44 actual
+records, three chunk acknowledgements, eight native trailer halfwords, final
+ready and129 MCU-authored post-ready entries. A new separate clean regression
+confirms these counts and ten BSI requests, passing in46.25seconds. Capture:
+`runs/live-unlocked-patch-20261102`,62,724,255 admissions. The next stop is a
+separate H16 configuration store007F at5800004A, PC0819787E. No opaque word has
+been supplied, no new frame/key event is claimed, and no commit is made for
+this internal checkpoint.
+
+Further uncommitted controlled continuation completes native parent/audio
+configuration and280 bridge writes. Known shared-memory words come only from
+actual MCU stores; two undefined initial OR/store operands remain partially
+unknown until a full native overwrite. No DSP algorithms or ready results are
+supplied by those configuration models. See [SHERIF evidence](sherif-evidence.md),
+[audio configuration](dsp-audio-configuration-evidence.md) and
+[bridge evidence](dsp-bridge-evidence.md).
+
+The native equalizer reset completes its18000 writes and45 discarded reads.
+The primary labels coefficients write-only; a bounded instruction/write guard
+proves each read result is discarded rather than supplying retained values as
+physical readback. Controlled execution then reaches62,851,672 admissions and
+the AFE_VLB_CON read at080D8D48. Its struck-out bit3 still has unknown physical
+readback and is being investigated. [AFE evidence](afe-config-evidence.md)
+records the exact policy and exhaustive discard checks. The logo remains the
+only visible frame, with zero native key events. No commit has been made for
+these internal advances.
+
+A subsequent cold run with the rebuilt native interrupt predicate completes
+all300 guarded bridge writes, reaches the native audio event wait, dispatches
+other firmware tasks and enters the keypad worker. Both timed CTIRQ sources
+occur. The initial calibration-register backup preserves unknown lanes behind
+persistent CPU/functional/fetch guards. The run stops at the second read,
+080EBB2E, after62,988,741 admissions and124,812 program halfwords in62.0seconds.
+Capture:`runs/cold-unlocked-bfe-backup-20261102`. A second stack save/RO echo is
+the current investigation; no calibration measurement has been supplied.
+
+The configured OT-208 suite passes2553 checks with no skips at this checkpoint.
+The startup logo remains the only rendered frame and native UI key callbacks
+remainzero. Worker entry and internal task dispatch do not satisfy the GUI/key
+milestones. The user's commit hold remains in effect.

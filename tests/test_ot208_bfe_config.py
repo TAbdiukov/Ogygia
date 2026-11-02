@@ -60,6 +60,41 @@ def test_calrcout_write_echo_cannot_define_the_unknown_read_only_value():
     assert 'physical value UNKNOWN' in registers.snapshot()['calrcout']
 
 
+@pytest.mark.parametrize('control', [0, 7, 0x123, 0x1FFF])
+def test_calrcout_control_metadata_never_reads_or_establishes_physical_high_bits(control):
+    registers = bfe.BFEConfiguration({})
+    for output in range(8):
+        registers.write_override(bfe.CALRCOUT, 2, (output << 13) | control)
+        reads, opaque = registers.reads, registers.opaque_reads
+        assert registers.calrcout_control_value() == control
+        state = registers.snapshot()
+        assert state['calrcout_writable_value'] == control
+        assert state['calrcout_writable_mask'] == 0x1FFF and state['calrcout_unknown_mask'] == 0xE000
+        assert registers.reads == reads and registers.opaque_reads == opaque
+        with pytest.raises(Trap, match='CALRCOUT is UNKNOWN'):
+            registers.read_override(bfe.CALRCOUT, 2)
+
+
+@pytest.mark.parametrize('value', [0x2000, 0xE123, True, 0.0, -1, 0x10000])
+def test_calrcout_control_metadata_rejects_corrupt_or_illtyped_backing_without_masking_it(value):
+    registers = bfe.BFEConfiguration({})
+    registers.backing[bfe.CALRCOUT] = value
+    with pytest.raises(Trap):
+        registers.calrcout_control_value()
+    assert registers.backing[bfe.CALRCOUT] == value
+    assert registers.reads == registers.opaque_reads == 0
+
+
+def test_backup_tail_misc_configuration_source_remains_an_explicit_known_model_read():
+    registers = bfe.BFEConfiguration({})
+    registers.write_override(0x80500408, 2, 0x1FEF)
+    assert registers.read_override(0x80500408, 2) == 0x1FEF
+    assert registers.calrcout_control_value() == 0
+    assert registers.opaque_reads == 0
+    with pytest.raises(Trap, match='width'):
+        registers.read_override(0x80500408, 4)
+
+
 @pytest.mark.parametrize('address,value', [(0x80410010, 8), (0x80410014, 0x1000),
                                          (0x8041001C, 0x100), (0x80410060, 2),
                                          (0x80410064, 2), (0x80410068, 0x40),

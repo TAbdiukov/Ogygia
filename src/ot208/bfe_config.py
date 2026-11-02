@@ -109,6 +109,18 @@ class BFEConfiguration:
         self.reads += 1
         return value
 
+    def calrcout_control_value(self):
+        """Known writable low13 metadata, never a physical CALRCOUT read.
+
+        Bounded opaque consumers can combine these MCU-retained controls with
+        an explicitly guarded unknown high-three-bit lane. Ordinary full reads
+        must still pass read_override() and its existing diagnostic policy.
+        """
+        value = self.backing[CALRCOUT]
+        if self._validate(CALRCOUT, value) != value:
+            raise Trap('Retained BFE state cannot contain read-only output bits')
+        return value
+
     def _guard_opaque_read(self):
         if (not self.opaque_calrcout or self.machine.cpu.reg(15) != OPAQUE_READ_PC):
             raise Trap('OT208 BBTX CALRCOUT is UNKNOWN outside its guarded nonessential RO writeback')
@@ -146,6 +158,8 @@ class BFEConfiguration:
                     reads=self.reads, writes=self.writes,
                     readonly_write_echoes_discarded=self.readonly_write_echoes_discarded,
                     calrcout='physical value UNKNOWN; generic full register read unsupported',
+                    calrcout_writable_value=self.calrcout_control_value(),
+                    calrcout_writable_mask=0x1FFF, calrcout_unknown_mask=0xE000,
                     opaque_calrcout_policy=(
                         'EMULATOR POLICY: nonessential RO representative0 only at guarded native writeback'
                         if self.opaque_calrcout else 'disabled; strict unknown output'),

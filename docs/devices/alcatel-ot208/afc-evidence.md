@@ -38,12 +38,12 @@ Firmware identities remain in [unlocked-variant.md](unlocked-variant.md).
 ## Implemented boundary
 
 Only halfword accesses to the documented startup configuration registers and
-the passive `AFC_DAT0` write buffer are
+the four passive `AFC_DAT0..3` write buffers are
 accepted. The period retains all 13 defined bits; reserved read bits are zero
 by explicit emulator policy. Control values other than `0` and `5`, reserved
 write bits, wrong widths or other addresses stop diagnostically. Data buffers have no
-specified initial value in the manual. An unprogrammed `AFC_DAT0` read remains
-diagnostic, as do the other three data registers and all active-buffer access.
+specified initial value in the manual. Every unprogrammed data-buffer read
+remains diagnostic, as does all active-buffer access.
 No fake buffer contents, analog power state or completion result is returned.
 
 ## Native DAT0 store and immediate digital output code
@@ -87,3 +87,39 @@ unchanged native helper through its data store and immediate/force-power
 request, then stops at the next unmodeled BPI operation at `0819278A`, with
 exact recorded halfword accesses. This isolated check establishes digital
 buffer/control behavior, not full-boot or analog operation.
+
+## Native frame writes to all four data buffers
+
+**CONFIRMED runtime:** after the initial DSP command7 request and RX0 digital
+timing setup, PC`4000355C` writes halfword`1004` to`80240008` at62,989,261
+instruction admissions. The immediately preceding accepted native writes set
+`AFC_CON=0` and `AFC_DAT0=1004`. This is MCU configuration, not a DSP result.
+
+**CONFIRMED primary:** section4.4.2, pages223–224 defines DAT1/2/3 at
+offsets08/0C/10 as the same13-bitR/W field type asDAT0. WithRDACT andFETENV
+clear, APB reads and writes address the write buffers. All four write buffers
+have unspecified initial contents and require programming before use. Immediate
+mode selectsDAT0 only; programmingDAT1/2/3 does not select a new immediate
+output code. Active-buffer copies, TDMA-triggered output and analog effects
+are separate behavior.
+
+**CONFIRMED raw:** runtimeSRAM `4000354E..66` is copied from external unlocked
+ROM`0827FADE..FAF6`, with its PC-relative literal pool copied alongside. It
+reads five halfwords from `BB54E..BB556` and writes CON/DAT0/DAT1/DAT2/DAT3
+at`40003554/58/5C/60/64`, all at exact16-bit width. The initial calibration
+frame executes this sequence withCON0. Supporting original referenceC's
+frame-generator function atlines601056ff lists those same five transfers.
+
+The model retains each valid13-bit MCU write independently and reads it back
+only in the supported write-buffer modes0/5. An unwritten buffer remains
+unknown. DAT1/2/3 do not alter the retained DAT0 immediate-request code or
+generate an output event, ready flag, IRQ, oscillator correction or calibration
+measurement. RDACT/FETENV and other unmodeled controls remain diagnostic.
+`initialize_data_buffers()` adds unprogrammed DAT1/2/3 state to a stopped older
+model while preserving its existing DAT0/control/request history.
+
+162 AFC checks passed with the external unlocked package configured. They
+include all buffer widths/ranges, unsupported active modes, uninitialized reads,
+snapshot independence and DAT0-only immediate selection. An isolated external
+native SRAM-fragment test performs all five real stores using independently
+seeded source fields and verifies that no immediate/output event is generated.

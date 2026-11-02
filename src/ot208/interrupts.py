@@ -2,7 +2,7 @@
 
 CONFIRMED instruction accesses: six 32-bit configuration words, full mask at
 +0x1C, per-bit mask operations at +0x20/+0x24, bitmap EOI +0x2C, mode RMW at +0x30,
-cause +0x40 (bit8 means no active line), and line acknowledgement +0x44.
+cause +0x40 (bit8 means no active line), and binary EOI command +0x44.
 Mask direction is STRONG INFERENCE from native save/mask/unmask/restore paths.
 
 Latched host pulses, claim-on-cause-read and tie-break order are EMULATOR
@@ -131,9 +131,15 @@ class InterruptController:
         elif offset == 0x30:
             self.mode = value
         elif offset == 0x44:
-            if self.active is None or value != self.active:
-                self._reject(address, width, 'acknowledgement', value)
-            self.active = None
+            if value > 31:
+                self._reject(address, width, 'binary EOI code', value)
+            # IRQ_EOI2 is the binary-coded form of bitmap IRQ_EOI, not an
+            # assertion that the selected line must still be in service.
+            # Native device handlers can issue bitmap EOI before the common
+            # dispatcher repeats the command through this binary alias.
+            self.pending &= ~(1 << value) & MASK32
+            if self.active == value:
+                self.active = None
         else:
             self._reject(address, width, 'write', value)
 

@@ -6,8 +6,9 @@ The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
 copies/clears, panel commands and framebuffer hashes are asserted. Normal locked
 image launches intentionally stop at that logo and show its current support
-limit. Further locked-image bring-up is shelved. Home, native task messages,
-interactive key transitions and persistence are not yet accepted.
+limit. Further locked-image bring-up is shelved. The unlocked run confirms a
+native L4-to-MMI task-message exchange. Home, interactive key transitions and
+persistence are not yet accepted.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -15,8 +16,9 @@ The separately supplied [ALNL1 unlocked scatter variant](unlocked-variant.md)
 also renders its own native startup frame through explicit hash-guarded intake.
 Active bring-up uses the supplied clear-data provisioning and virtual runtime
 storage policies approved by the user. Native protected-file initialization,
-bounded flash erase/program and validated L1 task dispatch continue beyond the
-logo. DSP/peripheral initialization is the active boundary; the hardware cipher
+bounded flash erase/program, native task dispatch, keypad-worker entry and a
+successful L4-to-MMI queue exchange continue beyond the logo. DSP/peripheral
+initialization is the active boundary; the hardware cipher
 remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
 ## Run and configuration
@@ -57,6 +59,29 @@ identity; it does not decrypt imported ciphertext or recover factory data.
 The active profile also uses an explicitly approved virtual analog revision0
 and a guarded DSP boot-control peer. Both are labelled compatibility policies;
 the real analog revision and DSP instruction execution remain unestablished.
+Its explicit GPT/TDMA ratio follows the documented nominal clock rates:
+34667 admissions per GPT prescale4 tick and32 per TDMA qbit. This is rounded
+virtual timing, not physical CPU calibration. Earlier captures used32 for both;
+`--set instructions_per_tick=32` reproduces that historical clock policy.
+See [clock-domain evidence](clock-domain-evidence.md).
+
+The active profile also selects the approved virtual calibration-failure,
+frame-control and battery/temperature inputs. Native code handles their failure
+cleanup, ADC conversions and messages. Cold execution reaches native IDLE
+sleep/wake, startup-timer expiry, NVRAM startup messages and runtime audio
+parameter copies. The selected virtual SIM policies let native code handle one
+no-response failure and the separately approved
+[first shutdown](virtual-sim-deactivation-candidate.md), including its FIFO
+cleanup. A separately approved
+[bounded extension](virtual-sim-initial-retries-candidate.md) covers the three
+remaining initial request pairs. Controlled runtime completes all three and
+their native cleanup. MMI startup continues through the approved
+[unresponsive FM interface](gpio46-serial-evidence.md), using native failure
+returns and retry loops. Further GUI acceptance remains open.
+Command readback and timing
+are test policies; physical card presence and electrical completion remain
+unestablished. Intrinsic defaults remain strict. Home and native
+interactive key acceptance remain open. See [unlocked continuation](unlocked-progress.md).
 
 Rerun the supplied scanner with explicit external input and output paths:
 
@@ -122,6 +147,13 @@ the current virtual-board identity and deterministic seed inputs.
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)
+- [Native power-on timer and MMI indication](power-on-timer-evidence.md)
+- [Approved virtual ADC inputs](virtual-auxadc-candidate.md) and [native conversions](adc-descriptor-evidence.md)
+- [DMA idle status](dma-idle-evidence.md), [clock controls](clock-control-evidence.md), [IDLE EMI fence](idle-emi-fence-evidence.md), [IRQ recovery fence](irq-emi-recovery-evidence.md) and [native sleep/wake](idle-sleep-evidence.md)
+- [SIM startup configuration](sim-startup-evidence.md), [discarded status reads](opaque-sim-second-status-evidence.md) and [approved virtual no-response input](virtual-sim-no-atr-candidate.md)
+- [Approved first virtual SIM shutdown test policy](virtual-sim-deactivation-candidate.md) and [native FIFO cleanup](sim-shutdown-cleanup-evidence.md)
+- [Approved bounded initial SIM retries](virtual-sim-initial-retries-candidate.md), [native parameter history](sim-retry-configuration-evidence.md) and [discarded retry status](opaque-sim-retry-status-evidence.md)
+- [Native FM serial failure paths](gpio46-serial-evidence.md) and [partially known DSP control echo](opaque-dsp-bit0-control-evidence.md)
 - [Explicit unlocked scatter variant](unlocked-variant.md)
 - [Active unlocked continuation and approved profiles](unlocked-progress.md)
 - [Native NVRAM record evidence](nvram-evidence.md)

@@ -1,4 +1,6 @@
 """Independent state-machine checks for native OT-208 interrupt registers."""
+import os
+
 import pytest
 
 from ot208.interrupts import InterruptController
@@ -48,7 +50,8 @@ def test_bitmap_eoi_releases_only_selected_active_line_and_clears_selected_pulse
     irq.write(BASE + 0x2C, 4, 1 << 4)
     assert irq.active == 3 and irq.pending == 1 << 3
     irq.write(BASE + 0x44, 4, 3)
-    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 3
+    assert irq.active is None and irq.pending == 0
+    assert not irq.can_deliver and irq.read(BASE + 0x40, 4) == 0x100
     irq.write(BASE + 0x2C, 4, 0xFFFFFFFF)
     assert irq.active is None and irq.read(BASE + 0x40, 4) == 0x100
     assert not irq.can_deliver
@@ -149,16 +152,82 @@ def test_write_only_aliases_and_ack_register_do_not_offer_invented_readback():
             irq.read(BASE + offset, 4)
 
 
-def test_ack_without_active_or_for_other_line_traps_and_retains_active():
+def test_binary_eoi_is_idempotent_and_does_not_release_an_unrelated_active_line():
     irq = InterruptController(reset_mask=0)
-    with pytest.raises(Trap):
+    for _ in range(2):
         irq.write(BASE + 0x44, 4, 0)
+    assert irq.active is None and irq.pending == 0
     irq.request(8)
     assert irq.read(BASE + 0x40, 4) == 8
-    for value in (0, 7, 32, 0x100):
-        with pytest.raises(Trap):
-            irq.write(BASE + 0x44, 4, value)
-        assert irq.active == 8
+    irq.request(7)
+    irq.request(8)
+    irq.request(9)
+    irq.write(BASE + 0x44, 4, 7)
+    assert irq.active == 8 and irq.pending == (1 << 8 | 1 << 9)
+    irq.write(BASE + 0x44, 4, 8)
+    assert irq.active is None and irq.pending == 1 << 9
+    assert irq.can_deliver and irq.read(BASE + 0x40, 4) == 9
+
+
+@pytest.mark.parametrize('value', [32, 0x100, 0xFFFFFFFF, -1, True, 9.0])
+def test_binary_eoi_reserved_or_illtyped_codes_trap_without_changing_service_state(value):
+    irq = InterruptController(reset_mask=0)
+    irq.request(8)
+    assert irq.read(BASE + 0x40, 4) == 8
+    irq.request(9)
+    with pytest.raises(Trap):
+        irq.write(BASE + 0x44, 4, value)
+    assert irq.active == 8 and irq.pending == 1 << 9
+
+
+@pytest.mark.parametrize('width', [1, 2, 8, True, 4.0])
+def test_binary_eoi_requires_exact_word_width(width):
+    irq = InterruptController(reset_mask=0)
+    irq.request(9)
+    assert irq.read(BASE + 0x40, 4) == 9
+    with pytest.raises(Trap):
+        irq.write(BASE + 0x44, width, 9)
+    assert irq.active == 9
+
+
+@pytest.mark.parametrize('line', [0, 9, 31])
+def test_native_bitmap_then_binary_eoi_pair_preserves_sustained_device_level(line):
+    irq = InterruptController(reset_mask=0, reset_mode=1 << line)
+    irq.set_level(line, True)
+    assert irq.read(BASE + 0x40, 4) == line
+    irq.write(BASE + 0x2C, 4, 1 << line)
+    assert irq.active is None
+    irq.write(BASE + 0x44, 4, line)
+    assert irq.active is None and irq.can_deliver and irq.asserted == 1 << line
+    irq.set_level(line, False)
+    assert not irq.can_deliver
+
+
+def test_external_native_binary_eoi_helper_accepts_prior_bitmap_eoi_without_invented_acknowledgment():
+    path = os.environ.get('OT208_UNLOCKED_FIRMWARE') or os.environ.get('OT208_UNLOCKED_DIR')
+    if not path:
+        pytest.skip('external unlocked firmware input is not configured')
+    from ot208.variant import load_unlocked
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_WRITE
+    from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC
+    image = load_unlocked(path)[0].data
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu.mem_map(0x08000000, 0x400000)
+    cpu.mem_write(0x08000000, image)
+    cpu.mem_map(BASE, 0x1000)
+    irq = InterruptController(reset_mask=0)
+    irq.request(9)
+    assert irq.read(BASE + 0x40, 4) == 9
+    irq.write(BASE + 0x2C, 4, 1 << 9)
+    writes = []
+    def write(cpu, kind, address, width, value, user):
+        writes.append((cpu.reg_read(UC_ARM_REG_PC), address, width, value))
+        irq.write(address, width, value)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=BASE, end=BASE + 0xFFF)
+    cpu.reg_write(UC_ARM_REG_R0, 9)
+    cpu.emu_start(0x081002C1, 0x081002C4, count=10)
+    assert writes == [(0x081002C2, BASE + 0x44, 4, 9)]
+    assert irq.active is None and irq.pending == 0 and not irq.can_deliver
 
 
 @pytest.mark.parametrize('line', [-1, 32, True, '5'])

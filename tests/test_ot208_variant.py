@@ -11,6 +11,7 @@ import pytest
 from ot208 import variant
 from ot208.machine import OT208Machine, OT208Board
 from ot208.profile import OT208Profile, load_profile
+from ot208.tdma_clock import TDMAClock
 from phoneemu.errors import Trap
 
 
@@ -199,6 +200,7 @@ def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_bo
         machine = SimpleNamespace(profile=OT208Profile(variant=variant_name, ram_size=0xA000,
                                                         downloads=False),
                                   cpu=SimpleNamespace(reg=lambda n: 0),
+                                  tdma_clock=TDMAClock(lambda: 0),
                                   trace=lambda *a, **kw: None)
         return OT208Board(machine)
     unlocked = board('alnl1-unlocked')
@@ -207,7 +209,7 @@ def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_bo
         assert unlocked.read(address, 2) == 0
         unlocked.write(address, 2, 0)
         assert unlocked.read(address, 2) == 0
-        with pytest.raises(Trap, match='TDMA event enable is unsupported'):
+        with pytest.raises(Trap, match='TDMA event enable is unsupported|Unsupported TDMA EVTENA1 enable'):
             unlocked.write(address, 2, 0x1234)
         for width in (1, 4):
             with pytest.raises(Trap):
@@ -277,6 +279,30 @@ def test_real_virtual_dsp_peer_accepts_native_release_before_any_ready_output():
     # The fresh native path also clears the DMA power-down bit before release.
     assert machine.board.power_gates.read_override(0x80000300, 2) == 0xC
     assert machine.native_key_event_count == 0
+
+
+def test_real_active_profile_completes_native_dsp_boot_control():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external input is not configured')
+    from unicorn import UC_HOOK_CODE
+    machine = OT208Machine(value, load_profile('profiles/ot208-unlocked.toml'))
+
+    def after_peer(uc, address, size, user):
+        machine.pending = ('stop', 'native_peer_control_complete')
+        uc.emu_stop()
+
+    machine.uc.hook_add(UC_HOOK_CODE, after_peer, begin=0x0819787E, end=0x0819787E)
+    assert machine.run(4000) == 'native_peer_control_complete'
+    peer = machine.board.dsp_peer.snapshot()
+    assert peer['completed_control_exchange'] and peer['post_ready_table_complete']
+    assert peer['initial_ready_reads'] == peer['final_ready_reads'] == 1
+    assert peer['chunk_ack_reads'] == 3 and peer['consumed_patch_records'] == 44
+    assert peer['native_trailer_halfwords'] == 8
+    assert peer['post_ready_table_applied'] == 129
+    assert machine.bsi.transmission_count == 10
+    assert machine.opaque_dsp_word.snapshot()['issued'] is False
+    assert machine.display.frame_count == 1 and machine.native_key_event_count == 0
 
 
 def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw():

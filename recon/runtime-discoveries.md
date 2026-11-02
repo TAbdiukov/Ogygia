@@ -37,3 +37,47 @@ placeholder signature block avoids all later cipher use; an odd requested mode
 can enable passthrough despite native code clearing DIS. Actual call inputs,
 source digests and zero returned output words are retained without reading
 device outputs. Native key/frame-transition acceptance remains open.
+
+## Native SIM failure and cleanup — 2026-11-02
+
+- CONFIRMED: unlocked execution reaches native task/message initialization,
+  first SIM failure handling, commanded shutdown and FIFO cleanup. An independent
+  clean-source launch also completes the native parameter rewrite and reaches
+  the second activation's full CONT read, `0817EE62`, after86,276,372 CPU
+  admissions/device97,801,454. A subsequent approved-policy clean launch
+  completes one additional native attempt and its cleanup, then reaches
+  RETRY0100 at`0817EE30`, CPU88,155,260/device99,680,342. Home and physical-key/UI
+  transition acceptance remain open.
+- EMULATOR POLICY: the separately approved virtual no-response and first
+  shutdown inputs use genuine native commands, timed interrupt requests and
+  firmware handlers. They establish neither physical card presence nor chip
+  completion timing. The separately approved bounded extension covers exactly
+  three remaining initial pairs, each guarded by its own native requests.
+- DISPROVED: the event-clear call leaves LR equal to its outer return address
+  `0817EEB1`. Actual execution and the copied RTOS implementation leave
+  caller-saved LR=`40003E29`, while POP-to-PC restores execution independently.
+  Full native-call regressions replace the earlier seeded-register fixture.
+- DISPROVED: later workers return through `F6EF9`. Raw `F6EF8` is a branch
+  back to the same call; the saved worker return remains `F6EE1`.
+- DISPROVED: every worker preserves native global`67CFB=1`. Actual second-worker
+  entry clears it; raw code takes the alternate two-store limit clear and
+  CONF40. The corrected predicted CONF sequence is43/40/00. This retains native
+  output requests without inventing another hardware result.
+- UNKNOWN: later initial retry responses and complete UI readiness. Native selector
+  changes are recorded as requested SIMSEL pin levels, without assuming a
+  board voltage mapping.
+
+See [SIM shutdown evidence](../docs/devices/alcatel-ot208/virtual-sim-deactivation-candidate.md),
+[FIFO cleanup](../docs/devices/alcatel-ot208/sim-shutdown-cleanup-evidence.md)
+and the [device runtime ledger](../docs/devices/alcatel-ot208/runtime-discoveries.md)
+for the exact cold-versus-controlled scope, immutable capture hashes and
+remaining diagnostics. Firmware, reference C and captures remain external.
+
+Controlled continuation now completes all three additional native SIM
+failure/shutdown/cleanup epochs and reaches686 approved FM address failures.
+Native timer/BSI parameter writes are retained under verified disabled output
+gates. The current stop is runtime DSP command3 at5000008A/080EE04E,
+96,584,242 CPU admissions, with127,176 NOR programs, one startup-logo frame and
+zero UI key callbacks. DSP completion and RF outputs remain unknown; Home/key
+acceptance stays open. The user has lifted the earlier commit hold and permits
+finished, checked changes to be committed and pushed.

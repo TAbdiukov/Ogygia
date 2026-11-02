@@ -106,7 +106,57 @@ invented two-task exchange. Compilation and whitespace checks pass. The
 positive transfer scenarios are independent fixtures, not firmware milestone
 acceptance.
 
-Native two-task message exchange remains unaccepted until an actual run records
-the complete positive contract. A strict boot used only as a negative observer
-check cannot establish task message delivery or GUI input. No RTOS execution,
-queue behavior or status is replaced by this component.
+That historical negative checkpoint did not establish task message delivery
+or GUI input. No RTOS execution, queue behavior or status is replaced by this
+component.
+
+## Native cold-run acceptance
+
+**CONFIRMED, 2026-11-02:** the active unlocked profile with nominal clock-domain
+timing and documented passive EINT controls executes the complete positive
+contract. Capture:`runs/cold-unlocked-nominal-passive-20261102`. At the following
+debug-read stop,62,989,944 admissions have produced24 task creations,25 validated
+dispatches and one matched FIFO transfer, with no observer evidence gap.
+
+- Sender: native L4 TASK at`25BF4`, entry`081387B5`.
+- Receiver: distinct native MMI TASK at`29490`, entry`08031D99`.
+- Verified queue:`2815C`; both native send/receive return statuses arezero.
+- Length: four words; matched payload SHA256
+  `cac5a0319442cb03859b013ee2943b141822fbd00c59683ef770240a740ce377`.
+- Observer counts: one successful send, one successful receive, one matched
+  payload and one accepted two-task exchange; permanent evidence gapfalse.
+
+The message ID is`09BA`, with local callback`080E9195`. Raw MMI registration
+maps it to`08030C1D`, a pre-power-on keypad-ring drain. The captured ring is
+empty; that callback returnszero. The symbolic family name
+`MSG_ID_MMI_EQ_KEYPAD_DETECT_IND` is STRONG INFERENCE. Decompiler folding of
+the ring reader to constant key7/return1 is DISPROVED by the raw empty-ring
+check. This notification is not a power-on indication or UI key acceptance.
+Native power-on message`09D2` and Home remain separate, unobserved milestones.
+
+Only the startup logo has rendered and native UI key callbacks remainzero.
+The observer supplies no task, message, queue state or return value to firmware.
+The user's major-visible-milestone commit hold remains in effect.
+
+## Later native power-on transfer
+
+**CONFIRMED fresh source run, 2026-11-02:** external capture
+`runs/cold-unlocked-runtime-audio-20261102` records a second matched four-word
+transfer on queue2815C between native L4 TASK25BF4/entry081387B5 and MMI
+TASK29490/entry08031D99. The second payload digest is
+`438a47110456254d5889ed702c05c53825f37d02144bd3c8299dfbfe208333d0`.
+Counts are two sends/returns, three receive attempts/two returns, two matches
+and two task exchanges, with zero mutation errors or evidence gaps.
+
+The FIFO observer records payload digests, not message decoding. Independent
+read-only native call probes corroborate the associated power-on chain:
+successful L4 NVRAM confirmation, actual09D2 send to MMI25, and arrival in the
+MMI09D2 branch followed by0802EBA0. See
+[power-on timer evidence](power-on-timer-evidence.md) for its arguments and
+individual native boundaries. These observations supersede the earlier
+unobserved09D2 status; the original09BA exchange remains a keypad-ring drain.
+
+At the following separate OTP-marker stop the fresh run has73,969,503 CPU
+admissions, one rendered startup logo and zero UI key callbacks. This accepts
+the later native message path, not Home or a physical-key visible transition.
+No message, queue state, timer or return value is supplied by either observer.

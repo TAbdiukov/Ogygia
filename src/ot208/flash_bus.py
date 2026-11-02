@@ -76,7 +76,12 @@ class FlashBus:
 
     def read(self, uc, access, address, width, value, user):
         try:
-            value = self.flash.read_override(address - self.base, width)
+            marker = getattr(self.machine, 'virtual_otp_marker', None)
+            value = (marker.read_override(address - self.base, width,
+                        pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                     if marker is not None else None)
+            if value is None:
+                value = self.flash.read_override(address - self.base, width)
             if value is not None:
                 self.queue(address, width)
                 self.machine.write(address, value.to_bytes(width, 'little'))

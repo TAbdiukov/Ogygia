@@ -90,10 +90,54 @@ It does not alter the canonical CON2 value, infer unspecified fields, propagate
 a TDMA latch, ungate a physical device, or generate readiness, IRQ or RF output.
 Its last bus payload and accepted pair count are diagnostic evidence only.
 Unexpected CON4 callers, widths, values or order stop diagnostically; adjacent
-`334/338` accesses remain unowned pending native evidence.
+`334` accesses remain unowned. The later bounded `338` request is described
+separately below.
 
 Extension validation: 138 checks pass with the external unlocked package
 configured. The native-tail regression executes the exact two unchanged
 halfword stores and returns normally; no register read or peripheral response
 is supplied for CON4. Unit checks also cover missing/wrong PCs, mismatched
 payloads, consumed/interrupted pairs and strict reads/widths/values.
+
+## Native mode-3 CLR4 request
+
+**CONFIRMED runtime:** after the native DTIRQ configuration, the unlocked image
+writes halfword `023D` to `80000338` at PC `080EBEA0`. The immediately preceding
+native stores are `0000` to `80000318` at `080EBE94`, then `023D` to
+`80000328` at `080EBE9A`. The current canonical CON2 already has those `023D`
+bits clear. The final store therefore has no additional established canonical
+CON2 effect.
+
+**CONFIRMED raw:** helper `080EBE88` indexes the external table `08230B94`
+by four bytes per mode. Its clear/set halfword pairs for modes 0–3 are
+`033D/0440`, `0011/076C`, `0000/077D`, and `023D/0000`. It writes the set
+halfword to SET2, writes the clear halfword to CLR2, and writes that same clear
+halfword to `338` only when mode is 3. It performs no device read and returns
+directly. Original reference C `sub_198774`, lines 436865–436875, supports the
+sequence; the raw selected image determines the actual widths and addresses.
+
+The external family header [l1d_reg.h, line 1901](https://github.com/mtek-hack-hack/mtktest/blob/98370766a36fffb8b0dde1cc6dd144599ea184f6/%20mtktest%20--username%20qq413187589/N65/N65_V1/l1/l1d/l1d_reg.h#L1901)
+names `80000338` `PDN_CLR4`. The related family
+[m12190.c, lines 2242–2244](https://github.com/mtek-hack-hack/mtktest/blob/98370766a36fffb8b0dde1cc6dd144599ea184f6/%20mtktest%20--username%20qq413187589/N65/N65_V1/l1/l1d/m12190.c#L2242)
+writes the same power-control request to CLR2 and CLR4. This supports the
+**STRONG INFERENCE** that the native store is a second power-control request.
+The selected MT6223 manual still omits `330/334/338`; the CLR4 bit layout,
+readback, reset, physical timing, and relationship to CON2 remain **UNKNOWN**.
+The store is not treated as proof of a canonical alias or an additional
+peripheral result.
+
+The implementation accepts only the ordered halfword prefix
+`318=0000@080EBE94` → `328=023D@080EBE9A` → `338=023D@080EBEA0`, with
+unchanged canonical CON2 after the CLR2 store. An intervening owned
+power-control write invalidates the pending request. The prefix is consumed
+once. The final operation records its bus payload and accepted-request count;
+it supplies no readback, inferred CON4 fields, clock propagation, IRQ, ready
+flag, or DSP/RF result. Other `338` callers, values, widths, and reads remain
+diagnostic.
+
+Validation: 169 focused checks pass with the external unlocked package
+configured, including execution of the actual `080EBE88` helper for all four
+table modes. They verify the exact stores, absence of device reads, canonical
+CON2 updates, mode-3-only CLR4 request, strict prefix ordering, repeat rejection,
+and preservation of the previous separate CON4 request record. No firmware
+bytes are embedded in the tests.

@@ -4,9 +4,37 @@ machine = "alcatel-ot208"
 variant = "alnl1-unlocked"
 ram_size = 0xa000
 mode = "ui-first"
+# Rounded nominal clock-domain ratio; not a physical CPU-frequency claim.
+# GPT prescale4 ~1kHz versus TDMA qbit ~1.0833MHz.
+instructions_per_tick = 34667
+tdma_divisor = 32
 secro_policy = "provided-clear"
 nvram_policy = "virtual"
+# Approved explicit virtual input; the physical provisioning byte remains unknown.
+otp_marker_policy = "virtual-unprovisioned"
+# Approved virtual command readback and timed no-response failure input.
+# This does not establish physical card presence or original-chip timing.
+sim_policy = "virtual-no-atr"
+# Approved first virtual shutdown readback/completion; physical timing unknown.
+sim_shutdown_policy = "virtual-completion"
+# Approved bounded extension: exactly three remaining initial request pairs.
+# Each uses fresh native commands; no card data or physical timing is recovered.
+sim_retry_policy = "virtual-no-response"
+# Approved virtual unresponsive FM interface; exact native address probes only.
+# Tuner data, physical pin levels and successful radio operation remain unknown.
+fm_serial_policy = "virtual-no-ack"
 # Virtual peer consumes only the guarded native boot/patch protocol; no DSP ISA.
 dsp_policy = "boot-peer"
 # Explicit user-approved virtual input; the handset's analog revision is unknown.
 analog_revision = 0
+# Explicit user-approved fault input, selecting native failure rather than
+# claiming successful calibration or real DSP/ADC measurement outputs.
+calibration_policy = "virtual-failure"
+# Explicit user-approved input at the guarded native frame-control check;
+# this does not implement a physical DSP completion producer or algorithms.
+frame_control_policy = "virtual-input"
+# User-approved virtual battery/temperature inputs, interpreted by native
+# default conversion routines as approximately 3.802 V and 25.025 degrees C.
+adc_policy = "virtual-battery"
+adc_voltage_raw = 684
+adc_temperature_raw = 294

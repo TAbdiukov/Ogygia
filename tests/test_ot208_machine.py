@@ -73,6 +73,65 @@ def test_analog_revision_default_is_unknown_and_runtime_override_is_explicit():
     assert profile.analog_revision == 0x1234
 
 
+@pytest.mark.parametrize('change', [dict(variant='original'), dict(mode='strict'),
+    dict(dsp_policy='strict'), dict(calibration_policy='automatic'), dict(calibration_policy=True)])
+def test_virtual_calibration_failure_requires_explicit_supported_profile(change):
+    options = dict(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first',
+                   dsp_policy='boot-peer', calibration_policy='virtual-failure')
+    options.update(change)
+    with pytest.raises(ValueError, match='calibration_policy|DSP boot-peer'):
+        OT208Profile(**options)
+
+
+def test_virtual_calibration_failure_is_strict_by_default_and_explicit_in_active_profile():
+    assert OT208Profile().calibration_policy == 'strict'
+    assert OT208Profile(mode='ui-first').calibration_policy == 'strict'
+    assert load_profile('profiles/ot208-unlocked.toml').calibration_policy == 'virtual-failure'
+    selected = load_profile(overrides=['variant=alnl1-unlocked', 'ram_size=0xa000',
+        'mode=ui-first', 'dsp_policy=boot-peer', 'calibration_policy=virtual-failure'])
+    assert selected.calibration_policy == 'virtual-failure'
+
+
+@pytest.mark.parametrize('change', [dict(calibration_policy='strict'),
+    dict(frame_control_policy='automatic'), dict(frame_control_policy=True)])
+def test_virtual_frame_input_requires_explicit_failure_profile(change):
+    options = dict(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first',
+        dsp_policy='boot-peer', calibration_policy='virtual-failure', frame_control_policy='virtual-input')
+    options.update(change)
+    with pytest.raises(ValueError, match='frame_control_policy'):
+        OT208Profile(**options)
+
+
+def test_virtual_frame_input_default_is_strict_and_active_selection_is_explicit():
+    assert OT208Profile().frame_control_policy == 'strict'
+    assert load_profile('profiles/ot208-unlocked.toml').frame_control_policy == 'virtual-input'
+    selected = load_profile(overrides=['variant=alnl1-unlocked', 'ram_size=0xa000',
+        'mode=ui-first', 'dsp_policy=boot-peer', 'calibration_policy=virtual-failure',
+        'frame_control_policy=virtual-input'])
+    assert selected.frame_control_policy == 'virtual-input'
+
+
+@pytest.mark.parametrize('change', [dict(adc_policy='automatic'), dict(timers=False),
+    dict(frame_control_policy='strict'), dict(adc_voltage_raw=None), dict(adc_temperature_raw=None),
+    dict(adc_voltage_raw=-1), dict(adc_temperature_raw=1024), dict(adc_voltage_raw=True)])
+def test_virtual_battery_adc_requires_explicit_supported_inputs_and_timing(change):
+    options = dict(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first',
+        dsp_policy='boot-peer', calibration_policy='virtual-failure', frame_control_policy='virtual-input',
+        adc_policy='virtual-battery', adc_voltage_raw=684, adc_temperature_raw=294)
+    options.update(change)
+    with pytest.raises(ValueError, match='adc_policy|adc_voltage_raw|adc_temperature_raw'):
+        OT208Profile(**options)
+
+
+def test_virtual_battery_adc_defaults_are_unknown_and_active_inputs_are_explicit():
+    strict = OT208Profile()
+    assert strict.adc_policy == 'strict' and strict.adc_voltage_raw is None and strict.adc_temperature_raw is None
+    active = load_profile('profiles/ot208-unlocked.toml')
+    assert (active.adc_policy, active.adc_voltage_raw, active.adc_temperature_raw) == ('virtual-battery', 684, 294)
+    disabled = load_profile('profiles/ot208-unlocked.toml', overrides=['adc_policy=strict'])
+    assert disabled.adc_policy == 'strict'
+
+
 def test_real_image_first_strict_blocker():
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
