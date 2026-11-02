@@ -118,3 +118,12 @@ CPU/RAM patches or scheduler substitutions. The device ledger separates its
 source acceptance from the later additional slot3 retirement regression.
 All12 receive-result halfwords now remain diagnostic, including deferred
 50000110/116/118; historical MCU words there cannot become new DSP results.
+
+The separately approved nine-word receive test pass and verified fresh-request
+frame-input reuse now advance native execution through a second MCU command
+batch. All8 commands remain pending; no DSP completion is claimed. The real
+deferred slot3 consumer stops at H16 50000110/0818365E, CPU96,903,505, with756
+FM address failures. The nine-word provider supplies nothing there. See the
+device ledger for immutable captures, finite source/input scopes and tests.
+The [Home look-ahead](../docs/devices/alcatel-ot208/home-lookahead.md) separates
+the remaining FM/MMI route, queued L1 work and unverified dependencies.

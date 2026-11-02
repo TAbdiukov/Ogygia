@@ -132,6 +132,8 @@ def test_selected_constructor_installs_runtime_owner_but_unfinished_boot_cannot_
     machine, context = machines(prepared=False)
     assert isinstance(machine.dsp_runtime_request, DSPRuntimeRequestCapture)
     assert machine.dsp_runtime_request.snapshot()['enabled']
+    assert machine.dsp_runtime_request.snapshot()['second_batch_enabled']
+    assert machine.dsp_runtime_request.snapshot()['native_request_limit'] == 8
     callbacks = machine.dsp_runtime_request._mode_callbacks
     assert callbacks[0] == machine.board.dsp_configuration.snapshot
     assert callbacks[1] == machine.dsp_calibration.read_override

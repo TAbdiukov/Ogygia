@@ -34,9 +34,11 @@ def _guard(condition, detail):
 class DSPRuntimeRequestCapture:
     def __init__(self, firmware_data, *, memory_read, registers, peer_snapshot,
                  bsi_snapshot, bpi_snapshot, tdma_enable_snapshot, enabled=False,
-                 configuration_snapshot=None, fresh_mode_readback=None):
+                 configuration_snapshot=None, fresh_mode_readback=None, allow_second_batch=False):
         if type(enabled) is not bool:
             raise ValueError('DSP runtime request capture enable must be boolean')
+        if type(allow_second_batch) is not bool:
+            raise ValueError('DSP second-batch capture selection must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
             raise ValueError('DSP runtime request capture requires the external unlocked image')
         self._image = bytes(firmware_data)
@@ -53,11 +55,26 @@ class DSPRuntimeRequestCapture:
         self._peer, self._bsi, self._bpi = peer_snapshot, bsi_snapshot, bpi_snapshot
         self._tdma_enables = tdma_enable_snapshot
         self._requests, self._sp = [], None
+        self._allow_second_batch = allow_second_batch
         self.blocked_reads = 0
         self._mode_callbacks = ((configuration_snapshot, fresh_mode_readback)
                                 if configuration_snapshot is not None else None)
         self._mode_binding_at_request, self._mode_baseline = None, None
         self.fresh_mode_reads = 0
+
+    def configure_second_batch(self, enabled=False):
+        """Select only one further MCU batch; never reset or complete a request.
+
+        Held objects require their actual first four admissions. Constructor
+        selection records intent earlier, but cannot bypass those admissions.
+        """
+        if type(enabled) is not bool:
+            raise ValueError('DSP second-batch capture selection must be boolean')
+        if enabled:
+            _guard(len(self._requests) == 4 or (
+                getattr(self, '_allow_second_batch', False) and 4 < len(self._requests) <= 8),
+                'held second-batch selection requires all four earlier native requests')
+        self._allow_second_batch = enabled
 
     @property
     def sequence_pending(self):
@@ -79,8 +96,11 @@ class DSPRuntimeRequestCapture:
                'native receive caller or row changed')
 
     def _context(self, address, sp):
-        index = len(self._requests)
-        _guard(index < 4, 'the bounded four-slot batch is already captured; no completion/reuse is established')
+        serial = len(self._requests)
+        limit = 8 if getattr(self, '_allow_second_batch', False) else 4
+        _guard(serial < limit,
+               'the bounded request prefix is already captured; another MCU batch is not selected/supported')
+        batch, index = divmod(serial, 4)
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
                'native request frame is outside bounded SRAM')
         _guard(self._sp is None or sp == self._sp, 'another caller frame cannot reuse the pending batch')
@@ -103,16 +123,16 @@ class DSPRuntimeRequestCapture:
             _guard(struct.unpack_from('<I', frame, offset)[0] == value,
                    'native row pointers or saved caller frame changed')
         producer, consumer = struct.unpack('<2I', self._ordinary(0xBB620, 8))
-        _guard(producer == 4 and consumer == index + 1,
+        _guard(producer == 4 * (batch + 1) and consumer == serial + 1,
                'actual bounded MCU queue producer/consumed prefix changed')
         record = self._ordinary(0xBB628 + 12 * index, 12)
         _guard(frame[0x18:0x24] == record, 'native dequeued record differs from the current frame')
         _guard(self._ordinary(0x45A28, 1) == bytes((index,))
                and self._ordinary(0x45A2A, 1) == bytes((index,)),
                'native published parameter indices differ from this request')
-        return index, frame, record, producer, consumer
+        return serial, batch, index, frame, record, producer, consumer
 
-    def _parameters(self, index):
+    def _parameters(self, index, serial):
         peer = self._peer()
         _guard(isinstance(peer, dict) and peer.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
                and peer.get('phase') == 'complete' and peer.get('completed_control_exchange') is True
@@ -129,7 +149,7 @@ class DSPRuntimeRequestCapture:
         _guard(isinstance(capture, dict) and capture.get('enabled') is True
                and capture.get('selected_bank') == 'write'
                and type(capture.get('control_write_count')) is int
-               and capture['control_write_count'] == 5 * (index + 1),
+               and capture['control_write_count'] == 5 * (serial + 1),
                'each request requires its complete five-control native BSI prefix')
         controls, words = bsi.get('write_controls'), bsi.get('data_registers')
         _guard(isinstance(controls, dict) and isinstance(words, dict)
@@ -151,6 +171,9 @@ class DSPRuntimeRequestCapture:
         _guard(isinstance(bpi, dict) and type(bpi.get('petev')) is int
                and bpi['petev'] == 0 and isinstance(bpi.get('write_slots'), dict),
                'native BPI write-bank capture is unavailable')
+        if serial >= 4:
+            _guard(type(bpi.get('data_writes')) is int and bpi['data_writes'] == 5 * (serial + 2),
+                   'the second batch requires its fresh five-store native BPI prefix')
         bpi_words = {}
         for slot in (*range(4 * index, 4 * index + 4), 35 + index):
             value = bpi['write_slots'].get(slot)
@@ -196,16 +219,17 @@ class DSPRuntimeRequestCapture:
         _guard(type(address) is int and type(width) is int and width == 2
                and type(value) is int and value == 3,
                'only the exact native halfword command3 is supported')
-        index, frame, record, producer, consumer = self._context(address, sp)
-        bsi_words, bpi_words = self._parameters(index)
-        baseline = (self._configuration_proof() if index == 0 and self._mode_callbacks is not None else None)
-        self._requests.append(dict(sequence=index + 1, slot=index, address=address, width=2,
+        serial, batch, index, frame, record, producer, consumer = self._context(address, sp)
+        bsi_words, bpi_words = self._parameters(index, serial)
+        baseline = (self._configuration_proof() if serial == 0 and self._mode_callbacks is not None else None)
+        self._requests.append(dict(sequence=serial + 1, logical_serial=serial + 1,
+            batch=batch + 1, slot=index, queue_ring_index=index, address=address, width=2,
             command=3, pc=REQUEST_PC, frame_sp=sp, queue_producer=producer, queue_consumer=consumer,
             queue_record_address=0xBB628 + 12 * index, queue_record_sha256=hashlib.sha256(record).hexdigest(),
             native_frame_sha256=hashlib.sha256(frame).hexdigest(),
             bsi_data_words=bsi_words, bpi_data_words=bpi_words, state='pending; DSP execution unsupported'))
         self._sp = sp
-        if index == 0:
+        if serial == 0:
             self._mode_baseline = baseline
             self._mode_binding_at_request = self._mode_callbacks
         return True
@@ -228,19 +252,26 @@ class DSPRuntimeRequestCapture:
                        f'address={address:#010x}, width={width}; prior boot/calibration words are not fresh results')
         return None
 
-    def snapshot(self):
-        requests = [dict(request, bsi_data_words=dict(request['bsi_data_words']),
-                         bpi_data_words=dict(request['bpi_data_words'])) for request in self._requests]
+    @staticmethod
+    def _copy_request(request):
+        return dict(request, bsi_data_words=dict(request['bsi_data_words']),
+                    bpi_data_words=dict(request['bpi_data_words']))
+
+    def _snapshot_metadata(self):
+        count = len(self._requests)
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED MCU-authored receive-setup-associated request capture',
-            request_count=len(requests), pending_request_count=len(requests), requests=requests,
+            request_count=count, pending_request_count=count,
+            second_batch_enabled=getattr(self, '_allow_second_batch', False),
+            native_request_limit=8 if getattr(self, '_allow_second_batch', False) else 4,
+            captured_batch_count=(count + 3) // 4, complete_mcu_output_batches=count // 4,
             sequence_pending=False, command_slots=list(COMMAND_SLOTS), frame_sp=self._sp,
-            pending=bool(requests), blocked_reads=self.blocked_reads,
-            invalidated_command_buffer_range=[INVALIDATED_START, INVALIDATED_END] if requests else None,
+            pending=bool(count), blocked_reads=self.blocked_reads,
+            invalidated_command_buffer_range=[INVALIDATED_START, INVALIDATED_END] if count else None,
             invalidation_scope='preserves prior command7 staging retirement; not a recovered command3 result layout',
-            retired_boot_control_ranges=[list(extent) for extent in RETIRED_BOOT_RANGES] if requests else [],
+            retired_boot_control_ranges=[list(extent) for extent in RETIRED_BOOT_RANGES] if count else [],
             receive_result_word_addresses=list(RECEIVE_RESULT_WORDS),
-            retired_receive_result_word_addresses=list(RECEIVE_RESULT_WORDS) if requests else [],
+            retired_receive_result_word_addresses=list(RECEIVE_RESULT_WORDS) if count else [],
             receive_result_word_scope=(
                 'CONFIRMED native halfword consumers: B0/B6/B8 plus32-byte slot stride for slots0..3; '
                 'DSP producer, field meanings, validity/error sentinels and physical measurements UNKNOWN'),
@@ -253,4 +284,14 @@ class DSPRuntimeRequestCapture:
             dsp_execution_acknowledgements_readiness_results_irqs='unsupported',
             command3_algorithm_and_result_layout='UNKNOWN',
             timeout_or_completion='not implemented or inferred',
-            source_scope='one native caller frame, prefix of observed four-slot MCU queue/batch; no slot reuse')
+            source_scope='one native caller frame; first four-slot MCU batch plus at most one explicitly selected '
+                         'second batch; slot reuse captures MCU output only and never implies completion')
+
+    def snapshot(self):
+        return dict(self._snapshot_metadata(),
+                    requests=[self._copy_request(request) for request in self._requests])
+
+    def trace_snapshot(self):
+        """Bounded event metadata: copy only the latest captured MCU output."""
+        return dict(self._snapshot_metadata(), record_count=len(self._requests),
+                    latest_request=self._copy_request(self._requests[-1]) if self._requests else None)

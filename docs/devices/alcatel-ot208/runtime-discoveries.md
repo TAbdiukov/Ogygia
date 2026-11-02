@@ -1560,6 +1560,30 @@ in this log.
   Frames1/startup logo, UI key callbacks0. The next change is MCU-output capture,
   not another hardware input or a Home claim.
 
+### Second MCU request batch and actual deferred consumer
+
+- CONFIRMED controlled continuation captures requests5..8 from producer8 and
+  consumers5..8 in reused physical slots0..3. Fresh BSI/BPI programming, actual
+  native queue records and unchanged caller/frame/row establish each output.
+  The first four records and first mode baseline are unchanged. All eight
+  requests remain pending; slot reuse is not a DSP acknowledgement.
+- The finite capability is explicitly selected by the unlocked verified-request
+  configuration. Intrinsic capture remains four requests; the extended limit
+  is eight, with a ninth/third batch diagnostic. Trace events copy only the
+  latest request while full diagnostics preserve the bounded history.
+- Request/freshness/retirement/input suites pass421 distinct configured checks,
+  including a single initially missing-checkpoint case subsequently rerun with
+  its external input. Machine routing passes22 checks, no skips in that run.
+- The next actual stop is deferred H16 `50000110` at0818365E,
+  CPU96,903,505/device108,428,587. TDMA validation678/frame677 has three
+  request/withdrawal pairs. The approved receive provider has issued exactly9
+  words and gives no deferred override. The earlier slot3 retirement now guards
+  this real consumer. Physical data/companion meanings remain UNKNOWN.
+- FM address failures reach756, NOR programs127,176, frames1/startup logo and
+  UI key callbacks0. The external `deferred-receive-first-read-checkpoint`
+  diagnostic SHA256 is
+  `5eee0873444c9a8a00e77f931e8818f178acf15c69c67e027d103760d2f95ad9`.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

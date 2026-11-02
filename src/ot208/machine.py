@@ -441,7 +441,7 @@ class OT208Board:
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if (runtime is not None and runtime.write_override(address, width, value,
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
-            self.machine.trace('boot', 'native_dsp_runtime_request', **runtime.snapshot())
+            self.machine.trace('boot', 'native_dsp_runtime_request', **runtime.trace_snapshot())
             return
         if (self.slow_clock is not None and address in SLOW_CLOCK_PORTS
                 and self.slow_clock.write_override(address, width, value,
@@ -1068,7 +1068,8 @@ class OT208Machine(CoreMachine):
                 configuration_snapshot=(self.board.dsp_configuration.snapshot
                     if self.dsp_calibration is not None else None),
                 fresh_mode_readback=(self.dsp_calibration.read_override
-                    if self.dsp_calibration is not None else None))
+                    if self.dsp_calibration is not None else None),
+                allow_second_batch=p.frame_control_repeat_policy == 'verified-requests')
         if p.receive_policy == 'virtual-underflow':
             self.virtual_receive_underflow = VirtualReceiveUnderflowInputs(self.firmware.data,
                 memory_read=self.read, registers=lambda n: self.cpu.reg(n),

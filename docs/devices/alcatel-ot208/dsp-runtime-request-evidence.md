@@ -273,3 +273,110 @@ SHA256 is `09c4b505217526a82c0909a02f28a979a633246b4dfd0d0873f175b7e18f03df`.
 The reset run predates the additional slot3 retirement code, whose effect
 remains covered by isolated configured regression checks; it never reaches
 slot3 or supplies a receive result.
+
+## One further native MCU request batch
+
+**CONFIRMED controlled runtime, 2026-11-03:** after the separately approved
+initial receive-underflow test pass and a verified new frame-marker input,
+the CPU returns to the unchanged command3 producer. At admission96,744,963 /
+device108,270,045, `080EE04E` attempts H16 value3 to`5000008A` again. The
+first four requests are still pending. The existing four-request cap stops
+this fifth MCU store; no command3 completion is inferred from reaching it.
+
+The immutable external checkpoint is
+`cold-unlocked-runtime-debug-20261103/fresh-frame-reuse-next-request-checkpoint`.
+Its diagnostic SHA256 is
+`2640426add914766b215fe0bf32fdb9549276ba293567c0d8b9090f7c4272b0f`;
+low-RAM SHA256 is
+`2de0957d072701c662cbe416cf143dd514f7d5c68c8a0621b891ace370422319`;
+SRAM SHA256 is
+`b8dc486ffd070f6c44cf0bb9f3c30ba55e2fd6ad3118878837cb4cd259cedcc4`.
+
+**CONFIRMED raw/runtime:** this is a new logical queue epoch, reusing the
+physical four-entry ring. The producer is8 and consumer5; the dequeued12-byte
+record at`BB628` matches SP+18..23. It is not the original first record.
+The frame remains`40005BAC`, saved caller remains`40003575`, and the selected
+row is still`0826E924`. R0=3, R1=R2=`50000080`, R4=R5=R6=0,
+R7=`BB544`, R12=`080EDE11`, LR=`080EE047` and PC=`080EE04E` establish
+physical slot0 for logical request5. BSI has25 accepted control stores;
+both TDMA BSI enable banks remain known0. BPI has30 accepted data stores.
+The captured prior checkpoints establish BPI counts10 at request1 and25
+after request4: five earlier stores plus five stores per captured request.
+
+The bounded capture now has an optional constructor selection
+`allow_second_batch=False`. With it explicitly true, the existing first-four
+admission guards still run normally before a fifth request can be considered.
+A held component can instead call`configure_second_batch(enabled=True)` only
+after its actual first four admissions. Reconfiguration creates no record,
+does not reconstruct historical hashes, and does not reset a queue counter,
+pending request, code proof or mode baseline. Intrinsic/default scope remains
+four requests. No Machine/profile selection is changed by this component.
+
+The second batch admits only the same unchanged native producer/caller/row and
+same bounded frame. Its logical consumer must progress5,6,7,8 with producer8,
+while registers, row pointers, published native indices and ring-record address
+progress through physical slots0,1,2,3. The record in the current frame must
+match the newly dequeued ring entry. The earlier saved record/frame digests
+remain historical evidence; the now-overwritten ring cannot re-create them.
+BSI control-store counts must be25,30,35,40, and BPI data-store counts must
+be30,35,40,45. All five current BSI and BPI control/data pairs must still be
+known and the relevant TDMA enable banks must remain0.
+
+New records distinguish logical sequence/serial, one-based batch and physical
+slot/ring index. They capture the actual current record/frame digests and
+parameter words. Every accepted request remains pending: request5 does not
+complete request1 merely because their command addresses are equal. This is
+MCU-authored programming only, with no DSP output, acknowledgement, readiness,
+IRQ or algorithm execution. A ninth request, a third batch, replayed logical
+consumer, changed producer/slot/frame, stale parameter counters or another
+native contract stays diagnostic.
+
+Fresh mode readback retains the original first-request `(calls,writes)`
+baseline and callback binding. Logical request5's physical slot0 never refreshes
+that baseline. Old boot/staging/result aliases, including all deferred slot3
+halfwords, retain their existing retirement even if capture or the second-batch
+selection is later disabled. Separately approved input adapters retain their
+own finite scopes and do not gain a new response credit from this capture.
+
+`snapshot()` retains the complete finite history. The new`trace_snapshot()`
+copies only constant-size common metadata and the latest captured request,
+including its five BSI/five BPI words. It reports total pending/record counts
+without copying all historical records for every command event. Diagnostic
+copies cannot mutate the underlying captured parameter dictionaries.
+
+The new regression includes an external-checkpoint case. It restores the
+first four saved component records directly from diagnostic metadata, preserving
+their hashes while the actual captured ring holds the next four native records.
+It executes four unchanged native command stores with zero DSP reads and
+unchanged ROM. Later dequeue/parameter states are explicitly labelled MCU
+fixtures; the BSI/BPI parameter helpers have separate native regressions. This
+proves store admission and preserved history, not a whole-phone eight-request
+milestone or successful DSP processing. Configure the external checkpoint via
+`OT208_RUNTIME_SECOND_BATCH_CHECKPOINT`, alongside`OT208_UNLOCKED_FIRMWARE`.
+
+Validation:36 new second-batch checks pass with the external fifth-request
+checkpoint, including all four unchanged new command stores and no DSP reads.
+The existing request, retirement, Machine-routing, fresh-mode and underflow
+suites report384 passes and one missing-checkpoint skip; that exact skipped
+nine-read native case subsequently passes with`OT208_RECEIVE_CHECKPOINT` set.
+Thus421 distinct configured checks pass after completing that omitted case.
+Compilation and whitespace checks pass. No whole-phone second-batch admission,
+DSP completion or new GUI/key milestone is claimed by these component checks.
+
+The subsequent controlled whole-phone continuation accepts all four new MCU
+stores. Its first four captured request records remain unchanged, all eight
+requests remain pending, and the original mode baseline is preserved. Machine
+construction selects this finite output capability with the explicit unlocked
+verified-request profile; Board trace events use the bounded snapshot. The
+separate Machine-routing suite passes22 configured checks with no skips.
+
+The new first real stop is the deferred slot3 read at `0818365E`, H16
+`50000110`, CPU96,903,505/device108,428,587. TDMA validation678/frame677 has
+observed three timing request/withdrawal pairs. The existing receive test pass
+has delivered only its approved nine words and does not handle this address.
+Native FM address failures reach756, NOR programs127,176; frames1/startup
+logo, native UI key callbacks0. The external
+`deferred-receive-first-read-checkpoint/diagnostic.json` SHA256 is
+`5eee0873444c9a8a00e77f931e8818f178acf15c69c67e027d103760d2f95ad9`.
+The earlier extra retirement for slot3 therefore blocks an actual essential
+consumer rather than exposing historical data as a fresh result.
