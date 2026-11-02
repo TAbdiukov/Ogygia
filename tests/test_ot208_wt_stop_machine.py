@@ -15,8 +15,13 @@ from phoneemu.errors import Trap
 from tests.test_ot208_receive_policy_machine import create_machine
 
 
-def test_normal_constructor_installs_only_disabled_continuous_stop_observation(create_machine):
-    m = create_machine()
+def strict_stop_machine(create_machine):
+    base = create_machine()
+    return OT208Machine(base.firmware.path, replace(base.profile, wt_stop_policy='strict'))
+
+
+def test_explicit_strict_constructor_installs_only_disabled_continuous_stop_observation(create_machine):
+    m = strict_stop_machine(create_machine)
     owner = m.virtual_wt_stop_service
     assert isinstance(owner, VirtualWTStopService) and owner.enabled is False
     assert m.profile.wt_stop_policy == 'strict'
@@ -56,7 +61,7 @@ def test_synthetic_routing_checks_new_owner_before_spent_initial_reply(create_ma
 
 
 def test_disabled_routing_retains_initial_owner_diagnostic(create_machine):
-    m = create_machine()
+    m = strict_stop_machine(create_machine)
     m.cpu.branch(0x080DCBB7)
     before = m.virtual_wt_stop_service.snapshot()
     with pytest.raises(Trap):
