@@ -33,6 +33,9 @@ calibration_policy = "virtual-failure"
 # Explicit user-approved input at the guarded native frame-control check;
 # this does not implement a physical DSP completion producer or algorithms.
 frame_control_policy = "virtual-input"
+# Approved finite nine-word receive underflow test pass; no physical RF samples.
+# Deferred slot3 and later epochs remain diagnostic.
+receive_policy = "virtual-underflow"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

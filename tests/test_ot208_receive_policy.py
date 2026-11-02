@@ -1,4 +1,4 @@
-"""Prepared receive test policy stays strict in intrinsic and active profiles."""
+"""Receive test policy stays strict intrinsically and explicit in its profile."""
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,9 +11,9 @@ def active_profile():
     return load_profile(Path(__file__).resolve().parents[1] / 'profiles' / 'ot208-unlocked.toml')
 
 
-def test_receive_test_input_is_unselected_by_both_defaults():
+def test_receive_test_input_is_intrinsically_strict_and_explicitly_selected():
     assert OT208Profile().receive_policy == 'strict'
-    assert active_profile().receive_policy == 'strict'
+    assert active_profile().receive_policy == 'virtual-underflow'
 
 
 def test_prepared_receive_policy_requires_explicit_selection():

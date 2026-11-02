@@ -202,7 +202,7 @@ class VirtualReceiveUnderflowInputs:
     def snapshot(self):
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='EMULATOR POLICY: explicit virtual receive underflow test triplets',
-            selection='default off; separate user approval required before live selection',
+            selection='default off; finite pass separately approved and explicitly selected by the unlocked profile',
             classification='deliberate raw0/0/0 test inputs, not physical measurements, no-signal values or recovered outputs',
             issued_test_words=self._next, delivered_test_triplets=self._next // 3,
             verified_prior_native_records=self._verified_prior_records,

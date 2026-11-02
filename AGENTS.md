@@ -103,3 +103,12 @@ generic ID probe allows only its six native attempts after complete legacy
 startup evidence. Intrinsic FM defaults remain strict; the active unlocked
 profile selects this labelled input. Commit and push finished, checked work
 while continuing toward Home and the physical-key transition.
+The user separately approved the prepared receive-underflow test input: exactly
+nine raw zero halfwords for the evidenced immediate slots0/1/2. Keep every word
+labelled as deliberately virtual, including the two companion fields whose
+physical meanings remain UNKNOWN. Preserve native conversion, queue/filter
+effects and all four pending DSP requests; this is not a physical measurement,
+no-signal value, recovered error, DSP completion or successful radio operation.
+The active unlocked profile explicitly selects this finite pass. Deferred slot3,
+later request epochs and other DSP/RF inputs remain diagnostic until supported
+by their own evidence and applicable authorization. Intrinsic defaults stay strict.

@@ -1523,6 +1523,26 @@ in this log.
   signed16 addition wraps it into the high-range branch. That hypothesis is
   DISPROVED; any deliberate out-of-range test input requires its own label.
 
+### Approved finite receive-underflow pass
+
+- The user separately approves nine raw zero H16 test words for the first
+  three receive triplets. Every word is explicitly virtual, including the
+  unknown companion fields. Intrinsic policy stays strict; the active unlocked
+  profile explicitly selects this finite pass. Deferred slot3/later epochs
+  remain diagnostic. Native queue, filter and conversion code is unchanged.
+- CONFIRMED controlled continuation executes all nine reads and reaches the
+  next frame-marker consumer0819741E, CPU96,744,192/device108,269,274. The
+  frame-marker provider stops at its original one-input limit. No second
+  frame-marker value or deferred receive input is supplied at this checkpoint.
+- All96 focused receive component/profile/Machine checks pass after selection,
+  no skips. The external `approved-receive-nine-words-checkpoint` diagnostic
+  SHA256 is `86b7f8a72a14592f40cb0527ccf3ec36a75a865f369834ef2722a9fc5b96cc5a`.
+  Frames1/startup logo, native UI key callbacks0; Home/input acceptance OPEN.
+- A broad in-place regression begun before this policy/profile change is
+  interrupted after its configuration snapshot becomes stale. It is not a
+  passing check or a stable-source compatibility result. A frozen checkout
+  will isolate the rerun from continuing implementation changes.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

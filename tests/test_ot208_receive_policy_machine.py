@@ -31,7 +31,7 @@ def create_machine():
     return create
 
 
-def test_active_profile_keeps_prepared_receive_inputs_unselected(create_machine):
+def test_explicit_strict_profile_constructs_no_receive_input(create_machine):
     machine = create_machine()
     assert machine.profile.receive_policy == 'strict'
     assert machine.virtual_receive_underflow is None

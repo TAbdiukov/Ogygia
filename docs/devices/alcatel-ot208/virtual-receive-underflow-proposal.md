@@ -1,7 +1,7 @@
 # Prepared virtual receive-underflow test input
 
-Status: **prepared, default OFF, and not selected for live emulation**.
-This is a separate proposed input policy requiring user approval. It supplies
+Status: **separately approved; intrinsic default OFF, explicitly selected by the unlocked profile**.
+The user approved this finite test pass after reviewing the prepared96 checks. It supplies
 nine deliberate raw zero halfwords to one already observed three-entry native
 consumer pass. It does not recover DSP output, implement a DSP algorithm,
 declare a physical measurement or no-signal value, or complete a request.
@@ -120,12 +120,12 @@ wrong widths/order, replay, clock disagreement/regression, and strict deferred
 slot3/default behavior. Firmware and captures remain external. The prepared
 component does not change generic retirement. Machine offers the explicit
 `receive_policy="virtual-underflow"` selection, defaulting to `strict`; the
-active unlocked profile still selects no receive test input. The real request
+active unlocked profile now explicitly selects this approved finite pass. The real request
 and TDMA owners are bound at construction. Only this proposed exact consumer
 can run before strict retirement, after all input guards pass.
 
 Fourteen profile checks and three Machine checks also pass, with no skips.
-They verify strict intrinsic/active defaults, explicit owner binding, rejection
+They verify strict intrinsic defaults, explicit active-profile selection and owner binding, rejection
 of an unproved initial frame, and the unchanged nine-read native pass through
 Board routing. Native queue/filter results match the component regression;
 deferred slot3 still delegates to strict retirement. This brings the focused
@@ -134,3 +134,19 @@ proposal validation to96 passing cases. Compilation and whitespace checks pass.
 The approval scope is exactly the nine raw test words listed above, delivered
 only under these guards. Extending deferred slot3, another request epoch or
 another DSP/RF input requires its own evidence and applicable authorization.
+
+## Approved live continuation
+
+The user approved exactly this finite vector. A controlled policy selection
+at the independently cold-verified B0 boundary preserves CPU/CPSR, clocks, RAM
+and all pending request records. Native firmware executes all nine test reads,
+performs its own conversions and queue/filter updates, then reaches the next
+frame-marker check at `0819741E`, CPU96,744,192/device108,269,274. No deferred
+slot3 input or later receive sample is supplied. The next diagnostic is the
+existing frame-marker provider's one-input limit, not a fabricated completion.
+All96 focused checks pass again after explicit profile selection, without skips.
+
+The external `cold-unlocked-runtime-debug-20261103/approved-receive-nine-words-checkpoint/diagnostic.json`
+SHA256 is `86b7f8a72a14592f40cb0527ccf3ec36a75a865f369834ef2722a9fc5b96cc5a`.
+The only frame remains the native startup logo and UI key callbacks0; Home
+and a physical-key visible transition remain open.
