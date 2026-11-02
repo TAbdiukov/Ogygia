@@ -1439,6 +1439,22 @@ in this log.
   authorized normal checked commits and pushes. Earlier hold statements in
   this ledger describe their historical capture checkpoints.
 
+### Remaining bounded timing groups
+
+- CONFIRMED controlled continuation traverses all four native parameter groups
+  and records four pending command3 requests without answering them. BSI/BPI
+  positions and BDL1..3 positions have separate passive ledgers; reads, active
+  buffers, receiver results and additional activation remain diagnostic.
+- Current boundary is H16 A2 at080ED3DA, CPU96,586,257/device108,111,339.
+  The runtime owner blocks old aliases ahead of historical response owners.
+  This is the native mode-word observer, rather than evidence of DSP command3
+  completion. Separate native zero-mode call counts have advanced1/4 to2/8
+  after the first request, establishing a new MCU writer for investigation.
+- TDMA component checks pass738 cases; Board routing passes18 cases, no skips.
+  The external `runtime-dsp-four-requests-a2-checkpoint` diagnostic SHA256 is
+  `61ec283bd154fcaf25146f34459370cbc0af919306551f4f39fd738af1843afe`.
+  The native startup logo remains the only frame, with zero UI key callbacks.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

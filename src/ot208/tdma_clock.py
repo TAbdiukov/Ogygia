@@ -27,10 +27,14 @@ SUPPORTED_EVENT_ENABLES = 0x3047  # CTIRQ1/2 plus DTIRQ/AFC0/1/BDL0 timing reque
 # timed control requests below do not implement the physical radio path.
 PASSIVE_CONFIG_MASKS = {0x20: 0x3FFF, 0x24: 0x3FFF, 0x180: 0xF, 0x184: 0x3FF,
                         0x188: 0xFF3F, 0x18C: 0xFFFF, 0x190: 0xFF}
-# Only the newly reached native receive-setup table entries. These retain
+# Only the bounded native receive-setup table entries. These retain
 # programming, not active comparators or hardware readback. EVTENA2..6 remain
 # unsupported here; Board's existing disabled-only latch path rejects activation.
-OFFCHIP_POSITION_OFFSETS = frozenset((0xB0, 0xB4, 0xD0, 0x100, 0x104, 0x108, 0x10C, 0x1DC))
+OFFCHIP_POSITION_OFFSETS = frozenset((
+    *range(0xB0, 0xE0, 4), *range(0x100, 0x140, 4), *range(0x1DC, 0x1EC, 4)))
+# The same finite caller programs windows1..3. Their position capture remains
+# separate from the existing timed BDL0 implementation; enabling them is strict.
+PASSIVE_BDL_POSITION_OFFSETS = frozenset((0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C))
 
 
 class TDMAClock:
@@ -79,11 +83,13 @@ class TDMAClock:
     def initialize_offchip_event_programming(self):
         """Add an empty MCU write ledger, without reset values or event replay.
 
-        These BSI/BPI positions do not own active buffers, comparator requests,
-        pin waveforms or RF results. Reads remain diagnostic after programming.
+        These BSI/BPI and BDL1..3 positions do not own active buffers, comparator
+        requests, pin waveforms or RF results. Reads remain diagnostic after programming.
         """
         if not hasattr(self, 'offchip_event_programming'):
             self.offchip_event_programming = {}
+        if not hasattr(self, 'passive_receive_event_programming'):
+            self.passive_receive_event_programming = {}
 
     def bias_event_position(self, value):
         """Apply bias only to an identified documented event-position family.
@@ -322,6 +328,7 @@ class TDMAClock:
         if type(address) is not int or address - self.base not in (
                 0, 4, 8, 0xC, *INACTIVE_EVENT_OFFSETS, *PASSIVE_CONFIG_MASKS,
                 REGISTER_BIAS_OFFSET, EVENT_ENABLE1_OFFSET, *OFFCHIP_POSITION_OFFSETS,
+                *PASSIVE_BDL_POSITION_OFFSETS,
                 *((EVENT_ENABLE_OFFSET, AUX_ENABLE_OFFSET, *AUX_EVENT_OFFSETS, *BDL0_EVENT_OFFSETS)
                   if self.timed_events else ())):
             raise Trap(f'Unknown essential TDMA {direction}: address={address!r}, width={width!r}')
@@ -333,6 +340,8 @@ class TDMAClock:
         offset = self._access(address, width, 'read')
         if offset in OFFCHIP_POSITION_OFFSETS:
             raise Trap('Unsupported TDMA off-chip position read: hardware readback is UNKNOWN')
+        if offset in PASSIVE_BDL_POSITION_OFFSETS:
+            raise Trap('Unsupported TDMA passive receive position read: hardware readback is UNKNOWN')
         if offset == EVENT_ENABLE1_OFFSET:
             self.advance()
             return self.event_enable1
@@ -372,7 +381,7 @@ class TDMAClock:
 
     def write(self, address, width, value):
         offset = self._access(address, width, 'write')
-        if offset in OFFCHIP_POSITION_OFFSETS:
+        if offset in OFFCHIP_POSITION_OFFSETS or offset in PASSIVE_BDL_POSITION_OFFSETS:
             try:
                 position = self.bias_event_position(value)
             except Trap as error:
@@ -380,7 +389,9 @@ class TDMAClock:
             if position == (self.event_validation_position + 1) % (self.wrap + 1):
                 raise Trap('Unsupported TDMA off-chip position at the documented validation-copy collision')
             self.advance()
-            self.offchip_event_programming[offset] = dict(raw_halfword=value,
+            ledger = (self.offchip_event_programming if offset in OFFCHIP_POSITION_OFFSETS
+                      else self.passive_receive_event_programming)
+            ledger[offset] = dict(raw_halfword=value,
                 register_bias=self.register_bias, programmed_position=position)
             return
         if offset == EVENT_ENABLE1_OFFSET:
@@ -492,11 +503,17 @@ class TDMAClock:
                     event_enable1=self.event_enable1,
                     event_enable1_scope='documented disabled reset/readback only; TX/APC/GPRS events unsupported',
                     register_bias=self.register_bias,
-                    register_bias_scope='additive future AFC/AUX/BDL0/retained BSI-BPI position programming; CTIRQ/DTIRQ/counter unchanged',
+                    register_bias_scope='additive future AFC/AUX/BDL0 and retained BSI-BPI/BDL1..3 position programming; CTIRQ/DTIRQ/counter unchanged',
                     register_bias_overflow='UNKNOWN; only in-range unsigned or signed-offset sums supported',
                     event_validation_position=self.event_validation_position,
                     offchip_event_programming={self.base + offset: dict(record)
                                                for offset, record in self.offchip_event_programming.items()},
+                    passive_receive_event_programming={self.base + offset: dict(record)
+                        for offset, record in self.passive_receive_event_programming.items()},
+                    passive_receive_event_programming_scope=(
+                        'MCU-authored BDL1..3 raw halfwords and biased write positions only; '
+                        'readback, active buffers, requests, receiver samples and DSP results unsupported; '
+                        'BDL1..3 activation diagnostic'),
                     offchip_event_programming_scope=(
                         'MCU-authored raw halfword and biased write position only; readback, active buffers, '
                         'BSI/BPI comparator events and RF results unsupported; EVTENA2..6 activation diagnostic'),

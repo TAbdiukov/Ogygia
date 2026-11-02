@@ -88,3 +88,11 @@ instructions to H16 FF1E at802000B8/080EDF72, CPU96,584,319. This is another
 timing-table parameter boundary; it does not establish a command3 result.
 Old boot/calibration aliases remain retired ahead of their historical owners.
 See [runtime request evidence](../docs/devices/alcatel-ot208/dsp-runtime-request-evidence.md).
+
+The next controlled continuation traverses all four bounded timing groups
+and records four pending command3 requests. Its current stop is the native
+A2 mode observer at080ED3DA, CPU96,586,257/device108,111,339. A separate
+complete MCU zero-mode writer has occurred after the first request; this is
+being checked as fresh MCU data, not a DSP completion. Added BDL1..3 positions
+remain passive and distinct from existing timed BDL0. Home/key acceptance
+remains open.

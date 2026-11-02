@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from ot208.tdma_clock import BASE, OFFCHIP_POSITION_OFFSETS, TDMAClock
+from ot208.tdma_clock import BASE, OFFCHIP_POSITION_OFFSETS, PASSIVE_BDL_POSITION_OFFSETS, TDMAClock
 from phoneemu.errors import Trap
 
 
@@ -85,7 +85,7 @@ def test_offchip_overflow_and_copy_collision_are_diagnostic_before_mutation():
     assert tdma.last_instruction == 0 and not tdma.offchip_event_programming
 
 
-@pytest.mark.parametrize('offset', [0xB8, 0xCC, 0x110, 0x1D8, 0x1E0])
+@pytest.mark.parametrize('offset', [0xE0, 0xEC, 0x140, 0x1D8, 0x1EC])
 def test_unreached_offchip_positions_stay_diagnostic(offset):
     tdma = TDMAClock(Clock(), timed_events=True)
     with pytest.raises(Trap, match='Unknown essential TDMA'):
@@ -101,6 +101,48 @@ def test_offchip_activation_is_not_silently_accepted_by_position_owner(offset):
     assert not tdma.recent_events and tdma.event_enable == 0
 
 
+@pytest.mark.parametrize('timed', [False, True])
+@pytest.mark.parametrize('offset', sorted(PASSIVE_BDL_POSITION_OFFSETS))
+def test_passive_receive_positions_do_not_extend_timed_bdl0(timed, offset):
+    clock, events, irq = Clock(), [], []
+    tdma = TDMAClock(clock, timed_events=timed,
+        on_event=events.append if timed else None,
+        on_irq=(lambda *args: irq.append(args)) if timed else None)
+    tdma.write(BASE + 0x174, 2, 1762)
+    tdma.write(BASE + offset, 2, 0xFFD0)
+    assert tdma.passive_receive_event_programming[offset] == dict(
+        raw_halfword=0xFFD0, register_bias=1762, programmed_position=1714)
+    assert not tdma.offchip_event_programming
+    if timed:
+        assert not tdma.bdl_event_positions and not tdma.active_bdl_positions
+        for enable in (0x80, 0x100, 0x200):
+            with pytest.raises(Trap, match='other RX'):
+                tdma.write(BASE + 0x150, 2, enable)
+        assert tdma.event_enable == 0
+    with pytest.raises(Trap, match='passive receive position read.*UNKNOWN'):
+        tdma.read(BASE + offset, 2)
+    row = tdma.snapshot()['passive_receive_event_programming'][BASE + offset]
+    row['raw_halfword'] = 0
+    assert tdma.passive_receive_event_programming[offset]['raw_halfword'] == 0xFFD0
+    clock.now = 5000 * 32 * 3
+    tdma.advance()
+    assert not irq
+    assert all(event['kind'] == 'event_validation_copy' for event in events)
+    if timed:
+        assert tdma.bdl_event_counts == dict(on=0, off=0, rxwin=0)
+
+
+@pytest.mark.parametrize('offset', sorted(PASSIVE_BDL_POSITION_OFFSETS))
+@pytest.mark.parametrize('width', [1, 4])
+def test_passive_receive_wrong_width_rejected_before_mutation(offset, width):
+    clock = Clock()
+    tdma = TDMAClock(clock, timed_events=True)
+    clock.now = 99
+    with pytest.raises(Trap, match='access width'):
+        tdma.write(BASE + offset, width, 0)
+    assert tdma.last_instruction == 0 and not tdma.passive_receive_event_programming
+
+
 def test_offchip_held_upgrade_has_no_defaults_history_replay_or_state_reset():
     clock = Clock()
     tdma = TDMAClock(clock, timed_events=True)
@@ -111,12 +153,18 @@ def test_offchip_held_upgrade_has_no_defaults_history_replay_or_state_reset():
     assert tdma.offchip_event_programming == {}
     assert tdma.last_instruction == 0 and tdma.register_bias == 256
     assert not tdma.recent_events and tdma.validation_count == 0
+    assert tdma.passive_receive_event_programming == {}
     clock.now = 0
     tdma.write(BASE + 0xB0, 2, 0xFF1E)
     before = dict(tdma.offchip_event_programming)
     clock.now = 100
     tdma.initialize_offchip_event_programming()
     assert tdma.offchip_event_programming == before and tdma.last_instruction == 0
+    clock.now = 0
+    tdma.write(BASE + 0x38, 2, 0xFFD0)
+    receive_before = dict(tdma.passive_receive_event_programming)
+    tdma.initialize_offchip_event_programming()
+    assert tdma.passive_receive_event_programming == receive_before
 
 
 def test_offchip_programming_does_not_change_existing_timed_chronology():
@@ -138,7 +186,8 @@ def test_offchip_programming_does_not_change_existing_timed_chronology():
         assert tdma.instructions_until_event() == reference.instructions_until_event()
 
 
-def test_external_native_receive_setup_retains_all_ten_stores_without_hardware_reads_or_results():
+@pytest.mark.parametrize('group', range(4))
+def test_external_native_receive_setup_retains_all_ten_stores_without_hardware_reads_or_results(group):
     path = os.environ.get('OT208_UNLOCKED_FIRMWARE') or os.environ.get('OT208_UNLOCKED_DIR')
     if not path:
         pytest.skip('external unlocked firmware input is not configured')
@@ -157,9 +206,14 @@ def test_external_native_receive_setup_retains_all_ten_stores_without_hardware_r
         source = 0x0826DD26 + (offset - 0x3C) // 2
         cpu.mem_write(sp + offset, struct.pack('<I', source))
     cpu.reg_write(UC_ARM_REG_SP, sp)
-    cpu.reg_write(UC_ARM_REG_R0, 256)
-    cpu.reg_write(UC_ARM_REG_R2, 0x0826E988)
-    cpu.reg_write(UC_ARM_REG_R3, 0x0826E9F8)
+    # The current native row selects slots0..3 and timing indices0,2,4,6.
+    row = image[0x26E924:0x26E92E]
+    assert row == bytes((0, 1, 2, 3, 0, 2, 4, 6, 9, 99))
+    bias = struct.unpack_from('<H', image, 0x26DD16 + 2 * row[group + 4])[0]
+    assert bias == (256, 1762, 3012, 4676)[group]
+    cpu.reg_write(UC_ARM_REG_R0, bias)
+    cpu.reg_write(UC_ARM_REG_R2, 0x0826E988 + 28 * group)
+    cpu.reg_write(UC_ARM_REG_R3, 0x0826E9F8 + 12 * group)
     tdma, writes, reads = TDMAClock(Clock(), timed_events=True), [], []
     def write(cpu, access, address, width, value, user):
         writes.append((cpu.reg_read(UC_ARM_REG_PC), address, width, value))
@@ -169,16 +223,30 @@ def test_external_native_receive_setup_retains_all_ten_stores_without_hardware_r
                  begin=BASE, end=BASE + 0xFFF)
     cpu.emu_start(0x080EDF63, 0x080EDFD4, count=100)
     raw = struct.unpack_from('<10H', image, 0x26DD24)
-    targets = (*struct.unpack_from('<7I', image, 0x26E988), *struct.unpack_from('<3I', image, 0x26E9F8))
+    targets = (*struct.unpack_from('<7I', image, 0x26E988 + 28 * group),
+               *struct.unpack_from('<3I', image, 0x26E9F8 + 12 * group))
+    expected_offsets = (
+        (0xB0, 0x100, 0x104, 0x108, 0xB4, 0x10C, 0x1DC, 0xD0, 0x30, 0x34),
+        (0xB8, 0x110, 0x114, 0x118, 0xBC, 0x11C, 0x1E0, 0xD4, 0x38, 0x3C),
+        (0xC0, 0x120, 0x124, 0x128, 0xC4, 0x12C, 0x1E4, 0xD8, 0x40, 0x44),
+        (0xC8, 0x130, 0x134, 0x138, 0xCC, 0x13C, 0x1E8, 0xDC, 0x48, 0x4C))[group]
+    assert targets == tuple(BASE + offset for offset in expected_offsets)
     pcs = (0x080EDF72, 0x080EDF7C, 0x080EDF86, 0x080EDF90, 0x080EDF9A,
            0x080EDFA8, 0x080EDFB2, 0x080EDFBA, 0x080EDFC4, 0x080EDFCE)
-    assert writes == [(0x080EDF6C, BASE + 0x174, 2, 256),
+    assert writes == [(0x080EDF6C, BASE + 0x174, 2, bias),
                       *[(pc, target, 2, value) for pc, target, value in zip(pcs, targets, raw)],
                       (0x080EDFD2, BASE + 0x174, 2, 0)]
     assert not reads and cpu.reg_read(UC_ARM_REG_PC) == 0x080EDFD4
     assert [tdma.offchip_event_programming[target - BASE]['programmed_position']
-            for target in targets[:8]] == [30, 13, 231, 256, 512, 518, 519, 172]
-    assert tdma.bdl_event_positions == {0x30: 208, 0x34: 512}
+            for target in targets[:8]] == [bias + value for value in (-226, -243, -25, 0, 256, 262, 263, -84)]
+    if group == 0:
+        assert tdma.bdl_event_positions == {0x30: 208, 0x34: 512}
+        assert not tdma.passive_receive_event_programming
+    else:
+        assert not tdma.bdl_event_positions
+        assert tdma.passive_receive_event_programming == {
+            expected_offsets[8]: dict(raw_halfword=0xFFD0, register_bias=bias, programmed_position=bias - 48),
+            expected_offsets[9]: dict(raw_halfword=0x100, register_bias=bias, programmed_position=bias + 256)}
     assert tdma.register_bias == 0 and tdma.event_enable == 0
     assert not tdma.recent_events and not tdma.active_bdl_positions
     assert bytes(cpu.mem_read(0x08000000, len(image))) == image

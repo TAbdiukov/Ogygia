@@ -1033,7 +1033,7 @@ def test_bdl0_held_upgrade_has_no_history_and_passive_defaults_stay_diagnostic()
     clock.now = 123
     tdma.initialize_receive_window0_positions()
     assert tdma.bdl_event_positions == tdma.active_bdl_positions == {} and tdma.last_instruction == 0
-    for offset in (0x30, 0x34, 0x38, 0x3C):
+    for offset in (0x30, 0x34, 0x50, 0x54):
         with pytest.raises(Trap, match='Unknown essential'):
             TDMAClock(Clock()).write(BASE + offset, 2, 0)
     with pytest.raises(Trap, match='Unsupported TDMA event enable'):

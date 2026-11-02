@@ -61,7 +61,7 @@ original tables match the unlocked tables above. The generated supplied
 original table/source constants but add no register semantics. The C does not
 establish physical reset contents or readback, and is never built.
 
-`TDMAClock` now retains only the eight newly reached BSI/BPI position ports;
+The first implemented `TDMAClock` slice retained only the eight group0 BSI/BPI position ports;
 the two BDL0 ports continue through their existing owner. For each new port,
 the diagnostic ledger preserves the **exact unsigned16-bit bus request**, the
 bias at that request, and its bounded14-bit sum. Reserved high-lane readback
@@ -92,7 +92,81 @@ unchanged native ten-store fragment, exact external-ROM payloads/destinations,
 zero hardware reads, unchanged ROM, no generated off-chip events/results,
 strict activation/read boundaries, bias/error cases, unchanged existing timed
 chronology and idempotent held-state initialization. Compile and whitespace
-checks pass. No commit is made under the user's major-milestone hold.
+checks pass. This historical slice was completed under the user's then-active
+major-milestone commit hold, subsequently lifted.
+
+### Remaining finite receive-setup groups
+
+**CONFIRMED runtime:** after accepting the first native command3 request
+without producing a DSP response, execution reaches exact H16 `FF1E` to
+`802000B8` at `080EDF72`, admission96,584,319. This is the same native
+parameter fragment with the next table index, rather than a new device
+operation. **CONFIRMED raw:** the unchanged caller bounds the current row to
+four groups. The external first destination table has four seven-word rows,
+and the second has four three-word rows:
+
+| Group | First seven destination offsets from `80200000` | Last three offsets | Prior native bias |
+| --- | --- | --- | --- |
+| 0 | `B0,100,104,108,B4,10C,1DC` | `D0,30,34` | 256 |
+| 1 | `B8,110,114,118,BC,11C,1E0` | `D4,38,3C` | 1762 |
+| 2 | `C0,120,124,128,C4,12C,1E4` | `D8,40,44` | 3012 |
+| 3 | `C8,130,134,138,CC,13C,1E8` | `DC,48,4C` | 4676 |
+
+The group source values remain the same ten H16 words from `0826DD24`,
+already listed above. The selected row `0826E924` gives slot indices0..3 and
+timing indices0,2,4,6; native `LDRH` selects the four bias values from
+`0826DD16`. Each group resets bias0 after its ten native stores. Source
+offsets plus bias remain bounded14-bit sums. Group3's last sum4932 remains
+within the current4999 wrap; no wrapping rule is added.
+
+**CONFIRMED primary:** visual register maps on PDF pages265–268 identify
+BSI0..11 at `B0..DC`, BPI0..15 at `100..13C`, BPI35..38 at `1DC..1E8`, and
+BDLON/OFF1..3 at `38/3C,40/44,48/4C`. These are separate families even though
+the native table writes them together. The signed-offset arithmetic remains
+the existing **STRONG INFERENCE**; no new physical input is supplied.
+
+The extended BSI/BPI ledger admits only those32 finite ports. A separate
+`passive_receive_event_programming` ledger retains the six BDL1..3 ports,
+with their exact bus requests, bias and computed position. This does not
+extend the timed BDL0 owner. All new-port reads remain diagnostic, including
+after writes. BDL1..3 activation, other windows, off-chip enables, active
+buffers, comparators, receiver samples, DSP execution/results and physical
+waveforms remain unsupported. Existing timed BDL0 behavior is unchanged.
+Both ledgers initialize empty and preserve held history without replay.
+
+The supplied C `sub_EDC4C`, lines256807–256818, supports the table strides
+28/12 and common payload sequence. Raw `080EE050/52` advance both indices;
+`080EE054..5C` checks the row terminator9. After the bounded batch,
+`080EE074` calls `080D78C8`, whose raw callee `080EBEAC` appends ordinary
+software queue entries. It is not an inline hardware enable or evidence
+for command3 completion. A later nonzero essential enable remains a new
+diagnostic boundary.
+
+Validation:738 configured TDMA component checks pass with no skips. Four
+external-image native-fragment cases execute all40 parameter stores plus
+their eight bias stores, with exact runtime widths, external-ROM destination
+and payload tables, no hardware reads, unchanged ROM and no generated
+off-chip/BDL1..3 events or results. Further checks cover unknown reads,
+activation rejection, exact widths, separate ledgers and unchanged BDL0 timing.
+These bounded component executions do not claim the ongoing real run has
+already traversed the later three groups or reached Home/key acceptance.
+
+The subsequent controlled real-image continuation does traverse all four
+groups and captures four pending command3 requests. Board routing passes18
+configured checks with no skips, including separate passive BDL1..3 retention,
+unknown reads, exact widths and unchanged activation guards. The next stop is
+the mode-word debug read at `080ED3DA`, H16 `500000A2`, admission96,586,257 /
+device tick108,111,339. No DSP response is supplied. Frames remain1/startup
+logo and UI key callbacks0. The external
+`runtime-dsp-four-requests-a2-checkpoint/diagnostic.json` SHA256 is
+`61ec283bd154fcaf25146f34459370cbc0af919306551f4f39fd738af1843afe`.
+This is a controlled model upgrade, not a full corrected-source cold run.
+
+The complete external destination tables `0826E988+70h` and `0826E9F8+30h`
+have SHA256 `a7e7e22bb97926b3ce8619968d6cbe3630990d162d49fce5a0f4516cc0ff2d0a`
+and `766983b98936942b278387ab18dc0b39c9044eba4946847428edcc8f2c2ea62a`.
+The seven-entry bias table `0826DD16+0Eh` has SHA256
+`a4286ff4e36969a11a6d764ddedc4a975496d6682a8c8ffe3c0235e30b8f3c94`.
 
 ## Native counter sampling
 

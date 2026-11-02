@@ -26,7 +26,7 @@ from .security_operation import WRAPPERS, capture_native_security_call
 from .nvram_context import capture_native_nvram_context
 from .startup_config import StartupConfiguration
 from .task_evidence import NativeTaskEvidence
-from .tdma_clock import TDMAClock
+from .tdma_clock import TDMAClock, OFFCHIP_POSITION_OFFSETS, PASSIVE_BDL_POSITION_OFFSETS
 from .bsi import BSIRegisters
 from .dsp_patch import DSPPatchConfiguration
 from .afe_config import AFEConfiguration, OpaqueAFECoefficientRead
@@ -523,10 +523,13 @@ class OT208Board:
             self.machine.bpi.write(address, width, value)
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
+                and address - 0x80200000 in OFFCHIP_POSITION_OFFSETS | PASSIVE_BDL_POSITION_OFFSETS):
+            self.machine.tdma_clock.write(address, width, value)
+            self.reschedule_timing()
+            return
+        if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.timers
                 and address in (0x80200000, 0x80200004, 0x80200008, 0x8020000C,
                                 0x80200010, 0x80200014, 0x80200018, 0x80200020, 0x80200024, 0x80200030, 0x80200034,
-                                0x802000B0, 0x802000B4, 0x802000D0,
-                                0x80200100, 0x80200104, 0x80200108, 0x8020010C, 0x802001DC,
                                 0x80200154, 0x80200174, 0x80200180, 0x80200184, 0x80200188, 0x8020018C, 0x80200190)):
             self.machine.tdma_clock.write(address, width, value)
             self.reschedule_timing()
