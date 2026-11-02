@@ -1,14 +1,114 @@
 # Unlocked startup route toward Home
 
-This is a 2026-11-03 look-ahead for the external ALNL1 unlocked image,
-composed SHA256
+This records the current 2026-11-03 state and preserves the earlier dated
+look-ahead for the external ALNL1 unlocked image, composed SHA256
 `4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb`.
-Executed observations and static predictions are separate. None of the
-post-FM calls below has been accepted as a whole-phone runtime milestone.
-The locked/original image remains shelved at its native startup logo.
+**Home and a host-key-driven UI transition remain open.** The locked/original
+image remains shelved at its native startup logo. The current investigation is
+headless; desktop/cursor control is disabled.
 Addresses and setting/timer IDs are hexadecimal; operation counts are decimal.
 
-## Executed checkpoint
+## Current executed state, 2026-11-03
+
+**CONFIRMED runtime:** all375 legacy FM requests/2625 address NACK samples and
+the six generic-ID address failures have completed. Both remaining MMI
+initialization stages, containing15 and20 direct calls, have returned on the
+executed route. The firmware has entered `080685FC`, decoded its selected
+128×128 image and performed two post-logo display transfers. The old statements
+below that these FM attempts and35 calls remain unexecuted are superseded.
+
+Frames2 and3 still contain frame0 of the selected five-frame GIF, image ID
+`3449`. All16,384 captured RGB565 pixels match an independent asset decode;
+the enlarged-looking gray strokes are native asset content. This establishes
+native image decoding and display refresh, not Home or completed animation.
+See [the pixel and producer evidence](post-logo-animation.md).
+
+Two complete external checkpoints under
+`cold-unlocked-bounded-gaps-20261103` establish the latest boundaries:
+
+| Checkpoint | Confirmed boundary | Diagnostic SHA256 |
+| --- | --- | --- |
+| `afe-start-to-vbi-request-checkpoint` | H16 `0838→80320004`, PC`08184B86`, CPU184,997,352/device199,312,008 | `04833c3058215b772082def86bb7ab6688a6915d5e4c739dad56784e81a5a0f2` |
+| `vbi-output-to-audio-active-receive-checkpoint` | Deferred2216 H16 read at`0818365E`, CPU185,153,931/device199,468,587 | `8b41633690220a05ade94844f57e6a7c9307cd77de37b8940aa2530dd9d8fa98` |
+
+At the second checkpoint,2220 actual MCU command3 records remain pending.
+The selected identified-job input has supplied6633 approved test words and
+stops before logical result2216. Current/previous native flags at`BB544/BB546`
+are`0000/1002`. Ordinary audio state`45BAC` is`0010`, and the first native
+audio queue entry is consumed, producer/consumer1/1. These are MCU software
+states, not proof that the physical AFE/DSP executed, generated samples or
+acknowledged playback. Native key events remain0.
+
+## Current MMI work and asynchronous audio
+
+**CONFIRMED raw and saved runtime context:** the first visit to`080685FC`
+sends an audio request at`080686B8→080AFE8C`, through
+`0800511C→081ECC4C→0813D0B4`. The last helper returns its ordinary result
+after enqueueing a MED message; this MMI path contains no DSP playback poll.
+At the earlier first-audio stop, MMI yielded inside the native queue send to
+the higher-priority MED task. The later saved stack proves MMI resumed and
+returned from the first idle-image routine.
+
+At the VBI checkpoint, MMI's outer return is`08031FB3`, from ordinary message
+dispatch`08031FAE→08039AA8`, with message`0A55` and callback`08052D64`.
+The active saved chain includes
+`0801F337→08052DAB→08047EB5→08036CAB→08036C69→080B457B→08058B5B→08058A09→08002129→081F9E13→081D413F`
+and a native receive wait on queue`2815C`. Captured arguments identify a
+NVRAM read, LID`00D8`, record1, buffer`46520`, length`0100`. The exact setting
+purpose is **UNKNOWN**; this is not an audio-completion wait. In the later
+audio/receive checkpoint, MMI has advanced into the same message's further
+NVRAM-backed UI/settings work, including the return at`08036C8B` and subsequent
+`0809A444` call path. No additional service failure is established merely by
+this in-progress native wait.
+
+MED has separately captured the exact16-halfword FIR copy, the AFE`0900`
+configuration and one pending AFE operation request1. Its native callback
+also emits VBI request`0838` to`80320004`. The supplied family source identifies
+raw arguments2/`0040` as melody16K type and the encoded32kHz sampling setting;
+`0040` is not volume64. These MCU outputs supply no engine completion or
+DSP-produced result. Later MED code reads`5800041C` at`081880E6`, authors
+request1 at`08188108`, then requires response2 at`08188112`; its bounded
+sleep/assert path is real firmware. A retained MCU-authored0 or1 does not
+establish response2. Whether this later audio dependency prevents Home is
+still **UNKNOWN**; the MMI task is independently progressing.
+
+## Next native observers and remaining acceptance
+
+The following are read-only observation targets, not accepted future outcomes:
+
+- `08058A08`, `08036C68`, `08036C8A`, `08047EBA` and`08052DAA`: the current NVRAM/UI
+  callback returns; `08031FB2` records return to ordinary MMI dispatch.
+- A later`080685FC→0806860E→08038030`: the first-visit flag`733A4` is already1,
+  so the alternate native branch is available. `08038030` checks prerequisite
+  bytes`7732+4/+5`, both0 at the VBI checkpoint, before routes to`08053044`
+  or`08052DB4`. No ready flag or screen return is supplied by the emulator.
+- `0801FE64`: exit of the currently installed image screen;
+  `0803B4CC/081CFC5C`: native redraw/animation work;
+  `081A2AD2`: the next real LCD transfer. The installed`08023C10` callback is
+  just`BX LR`; hitting it does not establish Home.
+
+The remaining essential uncertainties are the current NVRAM-backed callback's
+completion, native boot prerequisites and animation progression, the later
+DSP playback exchange, receive-job completion and any subsequent DSP/RF job.
+Home needs recognizable firmware-generated screen state and continued native
+scheduling. Key acceptance additionally needs a host contact, native UI key
+event and visible transition. None is inferred from an address hit, a static
+source filename, a software audio-state flag or the current animation frame.
+
+Validation of this update is read-only comparison of the complete checkpoint
+RAM/diagnostics, raw ARM/Thumb instructions and supplied original C. In
+particular, the ordinary message/queue frames distinguish MMI progress from
+MED's later essential poll. No runtime policy, firmware patch, hardware input,
+desktop action or new acceptance claim is introduced by this document.
+
+## Historical look-ahead, earlier on 2026-11-03
+
+The following dated investigation is preserved as historical evidence.
+Its remaining-FM budget, first-eight-request scope and35-unexecuted-call claims
+describe earlier checkpoints and are **superseded by the current state above**.
+Predicted paths below must not be read as today's active blocker list.
+
+### Executed checkpoint
 
 **CONFIRMED runtime:** the continuing source-cold run, with separately
 recorded controlled model/routing updates, has created and scheduled native
@@ -37,7 +137,7 @@ The immutable external checkpoint is
 pending; the emulator has supplied no command3 algorithm or completion.
 This interrupt-side boundary currently prevents further MMI progress.
 
-## What FM means
+### What FM means
 
 **STRONG INFERENCE, corroborated by family source:** FM here is the optional
 FM broadcast-radio tuner. The native startup probes use its two-wire GPIO
@@ -50,7 +150,7 @@ This is separate from L1's cellular receive/DSP processing. Completing FM
 initialization does not implement the cellular receiver, and the current
 `500000B0` blocker is not an FM-tuner response.
 
-## Static route after the final FM probe
+### Static route after the final FM probe
 
 **CONFIRMED raw code; STRONG INFERENCE as a future route:** if the prepared
 six address failures follow the inspected generic caller unchanged, its
@@ -123,7 +223,7 @@ This stage includes further settings/NVRAM setup. The two small helpers at
 conditional file operations. Existing virtual runtime storage is relevant,
 but its coverage of these particular calls is not yet runtime-verified.
 
-## Candidate first idle-screen path
+### Candidate first idle-screen path
 
 **CONFIRMED raw:** after the two initialization stages, dispatcher
 `08031F60..64` calls `0800C820`, which obtains and copies calendar fields from
@@ -146,7 +246,7 @@ network-registration wait in this immediate dispatcher sequence, but this is
 not proof that deeper service calls or later screen callbacks cannot wait for
 SIM/L1 readiness. Finishing FM alone therefore gives no Home guarantee.
 
-## Concrete next L1 epochs
+### Concrete next L1 epochs
 
 **CONFIRMED captured state/raw:** the current native job at `444CC` has issued8
 records and consumed0, with target `AB4`hex=2740. Its software result consumer
@@ -176,7 +276,7 @@ that either later callback will run with the same stack/timing context.
 physical field meanings and whether this helper executes before Home are
 **UNKNOWN**. These addresses are investigation leads, not accepted device data.
 
-## Runtime progression at the first scan credit boundary
+### Runtime progression at the first scan credit boundary
 
 **CONFIRMED captured runtime:** the continuing run completes2625 legacy
 FM address failures across375 requests and all six generic ID failures.
@@ -213,7 +313,7 @@ are both128. The bytes and getter are **CONFIRMED**; future branch selection
 remains **TENTATIVE**, since remaining initialization can change the RAM
 pointer or other screen state. This observation supplies no screen or callback.
 
-## Identified receive job's completion path
+### Identified receive job's completion path
 
 **CONFIRMED raw, not whole-job runtime acceptance:** parser`081A63A4`
 updates ordinary result array`1CD54`; its underflow/overflow categories2/3
@@ -230,7 +330,7 @@ The [prepared identified-job test continuation](virtual-receive-job-underflow-pr
 has a finite2740-result boundary and supplies no subsequent job's inputs.
 The continuing live run has not completed this chain.
 
-## Remaining work and acceptance risks
+### Remaining work and acceptance risks
 
 - The finite FM absence route is relatively narrow: complete its guarded
   attempts, compare actual generic-ID arrival with the prepared frame, and
@@ -262,7 +362,7 @@ of additional hardware contracts on that route remains **UNKNOWN**. Treat the
 remaining work as several executable bring-up slices, with a wider open-ended
 DSP/RF risk, rather than deriving a completion percentage from call counts.
 
-## Evidence scope
+### Evidence scope
 
 This look-ahead used the selected external raw image, the frozen B0 checkpoint
 RAM/diagnostic, the supplied original decompiler C and existing repository
