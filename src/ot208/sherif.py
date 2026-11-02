@@ -21,6 +21,7 @@ RESERVED_SLICES = ((0x5000008A, 0x500000FE),)
 DEBUG_ASSERT_WORD, DEBUG_ASSERT_STORE_PC = 0x580004F8, 0x0818514E
 AUDIO_PAR_WORD, AUDIO_PAR_STORE_PC = 0x5800021E, 0x08185526
 BIT0_CONTROL_WORD, BIT0_CONTROL_STORE_PC = 0x5800037A, 0x080ED03C
+AUDIO_CTRL2_WORD, AUDIO_CTRL2_CLEAR_PC = 0x5800037E, 0x080D985C
 PARTIAL_ECHO_STORES = {
     DEBUG_ASSERT_WORD: (DEBUG_ASSERT_STORE_PC, 4, 'debug-control'),
     AUDIO_PAR_WORD: (AUDIO_PAR_STORE_PC, 3, 'audio-parameter'),
@@ -188,6 +189,10 @@ class KnownMCUSherif:
             self._reject('initial ' + PARTIAL_ECHO_STORES[address][2]
                          + ' echo requires the bounded partial-known policy',
                          address=address, width=width)
+        if (address == AUDIO_CTRL2_WORD and pc == AUDIO_CTRL2_CLEAR_PC
+                and self.word_known_mask(address) != 0xFFFF):
+            self._reject('initial audio-control2 clear requires the bounded partial-known policy',
+                         address=address, width=width)
         if 0 < self.word_known_mask(address) < 0xFFFF:
             self.counts['partial_overwrites'] += 1
         self._words[address] = value
@@ -211,6 +216,25 @@ class KnownMCUSherif:
     def record_bit0_control_update(self, value=1, *, pc=BIT0_CONTROL_STORE_PC):
         """Record only the native OR1 bit; the echoed high15 remain unknown."""
         return self._record_partial_echo(BIT0_CONTROL_WORD, value, pc, 'partial_bit0_control_update')
+
+    def record_audio_ctrl2_clear(self, value=0, *, pc=AUDIO_CTRL2_CLEAR_PC):
+        """Retain only the two cleared bits; the echoed upper14 remain unknown.
+
+        The separate exact native RMW owner proves register/flag disposal. Zero
+        here is its stored representative, never a fully known DSP/reset word.
+        """
+        if (not self.active or not self.enabled or type(value) is not int or value != 0
+                or type(pc) is not int or pc != AUDIO_CTRL2_CLEAR_PC):
+            self._reject('audio-control2 partial clear requires the active exact native store')
+        self.try_activate()
+        if AUDIO_CTRL2_WORD in self._words or self.word_known_mask(AUDIO_CTRL2_WORD):
+            self._reject('audio-control2 partial clear requires a currently uninitialized word')
+        self._words[AUDIO_CTRL2_WORD] = 0
+        self._known_masks[AUDIO_CTRL2_WORD] = 3
+        self.counts['partial_updates'] += 1
+        self.recent.append(dict(operation='partial_audio_ctrl2_clear', address=AUDIO_CTRL2_WORD,
+                                width=2, pc=pc, known_mask=3, unknown_mask=0xFFFC))
+        return True
 
     def _record_partial_echo(self, address, value, pc, operation):
         expected_pc, mask, label = PARTIAL_ECHO_STORES[address]
