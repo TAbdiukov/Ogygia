@@ -6,10 +6,12 @@ The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
 copies/clears, panel commands and framebuffer hashes are asserted. Normal locked
 image launches intentionally stop at that logo and show its current support
-limit. Further locked-image bring-up is shelved. The unlocked run confirms a
-native L4-to-MMI task-message exchange and a [post-logo native image transfer](post-logo-animation.md)
-matching all16,384 pixels of the firmware's selected GIF frame. Home, interactive key transitions and
-persistence are not yet accepted.
+limit. Further locked-image bring-up is shelved. The unlocked run completes
+all five encoded frames of its [native startup animation](post-logo-animation.md)
+and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
+with Opties/SOS. Internal contacts reach normal native key preprocessing,
+which waits for unsupported startup-melody shutdown. A physical host-key UI
+transition, SIM-present Home and persistence remain open.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -19,7 +21,7 @@ Active bring-up uses the supplied clear-data provisioning and virtual runtime
 storage policies approved by the user. Native protected-file initialization,
 bounded flash erase/program, native task dispatch, keypad-worker entry and a
 successful L4-to-MMI queue exchange continue beyond the logo. DSP/peripheral
-initialization is the active boundary; the hardware cipher
+initialization and startup-audio shutdown remain bounded; the hardware cipher
 remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
 ## Run and configuration
@@ -78,10 +80,11 @@ cleanup. A separately approved
 remaining initial request pairs. Controlled runtime completes all three and
 their native cleanup. MMI startup continues through the approved
 [unresponsive FM interface](gpio46-serial-evidence.md), using native failure
-returns and retry loops. Further GUI acceptance remains open.
+returns and retry loops. The normal profile reaches native no-SIM standby;
+physical-key UI-transition acceptance remains open.
 Command readback and timing
 are test policies; physical card presence and electrical completion remain
-unestablished. Intrinsic defaults remain strict. Home and native
+unestablished. Intrinsic defaults remain strict. SIM-present Home and physical
 interactive key acceptance remain open. See [unlocked continuation](unlocked-progress.md).
 
 Rerun the supplied scanner with explicit external input and output paths:
@@ -146,6 +149,9 @@ the current virtual-board identity and deterministic seed inputs.
 - [M0/M1 backlog](backlog.md)
 - [Authentic startup-frame acceptance](first-frame.md)
 - [Verified native post-logo animation image](post-logo-animation.md)
+- [Native no-SIM standby and input-readiness evidence](no-sim-standby.md)
+- [Verified native keypad routing](keypad-route-and-native-buffer-evidence.md)
+- [Key preprocessing blocked on native audio stop](keypad-down-up-native-audio-stop-evidence.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)

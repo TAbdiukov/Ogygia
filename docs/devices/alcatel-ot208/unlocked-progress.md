@@ -17,6 +17,23 @@ It enables the approved provisioning/storage and virtual revision policies,
 plus the explicitly labelled guarded DSP boot peer described below. The package
 remains external; strict profiles stop on unsupported Security Engine outputs.
 
+## Current GUI and input boundary
+
+The normal checked-in profile completes the native startup animation and
+renders [no-SIM standby](no-sim-standby.md): “Plaats SIM”, Opties/SOS,
+screen36E5. The native entry finishes registering its softkeys after the first
+standby transfer. This is the no-SIM GUI milestone; SIM-present Home remains
+unverified. Exactly one approved initial audio-start test reply is consumed.
+
+Internal headless LSK down/up reaches the native keypad worker and normal MMI
+preprocessing. MMI then waits synchronously for startup-melody stop. Native
+synth task, buffer draining and end-handler work remain required; the spent
+startup reply supplies none of those later inputs. The
+[audio-stop capture](keypad-down-up-native-audio-stop-evidence.md) records the
+actual dependency. No physical host-key UI transition has yet been accepted.
+Implementation and tests continue without desktop/cursor control. Dated
+checkpoints below preserve earlier boundaries and their original scope.
+
 The accepted M3 cold checkpoint confirms24 task creations,25 validated task
 dispatches, keypad-worker entry and one matched native L4-to-MMI queue exchange.
 The active profile now uses the documented nominal GPT/TDMA clock ratio;

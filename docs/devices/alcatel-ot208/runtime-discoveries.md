@@ -2078,6 +2078,34 @@ in this log.
   88 checks without skips in1.69 seconds. Only an evidence comment changes
   production code. Physical host-key and visible-transition acceptance stay OPEN.
 
+### Normal-profile cold boot reaches native no-SIM standby
+
+- CONFIRMED a separate source-cold run at88d7047 reaches native LCD transfer8,
+  CPU194,612,953/PC081A2AD4, without runtime model upgrades or guest patches.
+  All five encoded animation frames precede screen36E5, Dutch “Plaats SIM”,
+  Opties/SOS. This establishes no-SIM standby, not SIM-present idle/registration.
+- Complete external `native-no-sim-screen-before-key-checkpoint` under
+  `cold-unlocked-normal-standby-20261103` has diagnostic SHA256
+  `376cc7cf3a1a6d278632ec89e16d4e8801f40fcbdbbc41cda9bfab2f87bbd06f`.
+  Native raw RGB565 SHA256 is
+  `b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`.
+  The preserved scope amendment clarifies the normal boot-power contact6
+  down/release; no postboot contact or physical key has occurred at this point.
+- CONFIRMED entry0801C53C has not finished key setup at its first transfer.
+  Unchanged continuation reaches0801C642 at CPU194,613,970, installing
+  LSK-up0801C259 and RSK-up08051E65 through native stores. The separate ready
+  checkpoint is retained. Passive stop observers are attached before any key.
+- Native software job counters reach2740/2740 and the finite provider8208
+  words/next2741. All2740 captured DSP commands remain pending. Exactly one
+  approved initial playback reply has been consumed; no later audio input is
+  inferred from standby rendering. Physical-key visible transition stays OPEN.
+- The [standby evidence](no-sim-standby.md) and four new external regressions
+  cover identity, every projected pixel, budgets and unchanged native key
+  registration. The configured standby/routing/device-definition union passes
+  66 checks without skips in2.09 seconds. An initial run's one failure was a
+  transcribed diagnostic-hash typo; correcting that test expectation changes
+  no capture or emulator behavior.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

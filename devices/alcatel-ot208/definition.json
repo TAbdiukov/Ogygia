@@ -49,17 +49,17 @@
       "name": "Native first ALCATEL startup frame",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy; unlocked post-logo image evidence is separate. Home and interactive UI acceptance remain open.",
+      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy. The unlocked profile reaches native no-SIM standby; physical-key transitions and SIM-present Home remain open.",
       "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py; src/ot208/window.py:OT208Window",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     },
     {
-      "name": "Native post-logo image decode and display transfer",
+      "name": "Native startup animation and no-SIM standby",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; NATIVE_RUN; HOST_FIXTURE",
-      "limits": "The unlocked native idle drawing path transfers128x128 pixels matching every pixel of selected GIF frame0. The five encoded frame delays do not establish playback or physical timing. Home and host-key transitions remain unaccepted.",
+      "limits": "The unlocked profile visits all five encoded GIF frames and renders native no-SIM standby screen36E5. Its configured startup inputs include one virtual initial playback reply; sound and physical timing remain unestablished. Physical-key transitions and SIM-present Home remain open.",
       "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py:LCDFrameCapture",
-      "evidence": ["docs/devices/alcatel-ot208/post-logo-animation.md", "tests/test_ot208_post_logo_animation.py"]
+      "evidence": ["docs/devices/alcatel-ot208/post-logo-animation.md", "docs/devices/alcatel-ot208/no-sim-standby.md", "tests/test_ot208_post_logo_animation.py", "tests/test_ot208_no_sim_standby.py"]
     },
     {
       "name": "Physical-contact keypad transport and host ownership",

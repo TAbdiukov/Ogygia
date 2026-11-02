@@ -257,3 +257,13 @@ MED state3/stopflag1 awaits its native synth task/end handler. No extra DSP
 reply, notification or completion is supplied. The 88-check routing union
 passes without skips; physical host-key and visible UI transition remain OPEN.
 See the device's keypad-route and native-audio-stop evidence records.
+
+A separate normal-profile cold reset at88d7047 renders native no-SIM standby
+screen36E5 after the complete startup animation, CPU194,612,953/frame8. Native
+softkey setup finishes at0801C642/CPU194,613,970; first pixels alone precede
+input readiness. Native software job consumption reaches2740/2740 while all
+captured DSP commands remain pending. Exactly one approved startup-audio reply
+is spent. The configured standby/routing/definition union passes66 checks with
+zero skips. SIM-present Home and physical-key visible transition remain OPEN.
+See docs/devices/alcatel-ot208/no-sim-standby.md for complete capture identities,
+normal boot-power contact scope and the isolated/native key-registration proof.
