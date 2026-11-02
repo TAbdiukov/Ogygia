@@ -44,6 +44,7 @@ from .dsp_audio_configuration import DSPAudioConfiguration
 from .sherif import KnownMCUSherif
 from .dsp_bridge import DSPBridgeWrites
 from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
+from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -495,6 +496,11 @@ class OT208Board:
                         and getattr(self.machine, '_active_opaque_control', None) is not control):
                     self.machine.arm_opaque_control_sequence(control)
                 return
+        upsample = getattr(self.machine, 'dsp_upsample_fir_copy', None)
+        if (upsample is not None and upsample.write_override(address, width, value,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+            self.machine.trace('boot', 'native_upsample_fir_copy', **upsample.trace_snapshot())
+            return
         if (self.dsp_configuration is not None
                 and self.machine.cpu.reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
                 and self.dsp_configuration.runtime_zero_mode_preflight(address, width, value,
@@ -737,6 +743,7 @@ class OT208Machine(CoreMachine):
         self.opaque_bfe_setup = None
         self.dsp_calibration = None
         self.dsp_runtime_request = None
+        self.dsp_upsample_fir_copy = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -815,6 +822,9 @@ class OT208Machine(CoreMachine):
                 self.board.dsp_bridge.configure_runtime_parameters(enabled=True)
                 self.board.dsp_runtime_audio_copy = DSPRuntimeAudioCopy(self.firmware.data,
                     memory_read=self.read, bridge_snapshot=self.board.dsp_bridge.snapshot, enabled=True)
+            if p.mode == 'ui-first' and p.startup_config:
+                self.dsp_upsample_fir_copy = DSPUpsampleFIRCopy(self.firmware.data,
+                    memory_read=self.read, registers=lambda n: self.cpu.reg(n), enabled=True)
             self.board.dsp_configuration.configure_audio_interrupts(
                 audio_snapshot=self.board.dsp_audio_configuration.snapshot,
                 bridge_snapshot=self.board.dsp_bridge.snapshot)
@@ -1838,6 +1848,8 @@ class OT208Machine(CoreMachine):
                     dsp_bridge=self.board.dsp_bridge.snapshot() if self.board.dsp_bridge is not None else None,
                     dsp_runtime_audio_copy=(self.board.dsp_runtime_audio_copy.snapshot()
                         if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
+                    dsp_upsample_fir_copy=(self.dsp_upsample_fir_copy.snapshot()
+                        if getattr(self, 'dsp_upsample_fir_copy', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()

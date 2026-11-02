@@ -165,6 +165,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Passive DSP patch configuration](dsp-patch-evidence.md) and [AFE configuration](afe-config-evidence.md)
 - [Bounded pending runtime DSP requests and fresh MCU mode data](dsp-runtime-request-evidence.md)
 - [Exact BPI output and receive-prefix provenance across bounded credit gaps](dsp-runtime-bpi-prefix-evidence.md)
+- [Passive native audio FIR configuration copy](dsp-upsample-fir-copy-evidence.md)
 - [Remaining startup route and Home acceptance risks](home-lookahead.md)
 - [Approved bounded receive test continuation for one identified job](virtual-receive-job-underflow-proposal.md)
 - [Frozen complete OT-208 regression, 2026-11-03](validation-2026-11-03.md)
