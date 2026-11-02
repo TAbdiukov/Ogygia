@@ -85,7 +85,8 @@ def test_native_command_store_is_captured_before_boot_peer_and_stays_pending(mac
 @pytest.mark.parametrize('address,width', [
     (0x500000B0, 2), (0x500000B6, 2), (0x500000B8, 2),
     (0x500000A2, 2), (0x5000008A, 2), (0x5000008C, 2), (0x500000FC, 2),
-    (0x50000000, 2), (0x50000002, 2), (0x58000002, 2), (0x58000000, 4)])
+    (0x50000000, 2), (0x50000002, 2), (0x58000002, 2), (0x58000000, 4),
+    (0x50000110, 2), (0x50000116, 2), (0x50000118, 2), (0x5000010E, 4)])
 def test_pending_invalidator_precedes_virtual_failure_fresh_mode_and_boot_aliases(machines, address, width):
     machine, context = machines()
     native_request(machine)
@@ -98,6 +99,7 @@ def test_pending_invalidator_precedes_virtual_failure_fresh_mode_and_boot_aliase
     machine.virtual_calibration_failure = obsolete('old calibration test input', 0x7FFF)
     machine.dsp_calibration = obsolete('old fresh A2 mode exception', 0)
     machine.board.dsp_peer = obsolete('old virtual boot acknowledgement', 0x5555)
+    machine.board.sherif = obsolete('historical MCU alias', 0xBEEF)
     with pytest.raises(Trap, match='prior boot/calibration words are not fresh'):
         machine.board.read(address, width)
     assert calls == []

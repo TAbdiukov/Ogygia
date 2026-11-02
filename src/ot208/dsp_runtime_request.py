@@ -18,6 +18,12 @@ COMMAND_SLOTS = tuple(COMMAND_BASE + 4 * index for index in range(4))
 ROW, ROW_SIZE = 0x0826E924, 10
 CALLER, CALLER_SIZE = 0x080EDE10, 0x274
 RETIRED_BOOT_RANGES = ((0x50000000, 0x50000004), (0x58000002, 0x58000004))
+# Native receive consumers use three exact halfwords per32-byte slot.
+# Slot3 extends beyond the earlier command7 staging retirement at+FE.
+# These addresses establish reads, not their DSP producer or field meanings.
+RECEIVE_RESULT_WORDS = tuple(0x50000000 + offset + 32 * slot
+    for slot in range(4) for offset in (0xB0, 0xB6, 0xB8))
+RECEIVE_RESULT_RANGES = tuple((address, address + 2) for address in RECEIVE_RESULT_WORDS)
 
 
 def _guard(condition, detail):
@@ -210,7 +216,8 @@ class DSPRuntimeRequestCapture:
         if (address == MODE_WORD and pc == MODE_READ_PC
                 and getattr(self, '_mode_callbacks', None) is not None):
             return self._fresh_mode_value(width, pc=pc, sp=sp, r2=r2)
-        ranges = ((INVALIDATED_START, INVALIDATED_END), *RETIRED_BOOT_RANGES)
+        ranges = ((INVALIDATED_START, INVALIDATED_END), *RETIRED_BOOT_RANGES,
+                  *RECEIVE_RESULT_RANGES)
         if type(width) is not int or width <= 0:
             _guard(not any(start <= address < end for start, end in ranges),
                    'invalid access to retired DSP command/status data')
@@ -232,6 +239,11 @@ class DSPRuntimeRequestCapture:
             invalidated_command_buffer_range=[INVALIDATED_START, INVALIDATED_END] if requests else None,
             invalidation_scope='preserves prior command7 staging retirement; not a recovered command3 result layout',
             retired_boot_control_ranges=[list(extent) for extent in RETIRED_BOOT_RANGES] if requests else [],
+            receive_result_word_addresses=list(RECEIVE_RESULT_WORDS),
+            retired_receive_result_word_addresses=list(RECEIVE_RESULT_WORDS) if requests else [],
+            receive_result_word_scope=(
+                'CONFIRMED native halfword consumers: B0/B6/B8 plus32-byte slot stride for slots0..3; '
+                'DSP producer, field meanings, validity/error sentinels and physical measurements UNKNOWN'),
             historical_boot_acknowledgements='retired after runtime request; never replayed by this owner',
             fresh_mode_readback=dict(configured=getattr(self, '_mode_callbacks', None) is not None,
                 baseline=None if getattr(self, '_mode_baseline', None) is None else list(self._mode_baseline),

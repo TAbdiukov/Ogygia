@@ -200,3 +200,76 @@ runtime debug-routing checks execute both native nonessential A4/8A tails with
 four pending requests, preserving unknown cache bytes and all discard gates.
 These are isolated native regressions; the newly started full reset run is
 recorded separately once it reaches this boundary.
+
+## Retirement of every native receive-result slot
+
+**CONFIRMED controlled runtime:** the unlocked image reaches essential H16
+`500000B0` at `081835CE`, admission96,743,559/device108,268,641. The external
+`cold-unlocked-runtime-requests-20261103/runtime-b0-consumer-checkpoint/diagnostic.json`
+has SHA256 `438abe1af69cd3be43d47e621aaef6d7c551f94b26d6fba29063aeed45e5c9da`.
+Four command3 requests remain pending. This consumer has three selected
+entries, with slot indices from native ordinary RAM `BB5FC`; the fourth is
+deferred by the caller's existing argument6 branch. No DSP result is supplied.
+
+**CONFIRMED raw:** `081835BE..35CA` loads the signed slot byte, shifts it5
+bits and adds base `500000A0`. The following signed halfword loads use offsets
+`10/16/18`, establishing exact result-word aliases `B0/B6/B8+32*slot`:
+
+| Slot | Native halfword result addresses |
+| --- | --- |
+| 0 | `500000B0`, `500000B6`, `500000B8` |
+| 1 | `500000D0`, `500000D6`, `500000D8` |
+| 2 | `500000F0`, `500000F6`, `500000F8` |
+| 3 | `50000110`, `50000116`, `50000118` |
+
+The supplied original C `sub_1837E4`, lines415285 onward, corroborates the
+32-byte stride and three words. **DISPROVED:** its displayed ordering of
+B6/B8 before B0 is the native read order; raw code reads B0 first. Original
+`sub_1838BA` is another consumer of the same layout. Current code proves
+addresses and numeric consumers; field meanings and the DSP producer remain
+**UNKNOWN**, as do a physical no-signal sample or authenticated error sentinel.
+
+The first runtime request now retires all12 halfwords, including deferred
+slot3. The earlier `[5000008A,500000FE)` boundary did not cover slot3, and the
+generic MCU-authored SHERIF owner can legitimately retain historical words
+there. Those words cannot become new receive results merely because their
+bytes remain known. Overlapping reads, including byte lanes, larger widths
+and cross-boundary accesses, stop before that owner or the boot peer. Exact
+12-word extents avoid invalidating nearby unrelated data. Retirement persists
+if admission is later disabled; before the first request this owner delegates.
+
+The fresh MCU A2 getter retains its independent producer proof. The separate
+nonessential A4/8A observers retain their opaque cache/discard proofs. This
+change neither weakens those exceptions nor supplies a DSP result. Snapshot
+metadata lists both the established consumer addresses and currently retired
+addresses, with producer, field meanings and validity/error sentinels labelled
+UNKNOWN. Requests remain pending and no interrupt or completion is invented.
+
+The unchanged native consumer `08183580+B8h` has SHA256
+`e0594a1662d48ac99a7b75e4f2a649dad0be8ae46d995aee65ccbaccb9d3500c`.
+The numeric callback and six-byte ordinary software queue show that these
+values escape into persistent firmware processing. There is no local
+discard or ready/error test that would make them nonessential. The family
+AGC definitions' numerical underflow/overflow ranges describe measurements,
+not an applicable DSP failure sentinel. No virtual input is enabled here.
+
+Validation:411 configured runtime-request, result-retirement and SHERIF checks
+pass with no skips. The168 new cases exercise all12 words, exact and crossing
+accesses, rejected invalid widths, persistent retirement after disable, strict
+pre-request delegation, nearby unowned data, immutable diagnostic lists,
+preserved fresh A2 proof and a historical MCU-authored `50000110=BEEF` fixture
+that cannot serve as a new result. Compile and whitespace checks pass. Machine
+routing and the continuing real firmware stop are verified separately.
+
+Machine request/routing checks pass22 configured cases without skips, now
+including all three slot3 words and a crossing read before a historical
+MCU-alias fallback. An independent reset run with the complete current
+constructor wiring reproduces the essential first-slot B0 stop without model,
+register, RAM or scheduler changes. It reaches CPU96,743,559/device108,268,641,
+four pending requests, a fresh1/4-to2/8 MCU mode proof,724 FM failures and
+127,176 NOR programs. The only frame is the startup logo; UI key callbacks0.
+Its external `cold-unlocked-runtime-debug-20261103/source-full-b0-checkpoint/diagnostic.json`
+SHA256 is `09c4b505217526a82c0909a02f28a979a633246b4dfd0d0873f175b7e18f03df`.
+The reset run predates the additional slot3 retirement code, whose effect
+remains covered by isolated configured regression checks; it never reaches
+slot3 or supplies a receive result.

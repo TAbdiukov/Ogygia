@@ -1500,7 +1500,28 @@ in this log.
   frame1/startup logo and UI key callbacks0. The external
   `runtime-b0-consumer-checkpoint` diagnostic SHA256 is
   `438abe1af69cd3be43d47e621aaef6d7c551f94b26d6fba29063aeed45e5c9da`.
-  A fresh reset verification of the complete updated constructor is underway.
+  The independent fresh reset verification below reproduces the same stop.
+
+### Cold verification and deferred-slot retirement
+
+- CONFIRMED independent reset execution with the complete updated constructors
+  reaches the same B0 consumer at CPU96,743,559/device108,268,641. It requires
+  no controlled model/Board refresh, CPU/RAM patches or scheduler substitutions.
+  Its four requests remain pending and its own fresh MCU mode proof is1/4 to2/8.
+  The external `cold-unlocked-runtime-debug-20261103/source-full-b0-checkpoint`
+  diagnostic SHA256 is
+  `09c4b505217526a82c0909a02f28a979a633246b4dfd0d0873f175b7e18f03df`.
+- The raw receive consumer establishes12 H16 aliases at B0/B6/B8 plus32*slot.
+  Deferred slot3 uses50000110/116/118 beyond the older staging boundaryFE.
+  Those addresses now remain diagnostic ahead of historical MCU/boot owners.
+  This fixes an uncovered future alias; it does not supply a measurement or
+  claim that slot3 has executed. Fresh A2 and proved opaque debug paths retain
+  their separate guards. The reset run above predates this additional fix.
+- Configured retirement/request/SHERIF checks pass411 cases; Machine routing
+  passes22 cases, no skips. No authentic failure sentinel or physical no-signal
+  value is established. Raw B0=8000 is not a simple minimum-power input: native
+  signed16 addition wraps it into the high-range branch. That hypothesis is
+  DISPROVED; any deliberate out-of-range test input requires its own label.
 
 ## Static leads awaiting native arrival
 

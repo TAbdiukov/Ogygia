@@ -111,3 +111,10 @@ receive-data read at081835CE, CPU96,743,559/device108,268,641. It feeds persiste
 native calculations, so neither a debug representative nor the earlier
 calibration test input is supplied. FM address failures reach724; Home and
 physical-key/UI-transition acceptance remain open.
+
+An independent reset run with the complete constructor wiring reproduces
+the same essential B0 stop at96,743,559 CPU admissions, with no model refresh,
+CPU/RAM patches or scheduler substitutions. The device ledger separates its
+source acceptance from the later additional slot3 retirement regression.
+All12 receive-result halfwords now remain diagnostic, including deferred
+50000110/116/118; historical MCU words there cannot become new DSP results.
