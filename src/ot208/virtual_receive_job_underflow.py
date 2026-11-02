@@ -29,6 +29,8 @@ EMPTY_COPIES = ((0x40001820, 0x0827DDB0, 0x48),
                 (0x400036D8, 0x0827FC68, 0x30))
 CHANNEL_ROWS = ((1, 0, 0), (125, 0, 0), (174, 850, 0),
                 (473, 338, 124), (548, 338, 124))
+AUDIO_FLAG_CODE_WINDOWS = ((0x080EAA64, 0x1C), (0x080D9F48, 0x54),
+                           (0x080D97CC, 0x2C))
 
 
 def _guard(condition, detail):
@@ -359,9 +361,23 @@ class VirtualReceiveJobUnderflowInputs:
                'native read operands, slot, loop bound or prior test-word dependency changed')
         if self._stage:
             _guard(first_sp == self._triplet['first_sp'], 'one triplet changed its native frame')
+        flags = self._ordinary(0xBB544, 12)
+        coexisting_audio_request = not empty_boundary and flags == struct.pack('<HHII', 2, 2, 5000, 256)
+        if coexisting_audio_request:
+            _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040)
+                   and self._ordinary(0xBB4C0, 1) == b'\x00',
+                   'coexisting current flag2 requires the actual pending native audio request(mode2,volume64)')
+            for address, size in AUDIO_FLAG_CODE_WINDOWS:
+                offset = address - 0x08000000
+                _guard(self._ordinary(address, size) == self._image[offset:offset + size],
+                       'native pending-audio enqueue/current-flag producer code changed')
+        if self._stage:
+            _guard(coexisting_audio_request is self._triplet.get('coexisting_audio_request', False),
+                   'one triplet changed its pending-audio/current-flag provenance')
         _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4))
                and self._ordinary(0xBB5F2, 1) == (b'\x00' if empty_boundary else b'\x04')
-               and self._ordinary(0xBB544, 12) == struct.pack('<HHII', 0, 0 if empty_boundary else 2, 5000, 256)
+               and flags == struct.pack('<HHII', 2 if coexisting_audio_request else 0,
+                                        0 if empty_boundary else 2, 5000, 256)
                and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
                and self._words_at(0xB9F3C, 1)[0] == 0x080EE571,
                'native batch shape, flags, filler, result callback or converter changed')
@@ -399,7 +415,7 @@ class VirtualReceiveJobUnderflowInputs:
                and tuple(record(consumer + index) for index in range(len(expected_tail))) == expected_tail,
                'native callback ring does not identify this immediate/deferred invocation')
         self._code(empty_boundary)
-        return first_sp, channels, gains
+        return first_sp, channels, gains, coexisting_audio_request
 
     def read_override(self, address, width, *, pc, sp, r2=None):
         if not self.enabled or pc not in (*IMMEDIATE_PCS, *DEFERRED_PCS) or address not in RESULT_ADDRESSES:
@@ -417,19 +433,20 @@ class VirtualReceiveJobUnderflowInputs:
         job = self._job_proof(count)
         empty_boundary = self._empty_boundary_proof(count, slot, job)
         expected_gain, gain_table_digest = self._gain_proof(gain_code)
-        first_sp, channels, gains = self._context(pc, sp, count, slot, expected_gain, empty_boundary)
+        first_sp, channels, gains, coexisting_audio_request = self._context(
+            pc, sp, count, slot, expected_gain, empty_boundary)
         batch = (self._serial - 1) // 4 + 1
         tick, epoch = self._timing_proof(*prefix, batch, slot, empty_boundary)
         if self._stage == 0:
             self._triplet = dict(first_sp=first_sp, epoch=epoch, gain_table_digest=gain_table_digest,
-                                 empty_boundary=empty_boundary)
+                                 empty_boundary=empty_boundary, coexisting_audio_request=coexisting_audio_request)
             self._triplet_request_digest = request_digest
             if slot == 0:
                 self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
         self._latest = dict(logical_serial=self._serial, batch=batch, slot=slot, stage=self._stage,
             address=address, pc=pc, value=0, channel=channel_for(self._serial),
             gain=(gains[slot] if slot < 3 else self._batch['gains'][3]), device_tick=tick,
-            empty_scheduling_boundary=empty_boundary)
+            empty_scheduling_boundary=empty_boundary, coexisting_pending_mcu_audio_request=coexisting_audio_request)
         self._last_job, self._last_tick = job, tick
         if self._first_tick is None:
             self._first_tick = tick

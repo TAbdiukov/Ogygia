@@ -239,3 +239,73 @@ the original83 component cases,17 new boundary cases,12 profile cases and4 Board
 cases, including native548 routing with the actual exported host state. Compilation
 and explicit whitespace checks pass. This validates the narrow boundary change;
 the continuing live run and an updated cold launch are separate runtime evidence.
+
+## Pending MCU audio request and coexisting receive flag
+
+**CONFIRMED fresh runtime:** after the native audio configuration work, deferred
+logical2212 reaches`0818365E` with current/previous receive words`2/2`, rather
+than the earlier`0/2`. This is the sole mismatched tuple in the compound batch
+guard: count4, period5000, other configuration256, channel/slot arrays and
+callbacks/converter still match. CPU184,993,931/device199,308,587 has2216 captured
+requests still pending and6621 already-published words. The earlier host-only
+diagnostic had no matching fresh RAM and is not used as regression evidence.
+
+The complete independent capture is
+`cold-unlocked-bounded-gaps-20261103/audio-start-to-deferred2212-checkpoint`,
+diagnostic SHA256
+`f17e589e7eea8c9e81fe0109a772658970be18bf2efb0f5a61226044bfcb95ba`.
+Its actual`receive-job-host-state.json` SHA256 is
+`47376407c3322ee8201a1b2346e03478bedcea5c7004a35d9b25d51de9946442`.
+It preserves the original sequence, batch, digest, timing and latest-native-state
+metadata rather than reconstructing6621 earlier test words.
+
+**CONFIRMED raw/captured bookkeeping:** native audio enqueue`080D9F48` calls
+`080EAA64`, whose CPU instructions OR2 into`BB544` and clear`BB4C0`. It then
+appends the callback/data record. The actual pending queue at`45BAC` has native
+state0, producer1/consumer0, callback`08184AF9` and packed data`00020040`, matching
+the FIR caller's mode2/volume64. Original C`sub_D9D54`, lines236400–236412, calls
+`sub_197E38`; lines436373–436377 corroborate OR2 and the ordinary marker clear.
+The separate static OR1000 route is not this captured state. No audio activation,
+DSP response, readiness or physical completion is inferred from the queue.
+
+Newer receive programming can also set this same ordinary flag: native
+`080EE064` publishes count4,`080EE074` queues the main callback, and
+`080EE078..7E` OR2 into`BB544`. C`sub_EDC4C`, lines256842–256849, supports the
+nonempty-request condition. Native per-frame code copies current to previous
+and clears current; subsequent CPU scheduling can therefore make current2
+coexist with previous2. This is MCU bookkeeping, not an extra result word.
+
+The current callback FIFO is producer2518/consumer2515: its in-flight entry
+2514 is old deferred`08183655(arg3)`, followed by next main`08183581(arg6)`,
+the marker and null delimiter. The copied dispatcher at`400018D0..1906` drains
+that next main immediately. Neither receive consumer clears`BB544`; the same
+tuple can persist through the following immediate triplets. Captured commands
+are2216, while source producer/job issued is2220: four later source jobs are
+queued but are not fabricated as captured DSP commands.
+
+The extension admits only exact`2/2/5000/256` under the ordinary nonempty receive
+context. It additionally requires the exact first pending audio queue entry,
+native state/counts, marker0 and unchanged enqueue/OR2/FIR-caller code. Pending
+audio/current-flag provenance may not switch inside a triplet. Other bits,
+flag pairs, consumed/changed audio entries, audio-active states and altered
+producer code remain diagnostic. All existing request, job, channel/gain,
+saved older-pair, FIFO, timing and finite-input guards remain authoritative.
+Empty-credit contexts are unchanged. No arbitrary mask, additional job, new
+input address, event or completion is introduced.
+
+20 new component/native checks pass with0 skips. The actual native fixture
+executes deferred2212's three reads, and separately continues the unmodified
+dispatcher into immediate2213..2215 for12 reads total. Native queue producer
+advances2211→2212 or2215, consumer remains2211, and the respective native filter
+updates execute. All2216 pending request records, the pending audio queue,
+flags2/2 and ROM remain unchanged. Word count advances from6621 without reset.
+The combined receive-job component union is120 passing checks with0 skips.
+The new external evidence variable is`OT208_RECEIVE_JOB_AUDIO_FLAG_CHECKPOINT`;
+the explicitly invalid older capture is rejected. This supports the already
+approved job input and does not establish physical audio or a Home/key milestone.
+
+The component/profile/Board union passes139 checks without skips in28.70
+seconds, including both exact native callback phases and the new three-read
+Board regression. Compilation and explicit whitespace checks pass. No live
+receive word is added until the checked owner is installed without resetting
+its captured prefix.

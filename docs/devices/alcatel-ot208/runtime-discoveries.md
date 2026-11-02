@@ -1774,6 +1774,38 @@ in this log.
   behavior changed to produce the matching asset, and no Home/key acceptance
   is inferred from the GIF alone.
 
+### FIR and AFE pass; fresh reproduction of overlapping receive bookkeeping
+
+- CONFIRMED controlled runtime completes the16 actual FIR stores, then writes
+  documented AFE configuration0900 while both operation controls remain off.
+  No DSP/audio result, readiness, completion, sample or IRQ is supplied.
+- The former main host diagnostic then records deferred2212 at0818365E,
+  CPU184,993,936/device199,308,587, with6621 job-input words and2216 pending
+  commands. That process ends before its latest RAM can be dumped. The
+  accidentally copied older RAM directory is explicitly marked INVALID and
+  excluded from all new tests; it is not a complete checkpoint.
+- The independent13c1002 reset run reaches the same post-logo image at
+  CPU179,683,588. After that source-cold prefix, pure FIR/AFE owner upgrades
+  preserve registers/CPSR, clocks, RAM and request history. Execution reproduces
+  deferred2212 at CPU184,993,931, the same device199,308,587, with a complete
+  new RAM/SRAM/diagnostic and actual bounded host-state export.
+- CONFIRMED fresh state: current/previous flags2/2, pending MCU audio queue1/0,
+  callback08184AF9/data00020040, audio-active state0. Native enqueue ORs2
+  intoBB544 and clearsBB4C0. The deferred callback and next immediate callback
+  drain before housekeeping clears current flags. This is MCU bookkeeping;
+  the unrelated static OR1000 audio-active lead is not the observed cause.
+- External `cold-unlocked-bounded-gaps-20261103/audio-start-to-deferred2212-checkpoint`
+  diagnostic SHA256:
+  `f17e589e7eea8c9e81fe0109a772658970be18bf2efb0f5a61226044bfcb95ba`.
+  Actual host-state export SHA256:
+  `47376407c3322ee8201a1b2346e03478bedcea5c7004a35d9b25d51de9946442`.
+- The narrow2/2 coexistence rule preserves the approved input scope and every
+  existing request/FIFO/channel/gain/timing guard. Actual native2212 and the
+  following2213..2215 execute12 reads;139 component/profile/Board checks pass
+  without skips. Other flags, queue entries and audio states stay diagnostic.
+  Frame3 still equals the first GIF image, and all host/native key counts0;
+  Home/key acceptance remains OPEN.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

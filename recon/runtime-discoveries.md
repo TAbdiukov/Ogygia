@@ -172,3 +172,12 @@ After a second identical transfer, MED audio setup reaches the next exact
 MCU-output boundary681073B4=0088/080D97C4 at CPU184,939,918, before any host
 key event. Raw/original-C/source evidence identifies a16-halfword coefficient
 copy; unknown DSP execution and completion remain diagnostic.
+
+That exact FIR copy and the documented disabled AFE0900 configuration now pass.
+A fresh independently reset run reproduces the following deferred2212 stop
+with complete RAM: current/previous flags2/2 coexist with one pending native
+audio action, whose enqueue sets the ordinary current-frame bit. The old main
+process's later diagnostic had no matching latest RAM; its partial copy is
+marked invalid and not used. The new bounded coexistence rule passes139
+configured component/profile/Board checks, including12 unchanged native reads.
+No new hardware input scope or completion is supplied; Home/key remains open.
