@@ -24,6 +24,53 @@ result, ready state or identity value is supplied. This records supporting
 evidence and independently checked behavior; machine wiring and actual native
 startup acceptance are separate steps.
 
+## Native interpolation-path selection after the FIR copy
+
+**CONFIRMED runtime:** after the native16-halfword upsampling configuration
+copy, MED helper`080D8FDC` reaches H16`0900@80400024` at`080D8FF0`,
+CPU184,940,025. The prior accepted word is`0100`; both voice/audio operation
+controls remain0. The external checkpoint is
+`cold-unlocked-runtime-debug-20261103/fir-copy-to-afe-0900-checkpoint`, diagnostic
+SHA256`60c04133fc3e242b6a29415921fbf09e2051e59d9d8c3084ccddcbb6b31bfef8`.
+
+Raw instructions clear mask`0C00`, write the retained`0100`, reread it, OR`0800`
+and write`0900`, then return immediately. Original C`sub_184738`,
+lines416258–416263, corroborates the same two updates. Matching supplied family
+`afe2.c`, lines707–713, names the helper`AFE_SetSamplingRate` and performs those
+same masks. Its comment about hardware EQ is supporting source context, not
+proof that a DAC, filter or DSP algorithm has executed.
+
+The visually checked manufacturer printed page249 identifies`80400024` as
+`AFE_AMCU_CON1`. Its unstruck R/W fields include BYPASS[11:10] and ADITHON[8].
+BYPASS encoding10 selects bypass of two interpolation stages, retaining the EQ
+path; ADITHON remains1. The distinct`80400020.AAFEON` operation bit starts the
+audio path and periodic interrupt generation. It stays0. This register table
+has no struck-out ambiguity analogous to the VLB bit3 described below.
+
+The narrow extension adds only the observed`0900` to the existing`0000/0100`
+configuration values. It requires both operation controls to be known integer
+zero before that new store. Reads retain the exact accepted R/W word. Unseen
+`0800`, other bypass encodings, mono/mute/rate fields, wrong widths/types and
+AFE operation/power starts remain diagnostic. No audio data, status, readiness,
+completion or IRQ is generated; this is MCU configuration output, not a new
+virtual hardware input.
+
+26 new checks pass with0 skips, including an executable external-image helper
+regression. Starting with the captured retained word`0100`, unchanged native
+code executes read100/write100/read100/write900 and returns to`080D97D2`.
+Other AFE words and existing IIR uncertainty are untouched, and ROM stays
+unchanged. The broader relevant AFE union passes145 checks with0 skips and
+one explicitly deselected unrelated exhaustive coefficient-discard check; that
+discard algorithm was not changed. The new external evidence variable is
+`OT208_AFE_BYPASS_CHECKPOINT`, alongside`OT208_UNLOCKED_FIRMWARE`. Missing
+external evidence skips rather than passes. Subsequent audio/channel work,
+physical audio, Home and key acceptance remain separate runtime milestones.
+
+The root rerun includes the previously deselected exhaustive case:146 AFE
+configuration/bypass/guard/VLB checks pass without skips or deselections in
+13.93 seconds, with external firmware and the actual bypass checkpoint supplied.
+This is the narrow configuration slice, not audio playback or Home acceptance.
+
 ## Native bit3 request with unknown physical meaning
 
 **CONFIRMED raw:** after the DP_AUDIO_PAR echo, unlocked `08185528..32` reads

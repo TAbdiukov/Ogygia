@@ -8,7 +8,7 @@ sample, acknowledgement, completion, status or IRQ.
 
 ## Runtime and source evidence
 
-**CONFIRMED runtime:** after three post-logo LCD transfers and before any host
+**CONFIRMED runtime:** after three native LCD transfers (two after the logo) and before any host
 key event, the MED task reaches H16 write`0088` to`681073B4` at`080D97C4`,
 CPU184,939,918, native flash programs285,498. It is preempting MMI after a
 native audio-message send, rather than evidence of a key click or an established

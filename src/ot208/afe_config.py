@@ -19,7 +19,7 @@ WRITES = {
     0x80400014: (0,),                 # DAI/PCM/EDI interfaces disabled.
     0x80400018: (0,),                 # Native read/clear loopback modes.
     0x80400020: (0,),                 # Audio operation/IRQs disabled.
-    0x80400024: (0, 0x100),           # Passive audio path configuration.
+    0x80400024: (0, 0x100, 0x900),    # Dither plus observed BYPASS10 configuration.
     0x80500100: (0x777,),             # Analog voice gains.
     0x80500104: (0x40, 0x4F),         # Native revision-dependent bias branch.
     0x80500108: (0x84,),              # Voice analog configuration.
@@ -134,6 +134,10 @@ class AFEConfiguration:
             return True
         if type(value) is not int or value not in WRITES[address]:
             raise Trap(f'Unsupported OT208 AFE operation/configuration: {address:#010x}, value={value!r}')
+        if address == 0x80400024 and value == 0x900:
+            if any(type(self.backing.get(operation)) is not int or self.backing[operation] != 0
+                   for operation in (0x80400000, 0x80400020)):
+                raise Trap('Unsupported OT208 AFE audio-path configuration: requires both known operation controls off')
         if address == 0x80400018:
             if self._vlb_unknown_mask:
                 self.iir_request_clears += 1
@@ -159,6 +163,11 @@ class AFEConfiguration:
                         effects='no audio/filter execution, samples, completion or IRQ'),
                     initial_readback_policy='documented field resets plus reserved-zero/passive retention; not complete physical reset words',
                     analog_revision='UNKNOWN; 80500004 unowned',
+                    audio_path_configuration=dict(address=0x80400024,
+                        retained_word=self.backing.get(0x80400024),
+                        accepted_words=list(WRITES[0x80400024]),
+                        observed_0900='ADITHON1 plus BYPASS10; known operation controls off',
+                        effects='retained R/W configuration only; no DAC operation, samples, status or IRQ'),
                     audio_output_and_interrupt_generation='unsupported')
 
 
