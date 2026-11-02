@@ -156,6 +156,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Approved bounded first audio-stop test policy](virtual-wt-stop-service-proposal.md)
 - [Unknown-preserving native audio-off register clear](opaque-audio-off-control.md)
 - [Actual native audio-stop cleanup and state2](native-audio-stop-runtime.md)
+- [Known control bits with unknown analog reserved bits](opaque-analog-audio-power-read-evidence.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)

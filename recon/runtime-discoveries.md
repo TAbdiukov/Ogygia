@@ -290,3 +290,12 @@ The corrected guards and actual native tail pass208 configured checks with
 zero skips. No guest memory patch, physical DSP completion or eighth input is
 supplied. The following essential analog read80500208/D8EE8 is the next real
 blocker; native UI callback/physical-key visible transition remain OPEN.
+
+Primary R/W control evidence and all2048 reserved-bit native executions prove
+one known-nonzero analog read while the actual prior FF request remains pending.
+The new owner confines representative1F to the unchanged branch/clobber path,
+preserving upper11 unknown bits and backingFF; it supplies no physical power
+result or extra notification. Its configured168-check union passes without
+skips. Actual execution completes the read, then stops at a different native
+80500208 RMW consumer081842AC/CPU195,369,829. That separate partial clear and
+queued request remain strict; the native UI callback count is still0.

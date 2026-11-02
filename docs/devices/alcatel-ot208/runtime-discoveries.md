@@ -2188,6 +2188,32 @@ in this log.
   The old full-word guard correctly rejects unknown reserved-lane readback;
   no value0, physical power result or extra DSP notification is supplied.
 
+### Known analog control bits determine one branch without full readback
+
+- CONFIRMED primary low5 AAPDN controls are R/W. The actual prior MCU FF
+  request establishes those control bits as1F; reserved upper11 remain UNKNOWN.
+  Every one of2048 possible reserved-bit combinations takes the same nonzero
+  native branch at080D8EEA/EC. R1 and condition flags are discarded before the
+  caller's branch at080D978A, with no intervening memory/device store.
+- A narrow one-read owner keeps representative1F confined to that proven
+  sequence and preserves the authored FF backing. It requires actual stopped
+  software state2, all seven spent notifications, real pending AFE/analog
+  requests, source/caller/queue/flag/code evidence and exclusive instruction
+  observation. Early startup delegates; future/full-zero/AFE20 behavior stays
+  diagnostic. This adds no virtual input or physical power-ready result.
+- The configured component, real Board, predecessor, WT and state2 union passes
+  168 checks with zero skips in25.84 seconds, including all2048 native reserved
+  combinations and an unchanged nine-instruction captured read/clobber replay.
+  Independent audit, compilation and whitespace pass.
+- Actual controlled continuation completes this sequence, then reaches a
+  different essential80500208 read at081842AC/CPU195,369,829. No native UI key
+  callback or new LCD frame has occurred; all seven notifications stay spent.
+  Complete external `known-analog-control-to-next-audio-read-checkpoint` has
+  diagnostic SHA256
+  `e691ee1009d2144af0620c2567d9d293423eaa7901b800545500562aa18844dff`.
+  The later low2 clear/queued-zero request remains independently unsupported.
+  See [the known-bit proof](opaque-analog-audio-power-read-evidence.md).
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

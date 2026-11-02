@@ -71,6 +71,7 @@ from .virtual_frame_marker import VirtualFrameMarkerInput
 from .opaque_dsp_masked_echo import OpaqueDSPMaskedFieldEcho
 from .opaque_dsp_bit0_control import OpaqueDSPBit0ControlEcho
 from .opaque_audio_off_control import OpaqueDSPAudioOffControl
+from .opaque_analog_audio_power_read import OpaqueAnalogAudioPowerRead
 from .auxadc import AuxiliaryADC
 from .virtual_auxadc import VirtualAuxiliaryADC
 from .dma_idle import DMAIdleStatus
@@ -206,6 +207,13 @@ class OT208Board:
                 pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
             if value is not None:
                 self.machine.trace('boot', 'virtual_initial_playback_ack_input', **playback_ack.snapshot())
+                return value
+        analog_read = getattr(self.machine, 'opaque_analog_audio_power_read', None)
+        if analog_read is not None:
+            value = analog_read.read_override(address, width,
+                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(analog_read)
                 return value
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
         if analog_power is not None:
@@ -492,6 +500,7 @@ class OT208Board:
                                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
                                         getattr(self.machine, 'opaque_audio_off_control', None),
+                                        getattr(self.machine, 'opaque_analog_audio_power_read', None),
                                         getattr(self.machine, 'virtual_sim_deactivation', None))
                 and pending_control.write_override(address, width, value,
                     pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
@@ -522,6 +531,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
                         getattr(self.machine, 'opaque_audio_off_control', None),
+                        getattr(self.machine, 'opaque_analog_audio_power_read', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
@@ -826,6 +836,7 @@ class OT208Machine(CoreMachine):
         self.opaque_dsp_masked_echo = None
         self.opaque_dsp_bit0_control = None
         self.opaque_audio_off_control = None
+        self.opaque_analog_audio_power_read = None
         self.opaque_idle_emi_fence = None
         self.opaque_idle_emi_recovery = None
         self.opaque_sim_status = None
@@ -982,6 +993,12 @@ class OT208Machine(CoreMachine):
                 sherif_snapshot=self.board.sherif.snapshot,
                 record_partial=self.board.sherif.record_audio_ctrl2_clear,
                 word_known_mask=self.board.sherif.word_known_mask, enabled=True)
+            self.opaque_analog_audio_power_read = OpaqueAnalogAudioPowerRead(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot, enabled=True)
             self.opaque_afe_coefficients = OpaqueAFECoefficientRead(self.firmware.data,
                 enabled=True, memory_read=self.diagnostic_memory_read,
                 afe_snapshot=self.board.afe.snapshot, registers=lambda n: self.cpu.reg(n))
@@ -1475,6 +1492,7 @@ class OT208Machine(CoreMachine):
                  else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
                  else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
                  else 'opaque_audio_off_clear' if control is getattr(self, 'opaque_audio_off_control', None)
+                 else 'opaque_analog_power_read' if control is getattr(self, 'opaque_analog_audio_power_read', None)
                  else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
                  else 'nonessential_opaque_sim_control_probe' if control in (
@@ -1515,6 +1533,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_dsp_bit0_echo_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_audio_off_control', None):
                 self.trace('boot', 'opaque_audio_off_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_analog_audio_power_read', None):
+                self.trace('boot', 'opaque_analog_power_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_retry_status', None):
@@ -2084,6 +2104,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
                     opaque_audio_off_control=(self.opaque_audio_off_control.snapshot()
                         if getattr(self, 'opaque_audio_off_control', None) is not None else None),
+                    opaque_analog_audio_power_read=(self.opaque_analog_audio_power_read.snapshot()
+                        if getattr(self, 'opaque_analog_audio_power_read', None) is not None else None),
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
