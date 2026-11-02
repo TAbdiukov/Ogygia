@@ -7,7 +7,8 @@ bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
 copies/clears, panel commands and framebuffer hashes are asserted. Normal locked
 image launches intentionally stop at that logo and show its current support
 limit. Further locked-image bring-up is shelved. The unlocked run confirms a
-native L4-to-MMI task-message exchange. Home, interactive key transitions and
+native L4-to-MMI task-message exchange and a [post-logo native image transfer](post-logo-animation.md)
+matching all16,384 pixels of the firmware's selected GIF frame. Home, interactive key transitions and
 persistence are not yet accepted.
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
@@ -144,6 +145,7 @@ the current virtual-board identity and deterministic seed inputs.
 
 - [M0/M1 backlog](backlog.md)
 - [Authentic startup-frame acceptance](first-frame.md)
+- [Verified native post-logo animation image](post-logo-animation.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)

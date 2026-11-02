@@ -18,7 +18,8 @@ Experimental [Alcatel OT-208 bring-up](docs/devices/alcatel-ot208/README.md)
 executes the original bootstrap and renders its authentic 128x128 ALCATEL
 startup logo. Normal launches stop there and show that this is the locked
 image's current support limit; further locked-image bring-up is shelved.
-The unlocked variant confirms a native L4-to-MMI task-message exchange. Home,
+The unlocked variant confirms a native L4-to-MMI task-message exchange and
+[post-logo image decoding and display](docs/devices/alcatel-ot208/post-logo-animation.md). Home,
 interactive UI transitions and persistence remain open. The launcher recognizes
 its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.

@@ -1745,6 +1745,35 @@ in this log.
   both pass without skips. Later native boundaries and terminal arrival remain
   unvisited; see [BPI provenance](dsp-runtime-bpi-prefix-evidence.md).
 
+### Native post-logo image and subsequent MED output boundary
+
+- CONFIRMED controlled runtime reaches frame2 at CPU179,683,229,
+  immediately after LCD START store081A2AD2 (paused PC081A2AD4). Native
+  second-init/calendar/idle-route/image-renderer/full-refresh observers all
+  execute. The idle first-visit flag is1; this is no longer only the startup logo.
+- The selected image is resource3449, GIF89a at082A53B4+8. All16,384
+  framebuffer pixels at59CE0 match its independently decoded frame0 exactly,
+  SHA256 `f4fd860846ed9a2a665cd61e13477c834ba1c11d5fb45f6e423cb9a369413a06`.
+  Both software-producer and LCD-descriptor audits confirm the result.
+  DISPROVED for this transfer: the gray glyph fragments indicate a host crop,
+  stride, format or font-test failure. They are encoded asset content.
+- Frame3 at CPU184,918,928 repeats the same native frame0. Encoded five-frame
+  delays do not establish full playback or physical timing. Source and
+  [post-logo evidence](post-logo-animation.md) remain external; Home identity
+  and physical-key transition are still OPEN.
+- Continuing through the host window, before any key is sent, reaches MED
+  H16 output681073B4=0088 at080D97C4, CPU184,939,918. Native programs285,498,
+  frames3, host key events0 and native key callbacks0. Its explicit firmware
+  literal and16-word ROM loop identify a bounded audio configuration copy;
+  the unfamiliar address is not evidence for a corrupted pointer or broad map.
+- MMI has sent an audio request and yielded to the higher-priority MED task.
+  The captured state does not show MMI polling DSP completion. External
+  `post-logo-mmio-before-key-checkpoint/diagnostic.json` SHA256 is
+  `ea0f23a59e1d454a9776dab0ecb004465103cb8df84c7b76dfb4f1f992827fa6`.
+- Animation/display/metadata checks pass99 cases without skips. No display
+  behavior changed to produce the matching asset, and no Home/key acceptance
+  is inferred from the GIF alone.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted

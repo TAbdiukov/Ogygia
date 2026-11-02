@@ -163,3 +163,12 @@ record initialization is in group2. The bounded recurrence now rechecks every
 actual gap and absolute cursor at the four nonterminal548-credit boundaries;
 it never creates a gap from a counter ordinal. Native1097 and strict negative
 regressions pass; later arrival, Home and physical-key acceptance remain open.
+
+Native execution reaches a post-logo image transfer at CPU179,683,229. Every
+pixel equals frame0 of the selected firmware GIF3449; enlarged gray fragments
+are intentional asset content, not a display projection failure. The native
+idle/image/refresh path executes, but Home/key acceptance remains open.
+After a second identical transfer, MED audio setup reaches the next exact
+MCU-output boundary681073B4=0088/080D97C4 at CPU184,939,918, before any host
+key event. Raw/original-C/source evidence identifies a16-halfword coefficient
+copy; unknown DSP execution and completion remain diagnostic.

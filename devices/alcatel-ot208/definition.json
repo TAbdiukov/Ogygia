@@ -49,9 +49,17 @@
       "name": "Native first ALCATEL startup frame",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy; Home and later UI rendering remain open.",
+      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy; unlocked post-logo image evidence is separate. Home and interactive UI acceptance remain open.",
       "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py; src/ot208/window.py:OT208Window",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
+    },
+    {
+      "name": "Native post-logo image decode and display transfer",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN; HOST_FIXTURE",
+      "limits": "The unlocked native idle drawing path transfers128x128 pixels matching every pixel of selected GIF frame0. The five encoded frame delays do not establish playback or physical timing. Home and host-key transitions remain unaccepted.",
+      "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py:LCDFrameCapture",
+      "evidence": ["docs/devices/alcatel-ot208/post-logo-animation.md", "tests/test_ot208_post_logo_animation.py"]
     },
     {
       "name": "Physical-contact keypad transport and host ownership",
