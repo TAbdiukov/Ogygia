@@ -99,6 +99,45 @@ def test_short_context_frame_and_native_current_task_are_observed(monkeypatch):
     assert event['current_tcb'] == 0x10000 and event['frame_kind'] == 0
 
 
+@pytest.mark.parametrize('kind,size', [(0, 0x30), (1, 0x48)])
+def test_dispatch_does_not_consume_opaque_saved_general_registers(monkeypatch, kind, size):
+    observer, machine, image, low, sram, registers, reads = fixture(monkeypatch)
+    saved_sp = 0x202B8
+    registers[0] = 0x10000
+    struct.pack_into('<2I', low, saved_sp, kind, 0x80000033)
+    struct.pack_into('<I', low, saved_sp + size - 4, 0x080E35FE)
+    original_read = machine.read
+    def guarded_read(address, count):
+        if address < saved_sp + 10 and saved_sp + 8 < address + count:
+            raise Trap('unknown saved R0 lanes must remain opaque')
+        return original_read(address, count)
+    machine.read = guarded_read
+    before = bytes(image), bytes(low), bytes(sram)
+    event = observer.observe(evidence.DISPATCH_ENTRY)
+    assert event['errors'] == [] and event['frame_kind'] == kind
+    assert (event['saved_cpsr'], event['resume_pc']) == (0x80000033, 0x080E35FE)
+    assert (saved_sp, 8) in reads and (saved_sp + size - 4, 4) in reads
+    assert (saved_sp, size) not in reads
+    assert (bytes(image), bytes(low), bytes(sram)) == before
+    with pytest.raises(Trap, match='remain opaque'):
+        machine.read(saved_sp + 8, 4)
+
+
+@pytest.mark.parametrize('offset', [0, 4, 0x44])
+def test_dispatch_still_rejects_unknown_kind_flags_or_return_pc(monkeypatch, offset):
+    observer, machine, _, _, _, registers, _ = fixture(monkeypatch)
+    registers[0] = 0x10000
+    original_read = machine.read
+    def guarded_read(address, size):
+        if address <= 0x202B8 + offset < address + size:
+            raise Trap('essential saved frame field is unknown')
+        return original_read(address, size)
+    machine.read = guarded_read
+    with pytest.raises(Trap, match='essential saved frame'):
+        observer.observe(evidence.DISPATCH_ENTRY)
+    assert observer.counts['confirmed_dispatches'] == 0
+
+
 @pytest.mark.parametrize('change,error', [
     ('entry', 'creation_tcb_disagrees_with_arguments'),
     ('return_frame', 'creation_return_frame_mismatch'),

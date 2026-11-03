@@ -139,6 +139,7 @@ from .opaque_sim_retry_status import OpaqueSIMRetryStatusRead
 from .virtual_sim_initial_retries import VirtualSIMInitialRetries
 from .virtual_fm_no_ack import VirtualFMNoAck
 from .virtual_fm_id_no_ack import VirtualFMIDNoAck
+from .fm_irq_spill import FMIRQSpillRestore
 from .idle_sleep import MCUIdleSleep
 from .virtual_otp_marker import VirtualOTPMarkerInput
 from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
@@ -808,7 +809,12 @@ class OT208Board:
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
         pending_control = getattr(self.machine, '_active_opaque_control', None)
+        irq_spill = getattr(self.machine, 'fm_irq_spill', None)
+        suspended_fm = (irq_spill is not None and irq_spill.irq_active
+            and pending_control is self.machine.virtual_fm_no_ack
+            and irq_spill.preflight_device_write(address, width, value, pc=reg(15), sp=reg(13)))
         if (pending_control is not None and pending_control.sequence_pending
+                and not suspended_fm
                 and pending_control in (getattr(self.machine, 'virtual_sim_no_atr', None),
                                         getattr(self.machine, 'virtual_sim_card', None),
                                         getattr(self.machine, 'opaque_sim_t0_diagnostics', None),
@@ -1028,6 +1034,8 @@ class OT208Board:
                         getattr(self.machine, 'virtual_sim_no_atr', None),
                         getattr(self.machine, 'dsp_calibration', None),
                         getattr(self.machine, 'opaque_frame_marker', None)):
+            if suspended_fm and control is self.machine.virtual_fm_no_ack:
+                continue  # Its exact IRQ preflight passed; ordinary device owners still decide.
             if (control is not None and control.write_override(address, width, value,
                     pc=reg(15), sp=reg(13))):
                 if (control.sequence_pending
@@ -1422,6 +1430,7 @@ class OT208Machine(CoreMachine):
         self.opaque_dsp_masked_echo = None
         self.opaque_dsp_bit0_control = None
         self.opaque_dsp_bit0_clear = None
+        self.fm_irq_spill = None
         self.opaque_audio_off_control = None
         self.opaque_second_audio_off_control = None
         self.opaque_third_audio_off_control = None
@@ -2183,6 +2192,20 @@ class OT208Machine(CoreMachine):
                 memory_read=self.read, registers=lambda n: self.cpu.reg(n),
                 gpio_snapshot=self.gpio.snapshot, mmio_history=lambda: list(self.board.gpio_accesses),
                 legacy_snapshot=self.virtual_fm_no_ack.trace_snapshot, enabled=True)
+            from unicorn.arm_const import UC_ARM_REG_SPSR
+            self.fm_irq_spill = FMIRQSpillRestore(self.firmware.data,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                cpsr=lambda: self.cpu.cpsr, spsr=lambda: self.uc.reg_read(UC_ARM_REG_SPSR),
+                last_exception=lambda: self.cpu.last_exception,
+                fm_owner=lambda: self.virtual_fm_no_ack, active_control=lambda: self._active_opaque_control,
+                gpio_snapshot=self.gpio.snapshot, sim_diagnostics=lambda: self.opaque_sim_t0_diagnostics,
+                enabled=True)
+            # The active opaque hook covers all IRQ writes. These narrow hooks
+            # retain spill authority after the foreground extractor has retired.
+            for word in (0x4000541C, 0x29304):
+                self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_fm_irq_read, begin=word-63, end=word+3)
+                self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_fm_irq_persistent_write, begin=word-63, end=word+3)
+                self.uc.hook_add(UC_HOOK_CODE, self.observe_fm_irq_fetch, begin=word-3, end=word+3)
             self.trace('boot', 'virtual_fm_no_ack_policy', classification='EMULATOR POLICY',
                 scope='guarded native FM address probes use virtual non-acknowledgment; physical tuner UNKNOWN')
             self.trace('boot', 'virtual_fm_id_no_ack_policy', classification='EMULATOR POLICY',
@@ -2609,6 +2632,9 @@ class OT208Machine(CoreMachine):
         sim_t0 = getattr(self, 'opaque_sim_t0_diagnostics', None)
         if sim_t0 is not None:
             sim_t0.check_functional_read(address, size)
+        irq_spill = getattr(self, 'fm_irq_spill', None)
+        if irq_spill is not None:
+            irq_spill.check_functional_read(address, size)
         return super().read(address, size)
 
     def check_ordinary_memory_read(self, address, size):
@@ -2899,13 +2925,17 @@ class OT208Machine(CoreMachine):
         self.arm_opaque_control_sequence(self.opaque_debug_control)
 
     def arm_opaque_control_sequence(self, control):
-        if self._opaque_debug_write_hook is not None:
-            raise Trap('An opaque DSP-control sequence was already armed')
+        nested = self._opaque_debug_write_hook is not None
+        if nested:
+            if self.fm_irq_spill is None:
+                raise Trap('An opaque DSP-control sequence was already armed')
+            self.fm_irq_spill.begin_nested(control)
         if control is self.opaque_bfe_setup:
             self.install_bfe_setup_memory_guards()
         self._active_opaque_control = control
-        self.opaque_debug_gate.arm()
-        self._opaque_debug_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_debug_write)
+        if not nested:
+            self.opaque_debug_gate.arm()
+            self._opaque_debug_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_debug_write)
         event = ('virtual_sim_card_control_read' if control is getattr(self, 'virtual_sim_card', None)
                  else 'virtual_sim_control_read' if control is getattr(self, 'virtual_sim_no_atr', None)
                  else 'virtual_sim_deactivation_control_read' if control is getattr(self, 'virtual_sim_deactivation', None)
@@ -2945,15 +2975,31 @@ class OT208Machine(CoreMachine):
         control = self._active_opaque_control
         if control is None:
             return
+        irq_spill = self.fm_irq_spill
+        if irq_spill is not None and control is self.virtual_fm_no_ack:
+            try:
+                if irq_spill.observe_instruction(address):
+                    return
+            except Trap as error:
+                self.pending = ('trap', str(error))
+                self.uc.emu_stop()
+                return
         self._check_opaque(control.observe_instruction, address,
             r0=self.cpu.reg(0), r1=self.cpu.reg(1), r2=self.cpu.reg(2),
             cpsr=self.cpu.cpsr, sp=self.cpu.reg(13))
+        if self.pending is not None:
+            return
         if not control.sequence_pending:
-            self.opaque_debug_gate.disarm()
-            if self._opaque_debug_write_hook is not None:
-                self.uc.hook_del(self._opaque_debug_write_hook)
-                self._opaque_debug_write_hook = None
-            self._active_opaque_control = None
+            if irq_spill is not None and irq_spill.nested_active:
+                if not self._check_opaque(irq_spill.finish_nested, control):
+                    return
+                self._active_opaque_control = self.virtual_fm_no_ack
+            else:
+                self.opaque_debug_gate.disarm()
+                if self._opaque_debug_write_hook is not None:
+                    self.uc.hook_del(self._opaque_debug_write_hook)
+                    self._opaque_debug_write_hook = None
+                self._active_opaque_control = None
             if control is getattr(self, 'virtual_sim_card', None):
                 self.trace('boot', 'virtual_sim_card_activation_request', **control.snapshot())
                 self.request_deadline_reschedule()
@@ -3020,9 +3066,28 @@ class OT208Machine(CoreMachine):
 
     def observe_opaque_debug_write(self, uc, access, address, width, value, user):
         control = self._active_opaque_control
+        irq_spill = self.fm_irq_spill
+        if (irq_spill is not None and irq_spill.irq_active
+                and control is self.virtual_fm_no_ack):
+            self._check_opaque(irq_spill.observe_guest_write, address, width, value, pc=self.cpu.reg(15))
+            return
         if control is not None and control.sequence_pending:
             self._check_opaque(control.observe_guest_write,
                                address, width, value, pc=self.cpu.reg(15))
+
+    def observe_fm_irq_read(self, uc, access, address, width, value, user):
+        self._check_opaque(self.fm_irq_spill.check_guest_read, address, width)
+
+    def observe_fm_irq_persistent_write(self, uc, access, address, width, value, user):
+        # The active hook is the single write feed during suspension, regardless
+        # of Unicorn's registration order. Never count a native store twice.
+        if (not self.fm_irq_spill.irq_active
+                or self._active_opaque_control is not self.virtual_fm_no_ack):
+            self._check_opaque(self.fm_irq_spill.observe_guest_write,
+                address, width, value, pc=self.cpu.reg(15))
+
+    def observe_fm_irq_fetch(self, uc, address, width, user):
+        self._check_opaque(self.fm_irq_spill.check_code_fetch, address, width)
 
     def observe_sim_diagnostic_read(self, uc, access, address, width, value, user):
         self._check_opaque(self.opaque_sim_diagnostics.check_guest_read, address, width)
@@ -3715,6 +3780,7 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_fm_no_ack', None) is not None else None),
                     virtual_fm_id_no_ack=(self.virtual_fm_id_no_ack.snapshot()
                         if getattr(self, 'virtual_fm_id_no_ack', None) is not None else None),
+                    fm_irq_spill=(self.fm_irq_spill.snapshot() if self.fm_irq_spill is not None else None),
                     opaque_dsp_bit0_control=(self.opaque_dsp_bit0_control.snapshot()
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
                     opaque_dsp_bit0_clear=(self.opaque_dsp_bit0_clear.snapshot()

@@ -206,12 +206,18 @@ class NativeTaskEvidence:
                               and saved_sp + size <= tcb['stack_base'] + tcb['stack_size']):
                         event['errors'].append('saved_frame_outside_task_stack')
                     else:
-                        frame, error = self._read(saved_sp, size, writable=True)
+                        # Dispatch evidence consumes only the known frame kind,
+                        # CPSR and return PC. Saved general registers may retain
+                        # opaque peripheral lanes; they are not observer inputs.
+                        error = self._memory_error(saved_sp, size, writable=True)
+                        resume, read_error = (self._read(saved_sp + size - 4, 4, writable=True)
+                                              if error is None else (None, error))
+                        error = error or read_error
                         if error:
                             event['errors'].append('saved_frame:' + error)
                         else:
-                            event.update(frame_kind=kind, saved_cpsr=self._word(frame, 4),
-                                         resume_pc=self._word(frame, size - 4))
+                            event.update(frame_kind=kind, saved_cpsr=self._word(header, 4),
+                                         resume_pc=self._word(resume, 0))
                 if not event['errors']:
                     self.counts['confirmed_dispatches'] += 1
         else:

@@ -2834,3 +2834,26 @@ See [CPU confinement and actual boundaries](cpu-control-confinements-v38.md),
 and [performance measurements](performance.md). Physical FM/DSP data, complete
 cold Home/settings durability and shared physical-keyboard acceptance remain
 UNKNOWN or open; prior no-SIM Home and native IMEI acceptance are preserved.
+
+## Native interrupt resumes FM and SIM initialization — 2026-11-04
+
+**CONFIRMED:** [the IRQ spill/restore owner](fm-irq-spill-evidence.md) now runs
+the real timer interrupt at FM sample770, the native context save, an existing
+SIM diagnostic and the native exception return before the original FM
+extraction. It introduces no read value or timing change. The normal archive
+at CPU100336454/device111861536 retains both unknown saved copies and all
+previous FM/SIM histories. Functional/DMA reads and fetches of those lanes
+remain diagnostic until actual known-source stores overwrite them.
+
+**DISPROVED:** the task observer needs the entire saved general-register
+payload to record dispatch. Fresh bounded header/return-PC reads preserve
+the original evidence while leaving unused opaque R0 untouched. Essential
+unknown flags, frame kind or resume PC still reject. The configured combined
+IRQ/observer/predecessor suite passes85 cases without skips.
+
+The unchanged final-source continuation observes64 test-card transactions
+and896 completed FM masks before a new receive-input context diagnostic at
+081835CE. The saved-state path now bypasses the100-million-admission boot
+prefix during investigation. The original underflow consumer's new native
+slot/caller must be proved before supplying another test word. Native
+SIM-present Home and final shutdown remain open.

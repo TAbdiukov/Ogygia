@@ -46,7 +46,8 @@ JOB2_INPUT_POLICY = 'coherent-native-boundary-explicit-job2-underflow-v35'
 FEELING_OFF_FF_POLICY = 'coherent-native-boundary-feeling-off-queued-ff-v36'
 FEELING_OFF_STOP_POLICY = 'coherent-native-boundary-feeling-off-stop-v37'
 CPU_CONFINEMENT_POLICY = 'coherent-native-boundary-proved-cpu-control-confinements-v38'
-POLICY = 'coherent-native-boundary-resource99-analog-low2-v39'
+RESOURCE99_LOW2_POLICY = 'coherent-native-boundary-resource99-analog-low2-v39'
+POLICY = 'coherent-native-boundary-fm-irq-spill-confinement-v40'
 
 
 def state_adapter():
@@ -117,6 +118,7 @@ CLASSES = tuple('ot208.' + name for name in (
     'opaque_vlb_control.OpaqueAFEVLBControl', 'opaque_vlb_set.OpaqueAFEVLBSet',
     'virtual_calibration_failure.VirtualCalibrationFailureInputs',
     'virtual_frame_marker.VirtualFrameMarkerInput', 'virtual_fm_no_ack.VirtualFMNoAck',
+    'fm_irq_spill.FMIRQSpillRestore',
     'virtual_fm_id_no_ack.VirtualFMIDNoAck', 'virtual_otp_marker.VirtualOTPMarkerInput',
     'virtual_receive_underflow.VirtualReceiveUnderflowInputs',
     'virtual_deferred_receive_underflow.VirtualDeferredReceiveUnderflowInputs',
@@ -180,6 +182,7 @@ EXCLUDED.update({
     'OpaqueDSPDebugControl': ('_image', '_state_callbacks'),
     'OpaqueDSPAudioControl': ('_image', '_state_callbacks'),
     'KnownMCUSherif': ('_state_callbacks', '_word_callbacks'),
+    'FMIRQSpillRestore': ('_image', '_sim'),
     'VirtualKeytoneStart': ('_image', '_write_count'),
     'VirtualSecondKeytoneStart': ('_image', '_write_count', '_queued_zero',
         '_queued_ff', '_pending_ff_restart'),
@@ -427,12 +430,20 @@ def _prior_schemas_with_cpu_confinements(machine):
           for config,omitted in _prior_schemas_with_shutdown_stop(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_resource99_low2(machine):
     """An actual later partial-output receipt is never reconstructed."""
     added=('opaque_shutdown_analog_low2',)
     return ((dict(configuration(machine),state_policy=CPU_CONFINEMENT_POLICY),added),
         *((config,tuple(dict.fromkeys((*omitted,*added))))
           for config,omitted in _prior_schemas_with_cpu_confinements(machine)))
+
+
+def _prior_schemas(machine):
+    """Retain exact V39 partial authority; add only an unissued CPU observer."""
+    added = ('fm_irq_spill',)
+    return ((dict(configuration(machine), state_policy=RESOURCE99_LOW2_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_resource99_low2(machine)))
 
 
 def configuration_variants(machine):
@@ -511,6 +522,7 @@ def before_save(machine):
         machine.sim_dma.validate_state()
     if machine.opaque_sim_t0_diagnostics is not None:
         machine.opaque_sim_t0_diagnostics.validate_state()
+    _validate_fm_irq_spill(machine)
     if machine.flash_bus is not None:
         machine.flash_bus.restore()  # Retire temporary bus overlays, not commands.
     meter = machine.instruction_meter
@@ -582,11 +594,12 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            missing_analog_fields.add('_shutdown_audio_low2')
-            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY):
+            if config['state_policy'] != RESOURCE99_LOW2_POLICY:
+                missing_analog_fields.add('_shutdown_audio_low2')
+            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -772,6 +785,22 @@ def _validate_native_cancellation(machine):
         raise ValueError('Invalid OT208 native receive cancellation history: '+str(error)) from error
 
 
+def _validate_fm_irq_spill(machine):
+    from .fm_irq_spill import FMIRQSpillRestore
+    owner = machine.fm_irq_spill
+    if machine.profile.fm_serial_policy != 'virtual-no-ack':
+        if owner is not None:
+            raise ValueError('OT208 strict FM profile cannot import an IRQ spill owner')
+        return
+    if (type(owner) is not FMIRQSpillRestore or owner.enabled is not True
+            or owner._fm() is not machine.virtual_fm_no_ack
+            or getattr(owner._read, '__self__', None) is not machine
+            or getattr(owner._gpio, '__self__', None) is not machine.gpio
+            or owner._sim is None or owner._sim() is not machine.opaque_sim_t0_diagnostics):
+        raise ValueError('OT208 FM IRQ spill lost its actual foreground/memory/GPIO bindings')
+    owner.validate_state()
+
+
 def _validate_runtime_epoch(machine):
     owner=machine.dsp_runtime_request_epoch
     if owner is None:return
@@ -881,6 +910,7 @@ def after_load(machine):
         machine.sim_dma.validate_state()
     if machine.opaque_sim_t0_diagnostics is not None:
         machine.opaque_sim_t0_diagnostics.validate_state()
+    _validate_fm_irq_spill(machine)
     retries, diagnostics = machine.virtual_sim_initial_retries, machine.opaque_sim_diagnostics
     if diagnostics is not None and diagnostics._epoch_id:
         if retries is None or retries._activation is None or retries._activation._epoch_id != diagnostics._epoch_id:

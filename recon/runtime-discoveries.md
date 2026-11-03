@@ -820,3 +820,19 @@ See [current runtime findings](../docs/devices/alcatel-ot208/runtime-discoveries
 [CPU confinement](../docs/devices/alcatel-ot208/cpu-control-confinements-v38.md),
 [resource99 stop](../docs/devices/alcatel-ot208/shutdown-resource99-stop.md) and
 [native receive credit](../docs/devices/alcatel-ot208/receive-job-epochs.md).
+
+## OT-208 interrupt-safe FM continuation — 2026-11-04
+
+CONFIRMED: finalV40 executes the original IRQ/context-save path at sample770,
+the already-supported SIM command61 diagnostic, original LDM exception return
+and unchanged FM extraction. Its normal complete archive is at CPU100336454/
+device111861536. Both source-derived saved R0 copies remain tainted after the
+register's native extraction; no IRQ is deferred or unknown GPIO lane learned.
+DISPROVED: task-dispatch diagnostics need to consume the entire saved frame.
+Only fresh known header and return-PC fields are required; full bounds and
+essential-field rejection remain intact. The combined85 checks pass0skip.
+
+An unchanged continuation reaches896 completed FM masks and64 test-card
+transactions, then diagnoses the first receive consumer's changed slot/caller
+at081835CE. This is the next evidence task, not SIM-present Home acceptance.
+See [native IRQ evidence](../docs/devices/alcatel-ot208/fm-irq-spill-evidence.md).
