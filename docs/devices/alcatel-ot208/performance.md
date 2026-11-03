@@ -270,3 +270,43 @@ The harness records and excludes two setup mistakes before measurement: the
 LCD owner's path and an initially unseeded retained canvas for a partial ROI.
 Firmware, source copies, reports and all six complete control archives remain
 external under the named research directory.
+
+## Bounded receive-job event records — 2026-11-04
+
+**Implemented and measured:** the replacement-job event trace previously deep
+copied every request, native pre-store and commit for each input word. Following
+the existing first-job trace and OT-756's bounded diagnostic views, it now copies
+only the latest detached records and current counters. Each event still carries
+the latest input and native credit-return record. Full `snapshot()` diagnostics
+and all saved histories are unchanged. No validation is cached or omitted, no
+input credit is granted, and every native instruction/device event still runs.
+
+The external `research/performance-epoch-trace-20261104` experiment uses the
+frozen V38/credit source checked in `ac1c517`. The candidate differs only in the
+trace method and its new projection helper. Four ordered reference/candidate/
+candidate/reference legs normally load the same actual548 pre-input archive.
+For each leg,250 trace constructions use that real548-record history:
+
+| Variant | Two wall samples for250 projections | Median |
+| --- | --- | --- |
+| Full-history copy |22,849.780 /27,055.123ms |24,952.451ms |
+| Latest detached records |95.072 /46.723ms |70.898ms |
+
+The median reduction is99.716% for this bounded host trace-construction workload.
+Seven regressions check that even2740-record histories are not traversed,
+returned nested data cannot modify native receipts, each event observes fresh
+progress, and a missing native credit return stays absent.
+
+Each leg then executes250,000 unchanged native admissions,73614442→73864442,
+device123078555. Each emits three actual receive-input events, reaches1644
+virtual words, and ends at the same native PC. All four complete archive
+payloads, CPU/banks, memory and model histories match apart from `created_utc`;
+projecting the old events produces exactly the candidate event records.
+All source hashes remain unchanged during each leg. The native wall samples
+2.337/2.826/2.456/3.372s do not establish an overall emulator speed improvement.
+
+The report SHA-256 is
+`65a1ed0e3393fdf5b358fe331942ce37adf77344edea2f4cd18df00b8bb18055`.
+Two initial candidate load failures caused by an omitted device-definition
+directory are recorded and excluded before timing or guest execution. The
+identical frozen definitions were supplied before all candidate measurements.

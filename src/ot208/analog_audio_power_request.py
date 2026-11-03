@@ -44,6 +44,7 @@ class AnalogAudioPowerRequest:
         self._keytone_cycle_outputs = None
         self._shutdown_zero = None
         self._shutdown_audio_ff = None
+        self._shutdown_audio_low2 = None
         self._second_shutdown_low2 = None
         self._second_keytone_zero = None
         self._second_keytone_ff = None
@@ -454,6 +455,15 @@ class AnalogAudioPowerRequest:
         self._shutdown_audio_ff=detached
         self.backing[PORT]=0xFF  # Authored bus output; reserved upper11 readback stays unknown.
 
+    def record_shutdown_audio_low2(self, *, request):
+        """Append resource99's actual masked output without a fictional Wood cycle."""
+        from .shutdown_analog_low2 import checked_publication
+        _guard(self.enabled is True and self._shutdown_audio_low2 is None,
+            'resource99 partial output authority is disabled or already spent')
+        record=checked_publication(self.snapshot(),self.backing.get(PORT),request)
+        self._shutdown_audio_low2=record
+        self.backing[PORT]=28  # Same-word representative; reserved upper11 remain unknown.
+
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED queued MCU power-control output; physical analog execution UNKNOWN',
@@ -519,6 +529,10 @@ class AnalogAudioPowerRequest:
         if shutdown_ff is not None:
             state.update(mcu_shutdown_audio_ff_requests=1,captured_shutdown_audio_ff=deepcopy(shutdown_ff),
                 partial_control_word=dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
+        shutdown_low2=getattr(self,'_shutdown_audio_low2',None)
+        if shutdown_low2 is not None:
+            state.update(mcu_shutdown_audio_low2_clears=1,captured_shutdown_audio_low2=deepcopy(shutdown_low2),
+                partial_control_word=dict(representative=28,known_mask=31,unknown_mask=0xFFE0))
         return state
 
     def trace_snapshot(self):

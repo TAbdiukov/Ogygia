@@ -44,6 +44,17 @@ class AnalogShutdownAudioFF:
             self._word,self._record,self._clock)=callbacks
         self.enabled=enabled
         self._request=self._sources=None
+        self._low2_successor=None
+
+    def configure_native_low2_successor(self,callback):
+        if not callable(callback) or self._low2_successor is not None:
+            raise ValueError('Feeling_Off FF requires one independent actual later low2 owner')
+        self._low2_successor=callback
+
+    def _current_authority(self):
+        from .shutdown_analog_low2 import retained_ff_view
+        receipt=self._low2_successor()if self._low2_successor is not None else None
+        return retained_ff_view(self._analog(),self._word(),receipt)
 
     @property
     def sequence_pending(self):return False
@@ -176,7 +187,10 @@ class AnalogShutdownAudioFF:
         """
         if self._request is None:return None
         self.validate_state()
-        return dict(captured_output=deepcopy(self._request),source_analog=deepcopy(self._sources['analog']))
+        result=dict(captured_output=deepcopy(self._request),source_analog=deepcopy(self._sources['analog']))
+        later=self._low2_successor()if self._low2_successor is not None else None
+        if later is not None:result['successor_low2']=later
+        return result
 
     def start_consumer_receipt(self):
         return dict(output=self.snapshot(),retained_zero=self.retained_zero_authority())
@@ -184,7 +198,7 @@ class AnalogShutdownAudioFF:
     def validate_state(self):
         def check(ok,why):
             if not ok:raise ValueError('Invalid OT208 Feeling_Off FF: '+why)
-        analog=self._analog();published=analog.get('captured_shutdown_audio_ff')
+        analog,word=self._current_authority();published=analog.get('captured_shutdown_audio_ff')
         check(type(self.enabled)is bool,'policy type changed')
         if self._request is None:
             check(self._sources is None and published is None,'unissued owner contains output history')
@@ -220,18 +234,23 @@ class AnalogShutdownAudioFF:
         expected=deepcopy(s['analog']);expected.update(authored_configuration_word=0xFF,
             mcu_shutdown_audio_ff_requests=1,captured_shutdown_audio_ff=request,
             partial_control_word=dict(representative=31,known_mask=31,unknown_mask=0xFFE0))
-        check(analog==expected and self._word()==0xFF,'known low5/unknown upper11 or old histories changed')
+        check(analog==expected and word==0xFF,'known low5/unknown upper11 or old histories changed')
 
 
 def retained_zero_view(analog,word,successor):
     """Validate the one later FF before comparing an earlier immutable zero."""
+    actual_word=word
     if successor is None:
         guard(type(analog.get('authored_configuration_word'))is int and type(word)is int
             and analog.get('authored_configuration_word')==word==0,
               'zero authority changed without the actual subsequent FF receipt')
         return analog,0
-    guard(type(successor)is dict and set(successor)=={'captured_output','source_analog'},
+    guard(type(successor)is dict and set(successor)in({'captured_output','source_analog'},
+        {'captured_output','source_analog','successor_low2'}),
           'historical source requires the independent accepted FF owner')
+    if 'successor_low2'in successor:
+        from .shutdown_analog_low2 import retained_ff_view
+        analog,word=retained_ff_view(analog,word,successor['successor_low2'])
     output,source=successor['captured_output'],successor['source_analog']
     guard(matches(output,dict(address=PORT,width=2,value=0xFF,pc=STORE_PC))
         and type(output.get('proof'))is dict and type(source)is dict
@@ -245,7 +264,7 @@ def retained_zero_view(analog,word,successor):
         partial_control_word=dict(representative=31,known_mask=31,unknown_mask=0xFFE0))
     guard(analog==expected and type(word)is int and word==0xFF,
           'later FF changed unrelated old histories or promoted reserved lanes')
-    return deepcopy(source),0xFF
+    return deepcopy(source),actual_word
 
 
 def checked_publication(analog,word,request):

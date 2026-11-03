@@ -17,6 +17,12 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
             analog_power_snapshot=analog_power_snapshot,authored_power_word=authored_power_word,
             afe_start_snapshot=afe_start_snapshot,wt_stop_snapshot=shutdown_stop_snapshot,enabled=enabled)
         self._off,self._power,self._retirement,self._queue=callbacks
+        self._low2_successor=None
+
+    def configure_native_low2_successor(self,callback):
+        if not callable(callback)or self._low2_successor is not None:
+            raise ValueError('Shutdown nonzero proof requires one actual later low2 owner')
+        self._low2_successor=callback
 
     def _context(self):
         stop=self._wt();request=stop.get('request');cursor=stop.get('am_cursor_before');slot=stop.get('shutdown_slot')
@@ -39,6 +45,10 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
 
     def _metadata(self):
         stop,off,ff,analog,afe=(callback()for callback in(self._wt,self._off,self._power,self._analog,self._afe))
+        word=self._word()
+        if self._low2_successor is not None:
+            from .shutdown_analog_low2 import retained_ff_view
+            analog,word=retained_ff_view(analog,word,self._low2_successor())
         receipt=checked_retirement(self._retirement())
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         _guard(matches(stop,common|dict(cycle_serial=13,program_serial=13,resource_id=0x99,
@@ -62,7 +72,7 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
             and matches(analog.get('partial_control_word'),dict(representative=31,known_mask=31,unknown_mask=0xFFE0))
             and matches(afe,common|dict(mcu_start_requests=1,pending_engine_request=True,
                 mcu_configuration_reads=1,mcu_configuration_reasserts=1,shared_operation_bus_word=1))
-            and type(self._word())is int and self._word()==255,
+            and type(word)is int and word==255,
             'only actual CPU-authored FF/known low1F is supported; no zero or physical readback inferred')
         return _digest((stop,off,ff,analog,afe,receipt))
 

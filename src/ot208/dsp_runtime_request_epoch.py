@@ -330,7 +330,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             native_pre_store=deepcopy(self._pre_stores[index]) if 0<=index<len(self._pre_stores) else None,
             native_commit=deepcopy(self._commits[index]) if 0<=index<len(self._commits) else None)
 
-    def trace_snapshot(self):return self.snapshot()
+    def trace_snapshot(self):
+        from .receive_job_epoch_trace import trace_snapshot
+        return trace_snapshot(self)
 
 
 def validated_output_batch(state,*,original_request_history_sha256,last_original_request_sha256,cancellation_snapshot):
