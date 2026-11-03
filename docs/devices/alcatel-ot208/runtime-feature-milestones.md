@@ -9,11 +9,11 @@ storage and power policies; it does not establish physical chip behavior.
 | --- | --- | --- |
 | Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star | Shared physical keyboard acceptance and further menu coverage |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,66 test-card transactions, IRQ/FM resumption and first three native receive records | Deferred receive-callback context, further initialization and SIM-present Home |
+| Local test SIM | Native ATR/BCCH,72 test-card transactions, IRQ/FM resumption, initial and deferred native receive records | Completed-DMA IDLE fence, further initialization and SIM-present Home |
 | Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM | Further assets/formats/routes; physical DSP remains unknown |
 | Persistence | Atomic NOR/records, fresh cold native protected-file read/checksum/update twice | Complete reboot/settings-change/reboot |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
-| Shutdown | Native cancellation, Feeling_Off programming/start/stop, nonzero test and same-word low2 clear | Following queued zero, final storage/RTC control, flush and off window |
+| Shutdown | Native cancellation, Feeling_Off programming/start/stop, low2 clear, final queued zero and AFE cleanup | Later retained-zero SIM probe, final storage/RTC control, flush and off window |
 | Performance | Measured write-dispatch, RGB projection and bounded event-trace improvements; full-state comparisons | Further workload-specific measurements preserving clocks and diagnostics |
 
 Each new WT stop has its own request and budget. Native software executes the
@@ -30,10 +30,10 @@ and [performance](performance.md). Component tests do not establish the pending
 complete firmware acceptance routes.
 
 The persisted cold boot independently reaches1096 captured new scan commands
-and1095 native software results/3285 deliberate virtual words, following the
-actual native credit addition to1096. The original164 and all1096 new radio
+and1096 native software results/3288 deliberate virtual words, following the
+actual native credit additions to1096 and1644. The original164 and all1096 new radio
 commands remain pending as DSP work; test words are not physical RF
-measurements or DSP completion. The next empty1096 input remains diagnostic. See
+measurements or DSP completion. Output/input1097 remains diagnostic. See
 [receive job epochs](receive-job-epochs.md). A supported no-SIM Home and saved
 state do not establish this later cold-boot path's completion.
 
@@ -44,5 +44,9 @@ inventing an entire peripheral word. Essential unknown behavior still stops
 diagnostically. The [interrupt-safe continuation](fm-irq-spill-evidence.md)
 preserves unknown saved copies while the native timer, SIM logger and FM
 extractor execute. The first NVRAM caller context now joins its native saved
-register frame without inventing a BPI setup history. The following deferred
-caller still needs its separate proof before more test input.
+register frame without inventing a BPI setup history. Its separately proved
+deferred caller executes the selected triplet; later original-job words reach
+the completed-DMA IDLE fence. No pending card reply is consumed to pass it.
+The shutdown branch separately reaches its
+[final analog/AFE cleanup](shutdown-final-cleanup.md), followed by a new SIM
+caller which remains diagnostic.

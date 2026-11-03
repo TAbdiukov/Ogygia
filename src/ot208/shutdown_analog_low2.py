@@ -34,8 +34,12 @@ def checked_publication(analog,word,request):
 def retained_ff_view(analog,word,receipt):
     """Validate one later MCU partial output before deriving an old FF view."""
     if receipt is None:return analog,word
-    _guard(type(receipt)is dict and set(receipt)=={'source_analog','captured_output'},
+    _guard(type(receipt)is dict and set(receipt)in({'source_analog','captured_output'},
+        {'source_analog','captured_output','successor_zero'}),
         'past FF source requires its separate actual later partial publication')
+    if 'successor_zero'in receipt:
+        from .shutdown_final_zero import retained_low2_view
+        analog,word=retained_low2_view(analog,word,receipt['successor_zero'])
     source,output=receipt['source_analog'],receipt['captured_output']
     checked_publication(source,255,output)
     expected=deepcopy(source);expected.update(authored_configuration_word=28,
@@ -54,10 +58,21 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
         if any(not callable(fn)for fn in callbacks):raise ValueError('Resource99 low2 requires its actual independent receipts')
         self._off,self._power,self._queue,self._publisher=callbacks
         self._publication=None
+        self._zero_successor=None
+        self._final_afe=None
         super().__init__(image,memory_read=memory_read,registers=registers,
             analog_power_snapshot=analog_power_snapshot,authored_power_word=authored_power_word,
             first_read_snapshot=first_read_snapshot,afe_start_snapshot=afe_start_snapshot,
             wt_stop_snapshot=shutdown_stop_snapshot,record_partial_clear=self._publish,enabled=enabled)
+
+    def configure_native_zero_successor(self,callback):
+        if not callable(callback)or self._zero_successor is not None:
+            raise ValueError('Resource99 low2 requires one distinct actual later zero')
+        self._zero_successor=callback
+
+    def configure_final_afe_successor(self,callback):
+        if not callable(callback)or self._final_afe is not None:raise ValueError('Final AFE successor must be independently bound once')
+        self._final_afe=callback
 
     def _context(self):
         _guard(self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,26,26)
@@ -72,6 +87,13 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
 
     def _metadata(self):
         analog,first,afe,stop,off,ff=(fn()for fn in(self._analog,self._first,self._afe,self._wt,self._off,self._power))
+        if self._final_afe is not None:
+            from .shutdown_final_cleanup import retained_afe_view
+            afe,_=retained_afe_view(afe,afe.get('shared_operation_bus_word'),self._final_afe())
+        word=self._word()
+        if self._zero_successor is not None:
+            from .shutdown_final_zero import retained_low2_view
+            analog,word=retained_low2_view(analog,word,self._zero_successor())
         source=self._source_analog if self._source_analog is not None else analog
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         _guard(matches(first,common|dict(scope='actual-native-feeling-off-stop13',program_serial=13,resource_id=0x99,
@@ -90,7 +112,7 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
             expected.update(authored_configuration_word=28,mcu_shutdown_audio_low2_clears=1,
                 captured_shutdown_audio_low2=self._publication,
                 partial_control_word=dict(representative=28,known_mask=31,unknown_mask=0xFFE0))
-        _guard(analog==expected and type(self._word())is int and self._word()==(28 if self._global_store else 255)
+        _guard(analog==expected and type(word)is int and word==(28 if self._global_store else 255)
             and source.get('partial_control_word')==dict(representative=31,known_mask=31,unknown_mask=0xFFE0),
             'same-word publication changed earlier records, controls or reserved uncertainty')
         _guard(self._fixed_parents is None or self._fixed_parents==_digest((first,afe,stop)),
@@ -115,7 +137,10 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
     def historical_ff_authority(self):
         if not self._completed:return None
         self.validate_state()
-        return dict(source_analog=deepcopy(self._source_analog),captured_output=deepcopy(self._publication))
+        result=dict(source_analog=deepcopy(self._source_analog),captured_output=deepcopy(self._publication))
+        later=self._zero_successor()if self._zero_successor is not None else None
+        if later is not None:result['successor_zero']=later
+        return result
 
     def validate_state(self):
         if not all(type(v)is bool for v in(self.enabled,self._issued,self._completed,self._board_store,self._global_store)):

@@ -54,13 +54,14 @@ def test_actual_1096_boundary_complete_archive_roundtrip_retains_all_pending_req
     assert compare(m,clone)['equal']
 
 
-def test_unvisited_second_empty_triplet_cannot_borrow_the_first_credit_receipt(evidence):
+def test_disabled_later_empty_policy_cannot_borrow_the_first_credit_receipt(evidence):
     m=savestates.load_state(OT208Machine(evidence[0],evidence[2]),evidence[1])
     owner=m.dsp_runtime_request_epoch
     before=deepcopy((owner._requests,owner._pre_stores,owner._commits,owner._native_end,
         owner._input_context,owner._input_last_job,owner._input_latest,owner._input_triplet))
-    with pytest.raises(Trap,match='finite observed job'):
-        m.run(1,quantum=1)
+    from ot208.receive_job_epoch_empty_credit import read_empty_credit_input
+    assert read_empty_credit_input(owner,0x50000110,2,pc=0x0818365E,sp=m.cpu.reg(13),
+        timing_snapshot=m.tdma_clock.snapshot,marker_snapshot=m.virtual_frame_marker.snapshot) is None
     assert (owner._input_words,owner._input_serial,owner._input_stage)==(3285,1096,0)
     assert (owner._requests,owner._pre_stores,owner._commits,owner._native_end,
         owner._input_context,owner._input_last_job,owner._input_latest,owner._input_triplet)==before

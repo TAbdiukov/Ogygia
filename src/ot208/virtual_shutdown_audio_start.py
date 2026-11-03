@@ -46,6 +46,11 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         self._pre=self._accepted_request=self._request_commit=None
         self._power_snapshot=None
         self._stop_snapshot=None
+        self._final_afe=None
+
+    def configure_final_afe_successor(self,callback):
+        if not callable(callback)or self._final_afe is not None:raise ValueError('Final AFE successor must be independently bound once')
+        self._final_afe=callback
 
     def configure_native_stop(self,callback):
         if not callable(callback) or self._stop_snapshot is not None:
@@ -94,6 +99,9 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
     def _predecessors(self,*,after_request=False):
         program,prior,analog,zero,off,clear,initial,afe=(self._program(),self._prior(),self._analog(),
             self._zero(),self._off(),self._clear(),self._initial(),self._afe())
+        if self._final_afe is not None:
+            from .shutdown_final_cleanup import retained_afe_view
+            afe,_=retained_afe_view(afe,afe.get('shared_operation_bus_word'),self._final_afe())
         receipt=self._stop_receipt()
         if receipt is not None:
             from .virtual_shutdown_wt_stop import retained_stop_view,retained_start_view

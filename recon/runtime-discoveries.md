@@ -853,3 +853,22 @@ omitted-marker transitions. The next empty1096 input remains diagnostic in
 this slice; no further limit or DSP completion is inferred. Immutable groups
 pass101/0skip and152/1older-fixture-skip; skips are not passes. Existing native
 Home/IMEI and headless shared previews remain checked.
+
+## OT-208 deferred receive and final cleanup — 2026-11-04
+
+CONFIRMED: the separate registered NVRAM deferred caller executes its three
+selected virtual words. Unchanged continuation reaches72 TEST SIM transactions
+and73 completed payload transfers before the boot-only IDLE fence rejects its
+nonzero start history. DISPROVED: resetting the old quiet owner is justified;
+START8000 and the pending card reply remain actual state, with previous native
+STOP/ACK history retained.
+
+CONFIRMED: second-job input1096 and the original CPU1096→1644 credit return
+execute with3288 virtual words and an append-only native receipt. Output/input
+1097 remains a separate guard. CONFIRMED: the separate shutdown branch executes
+its final queued zero and AFE cleanup, then reaches a new SIM probe before
+storage/RTC/off. DISPROVED: its passive programming cursor must remain frozen
+after cleanup; only typed monotonic cursor advancement is admitted, with all
+captured sources/hashes and semantic fields retained. See the
+[current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md) and
+[final cleanup record](../docs/devices/alcatel-ot208/shutdown-final-cleanup.md).

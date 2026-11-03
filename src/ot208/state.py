@@ -47,7 +47,8 @@ FEELING_OFF_FF_POLICY = 'coherent-native-boundary-feeling-off-queued-ff-v36'
 FEELING_OFF_STOP_POLICY = 'coherent-native-boundary-feeling-off-stop-v37'
 CPU_CONFINEMENT_POLICY = 'coherent-native-boundary-proved-cpu-control-confinements-v38'
 RESOURCE99_LOW2_POLICY = 'coherent-native-boundary-resource99-analog-low2-v39'
-POLICY = 'coherent-native-boundary-fm-irq-spill-confinement-v40'
+FM_IRQ_SPILL_POLICY = 'coherent-native-boundary-fm-irq-spill-confinement-v40'
+POLICY = 'coherent-native-boundary-resource99-final-cleanup-v41'
 
 
 def state_adapter():
@@ -150,6 +151,9 @@ CLASSES = tuple('ot208.' + name for name in (
     'opaque_shutdown_analog_power.OpaqueShutdownAnalogPowerRead',
     'opaque_dsp_bit0_clear.OpaqueDSPBit0Clear',
     'shutdown_analog_low2.OpaqueShutdownAnalogLow2Clear',
+    'shutdown_final_zero.AnalogShutdownFinalZero',
+    'shutdown_final_cleanup.VirtualShutdownFinalOffInput',
+    'shutdown_final_cleanup.OpaqueAFEFinalShutdownClear',
     'virtual_keytone_epoch.VirtualKeytoneEpoch',
     'keytone_power_output_epoch.KeytonePowerOutputEpoch',
     'audio_runtime_epochs.AudioEpoch', 'audio_runtime_epochs.AudioRuntimeEpochManager',
@@ -187,11 +191,12 @@ EXCLUDED.update({
     'VirtualSecondKeytoneStart': ('_image', '_write_count', '_queued_zero',
         '_queued_ff', '_pending_ff_restart'),
     'VirtualShutdownAudioStart': ('_image', '_write_count', '_queued_zero', '_queued_ff',
-        '_pending_ff_restart', '_power_snapshot','_stop_snapshot'),
+        '_pending_ff_restart', '_power_snapshot','_stop_snapshot','_final_afe'),
     'VirtualShutdownWTStop': ('_image','_previous_stops','_previous_starts','_programming','_ff','_shutdown_start'),
-    'OpaqueShutdownAnalogPowerRead': ('_image','_off','_power','_retirement','_queue','_low2_successor'),
-    'OpaqueShutdownAnalogLow2Clear': ('_image','_off','_power','_queue','_publisher'),
+    'OpaqueShutdownAnalogPowerRead': ('_image','_off','_power','_retirement','_queue','_low2_successor','_final_afe'),
+    'OpaqueShutdownAnalogLow2Clear': ('_image','_off','_power','_queue','_publisher','_zero_successor','_final_afe'),
     'AnalogShutdownAudioFF': ('_image','_low2_successor'),
+    'VirtualShutdownFinalOffInput': ('_image','_zero_regs'),
     'VirtualKeytoneCycle': ('_image', '_write_count', '_queued_zero', '_queued_ff',
         '_pending_ff_restart', '_prior_stops', '_prior_starts'),
     'VirtualWTStopCycle': ('_image', '_previous_stops', '_previous_starts', '_programming'),
@@ -202,7 +207,7 @@ EXCLUDED.update({
     'OpaqueAFEShutdownClear': ('_image', '_successor_snapshot', '_successor_power'),
     'AnalogShutdownQueuedZero': ('_image','_successor_power'),
     'VirtualCommandedOffInput': ('_image','_successor_power','_successor_stop'),
-    'NativeShutdownAudioProgramming': ('_image','_write_count','_successor_power','_successor_stop'),
+    'NativeShutdownAudioProgramming': ('_image','_write_count','_successor_power','_successor_stop','_final_afe'),
     'VirtualKeytoneEpoch': ('_image', '_write_count', '_queued_zero', '_queued_ff',
         '_pending_ff_restart', '_prior_stops', '_prior_starts'),
     'KeytonePowerOutputCycle': ('_image', '_read', '_regs', '_keytone', '_programming',
@@ -438,12 +443,25 @@ def _prior_schemas_with_resource99_low2(machine):
           for config,omitted in _prior_schemas_with_cpu_confinements(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_fm_irq(machine):
     """Retain exact V39 partial authority; add only an unissued CPU observer."""
     added = ('fm_irq_spill',)
     return ((dict(configuration(machine), state_policy=RESOURCE99_LOW2_POLICY), added),
         *((config, tuple(dict.fromkeys((*omitted, *added))))
           for config, omitted in _prior_schemas_with_resource99_low2(machine)))
+
+
+def _prior_schemas(machine):
+    """The final input is prospective; exact V40 taint/history stays mandatory."""
+    if machine.profile.shutdown_final_policy!='strict':return ()
+    added=('analog_shutdown_final_zero','virtual_shutdown_final_off','opaque_afe_final_shutdown_clear')
+    variants=((dict(configuration(machine),state_policy=FM_IRQ_SPILL_POLICY),added),
+        *((config,tuple(dict.fromkeys((*omitted,*added))))for config,omitted in _prior_schemas_with_fm_irq(machine)))
+    result=[]
+    for config,omitted in variants:
+        config=deepcopy(config);config['profile'].pop('shutdown_final_policy',None)
+        result.append((config,omitted))
+    return tuple(result)
 
 
 def configuration_variants(machine):
@@ -594,12 +612,13 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            if config['state_policy'] != RESOURCE99_LOW2_POLICY:
+            missing_analog_fields.add('_shutdown_audio_final_zero')
+            if config['state_policy'] not in(RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY):
                 missing_analog_fields.add('_shutdown_audio_low2')
-            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY):
+            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -826,6 +845,13 @@ def _validate_runtime_epoch(machine):
 
 def after_load(machine):
     contract = machine._state_restore_contract
+    if 'opaque_afe_final_shutdown_clear'in contract.get('added_components',()):
+        final=machine.opaque_afe_final_shutdown_clear
+        if final is not None:
+            final.validate_state()
+            if final._issued or final._source_afe is not None:
+                raise ValueError('Fresh final AFE observer cannot contain reconstructed history')
+            final.backing=machine.board.config
     if contract.get('legacy_bpi_output_unknown') and machine.bpi.output is not None:
         raise ValueError('Legacy OT208 BPI output must remain unknown; no history reconstruction')
     _validate_cold_receive(machine)
@@ -1024,6 +1050,24 @@ def _validate_shutdown_start(machine):
         low2.validate_state()
         if (machine.analog_audio_power_request._shutdown_audio_low2 is None)!=(not low2._global_store):
             raise ValueError('OT208 resource99 partial authority has no matching actual global store')
+        from .shutdown_final_zero import AnalogShutdownFinalZero
+        from .shutdown_final_cleanup import VirtualShutdownFinalOffInput,OpaqueAFEFinalShutdownClear
+        final=machine.analog_shutdown_final_zero;test=machine.virtual_shutdown_final_off;clear=machine.opaque_afe_final_shutdown_clear
+        if (type(final)is not AnalogShutdownFinalZero or final.enabled is not True
+                or getattr(final._record,'__self__',None)is not machine.analog_audio_power_request
+                or getattr(low2._zero_successor,'__self__',None)is not final
+                or type(test)is not VirtualShutdownFinalOffInput
+                or test.enabled is not(machine.profile.shutdown_final_policy=='virtual-resource99-final-off')
+                or getattr(test._zero,'__self__',None)is not final
+                or type(clear)is not OpaqueAFEFinalShutdownClear or clear.enabled is not True
+                or getattr(clear._off,'__self__',None)is not test or clear.backing is not machine.board.config
+                or any(getattr(owner._final_afe,'__self__',None)is not clear for owner in
+                    (machine.shutdown_audio_programming,machine.virtual_shutdown_audio_start,
+                     machine.opaque_shutdown_analog_power,machine.opaque_shutdown_analog_low2))):
+            raise ValueError('OT208 final resource99 output/input/AFE roots lost their separate bindings or policy')
+        final.validate_state();test.validate_state();clear.validate_state()
+        if (machine.analog_audio_power_request._shutdown_audio_final_zero is None)!=(final._request is None):
+            raise ValueError('OT208 final zero authority has no matching actual native output')
     elif stop is not None:
         raise ValueError('OT208 strict Feeling_Off start cannot import a stop actor')
     elif machine.opaque_shutdown_audio_off_cycle is not None:
@@ -1032,6 +1076,8 @@ def _validate_shutdown_start(machine):
         raise ValueError('OT208 strict Feeling_Off start cannot import an analog actor')
     elif machine.opaque_shutdown_analog_low2 is not None:
         raise ValueError('OT208 strict Feeling_Off start cannot import a low2 actor')
+    elif any(getattr(machine,name)is not None for name in('analog_shutdown_final_zero','virtual_shutdown_final_off','opaque_afe_final_shutdown_clear')):
+        raise ValueError('OT208 strict Feeling_Off start cannot import final cleanup actors')
     from .analog_shutdown_audio_ff import AnalogShutdownAudioFF
     output=machine.analog_shutdown_audio_ff
     if selected:

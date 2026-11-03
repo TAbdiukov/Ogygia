@@ -540,3 +540,99 @@ without changing prior request/input receipts. Set
 The next empty1096 triplet
 and later native credit store remain diagnostic until separately checked;
 full cold Home and changed-setting persistence remain open.
+
+## Second exhausted interval: native publication and credit-call entry
+
+The next narrowly checked slice is `receive_job_epoch_empty_credit.py`.
+It supplies only own1096's three deliberate zero halfwords, with an intrinsic
+disabled default and the already selected finite job2 input policy. The native
+empty flag is0/1000, the pending/result/MCU queues are exhausted at their
+actual absolute cursors, and each saved gain comes from its own accepted
+command. The1093..1096 channels are882..885, with actual gains356. The prior
+907/908/316 timing tuple becomes908/909/316 with DTIRQ disabled; no fresh
+request or timing credit is invented. Marker315 must follow the real prior
+consumption and a fresh eligible MCU producer. The one-entry callback FIFO
+must contain the actual deferred/delimiter sequence.
+
+The original deferred three reads, conversion, filter and result publication
+execute unchanged. The new receipt retains the complete preceding normal
+interval, its actual pending-to-active/omitted-marker evidence, first deferred
+receipt and unchanged first native-credit receipt. The immutable first9/end
+ancestor validator uses the finite job's total bound; live input eligibility
+continues to come from the strict phase owner. Missing intermediate receipts
+cannot be derived from current RAM, flag1000 or a later limit. These changes
+add primitive receipt data inside existing fields; no archive class field or
+native guest-memory patch was added.
+
+The actual continuation is
+`runs/persistent-job2-second-empty-20261104-050000/next-boundary.ppst`, SHA-256
+`d0c08a1a35d6e2d9ca4aaa7eb6a7d8c9f76308454f618cd7c584e6cb14b630ee`.
+It is genuinely before the next native0819A740 call at
+CPU84390523/device145711064. Its observed R0/R1 are4/548, SP40005C3C and
+LR0819BA4F. The native job has issued/consumed1096/1096 and still has limit1096;
+all shared pending/result/MCU cursors are1260. BPI data6306/control15/events33/
+opaque11 include the actual next gap. New test words total3288. All1096 new
+DSP commands remain pending, and original request/input/end/first-credit
+histories compare unchanged. The declared immutable source copy has empty
+copy/execution change lists, no new contacts and no reconstructed history.
+
+The final combined41-case suite passes with zero skips in382.53seconds,
+including the original native three reads, source/order/timing/code negatives,
+partial-word and completed native-publication graph roundtrips. A separate
+three-case full Machine/boundary run also passed in226.21seconds. The next CPU add/clamp store and
+return have not executed in this capture. Its argument does not establish a
+new limit: a fresh append-only native pre/store/commit/return receipt is still
+required before any following command/input credit. Physical RF samples,
+companion meanings, DSP status/completion and full cold Home remain UNKNOWN.
+
+## Actual second native credit store and following command boundary
+
+`receive_job_epoch_credit_chain.py` appends the actual next CPU credit receipt
+in `native_credit_releases`, inside existing job metadata. The original
+`native_credit_release` remains unchanged. Entry, pre-store, next-PC commit,
+native exit and actual return are separate observations of the original
+add/clamp leaf. Each binds the real caller/frame, completed empty input,
+1096 accepted commands/commits, captured second BPI gap and first-credit source.
+The stored tail also has to match the live immutable first receipt; a valid
+historical copy cannot conceal a changed ancestor. Missing stages or a later
+RAM limit cannot reconstruct a descriptor. No host ordinary-memory write,
+clock rebase, new virtual word, DSP status or completion is performed.
+
+The actual result is
+`runs/persistent-job2-second-credit-store-20261104-053000/actual-credit-return.ppst`,
+SHA-256 `cb2e22bdd196a10c6db93a2579e48aaee93a881dc188a5053bc52b4525649509`.
+At CPU84390535/device145711076, the original CPU has written and returned
+limit1644. Entry/store/commit/exit/return ticks are
+145711064/145711071/145711072/145711075/145711076; no clamp executes. The
+limit is established by those actual stages, rather than by the earlier548
+argument or host arithmetic. The trace contains the latest actually returned
+tail; a pending tail falls back to the prior completed return. It never derives
+a return value from an unexecuted add.
+
+The same run's `next-boundary.ppst`, SHA-256
+`3bcc3f851566f62f94591a1ca30977932fa7eb41e027ac1cd825d96631a5f7b3`,
+is genuinely before own1097/global1261's MCU command at080EE04E,
+CPU84548779/device145869320. Native job issued1100/consumed1096/limit1644,
+pending1264/1260/result1260 and MCU1264/1261 agree. The fresh five-store prefix
+has executed, giving BPI6311/control15/events33/opaque11. This command has not
+yet been accepted by the epoch owner: it still retains1096 pending outputs
+and3288 test words. Original request/input/end/first-credit and completed empty
+receipts compare unchanged; copy/execution source-change lists are empty.
+
+The credit-chain work passes36 distinct checks with zero skips:32 component/
+native/source cases in320.91seconds and the full Machine partial-entry/native-
+return graph roundtrip in157.86seconds. These include altered-first-receipt,
+missing-stage, stale code/frame/queue/BPI, unobserved-third and retired-observer
+negatives. Two additional cases reject a rewound current input budget or last
+input tick against the actual sealed empty predecessor (five focused cases,
+including three repeated positive/ancestor checks, pass in57.49seconds). The
+genuine post-return/pre-command archive normal-loads and passes complete graph
+roundtrip equality under these final guards, then rejects the unimplemented
+next store without altering spent inputs or accepted request histories; that
+case passes in62.89seconds. Use `OT208_JOB2_SECOND_CREDIT_CALL_STATE` for the
+pre-entry archive and `OT208_JOB2_SECOND_CREDIT_OUTPUT_STATE` for the actual
+post-return next-command archive. The root-owned bounded trace helper passes10 checks with zero skips,
+including detached latest-tail, pending-tail and missing-return behavior. The
+following CPU-output/input protocol remains strict at this captured boundary;
+observing the native1644 store alone has not enabled more virtual inputs.
+Full cold Home and changed-setting persistence remain open.

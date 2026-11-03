@@ -5,6 +5,15 @@ store. It requires the same external firmware, backend version and complete
 OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
+The current policy identity is
+`coherent-native-boundary-resource99-final-cleanup-v41`. It retains the native
+final analog-zero output, its separately selected bounded input and the exact
+AFE clear, together with the earlier FM interrupt and receive-credit histories.
+An exact older archive adds only unissued new owners; current archives cannot
+omit their histories. See [final cleanup evidence](shutdown-final-cleanup.md)
+and [receive-credit receipts](receive-job-epochs.md). Final storage/RTC power-off
+acceptance remains open.
+
 Policy V27 explicitly saves `BPIRegisters.output`, a guest immediate-output
 latch whose name was previously mistaken for a host output destination by the
 shared serializer. New archives preserve either its actual H16-authored low10
@@ -256,7 +265,7 @@ to load and4.706s to its visible native frame in
 run exactly. Source hashes remain unchanged during this check. These are
 single-run timings, not universal load or emulation rates.
 
-The current complete model identity is
+The historical V18 complete model identity was
 `coherent-native-boundary-keytone-power-cycle-histories-v18`; container and
 adapter versions remain1. V13/V14/V15 separately add the third stop, third DSP
 masked clear and two-phase analog shutdown owner/append-only publication.

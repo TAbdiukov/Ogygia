@@ -122,6 +122,26 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         self._shutdown_descriptor = None
         self._successor_power=None
         self._successor_stop=None
+        self._final_afe=None
+
+    def configure_final_afe_successor(self,callback):
+        if not callable(callback)or self._final_afe is not None:raise ValueError('Final AFE successor must be independently bound once')
+        self._final_afe=callback
+
+    def _retained_afe(self,afe):
+        from .shutdown_final_cleanup import retained_afe_view
+        receipt=self._final_afe()if self._final_afe is not None else None
+        result,word=retained_afe_view(afe,self.backing.get(OPERATION),receipt)
+        return result,word,receipt
+
+    def _med_snapshot(self):
+        result=super()._med_snapshot()
+        if self._final_afe is not None:
+            _,word,receipt=self._retained_afe(self._afe())
+            if receipt is not None:
+                guard(self._phase=='complete'and word==1,'final AFE view requires this completed native program')
+                result['shared_pending_operation_word']=1
+        return result
 
     def configure_native_stop_successor(self,callback):
         if not callable(callback) or self._successor_stop is not None:
@@ -191,6 +211,17 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
     def _parents(self):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
+        live_operation=self.backing.get(OPERATION)
+        afe,retained_operation,afe_receipt=self._retained_afe(afe)
+        if afe_receipt is not None:
+            previous=deepcopy(previous)
+            for row in previous['med']:
+                guard(row.get('shared_pending_operation_word')==live_operation,'earlier MED live word differs from final clear')
+                row['shared_pending_operation_word']=retained_operation
+            for row in previous['vbi']:
+                if 'med'in row:
+                    guard(row['med'].get('shared_pending_operation_word')==live_operation,'earlier notification MED differs from final clear')
+                    row['med']['shared_pending_operation_word']=retained_operation
         stop=self._retained_stop()
         analog,physical_power_word=self._retained_analog()
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
@@ -270,7 +301,8 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and analog.get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=operation_word))
-            and all(type(self.backing.get(address)) is int and self.backing[address] == value
+            and all(type(self.backing.get(address)) is int
+                and (retained_operation if address==OPERATION else self.backing[address]) == value
                 for address, value in {0x80400000: 0, OPERATION: operation_word,
                     CONFIGURATION: self._known_configuration(), 0x80500208: physical_power_word}.items()),
             'shutdown analog0/unknown11 or operation0/unknown15 authority changed')

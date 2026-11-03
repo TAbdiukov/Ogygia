@@ -27,5 +27,14 @@ def trace_snapshot(owner):
         )
         job = owner._input_last_job
         credit = job.get('native_credit_release') if isinstance(job, dict) else None
-        result['latest_native_credit_return'] = deepcopy(credit.get('returned')) if isinstance(credit, dict) else None
+        returned = credit.get('returned') if isinstance(credit, dict) else None
+        chain = job.get('native_credit_releases') if isinstance(job, dict) else None
+        if type(chain) is tuple:
+            # Credit receipts are a separate finite chain, never the request
+            # history. An in-progress store cannot replace a completed return.
+            for receipt in reversed(chain):
+                if isinstance(receipt, dict) and receipt.get('returned') is not None:
+                    returned = receipt['returned']
+                    break
+        result['latest_native_credit_return'] = deepcopy(returned)
     return result

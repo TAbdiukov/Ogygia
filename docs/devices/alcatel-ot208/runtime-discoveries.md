@@ -2889,3 +2889,31 @@ is not counted as passed. The latter group includes the real registered-task
 nine-word execution/archive cases and the existing Home, Hash, native IMEI and
 headless shared-preview regressions. Later receive credit, SIM-present Home,
 full persisted reboot/settings durability and final shutdown remain open.
+
+## Deferred receive, original credit and final cleanup — 2026-11-04
+
+**CONFIRMED:** the registered NVRAM task also owns the first deferred triplet.
+Its distinct ARM saved frame, FIFO marker and actual timing epoch execute all
+three selected words through unchanged firmware. A later continuation reaches
+72 test-card transactions and73 completed payload transfers. Its next IDLE
+fence remains diagnostic because the old boot proof requires zero DMA starts.
+**DISPROVED:** that fence can be handled by declaring the reset DMA owner quiet
+again. The latest completed transfer retains CPU-authored START8000 and its
+card reply is still pending; earlier native STOP/ACK receipts remain intact.
+
+**CONFIRMED:** the second receive job executes its empty1096 triplet and the
+original CPU credit addition1096→1644, with pre/store/commit/return receipts.
+All3288 words remain deliberately virtual; all1096 commands remain pending as
+DSP work. Output/input1097 is the next separate boundary, not inferred credit
+from a RAM limit. See [the append-only credit chain](receive-job-epochs.md).
+
+**CONFIRMED:** the separate shutdown path executes the queued final analog
+zero, one selected test input and its exact AFE clear. Complete normal archives
+retain both unknown upper masks and every previous spent budget. It reaches a
+later SIM retained-zero probe, before final storage/RTC/off receipts.
+**DISPROVED:** the programming owner's passive accepted-write cursor is sealed
+request content. Subsequent unrelated accepted stores advance80482→81164;
+qualification allows only this typed monotonic change while preserving the
+original captured source/hash. All semantic changes still reject. See
+[final cleanup evidence](shutdown-final-cleanup.md). SIM-present Home, settings
+durability and final power-off remain open.

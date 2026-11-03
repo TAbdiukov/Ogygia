@@ -18,6 +18,11 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
             afe_start_snapshot=afe_start_snapshot,wt_stop_snapshot=shutdown_stop_snapshot,enabled=enabled)
         self._off,self._power,self._retirement,self._queue=callbacks
         self._low2_successor=None
+        self._final_afe=None
+
+    def configure_final_afe_successor(self,callback):
+        if not callable(callback)or self._final_afe is not None:raise ValueError('Final AFE successor must be independently bound once')
+        self._final_afe=callback
 
     def configure_native_low2_successor(self,callback):
         if not callable(callback)or self._low2_successor is not None:
@@ -45,6 +50,9 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
 
     def _metadata(self):
         stop,off,ff,analog,afe=(callback()for callback in(self._wt,self._off,self._power,self._analog,self._afe))
+        if self._final_afe is not None:
+            from .shutdown_final_cleanup import retained_afe_view
+            afe,_=retained_afe_view(afe,afe.get('shared_operation_bus_word'),self._final_afe())
         word=self._word()
         if self._low2_successor is not None:
             from .shutdown_analog_low2 import retained_ff_view

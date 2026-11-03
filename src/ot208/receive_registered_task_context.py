@@ -218,8 +218,8 @@ def initial_descriptor(initial, state):
 
 
 def deferred_callback_context(owner, context):
-    _shape(context)
-    _guard(False, 'the later deferred callback for this registered-task source is not yet verified')
+    from .receive_registered_task_deferred import callback_context as verify_deferred
+    return verify_deferred(owner, context)
 
 
 def snapshot(context):

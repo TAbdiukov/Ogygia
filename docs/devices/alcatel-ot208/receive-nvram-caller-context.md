@@ -158,3 +158,43 @@ new actual caller receipt, not the old first-word frame. The current helper
 deliberately leaves this separate deferred consumer diagnostic until that
 receipt is integrated and checked. Neither SIM-present Home nor a new GUI
 frame has been observed in this continuation.
+
+## Checked registered-task deferred receipt
+
+The separate `receive_registered_task_deferred.py` leaf now supersedes the
+historical deferred limit above. It validates the actual NVRAM saved frame,
+R5/R6-to-R8/R9 inheritance, registered task, copied IRQ/return code and current
+callback FIFO. It supplies no word or timing credit; the existing separately
+selected deferred provider still owns its three deliberately virtual inputs.
+The original initial-pass tag and all nine-word guards are unchanged.
+
+The leaf suite passes31 cases with zero skips. Four installed V40 Machine
+checks also pass with zero skips, including a normal one-word partial archive,
+the unchanged native three-word callback, complete graph/clock/memory restore
+and identical continuation of two normally restored copies. The exact checked
+V40 core is used rather than concurrent V41 shutdown work.
+
+**CONFIRMED runtime:**
+`runs/test-sim-registered-deferred-20261104-050500/native-triplet.ppst`, SHA256
+`a50b59fe953467894e20da25e1f87b91e02fc8c737c4a62776be701ad2b043a4`,
+returns at`400018D0`, CPU101223769/device112748851. Native firmware publishes
+the fourth six-byte`0/0/2` result and updates channel3's filter to−887. All eight
+captured DSP requests remain pending; the initial nine-word and card/FM/IRQ
+histories are preserved. The following coherent pre-immediate archive is
+`next-boundary.ppst`, SHA256
+`cd19f4660b674fa80a6b2169aed24b6e5b093b0769255f118ad4bdd3e47d525b`.
+Its unchanged next native load is admitted by the already selected bounded
+whole-job policy. The source manifest is unchanged and no request is recreated.
+The earlier050200 run was a stopped-hook harness failure and is not acceptance
+evidence.
+
+Further unchanged execution reaches72 completed TEST SIM APDUs,1036 completed
+FM samples and69 words from the existing whole-job provider. It then stops at
+the older IDLE EMI fence guard. A normal pre-read archive at`40000ED0` is
+`runs/test-sim-idle-fence-pre-read-20261104-051500/next-boundary.ppst`, SHA256
+`0b4c5ad97e5043675b8f14cb1ae5398dd586a511f0732e10b7b32e87b4986b62`,
+CPU102033962/device113559044. The native DMA history has73 accepted/completed
+payload transfers; the latest channel still retains its authored START bit
+and has not executed its later stop/ack pair. This new fence context remains
+diagnostic pending its own evidence. No SIM-present Home or new frame has yet
+been observed in this continuation.

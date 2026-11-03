@@ -78,3 +78,32 @@ def test_strict_epoch_trace_does_not_query_input_state():
             delattr(owner, key)
     result = trace_snapshot(owner)
     assert result['record_count'] == 548 and 'latest_virtual_input' not in result
+
+
+def test_pending_next_credit_cannot_be_reported_as_a_completed_return():
+    owner = epoch()
+    owner._input_last_job['native_credit_releases'] = (
+        {'pre': {'old_limit': 1096, 'requested_increment': 548}, 'store': None, 'returned': None},)
+    result = trace_snapshot(owner)
+    assert result['latest_native_credit_return']['value'] == 1096
+    assert owner._input_serial == 549
+
+
+def test_latest_completed_credit_is_detached_without_copying_the_chain():
+    owner = epoch()
+    # Explicit trace fixtures, not new firmware input or runtime credit.
+    tail = {'value': 1644, 'registers': [1, 2, 3]}
+    owner._input_last_job['native_credit_releases'] = ({'returned': tail}, {'returned': None})
+    result = trace_snapshot(owner)
+    assert result['latest_native_credit_return'] == tail
+    assert 'native_credit_releases' not in result
+    result['latest_native_credit_return']['registers'][0] = -1
+    assert tail['registers'] == [1, 2, 3]
+
+
+def test_unobserved_credit_returns_are_never_derived_from_arithmetic():
+    owner = epoch()
+    owner._input_last_job['native_credit_release']['returned'] = None
+    owner._input_last_job['native_credit_releases'] = (
+        {'pre': {'old_limit': 1096, 'requested_increment': 548}, 'returned': None},)
+    assert trace_snapshot(owner)['latest_native_credit_return'] is None

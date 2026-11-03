@@ -286,5 +286,6 @@ the current virtual-board identity and deterministic seed inputs.
   [separate shutdown audio start](shutdown-audio-start.md) and
   [passive final-shutdown receipts](native-shutdown-lifecycle-receipts.md)
 - [Native shutdown-audio FF and wait return](shutdown-audio-queued-ff.md)
+- [Final native analog-zero and AFE shutdown cleanup](shutdown-final-cleanup.md)
 - [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)
