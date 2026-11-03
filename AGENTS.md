@@ -1,5 +1,10 @@
 # Repository workflow
 
+On 2026-11-04 the user explicitly lifted the commit hold and requested committing
+and pushing the previous24hours of work. Commit and push finished, checked,
+coherent changes as needed. This supersedes historical commit-pause notes below;
+the prohibition on cursor/focus/OS-key automation remains in force.
+
 The user designated https://github.com/TAbdiukov/w5200emu.git as the repository
 for all emulator changes. Its default branch is `main` and its remote is `origin`.
 Commit and push small, coherent changes as they are finished and checked.
@@ -167,3 +172,81 @@ IRQ/HISR/task, command3, queued audio-off and end-handler paths. This approval
 does not supply an eighth event, another stop, restart, later DSP/AFE result,
 ordinary-memory patch, callback shortcut or host-key/UI acceptance. Keep later
 unknown essential behavior diagnostic and continue headlessly.
+The user separately approved the bounded first Wood_mid keypad-tone start
+policy: one guarded virtual idle0 at081880E6, followed by one virtual2 only
+after a continuously observed fresh MCU1, its authored1 poll and the actual
+native Sleep2 call/return. The active unlocked profile explicitly selects
+keytone_start_policy=virtual-first-keytone-start; intrinsic defaults stay strict.
+Preserve old spent inputs, control ownership, caller/task/frame, native wait
+and continuous-write guards. This supplies no sound, physical DSP completion,
+IRQ, later playback input or fabricated request age. Unknown intervening
+operations remain diagnostic. This approval does not lift the commit hold.
+After the current physical-key test, the user requests migrating OT-208 to the
+existing unified host UI, then using resumable save states to accelerate
+development. A state must restore CPU, memory, device clocks and complete native
+request/ownership histories and spent input budgets together. Rebuild host
+callbacks and native hooks; reject incomplete or incompatible archives. This
+does not authorize additional virtual hardware replies or reconstructing missing
+history from diagnostic RAM/JSON exports. Keep the commit pause and prohibition
+on cursor, focus and OS-key automation in force.
+The user separately approved the bounded second WT playing-stop policy: one
+continuously observed second native request, at most seven guarded source31
+notifications and42 ordered H16 virtual test inputs. Keep this a separate owner
+with the original first-stop7 and keytone2 records/budgets untouched. Its six
+control2 inputs followed by one control0 are labelled virtual conventions;
+native ISR/HISR/task/ring/AM/end-handler code must execute unchanged. This
+approval supplies no physical sound, DSP execution, third stop, next keytone
+reply or generic hardware completion. Preserve exact fresh pre/store/commit,
+active Wood_mid asset, null-channel and queue/caller/history guards; legacy
+states already after the producer cannot reconstruct a missing token. Keep
+later unknown cleanup/start behavior diagnostic. No commits or desktop input.
+The user subsequently asked to keep working while they nap and to make the
+Recommended decisions when a user prompt would otherwise be required. For this
+continuing bring-up, proceed with concrete, tested, narrowly guarded virtual
+compatibility policies under that delegated choice; record each selection and
+its scope/evidence. This does not permit generic success returns, unlabelled
+hardware results, lost request histories, guest assertion patches or claims of
+physical accuracy. Keep investigating and testing each new blocker. The commit
+hold and prohibition on cursor/focus/OS-key automation remain in force.
+During ongoing development, implement measured performance improvements as well
+as bring-up fixes. Consult the OT-756 implementation for applicable techniques.
+Preserve native behavior, exact access widths, diagnostics, guest timing and
+complete save-state histories; measure improvements with comparable runs.
+Under the user's delegated Recommended-decision authority, unlocked bring-up
+now selects the bounded second keypad-tone start policy: one exact idle0 and
+one start2 after its fresh native pre/store/commit, authored1 poll and actual
+Sleep2 call/return. Keep the initial reply1, first-stop7, first-keytone2 and
+second-stop7 histories/budgets unchanged. The new two inputs are deliberate
+virtual conventions, not sound or physical DSP execution. Unknown intervening
+queue/output phases must be captured and supported separately; never rebuild
+missing request age or bypass an assertion. Intrinsic defaults stay strict.
+Under the same delegated Recommended-decision authority, unlocked bring-up now
+selects one bounded third WT stop for the continuously observed native request
+after a short released End from the native *1 editor. Supply at most seven
+guarded source31 notifications and42 ordered H16 virtual test inputs, retaining
+all old1/7/2/7/2 histories and budgets. The CPU must still execute native
+ISR/HISR/task/ring/AM/cleanup/state2 paths. This is not physical sound, DSP
+completion, a fourth stop, later playback input or a patched assertion. Preserve
+fresh pre/store/commit provenance; intrinsic profiles remain strict. Keep the
+commit hold and prohibition on cursor/focus/OS-key automation.
+Under delegated Recommended decisions, the explicit unlocked profile also
+selects the finite third Wood_mid keytone convention: one idle0 at the verified
+native E6 consumer, then one start2 only after continuously observed fresh
+pre/store/commit MCU1, its authored1 poll and actual native Sleep2 call/return.
+Keep earlier1/7/2/7/2/7 histories and budgets spent. The fourth programming job
+and fresh AM enqueue/dequeue must have executed unchanged; unknown intervening
+queued power outputs require separate evidence and regressions. This supplies
+no sound, physical DSP completion, fourth tone reply, generic repeated input,
+missing-history reconstruction or assertion patch. Intrinsic defaults remain
+strict. The commit hold and desktop-input prohibition remain in force.
+The user now requests continued executable milestones: native *#06# display,
+an explicitly virtual local SIM, audio, applicable host interfaces, durable
+phone storage and native virtual shutdown. This authorizes labelled local test
+SIM data and host audio/persistence/interface implementations, with each native
+request/transport and resulting UI behavior verified. Do not claim cellular
+service, physical DSP accuracy, recovered subscriber secrets or the chip cipher.
+Prefer reusable per-request protocols over numbered one-off key continuations;
+retain separate request histories and finite budgets for every epoch. Continue
+evidence-backed investigation and appropriate tests, use save states, and apply
+measured optimizations informed by OT-756 where applicable. The prohibition on
+cursor/focus/OS-key automation still applies; the commit hold is lifted.
