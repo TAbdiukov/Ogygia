@@ -3121,3 +3121,51 @@ replacement1116 DSP requests remain pending with3333 virtual words spent.
 No extra contacts, guest patch, host text or history reconstruction is used.
 The native language setting therefore survives fresh cold boot. See
 [menu/settings evidence](native-menu-settings.md) for exact hashes and limits.
+
+## Native TEST SIM Idle and bounded host costs — 2026-11-04
+
+**CONFIRMED:** the unchanged original V47 SIM run, with only increased trusted
+host graph capacity, reaches native Idle screen11001/2AF9 at CPU206862495,
+device334968224. Frame51 reads Searching with Radio/Menu. Raw code, original C
+and family Idle definitions agree; digits/Star/Hash have DOWN handler08027E7D.
+The released matrix retains only its two boot edges. The run continues to its
+original CPU221223769 ceiling,123 native LCD transfers,139 card/DMA transactions
+and8208 existing virtual words, without error or additional inputs. No network
+registration or executed SIM-present key is claimed. See [native SIM Idle](sim-native-standby.md).
+
+**CONFIRMED:** the earlier save failure was the host's100000-object graph bound,
+not a firmware trap. A trusted OT-208 adapter now permits up to200000 complete
+objects while ordinary adapters, ZIP-member and byte bounds remain unchanged.
+Normal restoration preserves the actual100030-object141M and109060-object
+Idle states and native twin continuations; no history is clipped or rebuilt.
+See [capacity evidence](save-state-graph-capacity.md).
+
+**CONFIRMED:** two developer-only T0 events caused about15.24MB of a17.11MB
+busy50k trace. Bounded current/latest projections retain fresh proof hashes
+and reproduce all918 events after the declared projection; full functional
+graphs remain identical. Three paired controls reduce JSON by89.01% and have
+39.11% median paired elapsed reduction for that traced workload only.
+Full snapshots, functional guards and saved histories are unchanged. The
+earlier comparator-loop candidate remains rejected. See [performance](performance.md).
+
+**CONFIRMED:** the SIM-present first key uses allocated startup player127D8. Its
+guarded stop context passes, but an older fixed host memory-hook range misses
+the actual byte127D9. **DISPROVED:** dynamic source validation alone fixes
+observation when the installed hook still covers only older addresses. The
+host now binds and restores its excluded hook from the continuously captured
+pre-store handle. An independent fresh Idle→Star replay retains exact original
+store/commit ticks334979512/513 and executes all seven existing notifications,
+the native clear/control3/VBI839 and software state2. No new virtual input is
+introduced. The next real blocker is a missing prospective completed-SIM-DMA
+status receipt at40000ED0; visible SIM-present Star remains open. See
+[allocated write observation](first-wt-write-observer.md).
+
+The frozen queued/stopped-receive, T0-trace and capacity source3c02c943 passes
+47 shared-state cases with10 deliberate external/native deselections, and26
+targeted native cases with102 deliberate deselections; no selected case skips.
+These include both receive phases, complete large SIM states, T0 projections,
+native IMEI and English cold-Home restoration. The additional SIM Idle suite
+passes5 cases. The write-observer follow-up passes2 active SIM cases,1 strict
+no-service case and2 existing cold controls across documented invocations.
+Counts overlap earlier component gates; the source receipts and failures are
+retained rather than summed into a claimed full-suite result.

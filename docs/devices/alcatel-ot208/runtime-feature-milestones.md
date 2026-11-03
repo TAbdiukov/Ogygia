@@ -10,12 +10,12 @@ storage and power policies; it does not establish physical chip behavior.
 | --- | --- | --- |
 | Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home; warm Menu-opties/Settings/Display | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu leaves |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,77 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE, pending-card CTIRQ1 fence and prospective publication/response IRQ receipts | Further initialization and SIM-present Home |
-| Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM; cold-boot allocated startup player executes its seven stop notifications | Cold-key RF/audio overlap before final cleanup, further assets/formats/routes; physical DSP remains unknown |
+| Local test SIM | Native ATR/BCCH,139 test-card transactions, native Idle/Searching screen with Radio/Menu and installed digit handlers; full-state persistence beyond100,000 objects | First SIM-present key/audio transition; RF/network registration remains unsupported |
+| Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM; cold-boot allocated startup player executes its seven stop notifications and guarded queued/stopped receive overlaps | Cold-key first-tone programming, SIM-present first key, further assets/formats/routes; physical DSP remains unknown |
 | Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; single-source post-shutdown reset→Home; native English selection, changed-data export and English Home after fresh cold boot | Other settings and additional storage/reboot routes |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
 | Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state, durable commit and full persisted reboot to Home | Other shutdown sequences; physical PMIC behavior unknown |
-| Performance | Measured write-dispatch, RGB projection and bounded event-trace improvements; full-state comparisons | Further workload-specific measurements preserving clocks and diagnostics |
+| Performance | Measured write-dispatch, RGB projection and bounded event traces; busy T0 trace bytes fall about89% with exact projected events/full-state matches | Further workload-specific measurements preserving clocks and diagnostics |
 
 Each new WT stop has its own request and budget. Native software executes the
 eight-slot AM and four-slot register-queue wraps, same-word partial clears and
@@ -27,7 +27,9 @@ verified caller frame; work on that path continues separately.
 See [fresh audio requests](fresh-audio-request-cycles.md),
 [host MIDI audio](host-midi-audio.md), [persistent storage](persistent-storage.md),
 [serial wires](serial-interfaces.md), [shutdown lookahead](shutdown-lookahead.md)
-and [performance](performance.md). Component tests do not establish the pending
+and [performance](performance.md). The [local TEST SIM Idle](sim-native-standby.md)
+is confirmed by original pixels, raw/C screen identity and complete-state
+continuation. Component tests do not establish the pending
 complete firmware acceptance routes.
 
 The persisted cold boot reaches the exact native no-SIM Home checkpoint with

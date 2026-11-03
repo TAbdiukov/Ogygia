@@ -95,6 +95,7 @@ from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
+from .receive_pending_audio_off import source_snapshot as receive_audio_stop_source_snapshot
 from .native_receive_job_cancellation import NativeReceiveJobCancellation
 from .dsp_runtime_request_epoch import DSPRuntimeRequestEpoch
 from .opaque_debug_assert import OpaqueDSPDebugControl
@@ -2366,7 +2367,8 @@ class OT208Machine(CoreMachine):
                 device_clock=self.device_clock,enabled=True,
                 input_enabled=p.receive_job2_policy=='virtual-underflow-job2',
                 output_limit=2740 if p.receive_job2_policy=='virtual-underflow-job2' else 4,
-                timing_snapshot=self.tdma_clock.snapshot,marker_snapshot=self.virtual_frame_marker.snapshot)
+                timing_snapshot=self.tdma_clock.snapshot,marker_snapshot=self.virtual_frame_marker.snapshot,
+                audio_stop_snapshot=self.receive_audio_stop_snapshot)
             self._receive_request_epoch_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
                 self.observe_receive_request_epoch_instruction,begin=pc,end=pc)
                 for pc in self.dsp_runtime_request_epoch.hook_pcs]
@@ -2892,10 +2894,34 @@ class OT208Machine(CoreMachine):
         self.virtual_wt_stop_service = service
         self._wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
             self.observe_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
-        # Include stores beginning before the byte: native multiple-register
-        # writes may span it. The provider filters the exact overlap and PC.
-        self._wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
-            self.observe_wt_stop_store, begin=0x12701 - 63, end=0x12749)
+        # There is no owned stop byte before the real producer is validated.
+        self._wt_stop_write_hook = None
+
+    def rebind_wt_stop_write_hook(self):
+        """Watch only the first stop's captured handle, including after load."""
+        previous = getattr(self, '_wt_stop_write_hook', None)
+        service = self.virtual_wt_stop_service
+        stop_byte = None
+        if service is not None and service._pre is None:
+            if service._request is not None:
+                # The existing provider rejects a request without its source.
+                service._object_address()
+        elif service is not None:
+            stop_byte = service._object_address() + 1
+        # Recreating a hook at the same executing PC can invalidate its block.
+        # Retain this host-only binding on debugger/native pre-store retries.
+        if previous is not None and previous[0] == stop_byte:
+            return
+        if previous is not None:
+            self.uc.hook_del(previous[1])
+            self._wt_stop_write_hook = None
+        if stop_byte is None:
+            return
+        # ARM multiple-register writes may start up to63 bytes before it.
+        # Actual overlap, width, value and PC remain checked by the provider.
+        hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_wt_stop_store, begin=max(0, stop_byte - 63), end=stop_byte)
+        self._wt_stop_write_hook = (stop_byte, hook)
 
     def install_second_keytone_start_observer(self, policy):
         if self.virtual_second_keytone_start is not None:
@@ -2918,6 +2944,8 @@ class OT208Machine(CoreMachine):
         service = self.virtual_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
+            if address == 0x080E90CE:
+                self.rebind_wt_stop_write_hook()
             if address == 0x080E90D0:
                 native_audio_bridge.observe_native_stop(self, service)
             if service.next_deadline() != before:
@@ -3146,6 +3174,7 @@ class OT208Machine(CoreMachine):
                  else 'nonessential_opaque_dsp_control')
         state = (control.trace_snapshot() if control in (getattr(self, 'virtual_fm_no_ack', None),
                                                        getattr(self, 'virtual_fm_id_no_ack', None),
+                                                       getattr(self, 'opaque_sim_t0_diagnostics', None),
                                                        getattr(self, 'opaque_pending_sim_dma_irq_fence', None),
                                                        getattr(self, 'opaque_published_sim_dma_irq_fence', None))
                  else control.snapshot())
@@ -3237,7 +3266,7 @@ class OT208Machine(CoreMachine):
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_t0_diagnostics', None):
-                self.trace('boot', 'opaque_sim_t0_diagnostics_discarded', **control.snapshot())
+                self.trace('boot', 'opaque_sim_t0_diagnostics_discarded', **control.trace_snapshot())
             elif control is getattr(self, 'opaque_sim_retry_status', None):
                 self.trace('boot', 'opaque_sim_retry_status_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_pending_sim_dma_irq_fence', None):
@@ -3626,6 +3655,10 @@ class OT208Machine(CoreMachine):
         # Pre-instruction admissions are deterministic virtual ticks, not cycles.
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
+
+    def receive_audio_stop_snapshot(self):
+        """Actual first WT source and MCU-word metadata; no MMIO input/read."""
+        return receive_audio_stop_source_snapshot(self.virtual_wt_stop_service)
 
     def device_clock(self):
         return self.instruction_clock() + getattr(self, '_sleep_elapsed_ticks', 0)

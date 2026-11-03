@@ -19,6 +19,8 @@ from .virtual_receive_underflow import READ_PCS,READ_OFFSETS
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs,channel_for
 from .receive_job_epoch_resume import normal_limit,credit,resumed_first_epoch,limit_for_serial,preserve_credit_history
 from .receive_job_epoch_audio import capture_pending,validate_pending,capture_active,validate_active,transition,validate_transition,omitted_marker_join
+from .receive_pending_audio_off import FLAGS as PENDING_OFF_FLAGS,validate_pending_off
+from .receive_stopped_audio import validate_stopped,stopped_marker_join
 
 MAX_OUTPUTS,MAX_TRIPLET=548,547
 PCS=(*READ_PCS,*(row[1] for row in DEFERRED))
@@ -162,6 +164,11 @@ def _epoch(owner,timing,marker,slot,batch,first,active=False,omitted=False):
             'one triplet changed its real timing/marker epoch')
     elif slot==3:
         if active and not omitted and omitted_marker_join(owner,epoch,observation):return now,epoch,observation
+        if not active and not omitted and stopped_marker_join(owner,observation):
+            prior=owner._input_batch
+            _guard(epoch[0]>prior['epoch'][0] and epoch[2]>prior['epoch'][2],
+                'stopped omission still requires a later actual timing request/withdrawal')
+            return now,epoch,observation
         prior=owner._input_batch
         _guard(prior.get('number')==batch and epoch[0]>prior['epoch'][0] and epoch[2]>prior['epoch'][2]
             and observation['marker_count']==prior['native_marker_observation']['marker_count']+1
@@ -198,6 +205,10 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
     first=first_deferred(owner,capture=owner._input_words==12)
     record,code=request(owner,serial);gain,table=gain_for(owner,serial,code);view=_View(owner)
     first_sp,channels,gains,pending,active,omitted=view._context(pc,sp,len(owner._requests),slot,gain)
+    pending_off = (view._audio_pending_off_proof()
+        if view._ordinary(0xBB544,12)==PENDING_OFF_FLAGS else None)
+    stopped = (view._audio_stopped_proof() if not active and not pending
+        and (omitted or owner._input_triplet.get('stopped_audio_proof') is not None) else None)
     audio_proof=capture_pending(owner,pending)
     active_proof=capture_active(owner,view,active,omitted)
     if stage:
@@ -213,13 +224,15 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
         _guard(gains==tuple(actual), 'current gains must come from their own fresh captured command batch')
     job=job_state(owner,result_serial=serial)
     now,epoch,observation=_epoch(owner,timing_snapshot(),marker_snapshot(),slot,batch,first,active,omitted)
-    audio_transition=transition(owner,active,omitted,epoch,observation)
+    audio_transition=None if stopped is not None else transition(owner,active,omitted,epoch,observation)
     fifo=view._words_at(0xB9E3C,2)
     job.update(tdma_frame=epoch[0],validation_count=epoch[1],dtirq_requests=epoch[2],
         native_marker_observation=observation,fifo_producer=fifo[0],fifo_consumer=fifo[1],
         source_request_sha256=digest(record),first_deferred_receipt=first)
     if pending:job['pending_audio_proof']=audio_proof
     if active:job.update(active_audio_proof=active_proof,audio_transition=audio_transition)
+    if pending_off is not None:job['pending_audio_off_proof']=pending_off
+    if stopped is not None:job['stopped_audio_proof']=stopped
     state=credit(owner)
     preserve_credit_history(owner,job)
     if state is not None and serial>1096:job['native_credit_release_sha256']=digest(state)
@@ -232,6 +245,8 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
             coexisting_audio_request=pending,coexisting_active_audio_state=active,audio_marker_omitted=omitted)
         if pending:owner._input_triplet['pending_audio_proof']=audio_proof
         if active:owner._input_triplet.update(active_audio_proof=active_proof,audio_transition=audio_transition)
+        if pending_off is not None:owner._input_triplet['pending_audio_off_proof']=pending_off
+        if stopped is not None:owner._input_triplet['stopped_audio_proof']=stopped
         if slot==0:owner._input_batch=dict(number=batch,channels=channels,gains=gains,epoch=epoch,native_marker_observation=observation)
         owner._input_last_job=job
     owner._input_latest=dict(job_serial=2,job_logical_serial=serial,global_request_serial=164+serial,
@@ -239,6 +254,8 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
         classification='DELIBERATE VIRTUAL test word; physical samples and companion meanings UNKNOWN')
     if pending:owner._input_latest['coexisting_pending_mcu_audio_request']=True
     if active:owner._input_latest.update(coexisting_mcu_audio_state10=True,native_marker_omitted_in_transition=omitted)
+    if pending_off is not None:owner._input_latest['coexisting_pending_native_audio_off']=True
+    if stopped is not None:owner._input_latest['coexisting_native_stopped_audio']=True
     owner._input_last_tick=now;owner._input_words+=1;owner._input_stage+=1
     if owner._input_stage==3:owner._input_stage=0;owner._input_serial+=1
     return 0
@@ -286,6 +303,31 @@ def validate_pipeline_inputs(owner):
         and latest.get('coexisting_mcu_audio_state10',False) is active,
         'stored active input changed its actual CPU audio provenance')
     validate_transition(owner,triplet.get('audio_transition'),triplet,latest,active)
+    off=triplet.get('pending_audio_off_proof')
+    _guard(job.get('pending_audio_off_proof')==off
+        and latest.get('coexisting_pending_native_audio_off',False) is (off is not None),
+        'stored queued-off input changed its actual source classification')
+    if off is not None:
+        _guard(type(off) is dict and active is True and pending is False and triplet.get('audio_marker_omitted') is False
+            and off.get('logical_serial')==last_serial
+            and off.get('first_sp')==triplet.get('first_sp')
+            and type(off.get('captured_device_tick')) is int
+            and off['captured_device_tick']<=latest['device_tick'],
+            'queued-off source cannot be borrowed by another logical input/caller')
+        validate_pending_off(_View(owner),off)
+    stopped=triplet.get('stopped_audio_proof')
+    _guard(job.get('stopped_audio_proof')==stopped
+        and latest.get('coexisting_native_stopped_audio',False) is (stopped is not None),
+        'stored stopped input changed its actual source classification')
+    if stopped is not None:
+        _guard(type(stopped) is dict and active is pending is False
+            and stopped.get('logical_serial')==last_serial
+            and stopped.get('first_sp')==triplet.get('first_sp')
+            and stopped.get('marker_omitted') is triplet.get('audio_marker_omitted')
+            and type(stopped.get('captured_device_tick')) is int
+            and stopped['captured_device_tick']<=latest['device_tick'],
+            'native stopped source cannot be borrowed by another input or caller')
+        validate_stopped(_View(owner),stopped)
     _guard(type(count) is int and count%4==0 and 8<=count<=len(owner._commits)
         and count in((4*batch,) if slot<3 else (4*batch,4*(batch+1)))
         and type(issued) is int and count<=issued<=cap and 0<=issued-count<=4
@@ -329,6 +371,11 @@ def validate_pipeline_inputs(owner):
             and normal.get('first_normal_epoch')==triplet['epoch']
             and normal.get('native_marker_observation')==marker
             and marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count'])
+        if stopped is not None and not stopped['marker_omitted']:
+            normal=stopped['normal_after_omission']
+            joined_gap=(normal['first_normal_serial']==last_serial
+                and normal['native_marker_observation']==marker
+                and marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count'])
         _guard(batch_epoch[0]<triplet['epoch'][0] and batch_epoch[2]<triplet['epoch'][2]
             and (marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count']+1 or joined_gap),
             'stored deferred input lost its later native timing/marker epoch')

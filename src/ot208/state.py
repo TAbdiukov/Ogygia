@@ -8,6 +8,8 @@ from copy import deepcopy
 import sys
 
 MODEL, VERSION = 'alcatel-ot208', 1
+# Trusted host codec capacity; this changes no guest graph or archive identity.
+MAX_GRAPH_NODES = 200000
 LEGACY_POLICY = 'coherent-native-boundary-request-histories-v1'
 SECOND_STOP_POLICY = 'coherent-native-boundary-second-stop-histories-v2'
 SECOND_AUDIO_OFF_POLICY = 'coherent-native-boundary-second-audio-off-histories-v3'
@@ -194,7 +196,7 @@ EXCLUDED.update({
     'FlashBus': ('gate', 'read_gate', 'write_hook'),
     'DSPRuntimeRequestCapture': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation'),
     'DSPRuntimeRequestEpoch': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation',
-        '_input_enabled', '_output_limit', '_input_timing', '_input_marker'),
+        '_input_enabled', '_output_limit', '_input_timing', '_input_marker', '_audio_stop'),
     'VirtualReceiveJobUnderflowInputs': ('_image', '_cancellation', '_following'),
     'OpaqueDSPBit0ControlEcho': ('_image', '_cancelled_receive_context'),
     'BSIRegisters': ('_post_timed_timing_binding',),
@@ -1069,6 +1071,10 @@ def _validate_runtime_epoch(machine):
     if owner is None:return
     from phoneemu.errors import Trap
     try:
+        callback = owner._audio_stop
+        if (getattr(callback, '__self__', None) is not machine
+                or getattr(callback, '__func__', None) is not type(machine).receive_audio_stop_snapshot):
+            raise ValueError('OT208 job2 queued-off source lost its actual Machine binding')
         selected=machine.profile.receive_job2_policy=='virtual-underflow-job2'
         if owner._input_enabled is not selected or owner._output_limit!=(2740 if selected else 4):
             raise ValueError('OT208 job2 input/output selection differs from its explicit profile')
@@ -1212,6 +1218,7 @@ def after_load(machine):
         if backing is not None and backing is not machine.board.config:
             raise ValueError('OT208 authoritative configuration alias split')
     _validate_data(machine)
+    machine.rebind_wt_stop_write_hook()
     if machine.flash_bus is not None:
         if len(machine.flash_bus.baseline) != len(machine.firmware.data):
             raise ValueError('Invalid OT208 NOR array extent')

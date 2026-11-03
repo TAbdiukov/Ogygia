@@ -44,7 +44,7 @@ Use `profiles/ot208-unlocked-interactive.toml` for this explicit interactive
 policy; the historical profile and archive identities remain unchanged.
 [Request-cycle evidence](request-audio-cycles.md) and
 [the milestone backlog](runtime-feature-milestones.md) distinguish these native
-results from the still-open physical keyboard and SIM-present Home routes.
+results from the still-open physical keyboard and further SIM-present key/audio routes.
 [External persistence](persistent-storage.md),
 [approximate host MIDI audio](host-midi-audio.md) and
 [raw serial endpoints](serial-interfaces.md) are implemented with their stated
@@ -78,10 +78,14 @@ before final cleanup and visible Star. Rebooting the exact later
 cold-reset lineage to Home through normal complete-state resumptions. An
 independent single-source reset→Home run confirms the same native result.
 The separate English selection also survives a fresh cold boot. A virtual
-TEST SIM has reached77 native transactions through the
+TEST SIM passes139 native transactions through the
 [pending-card IRQ fence](pending-sim-dma-irq-fence.md) and a separate
-[prospectively observed response IRQ](sim-t0-publication-receipts.md), with
-SIM-present Home still open. [Grouped validation](cold-home-validation.md)
+[prospectively observed response IRQ](sim-t0-publication-receipts.md), then
+renders its original [Idle/Searching screen](sim-native-standby.md) with Radio/Menu
+and installed digit handlers. It continues to123 native LCD transfers without
+new virtual inputs or network registration. Complete histories beyond100,000
+objects use the [trusted save-state capacity](save-state-graph-capacity.md).
+[Grouped validation](cold-home-validation.md)
 records these scopes.
 
 It never compiles the

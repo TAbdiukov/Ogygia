@@ -962,3 +962,25 @@ the original firmware consumes the exact changed container and renders
 No warm state, host text, patch or history reconstruction is used; this closes
 native language persistence for the tested route. See
 [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).
+
+## OT-208 native TEST SIM Idle and complete large states — 2026-11-04
+
+CONFIRMED: the original139-transaction TEST SIM continuation reaches native
+Idle/Searching screen2AF9, Radio/Menu softkeys and installed digit-DOWN handlers,
+with only boot edges and no postboot key. It continues to CPU221223769 with
+123 LCD transfers,8208 existing virtual words and no error or new input scope.
+Network registration remains unsupported. DISPROVED: the100000-object archive
+failure is a native firmware blocker. Trusted bounded host capacity preserves
+complete100030/109060-object states and native twin continuations.
+See [native SIM Idle](../docs/devices/alcatel-ot208/sim-native-standby.md),
+[state capacity](../docs/devices/alcatel-ot208/save-state-graph-capacity.md) and
+[scoped trace measurements](../docs/devices/alcatel-ot208/performance.md).
+
+CONFIRMED: the first SIM-present Star uses native allocated player127D8, whose
+stop byte lay outside an older fixed host-hook range. Binding the hook from
+its actual captured pre-store source preserves store/commit ticks334979512/513
+and native seven-notification cleanup through state2. No new input scope is
+selected. The next completed-DMA fence lacks a prospective status receipt and
+remains diagnostic; SIM-present visible Star is still open. The earlier
+contact20-labelled-Star probe is rejected: contact20 is End, contact7 is Star.
+See [write-observer evidence](../docs/devices/alcatel-ot208/first-wt-write-observer.md).

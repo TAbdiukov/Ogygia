@@ -510,11 +510,14 @@ class VirtualReceiveJobUnderflowInputs:
 
     def _audio_active_proof(self):
         """Ordinary MCU state10 is not AFE/DSP completion or audio output."""
+        pending_off = self._ordinary(0xBB544, 12) == struct.pack('<HHII', 2, 0x1002, 5000, 256)
+        if pending_off:
+            self._audio_pending_off_proof()
         afe_callback, vbi_callback = getattr(self, '_afe_start', None), getattr(self, '_vbi_notification', None)
         _guard(callable(afe_callback) and callable(vbi_callback),
                'MCU audio-state10 requires actual pending AFE and VBI output owners')
-        _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0x10, 0, 1, 1, 0x08184AF9, 0x20040)
-               and self._ordinary(0x45B78, 1) == b'\0' and self._ordinary(0xBB4C0, 1) == b'\x01',
+        _guard(pending_off or (self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0x10, 0, 1, 1, 0x08184AF9, 0x20040)
+               and self._ordinary(0x45B78, 1) == b'\0' and self._ordinary(0xBB4C0, 1) == b'\x01'),
                'MCU audio-state10 requires the exact consumed first packet and native marker-byte postcondition')
         afe, notification = afe_callback(), vbi_callback()
         for state, expected in ((afe, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
@@ -571,6 +574,12 @@ class VirtualReceiveJobUnderflowInputs:
                    and epoch == tuple(value + 1 for value in previous['epoch']),
                    'the first MCU audio-state10 callback must follow its actual pending-request transition')
 
+    def _audio_pending_off_proof(self):
+        _guard(False, 'queued WT shutdown requires its separately bound actual job2 source')
+
+    def _audio_stopped_proof(self):
+        _guard(False, 'native stopped/omitted-marker transition requires its actual job2 source')
+
     def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False, following=None):
         immediate = slot < 3
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
@@ -602,10 +611,17 @@ class VirtualReceiveJobUnderflowInputs:
         if self._stage:
             _guard(first_sp == self._triplet['first_sp'], 'one triplet changed its native frame')
         flags = self._ordinary(0xBB544, 12)
+        fifo = self._words_at(0xB9E3C, 2)
+        stopped_audio = (not empty_boundary and flags == struct.pack('<HHII', 0, 2, 5000, 256)
+                         and (fifo[0] - fifo[1] == 2 or isinstance(self._triplet, dict)
+                              and self._triplet.get('stopped_audio_proof') is not None))
+        if stopped_audio:
+            self._audio_stopped_proof()
         coexisting_audio_request = not empty_boundary and flags == struct.pack('<HHII', 2, 2, 5000, 256)
+        pending_audio_off = not empty_boundary and flags == struct.pack('<HHII', 2, 0x1002, 5000, 256)
         terminal_audio = (empty_boundary and self._serial == JOB_TARGET
                           and flags == struct.pack('<HHII', 0, 0x1000, 5000, 256))
-        active_audio = terminal_audio or (not empty_boundary and flags == struct.pack('<HHII', 0, 0x1002, 5000, 256))
+        active_audio = terminal_audio or pending_audio_off or (not empty_boundary and flags == struct.pack('<HHII', 0, 0x1002, 5000, 256))
         if active_audio:
             self._audio_active_proof()
         if terminal_audio:
@@ -637,7 +653,7 @@ class VirtualReceiveJobUnderflowInputs:
                    'one triplet changed its MCU audio-state10 provenance')
         _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4))
                and self._ordinary(0xBB5F2, 1) == (b'\x00' if empty_boundary else b'\x04')
-               and flags == struct.pack('<HHII', 2 if coexisting_audio_request else 0,
+               and flags == struct.pack('<HHII', 2 if coexisting_audio_request or pending_audio_off else 0,
                                         0x1000 if terminal_audio else 0 if empty_boundary else 0x1002 if active_audio else 2,
                                         5000, 256)
                and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
@@ -674,8 +690,8 @@ class VirtualReceiveJobUnderflowInputs:
                        self._batch['channels'][3], self._batch['gains'][3])
                    and self._batch['gains'][3] == expected_gain,
                    'deferred channel/gain do not belong to the saved earlier logical request batch')
-        producer, consumer = self._words_at(0xB9E3C, 2)
-        omitted_marker = active_audio and producer - consumer == 2
+        producer, consumer = fifo
+        omitted_marker = (active_audio or stopped_audio) and producer - consumer == 2
         _guard(0 < consumer <= producer and producer - consumer == (1 if empty_boundary else 2 if omitted_marker else 3),
                'native callback FIFO capacity/consumed prefix changed')
         def record(index):

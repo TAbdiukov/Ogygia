@@ -32,6 +32,18 @@ class _View(_GuardView):
     def _audio_active_proof(self):
         return VirtualReceiveJobUnderflowInputs._audio_active_proof(self)
 
+    def _audio_pending_off_proof(self):
+        from .receive_pending_audio_off import capture_pending_off
+        callback = getattr(self.owner, '_audio_stop', None)
+        _guard(callable(callback), 'queued first WT off requires its actual optional source binding')
+        return capture_pending_off(self, callback())
+
+    def _audio_stopped_proof(self):
+        from .receive_stopped_audio import capture_stopped
+        callback = getattr(self.owner, '_audio_stop', None)
+        _guard(callable(callback), 'native stopped transition requires its actual first-WT source binding')
+        return capture_stopped(self, callback())
+
     @property
     def _afe_start(self):
         provider=getattr(self.owner._original_receive,'__self__',None)

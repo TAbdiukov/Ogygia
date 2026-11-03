@@ -27,7 +27,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
     def __init__(self,image,*,memory_read,registers,peer_snapshot,bsi_snapshot,bpi_snapshot,
                  tdma_enable_snapshot,original_request_snapshot,cancellation_snapshot,original_receive_snapshot,
                  device_clock,job_serial=2,job_address=0x44590,global_output_base=164,enabled=False,
-                 input_enabled=False,output_limit=4,timing_snapshot=None,marker_snapshot=None):
+                 input_enabled=False,output_limit=4,timing_snapshot=None,marker_snapshot=None,audio_stop_snapshot=None):
         if (type(job_serial) is not int or job_serial!=2 or type(job_address) is not int or job_address!=0x44590
                 or type(global_output_base) is not int or global_output_base!=164):
             raise ValueError('Only the actually observed replacement job2 descriptor is supported')
@@ -35,7 +35,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             raise ValueError('Replacement receive job requires its actual immutable predecessor callbacks')
         if (type(input_enabled) is not bool or type(output_limit) is not int or output_limit not in(4,2740)
                 or input_enabled and (not enabled or not callable(timing_snapshot) or not callable(marker_snapshot))
-                or any(fn is not None and not callable(fn) for fn in(timing_snapshot,marker_snapshot))):
+                or any(fn is not None and not callable(fn) for fn in(timing_snapshot,marker_snapshot,audio_stop_snapshot))):
             raise ValueError('New-job input requires explicit selection and actual timing/marker callbacks')
         super().__init__(image,memory_read=memory_read,registers=registers,peer_snapshot=peer_snapshot,
             bsi_snapshot=bsi_snapshot,bpi_snapshot=bpi_snapshot,tdma_enable_snapshot=tdma_enable_snapshot,
@@ -45,6 +45,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         self._clock=device_clock
         self._input_enabled,self._output_limit=input_enabled,output_limit
         self._input_timing,self._input_marker=timing_snapshot,marker_snapshot
+        self._audio_stop=audio_stop_snapshot
         self._parents=self._pending_commit=self._invalid=None
         self._pre_stores=[];self._commits=[]
         # Future input phases are declared from reset, but receive no credit.

@@ -28,6 +28,7 @@ FORMAT = 'phoneemu-savestate'
 VERSION = 1
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_NODES = 100000
+HARD_MAX_GRAPH_NODES = 200000
 MODES = (0x10, 0x11, 0x12, 0x13, 0x17, 0x1b, 0x1f)
 # Supported backend system state. Both configured cores lack VFP. These CP15
 # words are accessible through Unicorn's typed coprocessor API; arbitrary raw
@@ -163,10 +164,19 @@ def import_context(cpu, data):
         cpu.restore(previous)
 
 
+def _graph_node_limit(adapter):
+    """Only the trusted device adapter can select a larger bounded graph."""
+    limit = getattr(adapter, 'MAX_GRAPH_NODES', MAX_NODES)
+    if type(limit) is not int or not 1 <= limit <= HARD_MAX_GRAPH_NODES:
+        raise ValueError('Invalid adapter state graph node limit')
+    return limit
+
+
 class StateGraph:
     """Explicitly registered model objects, identity-preserving data containers."""
     def __init__(self, adapter):
         self.adapter = adapter
+        self.max_nodes = _graph_node_limit(adapter)
         self.classes = {}
         for name in (*COMMON_CLASSES, *adapter.CLASSES):
             module, attribute = name.rsplit('.', 1)
@@ -208,7 +218,7 @@ class StateGraph:
         if known is not None:
             return {'ref': known}
         index = len(self.nodes)
-        if index >= MAX_NODES:
+        if index >= self.max_nodes:
             raise ValueError('State graph exceeds supported size')
         self.seen[id(value)] = index
         node = {'path': list(path)}
@@ -245,6 +255,8 @@ class StateGraph:
 
     def restore(self, machine, graph, blobs):
         nodes = graph['nodes']
+        if not isinstance(nodes, list) or len(nodes) > self.max_nodes:
+            raise ValueError('Invalid state graph size')
         objects = [None] * len(nodes)
         claimed_objects = set()
 
@@ -413,6 +425,7 @@ def _protected_path(machine, path, protected_inputs=()):
 
 
 def _read_archive(machine, path, adapter):
+    graph_limit = _graph_node_limit(adapter)
     with zipfile.ZipFile(path, 'r') as archive:
         entries = archive.infolist()
         if (len(entries) > MAX_NODES or len({item.filename for item in entries}) != len(entries)
@@ -428,7 +441,7 @@ def _read_archive(machine, path, adapter):
             raise ValueError('Save state belongs to a different device, firmware, CPU/backend version or configuration')
         validate_context(manifest['cpu'])
         graph = manifest['graph']
-        if not isinstance(graph['nodes'], list) or len(graph['nodes']) > MAX_NODES:
+        if not isinstance(graph['nodes'], list) or len(graph['nodes']) > graph_limit:
             raise ValueError('Invalid state graph size')
         registry = StateGraph(adapter)
         for node in graph['nodes']:

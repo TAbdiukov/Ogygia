@@ -36,6 +36,26 @@ WINDOWS = ((0x081A9350, 0x1C0), (0x081CA308, 0x80), (0x08127C88, 0x14),
            (0x081133F0, 0x40), (0x080F6780, 0x48))
 
 
+def _trace_epoch(row):
+    """Detached latest receipt; complete source snapshots remain in the owner."""
+    view = {key: deepcopy(row[key]) for key in ('entry', 'writes', 'reads', 'stores',
+        'completed', 'unknown_bytes_at_archive', 'known_overwrite_bytes')}
+    frame = row['frame']
+    view['frame'] = frame.hex() if isinstance(frame, bytes) else frame
+    view['card_history_sha256'] = _signature(row['card_proof'])
+    view['dma_history_sha256'] = _signature(row['dma_proof'])
+    return view
+
+
+def project_trace_snapshot(state):
+    """Read-only projection of an old full diagnostic event for comparison."""
+    result = {key: deepcopy(value) for key, value in state.items() if key != 'previous_epochs'}
+    history = state.get('previous_epochs', [])
+    result['previous_epoch_count'] = len(history)
+    result['last_previous_epoch'] = _trace_epoch(history[-1]) if history else None
+    return result
+
+
 class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
     def __init__(self, firmware_data, *, memory_read, registers, card_snapshot,
                  dma_snapshot, enabled=False):
@@ -318,4 +338,25 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         return state
 
     def trace_snapshot(self):
-        return self.snapshot()
+        # Build current metadata directly. Do not construct/copy the complete
+        # historical epochs just to discard them in a trace sink.
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256,
+            policy='OPAQUE DISCARD ONLY: first SELECT +74/+70 diagnostics through exact disabled logger',
+            issued=self._issued, completed=self._completed, sequence_pending=self.sequence_pending,
+            first_read_pc=STATUS_PC, second_read_pc=DEBUG_PC, gate_pc=GATE_PC, frame_sp=self._sp,
+            admitted_opaque_reads=self._total_reads, stack_writes_observed=self._total_writes,
+            expected_stack_writes=len(self._writes)*(self._epoch_id+1), unknown_range=list(self.unknown_range),
+            unknown_bytes=sorted(self._unknown), known_overwrite_bytes=self._known_overwrite_bytes,
+            card_history_sha256=_signature(self._proof) if self._proof is not None else None,
+            dma_history_sha256=_signature(self._virtual_proof) if self._virtual_proof is not None else None,
+            physical_debug_registers='UNKNOWN; no semantic value, success, timer, FIFO, IRQ or completion supplied',
+            essential_status_consumer='081A94B0 remains diagnostic; no later command epoch admitted')
+        if self._epoch_id:
+            state.update(current_command_epoch=self._epoch_id,
+                policy='OPAQUE DISCARD ONLY: first SELECT and fresh GET RESPONSE diagnostics through exact disabled logger')
+        if self._epoch_id >= 2:
+            state['policy']='OPAQUE DISCARD ONLY: bounded fresh native T0 command diagnostics; all earlier epochs retained'
+            state['essential_status_consumer']='081A94B0 remains diagnostic; native R7 must skip it'
+        state['previous_epoch_count'] = len(self._epoch_records)
+        state['last_previous_epoch'] = _trace_epoch(self._epoch_records[-1]) if self._epoch_records else None
+        return state

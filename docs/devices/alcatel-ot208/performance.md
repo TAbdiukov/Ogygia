@@ -408,3 +408,65 @@ The retained external records are
 specific order mismatch against the independent original checker. The
 historical favorable run remains separately under
 `research/same-loops-benchmark-20261104-084000`; it is not used for a speed claim.
+
+## Bounded T0 diagnostic traces - busy 50k replay, 2026-11-04
+
+A separate busy-APDU profile restores the genuine response77 checkpoint
+`test-sim-published-irq-native-20261104-080300/next-boundary.ppst`, SHA256
+`94464e3f148c3dbce3b90500334d4f0912e63f0fa5b79ba210228007c67d2bd6`.
+It executes 50,000 admissions with normal full-event JSON serialization. The
+profiled/control CPU, memory, blobs and complete model graphs agree exactly;
+neither source changes. The instrumented sample attributes 2.884 seconds to
+just two T0 `snapshot()` calls, within 10.257 seconds total. These cumulative
+figures overlap other Python costs and are not unprofiled runtime estimates.
+The unprofiled control takes 3.371 seconds. Of 918 events and 17,112,688 JSON
+bytes, the T0 entry/completion events alone contribute about 15.24 MB.
+
+`OpaqueSIMT0Diagnostics.trace_snapshot()` now constructs current metadata and
+the latest prior receipt directly, with a total prior-epoch count. Current
+and latest source hashes remain freshly computed. Complete old proof payloads
+are replaced by their hashes only in this developer trace. The full
+`snapshot()`, every functional method, all guarded source data, uncertainty
+maps, input budgets and complete saved histories remain unchanged. No
+successful-result cache or snapshot subset is used by a functional consumer.
+The fixed number of trace rows does not imply constant hash cost as current
+proofs grow. Two trace-only Machine callsites select this view; full diagnostic
+and state paths retain `snapshot()`.
+
+The external candidate changes only that helper and the two trace callsites,
+using independent immutable source processes. Three balanced pairs each
+execute CPU 102363451 to 102413451, device 114182105 to 114234180. SIM/DMA
+advance 77 to 78, existing receive inputs 105 to 117 words, and FM samples
+1106 to 1115. Each endpoint is coherent with no extra admission before saving.
+
+| Pair | Full trace seconds | Bounded trace seconds |
+| --- | ---: | ---: |
+| 1 | 3.3146 | 1.6072 |
+| 2, reversed order | 2.7802 | 2.3444 |
+| 3 | 2.7100 | 1.6502 |
+
+Every pair has equal complete 37,247-node CPU/device/memory/blob graphs,
+including aliases and all private history. All 918 events also match exactly
+after applying the declared trace projection to the old events; their common
+canonical event hash is
+`f9ab1b0ed211472ce3cbd192f8a5c0dedf7af734ff1cbe23e1cfb9c6d62c964d`.
+JSON volume falls from 17,112,688 to 1,880,742 bytes, about 89.01% less. All
+three pairs are faster; median paired reduction is 39.11%, and the ratio of
+median times gives 40.64%. This is a bounded busy-APDU JSON-trace workload
+under concurrent host work, not a general emulator speed claim. It is not
+multiplied by the earlier results or the rejected loop experiment.
+
+The profile is
+`research/sim-busy47-profile-20261104-090000/report.json` with
+`profile-top.txt`. Matched trials, complete archives, projected event checks
+and source manifests are under
+`research/t0-trace-benchmark-20261104-091500/comparison-report.json`, SHA256
+`095e2d879ee021d0346517dcb51c26efacdf40dd574a5e5f85d0ac565ac35a88`.
+The primary firmware continuation keeps using its original immutable source.
+
+Validation: 17 focused projection/detachment/freshness cases plus 33 existing
+external-image T0 confinement/native/state cases pass, zero skipped. They
+check old full-snapshot equivalence, exact projected metadata, absence of a
+full-snapshot/history walk in the trace path, fresh proof hashes and complete
+old uncertainty history. No hardware reply, physical accuracy, registration,
+sound or GUI milestone is inferred from this performance check.
