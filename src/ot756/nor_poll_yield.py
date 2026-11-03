@@ -22,6 +22,7 @@ from .timers import Timers
 from . import board as _board
 from . import power_command_pulse
 from .external_link import ExternalLink
+from .clock_history import class_shapes_match as _native_class_shapes_match
 from unicorn.arm_const import UC_ARM_REG_R6, UC_ARM_REG_R10
 
 _REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
@@ -43,6 +44,8 @@ _ERASE_STATUS = (0x3C70E, 0x3C710, 0x3C712, 0x3C714, 0x3C72E, 0x3C730, 0x3C732, 
 _CLASSES = tuple((cls, tuple(vars(cls).items())) for cls in
     (CoreMachine, OT756Machine, AddressSpace, MemoryRegion, UnicornCPU, Board,
      Timers, InterruptController, NorFlash, FlashExecute, Source1PeriodicClock, RomLibrary))
+_CLASS_SCAN_CAPTURE = _CLASSES
+_CLASS_SCAN_BUILTINS = (vars, len, any)
 _METHODS = ((CoreMachine, ('read',)),
     (OT756Machine, ('context', 'device_read', 'device_write', 'bus_write', 'mapped_write')),
     (AddressSpace, ('read', 'write', 'write_code')),
@@ -152,6 +155,17 @@ def _dispatch_stock(board):
 
 
 def _classes_stock():
+    # This repeats the complete live comparison in C, under the GIL. It does
+    # not cache a successful class check. A reordered/foreign namespace or an
+    # unavailable helper takes the original Python path, preserving its exact
+    # qualification and diagnostic behavior. Shadowed validation builtins must
+    # also retain that path rather than being bypassed by the optional helper.
+    if (_CLASSES is _CLASS_SCAN_CAPTURE
+            and vars is _CLASS_SCAN_BUILTINS[0]
+            and len is _CLASS_SCAN_BUILTINS[1]
+            and any is _CLASS_SCAN_BUILTINS[2]
+            and _native_class_shapes_match(_CLASSES) is True):
+        return True
     for cls, shape in _CLASSES:
         current = vars(cls)
         if len(current) != len(shape) or any(current.get(k) is not v for k, v in shape):

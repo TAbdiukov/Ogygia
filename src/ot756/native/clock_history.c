@@ -95,6 +95,59 @@ API void ot756_clock_history_counts(u64 *out) {
     if (out) { out[0] = calls; out[1] = accepted; }
 }
 
+/* PyType_GetDict is a public CPython API added in 3.12, outside our 3.11
+ * limited-ABI import set. The GIL-held binding supplies its current runtime
+ * address when available. It returns a new reference to a read-only namespace
+ * dict; release that reference on every match/decline path.
+ * No namespace pointer or successful comparison survives this call.
+ */
+typedef PyObject *(*type_dict_reader)(PyTypeObject *);
+
+API int ot756_class_shapes_match(PyObject *classes, type_dict_reader get_dict) {
+    Py_ssize_t i, count;
+    if (!get_dict || !PyTuple_CheckExact(classes)) return 0;
+    count = PyTuple_Size(classes);
+    if (count < 1 || count > 128) return 0;
+    for (i = 0; i < count; ++i) {
+        PyObject *row = PyTuple_GetItem(classes, i), *cls, *shape, *current;
+        PyObject *key, *value;
+        Py_ssize_t length, j = 0, position = 0;
+        int equal = 1;
+        if (!PyTuple_CheckExact(row) || PyTuple_Size(row) != 2) return 0;
+        cls = PyTuple_GetItem(row, 0);
+        shape = PyTuple_GetItem(row, 1);
+        /* A custom metaclass could change what vars(cls) means. Such owners
+         * retain the original Python proof and its ordinary callbacks.
+         */
+        if (!PyType_CheckExact(cls) || !PyTuple_CheckExact(shape)) return 0;
+        length = PyTuple_Size(shape);
+        if (length < 0 || length > 4096) return 0;
+        current = get_dict((PyTypeObject *)cls);
+        if (!current || !PyDict_CheckExact(current) || PyDict_Size(current) != length) {
+            Py_XDECREF(current);
+            if (PyErr_Occurred()) PyErr_Clear();
+            return 0;
+        }
+        /* Iterate the live dict without hashing, equality, attribute lookup
+         * or descriptor execution. Changed order conservatively falls back;
+         * the Python identity-map proof decides the final result.
+         */
+        while (PyDict_Next(current, &position, &key, &value)) {
+            PyObject *expected;
+            if (j >= length) { equal = 0; break; }
+            expected = PyTuple_GetItem(shape, j++);
+            if (!PyTuple_CheckExact(expected) || PyTuple_Size(expected) != 2
+                    || !PyUnicode_CheckExact(PyTuple_GetItem(expected, 0))
+                    || key != PyTuple_GetItem(expected, 0)
+                    || value != PyTuple_GetItem(expected, 1)) { equal = 0; break; }
+        }
+        if (j != length) equal = 0;
+        Py_DECREF(current);
+        if (!equal) return 0;
+    }
+    return 1;
+}
+
 API int ot756_clock_history_validate(PyObject *rows, PyObject *regions,
         PyObject *context, PyObject *copies, PyObject *keys) {
     u64 c[CONTEXT_COUNT], r[KEY_COUNT], previous_ticks = 0, previous_epoch = 0;

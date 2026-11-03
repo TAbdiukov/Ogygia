@@ -1,5 +1,16 @@
 # OT-756 host performance
 
+## Fresh class-identity scans, 4 November 2026
+
+The existing native NOR witness now has an optional fresh C comparison of its
+complete class namespaces, with the original Python proof on every decline.
+No successful validation is cached. Matched native storage runs average7.5%
+less wall time and9.5% less CPU time, with visible timing variation and exact
+full guest-state equality. See the [profile, checks and continuous live-use
+record](nor-class-identity-performance.md) for scope, runtime requirements and
+the complete preservation checks. This is separate from the rejected
+ready/array candidate below.
+
 ## Rejected ready/array candidate, 27 October 2026
 
 **Not adopted.** The complete Home-to-menu trial below is slower despite the

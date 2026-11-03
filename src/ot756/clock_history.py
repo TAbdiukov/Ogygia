@@ -1,4 +1,4 @@
-"""Optional fresh native scan of retired scalar rows; never a validation cache."""
+"""Optional fresh native history/namespace scans; never a validation cache."""
 import ctypes
 from functools import lru_cache
 from hashlib import sha256
@@ -43,6 +43,19 @@ class Validator:
         self.counts = self.native.ot756_clock_history_counts
         self.counts.argtypes = [ctypes.POINTER(ctypes.c_uint64)]
         self.counts.restype = None
+        self.class_shapes = self.type_dict_pointer = None
+        try:
+            # Resolve this optional 3.12+ API from the running CPython rather
+            # than adding a newer symbol to the library's 3.11 stable imports.
+            type_dict = ctypes.pythonapi.PyType_GetDict
+            comparator = self.native.ot756_class_shapes_match
+        except AttributeError:
+            pass  # Older companions/runtimes retain the full Python proof.
+        else:
+            comparator.argtypes = [ctypes.py_object, ctypes.c_void_p]
+            comparator.restype = ctypes.c_int
+            self.class_shapes = comparator
+            self.type_dict_pointer = ctypes.cast(type_dict, ctypes.c_void_p)
         self.metadata = metadata
 
 
@@ -81,6 +94,20 @@ def status():
 
 def snapshot():
     return status()
+
+
+def class_shapes_match(shapes):
+    """Return True only after a fresh exact live class-namespace identity scan.
+
+    None requests the original Python proof, including for a mismatch, custom
+    metaclass, changed order, unsupported grammar or unavailable optional API.
+    Only the original shape tuples and runtime function binding are retained;
+    every namespace and every key/value identity is observed anew per call.
+    """
+    validator = get_validator()
+    if type(validator) is not Validator or validator.class_shapes is None:
+        return None
+    return True if validator.class_shapes(shapes, validator.type_dict_pointer) == 1 else None
 
 
 def accepts(clock):
