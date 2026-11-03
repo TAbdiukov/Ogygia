@@ -636,3 +636,69 @@ including detached latest-tail, pending-tail and missing-return behavior. The
 following CPU-output/input protocol remains strict at this captured boundary;
 observing the native1644 store alone has not enabled more virtual inputs.
 Full cold Home and changed-setting persistence remain open.
+
+## Fresh request packet and matched second-credit receive interval
+
+`receive_job_epoch_credit_cycle.py` joins the next actual native packet to
+the recorded return, completed empty result and second BPI gap. The initial
+four commands remain CPU work: their accepted stores, native frames and
+next-PC commits are separate records. Their absolute BPI totals are
+6311/6316/6321/6326. The original first gap is retained; the second gap is
+counted from its actual recorded native-credit source, without resetting a
+cursor or treating a RAM limit as permission. Before a new receive input,
+only these four outputs are admitted by this slice.
+
+The actual packet reaches
+`runs/persistent-job2-credit-cycle-20261104-054919/next-boundary.ppst`, SHA-256
+`8ac19f14e566d2ec901e26a4e239a38ac22a36d50d865b9ca571989a42b48b0d`,
+before own1097's first H16 read at081835CE,
+CPU84708099/device146028640. There are1100 real new pending commands and3288
+spent virtual words. Native issued1104/consumed1096/limit1644, pending1268/
+1260/result1260 and MCU1268/1264 agree. Flags are0/1002, channels0..3/gains360,
+saved3/360 and callback FIFO1681/1678. The actual current request/withdrawal
+pair is317, frame912/validation913. Marker315 remains consumed; request725
+to729 and superseded409 to413 record four real unconsumed replacements,
+with barrier22329 retained and producer ordinal22350 to22458. Earlier histories
+compare unchanged and source-change lists are empty.
+
+The resumed parser matches each logical serial to its own actual returned
+credit. Historical549..1096 inputs/outputs retain the first1096 limit;1097+
+use the separate recorded1644 return. The first new read still needs its own
+accepted command and commit, native code/caller/rings, fresh actual timing pair
+and tracked unconsumed-marker replacement proof. A later clock, RAM1644 or
+retained word creates no credit. Native conversion, filter updates and result
+publication remain original CPU execution. The first native-credit dictionary
+and the appended tuple remain unchanged as the current input job advances.
+
+Per-output progress retains the matched receipt SHA while excluding the full
+receipt roots. The authoritative owner and archives retain every complete
+receipt and request. This preserves bounded latest-event projections without
+pruning history or claiming a new performance gain. Gain evaluation also uses
+the historical request's channel/band: the old own548 gain164 remains valid
+while the current native batch has gain360.
+
+The first CPU-packet suite passes27 checks with zero skips, including four real
+stores/commits, partial/completed whole-state roundtrips and256 native no-input
+continuations. The new resumed-input suite passes31 checks with zero skips in
+198.19seconds, including original nine-read conversion/publication, following
+four native outputs, both immutable receipt roots and complete-state equality.
+The earlier first-resumption/pipeline suites pass89 checks with zero skips in
+98.71seconds under the same new source. The CPU-packet suite also passes27
+checks under the final matched-credit source in214.03seconds:147 distinct checks
+in total, with zero skips.
+
+The actual continuation reaches
+`runs/persistent-job2-next-interval-20261104-062005/next-boundary.ppst`, SHA-256
+`a3b674c495551680e1a55b303fa8b33dcc1b9eb78c16640e65fe5b78dc6eb03d`,
+before own1644 at0818365E, CPU86598768/device167948594. It retains4929 virtual
+words and1644 pending commands with all protected earlier histories unchanged.
+Nine complete intermediate checkpoints are retained. The elapsed1030.55seconds
+include checkpoint saves and concurrent host work; no performance or physical
+timing claim is made. The empty1644 callback and next credit remain strict.
+
+A read-only replay from genuine checkpoint1101 captures the exact original
+native no-SIM Home setup before this background interval finishes; see
+[persisted cold Home acceptance](persistent-cold-boot-evidence.md#confirmed-native-cold-home).
+This disproves the earlier implicit assumption that job2 must complete before
+Home. Both jobs' DSP requests remain pending at that boundary. No later credit,
+job3 input, physical RF result or DSP completion is established.

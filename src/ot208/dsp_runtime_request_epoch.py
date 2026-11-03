@@ -58,6 +58,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return super()._context(address,sp,logical_offset=self.global_output_base)
 
     def _sources(self):
+        if self._input_words==3288 and len(self._requests)>=1096:
+            from .receive_job_epoch_credit_cycle import sources
+            return sources(self)
         if self._input_words==1644 and len(self._requests)>=548:
             from .receive_job_epoch_after_credit import sources
             return sources(self)
@@ -91,6 +94,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return runtime,cancel,receive,parents
 
     def _job_proof(self,serial,producer):
+        if self.global_output_base+1096<=serial<self.global_output_base+1100:
+            from .receive_job_epoch_credit_cycle import job_proof
+            return job_proof(self,serial,producer)
         if self.global_output_base+548<=serial<self.global_output_base+552:
             from .receive_job_epoch_after_credit import job_proof
             return job_proof(self,serial,producer)
@@ -118,6 +124,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             result_fifo_consumer=queue[24],scheduling_retired=False,predecessor_history_sha256=digest(parents))
 
     def _bpi_prefix_proof(self,bpi,words,serial,job):
+        if serial>=self.global_output_base+1096:
+            from .receive_job_epoch_credit_cycle import bpi_prefix
+            return bpi_prefix(self,bpi,words,serial,job)
         if serial>=self.global_output_base+548:
             from .receive_job_epoch_after_credit import bpi_prefix
             return bpi_prefix(self,bpi,words,serial,job)
@@ -208,6 +217,10 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                     marker_snapshot=self._input_marker,enabled=True,**context)
             from .receive_job_epoch_deferred import PCS,read_deferred_input
             if context.get('pc') in PCS:
+                # Replacement commands can precede the original job's final
+                # deferred triplet. Until this owner has its actual first nine
+                # words, leave that consumer to the original bounded provider.
+                if self._input_words<9:return None
                 return read_deferred_input(self,address,width,timing_snapshot=self._input_timing,
                     marker_snapshot=self._input_marker,enabled=True,**context)
             return read_initial_input(self,address,width,timing_snapshot=self._input_timing,
@@ -223,8 +236,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             and all(type(rows) is list for rows in(self._requests,self._pre_stores,self._commits)),
             'stored epoch selection or native history is invalid')
         count,committed=len(self._requests),len(self._commits)
-        from .receive_job_epoch_resume import normal_limit
-        _guard(0<=committed<=count<=min(normal_limit(self),self._output_limit) and count-committed<=1 and len(self._pre_stores)==count
+        from .receive_job_epoch_credit_cycle import capture_limit
+        _guard(0<=committed<=count<=min(capture_limit(self),self._output_limit) and count-committed<=1 and len(self._pre_stores)==count
             and (self._pending_commit is None or type(self._pending_commit) is int)
             and self._pending_commit==(committed if count>committed else None)
             and (self.enabled or count==0)
@@ -260,6 +273,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             and type(receive.get('issued_test_words')) is int and 477<=receive['issued_test_words']<=480,
             'stored epoch lost its independent immutable original history')
         _guard(validated_cancellation(cancel,runtime['requests']) is not None, 'stored epoch lacks native cancellation')
+        from .receive_job_epoch_credit_cycle import gap_limits
+        gaps=gap_limits(self)
         for index,(record,pre) in enumerate(zip(self._requests,self._pre_stores)):
             _guard(isinstance(record,dict) and isinstance(pre,dict)
                 and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=165+index,
@@ -278,8 +293,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 and pre['registers'][13]==self._sp
                 and record.get('native_job',{}).get('address')==self.job_address
                 and record.get('native_job',{}).get('predecessor_history_sha256')==digest(self._parents)
-                and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index+(1 if index>548 else 0)
-                and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index+(1 if index>=548 else 0),
+                and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index+sum(index>n for n in gaps)
+                and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index+sum(index>=n for n in gaps),
                 'stored new request lost its actual caller/frame/BPI/output receipt')
             if 4<=index<8:
                 job=record['native_job']
@@ -289,6 +304,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                         issue_limit=548,issue_index=8,consume_index=0,pending_job_producer=172,
                         pending_job_consumer=163,result_fifo_producer=167,result_fifo_consumer=163).items()),
                     'stored second batch lost its own actual first-pass/native FIFO proof')
+            elif 1096<=index<1100:
+                from .receive_job_epoch_credit_cycle import validate_output
+                validate_output(self,index,record)
             elif 548<=index<552:
                 from .receive_job_epoch_after_credit import validate_output
                 validate_output(self,index,record)
@@ -319,10 +337,11 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
         if self._input_enabled:
             from .receive_job_epoch_resume import normal_limit
+            from .receive_job_epoch_credit_cycle import capture_limit
             cap=normal_limit(self)
             result.update(virtual_job_input_limit=3*JOB_TARGET,
-                supported_virtual_input_prefix=3*cap,
-                supported_native_output_prefix=normal_limit(self),
+                supported_virtual_input_prefix=3*cap if cap<=1096 else 3*(cap-1),
+                supported_native_output_prefix=capture_limit(self),
                 next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
                 native_first_input_context=deepcopy(self._input_context),latest_virtual_input=deepcopy(self._input_latest),
                 first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)

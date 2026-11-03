@@ -1,0 +1,101 @@
+# Post-shutdown persisted reboot
+
+## Confirmed cold storage and deferred caller, 2026-11-04
+
+The native virtual-off capture in
+`runs/native-virtual-power-off-20261104-061500` produced the external
+`native-storage.json` container, SHA-256
+`09e60d602323f9bd0fa5d46d7209a4bd0b7457d1ed9efd0ede63184c4bf70006`.
+It contains the actual post-shutdown NOR volume and the associated virtual
+record registry. Each reboot experiment uses a separate copied container;
+the accepted original remains unchanged. This is distinct from changed-setting
+durability, which has not been established by these experiments.
+
+The fresh normal-Trace boot in
+`runs/post-shutdown-pre-deferred-traced-20261104-070500` restores at CPU/device
+clocks0. Its reconstructed container exactly matches the accepted container,
+including nine sectors, four registry records and two native file paths.
+The firmware executes two native decryptions and two native encryptions of
+ST33A000/ST33B000 before the first deferred receive callback. The registry
+remains unchanged; subsequent NOR metadata writes are native firmware behavior.
+There are no manually injected contacts, guest patches or reconstructed request
+histories. The normal configured boot Power6 press/release remains visible.
+
+The genuine pre-read archive is `pre-deferred.ppst`, SHA-256
+`4ca5ca61142309dc9fddbde3f3302ed4453520c5ac1952908bfac05e60cf7865`,
+PC0818365E, CPU47025943/device94348660. All nine initial test words and eight
+pending MCU commands are retained; no deferred word has been supplied.
+The immutable source manifest records the checked Trace structured-counter
+fix. An earlier normal-Trace attempt exposed that host diagnostic bug; the
+separate trace-disabled attempt is not evidence of normal CLI completion.
+
+## Narrow additional caller proof
+
+The earlier persisted cold capture interrupted DRVHISR for this callback.
+This post-shutdown volume instead interrupts native IDLE29798. Requiring only
+DRVHISR1FB48 was therefore disproved by runtime behavior. The old DRVHISR
+branch remains unchanged.
+
+`receive_idle_deferred_context.py` admits only the already sealed persisted
+first-pass IDLE source. It independently verifies the current native TASK/IDLE
+registration, entry40000E75, stack400079E0+1F8, retained frame40007BD4 and a
+bounded current saved18-word frame. Current callback R8/R9/R11 must match saved
+R5/R6/R11 and the IRQ scratch words. It also requires the original first-pass
+sealed inherited values. This proves the current frame; the earlier receipt
+did not save its task stack and does not establish historical stack identity.
+
+The raw copied IRQ save at40000984 loads interrupted R4/R5/R6 into R7/R8/R9;
+the native IDLE path calls ARM mask-restore40000E28 and is interrupted before
+its POP at40000E40. Both code windows, the IDLE body and callback dispatcher
+are checked against the external image. The deferred helper itself uses
+R0..R7/SP/LR, with no high-register argument consumption.
+
+The enclosing provider still checks the actual first nine inputs, all eight
+pending commands, original deferred slot, subsequent arg6/marker/NULL FIFO,
+channel/gain, prior native filter/results and fresh third DTIRQ pair. Supplied
+original C `sub_EBB94` (254368–254379) corroborates the ring enqueue;
+`sub_27DF0C` (599603–599633) corroborates consumer increment before callback.
+The raw binary establishes register inheritance where decompiler output is
+insufficient. This change supplies no new value, request credit, event, IRQ,
+physical RF measurement or DSP completion.
+
+Validation:36 new external-fixture cases passed with zero skips, including
+unchanged native three-read publication, atomic source/caller/width negatives
+and full normal archive restoration. The24 historical persisted DRVHISR
+cases also passed with zero skips.
+
+Full post-shutdown reboot to native Home is being checked separately; neither
+the storage restore nor this finite callback test establishes that milestone.
+
+## Original tail remains with its original owner
+
+The continued normal-Trace boot supplies the proved IDLE deferred triplet,
+executes the original job cancellation and captures four replacement commands.
+It then reaches the original job's final deferred result at0818365E. The
+replacement owner was routing this shared PC into its own consumer before its
+first nine words had issued. **DISPROVED:** capture of replacement commands
+alone identifies the owner of every later deferred read.
+
+The genuine original-tail pre-read is
+`runs/post-shutdown-original-final-pre-read-20261104-071600/pre-original-final.ppst`,
+SHA-256 `b15b7f33006d57eface73550671ccec76ba4ce5cadc185da527a4783370a10ce`,
+CPU51344845/device100748586. The original provider has477 continuation words;
+the replacement has zero. The replacement dispatcher now delegates this PC
+until its own first nine words exist. The original provider must still pass
+every native request, width, caller, cancellation, FIFO and marker guard.
+No word, limit, history or status is transferred to the replacement owner.
+
+The unchanged298-instruction continuation consumes the original triplet and
+reaches the replacement's first input at081835CE:
+`runs/post-shutdown-original-tail-routed-20261104-080400/pre-own-input.ppst`,
+SHA-256 `481f73db7f539cc4039af7e9409478f6dda33d9542630203829d01773f60c7d1`,
+CPU51345143/device100748884. The old provider now has480 words/all164 pending
+commands; the replacement has four pending commands and zero supplied words.
+The copied source manifest remains unchanged. All33 routing regressions pass
+without skips, including native reads/publication, original budget retention,
+complete archive roundtrip, width rejection and pre/post-nine dispatch.
+
+The first replacement consumer has a different genuine native timing/FIFO
+position from the earlier persisted seed. That is a separate validation gate;
+no replacement input is supplied by this routing fix. Full post-shutdown Home
+and changed-setting durability remain open.

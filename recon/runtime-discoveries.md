@@ -899,3 +899,19 @@ DISPROVED: exact replay of a passive saved preinstruction hook is necessarily
 a second native call. Same-PC/tick/full-source replay is idempotent while new
 calls and changed evidence remain strict. See
 [current detailed findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).
+
+## OT-208 persisted cold Home and separate IRQ sources — 2026-11-04
+
+CONFIRMED: the exact persisted cold checkpoint renders native Plaats SIM /
+Opties / SOS with1124 pending replacement commands/3357 virtual words and all
+164 original commands still pending. DISPROVED: background RF completion is
+required before Home. The first cold key and exact later post-shutdown volume
+remain separate acceptance paths; the latter now passes normal tracing,
+registered-IDLE deferred input and original164's final triplet without
+spending replacement words.
+
+CONFIRMED: the pending-card CTIRQ1 IRQ discard executes without publishing a
+card reply. A later native77th response reaches a different IRQ source phase.
+DISPROVED: current response metadata can replace a missing continuously
+observed publication receipt. See [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md)
+and [checked scopes/skips/reruns](../docs/devices/alcatel-ot208/cold-home-validation.md).

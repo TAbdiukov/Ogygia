@@ -7,11 +7,11 @@ storage and power policies; it does not establish physical chip behavior.
 
 | Milestone | Current evidence | Acceptance still required |
 | --- | --- | --- |
-| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star | Shared physical keyboard acceptance and further menu coverage |
+| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu coverage |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,75 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE and first IRQ-side fence | Later pending-card CTIRQ1 fence, further initialization and SIM-present Home |
+| Local test SIM | Native ATR/BCCH,77 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE, first response IRQ and pending-card CTIRQ1 fence | Further published-response IRQ handling, initialization and SIM-present Home |
 | Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM | Further assets/formats/routes; physical DSP remains unknown |
-| Persistence | Atomic NOR/records, native protected-file operations, post-shutdown commit and identical fresh-reset data restore | Complete reboot/settings-change/reboot |
+| Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; post-shutdown commit and identical fresh-reset data restore | Exact post-shutdown container to Home; settings-change/reboot |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
 | Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state and durable commit | Other shutdown sequences and full persisted reboot; physical PMIC behavior unknown |
 | Performance | Measured write-dispatch, RGB projection and bounded event-trace improvements; full-state comparisons | Further workload-specific measurements preserving clocks and diagnostics |
@@ -29,13 +29,14 @@ See [fresh audio requests](fresh-audio-request-cycles.md),
 and [performance](performance.md). Component tests do not establish the pending
 complete firmware acceptance routes.
 
-The persisted cold boot independently reaches1096 captured new scan commands
-and1096 native software results/3288 deliberate virtual words, following the
-actual native credit additions to1096 and1644. The original164 and all1096 new radio
-commands remain pending as DSP work; test words are not physical RF
-measurements or DSP completion. Output/input1097 remains diagnostic. See
-[receive job epochs](receive-job-epochs.md). A supported no-SIM Home and saved
-state do not establish this later cold-boot path's completion.
+The persisted cold boot reaches the exact native no-SIM Home checkpoint with
+1124 pending new scan commands and3357 deliberately virtual words. A separate
+later continuation reaches1644 pending commands/4929 words before input1644.
+The original164 commands also remain pending as DSP work; test words are not
+physical RF measurements or DSP completion. **DISPROVED:** this background
+job must finish before Home. See [receive job epochs](receive-job-epochs.md)
+and [cold Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home).
+That seed is distinct from the later accepted post-shutdown container.
 
 The current SIM and shutdown frontiers use
 [CPU control confinement](cpu-control-confinements-v38.md): native code can
@@ -47,8 +48,10 @@ extractor execute. The first NVRAM caller context now joins its native saved
 register frame without inventing a BPI setup history. Its separately proved
 deferred caller executes the selected triplet; later original-job words pass
 the completed-DMA IDLE fence after an actual native status read. No pending
-card reply is consumed to pass it. The reply later wakes the IRQ-side fence,
-which remains a separate diagnostic boundary.
+card reply is consumed to pass it. The reply later wakes the separately proved
+IRQ-side fence; a subsequent CTIRQ1 wake is independently checked while the
+next card reply remains pending. A later published response requires another
+prospectively observed source, rather than reconstruction from current bytes.
 The shutdown branch passes its
 [final analog/AFE cleanup](shutdown-final-cleanup.md) and separate
 [SIM masked return](shutdown-sim-off-probe.md), then executes its native

@@ -166,6 +166,9 @@ def deferred_callback_context(owner, context):
             for n,value in enumerate(((0x08183581,6),(0x08197419,0),(0,0)))),
         'the original queued deferred callback and next native batch/marker FIFO changed')
     tcb = owner._u32(0x40006594)
+    if tcb == 0x29798:
+        from .receive_idle_deferred_context import callback_context as verify_idle
+        return verify_idle(owner, context)
     _guard(tcb == 0x1FB48 and owner._ordinary(tcb+0xC,12) == struct.pack('<I',0x48495352)+b'DRVHISR\0'
         and owner._u32(tcb+0x24) == 0x400065E0 and owner._u32(tcb+0x28) == owner._regs(11),
         'the actual DRVHISR control block and native retained frame pointer changed')

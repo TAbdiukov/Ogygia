@@ -59,6 +59,17 @@ data at a fresh reset. `profiles/ot208-unlocked-shutdown.toml` explicitly select
 the bounded shutdown inputs and matches this accepted state's configuration.
 Other shutdown sequences and a full changed-setting reboot remain unverified.
 
+A separate [persisted cold boot](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
+also reaches the exact native Home checkpoint and its original pixels. Its
+background RF requests remain pending; they are not marked complete to reach
+Home. The first key after this cold boot reaches a different allocated audio
+player and remains a separate acceptance path. Rebooting the exact later
+[post-shutdown container](post-shutdown-persisted-reboot.md) has passed native
+protected-file updates and the original scan's final result; it has not yet
+reached Home. A virtual TEST SIM has reached77 native transactions and the
+[pending-card IRQ fence](pending-sim-dma-irq-fence.md), with SIM-present Home
+still open. [Grouped validation](cold-home-validation.md) records these scopes.
+
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -158,9 +169,11 @@ separate diagnostic-window test; physical keyboard acceptance remains open.
 F2/F3/F4 are reserved for the shared save/select-slot/load controls.
 Host preferences use `--host-config` and `--host-set`; `--scale auto` fits the
 desktop using integer scaling. The authentic frame remains visible when stopped,
-with no further guest contact forwarding. Reset starts a fresh native boot with
-volatile runtime storage. SIM, AT, direct typing and portable NVRAM operations
-remain unavailable. Close normally, or use `--exit-on-stop` for automation.
+with no further guest contact forwarding. Reset starts a fresh native boot;
+explicitly configured [external storage](persistent-storage.md) preserves its
+committed NOR and virtual records. Host SIM insertion, native AT, direct typing
+and portable NVRAM operations remain unavailable. Close normally, or use
+`--exit-on-stop` for automation.
 
 First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
 saved under a unique `frames` subdirectory of the output. `--capture-limit`

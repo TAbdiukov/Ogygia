@@ -117,7 +117,7 @@ def test_original_native_second_add_store_commit_and_return_write_the_actual_lim
     actual=int.from_bytes(cpu.mem_read(0x445AC,4),'little')
     assert actual==o._input_last_job[KEY][0]['returned']['value']==1644
     assert struct.unpack_from('<I',f.low,0x445AC)[0]==1096  # The original CPU alone changed its mapped RAM.
-    assert normal_limit(o)==1096  # Observing a CPU store does not enable unimplemented following inputs.
+    assert normal_limit(o)==1644  # Each input still needs its own fresh accepted command and consumer proof.
     assert o._input_words==3288 and len(o._requests)==1096
     assert (o._requests,o._commits,o._native_end,o._input_context,o._input_latest,o._input_triplet,
         o._input_last_job['native_credit_release'])==before
@@ -180,7 +180,7 @@ def test_normal_machine_partial_second_entry_and_original_return_roundtrip(evide
     complete(m);complete(clone);assert compare(m,clone)['equal']
     state=o._input_last_job[KEY][0]
     assert state['returned']['value']==int.from_bytes(m.diagnostic_memory_read(0x445AC,4),'little')==1644
-    assert normal_limit(o)==1096 and o._input_words==3288 and len(o._requests)==1096
+    assert normal_limit(o)==1644 and o._input_words==3288 and len(o._requests)==1096
     assert (o._requests,o._commits,o._native_end,o._input_context,o._input_latest,o._input_triplet,
         o.initial_output_snapshot(),o._input_last_job['native_credit_release'],m.dsp_runtime_request.snapshot()['requests'],
         m.virtual_receive_job_underflow.snapshot())==old
@@ -193,7 +193,7 @@ def test_normal_machine_partial_second_entry_and_original_return_roundtrip(evide
     validate_credit_chain(restored.dsp_runtime_request_epoch)
 
 
-def test_genuine_post_return_next_command_archive_retains_spent_budget_and_stays_strict(evidence,tmp_path):
+def test_genuine_post_return_archive_retains_spent_budget_and_disabled_owner_stays_strict(evidence,tmp_path):
     path=os.environ.get('OT208_JOB2_SECOND_CREDIT_OUTPUT_STATE')
     if not path:pytest.skip('actual post-return next-command complete archive required')
     path=Path(path)
@@ -203,13 +203,14 @@ def test_genuine_post_return_next_command_archive_retains_spent_budget_and_stays
     m=savestates.load_state(OT208Machine(evidence[0],evidence[2]),path);o=m.dsp_runtime_request_epoch
     assert (m.instruction_clock(),m.device_clock(),m.cpu.reg(15))==(84548779,145869320,0x080EE04E)
     assert (o._input_words,o._input_serial,o._input_stage)==(3288,1097,0)
-    assert len(o._requests)==len(o._commits)==1096 and normal_limit(o)==1096
+    assert len(o._requests)==len(o._commits)==1096 and normal_limit(o)==1644
     assert o._input_last_job[KEY][0]['returned']['value']==1644
     assert m.diagnostic_memory_read(0x445AC,4)==(1644).to_bytes(4,'little')
     target=tmp_path/'actual-post-second-credit-next-command.ppst';savestates.save_state(m,target)
     clone=savestates.load_state(OT208Machine(evidence[0],m.profile),target);assert compare(m,clone)['equal']
     before=deepcopy((o._requests,o._pre_stores,o._commits,o._input_latest,o._input_triplet,
         o._input_last_job,o._native_end,o._input_context))
-    with pytest.raises(Trap):m.run(1,quantum=1)
+    o.enabled=False
+    assert o.write_override(0x5000008A,2,3,pc=0x080EE04E,sp=m.cpu.reg(13)) is False
     assert o._input_words==3288 and (o._requests,o._pre_stores,o._commits,o._input_latest,o._input_triplet,
         o._input_last_job,o._native_end,o._input_context)==before

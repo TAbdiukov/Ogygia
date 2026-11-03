@@ -1,11 +1,10 @@
 # Cold reboot with native persistent storage
 
-Cold execution of the genuine Home storage container confirms native
-protected-file readback and same-byte updates. The newly observed initial
-request and receive-context boundaries now have guarded support. Component
-restoration and native file consumption are confirmed separately from full
-reboot acceptance, which remains open at the native cancellation/replacement
-boundary recorded below.
+Cold execution of the genuine Home storage container reaches the original
+native no-SIM Home setup and frame. Native protected-file readback and
+same-byte updates are confirmed, together with complete-state restoration.
+The intermediate request/receive boundaries below now have guarded support;
+the final native Home acceptance is recorded at the end of this document.
 No settings-change persistence or physical cipher is claimed.
 
 ## Input and source consistency
@@ -301,7 +300,7 @@ archives gain only an unissued observer, preserving V27 BPI output and V28
 cold-receive receipts. Selected V30 shutdown states retain their complete
 separate input/AFE histories when loaded through V31.
 
-The native no-SIM Home checkpoint has not been reached by this cold reboot.
+At that intermediate boundary the native no-SIM Home checkpoint was not yet reached.
 The subsequent [separate replacement-job output owner](receive-job-epochs.md)
 records four real native commands and their next-PC commits, then allows only
 the last original triplet to consume its existing approval. The coherent
@@ -312,9 +311,59 @@ remain pending, and the replacement input budget remains zero. Its SHA-256 is
 `5314a31e49c83846ef1e46dc11e90a79040c9e6b1064a5458afe169b9f884a6d`.
 No replacement-job word or terminal callback is established by this capture.
 
-Confirmed scope remains durable native bytes/ownership, actual protected-file
-reads/checksums and same-byte updates, and the tested original-job prefix and
-receive contexts, observed cancellation and the bounded old in-flight drain
-through164. Changed-setting persistence, new-job inputs, full cold Home and
-native power-off remain separate acceptance work. Desktop automation remains
-disabled; the user lifted the commit hold on2026-11-04.
+These intermediate captures establish durable native bytes/ownership, actual
+protected-file reads/checksums and same-byte updates, the original-job prefix,
+observed cancellation and bounded old in-flight drain through164. Subsequent
+guarded replacement-job inputs and cold Home are recorded below. Changed-setting
+persistence and the separate post-shutdown storage seed are distinct acceptance
+work. Desktop automation remains disabled.
+
+## Confirmed native cold Home
+
+The genuine cold-reset lineage from this document reaches the stock read-only
+`NoSIMReadyCheckpoint` at0801C642, CPU85606503/device146927044. The complete
+archive is `runs/persistent-cold-home-ready-20261104-064428/cold-home-ready.ppst`,
+SHA-256 `3fad602662a7ce7ba40888fa70efd5d97cce6dd531f342b80c8685c67a6a2e59`.
+It replays the genuine complete pre-ready own1101 checkpoint; no diagnostic
+RAM/JSON, request-age reconstruction, guest patch or new contact is imported.
+The source copy is immutable V36 plus fourteen declared receive-module
+overlays. Copy/execution source-change lists are empty.
+
+All17 original checkpoint guards pass: exact native boundary and setup code,
+36E5/36E5 screens, entry/exit and softkey handlers, keymap/Star conversion and
+handler, native keypad registration/unmasking, empty key ring, released cache,
+no pending contact IRQ and native128x128 frame. There are zero native key
+callbacks and just the two released boot contact edges. Setup code SHA-256 is
+`23cda3b2b7bfccbb55e7522f1af2926e9325dfb5467ce40ab1ff13e270d0e805`.
+The observer writes no guest data, supplies no input, forces no IRQ and advances
+no clock. The ordinary continuation before it still supplies separately
+labelled virtual receive-underflow words under its already selected policy.
+
+The actual native frame visibly reads **Plaats SIM / Opties / SOS**. Its source
+is59CE0; raw RGB565 SHA-256 is
+`b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`,
+and decoded RGB SHA-256 is
+`723ab9a92cf111cb722d0fcadbfd6325f212fef15d115a93cfb06e9ecd21b290`.
+Native RAM, recorded raw/RGB and the PNG agree byte-for-byte. The saved security
+codec has four registered blocks/15200bytes and completed two native decryptions
+and two native encryptions for ST33A000/ST33B000. Its physical cipher remains
+UNKNOWN; this is the explicitly labelled virtual encoding policy.
+
+**DISPROVED:** completing the background RF job is required before Home.
+At the exact native Home boundary, job2 has3357 spent virtual words and1124
+actual commands/commits, all still pending in its DSP-output owner. The original
+164 commands also remain pending. Neither job is stopped, skipped or marked
+physically complete. Original histories and both real CPU credit receipts
+compare unchanged. [Replacement-job evidence](receive-job-epochs.md) describes
+the finite request/credit/input joins. The later independent continuation reaches
+pre-own1644 with4929 words/1644pending commands; it was background work, not a
+prerequisite for the Home proof.
+
+`test_ot208_persistent_cold_home.py` passes six checks with zero skips in
+122.32seconds using `OT208_PERSISTENT_COLD_HOME_RUN` and the external unlocked
+image. It checks the exact checkpoint, native RAM/PNG, protected-record calls,
+pending background jobs, full archive roundtrip and256 native no-contact steps,
+plus exact native-pixel projection through the dummy-SDL shared adapter without
+guest execution or contact publication. No physical keyboard, physical radio,
+DSP execution/completion, changed-setting or post-power-off reboot claim follows
+from this first Home-container cold reboot.

@@ -16,7 +16,7 @@ from .receive_job_epoch_deferred import _View,validate_deferred_inputs,validate_
 from .virtual_deferred_receive_underflow import READS as DEFERRED
 from .virtual_receive_underflow import READ_PCS,READ_OFFSETS
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs,channel_for
-from .receive_job_epoch_resume import normal_limit,credit,resumed_first_epoch
+from .receive_job_epoch_resume import normal_limit,credit,resumed_first_epoch,limit_for_serial,preserve_credit_history
 from .receive_job_epoch_audio import capture_pending,validate_pending,capture_active,validate_active,transition,validate_transition,omitted_marker_join
 
 MAX_OUTPUTS,MAX_TRIPLET=548,547
@@ -46,7 +46,7 @@ def request(owner,serial,*,for_input=True):
         and type(commit.get('device_tick')) is int and commit['device_tick']<owner._clock(),
         'each sample needs its own accepted native command and real next-PC commit')
     if for_input and serial>548:
-        state=credit(owner)
+        state=credit(owner,serial)
         _guard(state is not None and record.get('native_job',{}).get('native_credit_release_sha256')==digest(state),
             'each resumed input needs its own actual credit-bound accepted command')
     words=record.get('bsi_data_words');port=0x80220068+0x10*slot
@@ -218,7 +218,8 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
     if pending:job['pending_audio_proof']=audio_proof
     if active:job.update(active_audio_proof=active_proof,audio_transition=audio_transition)
     state=credit(owner)
-    if state is not None:job['native_credit_release']=state
+    preserve_credit_history(owner,job)
+    if state is not None and serial>1096:job['native_credit_release_sha256']=digest(state)
     if stage:
         _guard(owner._input_last_job==job, 'one triplet changed its native job/FIFO source')
     else:
@@ -242,10 +243,14 @@ def read_pipeline_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
 
 def validate_pipeline_inputs(owner):
     words,serial,stage=owner._input_words,owner._input_serial,owner._input_stage
-    _guard(all(type(n) is int for n in(words,serial,stage)) and 12<words<=3*(normal_limit(owner)-1)
+    _guard(all(type(n) is int for n in(words,serial,stage)) and words>12,
+        'finite pipeline budget or input order changed')
+    last_serial=serial if stage else serial-1
+    cap=limit_for_serial(owner,last_serial)
+    _guard(words<=3*(cap-1)
         and serial==1+words//3 and stage==words%3, 'finite pipeline budget or input order changed')
     first_deferred(owner);latest=owner._input_latest;triplet=owner._input_triplet;job=owner._input_last_job
-    last_serial=serial if stage else serial-1;last_stage=stage-1 if stage else 2;slot=(last_serial-1)%4
+    last_stage=stage-1 if stage else 2;slot=(last_serial-1)%4
     record,code=request(owner,last_serial,for_input=False);gain,table=gain_for(owner,last_serial,code)
     count=triplet.get('current_output_count') if isinstance(triplet,dict) else None
     batch=(last_serial-1)//4+1;issued=job.get('issued') if isinstance(job,dict) else None
@@ -280,9 +285,9 @@ def validate_pipeline_inputs(owner):
     validate_transition(owner,triplet.get('audio_transition'),triplet,latest,active)
     _guard(type(count) is int and count%4==0 and 8<=count<=len(owner._commits)
         and count in((4*batch,) if slot<3 else (4*batch,4*(batch+1)))
-        and type(issued) is int and count<=issued<=normal_limit(owner) and 0<=issued-count<=4
+        and type(issued) is int and count<=issued<=cap and 0<=issued-count<=4
         and type(consumed) is int and 0<=consumed<=last_serial-1< count and last_serial-1-consumed<4
-        and issued-consumed<=16 and job.get('issue_limit')==normal_limit(owner)
+        and issued-consumed<=16 and job.get('issue_limit')==cap
         and job.get('issue_index')==issued%548 and job.get('consume_index')==consumed%548
         and job.get('pending_job_producer')==164+issued
         and job.get('pending_job_consumer')==job.get('result_fifo_consumer')==164+consumed
@@ -293,6 +298,11 @@ def validate_pipeline_inputs(owner):
         and job.get('validation_count')==job['tdma_frame']+1
         and type(job.get('dtirq_requests')) is int and job['dtirq_requests']>=44,
         'stored native queue credit, sampled batch, frame or input timing changed')
+    if last_serial>548:
+        expected=digest(credit(owner,last_serial))
+        _guard(record.get('native_job',{}).get('native_credit_release_sha256')==expected
+            and (last_serial<=1096 or job.get('native_credit_release_sha256')==expected),
+            'stored input lost its own matched actual returned credit')
     for captured_count,channels,gains in((count,triplet.get('current_channels'),triplet.get('current_gains')),
             (4*batch,owner._input_batch.get('channels'),owner._input_batch.get('gains'))):
         expected_channels=tuple(channel_for(n) for n in range(captured_count-3,captured_count+1))
@@ -322,7 +332,8 @@ def validate_pipeline_inputs(owner):
 
 
 def _progress(owner):
-    job={k:deepcopy(v) for k,v in owner._input_last_job.items() if k not in('first_deferred_receipt','native_credit_release')}
+    job={k:deepcopy(v) for k,v in owner._input_last_job.items() if k not in
+        ('first_deferred_receipt','native_credit_release','native_credit_releases','exhausted_interval_source')}
     result=dict(issued_test_words=owner._input_words,next_job_logical_serial=owner._input_serial,
         next_word_index=owner._input_stage,latest_virtual_input=deepcopy(owner._input_latest),
         native_triplet=deepcopy(owner._input_triplet),native_job=job,
@@ -345,6 +356,9 @@ def pipeline_sources(owner):
     if credit(owner) is not None:
         from .receive_job_epoch_after_credit import returned_credit
         returned_credit(owner)
+        if credit(owner)['pre']['old_limit']>548:
+            from .receive_job_epoch_credit_chain import validate_credit_chain
+            validate_credit_chain(owner)
     original,cancel,old=owner._original_requests(),owner._cancel(),owner._original_receive();parents=owner._parents
     _guard(original.get('request_count')==original.get('pending_request_count')==164
         and digest(original['requests'])==parents['original_request_history_sha256']
@@ -375,7 +389,7 @@ def pipeline_job_proof(owner,serial,producer):
 
 def validate_pipeline_output(owner,index,record,pre):
     batch_base=4*(index//4);native=record.get('native_job',{});progress=native.get('input_progress')
-    cap=normal_limit(owner)
+    cap=limit_for_serial(owner,index+1)
     _guard(type(progress) is dict and 8<=index<cap
         and native.get('own_first_input_context_sha256')==digest(owner._input_context)
         and native.get('native_old_job_end_sha256')==digest(owner._native_end)
@@ -391,7 +405,7 @@ def validate_pipeline_output(owner,index,record,pre):
         and native.get('result_fifo_producer')==164+batch_base-1,
         'stored following output lost its actual finite native producer/result or input-progress receipt')
     if index>=552:
-        released=credit(owner)
+        released=credit(owner,index+1)
         _guard(released is not None and native.get('native_credit_release_sha256')
             ==progress.get('native_credit_release_sha256')==digest(released),
             'stored resumed output lost its actual native credit binding')

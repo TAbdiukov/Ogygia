@@ -2968,3 +2968,53 @@ instruction requires an exact replay at the same PC/tick/registers/frame/task/
 storage/code. That one replay is idempotent; a later call or any semantic
 change still rejects. The actual saved entry resumes its original PUSH once
 and roundtrips without adding or reconstructing a receipt.
+
+## Post-shutdown reboot diagnostics — 2026-11-04
+
+**CONFIRMED host defect:** normal cold reboot from the accepted shutdown
+container reaches its native queue send at40003E30, CPU28778668, then the
+logger raises `TypeError` because its rate-limit tuple contains structured
+task metadata. This is a host logging failure, not a firmware/device trap.
+The [shared trace fix](../../shared/trace.md) retains the original event and
+scalar keys while deriving an immutable typed JSON key for structured values.
+Its exact native queue payload and filtering/rate-limit behavior have focused
+regressions. The original failed capture is preserved separately.
+
+The following diagnostic-only no-trace reboot uses the same source inventory,
+copied storage and one selected bounded second-job input policy. Native record
+decrypt/update proceeds, then deferred receive at0818365E diagnoses a different
+interrupted task. The first nine words already sealed registered IDLE29798;
+the later helper still requires DRVHISR1FB48. **DISPROVED:** that cold deferred
+callback necessarily interrupts DRVHISR. Actual IDLE saved-frame inheritance
+and a normal pre-read archive are required before extending the narrow caller
+proof. This run does not establish a full post-shutdown reboot to Home.
+
+## Persisted cold Home and separate reboot tail — 2026-11-04
+
+**CONFIRMED:** the first persisted cold lineage reaches the exact native
+Home checkpoint at0801C642, CPU85606503/device146927044, with original
+Plaats SIM / Opties / SOS pixels and all17 read-only setup/keypad guards.
+It retains1124 pending replacement commands/3357 virtual words and all164
+original pending commands. **DISPROVED:** completing the background scan is
+required before Home. The later finite continuation reaches1644 pending
+commands/4929 words without declaring DSP completion. The cold first key's
+different audio allocation remains a separate acceptance task.
+
+**CONFIRMED:** normal traced reboot of the exact later post-shutdown container
+passes the earlier structured logging failure and the registered-IDLE deferred
+consumer. The old final triplet belongs to the original provider even after
+four replacement commands have been captured. **DISPROVED:** a shared deferred
+PC alone establishes replacement ownership. A narrow pre-nine delegation
+executes the original final three reads, preserving old480 words/all164 pending
+and replacement zero words/four pending. The replacement's genuine next
+timing/FIFO geometry and full post-shutdown Home remain separately diagnostic.
+See [reboot evidence](post-shutdown-persisted-reboot.md).
+
+**CONFIRMED:** V46's separate pending-card IRQ category executes the original
+LDRH/MOVS3 after actual CTIRQ1/hardware0 wake190, with no card publication,
+memory store or new input. A subsequent unchanged run reaches77 TEST SIM
+transactions and a different published-response IRQ. Its old archive contains
+no prospective publication receipt; **DISPROVED:** current response bytes
+justify reconstructing that missing event. See
+[pending IRQ evidence](pending-sim-dma-irq-fence.md) and
+[grouped validation](cold-home-validation.md).

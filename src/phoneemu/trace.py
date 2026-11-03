@@ -1,8 +1,25 @@
 from pathlib import Path
 import json
 from collections import deque, Counter
+from dataclasses import dataclass
 
 from .errors import Trap
+
+
+@dataclass(frozen=True)
+class _StructuredCounterField:
+    kind: str
+    data: str
+
+
+def _counter_field(value):
+    try:
+        hash(value)
+    except TypeError:
+        return _StructuredCounterField(type(value).__module__ + '.' + type(value).__qualname__,
+            json.dumps(value, sort_keys=True, separators=(',', ':')))
+    return value
+
 
 class Trace:
     # Events only record diagnostics; they never mutate guest/device state.
@@ -25,7 +42,7 @@ class Trace:
         self.seq += 1
         row = dict(seq=self.seq, category=category, event=event, **fields)
         self.recent.append(row)
-        key=(category,event,fields.get("target"),fields.get("address"),fields.get("task"))
+        key=(category,event,*(_counter_field(fields.get(name)) for name in ("target","address","task")))
         self.counts[key]+=1
         allowed=self.counts[key]<=100 or self.counts[key]%10000==0 or category in {"assertion","bootstrap","poll","lcd","key"}
         if not allowed: self.suppressed[str(key)]+=1
