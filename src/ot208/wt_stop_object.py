@@ -56,3 +56,32 @@ def validate_startup_allocation(owner, address):
     offset = code - 0x08000000
     _guard(owner._ordinary(code, size) == owner._image[offset:offset + size],
         'native get_ctrl_buffer allocation and registered-handle insertion code changed')
+
+
+def followup_object(snapshot, *, live=True):
+    """Derive later programming identity from the sealed first-stop request.
+
+    The caller still proves the fresh Wood request, native frame and live
+    handle contents. Today's registry never replaces the captured source.
+    """
+    from .variant import UNLOCKED_IMAGE_SHA256
+    _guard(type(snapshot) is dict and all(type(snapshot.get(k)) is type(v) and snapshot[k] == v
+        for k,v in dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            recorded_native_stop_requests=1,issued_notifications=7,completed_native_tick_events=7,
+            event_stage=7,native_state2_observed=True,sequence_pending=False).items()),
+        'follow-up programming requires the actual completed independent first stop')
+    request=snapshot.get('request')
+    _guard(type(request) is dict and all(type(request.get(k)) is type(v) and request[k] == v for k,v in
+        dict(source='continuously-observed-native-store',width=1,value=1,pc=0x080E90CE,frame_sp=0x27FE4).items())
+        and type(request.get('address')) is int,
+        'follow-up handle lost its continuously observed first-stop request')
+    address=request['address']-1
+    def exact(row,expected):
+        return type(row)is dict and set(row)==set(expected) and all(
+            type(row[k])is type(v) and row[k]==v for k,v in expected.items())
+    _guard(0<address<address+0x34<=0x100000 and not address&3
+        and exact(snapshot.get('captured_native_stop_clear'),dict(address=address+1,width=1,value=0,pc=0x0813D390))
+        and (not live or exact(snapshot.get('invalidating_stop_write'),
+            dict(address=address+1,width=1,value=0,pc=0x080E8F50))),
+        'the same sealed stop handle must have its actual clear and fresh native-open stores')
+    return address

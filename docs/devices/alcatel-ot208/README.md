@@ -72,8 +72,10 @@ also reaches the exact native Home checkpoint and its original pixels. Its
 background RF requests remain pending; they are not marked complete to reach
 Home. The first key after this cold boot uses a
 [native allocated audio player](cold-first-wt-allocation.md); its seven stop
-notifications execute, then a separate RF/audio overlap remains diagnostic
-before final cleanup and visible Star. Rebooting the exact later
+notifications and guarded receive overlaps execute. The
+[sealed first-tone request](cold-first-tone-programming.md) now qualifies the
+native FIR/MED programming, operation handshake and838 output. Its first tone
+input and visible cold-key Star remain separate guards. Rebooting the exact later
 [post-shutdown container](post-shutdown-cold-home.md) now has a confirmed native
 cold-reset lineage to Home through normal complete-state resumptions. An
 independent single-source reset→Home run confirms the same native result.
@@ -81,7 +83,7 @@ The separate English selection also survives a fresh cold boot. A virtual
 TEST SIM passes139 native transactions through the
 [pending-card IRQ fence](pending-sim-dma-irq-fence.md) and a separate
 [prospectively observed response IRQ](sim-t0-publication-receipts.md), then
-renders its original [Idle/Searching screen](sim-native-standby.md) with Radio/Menu
+renders its original [Idle/Searching screen](sim-native-standby.md) with Radio/Dir.
 and installed digit handlers. It continues to123 native LCD transfers without
 new virtual inputs or network registration. Complete histories beyond100,000
 objects use the [trusted save-state capacity](save-state-graph-capacity.md).

@@ -376,6 +376,11 @@ def validate_pipeline_inputs(owner):
             joined_gap=(normal['first_normal_serial']==last_serial
                 and normal['native_marker_observation']==marker
                 and marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count'])
+        pending_proof=triplet.get('pending_audio_proof')
+        if pending and isinstance(pending_proof,dict) and pending_proof.get('tag')=='job2-pending-first-wood-tone-v1':
+            joined_gap=(pending_proof['first_serial']==last_serial
+                and pending_proof['first_marker_observation']==marker
+                and marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count'])
         _guard(batch_epoch[0]<triplet['epoch'][0] and batch_epoch[2]<triplet['epoch'][2]
             and (marker['marker_count']==owner._input_batch['native_marker_observation']['marker_count']+1 or joined_gap),
             'stored deferred input lost its later native timing/marker epoch')

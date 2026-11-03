@@ -11,6 +11,8 @@ import copy
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import followup_object
+from .cold_first_tone_request import capture as capture_cold_request,validate as validate_cold_request
 from .dsp_upsample_fir_copy import (DSPUpsampleFIRCopy, DESTINATION, SOURCE,
     WORD_COUNT, STORE_PC, FRAME_SP)
 
@@ -44,6 +46,7 @@ class DSPSecondUpsampleFIRCopy:
         self._first, self._analog, self._low2 = first_copy_snapshot, analog_power_snapshot, low2_clear_snapshot
         self._wt, self._afe = wt_stop_snapshot, afe_start_snapshot
         self._parents = None
+        self._cold_followup_request = None
 
     @property
     def sequence_pending(self):
@@ -52,23 +55,25 @@ class DSPSecondUpsampleFIRCopy:
     def _ordinary(self, address, size):
         return self._copy._ordinary(address, size)
 
-    def _context(self, pending_ff):
+    def _context(self, pending_ff, cold_request=None):
+        handle=followup_object(self._wt())
+        med_request=validate_cold_request(self,cold_request,self._wt())
         flags = b'\0\x01\0\x01\x01\0\0\0' if pending_ff else b'\0\x01\0\0\x01\0\0\0'
         queue = (1, 1, 0x80500208, 0xFF, 0, 0) if pending_ff else (2, 1, 0x80500208, 0xFF, 0x80500208, 0)
         _guard(self._ordinary(0x45B74, 8) == flags
                and self._ordinary(0x45B7C, 24) == struct.pack('<6I', *queue)
                and self._ordinary(0x45BAC, 32) == struct.pack('<8I', 0, 0, 2, 2, 0x08184AF9, 0x20040, 0x080D97F5, 0),
                'native refresh/off flags, selected register-queue phase or consumed audio packets changed')
-        _guard(self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-               and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+        _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+               and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
                and self._ordinary(FRAME_SP + 0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
-               and self._ordinary(FRAME_SP + 0x24, 4) == struct.pack('<I', 0x12748),
+               and self._ordinary(FRAME_SP + 0x24, 4) == struct.pack('<I', handle),
                'the fresh native playing handle, cleared stop flag or MED request frame changed')
-        _guard(self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+        _guard(self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
                and self._ordinary(0x1C54C + 8, 4) == struct.pack('<I', 0x082929EE)
                and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I',
                    0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-               and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', 0x127D8),
+               and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', med_request),
                'the distinct second MED asset/length/format or originating request frame changed')
         for address, size in WINDOWS:
             offset = address - 0x08000000
@@ -86,6 +91,7 @@ class DSPSecondUpsampleFIRCopy:
 
     def _metadata(self, pending_ff):
         first, analog, low2, wt, afe = self._first(), self._analog(), self._low2(), self._wt(), self._afe()
+        handle=followup_object(wt)
         analog_expected = dict(mcu_power_requests=1, pending_analog_power_request=True,
             authored_configuration_word=0xFF if pending_ff else 0x1C, documented_rw_control_mask=0x1F)
         low2_expected = dict(issued=False, completed=False, board_store_validated=False,
@@ -117,7 +123,7 @@ class DSPSecondUpsampleFIRCopy:
                'the original sixteen source-derived output records must remain intact')
         records = [
             (analog.get('captured_request'), dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
-            (wt.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50)),
+            (wt.get('invalidating_stop_write'), dict(address=handle+1, width=1, value=0, pc=0x080E8F50)),
             (wt.get('captured_native_control3'), dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             (wt.get('captured_pending_vbi839'), dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))]
         if pending_ff:
@@ -164,7 +170,10 @@ class DSPSecondUpsampleFIRCopy:
         pending_ff = isinstance(low2, dict) and low2.get('issued') is False and low2.get('completed') is False
         _guard(len(self._copy._writes) < WORD_COUNT,
                'the second bounded copy is complete; a third invocation remains unsupported')
-        self._context(pending_ff)
+        cold_request=self._cold_followup_request
+        if self._parents is None:
+            cold_request=capture_cold_request(self,wt)
+        self._context(pending_ff,cold_request)
         parents, proof = self._metadata(pending_ff)
         if self._parents is not None:
             _guard(proof == getattr(self, '_pending_analog_ff', None),
@@ -174,9 +183,29 @@ class DSPSecondUpsampleFIRCopy:
         accepted = self._copy.write_override(address, width, value, pc=pc, sp=sp)
         if accepted and self._parents is None:
             self._parents = parents
+            self._cold_followup_request=copy.deepcopy(cold_request)
             if proof is not None:
                 self._pending_analog_ff = proof
         return accepted
+
+    def validate_state(self):
+        wt=self._wt();rows=self._copy._writes
+        _guard(type(rows)is list and 0<=len(rows)<=WORD_COUNT,'captured FIR prefix has an invalid container or count')
+        captured=len(rows)
+        source=self._copy._image[SOURCE-0x08000000:SOURCE-0x08000000+2*WORD_COUNT]
+        _guard(self._copy._source==source and all(type(row)is dict
+            and row==dict(index=n,address=DESTINATION+2*n,width=2,
+                value=int.from_bytes(source[2*n:2*n+2],'little'),pc=STORE_PC)
+            and all(type(v)is int for v in row.values())for n,row in enumerate(rows)),
+            'captured second FIR history lost its exact immutable ROM-derived prefix')
+        if not captured:
+            _guard(self._cold_followup_request is None and self._parents is None,
+                'unissued copy cannot import a cold descriptor or predecessor history')
+            return
+        validate_cold_request(self,self._cold_followup_request,wt)
+        _guard(type(self._parents)is str and len(self._parents)==64
+            and all(c in '0123456789abcdef'for c in self._parents),
+            'captured copy lost its actual predecessor digest')
 
     def read_override(self, address, width, *, pc=None, sp=None, r2=None):
         return None
@@ -200,6 +229,8 @@ class DSPSecondUpsampleFIRCopy:
         if proof is not None:
             state['pending_analog_ff_before_cleanup'] = copy.deepcopy(proof)
             state['pending_register_queue'] = '1/1 with originalFF retained; no zero enqueued or partial clear executed'
+        if self._cold_followup_request is not None:
+            state['cold_first_tone_request']=copy.deepcopy(self._cold_followup_request)
         return state
 
     def trace_snapshot(self):

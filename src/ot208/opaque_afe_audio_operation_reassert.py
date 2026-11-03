@@ -11,6 +11,8 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import followup_object
+from .cold_first_tone_request import from_fir as cold_med_request
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, WORD_COUNT, STORE_PC as FIR_STORE_PC
 
 
@@ -107,6 +109,8 @@ class OpaqueAFEAudioOperationReassert:
         return copy.deepcopy(proof)
 
     def _context(self, pending_ff=None):
+        handle=followup_object(self._wt())
+        med_request=cold_med_request(self,self._wt(),self._second())
         if pending_ff is None:
             pending_ff = getattr(self, '_pending_ff', None) is not None
         flags = b'\0\x01\0\x01\0\0\0\0' if pending_ff else b'\0\x01\0\0\0\0\0\0'
@@ -116,9 +120,9 @@ class OpaqueAFEAudioOperationReassert:
                and self._ordinary(0x45BAC, 40) == struct.pack('<10I',
                    0, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
                'the newly consumed third AM packet, pending zero queue or native request flags changed')
-        _guard(self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-               and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
-               and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+        _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+               and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+               and self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
                'the distinct second MED asset/parser/native playing handle changed')
         _guard(self._ordinary(FRAME_SP + 0x14, 20) == struct.pack('<5I', 0x45BAC, 1, 0x580002A4, 0, 0x080D977F)
                and self._ordinary(FRAME_SP + 0x44, 4) == struct.pack('<I', 0x40003255),
@@ -126,6 +130,7 @@ class OpaqueAFEAudioOperationReassert:
 
     def _metadata(self):
         second, cycle, afe, analog, wt = self._second(), self._cycle(), self._afe(), self._analog(), self._wt()
+        handle=followup_object(wt)
         proof = self._pending_ff_proof(second, cycle, analog)
         pending_ff = proof is not None
         if self._parents is not None:
@@ -167,7 +172,7 @@ class OpaqueAFEAudioOperationReassert:
             (analog, 'captured_request', dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
             *(((analog, 'captured_partial_low2_clear', dict(address=0x80500208, width=2, value=0x1C, pc=0x081842BC,
                  source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)),) if not pending_ff else ()),
-            (wt, 'invalidating_stop_write', dict(address=0x12749, width=1, value=0, pc=0x080E8F50)),
+            (wt, 'invalidating_stop_write', dict(address=handle+1, width=1, value=0, pc=0x080E8F50)),
             (wt, 'captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             (wt, 'captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
             _guard(state.get(key) == expected and all(type(state[key].get(k)) is int for k in expected),
@@ -300,4 +305,7 @@ class OpaqueAFEAudioOperationReassert:
         proof = getattr(self, '_pending_ff', None)
         if proof is not None:
             state['pending_analog_ff_before_cleanup'] = copy.deepcopy(proof)
+        if self._issued:
+            cold=self._second().get('cold_first_tone_request')
+            if cold is not None:state['cold_first_tone_request']=copy.deepcopy(cold)
         return state

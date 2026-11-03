@@ -2,7 +2,7 @@
 
 The unlocked firmware reaches its SIM-present Idle screen with the labelled
 local synthetic TEST SIM. The native LCD displays **Searching**, the clock,
-music/battery icons, an animated search image and **Radio / Menu** softkeys.
+music/battery icons, an animated search image and **Radio / Dir.** softkeys.
 This is the native searching branch of Idle, not cellular registration or a
 physical card/network result. No postboot key was supplied in this run.
 
@@ -60,3 +60,10 @@ normal save/load with complete graph/CPU/blob equality and another 500 native
 admissions on both restored copies. Use external `OT208_UNLOCKED_FIRMWARE` and
 `OT208_SIM_STANDBY_RUN`. This milestone does not establish physical keyboard
 acceptance, successful RF/network operation, physical SIM timing or sound.
+
+The normal shared-window check independently presents the exact same pixels;
+see [shared UI acceptance](shared-host-window.md#native-test-sim-standby-preview--2026-11-04).
+It corrects an earlier visual transcription of the right softkey as Menu.
+The original inspection PNG, shared LCD crop and native post-run image all
+retain RGB SHA256f2dc9f…8922e. The literal handler0809EE21 is recorded above;
+its semantic identity is not inferred from the earlier mistaken label.

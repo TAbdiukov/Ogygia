@@ -44,6 +44,12 @@ class _View(_GuardView):
         _guard(callable(callback), 'native stopped transition requires its actual first-WT source binding')
         return capture_stopped(self, callback())
 
+    def _audio_followup_pending_proof(self):
+        from .receive_pending_first_tone import capture_pending_first_tone
+        callback=getattr(self.owner,'_audio_program',None)
+        _guard(callable(callback),'new pending first tone requires its real programming source binding')
+        return capture_pending_first_tone(self,callback())
+
     @property
     def _afe_start(self):
         provider=getattr(self.owner._original_receive,'__self__',None)

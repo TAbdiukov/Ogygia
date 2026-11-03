@@ -3126,7 +3126,7 @@ The native language setting therefore survives fresh cold boot. See
 
 **CONFIRMED:** the unchanged original V47 SIM run, with only increased trusted
 host graph capacity, reaches native Idle screen11001/2AF9 at CPU206862495,
-device334968224. Frame51 reads Searching with Radio/Menu. Raw code, original C
+device334968224. Frame51 reads Searching with Radio/Dir. Raw code, original C
 and family Idle definitions agree; digits/Star/Hash have DOWN handler08027E7D.
 The released matrix retains only its two boot edges. The run continues to its
 original CPU221223769 ceiling,123 native LCD transfers,139 card/DMA transactions
@@ -3169,3 +3169,39 @@ passes5 cases. The write-observer follow-up passes2 active SIM cases,1 strict
 no-service case and2 existing cold controls across documented invocations.
 Counts overlap earlier component gates; the source receipts and failures are
 retained rather than summed into a claimed full-suite result.
+
+**CORRECTION:** the native right softkey is Dir.; the earlier Menu transcription
+was a visual error. Original inspection, shared-window LCD crop and post-run
+native image have identical RGB hashf2dc9f…8922e. Screen2AF9 and literal
+handler0809EE21 remain confirmed; the label does not supply a new handler
+identity. Normal CLI/shared UI loads this complete state, presents matching
+native pixels and saves a fully resumable result after one ordinary quantum,
+with no contacts, events or OS input. See [shared preview](shared-host-window.md#native-test-sim-standby-preview--2026-11-04).
+
+## Sealed first cold tone and pending receive joins — 2026-11-04
+
+**CONFIRMED:** first cold tone programming uses the actually stopped/reopened
+handle12700 and MED request12820 from its suspended caller frame, with the
+original Wood asset/format and ILM pointer. **DISPROVED:** the historical
+MED127D8 allocation is a fixed device address. At the first native FIR store,
+a single descriptor seals the actual first-stop request, caller, MED/ILM words
+and verified code. FIR/MED/operation/VBI retain that same source; current
+registry bytes cannot recreate it on later load. ExactV48 states require the
+field, while older unissued/legacy12748 states retain their evidenced shape.
+
+The pending first Wood AM packet coexists with job2's actual callback. Its
+separate proof joins the fresh output owners and previous stopped receipt;
+the same selected3+9 words execute unchanged native conversion/queue code.
+No credit, DSP completion or new word budget is supplied. The following
+native operation/configuration and838 output reach081880E6,
+CPU85665353/device147315499, with3393 virtual words, nextlogical1132 and1136
+pending commands. Both first keytone test inputs remain unissued at this
+boundary. See [programming evidence](cold-first-tone-programming.md) and
+[pending receive join](receive-pending-first-tone.md).
+
+The frozen V48 sourcef0fc4918 passes an independent five-case native integration
+in152.72seconds, zero skipped: existing native IMEI3, English cold-Home complete
+restore/256-step continuation, and the actual deferred first-tone callback with
+complete graph restoration. Source hashes remain unchanged. The original
+312-case programming/state/legacy gate and focused hardening/native gates are
+recorded separately; their counts overlap and no full-suite result is implied.

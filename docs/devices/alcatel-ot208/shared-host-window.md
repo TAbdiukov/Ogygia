@@ -148,3 +148,35 @@ Stopped preview, presentation and close leave the guest fingerprint unchanged.
 Only the dummy SDL driver runs: this validates native Home presentation and
 complete host state controls, without a visible desktop window, operating-system
 input, another native key or a physical-key acceptance claim.
+
+## Native TEST SIM standby preview — 2026-11-04
+
+The normal CLI/shared window also accepts the complete
+[SIM-present Idle archive](sim-native-standby.md), using its exact historical
+settings JSON and external firmware. The external run is
+`canonical-sim-shared-cli-20261104-122600`. It uses `--window --mute --scale 1
+--max-quanta 1 --exit-on-stop`, normal `--load-state`/`--save-state`, and dummy
+SDL video/audio. A host-only presentation observer saves offscreen surfaces;
+no event, key, contact, cursor or operating-system input is injected.
+
+All three presented LCD crops match the native128×128 RGB and RAM exactly,
+including Searching, Radio and **Dir.** The original inspection PNG has the
+same RGB SHA256f2dc9f…8922e. This corrects the earlier Menu transcription;
+it supplies no new handler semantic. The host keypad and SIM indicator use
+the normal shared interface, with live card insertion still unavailable.
+
+One requested quantum returns normally through native IDLE after311 admitted
+instructions, CPU206862495→206862806 and device334968224→334988224. No extra
+100000 instructions are forced to fill the request. Exit2 is the documented
+`budget_exhausted` result, with no error. Frame51, all139 card/DMA transactions,
+8208 spent virtual words,2740 pending DSP requests, one initial playback reply,
+zero WT/keytone inputs, two boot edges and zero native keys remain intact.
+
+The ordinary `resumed.ppst` SHA256 is
+`1868e4a815513b741a86b3056d875ae60c16ca2cd43b6f531db6c731b99e168b`.
+Normal reload/save preserves its complete109058-object graph, CPU/memory/blobs
+and clocks, fingerprintdfd0d678…13fda; the roundtrip archive SHA256 is
+`db187e6094624efe4b311503030484c6b0c42b820fee08d3b8c17dee6a5971fb`.
+This is one passing executable external acceptance case in71.98seconds, with
+unchanged source/input hashes. It establishes normal shared presentation and
+resumption, without a SIM-present key transition or physical-key claim.

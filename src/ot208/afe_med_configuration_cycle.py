@@ -10,6 +10,8 @@ import copy
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import followup_object
+from .cold_first_tone_request import from_fir as cold_med_request
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, WORD_COUNT, STORE_PC
 
 
@@ -86,6 +88,8 @@ class AFEMEDConfigurationCycle:
         return copy.deepcopy(proof)
 
     def _context(self, stage, pc, sp, pending_ff):
+        handle=followup_object(self._wt())
+        med_request=cold_med_request(self,self._wt(),self._second())
         values = ((SOURCE + 32, DESTINATION + 32), (0x100, 0xC00), (0x100, 0xC00), (0x900, 0x800))
         r1, r2 = values[stage]
         expected = {0: CONFIGURATION, 1: r1, 2: r2, 3: 0x88, 4: 0x40, 5: 2,
@@ -95,13 +99,13 @@ class AFEMEDConfigurationCycle:
             'native configuration operands, completed FIR endpoints or MED caller changed')
         _guard(self._ordinary(FRAME_SP, 16) == struct.pack('<4I', 0x6B634, 0, 0, 0x08188097)
                and self._ordinary(FRAME_SP + 0x14, 0x1C) == struct.pack('<7I',
-                   0x1C54C, 3, 0x0816CC6D, 0x6B5F4, 0x12748, 0x0813D2F9, 0x0813D36D)
+                   0x1C54C, 3, 0x0816CC6D, 0x6B5F4, handle, 0x0813D2F9, 0x0813D36D)
                and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-               and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', 0x127D8),
+               and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', med_request),
                'distinct second asset/parser/format and native MED return chain changed')
-        _guard(self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-               and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-               and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC),
+        _guard(self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+               and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+               and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC),
                'the second native playing request has not retained its distinct asset and handle')
         flags = b'\0\x01\0\x01\x01\0\0\0' if pending_ff else b'\0\x01\0\0\x01\0\0\0'
         queue = (1, 1, 0x80500208, 0xFF, 0, 0) if pending_ff else (2, 1, 0x80500208, 0xFF, 0x80500208, 0)
@@ -116,6 +120,7 @@ class AFEMEDConfigurationCycle:
 
     def _metadata(self, stage, pending_ff):
         second, afe, analog, wt = self._second(), self._afe(), self._analog(), self._wt()
+        handle=followup_object(wt)
         proof = self._pending_ff_proof(second, analog)
         _guard((proof is not None) == pending_ff,
                'the captured second-copy scheduling phase changed')
@@ -160,7 +165,7 @@ class AFEMEDConfigurationCycle:
                 'pendingFF configuration cannot invent an analog partial clear or later output')
         _guard((pending_ff or analog.get('partial_control_word') ==
                     dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
-               and wt.get('invalidating_stop_write') == dict(address=0x12749, width=1, value=0, pc=0x080E8F50),
+               and wt.get('invalidating_stop_write') == dict(address=handle+1, width=1, value=0, pc=0x080E8F50),
                'opaque analog knowledge or the fresh native-open record changed')
         records = [
             (analog.get('captured_request'), dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
@@ -240,6 +245,9 @@ class AFEMEDConfigurationCycle:
         proof = getattr(self, '_pending_analog_ff', None)
         if proof is not None:
             state['pending_analog_ff_before_cleanup'] = copy.deepcopy(proof)
+        if self._records:
+            cold=self._second().get('cold_first_tone_request')
+            if cold is not None:state['cold_first_tone_request']=copy.deepcopy(cold)
         return state
 
     def trace_snapshot(self):

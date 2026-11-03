@@ -2368,7 +2368,8 @@ class OT208Machine(CoreMachine):
                 input_enabled=p.receive_job2_policy=='virtual-underflow-job2',
                 output_limit=2740 if p.receive_job2_policy=='virtual-underflow-job2' else 4,
                 timing_snapshot=self.tdma_clock.snapshot,marker_snapshot=self.virtual_frame_marker.snapshot,
-                audio_stop_snapshot=self.receive_audio_stop_snapshot)
+                audio_stop_snapshot=self.receive_audio_stop_snapshot,
+                audio_program_snapshot=self.receive_audio_program_snapshot)
             self._receive_request_epoch_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
                 self.observe_receive_request_epoch_instruction,begin=pc,end=pc)
                 for pc in self.dsp_runtime_request_epoch.hook_pcs]
@@ -3659,6 +3660,11 @@ class OT208Machine(CoreMachine):
     def receive_audio_stop_snapshot(self):
         """Actual first WT source and MCU-word metadata; no MMIO input/read."""
         return receive_audio_stop_source_snapshot(self.virtual_wt_stop_service)
+
+    def receive_audio_program_snapshot(self):
+        """Actual independent first-tone CPU-output metadata, never MMIO."""
+        from .cold_first_tone_request import source_snapshot
+        return source_snapshot(self)
 
     def device_clock(self):
         return self.instruction_clock() + getattr(self, '_sleep_elapsed_ticks', 0)

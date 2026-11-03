@@ -10,6 +10,8 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import followup_object
+from .cold_first_tone_request import from_fir as cold_med_request
 from .vbi_pending_audio_notification import PORT, STORE_PC, FRAME_SP, IDLE_ROW, CODE_WINDOWS, PREFIX_OUTPUTS
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, STORE_PC as FIR_STORE_PC
 
@@ -86,6 +88,8 @@ class VBISecondAudioNotification:
         return copy.deepcopy(proof)
 
     def _context(self, sp, pending_ff):
+        handle=followup_object(self._wt())
+        med_request=cold_med_request(self,self._wt(),self._second())
         expected = {0: 0x838, 1: 0x80320000, 2: 10, 3: 10, 4: 0x360, 5: 2, 6: 0x40, 7: 0x40,
                     13: FRAME_SP, 14: 0x08184B83, 15: STORE_PC}
         _guard(type(sp) is int and sp == FRAME_SP and all(type(self._regs(n)) is int and self._regs(n) == v
@@ -97,9 +101,9 @@ class VBISecondAudioNotification:
                and self._ordinary(0x45BAC, 40) == struct.pack('<10I',
                    0, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
                'the third consumed AM callback, prior packets or selected analog-queue phase changed')
-        _guard(self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-               and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
-               and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+        _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+               and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+               and self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
                'the distinct Wood_mid native MED request or playing handle changed')
         _guard(self._ordinary(FRAME_SP + 0x14, 20) == struct.pack('<5I', 0x45BAC, 1, 0x580002A4, 0, 0x080D977F)
                and self._ordinary(FRAME_SP + 0x44, 4) == struct.pack('<I', 0x40003255),
@@ -115,6 +119,7 @@ class VBISecondAudioNotification:
 
     def _parents(self, pending_ff):
         operation, second, cycle, afe, first, wt = self._operation(), self._second(), self._cycle(), self._afe(), self._first(), self._wt()
+        handle=followup_object(wt)
         _guard(self._pending_ff_proof(operation, second, cycle) == pending_ff,
                'the selected analog phase changed while checking notification provenance')
         for state, expected, name in (
@@ -152,7 +157,7 @@ class VBISecondAudioNotification:
             (afe, 'captured_start', dict(address=0x80400020, width=2, value=1, pc=0x081845A2)),
             (afe, 'captured_configuration_read', dict(address=0x80400024, width=2, value=0x900, pc=0x081845A4)),
             (afe, 'captured_configuration_reassert', dict(address=0x80400024, width=2, value=0x900, pc=0x081845B0)),
-            (wt, 'invalidating_stop_write', dict(address=0x12749, width=1, value=0, pc=0x080E8F50)),
+            (wt, 'invalidating_stop_write', dict(address=handle+1, width=1, value=0, pc=0x080E8F50)),
             (wt, 'captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             (wt, 'captured_pending_vbi839', dict(address=PORT, width=2, value=0x839, pc=0x080D9844))):
             _guard(state.get(key) == expected and all(type(state[key].get(k)) is int for k in expected),
@@ -229,6 +234,8 @@ class VBISecondAudioNotification:
         proof['predecessor_history_sha256'] = parents
         if pending_ff is not None:
             proof['pending_analog_ff_before_cleanup'] = pending_ff
+        cold=self._second().get('cold_first_tone_request')
+        if cold is not None:proof['cold_first_tone_request']=copy.deepcopy(cold)
         self._request = dict(address=address, width=width, value=value, pc=pc, proof=proof)
         return True
 
@@ -250,6 +257,8 @@ class VBISecondAudioNotification:
             proof = self._request['proof'].get('pending_analog_ff_before_cleanup')
             if proof is not None:
                 state['pending_analog_ff_before_cleanup'] = copy.deepcopy(proof)
+            cold=self._request['proof'].get('cold_first_tone_request')
+            if cold is not None:state['cold_first_tone_request']=copy.deepcopy(cold)
         return state
 
     def trace_snapshot(self):

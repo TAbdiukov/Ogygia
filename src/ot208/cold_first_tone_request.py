@@ -1,0 +1,117 @@
+"""Seal the actual first cold Wood MED request at its first native FIR store."""
+from copy import deepcopy
+from hashlib import sha256
+import struct
+
+from phoneemu.errors import Trap
+from .native_receive_job_cancellation import digest
+from .wt_stop_object import LEGACY_OBJECT, followup_object
+
+TAG='cold-first-wood-med-request-v1'
+FRAME=0x27F94
+WORDS=(0x240001,0,0x082929AC,0x84,0x11,0)
+COLD_WORDS=(*WORDS,0,0x20002,0x2C0401)
+WINDOWS=((0x081B6280,0x60),(0x081B6304,0x88),(0x081B671C,0xA8),
+    (0x08188068,0x30),(0x080E8F38,0x34),(0x0816CC50,0x40))
+KEYS={'tag','handle_address','med_request_address','request_words','frame_sp',
+    'frame_words','ilm_address','ilm_words','source_stop_request_sha256','native_code_sha256','evidence_sha256'}
+
+
+def _guard(ok,detail):
+    if not ok:raise Trap('Unsupported OT208 cold first-tone request: '+detail)
+
+
+def _hashes(owner,live):
+    image=getattr(owner,'_image',None)
+    if image is None:image=owner._copy._image
+    hashes=[]
+    for address,size in WINDOWS:
+        code=image[address-0x08000000:address-0x08000000+size]
+        _guard(len(code)==size and (not live or owner._ordinary(address,size)==code),
+            'actual native MED allocation/parser/new-open caller code changed')
+        hashes.append(sha256(code).hexdigest())
+    return hashes
+
+
+def _frame(handle,request,ilm):
+    return [0x1C54C,3,0x0816CC6D,0x6B5F4,handle,0x0813D2F9,0x0813D36D,
+        0x082929AC,2,0x84,0x11,0x081B62D3,request,ilm,0x081B67BB]
+
+
+def validate(owner,proof,wt):
+    handle=followup_object(wt,live=False)
+    if handle==LEGACY_OBJECT:
+        _guard(proof is None,'the original fixed-allocation history cannot import a cold descriptor')
+        return 0x127D8
+    _guard(type(proof) is dict and set(proof)==KEYS and proof.get('tag')==TAG
+        and type(proof.get('handle_address')) is int and proof['handle_address']==handle
+        and type(proof.get('med_request_address')) is int
+        and 0<proof['med_request_address']<proof['med_request_address']+36<=0x100000
+        and not proof['med_request_address']&3 and proof['med_request_address']!=handle
+        and type(proof.get('frame_sp')) is int and proof['frame_sp']==FRAME
+        and proof.get('request_words')==list(COLD_WORDS) and all(type(n)is int for n in proof['request_words'])
+        and type(proof.get('ilm_address'))is int and not proof['ilm_address']&3
+        and 0<proof['ilm_address']<proof['ilm_address']+16<=0x100000
+        and proof.get('ilm_words')==[0x00412425,0x0001157A,proof['med_request_address'],0]
+        and all(type(n)is int for n in proof['ilm_words'])
+        and proof.get('frame_words')==_frame(handle,proof['med_request_address'],proof['ilm_address'])
+        and all(type(n)is int for n in proof['frame_words'])
+        and proof.get('source_stop_request_sha256')==digest(wt['request'])
+        and proof.get('native_code_sha256')==_hashes(owner,False),
+        'the sealed first-stop/MED pointer, tuple, caller or code receipt changed')
+    unsigned={k:v for k,v in proof.items()if k!='evidence_sha256'}
+    _guard(proof.get('evidence_sha256')==digest(unsigned),'sealed native request evidence digest changed')
+    return proof['med_request_address']
+
+
+def capture(owner,wt):
+    handle=followup_object(wt)
+    if handle==LEGACY_OBJECT:return None
+    _guard(owner._parents is None and not owner._copy._writes
+        and owner._regs(13)==FRAME and owner._regs(15)==0x080D97C4,
+        'only the actual first FIR store may seal a new cold descriptor')
+    request=int.from_bytes(owner._ordinary(FRAME+0xA4,4),'little')
+    ilm=int.from_bytes(owner._ordinary(FRAME+0xAC,4),'little')
+    proof=dict(tag=TAG,handle_address=handle,med_request_address=request,request_words=list(COLD_WORDS),
+        frame_sp=FRAME,frame_words=_frame(handle,request,ilm),ilm_address=ilm,
+        ilm_words=[0x00412425,0x0001157A,request,0],source_stop_request_sha256=digest(wt['request']),
+        native_code_sha256=_hashes(owner,True))
+    proof['evidence_sha256']=digest(proof)
+    validate(owner,proof,wt)
+    _guard(owner._ordinary(FRAME+0x14,28)==struct.pack('<7I',*proof['frame_words'][:7])
+        and owner._ordinary(FRAME+0x8C,20)==struct.pack('<5I',*proof['frame_words'][7:12])
+        and owner._ordinary(FRAME+0xB4,4)==struct.pack('<I',0x081B67BB)
+        and owner._ordinary(request,36)==struct.pack('<9I',*COLD_WORDS)
+        and owner._ordinary(ilm,16)==struct.pack('<4I',*proof['ilm_words']),
+        'the actual suspended MED caller does not point to this complete Wood request')
+    return deepcopy(proof)
+
+
+def from_fir(owner,wt,fir):
+    _guard(type(fir)is dict,'the original second FIR source is missing')
+    followup_object(wt)
+    proof=fir.get('cold_first_tone_request')
+    return validate(owner,proof,wt)
+
+
+def source_snapshot(machine):
+    """Detached real output owners for subsequent read-only receive joins."""
+    from .receive_pending_audio_off import source_snapshot as stopped_source
+    names=('dsp_second_upsample_fir_copy','afe_med_configuration_cycle',
+        'opaque_afe_audio_operation_reassert','vbi_second_audio_notification')
+    owners=[getattr(machine,name,None)for name in names]
+    if machine.virtual_wt_stop_service is None or any(owner is None for owner in owners):return None
+    result=dict(tag='actual-first-tone-program-source-v1',stop=stopped_source(machine.virtual_wt_stop_service),
+        pending_parent_validation=None,
+        **{name:owner.snapshot()for name,owner in zip(('fir','med','operation','vbi'),owners)})
+    if (result['fir'].get('mcu_copy_stores_complete') is True
+            and result['med'].get('completed') is True and result['operation'].get('issued') is False
+            and result['vbi'].get('mcu_notification_requests') == 0):
+        # This is the live pending phase, before later analog/operation history
+        # legitimately appends. Recompute the original private parent digests;
+        # retaining an earlier receipt never runs these live checks retroactively.
+        pending_ff=result['fir'].get('pending_analog_ff_before_cleanup') is not None
+        fir_parent,_=owners[0]._metadata(pending_ff)
+        med_parent,_=owners[1]._metadata(0,pending_ff)
+        result['pending_parent_validation']=dict(fir_parent_sha256=fir_parent,med_parent_sha256=med_parent)
+    return result

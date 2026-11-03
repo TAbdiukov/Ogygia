@@ -580,6 +580,9 @@ class VirtualReceiveJobUnderflowInputs:
     def _audio_stopped_proof(self):
         _guard(False, 'native stopped/omitted-marker transition requires its actual job2 source')
 
+    def _audio_followup_pending_proof(self):
+        _guard(False, 'new Wood enqueue requires its actual job2 programming source')
+
     def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False, following=None):
         immediate = slot < 3
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
@@ -639,9 +642,10 @@ class VirtualReceiveJobUnderflowInputs:
                        and self._latest.get('coexisting_mcu_audio_state10') is True,
                        'terminal empty audio scheduling lost its actual preceding immediate result')
         if coexisting_audio_request:
-            _guard(self._ordinary(0x45BAC, 24) == struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040)
-                   and self._ordinary(0xBB4C0, 1) == b'\x00',
-                   'coexisting current flag2 requires the actual pending native audio request(packet00020040)')
+            if self._ordinary(0x45BAC, 24) != struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040):
+                self._audio_followup_pending_proof()
+            _guard(self._ordinary(0xBB4C0, 1) == b'\x00',
+                   'coexisting current flag2 requires its actual pending native audio request')
             for address, size in AUDIO_FLAG_CODE_WINDOWS:
                 offset = address - 0x08000000
                 _guard(self._ordinary(address, size) == self._image[offset:offset + size],

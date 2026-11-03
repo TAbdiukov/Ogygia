@@ -966,7 +966,7 @@ native language persistence for the tested route. See
 ## OT-208 native TEST SIM Idle and complete large states — 2026-11-04
 
 CONFIRMED: the original139-transaction TEST SIM continuation reaches native
-Idle/Searching screen2AF9, Radio/Menu softkeys and installed digit-DOWN handlers,
+Idle/Searching screen2AF9, Radio/Dir. softkeys and installed digit-DOWN handlers,
 with only boot edges and no postboot key. It continues to CPU221223769 with
 123 LCD transfers,8208 existing virtual words and no error or new input scope.
 Network registration remains unsupported. DISPROVED: the100000-object archive
@@ -984,3 +984,18 @@ selected. The next completed-DMA fence lacks a prospective status receipt and
 remains diagnostic; SIM-present visible Star is still open. The earlier
 contact20-labelled-Star probe is rejected: contact20 is End, contact7 is Star.
 See [write-observer evidence](../docs/devices/alcatel-ot208/first-wt-write-observer.md).
+
+CORRECTION: native right-softkey pixels read Dir.; Menu was an earlier visual
+transcription error. The original/native/shared-window RGB hashes are identical.
+The screen ID and literal handler0809EE21 retain their evidence; no new handler
+semantic is inferred. Normal CLI/shared UI load, presentation and full-state
+save also pass with dummy SDL and zero host/OS input.
+
+CONFIRMED: the first native FIR store seals actual cold handle12700/MED12820,
+its first-stop source, ILM/caller and code, then native FIR/MED/operation/838
+outputs reach E6 with zero keytone test inputs. DISPROVED: legacyMED127D8 is
+a fixed device address. The pending first-tone RF callback consumes only the
+existing3+9 words and preserves all pending commands. Independent V48 native
+IMEI/English restore/deferred-callback integration passes5 cases,0skip;
+physical DSP completion and cold-key visible Star remain separate.
+See [detailed evidence](../docs/devices/alcatel-ot208/cold-first-tone-programming.md).

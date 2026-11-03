@@ -21,8 +21,10 @@ def _guard(condition,detail):
 
 def capture_pending(owner,pending):
     if not pending:return None
-    _guard(owner._ordinary(0x45BAC,24)==struct.pack('<6I',*WORDS)
-        and owner._ordinary(0xBB4C0,1)==b'\0', 'exact first native queued audio packet and flag are required')
+    if owner._ordinary(0x45BAC,24)!=struct.pack('<6I',*WORDS):
+        from .receive_job_epoch_deferred import _View
+        return _View(owner)._audio_followup_pending_proof()
+    _guard(owner._ordinary(0xBB4C0,1)==b'\0', 'exact first native queued audio packet and flag are required')
     hashes=[]
     for address,size in AUDIO_FLAG_CODE_WINDOWS:
         owner._code(address,size);hashes.append(hashlib.sha256(owner._ordinary(address,size)).hexdigest())
@@ -35,6 +37,11 @@ def validate_pending(owner,proof,pending):
     _guard(type(pending) is bool, 'stored pending audio classification must be explicit')
     if not pending:
         _guard(proof is None, 'normal receive state cannot import a pending audio receipt')
+        return
+    if isinstance(proof,dict) and proof.get('tag')=='job2-pending-first-wood-tone-v1':
+        from .receive_job_epoch_deferred import _View
+        from .receive_pending_first_tone import validate_pending_first_tone
+        validate_pending_first_tone(_View(owner),proof)
         return
     hashes=[hashlib.sha256(owner._image[a-0x08000000:a-0x08000000+n]).hexdigest() for a,n in AUDIO_FLAG_CODE_WINDOWS]
     _guard(type(proof) is dict and proof.get('queue_address')==0x45BAC and proof.get('queue_words')==list(WORDS)
