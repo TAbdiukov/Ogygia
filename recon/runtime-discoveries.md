@@ -915,3 +915,30 @@ card reply. A later native77th response reaches a different IRQ source phase.
 DISPROVED: current response metadata can replace a missing continuously
 observed publication receipt. See [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md)
 and [checked scopes/skips/reruns](../docs/devices/alcatel-ot208/cold-home-validation.md).
+
+## OT-208 prospective SIM-response IRQ — 2026-11-04
+
+CONFIRMED: actual controller begin/publication/IRQ synchronization from a
+genuine earlier pending state supplies a passive receipt for native response77.
+The original discarded read executes with unchanged memory, older IRQ owners,
+DMA/card histories and input budgets. The already-published old archive cannot
+gain that missing receipt by loading. DISPROVED: a fabricated pre-deadline
+observation clock is needed; future and actual-due source validation are
+separate. The234-case gate, independent69-case integration and three native
+IMEI checks pass without skips, with overlaps recorded. This is not
+SIM-present Home acceptance. See [the detailed evidence](../docs/devices/alcatel-ot208/sim-t0-publication-receipts.md).
+
+## OT-208 cold-key allocation and reboot source joins — 2026-11-04
+
+CONFIRMED: the original allocator registers cold startup player12700; the
+first native stop writes12701 and executes seven notifications/42 test words
+through native control3. DISPROVED: earlier heap12748 is a fixed device address.
+The next RF/audio callback retains flags2/1002 and an undrained native shutdown
+queue, so final state2 and visible cold-key Star remain separate work.
+
+CONFIRMED: the exact post-shutdown volume's first9/deferred3 source joins use
+their own captured timing/FIFO receipts, preserving native conversion and all
+prior histories. A same-frame timestamp earlier than the first input rejects.
+The later first548 boundary has different absolute credit coordinates and
+remains strict. No DSP command is completed or extra input credit inferred.
+See [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).

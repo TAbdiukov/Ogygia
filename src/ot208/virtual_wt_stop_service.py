@@ -11,6 +11,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import object_address, validate_startup_allocation
 
 
 STOP_PC, STOP_COMMIT_PC = 0x080E90CE, 0x080E90D0
@@ -118,17 +119,22 @@ class VirtualWTStopService:
                    'native request, ISR, task, stop or completion code changed')
 
     def _registered(self):
+        object_ = self._object_address()
         _guard(self._ordinary(0xE5D8 + 31, 1) == b'\x1F'
                and self._ordinary(0x40005FA4 + 31 * 12, 12)
                    == struct.pack('<3I', 31, 0x080E9BAD, 0x08230CFC)
                and self._u16(0xFC90) == 19 and self._u32(0xFC80) == 0x080DCBB1
                and self._u32(0xFC98) == 0 and self._u32(0xFC00) == 0x080DCD15
-               and self._u32(0x6B624) == OBJECT,
+               and self._u32(0x6B624) == object_,
                'installed CIRQ31/WT19/HISR/task/object registration changed')
-        _guard(self._ordinary(OBJECT + 8, 0x20) == struct.pack('<8I',
+        _guard(self._ordinary(object_ + 8, 0x20) == struct.pack('<8I',
             0, 0, 0x7FFFFFFF, 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
-               and self._u16(OBJECT + 0x28) == 1,
+               and self._u16(object_ + 0x28) == 1,
                'the actual first native synth object or callbacks changed')
+        validate_startup_allocation(self, object_)
+
+    def _object_address(self):
+        return object_address(self)
 
     def _parents(self):
         ack, afe, vbi, analog = self._ack(), self._afe(), self._vbi(), self._analog()
@@ -162,13 +168,14 @@ class VirtualWTStopService:
                     afe=_digest(afe), vbi=_digest(vbi), analog=_digest(analog))
 
     def _first_context(self, *, committed):
-        expected = {0: 1, 4: OBJECT, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
+        object_ = self._object_address()
+        expected = {0: 1, 4: object_, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
                     13: FRAME_SP, 15: STOP_COMMIT_PC if committed else STOP_PC}
         _guard(all(type(self._regs(r)) is int and self._regs(r) == v for r, v in expected.items())
                and self._u32(0x40006594) == MED_TCB
                and self._ordinary(MED_TCB + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MED\0',
                'native first playing-stop operands, MED task or frame changed')
-        _guard(self._ordinary(OBJECT, 2) == (b'\x03\x01' if committed else b'\x03\0')
+        _guard(self._ordinary(object_, 2) == (b'\x03\x01' if committed else b'\x03\0')
                and self._ordinary(0x6B63C, 2) == b'\0\0'
                and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
                and all(self._u32(FRAME_SP + off) == value for off, value in
@@ -187,15 +194,18 @@ class VirtualWTStopService:
         """Passive hook for every store overlapping the one-byte stop flag."""
         _guard(type(address) is int and type(width) is int and width > 0,
                'ordinary store observer address or width is invalid')
-        if not (address <= STOP_BYTE < address + width):
+        if self._pre is None and self._request is None:
+            return False
+        stop_byte = self._object_address() + 1
+        if not (address <= stop_byte < address + width):
             return False
         _guard(type(value) is int and type(pc) is int,
                'ordinary stop-byte value or PC is not an integer')
         if self._request is not None:
             # The real producer clears this stop flag while creating FFFE.
-            if (address, width, value, pc) == (STOP_BYTE, 1, 0, 0x0813D390) and self._event == 1:
+            if (address, width, value, pc) == (stop_byte, 1, 0, 0x0813D390) and self._event == 1:
                 _guard(self._stage == 7 and self._tick_done and self._native_clear is None
-                       and self._ordinary(OBJECT, 2) == b'\x03\x01',
+                       and self._ordinary(stop_byte - 1, 2) == b'\x03\x01',
                        'native commanded-stop flag clear was replayed or lacks its actual producer')
                 self._native_clear = dict(address=address, width=width, value=value, pc=pc)
                 return False
@@ -203,9 +213,9 @@ class VirtualWTStopService:
             return False
         if self._pre is None:
             return False
-        _guard((address, width, value, pc, sp) == (STOP_BYTE, 1, 1, STOP_PC, FRAME_SP),
+        _guard((address, width, value, pc, sp) == (stop_byte, 1, 1, STOP_PC, FRAME_SP),
                'the observed native stop store is not the exact one-byte first request')
-        _guard(self._ordinary(STOP_BYTE, 1) == b'\0' and not self._saw_store,
+        _guard(self._ordinary(stop_byte, 1) == b'\0' and not self._saw_store,
                'stop store was replayed or its original flag was not clear')
         self._saw_store = True
         return True
@@ -240,7 +250,7 @@ class VirtualWTStopService:
                    'continuous real stop-store observation or predecessor ownership was lost')
             tick = self._tick()
             _guard(tick >= self._pre['device_tick'], 'native stop commit predates its real store')
-            self._request = dict(source='continuously-observed-native-store', address=STOP_BYTE,
+            self._request = dict(source='continuously-observed-native-store', address=self._object_address() + 1,
                 width=1, value=1, pc=STOP_PC, frame_sp=FRAME_SP,
                 store_device_tick=self._pre['device_tick'], commit_device_tick=tick,
                 parents=parents)
@@ -259,13 +269,14 @@ class VirtualWTStopService:
             self._progress(2)
             self._task_done = True
         elif pc == END_STORE and self._event == 7 and self._stage == 7:
-            _guard(self._regs(4) == OBJECT and self._regs(6) == 2
-                   and self._ordinary(OBJECT, 2) == b'\x05\0'
+            object_ = self._object_address()
+            _guard(self._regs(4) == object_ and self._regs(6) == 2
+                   and self._ordinary(object_, 2) == b'\x05\0'
                    and self._regs(14) == 0x081CA423,
                    'state2 is not the native commanded-stop end-handler branch')
             self._end_store = True
         elif pc == END_COMMIT and self._end_store:
-            _guard(self._ordinary(OBJECT, 2) == b'\x02\0'
+            _guard(self._ordinary(self._object_address(), 2) == b'\x02\0'
                    and self._u16(0x45BAC) == 0
                    and self._u32(0x45BB4) == self._u32(0x45BB8) == 2
                    and self._vbi_stop is not None,
@@ -281,6 +292,7 @@ class VirtualWTStopService:
         return True
 
     def _progress(self, event):
+        object_ = self._object_address()
         self._registered()
         self._code()
         _guard(self._request is not None and self._invalid is None,
@@ -289,7 +301,7 @@ class VirtualWTStopService:
                'initial playback/output predecessor changed during the proposed service')
         expected_ring = (0, 0) if event == 1 else (min(event - 2, 4), 4)
         _guard(tuple(self._ordinary(0x6B63C, 2)) == expected_ring
-               and self._ordinary(OBJECT, 2) == (b'\x03\x01' if event == 1 else b'\x05\0')
+               and self._ordinary(object_, 2) == (b'\x03\x01' if event == 1 else b'\x05\0')
                and self._ordinary(0x6B578, 8) == struct.pack('<4H',
                    1 if event == 1 else 0, 0 if event == 1 else 1, 6,
                    0 if event in (1, 7) else 0xFFFE),
@@ -309,7 +321,7 @@ class VirtualWTStopService:
         elif self._event == 6:
             self._progress(7)
         else:
-            _guard(self._ordinary(OBJECT, 2) == b'\x05\0'
+            _guard(self._ordinary(self._object_address(), 2) == b'\x05\0'
                    and self._ordinary(0x6B63C, 2) == b'\x04\x04'
                    and self._u16(0x6B57A) == 1,
                    'native idle notification lost its actual ending token')

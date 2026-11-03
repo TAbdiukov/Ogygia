@@ -20,6 +20,34 @@ def _guard(condition,detail):
     if not condition:raise Trap('Unsupported OT208 virtual receive-job2 underflow: '+detail)
 
 
+def initial_geometry(owner):
+    """Validate the first read's retained native clock/FIFO receipt.
+
+    The live consumer proves its callback rows and fresh timing request before
+    recording these values. A different persisted boot can reach that same
+    consumer at a different absolute frame and FIFO cursor.
+    """
+    context,tick=owner._input_context,owner._input_first_tick
+    _guard(type(context) is dict and type(tick) is int and tick>=0
+        and context.get('first_device_tick')==tick,
+        'the actual first-read clock receipt is missing')
+    frame,validation,producer,consumer=(context.get(k) for k in
+        ('tdma_frame','validation_count','fifo_producer','fifo_consumer'))
+    _guard(all(type(n) is int for n in(frame,validation,producer,consumer))
+        and frame==tick//32//5000 and validation==frame+1
+        and 0<consumer<producer<=0xFFFFFFFF and producer-consumer==3,
+        'the retained first-read timing epoch or native three-row FIFO changed')
+    return frame,producer,consumer
+
+
+def deferred_geometry(owner):
+    """The native FIFO consumes the three retained marker/delimiter rows."""
+    frame,producer,consumer=initial_geometry(owner)
+    _guard(producer<=0xFFFFFFFF-3,
+        'a wrapped first-deferred FIFO needs its own native evidence')
+    return frame+1,producer+3,consumer+3
+
+
 class _GuardView:
     """Pure guard helpers see actual new-job counters, without fake old history."""
     def __init__(self,owner):self.owner=owner
@@ -222,16 +250,17 @@ def validate_initial_inputs(owner):
         return
     context,batch,triplet,latest=owner._input_context,owner._input_batch,owner._input_triplet,owner._input_latest
     _guard(all(type(value) is dict for value in(context,batch,triplet,latest)), 'missing actual first-input/triplet records')
+    frame,_,_=initial_geometry(owner)
     initial=owner.initial_output_snapshot();old=owner._original_receive();original=owner._original_requests()['requests']
     _guard(context.get('policy')==POLICY_LABEL and context.get('initial_output_batch_sha256')==digest(initial)
         and context.get('original_completed_receive_sha256')==digest(old)
         and context.get('original_request_history_sha256')==digest(original)
         and context.get('native_cancellation_sha256')==digest(owner._cancel())
-        and context.get('native_job_generation')==1 and context.get('tdma_frame')==630 and context.get('validation_count')==631
-        and context.get('fifo_producer')==578 and context.get('fifo_consumer')==575
+        and context.get('native_job_generation')==1
         and context.get('native_marker_observation',{}).get('marker_count')==42
         and type(owner._input_first_tick) is int and type(owner._input_last_tick) is int
         and context.get('first_device_tick')==owner._input_first_tick
+        and owner._input_last_tick//32//5000==frame
         and owner._commits[3]['device_tick']<owner._input_first_tick<=owner._input_last_tick<=owner._clock()
         and batch.get('number')==1 and batch.get('channels')==tuple(channel_for(n) for n in range(1,5)),
         'stored new input lost its actual output/old-drain/FIFO/timing source')

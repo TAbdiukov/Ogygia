@@ -339,3 +339,30 @@ one run quantum had stopped after7299 admissions at a device boundary; its
 15–31ms CPU samples are insufficient for a performance claim. Both earlier
 artifacts are retained and excluded. The accepted bounded trace and RGB
 projection optimizations remain unchanged.
+
+## Fresh SIM handoff comparison profile — 2026-11-04
+
+A detached profile normally restores the actual V47 SIM checkpoint
+`test-sim-after-published-irq-20261104-080600/checkpoint-114487054.ppst`, SHA256
+`b550a6c963dbcfa525c94d13041ee84e3a5f33c5e83a80c0fa07062cbdad42c0`.
+Separate unprofiled/profiled clones each execute exactly30,000 native
+admissions,114487054→114517054, device128469600→128499600. CPU, memory, blobs
+and full serialized graph agree exactly; both source-change lists are empty.
+This quiet interval changes no SIM/DMA transaction, FM or receive-input count.
+
+The instrumented47.1ms sample attributes15.79ms to16 `VirtualSIMCard.advance`
+calls, including15.28ms in the inherited whole-source `_still_active` check.
+Its recursive typed comparator has2256 calls/12.65ms; snapshot construction
+accounts for1.96ms. Native execution accounts for23.07ms. These cumulative
+times overlap and profiling affects Python-heavy paths. The unprofiled34.1ms
+sample is a control, not a speed improvement. This interval establishes no
+claim that APDU or DMA-history validation dominates other workloads.
+
+The external record is
+`research/sim-frozen47-profile-20261104-081700/report.json`, with
+`profile.pstats` and `profile-top.txt`. An earlier metadata lookup failed
+before any CPU replay and is retained separately in081500. The useful next
+candidate is a fresh comparison with less host iteration overhead, preserving
+every value/type and callback/short-circuit behavior. No successful-result
+cache, smaller proof, changed snapshot or skipped guest event is justified by
+this profile. Candidate measurements and their disposition are separate.

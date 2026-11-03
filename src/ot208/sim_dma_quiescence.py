@@ -50,9 +50,10 @@ def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def completed_engine_source(*, dma, sim_dma, card, device_tick):
-    """Return detached metadata only; no read, transfer or input credit occurs."""
-    _guard(_int(device_tick, 1) and all(type(s) is dict for s in (dma, sim_dma, card)),
+def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_floor):
+    """Shared structural checks; a bound is not an observed device clock."""
+    _guard(_int(completion_bound, 1) and _int(deadline_floor, 1)
+        and all(type(s) is dict for s in (dma, sim_dma, card)),
            'source metadata or current device clock is untyped')
     n = sim_dma.get('accepted_starts')
     _guard(_int(n, 3, 512) and _same(sim_dma, dict(enabled=True,
@@ -75,7 +76,7 @@ def completed_engine_source(*, dma, sim_dma, card, device_tick):
         _guard(_same(row, dict(address=START, width=4, value=0x8000, pc=0x080DC5E2))
             and (serial < 3 or _same(row, dict(command_serial=serial)))
             and _int(row.get('start_tick'), previous_completion)
-            and _int(row.get('completion_tick'), row['start_tick']+1, device_tick)
+            and _int(row.get('completion_tick'), row['start_tick']+1, completion_bound)
             and _int(row.get('byte_count'), 1, 255)
             and _int(row.get('frame_sp'), 1, 0xFFFFF)
             and type(row.get('control')) is int and row['control'] in (0x14, 0x40018),
@@ -116,7 +117,7 @@ def completed_engine_source(*, dma, sim_dma, card, device_tick):
         sequence_pending=False, powered=True, atr_events=2, deactivations=1,
         t0_commands=n-1, pending_kind='t0', irq_asserted=False, wire_remaining=0,
         rx=[], tx=[0xA0, 0xA4, 0, 0, 2]))
-        and _int(card.get('next_deadline'), device_tick+1),
+        and _int(card.get('next_deadline'), deadline_floor),
         'the separate pending local-card response must remain pending and unconsumed')
     request = card.get('dma_request')
     later = request.get('later_requests') if type(request) is dict else None
@@ -182,6 +183,27 @@ def completed_engine_source(*, dma, sim_dma, card, device_tick):
         last_transfer_sha256=_digest(last), last_request_sha256=last['card_request_sha256'],
         completed_payload_transfers=n, native_cleaned_transfers=n-1,
         retained_start_word=0x8000, pending_card_response_deadline=card['next_deadline'])
+
+
+def completed_engine_source(*, dma, sim_dma, card, device_tick):
+    """Existing strict FUTURE-response contract; no input credit occurs."""
+    _guard(_int(device_tick, 1), 'current device clock is untyped')
+    return _completed_engine_source(dma=dma, sim_dma=sim_dma, card=card,
+        completion_bound=device_tick, deadline_floor=device_tick+1)
+
+
+def publication_engine_source(*, dma, sim_dma, card, actual_device_tick):
+    """Actual due-but-unpublished event, with all payload DMA before its deadline.
+
+    The returned source hashes are identical to the earlier future-phase source
+    for the same snapshots.  No historical observation or clock is invented:
+    deadline-1 is only the strict upper bound on existing completion receipts.
+    """
+    deadline = card.get('next_deadline') if type(card) is dict else None
+    _guard(_int(actual_device_tick, 1) and _int(deadline, 2, actual_device_tick),
+        'publication needs its actual current due response deadline')
+    return _completed_engine_source(dma=dma, sim_dma=sim_dma, card=card,
+        completion_bound=deadline-1, deadline_floor=deadline)
 
 
 def capture_status_read(*, dma, sim_dma, card, address, width, value, pc,

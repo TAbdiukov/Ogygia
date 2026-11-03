@@ -13,6 +13,7 @@ from .dsp_runtime_request import JOB_CALLBACKS,JOB_WINDOWS
 from .native_receive_job_cancellation import digest
 from .receive_cold_job_context import request_pair
 from .receive_job_epoch_deferred import _View,validate_deferred_inputs,validate_retained_first9
+from .receive_job_epoch_inputs import deferred_geometry
 from .virtual_deferred_receive_underflow import READS as DEFERRED
 from .virtual_receive_underflow import READ_PCS,READ_OFFSETS
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs,channel_for
@@ -86,6 +87,7 @@ def first_deferred(owner,*,capture=False):
         'a missing completed first-deferred receipt cannot be reconstructed')
     receipt=current['first_deferred_receipt'];job=receipt.get('job');latest=receipt.get('latest')
     triplet=receipt.get('triplet');batch=receipt.get('batch')
+    frame,producer,consumer=deferred_geometry(owner)
     record,code=request(owner,4,for_input=False);gain,table=gain_for(owner,4,code)
     _guard(all(type(value) is dict for value in(job,latest,triplet,batch))
         and job.get('native_old_job_end_sha256')==digest(owner._native_end)
@@ -95,15 +97,16 @@ def first_deferred(owner,*,capture=False):
         and all(job.get(k)==v for k,v in dict(job_serial=2,issued=12,consumed=3,issue_limit=548,
             issue_index=12,consume_index=3,pending_job_producer=176,pending_job_consumer=167,
             result_fifo_producer=167,result_fifo_consumer=167).items())
-        and job.get('tdma_frame')==631 and job.get('validation_count')==632 and job.get('dtirq_requests')==44
+        and job.get('tdma_frame')==frame and job.get('validation_count')==frame+1 and job.get('dtirq_requests')==44
         and job.get('native_marker_observation',{}).get('marker_count')==43
-        and job.get('fifo_producer')==581 and job.get('fifo_consumer')==578
+        and job.get('fifo_producer')==producer and job.get('fifo_consumer')==consumer
         and triplet.get('gain_table_digest')==table and triplet.get('first_sp')==0x40005C38
         and latest.get('job_logical_serial')==4 and latest.get('global_request_serial')==168
         and latest.get('stage')==2 and latest.get('value')==0 and latest.get('channel')==3 and latest.get('gain')==gain
         and (latest.get('address'),latest.get('pc'))==DEFERRED[2][:2]
         and batch.get('number')==1 and batch.get('channels')==tuple(channel_for(n) for n in range(1,5))
         and latest.get('device_tick')==receipt.get('device_tick')
+        and type(receipt.get('device_tick')) is int and receipt['device_tick']//32//5000==frame
         and owner._native_end['returned']['device_tick']<receipt['device_tick']<=owner._input_last_tick,
         'the retained actual first-deferred result lost its request, native gain, source or chronology')
     return receipt

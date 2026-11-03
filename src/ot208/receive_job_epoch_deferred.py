@@ -10,7 +10,7 @@ from phoneemu.errors import Trap
 from .dsp_runtime_request import JOB_CALLBACKS
 from .native_receive_job_cancellation import digest
 from .receive_cold_job_context import request_pair
-from .receive_job_epoch_inputs import _GuardView,POLICY_LABEL
+from .receive_job_epoch_inputs import _GuardView,POLICY_LABEL,initial_geometry,deferred_geometry
 from .virtual_deferred_receive_underflow import READS
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs,channel_for
 from .virtual_receive_underflow import READ_PCS,READ_OFFSETS
@@ -72,6 +72,7 @@ def validate_retained_first9(owner):
     end=owner._native_end;context=owner._input_context
     _guard(type(end) is dict and type(context) is dict and type(end.get('source')) is dict,
         'later input needs the actual retained first-nine source receipt')
+    frame,_,_=initial_geometry(owner)
     source=end['source'];latest=source.get('own_first9_latest_virtual_input');triplet=source.get('own_first9_triplet')
     _guard(type(latest) is dict and type(triplet) is dict and source.get('own_published_test_words')==9
         and context.get('policy')==POLICY_LABEL and context.get('native_job_generation')==1
@@ -79,8 +80,6 @@ def validate_retained_first9(owner):
         and context.get('original_completed_receive_sha256')==source.get('original_completed_receive_sha256')
         and context.get('original_request_history_sha256')==source.get('original_request_history_sha256')
         and context.get('native_cancellation_sha256')==source.get('native_cancellation_sha256')
-        and context.get('tdma_frame')==630 and context.get('validation_count')==631
-        and context.get('fifo_producer')==578 and context.get('fifo_consumer')==575
         and context.get('native_marker_observation',{}).get('marker_count')==42
         and context.get('first_device_tick')==owner._input_first_tick,
         'retained first-pass source cannot be reconstructed or rebased to deferred time')
@@ -95,7 +94,8 @@ def validate_retained_first9(owner):
         and type(triplet.get('frame_sp')) is int and not triplet['frame_sp']&3
         and 0x40000000<=triplet['frame_sp']<triplet['frame_sp']+0x80<=0x4000A000
         and type(latest.get('device_tick')) is int and owner._commits[3]['device_tick']<owner._input_first_tick
-        <=latest['device_tick']<end['entry']['device_tick']<=owner._input_last_tick,
+        and latest['device_tick']//32//5000==frame
+        and owner._input_first_tick<=latest['device_tick']<end['entry']['device_tick']<=owner._input_last_tick,
         'retained last immediate word lost its actual own request, native table, frame or chronology')
     return deepcopy(latest),deepcopy(triplet)
 
@@ -142,9 +142,10 @@ def read_deferred_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
     now=owner._clock();total=events.get('total_qbits');counter=timing.get('counter')
     request_event=events.get('dsp_interrupt_request',{});counts=request_event.get('event_counts',{})
     frame=total//5000 if type(total) is int else None;validation=events.get('validation_count')
+    expected_frame,expected_producer,expected_consumer=deferred_geometry(owner)
     _guard(type(now) is int and type(total) is int and total==now//32 and timing.get('last_instruction')==now
         and total%5000==counter and 3382<=counter<4941
-        and frame==owner._input_context['tdma_frame']+1==631 and validation==frame+1==632
+        and frame==expected_frame and validation==frame+1
         and events.get('enabled')==0x3007 and request_event.get('enabled') is True
         and request_event.get('asserted') is False and request_event.get('pulse_end_qbit') is None
         and request_event.get('programmed_position')==request_event.get('active_position')==2
@@ -156,7 +157,7 @@ def read_deferred_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snaps
     _guard(observation['marker_count']==owner._input_context['native_marker_observation']['marker_count']+1==43,
         'deferred result requires actual consumption of the prior marker plus a fresh native token')
     fifo=view._words_at(0xB9E3C,2)
-    _guard(fifo==(581,578), 'the actual later deferred callback FIFO changed')
+    _guard(fifo==(expected_producer,expected_consumer), 'the actual later deferred callback FIFO changed')
     job.update(tdma_frame=frame,validation_count=validation,dtirq_requests=44,
         native_marker_observation=observation,fifo_producer=fifo[0],fifo_consumer=fifo[1],
         source_request_sha256=digest(request),source_initial_context_sha256=digest(owner._input_context),
@@ -184,6 +185,7 @@ def validate_deferred_inputs(owner):
         and serial==1+words//3 and stage==words%3, 'deferred budget/order changed')
     request,code=_request(owner,4);gain,table=_View(owner)._gain_proof(code)
     job,triplet,latest=owner._input_last_job,owner._input_triplet,owner._input_latest
+    frame,producer,consumer=deferred_geometry(owner)
     last_stage=(words-10)%3
     _guard(type(job) is dict and type(triplet) is dict and type(latest) is dict
         and job.get('native_old_job_end_sha256')==digest(owner._native_end)
@@ -192,8 +194,8 @@ def validate_deferred_inputs(owner):
         and job.get('source_request_sha256')==triplet.get('request_sha256')==digest(request)
         and all(job.get(k)==v for k,v in dict(job_serial=2,issued=12,consumed=3,issue_limit=548,
             issue_index=12,consume_index=3,pending_job_producer=176,pending_job_consumer=167,
-            result_fifo_producer=167,result_fifo_consumer=167,tdma_frame=631,validation_count=632,
-            dtirq_requests=44,fifo_producer=581,fifo_consumer=578).items())
+            result_fifo_producer=167,result_fifo_consumer=167,tdma_frame=frame,validation_count=frame+1,
+            dtirq_requests=44,fifo_producer=producer,fifo_consumer=consumer).items())
         and job.get('native_marker_observation',{}).get('marker_count')==43
         and triplet.get('gain_table_digest')==table and type(triplet.get('first_sp')) is int
         and triplet['first_sp']==0x40005C38
@@ -202,5 +204,6 @@ def validate_deferred_inputs(owner):
         and (latest.get('address'),latest.get('pc'))==READS[last_stage][:2]
         and latest.get('value')==0 and latest.get('channel')==3 and latest.get('gain')==gain
         and latest.get('device_tick')==owner._input_last_tick
+        and owner._input_last_tick//32//5000==frame
         and owner._native_end['returned']['device_tick']<owner._input_last_tick<=owner._clock(),
         'stored deferred word lost its own request, old cleanup, saved parameters or real FIFO/timing source')

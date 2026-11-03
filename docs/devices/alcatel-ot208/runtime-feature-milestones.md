@@ -9,8 +9,8 @@ storage and power policies; it does not establish physical chip behavior.
 | --- | --- | --- |
 | Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu coverage |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,77 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE, first response IRQ and pending-card CTIRQ1 fence | Further published-response IRQ handling, initialization and SIM-present Home |
-| Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM | Further assets/formats/routes; physical DSP remains unknown |
+| Local test SIM | Native ATR/BCCH,77 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE, pending-card CTIRQ1 fence and prospective publication/response IRQ receipts | Further initialization and SIM-present Home |
+| Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM; cold-boot allocated startup player executes its seven stop notifications | Cold-key RF/audio overlap before final cleanup, further assets/formats/routes; physical DSP remains unknown |
 | Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; post-shutdown commit and identical fresh-reset data restore | Exact post-shutdown container to Home; settings-change/reboot |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
 | Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state and durable commit | Other shutdown sequences and full persisted reboot; physical PMIC behavior unknown |

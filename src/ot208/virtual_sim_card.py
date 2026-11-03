@@ -57,9 +57,11 @@ class VirtualSIMCard(VirtualSIMNoATR):
     """
     def __init__(self, firmware_data, *, memory_read, registers, sim_snapshot,
                  second_status_snapshot, clock, on_irq, on_activation=None,
-                 instructions_per_qbit=32, dma_snapshot=None, enabled=False):
+                 instructions_per_qbit=32, dma_snapshot=None, publication_observer=None, enabled=False):
         if dma_snapshot is not None and not callable(dma_snapshot):
             raise ValueError('SIM DMA provenance callback must be callable or absent')
+        if publication_observer is not None and not callable(publication_observer):
+            raise ValueError('SIM publication observer must be callable or absent')
         super().__init__(firmware_data, memory_read=memory_read, registers=registers,
             sim_snapshot=sim_snapshot, second_status_snapshot=second_status_snapshot,
             clock=clock, on_irq=on_irq, on_activation=on_activation,
@@ -69,6 +71,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
         self._rx, self._tx, self._wire = deque(), [], deque()
         self._scheduled = None
         self._dma, self._dma_request = dma_snapshot, None
+        self._publication_observer = publication_observer
         self._latched = self._status_reads = self._data_reads = self._data_writes = 0
         self._commands = self._atr_events = self._deactivations = 0
         self._powered = False
@@ -195,12 +198,28 @@ class VirtualSIMCard(VirtualSIMNoATR):
             self._scheduled = dict(kind='reset', deadline=self._deadline)
             self._deadline = None
 
+    def _observe_publication(self, phase, observation):
+        """Host-only passive callback; it can never reject a controller event."""
+        observer = getattr(self, '_publication_observer', None)
+        if observer is None:
+            return
+        try:
+            observer(phase, observation=deepcopy(observation))
+        except Exception as error:
+            # The existing publication/IRQ remains authoritative even if a
+            # diagnostic observer is unavailable. Do not leave fresh credit.
+            try:
+                observer('unavailable', observation=dict(reason=type(error).__name__ + ': ' + str(error)[:384]))
+            except Exception:
+                pass
+
     def advance(self):
         if not self.enabled or not self._armed:
             return
         self._still_active()
         tick = self._tick()
         event = self._scheduled
+        publication = None
         if event is not None and tick >= event['deadline']:
             if event['kind'] == 'reset':
                 _guard(not self._rx and not self._wire and not self._tx,
@@ -216,6 +235,14 @@ class VirtualSIMCard(VirtualSIMNoATR):
                            'legacy ATR cannot replay or consume a missing native request')
                     token.update(phase='atr-published',atr_tick=tick)
             elif event['kind'] == 't0':
+                if getattr(self, '_publication_observer', None) is not None:
+                    try:
+                        publication = dict(command_serial=self._commands+1, deadline=event['deadline'],
+                            publication_tick=tick, payload_hex=event['payload'].hex(),
+                            status=list(event['status']), planned_backend=event['card'].snapshot())
+                        self._observe_publication('begin', publication)
+                    except Exception as error:
+                        self._observe_publication('unavailable', dict(reason=type(error).__name__ + ': ' + str(error)[:384]))
                 self.card = event['card']
                 self._wire.extend(event['payload'])
                 self._registers[SW1], self._registers[SW2] = event['status']
@@ -232,6 +259,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
                 raise Trap('Unsupported OT208 local TEST SIM: malformed pending event')
             self._scheduled = None
         self._sync_irq()
+        if publication is not None:
+            self._observe_publication('finish', publication)
 
     def _fill_rx(self):
         while self._wire and len(self._rx) < FIFO_CAPACITY:

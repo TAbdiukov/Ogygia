@@ -99,3 +99,83 @@ The first replacement consumer has a different genuine native timing/FIFO
 position from the earlier persisted seed. That is a separate validation gate;
 no replacement input is supplied by this routing fix. Full post-shutdown Home
 and changed-setting durability remain open.
+
+## Replacement inputs retain their actual native context
+
+The replacement's first read already passes every live code, caller, job,
+command/commit, gain, callback-FIFO, fresh DTIRQ and marker guard. Its actual
+first timing frame and FIFO cursors differ from the earlier cold volume.
+The historical validator had fixed those metadata values to that earlier
+capture. **DISPROVED:** one absolute frame or FIFO cursor identifies this
+fresh consumer across persisted boots.
+
+The validator now retains the first read's existing receipt: its original
+device tick determines the TDMA frame and validation epoch; its typed FIFO
+producer/consumer retain the proved three-row span. The live consumer still
+checks the actual immediate/marker/NULL/deferred rows, original480-word
+receipt, cancellation, four distinct committed commands, fresh43rd DTIRQ pair
+and consumed42nd marker before recording anything. No missing receipt is
+constructed from RAM, no clock/request is rebased, and no input is issued by
+archive validation.
+
+| Native metadata | Earlier cold volume | Post-shutdown volume |
+| --- | --- | --- |
+| First immediate frame/validation |630/631|629/630|
+| First immediate FIFO producer/consumer |578/575|580/577|
+| Following deferred frame/validation |631/632|630/631|
+| Following deferred FIFO producer/consumer |581/578|583/580|
+
+The deferred consumer joins the retained first context by the next actual
+timing frame and three consumed/enqueued callback rows. Its live raw-code,
+callback-row, saved older channel/gain, own request4, current requests5..8,
+native old-job cleanup,44th DTIRQ pair and43rd marker checks remain required.
+These joins also validate its later retained receipt; they do not substitute
+the current live band or a later request's metadata for the first nine words.
+The existing FIFO code evidence above establishes the producer/consumer
+semantics; both rows of the table are independently observed native captures.
+
+Normal execution supplies the nine separately labelled virtual zero words,
+performs native conversion/filter/result publication, records four further
+CPU commands and executes the old164 software end/free callback. It stops
+before the replacement's first deferred read in
+`runs/post-shutdown-job2-predeferred-20261104-082000/pre-deferred.ppst`,
+SHA-256 `72019514adc108c07a0408033a38fad8d793134bd15b31045637977f3aeb1a39`,
+CPU51504845/device100908586. The new owner has9 words/eight pending commands;
+the original480-word receipt and all164 original DSP requests remain intact.
+The native software callback does not mark a DSP request complete.
+
+The following genuine continuation executes all three native deferred reads,
+conversion/filter/publication and reaches the next immediate consumer:
+`runs/post-shutdown-job2-pre-own5-20261104-083300/pre-own5.ppst`, SHA-256
+`d780e5f0809f8cdb735242ab012fe6016e46b4faea9e52068e729c4c228cb7ad`,
+CPU51505123/device100908864. It has12 new words, still eight pending commands,
+and unchanged original/first-four/first-nine/end histories. Source manifests
+remain unchanged; there are no new contacts, guest patches or imported
+diagnostic histories.
+
+The same explicit finite job2 policy supplies these deliberately virtual
+zeros. The descriptor,2740 target, spent budgets and existing supported
+prefix/CPU-credit boundaries are unchanged. Physical RF samples, companion
+meanings, DSP results/status/ACK/IRQ/completion remain UNKNOWN. This is no
+authorization or implementation of another receive job.
+
+Validation: the first-context slice passes135 checks with zero skips
+(16 new and119 historical input/output/end/deferred cases). The relative
+deferred slice passes140 checks with zero skips (35 new context cases,
+42 historical deferred and63 historical pipeline cases). Review additionally
+found a missing lower timestamp bound in the retained first-nine validator;
+the corrected check explicitly requires first-read tick <= last immediate
+tick < native old-job entry. A retained earlier timestamp must fail even within
+the same TDMA frame. Under that corrected source the combined run has140
+passes and one new regression-fixture setup failure. The fixture must first
+execute the actual deferred word before validating its later retained source;
+the corrected negative then passes separately (one pass,19 deselected).
+All141 distinct cases therefore pass, without claiming a single141-case run.
+They include the
+original native nine/three reads and result publication, normal complete
+archive roundtrips, partial inputs,256 deterministic native steps, retained
+history checks and changed/missing source/FIFO/timing negatives. New external
+fixtures use `OT208_POST_SHUTDOWN_JOB2_FIRST_STATE` and
+`OT208_POST_SHUTDOWN_JOB2_DEFERRED_STATE`, with the external unlocked image.
+Full post-shutdown native Home and changed-setting durability are still
+separate acceptance work at this boundary.

@@ -62,13 +62,17 @@ Other shutdown sequences and a full changed-setting reboot remain unverified.
 A separate [persisted cold boot](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
 also reaches the exact native Home checkpoint and its original pixels. Its
 background RF requests remain pending; they are not marked complete to reach
-Home. The first key after this cold boot reaches a different allocated audio
-player and remains a separate acceptance path. Rebooting the exact later
+Home. The first key after this cold boot uses a
+[native allocated audio player](cold-first-wt-allocation.md); its seven stop
+notifications execute, then a separate RF/audio overlap remains diagnostic
+before final cleanup and visible Star. Rebooting the exact later
 [post-shutdown container](post-shutdown-persisted-reboot.md) has passed native
 protected-file updates and the original scan's final result; it has not yet
-reached Home. A virtual TEST SIM has reached77 native transactions and the
-[pending-card IRQ fence](pending-sim-dma-irq-fence.md), with SIM-present Home
-still open. [Grouped validation](cold-home-validation.md) records these scopes.
+reached Home. A virtual TEST SIM has reached77 native transactions through the
+[pending-card IRQ fence](pending-sim-dma-irq-fence.md) and a separate
+[prospectively observed response IRQ](sim-t0-publication-receipts.md), with
+SIM-present Home still open. [Grouped validation](cold-home-validation.md)
+records these scopes.
 
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.

@@ -3018,3 +3018,57 @@ no prospective publication receipt; **DISPROVED:** current response bytes
 justify reconstructing that missing event. See
 [pending IRQ evidence](pending-sim-dma-irq-fence.md) and
 [grouped validation](cold-home-validation.md).
+
+## Prospective TEST SIM response proof — 2026-11-04
+
+**CONFIRMED:** replay from the genuine pending76 archive observes the actual
+controller publications76 and77 before admitting response77's IRQ discard.
+The passive begin/finish receipt joins the accepted native DMA status and IDLE
+proof to the actual before/after controller hashes and hardware3 wake. The
+original LDRH/MOVS3 executes at CPU102363449→102363451 without stores, new card
+bytes, status, timing or IRQ. Earlier73-response and76-pending owners remain
+separate and unchanged. The old already-published77 archive still cannot
+reconstruct this receipt. See [publication evidence](sim-t0-publication-receipts.md).
+
+**DISPROVED:** a future-phase DMA proof should be evaluated with an invented
+observation time just before a due deadline. Its original future contract
+remains strict; the new passive publication validator has an explicit due
+phase using the actual device clock and earlier DMA completion bounds.
+V47 retains complete publication/discard roots and actual host callback
+bindings. Its234-case gate,69-case independent integration and three native
+IMEI regressions pass without skips; their counts overlap. SIM-present Home
+and physical SIM/radio/network behavior remain unestablished.
+
+## Cold-key player and post-shutdown receive receipts — 2026-11-04
+
+**CONFIRMED:** the native cold-Home Star path allocates its first synth handle
+at12700, rather than the earlier12748. The actual registry, R4 store operand,
+startup asset, callbacks, player and MED frame agree. **DISPROVED:** the older
+heap address is a fixed peripheral identity. The existing first-stop provider
+now seals the observed pre-store R4 and requires its own exact byte address;
+later registry changes cannot rebase it. Its original finite input budget and
+old native histories remain unchanged. See
+[the allocation evidence](cold-first-wt-allocation.md).
+
+All seven virtual notifications/42 H16 inputs and native control3 execute.
+The clean pre-read state at CPU85631296/device146988594 retains actual
+current2/previous1002 receive flags and queued AM shutdown callback, before
+VBI839 and native player-state2. That distinct RF/audio overlap remains strict;
+neither final audio cleanup nor a visible cold-key Star is claimed.
+
+**CONFIRMED:** post-shutdown first-nine timing/FIFO metadata differs from the
+earlier persisted seed but retains the same native callback shape. Its first
+device tick and actual three-row FIFO source now validate the retained receipt;
+the deferred consumer joins that source by one frame and three queue rows.
+The original CPU executes all12 already-selected virtual words, conversion,
+filters, result publication and old-job software cleanup. All DSP commands
+remain pending. **DISPROVED:** absolute earlier frame630/FIFO578 constants
+are intrinsic to this later reset. The validator also retains the explicit
+first-input≤last-immediate-input chronology bound, including a regression for
+an earlier same-frame timestamp. See [post-shutdown evidence](post-shutdown-persisted-reboot.md).
+
+The unchanged continuation reaches its real first548 empty-input boundary at
+CPU73168740/device122668555 with1641 words and548 pending replacement commands.
+Its frame766/767 and FIFO1125/1124 differ from the older credit guard's absolute
+coordinates, which still reject it. This is the next bounded credit-context
+investigation; no extra word, receipt, credit or Home assertion is invented.
