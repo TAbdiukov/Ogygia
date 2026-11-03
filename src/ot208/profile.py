@@ -91,6 +91,7 @@ class OT208Profile:
     third_wt_stop_policy: str = 'strict'
     keytone_cycle_policy: str = 'strict'
     audio_cycle_policy: str = 'strict'
+    shutdown_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
@@ -206,6 +207,14 @@ class OT208Profile:
         if (self.audio_cycle_policy == 'virtual-request-cycles'
                 and self.keytone_cycle_policy != 'virtual-cycle3-start'):
             raise ValueError('virtual-request-cycles requires the verified unlocked keytone profile')
+        if self.shutdown_policy not in ('strict', 'virtual-commanded-off'):
+            raise ValueError('shutdown_policy must be strict or explicitly selected virtual-commanded-off')
+        if self.shutdown_policy == 'virtual-commanded-off' and (
+                self.audio_cycle_policy != 'virtual-request-cycles'
+                or self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.dsp_policy != 'boot-peer' or not self.startup_config
+                or not self.timers or not self.interrupts):
+            raise ValueError('virtual-commanded-off requires the verified unlocked native audio-cycle startup profile')
         if self.calibration_policy not in ('strict', 'virtual-failure'):
             raise ValueError('calibration_policy must be strict or explicitly selected virtual-failure')
         if self.calibration_policy == 'virtual-failure' and (self.variant != 'alnl1-unlocked'

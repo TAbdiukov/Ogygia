@@ -1,14 +1,15 @@
 # Repository workflow
 
 On 2026-11-04 the user explicitly lifted the commit hold and requested committing
-and pushing the previous24hours of work. Commit and push finished, checked,
-coherent changes as needed. This supersedes historical commit-pause notes below;
+and pushing the previous24hours of work. Group several important, related fixes
+into meaningful, checked commits; do not commit every small fix separately.
+Commit and push those coherent batches as needed. This supersedes historical commit-pause notes below;
 the prohibition on cursor/focus/OS-key automation remains in force.
 
 The user designated https://github.com/TAbdiukov/w5200emu.git as the repository
 for all emulator changes. Its default branch is `main` and its remote is `origin`.
-Commit and push small, coherent changes as they are finished and checked.
-Do not hold completed changes for a larger milestone or a full regression run.
+Commit and push meaningful groups of related, checked fixes as they finish.
+Avoid a separate commit for each minor fix; use checks appropriate to the batch.
 Use checks appropriate to the change and honor any user-directed test deferral.
 Preserve existing history; do not force-push or discard unrelated user changes.
 When a separate work branch is needed, use the `codex/` prefix.

@@ -75,6 +75,7 @@ from .virtual_wt_stop_service import _digest as wt_request_digest
 from .opaque_audio_off_cycle import OpaqueDSPAudioOffCycle
 from .analog_shutdown_cycle import AnalogShutdownCycle
 from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
+from .virtual_commanded_off import VirtualCommandedOffInput
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .audio_runtime_factory import followup_resources
@@ -83,6 +84,7 @@ from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
+from .native_receive_job_cancellation import NativeReceiveJobCancellation
 from .opaque_debug_assert import OpaqueDSPDebugControl
 from .opaque_audio_control import OpaqueDSPAudioControl
 from .opaque_vlb_control import OpaqueAFEVLBControl
@@ -240,6 +242,18 @@ class OT208Board:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
         p = self.machine.profile
+        commanded_off = getattr(self.machine, 'virtual_commanded_off', None)
+        if commanded_off is not None:
+            value = commanded_off.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_commanded_off_test_input', **commanded_off.snapshot())
+                return value
+        shutdown_clear = getattr(self.machine, 'opaque_afe_shutdown_clear', None)
+        if shutdown_clear is not None:
+            value = shutdown_clear.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(shutdown_clear)
+                return value
         keytone_epoch = getattr(self.machine, 'virtual_keytone_epoch', None)
         if keytone_epoch is not None:
             value = keytone_epoch.read_override(address, width, pc=reg(15), sp=reg(13))
@@ -761,6 +775,7 @@ class OT208Board:
                                         getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
+                                        getattr(self.machine, 'opaque_afe_shutdown_clear', None),
                                         getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None),
                                         getattr(self.machine, 'virtual_sim_deactivation', None))
                 and pending_control.write_override(address, width, value,
@@ -1040,12 +1055,17 @@ class OT208Board:
         if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
             return
+        commanded_off = getattr(self.machine, 'virtual_commanded_off', None)
+        if commanded_off is not None:
+            commanded_off.preflight_native_power_output(address, width, value, pc=reg(15), sp=reg(13))
         if self.power_gates is not None and self.power_gates.write_override(
                 address, width, value, pc=reg(15)):
             if address >= 0x80000310:
                 self.config[address] = value  # Retain command history separately from canonical state.
             if self.machine.profile.seed_completion and address == 0x80000328 and value == 1:
                 self.seed_state = 'enabled'
+            if commanded_off is not None:
+                commanded_off.observe_native_power_output(address, width, value, pc=reg(15), sp=reg(13))
             return
         for peripheral in (self.patch, self.afe, self.bfe):
             if peripheral is not None and peripheral.write_override(address, width, value):
@@ -1274,6 +1294,8 @@ class OT208Machine(CoreMachine):
         self.opaque_audio_off_cycle = None
         self.analog_shutdown_epoch = None
         self.analog_shutdown_queued_zero = None
+        self.virtual_commanded_off = None
+        self.opaque_afe_shutdown_clear = None
         self.native_audio_programming_epoch = None
         self.virtual_keytone_epoch = None
         self.keytone_power_output_epoch = None
@@ -1281,6 +1303,8 @@ class OT208Machine(CoreMachine):
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
+        self.native_receive_job_cancellation = None
+        self._receive_cancellation_code_hooks = self._receive_cancellation_write_hooks = None
         self.virtual_calibration_failure = None
         self.virtual_frame_marker = None
         self.opaque_frame_marker = None
@@ -1823,6 +1847,8 @@ class OT208Machine(CoreMachine):
                 authored_power_word=lambda:self.board.afe.backing.get(0x80500208),
                 record_output=self.analog_audio_power_request.record_shutdown_zero,
                 device_clock=self.device_clock,enabled=True)
+            if p.shutdown_policy == 'virtual-commanded-off':
+                self.install_commanded_shutdown_policy()
             self.opaque_afe_coefficients = OpaqueAFECoefficientRead(self.firmware.data,
                 enabled=True, memory_read=self.diagnostic_memory_read,
                 afe_snapshot=self.board.afe.snapshot, registers=lambda n: self.cpu.reg(n))
@@ -2110,6 +2136,26 @@ class OT208Machine(CoreMachine):
                 timing_snapshot=self.tdma_clock.snapshot, device_clock=self.device_clock, enabled=True)
             self.trace('boot', 'virtual_receive_job_underflow_policy', classification='EMULATOR POLICY',
                 scope='guarded zero test triplets for captured logical requests5..2740 of job444CC; no physical RF or DSP completion')
+            self.native_receive_job_cancellation = NativeReceiveJobCancellation(self.firmware.data,
+                memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                request_snapshot=self.dsp_runtime_request.snapshot,
+                initial_snapshot=self.virtual_receive_underflow.snapshot,
+                deferred_snapshot=self.virtual_deferred_receive_underflow.snapshot,
+                receive_snapshot=self.virtual_receive_job_underflow.snapshot,
+                bpi_snapshot=self.bpi.snapshot, device_clock=self.device_clock, enabled=True)
+            cancellation_snapshot = lambda: self.native_receive_job_cancellation.snapshot()
+            self.dsp_runtime_request.configure_cancellation_snapshot(cancellation_snapshot)
+            self.virtual_receive_job_underflow.configure_cancellation_snapshot(cancellation_snapshot)
+            if self.opaque_dsp_bit0_control is not None:
+                self.opaque_dsp_bit0_control.configure_cancelled_receive_context(lambda: dict(
+                    cancellation=self.native_receive_job_cancellation.snapshot(),
+                    requests=self.dsp_runtime_request.snapshot(),receive=self.virtual_receive_job_underflow.snapshot()))
+            receipt = self.native_receive_job_cancellation
+            self._receive_cancellation_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+                self.observe_receive_cancellation_instruction, begin=pc, end=pc) for pc in receipt.hook_pcs]
+            self._receive_cancellation_write_hooks = [self.uc.hook_add(UC_HOOK_MEM_WRITE,
+                self.observe_receive_cancellation_store, begin=begin-63, end=end)
+                for begin,end in receipt.ordinary_write_ranges]
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -2206,6 +2252,52 @@ class OT208Machine(CoreMachine):
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
+
+    def observe_receive_cancellation_instruction(self, uc, address, width, user):
+        owner = self.native_receive_job_cancellation
+        if owner is not None and self._check_opaque(owner.observe_instruction, address):
+            self.trace('boot', 'native_receive_job_cancellation', **owner.snapshot())
+
+    def observe_receive_cancellation_store(self, uc, access, address, width, value, user):
+        owner = self.native_receive_job_cancellation
+        if owner is not None:
+            self._check_opaque(owner.observe_native_store, address, width, value,
+                pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+
+    def latest_native_audio_operation(self):
+        """Retain the actual most recent completed producer, never the unissued next job."""
+        if self.audio_runtime_epochs is not None:
+            for epoch in reversed(self.audio_runtime_epochs.epochs):
+                operation = epoch.program._operation.snapshot()
+                if epoch.program.snapshot().get('completed') is True and operation.get('completed') is True:
+                    return dict(cycle_serial=epoch.program.cycle_serial, operation=operation)
+        return None
+
+    def install_commanded_shutdown_policy(self):
+        """Construct only unissued host owners after an explicit prospective policy choice."""
+        from .opaque_afe_shutdown_clear import OpaqueAFEShutdownClear
+        if (self.profile.shutdown_policy != 'virtual-commanded-off' or self.audio_runtime_epochs is None
+                or self.virtual_commanded_off is not None or self.opaque_afe_shutdown_clear is not None):
+            raise ValueError('Commanded shutdown requires its explicit profile and fresh independent owners')
+        policy = VirtualCommandedOffInput(self.firmware.data,
+            memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+            shutdown_zero_snapshot=self.analog_shutdown_queued_zero.snapshot,
+            stop_snapshot=lambda: self.audio_runtime_epochs.active.stop.snapshot(),
+            off_snapshot=lambda: self.audio_runtime_epochs.active.off.snapshot(),
+            shutdown_snapshot=lambda: self.audio_runtime_epochs.active.shutdown.snapshot(),
+            program_snapshot=lambda: self.audio_runtime_epochs.active.program.snapshot(),
+            tone_snapshot=lambda: self.audio_runtime_epochs.active.tone.snapshot(),
+            analog_power_snapshot=self.analog_audio_power_request.snapshot,
+            authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+            afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+            latest_operation_snapshot=self.latest_native_audio_operation,
+            power_snapshot=self.board.power_gates.snapshot, device_clock=self.device_clock, enabled=True)
+        clear = OpaqueAFEShutdownClear(self.firmware.data, self.board.afe.backing,
+            memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+            virtual_off_snapshot=policy.snapshot, latest_operation_snapshot=self.latest_native_audio_operation,
+            analog_power_snapshot=self.analog_audio_power_request.snapshot,
+            afe_start_snapshot=self.afe_pending_audio_start.snapshot, enabled=True)
+        self.virtual_commanded_off, self.opaque_afe_shutdown_clear = policy, clear
 
     def read(self, address, size):
         self.check_ordinary_memory_read(address, size)
@@ -2521,6 +2613,7 @@ class OT208Machine(CoreMachine):
                  else 'opaque_second_analog_power_low2_clear' if control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None)
                  else 'opaque_afe_operation_reassert' if control is getattr(self, 'opaque_afe_audio_operation_reassert', None)
                  else 'opaque_third_afe_operation_reassert' if control is getattr(self, 'opaque_third_afe_audio_operation_reassert', None)
+                 else 'opaque_afe_shutdown_clear' if control is getattr(self, 'opaque_afe_shutdown_clear', None)
                  else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
                  else 'nonessential_opaque_sim_t0_diagnostics' if control is getattr(self, 'opaque_sim_t0_diagnostics', None)
@@ -2585,6 +2678,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_afe_operation_reassert_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_third_afe_audio_operation_reassert', None):
                 self.trace('boot', 'opaque_third_afe_operation_reassert_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_afe_shutdown_clear', None):
+                self.trace('boot', 'native_afe_shutdown_clear_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_t0_diagnostics', None):
@@ -3171,6 +3266,10 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'analog_audio_power_request', None) is not None else None),
                     analog_shutdown_queued_zero=(self.analog_shutdown_queued_zero.snapshot()
                         if getattr(self, 'analog_shutdown_queued_zero', None) is not None else None),
+                    virtual_commanded_off=(self.virtual_commanded_off.snapshot()
+                        if getattr(self, 'virtual_commanded_off', None) is not None else None),
+                    opaque_afe_shutdown_clear=(self.opaque_afe_shutdown_clear.snapshot()
+                        if getattr(self, 'opaque_afe_shutdown_clear', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
                     virtual_keytone_start=(self.virtual_keytone_start.snapshot()
@@ -3205,6 +3304,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_receive_underflow', None) is not None else None),
                     virtual_deferred_receive_underflow=(self.virtual_deferred_receive_underflow.snapshot()
                         if getattr(self, 'virtual_deferred_receive_underflow', None) is not None else None),
+                    native_receive_job_cancellation=(self.native_receive_job_cancellation.snapshot()
+                        if getattr(self, 'native_receive_job_cancellation', None) is not None else None),
                     virtual_receive_job_underflow=(self.virtual_receive_job_underflow.snapshot()
                         if getattr(self, 'virtual_receive_job_underflow', None) is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,

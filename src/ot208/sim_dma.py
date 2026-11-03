@@ -16,6 +16,7 @@ PROGRAM_ADDRESS, CONTROL, COUNT, START = (CHANNEL_BASE + n for n in (0x2C, 0x14,
 ACK = CHANNEL_BASE + 0x20
 STORES = ((PROGRAM_ADDRESS, 0x080DC22A), (CONTROL, 0x080DC3BC), (COUNT, 0x080DC3C0))
 RECEIVE_STORES = ((PROGRAM_ADDRESS, 0x080DC24C), (CONTROL, 0x080DC3BC), (COUNT, 0x080DC3C0))
+MAX_NATIVE_COMMANDS = 512
 FRAME_SP = 0x2459C
 REMAINING, REMAINING_PC, REMAINING_SP = CHANNEL_BASE + 0x24, 0x081A9432, 0x245D4
 CODE_START, CODE_SIZE = 0x080DC1D8, 0x2EC
@@ -28,6 +29,16 @@ def _digest(value):
 def _guard(condition, detail):
     if not condition:
         raise Trap('Unsupported OT208 SIM DMA channel5: ' + detail)
+
+
+def _staging_identity(card):
+    """Only the exact later native tide/IRQ staging outputs may differ."""
+    view=deepcopy(card)
+    view.pop('recent',None)
+    view.pop('status_reads',None)
+    view['registers'].pop('0x80140010',None)
+    view['registers'].pop('0x80140024',None)
+    return _digest(view)
 
 
 class SIMDMAChannel:
@@ -148,6 +159,8 @@ class SIMDMAChannel:
                 return self._start_receive(address,width,value,pc=pc,sp=sp)
             return self._start(address, width, value, pc=pc, sp=sp)
         if len(self._records) >= 3 and address in (PROGRAM_ADDRESS, CONTROL, COUNT) and self._completed:
+            if len(self._records) >= 6:
+                return self._configure_next_command(address,width,value,pc=pc,sp=sp)
             return self._configure_receive(address,width,value,pc=pc,sp=sp)
         if address not in (PROGRAM_ADDRESS, CONTROL, COUNT):
             return False  # Existing idle owner still rejects START and other unknown registers.
@@ -217,6 +230,11 @@ class SIMDMAChannel:
         stop = address == START
         if self._regs(14) == 0x080F6EBD:
             return self._legacy_reset_quiet(address,width,value,pc=pc,sp=sp)
+        card = self._card()
+        if (self._regs(14) in (0x081A933D,0x080DC1DD)
+                and type(card) is dict and type(card.get('t0_commands')) is int
+                and card['t0_commands'] >= 2 and len(card.get('tx',[])) == 5):
+            return self._next_command_quiet(address,width,value,pc=pc,sp=sp,card=card)
         setup = self._regs(14) == 0x081A933D
         configure = self._regs(14) == 0x080DC1DD
         run = self._regs(14) == 0x080DC5D9
@@ -279,6 +297,138 @@ class SIMDMAChannel:
             _guard(record.get('stop_pc') == 0x08187C48 and 'ack_pc' not in record
                 and self._registers[START] == 0, 'native ack requires its actual first stop')
             record['ack_pc'] = pc
+        return True
+
+    def _next_command_context(self, card):
+        """Fresh native T=0 staging, independent of its selected file/result.
+
+        The second ATR and every previous transfer remain owned. This proof
+        admits CPU setup only; it cannot start DMA or produce a card reply.
+        """
+        serial = len(self._completed) + 1
+        header = card.get('tx')
+        _guard(3 <= serial <= MAX_NATIVE_COMMANDS and self._active is self._pending is None
+            and len(self._records) in (3*(serial-1), 3*(serial-1)+1, 3*(serial-1)+2)
+            and self._registers.get(START) == 0 and card.get('enabled') is True
+            and card.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
+            and type(card.get('t0_commands')) is int and card['t0_commands'] == serial-1
+            and type(card.get('data_writes')) is int and card['data_writes'] == 5*serial
+            and type(card.get('atr_events')) is int and card['atr_events'] == 2
+            and type(card.get('deactivations')) is int and card['deactivations'] == 1
+            and card.get('powered') is True and card.get('irq_asserted') is False
+            and card.get('pending_kind') is None and card.get('rx') == []
+            and card.get('wire_remaining') == 0
+            and type(header) is list and len(header) == 5
+            and all(type(v) is int and 0 <= v <= 255 for v in header)
+            and header[0] == 0xA0 and 1 <= header[4] <= 255
+            and card.get('registers',{}).get('0x80140064') == header[4]
+            and card.get('registers',{}).get('0x80140004') == 0x2C3
+            and card.get('registers',{}).get('0x80140000') == 1
+            and self._completed[-1].get('stop_pc') == 0x08187C48
+            and self._completed[-1].get('ack_pc') == 0x08187C4E,
+            'later command requires its fresh bounded header/P3, second ATR and all completed native transfers')
+        task = self._word(0x40006594)
+        _guard(self._ordinary(task+0x10,4) == b'SIM\0' and self._word(task+0xC) == 0x5441534B
+            and self._ordinary(CODE_START,CODE_SIZE) == self._image[CODE_START-0x08000000:CODE_START-0x08000000+CODE_SIZE]
+            and self._ordinary(0x081A9304,0x2C) == self._image[0x1A9304:0x1A9330],
+            'later setup requires the original SIM task/channel/configuration caller')
+        return serial, bytes(header)
+
+    def _next_command_quiet(self,address,width,value,*,pc,sp,card):
+        serial,header = self._next_command_context(card)
+        configure = self._regs(14) == 0x080DC1DD
+        stop = address == START
+        phase = 'configure' if configure else 'setup'
+        _guard(all(type(v) is int for v in (address,width,value,pc,sp))
+            and width == 4 and (address,value,pc) == ((START,0,0x08187C48) if stop else (ACK,0x8000,0x08187C4E))
+            and self._regs(15) == pc and self._regs(13) == sp == (FRAME_SP if configure else 0x245D4)
+            and self._regs(0) == CHANNEL_BASE and self._regs(1) == value and self._regs(2) == 0x500
+            and self._regs(4) == (0x42FE4 if configure else 0x42EEC)
+            and self._regs(7) == 0,
+            'later quiet pair must execute the exact native W32 channel5 stop/ack helper')
+        record = self._completed[-1]
+        token = record.get('next_command_setup')
+        if token is None:
+            _guard(stop and not configure and len(self._records) == 3*(serial-1),
+                   'later command setup cannot reconstruct a missing first stop')
+            pointer,receive = self._regs(5),self._regs(6)
+            _guard(type(pointer) is int and type(receive) is int and receive in (0,header[4])
+                and self._ordinary(pointer,len(header)) == header,
+                'native staged header or receive-length argument differs from fresh FIFO/P3')
+            token = dict(command_serial=serial,header=header.hex(),header_address=pointer,
+                receive_length=receive,data_length=header[4],
+                card_history_sha256=_digest(card),previous_transfer_sha256=_digest(record),
+                staging_identity_sha256=_staging_identity(card),
+                initial_status_reads=card['status_reads'],initial_tide=card['registers']['0x80140024'],
+                initial_irq_enable=card['registers']['0x80140010'])
+        else:
+            _guard(type(token) is dict and token.get('command_serial') == serial
+                and token.get('header') == header.hex() and token.get('data_length') == header[4]
+                and token.get('staging_identity_sha256') == _staging_identity(card),
+                'later quiet pair lost its actual same-command staging history')
+            if configure:
+                tide = 0 if token['receive_length'] else 0x100
+                suffix=[dict(operation=op,address=a,width=2,value=v,pc=p) for op,a,v,p in (
+                    ('read',0x80140024,token['initial_tide'],0x081A9B8A),
+                    ('write',0x80140024,token['initial_tide']&~0xF,0x081A9B94),
+                    ('read',0x80140024,token['initial_tide']&~0xF,0x080FFE9E),
+                    ('write',0x80140024,tide,0x080FFEAC),
+                    ('read',0x80140014,0,0x081A939C),
+                    ('write',0x80140010,0x19C,0x081A93A4))]
+                _guard(card.get('recent',[])[-6:] == suffix
+                    and card['status_reads'] == token['initial_status_reads']+1
+                    and card['registers']['0x80140024'] == tide
+                    and card['registers']['0x80140010'] == 0x19C,
+                    'later configuration requires its exact unchanged native tide/status/IRQ staging suffix')
+                if 'configured_card_history_sha256' in token:
+                    _guard(token['configured_card_history_sha256'] == _digest(card),
+                           'card state changed within the native configure quiet pair')
+                else:
+                    token=dict(token,configured_card_history_sha256=_digest(card))
+            else:
+                _guard(token['card_history_sha256'] == _digest(card),
+                       'card state changed within the native first setup quiet pair')
+        key = phase + ('_stop_pc' if stop else '_ack_pc')
+        _guard(key not in token and (not configure or token.get('setup_ack_pc') == 0x08187C4E)
+            and (stop or token.get(phase+'_stop_pc') == 0x08187C48),
+            'later native quiet stop/ack is replayed or reordered')
+        token = dict(token, **{key:pc})
+        record['next_command_setup'] = token
+        return True
+
+    def _configure_next_command(self,address,width,value,*,pc,sp):
+        card = self._card()
+        serial,header = self._next_command_context(card)
+        index = len(self._records)-3*(serial-1)
+        token = self._completed[-1].get('next_command_setup')
+        _guard(type(token) is dict and token.get('command_serial') == serial
+            and token.get('configure_ack_pc') == 0x08187C4E
+            and token.get('header') == header.hex() and token.get('configured_card_history_sha256') == _digest(card)
+            and self._ordinary(token['header_address'],5) == header,
+            'later configuration lacks actual ordered setup/configure quiet pairs')
+        receive = token['receive_length'] != 0
+        stores = RECEIVE_STORES if receive else STORES
+        _guard(0 <= index < 3 and all(type(v) is int for v in (address,width,value,pc,sp))
+            and width == 4 and (address,pc) == stores[index]
+            and self._regs(15) == pc and self._regs(13) == sp == FRAME_SP
+            and self._regs(4) == 0x42FE4 and self._regs(6) == CHANNEL_BASE
+            and self._word(sp+0x14) == 5 and self._word(sp+0x18) == 0x42FE4
+            and self._word(sp+0x34) == 0x081A93BB and self._word(0x42FE8) == header[4]
+            and self._word(0x42FEC) == 0x42EB4,
+            'later programming must retain the exact native descriptor/frame and ordered W32 accesses')
+        pointer = self._word(0x42EB8)
+        _guard(type(pointer) is int and 0 <= pointer < pointer+header[4] <= 0x100000
+            and (receive or pointer == token['header_address']+5),
+            'later source/destination is not the actual bounded native descriptor')
+        expected = (pointer,0x40018 if receive else 0x14,header[4])[index]
+        _guard(value == expected == self._regs((1,5,0)[index]),
+               'later descriptor pointer, byte/DREQ/direction/increment or P3 count differs')
+        row = dict(address=address,width=width,value=value,pc=pc)
+        if index == 0:
+            row.update(command_serial=serial,header=header.hex(),transfer_kind='receive' if receive else 'send',
+                card_history_sha256=_digest(card),previous_transfer_sha256=_digest(self._completed[-1]))
+        self._records.append(row)
+        self._registers[address] = value
         return True
 
     def _legacy_reset_quiet(self,address,width,value,*,pc,sp):
@@ -441,7 +591,7 @@ class SIMDMAChannel:
         if type(self._records) is not list or any(type(record) is not dict for record in self._records):
             raise ValueError('Invalid OT208 native SIM DMA configuration records')
         receive_active=type(self._active) is dict and self._active.get('transfer_kind') == 'receive'
-        if (type(self.enabled) is not bool or type(self._records) is not list or len(self._records) > 6
+        if (type(self.enabled) is not bool or type(self._records) is not list or len(self._records) > 3*MAX_NATIVE_COMMANDS
                 or type(self._completed) is not list or len(self._completed) > 2
                 or (self._active is None) != (self._pending is None)
                 or self._active is not None and self._completed and not (receive_active and len(self._completed) == 1)
@@ -453,16 +603,67 @@ class SIMDMAChannel:
                for address,value in latest.items()):
             raise ValueError('OT208 SIM DMA retained configuration disagrees with actual ordered stores')
         for index, record in enumerate(self._records):
-            extras={'card_history_sha256','previous_transfer_sha256'} if index == 3 else set()
+            later = index >= 6
+            extras=({'command_serial','header','transfer_kind','card_history_sha256','previous_transfer_sha256'}
+                    if later and index%3 == 0 else {'card_history_sha256','previous_transfer_sha256'} if index == 3 else set())
+            group = self._records[index-index%3]
+            receive = group.get('transfer_kind') == 'receive' if later else index >= 3
+            stores = RECEIVE_STORES if receive else STORES
+            if later:
+                if (type(group.get('command_serial')) is not int or group['command_serial'] != index//3+1
+                        or type(group.get('header')) is not str or len(group['header']) != 10
+                        or any(c not in '0123456789abcdef' for c in group['header'])
+                        or bytes.fromhex(group['header'])[0] != 0xA0 or not bytes.fromhex(group['header'])[4]
+                        or group.get('transfer_kind') not in ('send','receive')):
+                    raise ValueError('Later SIM DMA programming lost its fresh serial/header/direction')
+                length=bytes.fromhex(group['header'])[4]
+                values=(group['value'],0x40018 if receive else 0x14,length)
+            else:
+                values=(0x2476D,0x14,2) if index < 3 else (0x247A8,0x40018,22)
             if (type(record) is not dict or set(record) != {'address', 'width', 'value', 'pc'} | extras
                     or any(type(record[key]) is not int for key in ('address','width','value','pc'))
-                    or (record['address'], record['pc']) != (STORES[index] if index < 3 else RECEIVE_STORES[index-3])
-                    or record['width'] != 4 or record['value'] != ((0x2476D,0x14,2) if index < 3 else (0x247A8,0x40018,22))[index%3]
-                    or (index >= 3 or len(self._records) <= 3) and self._registers.get(record['address']) != record['value']):
+                    or (record['address'], record['pc']) != stores[index%3]
+                    or record['width'] != 4 or record['value'] != values[index%3]
+                    or index >= len(self._records)-min(3,len(self._records)%3 or 3)
+                        and self._registers.get(record['address']) != record['value']):
                 raise ValueError('Incomplete OT208 ordered SIM DMA programming history')
-            if index == 3 and any(type(record[key]) is not str or len(record[key]) != 64
-                    or any(c not in '0123456789abcdef' for c in record[key]) for key in extras):
+            if (index == 3 or later and index%3 == 0) and any(type(record[key]) is not str or len(record[key]) != 64
+                    or any(c not in '0123456789abcdef' for c in record[key])
+                    for key in ('card_history_sha256','previous_transfer_sha256')):
                 raise ValueError('Receive DMA configuration lost typed native predecessor hashes')
+        for index,completed in enumerate(self._completed):
+            token=completed.get('next_command_setup')
+            if token is None:
+                continue
+            required={'command_serial','header','header_address','receive_length','data_length',
+                      'card_history_sha256','previous_transfer_sha256','setup_stop_pc',
+                      'staging_identity_sha256','initial_status_reads','initial_tide','initial_irq_enable'}
+            optional={'setup_ack_pc','configure_stop_pc','configure_ack_pc','configured_card_history_sha256'}
+            if (index < 1 or type(token) is not dict or not required <= set(token) <= required|optional
+                    or type(token.get('command_serial')) is not int or token['command_serial'] != index+2
+                    or not 3 <= token['command_serial'] <= MAX_NATIVE_COMMANDS
+                    or type(token.get('header')) is not str or len(token['header']) != 10
+                    or any(c not in '0123456789abcdef' for c in token['header'])
+                    or type(token.get('data_length')) is not int or not 1 <= token['data_length'] <= 255
+                    or bytes.fromhex(token['header'])[4] != token['data_length']
+                    or bytes.fromhex(token['header'])[0] != 0xA0
+                    or type(token.get('receive_length')) is not int or token['receive_length'] not in (0,token['data_length'])
+                    or type(token.get('header_address')) is not int or not 0 <= token['header_address'] < 0xFFFFB
+                    or any(type(token.get(k)) is not str or len(token[k]) != 64
+                        or any(c not in '0123456789abcdef' for c in token[k])
+                        for k in ('card_history_sha256','previous_transfer_sha256','staging_identity_sha256'))
+                    or any(type(token.get(k)) is not int or token[k] < 0
+                        for k in ('initial_status_reads','initial_tide','initial_irq_enable'))
+                    or any(type(token[k]) is not int or token[k] != (0x08187C48 if 'stop' in k else 0x08187C4E)
+                        for k in set(token)&{'setup_stop_pc','setup_ack_pc','configure_stop_pc','configure_ack_pc'})
+                    or 'configure_stop_pc' in token and 'setup_ack_pc' not in token
+                    or 'configure_ack_pc' in token and 'configure_stop_pc' not in token
+                    or 'configure_stop_pc' in token and (type(token.get('configured_card_history_sha256')) is not str
+                        or len(token['configured_card_history_sha256']) != 64)):
+                raise ValueError('Later SIM DMA quiet-pair history is incomplete or reordered')
+            previous=deepcopy(completed);previous.pop('next_command_setup')
+            if _digest(previous) != token['previous_transfer_sha256']:
+                raise ValueError('Later SIM DMA setup reinterpreted the previous actual transfer')
         if ((self._records and (type(self._card_proof) is not dict or type(self._idle_proof) is not dict))
                 or not self._records and (self._card_proof is not None or self._idle_proof is not None)):
             raise ValueError('OT208 SIM DMA programming lacks its genuine card/idle source history')
@@ -513,7 +714,7 @@ class SIMDMAChannel:
                 token=deepcopy(card.get('dma_request',{}).get('receive_request'))
                 fixed=dict(address=START,width=4,value=0x8000,pc=0x080DC5E2,frame_sp=0x245CC,
                     transfer_kind='receive',destination_address=0x247A8,byte_count=22,control=0x40018)
-                if (len(self._records) != 6 or type(received) is not dict
+                if (len(self._records) < 6 or type(received) is not dict
                         or any(type(received.get(k)) is not type(v) or received[k] != v for k,v in fixed.items())
                         or type(received.get('start_tick')) is not int or received['start_tick'] <= record['completion_tick']
                         or type(token) is not dict
@@ -540,7 +741,7 @@ class SIMDMAChannel:
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='CPU OUTPUTS ONLY: first SIM DMA5 configuration; no transfer/status/completion supplied',
             sequence_pending=False, captured_configuration_writes=len(self._records),
-            configured=len(self._records) in (3,6), captured_writes=deepcopy(self._records),
+            configured=len(self._records) >= 3 and len(self._records)%3 == 0, captured_writes=deepcopy(self._records),
             registers={hex(a): v for a, v in self._registers.items()},
             accepted_starts=len(self._completed) + int(self._active is not None),
             card_history_sha256=_digest(self._card_proof) if self._card_proof is not None else None,

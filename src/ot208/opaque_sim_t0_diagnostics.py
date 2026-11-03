@@ -14,6 +14,7 @@ from .provisioning import UNLOCKED_SHA256
 BASE = 0x80140000
 STATUS_PC, DEBUG_PC, GATE_PC = 0x081A9482, 0x081A9486, 0x081A9496
 FRAME_SP = 0x245D4
+MAX_COMMAND_EPOCHS = 512
 UNKNOWN_OFFSETS = (0, -24, -64, -68, -100)
 PATH = tuple(int(value, 16) for value in '''
 081a9484 081a9486 081a9488 081a948a 081a948c 081a948e 081a9490 081a9492
@@ -54,6 +55,38 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
 
     def _prefix(self,epoch):
         card, dma = self._sim(), self._virtual()
+        if epoch >= 2:
+            header=card.get('tx') if type(card) is dict else None
+            serial=epoch+1
+            _guard(3 <= serial <= MAX_COMMAND_EPOCHS and type(header) is list and len(header) == 5
+                and all(type(v) is int and 0 <= v <= 255 for v in header)
+                and header[0] == 0xA0 and 1 <= header[4] <= 255
+                and _matches(card,dict(enabled=True,firmware_sha256=UNLOCKED_SHA256,
+                    native_control_read_issued=True,activation_epoch_started=True,
+                    board_store_validated=True,global_store_observed=True,sequence_pending=False,
+                    irq_asserted=False,powered=True,atr_events=2,atr_hex='3b00',
+                    data_writes=5*serial,t0_commands=epoch,deactivations=1,rx=[],wire_remaining=0,
+                    pending_kind=None,next_deadline=None))
+                and _matches(card.get('registers'),{'0x80140000':1,'0x80140004':0x2C3,
+                    '0x80140010':0x19C,'0x80140064':header[4]})
+                and _matches(card.get('card'),dict(transactions=epoch,resets=2,inserted=True))
+                and card.get('dma_request',{}).get('legacy_activation',{}).get('phase') == 'atr-published',
+                'later diagnostic requires the continuously observed second ATR and fresh native command header')
+            records=dma.get('captured_writes') if type(dma) is dict else None
+            completed=dma.get('completed_transfers') if type(dma) is dict else None
+            _guard(_matches(dma,dict(enabled=True,firmware_sha256=UNLOCKED_SHA256,
+                    configured=True,sequence_pending=False,captured_configuration_writes=3*serial,
+                    accepted_starts=epoch,active_transfer=None,next_deadline=None))
+                and type(records) is list and len(records)==3*serial
+                and type(completed) is list and len(completed)==epoch
+                and _matches(records[-3],dict(command_serial=serial,header=bytes(header).hex()))
+                and completed[-1].get('stop_pc') == 0x08187C48
+                and completed[-1].get('ack_pc') == 0x08187C4E
+                and completed[-1].get('next_command_setup',{}).get('configure_ack_pc') == 0x08187C4E
+                and completed[-1]['next_command_setup'].get('command_serial') == serial
+                and completed[-1]['next_command_setup'].get('header') == bytes(header).hex(),
+                'later diagnostic lacks all prior transfers and its own three actual unstarted DMA stores')
+            return deepcopy(card),deepcopy(dma)
         _guard(_matches(card, dict(enabled=True, firmware_sha256=UNLOCKED_SHA256,
             native_control_read_issued=True, activation_epoch_started=True,
             board_store_validated=True, global_store_observed=True,
@@ -95,15 +128,27 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         return deepcopy(card), deepcopy(dma)
 
     def _begin(self, sp):
-        epoch=0 if not self._issued else 1
+        card=self._sim()
+        epoch=card.get('t0_commands') if type(card) is dict else None
+        _guard(type(epoch) is int and 0 <= epoch < MAX_COMMAND_EPOCHS,
+               'diagnostic command serial is untyped or outside its finite scope')
         _guard(type(sp) is int and sp == FRAME_SP and (not self._issued or
-            self._completed and self._epoch_id == 0 and not self._epoch_records
-            and not self._unknown and self._known_overwrite_bytes == 10),
-            'only the first SELECT and its fresh GET RESPONSE diagnostic frames are supported')
+            self._completed and epoch == self._epoch_id+1 and len(self._epoch_records) == self._epoch_id
+            and not self._unknown and self._known_overwrite_bytes == 10*epoch)
+            and (self._issued or epoch == 0),
+            'every diagnostic needs its fresh next command and all prior unknown stack bytes genuinely overwritten')
+        proof,dma=self._prefix(epoch)
+        command,length=proof['tx'][1],proof['tx'][4]
+        if epoch >= 2:
+            setup=dma['completed_transfers'][-1]['next_command_setup']
+            pointer,receive=setup['header_address'],setup['receive_length']
+            header_length=5 if receive else 5+length
+        else:
+            pointer,receive,header_length=(0x2468C,22,5) if epoch else (0x24768,0,7)
+        ins=command if receive else command|0x100
         entry = tuple(self._regs(n) for n in range(15))
-        expected = (BASE + 0x60, 5 if epoch else 7, 22 if epoch else 2,
-                    0x081CA385, 0x42EEC, 0x2468C if epoch else 0x24768,
-                    22 if epoch else 0, 0, 0, 0, SIM_STACK, 0x2485C, 0x08192AC5, sp, 0x081CA385)
+        expected = (BASE + 0x60, header_length, length,
+                    0x081CA385, 0x42EEC, pointer,receive, 0, 0, 0, SIM_STACK, 0x2485C, 0x08192AC5, sp, 0x081CA385)
         _guard(_same(entry, expected) and type(self._regs(15)) is int
             and self._regs(15) == STATUS_PC, 'first SELECT native registers changed')
         task = self._ordinary(self._word(0x40006594), 0x60)
@@ -111,16 +156,17 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         _guard(word(0xC) == 0x5441534B and task[0x10:0x14] == b'SIM\0'
             and word(0x24) == SIM_STACK and word(0x30) == SIM_STACK_SIZE and word(0x5C) == SIM_ENTRY
             and all(self._word(sp + offset) == value for offset, value in (
-                (4, 22 if epoch else 0), (8, 5 if epoch else 7), (0xC, 22 if epoch else 0),
-                (0x10, 0xA0), (0x14, 0xC0 if epoch else 0xA4), (0x18, 22 if epoch else 2),
-                (0x28, 0xC0 if epoch else 0x1A4), (0x54, 0x081A2715), (0x74, 0x0811342B),
-                (0x9C, 0x080F6835 if epoch else 0x080F67C3)))
-            and self._ordinary(0x2468C if epoch else 0x24768,5 if epoch else 7)
-                == bytes.fromhex('a0c0000016' if epoch else 'a0a40000027f20'),
+                (4,receive),(8,header_length),(0xC,receive),
+                (0x10,0xA0),(0x14,command),(0x18,length),(0x28,ins),
+                (0x54,0x081A2715),(0x74,0x0811342B),(0x9C,0x080F6835 if receive else 0x080F67C3)))
+            and self._ordinary(pointer,5) == bytes(proof['tx']),
             'native SIM task, SELECT payload or saved callers changed')
+        if epoch < 2:
+            _guard(self._ordinary(pointer,5 if epoch else 7) == bytes.fromhex(
+                'a0c0000016' if epoch else 'a0a40000027f20'),
+                'the original finite SELECT payload or GET RESPONSE header changed')
         self._code()
         self._trace_filter()
-        proof, dma = self._prefix(epoch)
         frame = self._ordinary(sp + 0x1C, 0x84)
         if epoch:
             self._epoch_records.append(dict(entry=self._entry,frame=self._frame,
@@ -134,10 +180,12 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         self._write_index=0
         self._total_reads += 1
 
-    def _expected_writes(self,*,epoch=None,entry=None):
+    def _expected_writes(self,*,epoch=None,entry=None,card_proof=None):
         epoch=self._epoch_id if epoch is None else epoch
         entry=self._entry if entry is None else entry
-        command,length,receive,header_length=(0xC0,22,22,5) if epoch else (0xA4,2,0,7)
+        proof=self._proof if card_proof is None else card_proof
+        command,length=proof['tx'][1],proof['tx'][4]
+        receive,header_length=entry[6],entry[1]
         records = [(0x081A9484, 0, 0)]
         records += [(0x081CA308, -36 + 4*n, value) for n, value in enumerate(
             (8, 0x9000F6, 0x08233198, 0, *entry[4:8], 0x081A9497))]
@@ -208,7 +256,7 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
     def validate_state(self):
         _guard(type(self._issued) is bool and type(self._completed) is bool and not self.sequence_pending
             and not self._read_permits and type(self._unknown) is set
-            and type(self._epoch_id) is int and self._epoch_id in (0,1)
+            and type(self._epoch_id) is int and 0 <= self._epoch_id < MAX_COMMAND_EPOCHS
             and type(self._epoch_records) is list and len(self._epoch_records) == self._epoch_id
             and type(self._known_overwrite_bytes) is int and self._known_overwrite_bytes >= 0
             and all(type(a) is int and SIM_STACK <= a < SIM_STACK + SIM_STACK_SIZE for a in self._unknown),
@@ -225,17 +273,16 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
                 and len(self._unknown) + self._known_overwrite_bytes == 10*(self._epoch_id+1)
                 and self._unknown <= {FRAME_SP + n + b for n in UNKNOWN_OFFSETS for b in (0, 1)},
                 'completed diagnostic owner lost native stores or uncertainty')
-        if self._epoch_id:
-            old=self._epoch_records[0]
+        for epoch,old in enumerate(self._epoch_records):
             fields={'entry','frame','card_proof','dma_proof','writes','reads','stores','completed',
                     'unknown_bytes_at_archive','known_overwrite_bytes'}
             _guard(type(old) is dict and set(old) == fields and _matches(old,dict(reads=2,stores=26,
-                completed=True,unknown_bytes_at_archive=[],known_overwrite_bytes=10))
+                completed=True,unknown_bytes_at_archive=[],known_overwrite_bytes=10*(epoch+1)))
                 and type(old['entry']) is tuple and len(old['entry']) == 15
                 and type(old['frame']) is bytes and len(old['frame']) == 0x84
                 and type(old['card_proof']) is dict and type(old['dma_proof']) is dict
-                and old['writes'] == self._expected_writes(epoch=0,entry=old['entry']),
-                'the first diagnostic epoch was lost or reinterpreted')
+                and old['writes'] == self._expected_writes(epoch=epoch,entry=old['entry'],card_proof=old['card_proof']),
+                'an earlier diagnostic epoch was lost or reinterpreted')
 
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256,
@@ -254,6 +301,9 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
                       for key,value in row.items()} for row in self._epoch_records]
             state.update(current_command_epoch=self._epoch_id,previous_epochs=history,
                 policy='OPAQUE DISCARD ONLY: first SELECT and fresh GET RESPONSE diagnostics through exact disabled logger')
+        if self._epoch_id >= 2:
+            state['policy']='OPAQUE DISCARD ONLY: bounded fresh native T0 command diagnostics; all earlier epochs retained'
+            state['essential_status_consumer']='081A94B0 remains diagnostic; native R7 must skip it'
         return state
 
     def trace_snapshot(self):

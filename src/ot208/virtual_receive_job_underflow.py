@@ -55,7 +55,7 @@ class VirtualReceiveJobUnderflowInputs:
     def __init__(self, firmware_data, *, memory_read, registers, request_query,
                  initial_policy_snapshot, deferred_policy_snapshot, marker_snapshot,
                  timing_snapshot, device_clock=None, enabled=False,
-                 afe_start_snapshot=None, vbi_notification_snapshot=None):
+                 afe_start_snapshot=None, vbi_notification_snapshot=None, cancellation_snapshot=None):
         if type(enabled) is not bool:
             raise ValueError('Virtual receive-job underflow enable must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
@@ -77,6 +77,7 @@ class VirtualReceiveJobUnderflowInputs:
         self._batch = self._triplet = self._last_job = self._latest = None
         self._last_tick = self._first_tick = None
         self._afe_start = self._vbi_notification = None
+        self.configure_cancellation_snapshot(cancellation_snapshot)
         if afe_start_snapshot is not None or vbi_notification_snapshot is not None:
             self.configure_audio_active_provenance(afe_start_snapshot=afe_start_snapshot,
                 vbi_notification_snapshot=vbi_notification_snapshot)
@@ -92,6 +93,12 @@ class VirtualReceiveJobUnderflowInputs:
     @property
     def sequence_pending(self):
         return False
+
+    def configure_cancellation_snapshot(self, callback=None):
+        """Retain the actual native cancellation separately from every input."""
+        if callback is not None and not callable(callback):
+            raise ValueError('Native receive cancellation snapshot must be callable or None')
+        self._cancellation = callback
 
     def _ordinary(self, address, size):
         _guard(type(address) is int and type(size) is int and size > 0 and any(
@@ -157,7 +164,24 @@ class VirtualReceiveJobUnderflowInputs:
                'completed first-four policy history changed')
         return initial, deferred
 
-    def _request_proof(self):
+    def _cancellation_proof(self):
+        if self._cancellation is None:return None
+        snapshot=self._cancellation()
+        if not isinstance(snapshot,dict) or snapshot.get('native_entry') is None:return None
+        from .native_receive_job_cancellation import validated_cancellation, digest
+        source=snapshot['native_entry'];count=source.get('source_request_count')
+        _guard(type(count) is int and 8<=count<=JOB_TARGET and count%4==0,
+            'native cancellation lost its exact old output prefix')
+        records=[self._query(serial).get('request') for serial in range(1,count+1)]
+        pre=validated_cancellation(snapshot,records)
+        _guard(pre['source_initial_sha256']==digest(self._initial())
+            and pre['source_deferred_sha256']==digest(self._deferred())
+            and pre['source_input_words']<=self._words
+            and pre['first_drain_logical_serial']<=self._serial<=pre['effective_target'],
+            'only the original native in-flight tail receives its remaining approved test words')
+        return snapshot,pre
+
+    def _request_proof(self, cancellation=None):
         state = self._query(self._serial)
         _guard(isinstance(state, dict) and state.get('firmware_sha256') == UNLOCKED_IMAGE_SHA256
                and state.get('enabled') is True and state.get('pending') is True
@@ -168,7 +192,8 @@ class VirtualReceiveJobUnderflowInputs:
                and state['requested_logical_serial'] == self._serial,
                'one actual captured request from the selected identified-job owner is required')
         count = state.get('request_count')
-        _guard(type(count) is int and self._serial <= count <= JOB_TARGET and count % 4 == 0
+        target=JOB_TARGET if cancellation is None else cancellation[1]['effective_target']
+        _guard(type(count) is int and self._serial <= count <= target and count % 4 == 0
                and all(type(state.get(key)) is int and state[key] == count
                        for key in ('pending_request_count', 'record_count'))
                and all(type(state.get(key)) is int and state[key] == count // 4
@@ -201,6 +226,10 @@ class VirtualReceiveJobUnderflowInputs:
                    and type(native.get('consumed')) is int
                    and 0 <= native['consumed'] <= self._serial - 1 < native['issued'],
                    'later requests require their actual native identified-job admission proof')
+            if cancellation is not None and self._serial>cancellation[1]['source_request_count']:
+                _guard(native.get('effective_target')==target
+                    and native.get('native_cancellation_sha256')==_digest(cancellation[0]),
+                    'post-cancel output must retain the same actual finite native cancellation receipt')
         digest = _digest(request)
         _guard(self._serial not in self._early_request_digests
                or digest == self._early_request_digests[self._serial],
@@ -239,20 +268,25 @@ class VirtualReceiveJobUnderflowInputs:
                'native gain-correction provenance changed during one test triplet')
         return 24 * quotient - adjustment + 12 - correction, table_digest
 
-    def _job_proof(self, count):
+    def _job_proof(self, count, cancellation=None):
         words = self._words_at(JOB, 11)
-        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET) and words[10] & 0xFF == 0
-               and self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0),
+        target=JOB_TARGET if cancellation is None else cancellation[1]['effective_target']
+        if cancellation is not None:
+            from .native_receive_job_cancellation import validate_live_drain
+            validate_live_drain(self._read,cancellation[1])
+        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, target) and words[10] & 0xFF == 0
+               and (cancellation is not None or self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0)),
                'identified job callbacks, wrap, target, flags or timer credit source changed')
         issued, consumed, limit, issue_index, consume_index = words[5:10]
         queue = self._words_at(0x45850, 25)
         result = queue[23]
-        _guard(queue[:4] == (0, 0, 0, 0) and queue[4] == (0 if issued == JOB_TARGET else JOB)
-               and issued == queue[5] and consumed == queue[6] == queue[24]
-               and 0 <= consumed <= result < count <= issued <= JOB_TARGET
+        _guard(queue[:4] == (0, 0, 0, 0) and (cancellation is not None or queue[4] == (0 if issued == JOB_TARGET else JOB))
+               and (cancellation is not None or issued == queue[5]) and consumed == queue[6] == queue[24]
+               and 0 <= consumed <= result < count <= issued <= target
                and result == self._serial - 1 and issued - consumed <= 16 and result - consumed < 4,
                'native job/result counters do not identify the next bounded request or FIFO has no space')
-        _guard(self._words_at(0xBB620, 2) == (issued, count) and 0 <= issued - count <= 4,
+        output_producer=queue[5] if cancellation is not None else issued
+        _guard(self._words_at(0xBB620, 2) == (output_producer, count) and 0 <= output_producer - count <= 4,
                'actual MCU request ring counters differ from issued job/captured output history')
         _guard(limit in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP) and issued <= limit
                and issue_index == issued % JOB_WRAP and consume_index == consumed % JOB_WRAP
@@ -269,6 +303,8 @@ class VirtualReceiveJobUnderflowInputs:
                    and self._ordinary(0x458B4, 24) == struct.pack('<3H', 0, 0, 2) * 4
                    and self._ordinary(0xBAA2C, 8) == struct.pack('<4h', *([-887] * 4)),
                    'the first four native queue/filter results must already exist')
+        if cancellation is not None:
+            state.update(native_cancellation_sha256=_digest(cancellation[0]),effective_target=target)
         return state
 
     def _empty_boundary_proof(self, count, slot, job):
@@ -633,8 +669,9 @@ class VirtualReceiveJobUnderflowInputs:
         _guard(type(address) is int and address == 0x500000A0 + 32 * slot + READ_OFFSETS[self._stage]
                and type(width) is int and width == 2 and type(pc) is int and pc == expected_pc,
                'only the next logical request exact ordered halfword reads are admitted')
-        count, slot, request_digest, gain_code = self._request_proof()
-        job = self._job_proof(count)
+        cancellation = self._cancellation_proof()
+        count, slot, request_digest, gain_code = self._request_proof(cancellation)
+        job = self._job_proof(count,cancellation)
         empty_boundary = self._empty_boundary_proof(count, slot, job)
         expected_gain, gain_table_digest = self._gain_proof(gain_code)
         first_sp, channels, gains, coexisting_audio_request, active_audio, omitted_marker = self._context(

@@ -36,7 +36,9 @@ REUSABLE_AUDIO_EPOCH_POLICY = 'coherent-native-boundary-reusable-audio-epochs-v2
 SIM_DMA_TRANSMIT_POLICY = 'coherent-native-boundary-local-test-sim-dma-transmit-v26'
 BPI_OUTPUT_POLICY = 'coherent-native-boundary-bpi-output-preserved-v27'
 COLD_RECEIVE_POLICY = 'coherent-native-boundary-cold-receive-context-v28'
-POLICY = 'coherent-native-boundary-delayed-shutdown-zero-v29'
+DELAYED_SHUTDOWN_ZERO_POLICY = 'coherent-native-boundary-delayed-shutdown-zero-v29'
+COMMANDED_SHUTDOWN_POLICY = 'coherent-native-boundary-commanded-shutdown-v30'
+POLICY = 'coherent-native-boundary-native-receive-cancellation-v31'
 
 
 def state_adapter():
@@ -74,6 +76,8 @@ CLASSES = tuple('ot208.' + name for name in (
     'vbi_third_audio_notification.VBIThirdAudioNotification',
     'analog_audio_power_request.AnalogAudioPowerRequest',
     'analog_shutdown_queued_zero.AnalogShutdownQueuedZero',
+    'virtual_commanded_off.VirtualCommandedOffInput',
+    'opaque_afe_shutdown_clear.OpaqueAFEShutdownClear',
     'analog_queued_zero_request.AnalogQueuedZeroRequest',
     'analog_second_keytone_queued_zero.AnalogSecondKeytoneQueuedZeroRequest',
     'analog_second_keytone_queued_ff.AnalogSecondKeytoneQueuedFFRequest',
@@ -109,6 +113,7 @@ CLASSES = tuple('ot208.' + name for name in (
     'virtual_receive_underflow.VirtualReceiveUnderflowInputs',
     'virtual_deferred_receive_underflow.VirtualDeferredReceiveUnderflowInputs',
     'virtual_receive_job_underflow.VirtualReceiveJobUnderflowInputs',
+    'native_receive_job_cancellation.NativeReceiveJobCancellation',
     'virtual_sim_no_atr.VirtualSIMNoATR', 'virtual_sim_card.VirtualSIMCard', 'sim_dma.SIMDMAChannel',
     'virtual_sim_deactivation.VirtualSIMDeactivation',
     'virtual_sim_initial_retries.VirtualSIMInitialRetries',
@@ -143,9 +148,12 @@ EXCLUDED.update({
         '_audio_programming_code_hooks', '_audio_programming_write_hook',
         '_keytone_cycle_code_hooks',
          '_wt_stop_cycle_code_hooks', '_wt_stop_cycle_write_hooks',
+        '_receive_cancellation_code_hooks', '_receive_cancellation_write_hooks',
         '_native_transaction_state', '_native_transaction_devices', '_state_restore_contract'),
     'FlashBus': ('gate', 'read_gate', 'write_hook'),
-    'DSPRuntimeRequestCapture': ('_image', '_mode_callbacks', '_mode_binding_at_request'),
+    'DSPRuntimeRequestCapture': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation'),
+    'VirtualReceiveJobUnderflowInputs': ('_image', '_cancellation'),
+    'OpaqueDSPBit0ControlEcho': ('_image', '_cancelled_receive_context'),
     'BSIRegisters': ('_post_timed_timing_binding',),
     'OpaqueDSPDebugControl': ('_image', '_state_callbacks'),
     'OpaqueDSPAudioControl': ('_image', '_state_callbacks'),
@@ -195,9 +203,10 @@ def configuration(machine):
         native_admission_meter=machine.instruction_meter is not None)
 
 
-def _prior_schemas(machine):
+def _prior_schemas_without_commanded_off(machine):
     """Exact prior identities and their independently unissued additions."""
     current = configuration(machine)
+    current['profile'].pop('shutdown_policy', None)
     shutdown_zero_only = ('analog_shutdown_queued_zero',)
     manager_only = ('audio_runtime_epochs', *shutdown_zero_only)
     diagnostics_only = ('opaque_sim_t0_diagnostics', *manager_only)
@@ -288,6 +297,29 @@ def _prior_schemas(machine):
     return tuple(variants)
 
 
+def _prior_schemas_with_commanded_off(machine):
+    """The new virtual input never appears merely by loading an old state."""
+    if machine.profile.shutdown_policy != 'strict':
+        return ()
+    added = ('virtual_commanded_off', 'opaque_afe_shutdown_clear')
+    current = configuration(machine)
+    old_profile = dict(current['profile'])
+    old_profile.pop('shutdown_policy')
+    legacy29 = (dict(current, state_policy=DELAYED_SHUTDOWN_ZERO_POLICY, profile=old_profile), added)
+    older = tuple((config, tuple(dict.fromkeys((*omitted, *added))))
+                  for config, omitted in _prior_schemas_without_commanded_off(machine))
+    return (legacy29, *older)
+
+
+def _prior_schemas(machine):
+    """An older archive gains only an unissued cancellation observer."""
+    current = configuration(machine)
+    added = ('native_receive_job_cancellation',)
+    prior = ((dict(current, state_policy=COMMANDED_SHUTDOWN_POLICY), added),)
+    return (*prior, *((config, tuple(dict.fromkeys((*omitted, *added))))
+                       for config, omitted in _prior_schemas_with_commanded_off(machine)))
+
+
 def configuration_variants(machine):
     """Retain old histories; add only new independently unissued observers."""
     return tuple(config for config, omitted in _prior_schemas(machine))
@@ -355,6 +387,7 @@ def before_save(machine):
     _boundary(machine)
     _scaffold_optional(machine)
     _validate_cold_receive(machine)
+    _validate_native_cancellation(machine)
     if machine.virtual_sim_card is not None:
         machine.virtual_sim_card.validate_state()
     if machine.sim_dma is not None:
@@ -432,9 +465,10 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY)
-            legacy_cold_receive = config['state_policy'] != COLD_RECEIVE_POLICY
-            missing_analog_fields.add('_shutdown_zero')
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY):
+                missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
                 SIM_T0_DIAGNOSTICS_POLICY, REUSABLE_AUDIO_EPOCH_POLICY)
@@ -591,6 +625,32 @@ def _validate_cold_receive(machine):
         raise ValueError('Invalid OT208 cold receive history: '+str(error)) from error
 
 
+def _validate_native_cancellation(machine):
+    owner = machine.native_receive_job_cancellation
+    if owner is None:return
+    from phoneemu.errors import Trap
+    try:
+        owner.validate_state()
+        from .native_receive_job_cancellation import digest
+        snapshot=owner.snapshot()
+        runtime=machine.dsp_runtime_request
+        receive=machine.virtual_receive_job_underflow
+        records=runtime._requests if runtime is not None else []
+        sources=[record.get('native_job',{}) for record in records]
+        if receive is not None and receive._last_job is not None:sources.append(receive._last_job)
+        for source in sources:
+            if 'native_cancellation_sha256' in source:
+                if (not snapshot['completed'] or source['native_cancellation_sha256']!=digest(snapshot)
+                        or source.get('effective_target')!=snapshot['effective_target']):
+                    raise ValueError('OT208 cancelled-job progress lacks its actual native receipt')
+        if snapshot['completed']:
+            target=snapshot['effective_target']
+            if len(records)>target or receive._serial>target+1:
+                raise ValueError('OT208 cancellation cannot admit replacement-job outputs or test words')
+    except (Trap, KeyError, TypeError) as error:
+        raise ValueError('Invalid OT208 native receive cancellation history: '+str(error)) from error
+
+
 def after_load(machine):
     contract = machine._state_restore_contract
     if contract.get('legacy_bpi_output_unknown') and machine.bpi.output is not None:
@@ -693,6 +753,7 @@ def after_load(machine):
     if type(machine._sleep_elapsed_ticks) is not int or machine._sleep_elapsed_ticks < 0:
         raise ValueError('Invalid OT208 elapsed sleep time')
     now = machine.device_clock()
+    _validate_native_cancellation(machine)
     if machine.timers.last_clock > now or (machine.tdma_clock is not None and machine.tdma_clock.last_instruction > now):
         raise ValueError('OT208 device clock precedes its captured peripherals')
     for owner in _objects(machine):
@@ -723,8 +784,23 @@ def _uint(value, bits=32):
 
 def _validate_data(machine):
     """Validate shared ownership, uncertainty, timer phase and finite budgets."""
+    from .virtual_commanded_off import VirtualCommandedOffInput
+    from .opaque_afe_shutdown_clear import OpaqueAFEShutdownClear
+    selected = machine.profile.shutdown_policy == 'virtual-commanded-off'
+    owners = (machine.virtual_commanded_off, machine.opaque_afe_shutdown_clear)
+    if (selected and not (type(owners[0]) is VirtualCommandedOffInput
+            and type(owners[1]) is OpaqueAFEShutdownClear and all(owner.enabled is True for owner in owners))
+            or not selected and any(owner is not None for owner in owners)):
+        raise ValueError('OT208 commanded shutdown owners do not match the explicit profile')
+    if selected and (owners[1].backing is not machine.board.afe.backing
+            or getattr(owners[1]._off, '__self__', None) is not owners[0]):
+        raise ValueError('OT208 commanded shutdown partial-word authority belongs to another owner')
     if machine.analog_shutdown_queued_zero is not None:
         machine.analog_shutdown_queued_zero.validate_state()
+    for name in ('virtual_commanded_off', 'opaque_afe_shutdown_clear'):
+        owner = getattr(machine, name, None)
+        if owner is not None:
+            owner.validate_state()
     if machine.bpi.output is not None and not _uint(machine.bpi.output, 10):
         raise ValueError('Invalid OT208 native BPI immediate output latch')
     if machine.board.machine is not machine or machine.flash_bus is not None and (

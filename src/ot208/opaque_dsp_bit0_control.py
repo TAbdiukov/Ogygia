@@ -25,7 +25,7 @@ def _guard(condition, detail):
 
 class OpaqueDSPBit0ControlEcho:
     def __init__(self, firmware_data, *, memory_read, registers, sherif_snapshot,
-                 word_known_mask, record_partial, enabled=False):
+                 word_known_mask, record_partial, enabled=False, cancelled_receive_context=None):
         if type(enabled) is not bool:
             raise ValueError('Opaque DSP bit0 enable must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
@@ -42,6 +42,47 @@ class OpaqueDSPBit0ControlEcho:
         self._step = self._entry = self._sp = self._frame = self._known_hash = None
         self._last_pc = None
         self._board_store = self._global_store = False
+        self.configure_cancelled_receive_context(cancelled_receive_context)
+
+    def configure_cancelled_receive_context(self, callback=None):
+        if callback is not None and not callable(callback):
+            raise ValueError('Cancelled receive context must be callable or None')
+        self._cancelled_receive_context = callback
+
+    def _cancelled_entry(self, entry, sp):
+        """Same OR1/clobber, after the proved native cancel and old output tail."""
+        if self._cancelled_receive_context is None:return False
+        source=self._cancelled_receive_context()
+        _guard(isinstance(source,dict), 'the native cancellation sources are missing')
+        runtime,receive=source.get('requests'),source.get('receive')
+        _guard(isinstance(runtime,dict) and isinstance(receive,dict), 'the native old-job histories are missing')
+        from .native_receive_job_cancellation import validated_cancellation, validate_live_drain, digest
+        records=runtime.get('requests');pre=validated_cancellation(source.get('cancellation'),records)
+        _guard(pre is not None and pre['effective_target']==pre['source_request_count']+4
+            and runtime.get('request_count')==runtime.get('pending_request_count')==pre['effective_target']
+            and receive.get('next_logical_serial')==pre['source_request_count'] and receive.get('next_word_index')==0
+            and receive.get('issued_test_words')==3*(pre['source_request_count']-5)
+            and receive.get('native_job_state',{}).get('native_cancellation_sha256')==digest(source['cancellation'])
+            and all(record.get('native_job',{}).get('native_cancellation_sha256')==digest(source['cancellation'])
+                    for record in records[pre['source_request_count']:]),
+            'mode1 is limited to the actual cancelled-job output tail and completed old triplets')
+        validate_live_drain(self._read,pre)
+        _guard(self._word(0x458AC)==pre['source_request_count']-1
+            and self._word(0x45868)==pre['native_job_words'][6]
+            and self._word(0xFB34+0x60)==1,
+            'the original result FIFO and exact native callback invocation changed')
+        expected={0:0x58000360,1:1,4:MODE_ADDRESS,5:0xFB34,6:0,10:0x400054B0,
+                  12:0x08196C11,13:sp,14:0x080EFBB3}
+        task=self._word(0x40006594)
+        _guard(all(type(value) is int and 0<=value<=0xFFFFFFFF for value in entry)
+            and all(entry[n]==value for n,value in expected.items()) and not task&3
+            and 0<task<task+0x30<=0x100000 and entry[11]==task-4
+            and self._word(task+0x0C)==0x5441534B and self._ordinary(task+0x10,4)==b'MMI\0'
+            and self._word(task+0x28)==entry[11],
+            'the actual native mode1 operand, interrupt stack and interrupted MMI frame changed')
+        # R2/R3/R7/R8/R9 are inherited values unused by this native leaf/caller.
+        # The ordinary observer seals and preserves all of them until clobber.
+        return True
 
     @property
     def sequence_pending(self):
@@ -95,7 +136,8 @@ class OpaqueDSPBit0ControlEcho:
         entry = tuple(self._regs(n) for n in range(15))
         expected = (0x58000360, 1, 0x80230000, 1, MODE_ADDRESS, 0xFB34, 0, 0x24830,
                     0, 0, 0x400054B0, 0x2485C, 0x08196C11, sp, 0x080EFBB3)
-        _guard(all(type(v) is int for v in entry) and entry == expected and self._regs(15) == READ_PC
+        _guard(all(type(v) is int for v in entry) and (entry == expected or self._cancelled_entry(entry,sp))
+            and self._regs(15) == READ_PC
             and (r2 is None or type(r2) is int and r2 == entry[2]),
             'native mode1 caller or register context changed')
         _guard(self._ordinary(MODE_ADDRESS, 1) == b'\1'

@@ -202,7 +202,9 @@ substitution. The original job444CC retains its callbacks/wrap548 but native
 code changes its target2740 to its already issued count164. The active slot
 and credit pointer subsequently identify a separate job44590, whose callbacks,
 wrap548 and target2740 are initialized with zero own counters. Neither
-post-cancellation inputs nor inputs for that new job are admitted.
+post-cancellation inputs nor inputs for that new job are admitted by that
+strict run. The separately tested continuation below observes the actual
+cancellation before admitting only existing old-job tokens.
 
 A read-only replay captures the cancellation entry at0819A91C,
 CPU51370068/device100473077, with R0=4/R1=0 and original target2740:
@@ -221,9 +223,88 @@ corroborates the observed caller's cancel4/0 operation. The observed R1=0
 does not skip the remaining in-flight software drain or complete a DSP
 request. No cancellation, counter, callback or target is patched by the host.
 
+## Observed cancellation and bounded in-flight drain
+
+`NativeReceiveJobCancellation` is a CPU-only observer. It starts at the genuine
+entry above, then requires the actual word store clearing45860 at0819A92A,
+the actual target164 store at0819A936, and next-PC0819A938. It seals the old
+160-command prefix, initial9/deferred3 receipts,453-word continuation prefix,
+native job/FIFO, caller/frame and real chronology. A held target164, a
+post-store archive without the entry, or a missing store cannot create a
+receipt. It supplies no sample, IRQ, DSP reply or callback. Completed receipts
+retire and never rearm.
+
+The first integrated capture from that genuine pre-entry is
+`runs/persistent-cancel-pre-drain-20261104-003837/pre-drain.ppst`, SHA-256
+`87cc63029f1fdb2c666753b5119960d9ecadcd357a3537f69bec8a4c62e223e1`.
+It is before logical156 at0818365E, CPU51485577/device100588586. All earlier
+input histories and160 pending commands are unchanged. The remaining approved
+old-job words require that committed receipt, their own historical command
+tokens and every existing conversion/filter/caller/timing guard. The cap becomes
+the native already-issued164; it never creates another job's input credit.
+
+Native outputs161..164 then execute, while original logical156..159 consume
+their existing zero-triplet convention. The next boundary is
+`runs/persistent-original-job-drain-20261104-004304/pre-mode1.ppst`, SHA-256
+`5454cdad324e16a5f7798ccdde6479afad25468e5042fa65e760f7aa99c007b5`,
+CPU51490178/device100593187 at080ED02E. The original job now has465 continuation
+words and164 actual DSP commands, all still pending in their owner.
+
+That H16 access is the existing same-word OR1 path at5800037A. The first
+opaque owner had not issued. Raw080ED01C..03E reads the word, sets bit0 and
+stores it back; native080EFBB2..B4 and08196AF8..AFC discard the scalar before
+the protected register is released. The added entry guard binds the completed
+cancellation, all164 output tokens, the precise old-result FIFO position,
+current interrupted MMI task/frame and unchanged saved caller chain. Inherited
+R2/R3/R7/R8/R9 are unused by that leaf/caller and are sealed, then checked at
+every step. Both real store observers must execute. Only bit0 becomes known;
+the other15 bits remain unknown and an ordinary full-word read still traps.
+This changes no physical DSP result or prior echo history. The original native
+all65536-source-word convergence test remains green.
+
+The scheduler subsequently queues the replacement job's first four MCU work
+items while the old tail is still unread. A coherent boundary records that
+mixed FIFO in
+`runs/persistent-cancel-mode1-drain-20261104-004703/pre-drain160.ppst`, SHA-256
+`87aefa7a040b2af524444f31f1dc4d27daa07f748a0083dfc5fd21cf666919ad`,
+CPU51645577/device100748586. Global producer168 contains old job entries
+159..163 followed by four new job entries164..167. The old job remains
+issued164/consumed159; the replacement has issued4/consumed0. Its commands
+have not been accepted by the DSP-request capture. The drain guard verifies
+that exact old-first unread prefix and one queued new batch; it gives no new
+job any test word and keeps the old command owner capped at164.
+
+The checked native continuation reads old logical160..163, producing477
+continuation words in total, then stops before the replacement's first command:
+`runs/persistent-cancel-newjob-boundary-20261104-005056/pre-newjob-command.ppst`,
+SHA-256 `d61a76d76271115a6bb313b6c5485bb01b24ca60e6078a397f46f2eaa2737506`,
+CPU51647337/device100750346 at080EE04E. All164 original commands remain
+pending. No new-job command or input is accepted, and the original logical164
+triplet has not been supplied. Removing the observation hook reaches the
+ordinary diagnostic for replacement command165. No request age, prior receipt,
+queue cursor or pending status is reconstructed.
+
+The three new regression files cover43 cancellation/complete-state checks,
+39 old-tail/mixed-FIFO checks and29 cancelled-context OR1 checks. Together with
+the25 original OR1 checks,136 pass with zero skips. They include actual native
+stores, reads, result publication, partial-word ownership, whole-state
+roundtrips, deterministic continuation and missing/stale/changed proof
+negatives. External fixtures are selected with `OT208_UNLOCKED_FIRMWARE`,
+`OT208_RECEIVE_CANCEL_STATE`, `OT208_RECEIVE_DRAIN_STATE`,
+`OT208_RECEIVE_MIXED_DRAIN_STATE` and `OT208_CANCELLED_BIT0_STATE`.
+The original runtime-request, second-batch, finite-job and BPI credit-gap
+groups also pass243 checks with zero skips under the frozen production slice.
+The captures use immutable external source copies; each execution manifest
+records no changed copied source and no guest patch, new contact or imported
+diagnostic history. V31 archives retain the cancellation root; exact older
+archives gain only an unissued observer, preserving V27 BPI output and V28
+cold-receive receipts. Selected V30 shutdown states retain their complete
+separate input/AFE histories when loaded through V31.
+
 The native no-SIM Home checkpoint has not been reached by this cold reboot.
 Confirmed scope remains durable native bytes/ownership, actual protected-file
 reads/checksums and same-byte updates, and the tested original-job prefix and
-receive contexts. Changed-setting persistence, the new job, full cold Home and
+receive contexts, observed cancellation and the bounded old in-flight drain
+through163. Changed-setting persistence, the final old triplet, the new job, full cold Home and
 native power-off remain separate acceptance work. Desktop automation remains
 disabled; the user lifted the commit hold on2026-11-04.

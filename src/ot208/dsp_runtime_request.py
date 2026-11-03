@@ -63,7 +63,7 @@ class DSPRuntimeRequestCapture:
     def __init__(self, firmware_data, *, memory_read, registers, peer_snapshot,
                  bsi_snapshot, bpi_snapshot, tdma_enable_snapshot, enabled=False,
                  configuration_snapshot=None, fresh_mode_readback=None, allow_second_batch=False,
-                 allow_job_batches=False):
+                 allow_job_batches=False, cancellation_snapshot=None):
         if type(enabled) is not bool:
             raise ValueError('DSP runtime request capture enable must be boolean')
         if type(allow_second_batch) is not bool:
@@ -94,6 +94,13 @@ class DSPRuntimeRequestCapture:
                                 if configuration_snapshot is not None else None)
         self._mode_binding_at_request, self._mode_baseline = None, None
         self.fresh_mode_reads = 0
+        self.configure_cancellation_snapshot(cancellation_snapshot)
+
+    def configure_cancellation_snapshot(self, callback=None):
+        """Bind the independent CPU receipt; it never creates request credit."""
+        if callback is not None and not callable(callback):
+            raise ValueError('Native receive cancellation snapshot must be callable or None')
+        self._cancellation = callback
 
     def configure_second_batch(self, enabled=False):
         """Select only one further MCU batch; never reset or complete a request.
@@ -186,18 +193,28 @@ class DSPRuntimeRequestCapture:
         _guard(self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275),
                'identified-job native queue filler/result callbacks changed')
         words = struct.unpack('<11I', self._ordinary(JOB, 0x2C))
-        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET) and words[10] & 0xFF == 0,
+        cancellation = None
+        if self._cancellation is not None:
+            from .native_receive_job_cancellation import validated_cancellation, validate_live_drain, digest
+            state = self._cancellation()
+            cancellation = validated_cancellation(state, self._requests)
+            if cancellation is not None:
+                _guard(cancellation['source_request_count'] <= serial < cancellation['effective_target'],
+                    'cancelled original-job output credit is exhausted; replacement jobs remain strict')
+                validate_live_drain(self._read, cancellation)
+        target = JOB_TARGET if cancellation is None else cancellation['effective_target']
+        _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, target) and words[10] & 0xFF == 0,
                'identified native job callbacks, wrap, target or active flags changed')
-        _guard(self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0),
+        _guard(cancellation is not None or self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0),
                'identified job timer/credit source changed')
         issued, consumed, issue_limit, issue_index, consume_index = words[5:10]
         queue = struct.unpack('<25I', self._ordinary(JOB_QUEUE, 0x64))
         active = queue[:5]
         _guard(active[:4] == (0, 0, 0, 0)
-               and active[4] == (0 if producer == JOB_TARGET else JOB),
+               and (cancellation is not None or active[4] == (0 if producer == JOB_TARGET else JOB)),
                'another active job or an unsupported terminal job unlink changed the producer')
         _guard(issued == producer == queue[5] and consumed == queue[6] == queue[24]
-               and 0 <= consumed <= serial < issued <= JOB_TARGET
+               and 0 <= consumed <= serial < issued <= target
                and 1 <= issued - consumed <= 16,
                'identified job and pending/result FIFO counters disagree or exceed native capacity')
         result_producer = queue[23]
@@ -214,6 +231,8 @@ class DSPRuntimeRequestCapture:
             pending_job_producer=queue[5], pending_job_consumer=queue[6],
             result_fifo_producer=result_producer, result_fifo_consumer=queue[24],
             scheduling_retired=producer == JOB_TARGET)
+        if cancellation is not None:
+            state.update(native_cancellation_sha256=digest(self._cancellation()),effective_target=target)
         previous = getattr(self, '_job_state', None)
         if previous is not None:
             _guard(all(state[key] >= previous[key] for key in (
