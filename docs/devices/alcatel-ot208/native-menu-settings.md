@@ -1,0 +1,137 @@
+# Native warm Home, menu and Settings
+
+## Confirmed runtime route, 2026-11-04
+
+The external unlocked firmware renders its original **Menu-opties** list and
+**Instellingen** page through internal matrix contacts. These runs use the
+immutable checked source tree23c6f6b, whose production code is committed in
+fdb5e2e. No guest memory, UI callback, screen ID or frame is written by the
+host. There is no cursor, focus or OS-key automation. This is further native
+UI evidence, separate from physical shared-keyboard acceptance.
+
+The normal complete-state loader restores the historical
+`native-shutdown-20261103-235500/native_short_end_home.ppst`, SHA256
+`487ce6bcff94e90d0979ef313d43dcca068ce6ab59a9daa5a17363cea3e3a3ae`.
+**DISPROVED:** that filename, screen fields36E5 and any changed frame already
+establish visible Home. Its frame51 still shows the `*#06#` number editor,
+with one pending ring item. Normal execution without another contact drains
+the ring and renders the actual Home pixels at frame53. The old capture and
+its original label remain unchanged; they are not silently promoted.
+
+The warm Home proof requires the actual Plaats SIM / Opties / SOS frame,
+native36E5/36E5 fields, released contact and drained ring. Only then does
+internal contact15 press and release. The original matrix sampling changes
+the native ring after3000 admissions; the host releases the contact then.
+Original UI20/down and UI20/up callbacks execute through0801F1B6, with
+handlers08080B9D and08080BCD. The native screen becomes36E4 and frame56
+shows Menu-opties with Games & Appl., Snelkopp., Profielen, Telefoonboek and
+Instellingen. The [composed key table](unlocked-keypad-mapping.md) independently
+maps contact15 to UI20/OK.
+
+| Complete external archive | CPU / device clock | SHA256 |
+| --- | --- | --- |
+| `native-warm-menu-20261104-082600/native-warm-home.ppst` |205770418 /468408224|`71fb0ddfcc44b21068e220e8dcbc23b48e0083be2f1a8440a4d910a43bbf8ffa`|
+| Same run, `native_menu_candidate.ppst` |206854885 /470108112|`188ed3ff8940193dba313785cf9480d9cfff02dc2288938ef58d76ba2d65aac3`|
+| `native-settings-lookahead-20261104-083200/native-settings-menu.ppst` |210263195 /485693224|`4da29de35a2d7a9b1290cf4d3fe47e8c557875d6e3b53ab626e77257c399db41`|
+
+The warm Home RGB565 SHA256 is
+`b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`.
+Menu frame56 is
+`54a3bb9f6b44c9cc762483252ffe3bc2913fa3fb2d5404acac47de6eca671163`.
+Native RAM screen/handler fields, released contact edges, LCD RGB565, decoded
+RGB and saved PNGs agree. Both normal archives have empty refusal lists and
+unchanged source manifests. No extra DSP/radio result, request completion or
+input scope is selected: the original8208 virtual receive words stay spent
+and all2740 captured DSP commands remain pending.
+
+## Settings continuation and limits
+
+Four internal Down contacts select Instellingen, followed by OK. Each Down
+executes the native UI13 handler. The final frame77 has screen2329/2329,
+26 native key callbacks, no held contact and a drained ring00/00 after the
+actual ring wrap. Its RGB565 SHA256 is
+`5431e42ccde39c251cbbe9c9857a0c88100328c352eae8334190dc1b284f0773`.
+The image shows Display, Klok, Toetsen, Woordenlijst and Overige instell.
+The archive retains13 independently created fresh audio epochs with their
+own spent/pending histories; their existence is not a physical DSP claim.
+
+A following internal OK opens the native Display page at screen3310/3310,
+frame81, showing Bureaublad, Aan/Uit, Hoofdmenu, Contrast and Inzoomen.
+The separate external run is `native-display-lookahead-20261104-083900`.
+These positive menu routes do not establish every leaf. The separate native
+language write and cold-storage/reboot evidence are below. The distinct
+cold-key RF/audio overlap and SIM-present Home remain separate routes.
+
+`tests/test_ot208_native_menu_transition.py` passes three checks with zero
+skips in62.35seconds using `OT208_NATIVE_MENU_RUN` and the external unlocked
+image. They check real callbacks/pixels/contacts and pending radio budgets,
+normal full-graph restoration with256 native steps, and a fresh native
+Home→OK→Menu replay at the original clocks without resetting any input owner.
+A fourth Settings/ring-wrap/audio-epoch case passes separately in12.67seconds,
+zero skipped and three deselected, using `OT208_NATIVE_SETTINGS_RUN`. These
+are four distinct passing cases, not a claim of one four-case invocation.
+
+## Native language change and exported data
+
+The following original UI route is Settings→Overige instell.→Talen. The native
+list shows Automatisch, English, Français, Deutsch and Nederlands. The retained
+selection is initially Automatisch. One Down and OK select English. Native
+frame115 displays Done; after2,000,000 further normal no-contact admissions,
+frame117 visibly reads More settings / Auto keylock / Languages / Input mode /
+Network / Greetings. No text or language byte is injected by the host.
+
+The English selection is
+`runs/native-language-english-20261104-085800/2-ok.ppst`, SHA256
+`0b70515408a7459a68311fe0a0806d602cb5eb50f22bbf437d279d8bc4800f0c`.
+The settled exports are under `runs/native-language-storage-20261104-090500`.
+Both derive from normally loaded full states with the same immutable source;
+the accepted originals remain unchanged. The host persistence layer runs only
+after native execution, exports completed native sectors/owned virtual records
+and reports one atomic commit for each separate timeline.
+
+| Exported native timeline | Container SHA256 | Native sectors / virtual blocks |
+| --- | --- | --- |
+| Before English selection |`eeeb4fceeab81f191cf809c2bf3e4ff47d2da48000a170468e5c4c41f4618409`|9 /4|
+| After English selection and settling |`350869aa1fabe7dbc11f7f5088e917bc429648cb93c238dc86161e4c878fef31`|9 /4|
+
+The unchanged earlier timeline exactly matches the original accepted warm-Home
+container. The English timeline has changed native storage while retaining the
+same four owned virtual blocks. No physical NVRAM layout or chip cipher is
+inferred from this labelled virtual storage policy.
+
+## Confirmed changed-setting cold reboot
+
+`runs/native-english-continuous-cold-20261104-091300` starts a new machine at
+CPU/device clocks0 with a protected copy of the English container, nine native
+sectors and four registered blocks. It loads no warm state. The single immutable
+source includes the checked post-shutdown first548/credit contexts; copy and
+execution manifests report no source changes. The driver SHA256 is
+`fd3df86bddd34316a9461b476e180747c8cb3977b01cd21d54b2372a7635c311`.
+
+Normal execution reaches the stock17/17 no-SIM checkpoint at0801C642,
+CPU85254646/device146575302. Frame8 visibly reads **Insert SIM / Options / SOS**.
+Its raw RGB565 SHA256 is
+`0f0ffbc500fd13693e809fcbdee58e9ae30e933e029d32b0140cc384a19ff965`;
+decoded RGB SHA256 is
+`4188858d22623173ca179fa881f74e332329f65b675a63db37d843bec8191c08`.
+The complete `cold-home-ready.ppst` SHA256 is
+`3823dd82413561ed9c92cdd3ccc6e89543a64ee069e8bd3efabf7cca3da543d7`.
+
+There are no native key callbacks, held contacts or extra contacts beyond the
+two configured boot edges. The original164 and replacement1116 DSP commands
+remain pending;3333 deliberately virtual words are spent. The native protected
+files complete two decryptions and two encryptions. The copied input container
+remains unchanged and is not flushed after execution. No guest text, language
+byte, request age or history is injected. This closes changed-language
+persistence through a continuous cold boot, without claiming RF registration,
+every setting, physical DSP work or physical storage compatibility.
+
+The combined checked source tree30fbe0e passes13 cases, zero skipped, in
+350.61seconds: four native Menu/Settings cases, three language export/cold-Home/
+complete-state cases, and six post-shutdown cold-Home cases. Its source hashes
+remain unchanged. This integration includes the current V47 SIM/WT state
+support and the first548/credit implementation; the historical captures retain
+their original identities. External fixtures use `OT208_NATIVE_MENU_RUN`,
+`OT208_NATIVE_SETTINGS_RUN`, `OT208_LANGUAGE_STORAGE_RUN`,
+`OT208_LANGUAGE_COLD_RUN`, `OT208_POST_SHUTDOWN_COLD_HOME_RUN` and
+`OT208_UNLOCKED_FIRMWARE`. Earlier test counts overlap this invocation.

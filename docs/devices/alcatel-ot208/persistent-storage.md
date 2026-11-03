@@ -92,7 +92,8 @@ to two paths (15,200 registry bytes). Export and fresh cold restore preserve
 the complete native ARRAY, mapped volume, registry and path geometry exactly.
 A stored protected block then passes the unchanged codec's read/transform/
 checksum checks; arbitrary ciphertext remains rejected. No guest instruction
-or input is supplied by this restoration test.
+or input is supplied by this restoration test. This original component result
+is distinct from the later native cold-Home acceptance below.
 
 The external review artifact is
 `research/persistent-home-native-20261103/phone-storage.json`, 50,152 bytes,
@@ -104,9 +105,16 @@ consumed every native filesystem/NVRAM path successfully.
 **CONFIRMED native cold restart:** the later immutable-source cold run consumes
 the stored protected files through two native read/decrypt/checksum operations
 and two same-byte update/encrypt operations. ARRAY contents, registry ownership
-and the original container remain unchanged. Full cold Home acceptance remains
-open at a separately captured DSP/BPI guard; see the
-[cold-boot evidence](persistent-cold-boot-evidence.md).
+and the original container remain unchanged. Subsequent guarded continuation
+of this persisted seed reaches the exact native Home checkpoint and original
+pixels; see [cold-Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home).
+The separate later post-shutdown container now reaches the same Home through
+an independent single-source clocks0→Home run; see its
+[native reboot receipts](post-shutdown-cold-home.md). The original Languages
+menu also selects English and exports a changed container. A separate new
+machine consumes that exact container from clocks0 and renders native
+**Insert SIM / Options / SOS**, with all17 no-SIM guards passing. This proves
+durability for that setting; see [native language evidence](native-menu-settings.md).
 
 Regression coverage includes coupled volume/registry readback, unknown
 ciphertext, failed `fsync`/replace with retry, malformed metadata/checksums,

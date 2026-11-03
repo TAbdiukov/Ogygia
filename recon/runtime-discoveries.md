@@ -942,3 +942,23 @@ prior histories. A same-frame timestamp earlier than the first input rejects.
 The later first548 boundary has different absolute credit coordinates and
 remains strict. No DSP command is completed or extra input credit inferred.
 See [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).
+
+## OT-208 post-shutdown Home and native settings — 2026-11-04
+
+CONFIRMED: the actual completed547 receive receipt qualifies first548 and the
+original CPU548→1096 credit. Normal complete-state continuation reaches the
+stock17/17 post-shutdown cold-Home checkpoint, with original pixels and both
+DSP jobs still pending. An independent single frozen-source run from clocks0
+reaches the same native Home. DISPROVED: the second half of a Thumb
+BL is an executable caller hook; its failed capture was replaced by a fresh
+actual-entry replay, with no imported receipt.
+
+CONFIRMED: native OK/Down callbacks open Menu-opties, Settings and Display,
+then Languages selects English and exports changed native storage. DISPROVED:
+an old Home label and screen fields establish the rendered frame. Visible
+English and changed storage are followed by a separate continuous cold boot:
+the original firmware consumes the exact changed container and renders
+**Insert SIM / Options / SOS**, all17 guards, CPU85254646/device146575302.
+No warm state, host text, patch or history reconstruction is used; this closes
+native language persistence for the tested route. See
+[current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).

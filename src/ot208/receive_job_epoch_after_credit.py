@@ -51,14 +51,16 @@ def returned_credit(owner):
     sample=owner._requests[547];words=sample['bsi_data_words'];port=0x80220098
     code=words.get(port,words.get(str(port)));gain,table=gain_for(owner,548,code)
     latest,triplet,job=(p.get(k) for k in('latest','triplet','job'))
+    from .receive_job_epoch_first_empty_context import retained_geometry
+    frame,validation,requests,_,_,_=retained_geometry(owner,job)
     _guard(all(type(v) is dict for v in(latest,triplet,job)) and latest.get('job_serial')==2
         and latest.get('job_logical_serial')==548 and latest.get('global_request_serial')==712
         and latest.get('stage')==2 and latest.get('value')==0 and latest.get('channel')==885 and latest.get('gain')==gain
         and latest.get('address')==0x50000118 and latest.get('pc')==0x0818367A
-        and type(latest.get('device_tick')) is int and latest['device_tick']//32//5000==767
+        and type(latest.get('device_tick')) is int and latest['device_tick']//32//5000==frame
         and type(pre.get('device_tick')) is int and latest['device_tick']<pre['device_tick']<=owner._clock()
         and triplet.get('request_sha256')==job.get('source_request_sha256')==digest(sample)
-        and triplet.get('gain_table_digest')==table and triplet.get('epoch')==(767,768,179)
+        and triplet.get('gain_table_digest')==table and triplet.get('epoch')==(frame,validation,requests)
         and triplet.get('empty_boundary') is True and triplet.get('current_output_count')==548
         and triplet.get('current_channels')==(882,883,884,885) and triplet.get('current_gains')==(164,164,164,164)
         and job.get('empty_credit_boundary') is True and job.get('credit_limit')==548

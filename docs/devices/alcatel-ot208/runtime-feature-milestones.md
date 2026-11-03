@@ -1,19 +1,20 @@
 # Runtime feature milestones
 
 The active input is the external ALNL1 unlocked package. The locked image stays
-capped at its native logo. The user lifted the commit hold on2026-11-04;
-desktop cursor and key automation remain disabled. The expanded scope authorizes labelled virtual SIM, audio,
+capped at its native logo. The user lifted the commit hold on2026-11-04 and
+requests coherent groups of important checked fixes. Desktop cursor and key
+automation remain disabled. The expanded scope authorizes labelled virtual SIM, audio,
 storage and power policies; it does not establish physical chip behavior.
 
 | Milestone | Current evidence | Acceptance still required |
 | --- | --- | --- |
-| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu coverage |
+| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home; warm Menu-opties/Settings/Display | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu leaves |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
 | Local test SIM | Native ATR/BCCH,77 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE, pending-card CTIRQ1 fence and prospective publication/response IRQ receipts | Further initialization and SIM-present Home |
 | Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM; cold-boot allocated startup player executes its seven stop notifications | Cold-key RF/audio overlap before final cleanup, further assets/formats/routes; physical DSP remains unknown |
-| Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; post-shutdown commit and identical fresh-reset data restore | Exact post-shutdown container to Home; settings-change/reboot |
+| Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; single-source post-shutdown reset→Home; native English selection, changed-data export and English Home after fresh cold boot | Other settings and additional storage/reboot routes |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
-| Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state and durable commit | Other shutdown sequences and full persisted reboot; physical PMIC behavior unknown |
+| Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state, durable commit and full persisted reboot to Home | Other shutdown sequences; physical PMIC behavior unknown |
 | Performance | Measured write-dispatch, RGB projection and bounded event-trace improvements; full-state comparisons | Further workload-specific measurements preserving clocks and diagnostics |
 
 Each new WT stop has its own request and budget. Native software executes the
@@ -58,4 +59,7 @@ The shutdown branch passes its
 NV/FS and RTC path. The [virtual board cut](virtual-rtc-power-off.md) and one
 external durable commit are accepted for this observed route. The explicit
 `profiles/ot208-unlocked-shutdown.toml` matches its captured settings; this
-does not establish other key/shutdown sequences or a complete persisted reboot.
+does not establish other key/shutdown sequences. The observed route's exact
+storage now also passes a continuous fresh reset→Home run; the native English
+selection survives a separate cold restart. See [reboot evidence](post-shutdown-cold-home.md)
+and [native menu persistence](native-menu-settings.md).

@@ -44,11 +44,19 @@ Use `profiles/ot208-unlocked-interactive.toml` for this explicit interactive
 policy; the historical profile and archive identities remain unchanged.
 [Request-cycle evidence](request-audio-cycles.md) and
 [the milestone backlog](runtime-feature-milestones.md) distinguish these native
-results from the still-open physical keyboard, SIM-present Home and complete
-changed-setting reboot acceptance. [External persistence](persistent-storage.md),
+results from the still-open physical keyboard and SIM-present Home routes.
+[External persistence](persistent-storage.md),
 [approximate host MIDI audio](host-midi-audio.md) and
 [raw serial endpoints](serial-interfaces.md) are implemented with their stated
 limits. See [the native return evidence](native-end-home-return.md).
+
+The accepted warm Home also opens the original
+[Menu-opties, Settings and Display pages](native-menu-settings.md) through
+internal OK/Down contacts, retaining the firmware's own callbacks and pixels.
+The native Languages list selects English and renders English labels, with
+changed native data exported atomically. A continuous fresh cold boot consumes
+that container and reaches original **Insert SIM / Options / SOS**, proving
+the selected language survives reset.
 
 The observed long-End shutdown route now executes its native NV/disk/FS
 returns and RTC power-down stores, followed by a separately labelled
@@ -57,7 +65,7 @@ exactly and remains frozen, with Reset available in the shared window. Its
 completed NOR/virtual-record pair commits atomically and restores identical
 data at a fresh reset. `profiles/ot208-unlocked-shutdown.toml` explicitly selects
 the bounded shutdown inputs and matches this accepted state's configuration.
-Other shutdown sequences and a full changed-setting reboot remain unverified.
+Other shutdown sequences remain unverified.
 
 A separate [persisted cold boot](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
 also reaches the exact native Home checkpoint and its original pixels. Its
@@ -66,9 +74,11 @@ Home. The first key after this cold boot uses a
 [native allocated audio player](cold-first-wt-allocation.md); its seven stop
 notifications execute, then a separate RF/audio overlap remains diagnostic
 before final cleanup and visible Star. Rebooting the exact later
-[post-shutdown container](post-shutdown-persisted-reboot.md) has passed native
-protected-file updates and the original scan's final result; it has not yet
-reached Home. A virtual TEST SIM has reached77 native transactions through the
+[post-shutdown container](post-shutdown-cold-home.md) now has a confirmed native
+cold-reset lineage to Home through normal complete-state resumptions. An
+independent single-source reset→Home run confirms the same native result.
+The separate English selection also survives a fresh cold boot. A virtual
+TEST SIM has reached77 native transactions through the
 [pending-card IRQ fence](pending-sim-dma-irq-fence.md) and a separate
 [prospectively observed response IRQ](sim-t0-publication-receipts.md), with
 SIM-present Home still open. [Grouped validation](cold-home-validation.md)

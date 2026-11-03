@@ -3072,3 +3072,52 @@ CPU73168740/device122668555 with1641 words and548 pending replacement commands.
 Its frame766/767 and FIFO1125/1124 differ from the older credit guard's absolute
 coordinates, which still reject it. This is the next bounded credit-context
 investigation; no extra word, receipt, credit or Home assertion is invented.
+
+## Native first credit and post-shutdown cold Home lineage — 2026-11-04
+
+**CONFIRMED:** the first548 boundary uses its actually completed547 receipt,
+including native frame/FIFO/timing metadata. Three already-selected virtual
+words execute, then the original CPU adds548 and stores1096, with observed
+entry/store/commit/exit/return. No host store, clock correction or inferred
+credit is used. The coherent return is CPU73491225/device122991040 at0819BA50.
+**DISPROVED:** a guessed caller PC at the second half of a Thumb BL is an
+executed instruction boundary. The failed capture is retained; the successful
+fresh replay follows actual observer entry and original native instructions.
+
+**CONFIRMED:** normal complete-state continuation of the genuine clocks0
+post-shutdown volume reaches the stock17/17 no-SIM checkpoint at0801C642,
+CPU85199092/device146931997, with original Plaats SIM pixels. The original164
+and new1128 DSP commands remain pending;3369 deliberately virtual words are
+spent. No contact beyond configured boot edges, guest patch, request-age
+reconstruction or job completion is introduced. An independent single final-source
+reset→Home run now reaches the identical CPU/device clocks and pixels from
+the same post-shutdown storage. Its full graph differs from the resumed
+lineage only in54 host execution batches; native state is not normalized.
+See [the scoped Home evidence](post-shutdown-cold-home.md).
+
+## Warm native menus and language selection — 2026-11-04
+
+**CONFIRMED:** released internal OK opens original Menu-opties at36E4/frame56.
+Four Down contacts and OK enter Instellingen at2329/frame77, with a real
+key-ring wrap and retained independent audio epochs. Further original menus
+open Display, More settings and Languages. **DISPROVED:** screen IDs plus an
+old capture's Home label imply that the LCD already shows Home; the earlier
+snapshot still showed the editor until its native draw/ring drain completed.
+Current menu regressions compare actual pixels, handlers, callbacks and clocks.
+
+**CONFIRMED:** choosing English through that native list changes visible labels
+and native exported storage. The pre-selection container remains exactly
+eeeb4f…18409; the changed container is350869…ef31, retaining nine native
+sectors/four approved virtual blocks. Export follows native execution without
+direct language/text/NVRAM injection.
+
+**CONFIRMED:** an independent single-source run starts CPU/device clocks0 with
+a protected350869…ef31 container and no warm state. The original firmware
+reaches all17 no-SIM guards at0801C642, CPU85254646/device146575302, and renders
+English **Insert SIM / Options / SOS**. Frame8 raw SHA256 is0f0ffb…ff965;
+the complete archive is3823dd…543d7. The copied input stays unchanged; native
+protected files complete two decryptions/two encryptions. Original164 and
+replacement1116 DSP requests remain pending with3333 virtual words spent.
+No extra contacts, guest patch, host text or history reconstruction is used.
+The native language setting therefore survives fresh cold boot. See
+[menu/settings evidence](native-menu-settings.md) for exact hashes and limits.

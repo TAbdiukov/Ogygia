@@ -64,8 +64,8 @@ unchanged native three-read publication, atomic source/caller/width negatives
 and full normal archive restoration. The24 historical persisted DRVHISR
 cases also passed with zero skips.
 
-Full post-shutdown reboot to native Home is being checked separately; neither
-the storage restore nor this finite callback test establishes that milestone.
+At this intermediate boundary native Home had not been reached; neither the
+storage restore nor this finite callback test alone establishes that milestone.
 
 ## Original tail remains with its original owner
 
@@ -97,8 +97,8 @@ complete archive roundtrip, width rejection and pre/post-nine dispatch.
 
 The first replacement consumer has a different genuine native timing/FIFO
 position from the earlier persisted seed. That is a separate validation gate;
-no replacement input is supplied by this routing fix. Full post-shutdown Home
-and changed-setting durability remain open.
+no replacement input is supplied by this routing fix. At that boundary full
+post-shutdown Home and changed-setting durability remained open.
 
 ## Replacement inputs retain their actual native context
 
@@ -177,5 +177,51 @@ archive roundtrips, partial inputs,256 deterministic native steps, retained
 history checks and changed/missing source/FIFO/timing negatives. New external
 fixtures use `OT208_POST_SHUTDOWN_JOB2_FIRST_STATE` and
 `OT208_POST_SHUTDOWN_JOB2_DEFERRED_STATE`, with the external unlocked image.
-Full post-shutdown native Home and changed-setting durability are still
+Full post-shutdown native Home and changed-setting durability remained
 separate acceptance work at this boundary.
+
+## Confirmed native Home after the post-off cold reset
+
+The subsequent genuine cold-reset lineage now reaches native no-SIM Home:
+`runs/post-shutdown-cold-home-after-credit-20261104-100500/cold-home-ready.ppst`,
+SHA-256 `394f821c636659bc87691f052f4dfdd2580536e7bfd70e116ea7da8783460388`,
+CPU85199092/device146931997 at0801C642. All17 stock readiness guards pass;
+native frame8 visibly reads **Plaats SIM / Opties / SOS**. Its raw RGB565
+SHA-256 is `b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`.
+There are no native key callbacks and all contacts are released.
+
+The lineage starts from clocks0 with the exact accepted09e60 post-off storage
+container. It continues through genuine complete checkpoints as host guards
+are implemented; it is not a single final-source uninterrupted reset run.
+[The complete Home evidence](post-shutdown-cold-home.md) records each prefix,
+the actual native548/1096/1644 credit path, unchanged source manifests,
+native file operations and full-archive/pixel tests. All164 original and1128
+new DSP requests remain pending, with3369 new virtual words consumed. No job
+is skipped or marked physically complete. This lineage result is followed
+by the independent single-source reset below. Changed-setting durability is
+documented separately.
+
+## Independent final-source clocks0-to-Home acceptance
+
+The final checked first548 source also completes one fresh reset without any
+warm-state input. The exact09e60 storage copy is restored at clocks0/remap0;
+nine native NOR sectors and four codec records match the accepted container.
+Read-only checkpoints remain within the same machine, with no archive load.
+The source-copy and full execution hash checks both report no changes.
+
+The resulting complete archive is
+`runs/post-shutdown-continuous-cold-20261104-103500/cold-home-ready.ppst`,
+SHA-256 `70d9c937b0f2a87b18f52eca89cfa0f21ef74063eec2147815f51572f51cb48d`.
+It reaches0801C642 at CPU85199092/device146931997 after694.35seconds. All17
+native readiness guards pass and frame8 shows **Plaats SIM / Opties / SOS**
+with the same raw/RGB hashes above. Original storage stays unchanged;
+all164 original and1128 new DSP requests remain pending,3369 new virtual
+words are recorded, and there are zero native key callbacks.
+
+[The complete cold Home evidence](post-shutdown-cold-home.md) records the
+independent source/driver, full archives and three additional passing cases.
+Cross-run inspection finds only the expected host run-batch counter difference
+(26677 versus26731); every other graph node, alias, ordered history, CPU and
+memory value matches. Normal roundtrip/256-step checks preserve that counter
+and require exact full-state equality. Physical DSP/RF behavior and the chip
+cipher remain UNKNOWN.

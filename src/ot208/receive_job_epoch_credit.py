@@ -14,6 +14,7 @@ from .receive_job_epoch_deferred import _View
 from .receive_job_epoch_pipeline import request,gain_for,first_deferred
 from .virtual_deferred_receive_underflow import READS
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
+from .receive_job_epoch_first_empty_context import SOURCE,source_for_read,geometry,retained_geometry
 
 PCS=tuple(row[1] for row in READS)
 
@@ -49,32 +50,35 @@ def read_credit_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snapsho
     _guard(previous.get('number')==137 and previous.get('channels')==channels
         and previous.get('gains')==gains and channels==(882,883,884,885) and gains==(164,164,164,164),
         'first empty callback must retain its actual previous immediate batch parameters')
+    source=source_for_read(owner) if not stage else owner._input_last_job.get(SOURCE)
+    frame,expected_validation,requests,producer,consumer,prior_frame=geometry(owner,source)
     timing,marker=timing_snapshot(),marker_snapshot();events=timing.get('timed_events',{})
     dtirq=events.get('dsp_interrupt_request',{});counts=dtirq.get('event_counts',{})
     now=owner._clock();total=events.get('total_qbits');validation=events.get('validation_count')
     _guard(type(now) is int and type(total) is int and timing.get('last_instruction')==now
         and total==now//32 and total%5000==timing.get('counter') and 3382<=total%5000<4941
-        and total//5000==767 and validation==768 and events.get('enabled')==0x3006
+        and total//5000==frame and validation==expected_validation and events.get('enabled')==0x3006
         and dtirq.get('enabled') is False and dtirq.get('asserted') is False and dtirq.get('pulse_end_qbit') is None
         and dtirq.get('programmed_position')==dtirq.get('active_position')==2
-        and counts.get('asserted')==counts.get('withdrawn')==179
-        and previous.get('epoch')==(766,767,179),
+        and counts.get('asserted')==counts.get('withdrawn')==requests
+        and previous.get('epoch')==(prior_frame,prior_frame+1,requests),
         'empty scheduling must retain the real prior DTIRQ pair and next frame without minting timing credit')
-    request_pair(timing,766)
-    epoch=(767,768,179)
+    request_pair(timing,prior_frame)
+    epoch=(frame,expected_validation,requests)
     observation=VirtualReceiveJobUnderflowInputs._marker_observation(view,marker)
     old_marker=previous['native_marker_observation']
     _guard(observation['marker_count']==old_marker['marker_count']+1==179
         and observation['request_serial']>old_marker['request_serial']
         and observation['accepted_barrier']>=old_marker['owner_write_count']
-        and view._words_at(0xB9E3C,2)==(1123,1122),
+        and view._words_at(0xB9E3C,2)==(producer,consumer),
         'native marker consumption/fresh token or empty callback FIFO is missing')
     job=dict(job_serial=2,issued=548,consumed=547,issue_limit=548,issue_index=0,consume_index=547,
         pending_job_producer=712,pending_job_consumer=711,result_fifo_producer=711,result_fifo_consumer=711,
         native_old_job_end_sha256=digest(owner._native_end),source_initial_context_sha256=digest(owner._input_context),
-        tdma_frame=767,validation_count=768,dtirq_requests=179,native_marker_observation=observation,
-        fifo_producer=1123,fifo_consumer=1122,source_request_sha256=digest(record),
+        tdma_frame=frame,validation_count=expected_validation,dtirq_requests=requests,native_marker_observation=observation,
+        fifo_producer=producer,fifo_consumer=consumer,source_request_sha256=digest(record),
         first_deferred_receipt=first_deferred(owner),empty_credit_boundary=True,credit_limit=548)
+    if source is not None:job[SOURCE]=source
     if stage:
         _guard(owner._input_last_job==job and owner._input_triplet.get('request_sha256')==digest(record)
             and owner._input_triplet.get('gain_table_digest')==table,
@@ -99,6 +103,7 @@ def validate_credit_inputs(owner):
         and serial==1+words//3 and stage==words%3, 'empty credit input budget/order changed')
     record,code=request(owner,548,for_input=False);gain,table=gain_for(owner,548,code)
     job,triplet,latest=owner._input_last_job,owner._input_triplet,owner._input_latest;last_stage=(words-1642)%3
+    frame,validation,requests,producer,consumer,_=retained_geometry(owner,job)
     _guard(all(type(v) is dict for v in(job,triplet,latest))
         and job.get('first_deferred_receipt')==first_deferred(owner)
         and job.get('native_old_job_end_sha256')==digest(owner._native_end)
@@ -106,10 +111,10 @@ def validate_credit_inputs(owner):
         and job.get('source_request_sha256')==triplet.get('request_sha256')==digest(record)
         and all(type(job.get(k)) is type(v) and job[k]==v for k,v in dict(job_serial=2,issued=548,consumed=547,
             issue_limit=548,issue_index=0,consume_index=547,pending_job_producer=712,pending_job_consumer=711,
-            result_fifo_producer=711,result_fifo_consumer=711,tdma_frame=767,validation_count=768,
-            dtirq_requests=179,fifo_producer=1123,fifo_consumer=1122,empty_credit_boundary=True,credit_limit=548).items())
+            result_fifo_producer=711,result_fifo_consumer=711,tdma_frame=frame,validation_count=validation,
+            dtirq_requests=requests,fifo_producer=producer,fifo_consumer=consumer,empty_credit_boundary=True,credit_limit=548).items())
         and job.get('native_marker_observation',{}).get('marker_count')==179
-        and triplet.get('epoch')==(767,768,179) and triplet.get('empty_boundary') is True
+        and triplet.get('epoch')==(frame,validation,requests) and triplet.get('empty_boundary') is True
         and triplet.get('gain_table_digest')==table and triplet.get('current_output_count')==548
         and triplet.get('current_channels')==(882,883,884,885) and triplet.get('current_gains')==(164,164,164,164)
         and latest.get('job_serial')==2 and latest.get('job_logical_serial')==548
@@ -117,5 +122,5 @@ def validate_credit_inputs(owner):
         and (latest.get('address'),latest.get('pc'))==READS[last_stage][:2]
         and latest.get('value')==0 and latest.get('channel')==885 and latest.get('gain')==gain
         and latest.get('device_tick')==owner._input_last_tick and type(owner._input_last_tick) is int
-        and owner._input_last_tick//32//5000==767 and owner._input_last_tick<=owner._clock(),
+        and owner._input_last_tick//32//5000==frame and owner._input_last_tick<=owner._clock(),
         'stored first empty credit input lost its actual historical command, frame, gain or retained timing source')

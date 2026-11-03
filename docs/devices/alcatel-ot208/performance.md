@@ -366,3 +366,45 @@ candidate is a fresh comparison with less host iteration overhead, preserving
 every value/type and callback/short-circuit behavior. No successful-result
 cache, smaller proof, changed snapshot or skipped guest event is justified by
 this profile. Candidate measurements and their disposition are separate.
+
+## Fresh SIM comparison loops - not retained, 2026-11-04
+
+A measured direct-loop candidate replaced the fresh typed comparator's nested
+`all(generator)` walks. An initial variant had three favorable paired timings
+and equal complete 97,032-node archives, but a later metadata regression showed
+that retaining a truthy custom key-equality temporary delayed its destruction.
+Those measurements are historical, not acceptance evidence. The correction
+explicitly drops that temporary and preserves the original generator path for
+container subclasses; scalar equality, every fresh field and legacy behavior
+remain checked. Its 539 semantic/component cases passed, zero skipped.
+
+The corrected candidate was tested in separate source processes with balanced
+baseline/candidate, candidate/baseline, baseline/candidate order. Each trial
+normally restored the same captured-profile checkpoint above and ran exactly
+2,000,000 native admissions: CPU 114487054 to 116487054,
+device 128469600 to 130469600. SIM/DMA 139 remain unchanged; the existing finite
+receive provider advances 1185 to 1329 words. Every trial saved a coherent complete
+archive with zero extra admission and `source_changes=[]`.
+
+| Pair | Baseline seconds | Corrected candidate seconds |
+| --- | ---: | ---: |
+| 1 | 5.2035 | 6.8594 |
+| 2, reversed order | 7.9917 | 6.7281 |
+| 3 | 6.7273 | 7.1071 |
+
+Two pairs were slower. Median times 6.7273 to 6.8594 seconds are about 1.96% slower,
+with substantial concurrent-host timing variation. No stable benefit was
+established, so the original comparator was restored and no production/test
+change from this experiment is retained. Full graph comparisons of the final
+corrected variant were not pursued after rejection; equal work counts are not
+claimed as full-state equality. The primary firmware run kept its original
+immutable source throughout. No cache, reduced proof, virtual input or schema
+change is introduced.
+
+The retained external records are
+`research/same-loops-final-benchmark-20261104-085000/trials.json` and
+`final-disposition.json`, with six coherent archives and per-trial manifests.
+`research/same-loops-lifetime-correction.json` demonstrates the initial variant's
+specific order mismatch against the independent original checker. The
+historical favorable run remains separately under
+`research/same-loops-benchmark-20261104-084000`; it is not used for a speed claim.

@@ -55,8 +55,10 @@ use the common validated host preferences. Hardware policies remain in
 
 Reset constructs a fresh machine from that same external input and selected
 profile. It archives the previous diagnostic and RAM under `sessions/<id>` and
-uses a new frame directory. Current runtime storage is volatile; Reset does
-not establish NVRAM persistence. The exact locked-image logo cap is reapplied
+uses a new frame directory. Without an explicit storage path, runtime storage
+is volatile. With [external storage](persistent-storage.md), Reset flushes and
+cold-restores the selected native NOR/virtual-record timeline; this alone does
+not prove a complete second boot or changed-setting durability. The exact locked-image logo cap is reapplied
 after every Reset. Its persistent window status reads “Locked: startup logo is
 the support limit”; the diagnostic retains the full support-limit message.
 
@@ -66,8 +68,9 @@ This prevents late host edges from changing an already saved diagnostic.
 Reset remains usable. `--exit-on-stop` closes immediately, and headless work
 budgets and exit codes retain their existing behavior.
 
-SIM insertion, AT, direct typing and portable NVRAM operations remain
-unimplemented. Unsupported actions report an unavailable notice and do not
+Live SIM insertion, native AT, direct typing and portable NVRAM operations remain
+unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with
+their stated limits. Unsupported actions report an unavailable notice and do not
 modify the phone. Open ROM is unavailable in this OT-208 session: a separate
 launch is required, so a selected ALNL1 package cannot silently lose its
 explicit variant/configuration. The CLI attaches the model's five-slot store;
