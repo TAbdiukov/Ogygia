@@ -45,6 +45,21 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         self._program,self._prior,self._analog,self._zero,self._off,self._clear=callbacks[:6]
         self._pre=self._accepted_request=self._request_commit=None
         self._power_snapshot=None
+        self._stop_snapshot=None
+
+    def configure_native_stop(self,callback):
+        if not callable(callback) or self._stop_snapshot is not None:
+            raise ValueError('Feeling_Off start requires one independent later native stop owner')
+        self._stop_snapshot=callback
+
+    def _stop_receipt(self):
+        receipt=self._stop_snapshot() if self._stop_snapshot is not None else None
+        if receipt is not None:
+            from .virtual_shutdown_wt_stop import checked_retirement
+            checked_retirement(receipt)
+            guard(receipt['source_start_request_sha256']==_digest(self._request),
+                  'later stop belongs to another resource99 start')
+        return receipt
 
     def configure_power_output(self,callback):
         if not callable(callback) or self._power_snapshot is not None:
@@ -79,6 +94,13 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
     def _predecessors(self,*,after_request=False):
         program,prior,analog,zero,off,clear,initial,afe=(self._program(),self._prior(),self._analog(),
             self._zero(),self._off(),self._clear(),self._initial(),self._afe())
+        receipt=self._stop_receipt()
+        if receipt is not None:
+            from .virtual_shutdown_wt_stop import retained_stop_view,retained_start_view
+            prior=deepcopy(prior)
+            prior['stops']=[retained_stop_view(row,receipt)for row in prior['stops']]
+            prior['starts']=[retained_start_view(row,receipt)for row in prior['starts']]
+            initial=retained_start_view(initial,receipt)
         _,successor=self._power_receipt()
         from .analog_shutdown_audio_ff import retained_zero_view
         analog,_=retained_zero_view(analog,analog.get('authored_configuration_word'),successor)
@@ -242,7 +264,10 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
             check(all(stage is None for stage in stages) and self._parents is self._frame_hash is self._invalidated is None,
                   'unissued controller contains reconstructed request/input history')
             return
-        check(self._invalidated is None and type(self._observed_total) is int
+        retired=self._stop_receipt()
+        invalid_ok=self._invalidated is None or (self._reply is not None and retired is not None
+            and self._invalidated==retired['native_control3']==dict(address=ADDRESS,width=2,value=3,pc=0x080DCCA8))
+        check(invalid_ok and type(self._observed_total) is int
             and type(self._parents) is str and len(self._parents)==64
             and type(self._frame_hash) is str and len(self._frame_hash)==64,
             'issued idle lost its exact history/cursor/frame')

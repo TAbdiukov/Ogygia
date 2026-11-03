@@ -49,6 +49,12 @@ class VirtualCommandedOffInput:
         self.enabled = enabled
         self._input = self._sources = self._power_output = None
         self._successor_power=None
+        self._successor_stop=None
+
+    def configure_native_stop_successor(self,callback):
+        if not callable(callback) or self._successor_stop is not None:
+            raise ValueError('Commanded-off input requires its distinct later stop receipt')
+        self._successor_stop=callback
 
     def configure_native_power_successor(self,callback):
         if not callable(callback) or self._successor_power is not None:
@@ -227,6 +233,9 @@ class VirtualCommandedOffInput:
             and self._input['device_tick'] >= self._sources['zero']['captured_request']['proof']['device_tick'],
             'single input lost its exact retained zero/native consumer history')
         current_stop = deepcopy(self._stop())
+        if self._successor_stop is not None:
+            from .virtual_shutdown_wt_stop import retained_stop_view
+            current_stop=retained_stop_view(current_stop,self._successor_stop())
         from .analog_shutdown_audio_ff import retained_zero_view
         try:
             analog,physical_word=retained_zero_view(self._analog(),self._word(),

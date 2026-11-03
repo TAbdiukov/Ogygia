@@ -784,3 +784,39 @@ fresh-reset fixture skip; that genuine BCCH case passes separately after
 configuration. The later pipeline's63 cases also pass with zero skips on the
 final immutable source tree. Compile and whitespace checks pass; firmware,
 reference C, compiled helpers and captures stay external to commits.
+
+## OT-208 native credit, shutdown stop and CPU confinement — 2026-11-04
+
+CONFIRMED: the empty548 triplet uses the actual disabled timing state and
+retained request/withdrawal token, without creating another timing request.
+The native code publishes result548, then its own add/store/return changes
+the issue limit548→1096. Separate receipts retain every pre/store/commit and
+return observation; a later limit alone cannot reconstruct the history. New
+virtual words total1644. All712 original/new DSP requests remain pending work.
+
+CONFIRMED: Feeling_Off's independent stop consumes seven bounded notifications
+and42 guarded H16 status reads, after an actual native stop request. Native AM
+advances26/26, the object's state becomes2 and the CPU clears off13 with only
+low2 known. The following analog nonzero test uses known low1F, retaining
+unknown upper11; every compatible value takes the same eight-instruction path.
+No new power-completion input is needed. The next native low2 clear remains
+diagnostic in this slice; final storage/RTC/off acceptance is still open.
+
+CONFIRMED: the TEST SIM boot's real mode2 clear executes the original SHERIF
+read/shift/echo and caller clobber. Its halfword authority is representative0/
+known1/unknownFFFE, not a known full zero. The old OR1 owner remains unissued.
+Subsequent unchanged execution reaches a timer IRQ after FM sample770's LDRH
+and before extraction. R0 has known NACK bit4000 and unknown DIN lanesBFFF.
+No interrupt is delayed and no upper lane is declared known. Proper native
+interrupt spill/restore confinement is the next blocker, not new SIM card data.
+
+DISPROVED: a whole analog word must be known to prove nonzero; known nonzero
+low controls suffice on this verified discard path. DISPROVED: a retired MED
+temporary must remain unchanged after its native owner returns; fresh admission
+still checks it, and completed provenance uses the recorded receipt and ROM.
+The earlier77A/OR1 and universal SIM return-slot hypotheses remain disproved.
+
+See [current runtime findings](../docs/devices/alcatel-ot208/runtime-discoveries.md),
+[CPU confinement](../docs/devices/alcatel-ot208/cpu-control-confinements-v38.md),
+[resource99 stop](../docs/devices/alcatel-ot208/shutdown-resource99-stop.md) and
+[native receive credit](../docs/devices/alcatel-ot208/receive-job-epochs.md).

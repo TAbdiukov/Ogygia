@@ -185,6 +185,12 @@ def read_initial_input(owner,address,width,*,pc,sp,timing_snapshot,marker_snapsh
 def validate_initial_inputs(owner):
     """Check the stored finite first pass, never derive a missing receipt."""
     words,serial,stage=owner._input_words,owner._input_serial,owner._input_stage
+    if type(words) is int and words>1641:
+        from .receive_job_epoch_deferred import validate_retained_first9
+        from .receive_job_epoch_credit import validate_credit_inputs
+        validate_retained_first9(owner)
+        validate_credit_inputs(owner)
+        return
     if type(words) is int and words>12:
         from .receive_job_epoch_deferred import validate_retained_first9
         from .receive_job_epoch_pipeline import validate_pipeline_inputs

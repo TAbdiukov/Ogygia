@@ -217,6 +217,21 @@ class KnownMCUSherif:
         """Record only the native OR1 bit; the echoed high15 remain unknown."""
         return self._record_partial_echo(BIT0_CONTROL_WORD, value, pc, 'partial_bit0_control_update')
 
+    def record_bit0_control_clear(self, value=0, *, pc=BIT0_CONTROL_STORE_PC):
+        """Retain native mode2's one cleared bit, never a fully known zero."""
+        if (not self.active or not self.enabled or type(value)is not int or value!=0
+                or type(pc)is not int or pc!=BIT0_CONTROL_STORE_PC):
+            self._reject('bit0 clear requires the active exact native same-word store')
+        self.try_activate()
+        if BIT0_CONTROL_WORD in self._words or self.word_known_mask(BIT0_CONTROL_WORD):
+            self._reject('bit0 clear requires its currently uninitialized source word')
+        self._words[BIT0_CONTROL_WORD]=0
+        self._known_masks[BIT0_CONTROL_WORD]=1
+        self.counts['partial_updates']+=1
+        self.recent.append(dict(operation='partial_bit0_control_clear',address=BIT0_CONTROL_WORD,
+            width=2,pc=pc,known_mask=1,unknown_mask=0xFFFE))
+        return True
+
     def record_audio_ctrl2_clear(self, value=0, *, pc=AUDIO_CTRL2_CLEAR_PC):
         """Retain only the two cleared bits; the echoed upper14 remain unknown.
 

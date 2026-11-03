@@ -350,3 +350,81 @@ group passes152 distinct checks with zero skips (151 grouped, then the new
 actual548 case). Use `OT208_JOB2_PIPELINE_STATE` for the
 pre-own5 archive and `OT208_JOB2_CREDIT_STATE` for the actual first-credit
 archive. Full cold Home and changed-setting persistence remain open.
+
+## First empty-credit triplet and genuine native credit-call boundary
+
+`receive_job_epoch_credit.py` admits just the observed own548 empty deferred
+triplet. It checks the real disabled DTIRQ, retained179th request/withdrawal
+pair from frame766, later frame767 and actual marker consumption/fresh token.
+There is no manufactured new timing request. The copied empty-dispatcher code,
+saved885/164 parameters, actual request712/commit, exhausted548 limit, empty
+result FIFO, shadow3006 and exact caller/frame remain required. All three
+words are separately labelled deliberate virtual zeros; the native conversion
+and publication move the result producer711 to712. This supplies no DSP status
+or completion and performs no host edit to the native issue limit.
+
+The35 checks pass with zero skips (34 component/native cases, then one full
+Machine case). They include stale/width/frame/source/timing negatives,
+original three-read conversion/publication, partial-word and completed native
+publication save/load parity. The native limit is still548 after publication.
+The candidate runs with a coherent frozen V36 core plus six explicit receive
+module overlays while unrelated V37 integration proceeds. The manifest lists
+those overlays; copied/executed source-change lists remain empty.
+
+The actual continuation is
+`runs/persistent-job2-credit-probe-20261104-030700/next-boundary.ppst`, SHA-256
+`0bccbcee730a50c051770aaa9243487df8fc897f2a08cb378267beff7582191e`.
+It is genuinely before native0819A740 at CPU73936914/device123151027,
+with R0=4, observed R1=548, LR=0819BA4F and SP40005C3C. Job2's issued/consumed
+are548/548, its limit is still548, both wrap indices are0 and global pending/
+result/MCU counters are712/712. The earlier native BPI gap has actually executed:
+data3565/control12/events27/opaque9, with its complete15-row last-command-plus-
+gap suffix preserved. The original164 pending commands, old input histories,
+548 new pending commands, first-four/end/initial-context and saved batch all
+compare unchanged. New words total1644.
+
+The raw caller0819BA3C loads the increment from the current job's wrap field,
+selects registry4 and calls0819A740. That leaf loads the registry job, adds the
+actual R1 argument to its limit and stores at0819A74E;0819A750 then loads the
+target and the original code can clamp at0819A756. This capture has not yet
+executed that store. No new limit is claimed from the observed argument or
+raw addition alone. The next step is an actual pre/store/commit/return receipt
+for that native CPU path, followed by independently checked later BPI/output
+and input epochs. No job3 or generic hardware success is authorized by it.
+
+The separate CPU-only `receive_job_epoch_credit_observer.py` now records the
+actual pre/store/next-PC/exit/return sequence. It binds the exact caller's job
+pointer/wrap argument, original and548 new request histories, completed empty
+input, real frame/registers, recorded BPI gap and native job/queue counters.
+The original CPU writes ordinary RAM. No host counter update or hardware reply
+is performed. A missing stage is never repaired from a later limit. The BPI
+proof is the captured historical gap, so subsequent native BPI writes do not
+rewrite or invalidate that receipt. The completed observer retires without
+inspecting a later job context.
+
+The observer passes28 distinct checks with zero skips (27 component/native
+cases and one full Machine case), including original native arithmetic/store/
+BX return, strict missing/source/order/clock negatives, partial-entry and
+completed-return save/load equality. Code observers stamp the current device
+clock before the instruction meter; accepted memory reads stamp after that
+instruction's meter step. No clock adjustment was made to align those two
+different observation points.
+
+The actual result is
+`runs/persistent-job2-credit-store-20261104-032000/actual-credit-return.ppst`,
+SHA-256 `7d79c20e70e90f4a6bb8aa2a3d3f9674c84cd3ec6189eae1cc8d053a27c8a6f6`.
+CPU73936926/device123151039 has the observed native limit1096. Pre/store/
+commit/exit/return ticks are123151027/123151034/123151035/123151038/123151039;
+no clamp path executed. This value is established by the original actual
+store/return, not presumed from the pre-entry argument.
+
+The continuation's `next-boundary.ppst`, SHA-256
+`bb77ce610aa7b728cd3eebf0be58c7d86427ba7c21626a9552f53612d4e8e906`,
+is genuinely before own549/global713's command store at080EE04E,
+CPU74095176/device123309289. The native job has issued552/consumed548/limit1096
+and indices4/0, shared pending716/712/result712, MCU716/713 and BPI3570 with
+control12/events27/opaque9. The single extra native gap data write and fresh
+five-store prefix are visible. All earlier request/input/source histories
+compare unchanged and new inputs remain1644. No command549 has yet been
+accepted by the new owner. Fresh returned-credit-bound CPU output capture and
+the subsequent input epoch are the next unimplemented boundaries.

@@ -21,7 +21,8 @@ def _guard(condition,detail):
 
 
 class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
-    hook_pcs=(COMMIT_PC,0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC)
+    hook_pcs=(COMMIT_PC,0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC,
+        0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E)
 
     def __init__(self,image,*,memory_read,registers,peer_snapshot,bsi_snapshot,bpi_snapshot,
                  tdma_enable_snapshot,original_request_snapshot,cancellation_snapshot,original_receive_snapshot,
@@ -153,6 +154,11 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             self._invalid=dict(pc=pc,reason=str(error));raise
 
     def observe_instruction(self,pc):
+        if pc in(0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E):
+            from .receive_job_epoch_credit_observer import observe_credit_instruction
+            try:return observe_credit_instruction(self,pc)
+            except Trap as error:
+                self._invalid=dict(pc=pc,reason=str(error));raise
         if pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
             from .receive_job_epoch_end import observe_native_end
             try:return observe_native_end(self,pc)
@@ -178,6 +184,10 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         if not self._input_enabled or not self._requests:return None
         from .receive_job_epoch_inputs import read_initial_input
         try:
+            if self._input_serial==548:
+                from .receive_job_epoch_credit import read_credit_input
+                return read_credit_input(self,address,width,timing_snapshot=self._input_timing,
+                    marker_snapshot=self._input_marker,enabled=True,**context)
             if self._input_serial>=5:
                 from .receive_job_epoch_pipeline import read_pipeline_input
                 return read_pipeline_input(self,address,width,timing_snapshot=self._input_timing,
@@ -215,6 +225,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         validate_initial_inputs(self)
         from .receive_job_epoch_end import validate_native_end
         validate_native_end(self)
+        from .receive_job_epoch_credit_observer import validate_credit_release
+        validate_credit_release(self)
         if not count:
             _guard(self._parents is None and self._sp is None and self._job_state is None, 'unissued epoch has fabricated parents')
             return
@@ -286,12 +298,14 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         result=dict(self._metadata(),requests=deepcopy(self._requests),
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
         if self._input_enabled:
-            result.update(virtual_job_input_limit=3*JOB_TARGET,supported_virtual_input_prefix=3*547,
+            result.update(virtual_job_input_limit=3*JOB_TARGET,supported_virtual_input_prefix=3*548,
                 supported_native_output_prefix=548,
                 next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
                 native_first_input_context=deepcopy(self._input_context),latest_virtual_input=deepcopy(self._input_latest),
                 first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)
             if self._native_end is not None:result['native_old_job_end']=deepcopy(self._native_end)
+            if isinstance(self._input_last_job,dict) and self._input_last_job.get('native_credit_release') is not None:
+                result['native_credit_release']=deepcopy(self._input_last_job['native_credit_release'])
         return result
 
     def initial_output_snapshot(self):

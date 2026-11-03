@@ -28,7 +28,7 @@ def _sources(owner):
         from .receive_job_epoch_deferred import validate_retained_first9
         first9_latest,first9_triplet=validate_retained_first9(owner)
     _guard(owner._input_enabled is True and owner._output_limit==2740 and owner._invalid is None
-        and 9<=owner._input_words<=3*547 and owner._input_serial==1+owner._input_words//3
+        and 9<=owner._input_words<=3*548 and owner._input_serial==1+owner._input_words//3
         and owner._input_stage==owner._input_words%3
         and 8<=len(owner._commits)<=len(owner._requests)==len(owner._pre_stores)<=548,
         'only the observed old164 end after new first9 and eight actual new outputs is supported')

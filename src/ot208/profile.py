@@ -94,6 +94,7 @@ class OT208Profile:
     audio_cycle_policy: str = 'strict'
     shutdown_policy: str = 'strict'
     shutdown_audio_start_policy: str = 'strict'
+    shutdown_wt_stop_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
@@ -222,6 +223,11 @@ class OT208Profile:
         if (self.shutdown_audio_start_policy == 'virtual-feeling-off-start'
                 and self.shutdown_policy != 'virtual-commanded-off'):
             raise ValueError('virtual-feeling-off-start requires the verified commanded-shutdown audio profile')
+        if self.shutdown_wt_stop_policy not in ('strict','virtual-feeling-off-stop'):
+            raise ValueError('shutdown_wt_stop_policy must be strict or explicitly selected virtual-feeling-off-stop')
+        if (self.shutdown_wt_stop_policy=='virtual-feeling-off-stop'
+                and self.shutdown_audio_start_policy!='virtual-feeling-off-start'):
+            raise ValueError('virtual-feeling-off-stop requires the verified distinct Feeling_Off start policy')
         if self.calibration_policy not in ('strict', 'virtual-failure'):
             raise ValueError('calibration_policy must be strict or explicitly selected virtual-failure')
         if self.calibration_policy == 'virtual-failure' and (self.variant != 'alnl1-unlocked'

@@ -58,12 +58,14 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
             previous_start_count=self.cycle_serial-1)), 'fresh finite WT epoch is not awaiting native cleanup')
         request=stop.get('request');cursor=stop.get('am_cursor_before');slot=stop.get('shutdown_slot')
         request_sp=request.get('frame_sp') if isinstance(request,dict) else None
+        feeling_off=(self.cycle_serial==13 and request_sp==0x27FF4
+            and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=13,resource_id=0x99)))
         _guard(type(cursor) is int and 0<=cursor<0xFFFFFFFF and type(slot) is int
             and slot==AM_BASE+16+8*(cursor&7)
             and _matches(request,dict(source='continuously-observed-native-stop-cycle',cycle_serial=self.cycle_serial,
                 address=0x12749,width=1,value=1,pc=0x080E90CE,frame_sp=request_sp,
                 am_cursor_before=cursor,shutdown_slot=slot))
-            and type(request_sp) is int and request_sp in (0x27FE4,0x27FEC)
+            and type(request_sp) is int and (request_sp in (0x27FE4,0x27FEC) or feeling_off)
             and type(request.get('store_device_tick')) is int and type(request.get('commit_device_tick')) is int
             and 0<=request['store_device_tick']<=request['commit_device_tick']
             and type(request.get('parents')) is dict and all(_sha(v) for v in request['parents'].values())

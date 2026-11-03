@@ -121,6 +121,21 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         self._operation = _ShutdownProgrammingOperation(image, afe_backing, program=self)
         self._shutdown_descriptor = None
         self._successor_power=None
+        self._successor_stop=None
+
+    def configure_native_stop_successor(self,callback):
+        if not callable(callback) or self._successor_stop is not None:
+            raise ValueError('Shutdown programming requires its distinct later native stop')
+        self._successor_stop=callback
+
+    def _retained_stop(self):
+        from .virtual_shutdown_wt_stop import retained_stop_view,checked_retirement
+        receipt=self._successor_stop() if self._successor_stop is not None else None
+        if receipt is not None:
+            checked_retirement(receipt)
+            guard(receipt['source_programming_request_sha256']==_digest(self._request),
+                  'later native stop belongs to another programming source')
+        return retained_stop_view(self._wt(),receipt)
 
     def configure_native_power_successor(self,callback):
         if not callable(callback) or self._successor_power is not None:
@@ -176,6 +191,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
     def _parents(self):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
+        stop=self._retained_stop()
         analog,physical_power_word=self._retained_analog()
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
@@ -474,7 +490,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and self._shutdown_descriptor == self._asset_descriptor()
             and self._request.get('predecessor_history_sha256') == self._parents_hash
             and self._source_analog_hash == _digest(self._retained_analog()[0])
-            and self._third_stop_hash == _digest(self._wt()),
+            and self._third_stop_hash == _digest(self._retained_stop()),
             'first store lost the actual selected resource and independent shutdown source')
         expected_fir = [dict(index=n, address=DESTINATION+2*n, width=2,
             value=int.from_bytes(self._fir._source[2*n:2*n+2], 'little'), pc=FIR_PC)

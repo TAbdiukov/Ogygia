@@ -229,6 +229,4 @@ def test_actual_first548_credit_boundary_full_archive_roundtrip_preserves_every_
     clone=savestates.load_state(OT208Machine(firmware,profile),target)
     assert fingerprint(clone)==before and compare(m,clone)['equal']
     assert clone.dsp_runtime_request_epoch._input_words==1641
-    with pytest.raises(Trap,match='before its first credit boundary'):
-        clone.run(1,quantum=1)
     assert clone.dsp_runtime_request_epoch._input_words==1641

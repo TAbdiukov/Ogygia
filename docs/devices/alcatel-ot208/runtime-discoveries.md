@@ -2787,3 +2787,50 @@ is observed from Home, with further shutdown cleanup under investigation.
 See [runtime milestones](runtime-feature-milestones.md),
 [request evidence](request-audio-cycles.md), [epoch state evidence](audio-epoch-states.md),
 [persistent storage](persistent-storage.md) and [raw UART wires](serial-interfaces.md).
+
+## Native cold-boot and shutdown continuation — 2026-11-04
+
+**CONFIRMED:** the local TEST SIM fresh reset executes46 complete native APDUs,
+including the16-byte BCCH read, then the original mode2 SHERIF bit0 clear.
+The clear leaves the other15 bits unknown. Continuing unchanged code reaches
+a real timer IRQ between GPIO sample770 and its bit extraction. Only the
+selected NACK bit is known; R0's other DIN lanes remain opaque. Interrupt-safe
+save/restore confinement is the next blocker, and SIM-present Home is open.
+
+**DISPROVED:** a fixed SP+74 return slot or automatic GET RESPONSE caller covers
+every SIM receive. The actual registered SIM task has multiple native frames;
+STATUS also receives through the primary APDU caller. **DISPROVED:** the new
+SHERIF consumer is an OR1 at5800077A. Archived runtime and raw instructions
+identify a bit0 clear at5800037A/080ED036. The older OR1 owner remains separate.
+
+**CONFIRMED:** persisted boot's second receive job completes548 native software
+results using1644 explicitly virtual underflow words. Its original CPU then
+stores1096 as the next issue limit, with actual pre/store/commit/return evidence.
+No host limit write or DSP completion is supplied; the original164 and new548
+DSP commands remain pending. Later output/input epochs remain separate guards.
+
+**CONFIRMED:** native long-End shutdown proceeds through receive cancellation,
+Feeling_Off resource99 programming, its own start/wait/stop and off13 partial
+clear. Its following analog test needs no new zero: known low bits1F prove
+every compatible halfword nonzero. The original eight instructions converge
+without using unknown upper bits, reaching the next low2 clear. Final native
+storage drain, RTC command and virtual off remain unvisited.
+
+**DISPROVED:** a retired temporary MED parameter buffer must remain equal to its
+admission bytes. Native MED returns and reuses it. Fresh request admission still
+checks it; completed receipts bind captured provenance and immutable catalog/
+resource bytes. **DISPROVED:** a nonzero test requires a fully known register.
+Known nonzero low controls suffice when the exact native path discards unknown
+lanes before any functional use.
+
+**CONFIRMED performance scope:** identical native canvases can reuse immutable
+host RGB conversion while all source reads, validation, hashes and callbacks
+remain active. The measured repeated-transfer workload improves97.46%; complete
+native-state controls agree. This is not a measured overall emulator speedup.
+
+See [CPU confinement and actual boundaries](cpu-control-confinements-v38.md),
+[shutdown stop evidence](shutdown-resource99-stop.md),
+[receive job evidence](receive-job-epochs.md), [SIM evidence](virtual-sim-card.md)
+and [performance measurements](performance.md). Physical FM/DSP data, complete
+cold Home/settings durability and shared physical-keyboard acceptance remain
+UNKNOWN or open; prior no-SIM Home and native IMEI acceptance are preserved.
