@@ -38,7 +38,8 @@ BPI_OUTPUT_POLICY = 'coherent-native-boundary-bpi-output-preserved-v27'
 COLD_RECEIVE_POLICY = 'coherent-native-boundary-cold-receive-context-v28'
 DELAYED_SHUTDOWN_ZERO_POLICY = 'coherent-native-boundary-delayed-shutdown-zero-v29'
 COMMANDED_SHUTDOWN_POLICY = 'coherent-native-boundary-commanded-shutdown-v30'
-POLICY = 'coherent-native-boundary-native-receive-cancellation-v31'
+RECEIVE_CANCELLATION_POLICY = 'coherent-native-boundary-native-receive-cancellation-v31'
+POLICY = 'coherent-native-boundary-shutdown-asset-programming-v32'
 
 
 def state_adapter():
@@ -130,6 +131,8 @@ CLASSES = tuple('ot208.' + name for name in (
     'opaque_audio_off_cycle.OpaqueDSPAudioOffCycle',
     'analog_shutdown_cycle.AnalogShutdownCycle',
     'native_audio_programming_epoch.NativeAudioProgrammingEpoch',
+    'shutdown_audio_programming.NativeShutdownAudioProgramming',
+    'shutdown_audio_programming._ShutdownProgrammingOperation',
     'virtual_keytone_epoch.VirtualKeytoneEpoch',
     'keytone_power_output_epoch.KeytonePowerOutputEpoch',
     'audio_runtime_epochs.AudioEpoch', 'audio_runtime_epochs.AudioRuntimeEpochManager',
@@ -311,13 +314,22 @@ def _prior_schemas_with_commanded_off(machine):
     return (legacy29, *older)
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_cancellation(machine):
     """An older archive gains only an unissued cancellation observer."""
     current = configuration(machine)
     added = ('native_receive_job_cancellation',)
     prior = ((dict(current, state_policy=COMMANDED_SHUTDOWN_POLICY), added),)
     return (*prior, *((config, tuple(dict.fromkeys((*omitted, *added))))
                        for config, omitted in _prior_schemas_with_commanded_off(machine)))
+
+
+def _prior_schemas(machine):
+    """Retain complete prior shutdown/cancellation receipts; add no input credit."""
+    current = configuration(machine)
+    added = ('shutdown_audio_programming',)
+    prior = ((dict(current, state_policy=RECEIVE_CANCELLATION_POLICY), added),)
+    return (*prior, *((config, tuple(dict.fromkeys((*omitted, *added))))
+                       for config, omitted in _prior_schemas_with_cancellation(machine)))
 
 
 def configuration_variants(machine):
@@ -465,9 +477,9 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY):
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -678,7 +690,8 @@ def after_load(machine):
             if operation._issued is not False or operation._step is not None or operation._parents is not None:
                 raise ValueError('New OT208 operation component has fabricated migration history')
             operation.backing = machine.board.config
-    for field in ('native_audio_programming_cycle', 'native_audio_programming_epoch'):
+    for field in ('native_audio_programming_cycle', 'native_audio_programming_epoch',
+                  'shutdown_audio_programming'):
         if field not in contract.get('added_components', ()):
             continue
         program = getattr(machine, field)
@@ -801,6 +814,17 @@ def _validate_data(machine):
         owner = getattr(machine, name, None)
         if owner is not None:
             owner.validate_state()
+    from .shutdown_audio_programming import NativeShutdownAudioProgramming
+    program = machine.shutdown_audio_programming
+    if selected:
+        if (type(program) is not NativeShutdownAudioProgramming or program.enabled is not True
+                or program.backing is not machine.board.afe.backing
+                or getattr(program._virtual_off, '__self__', None) is not machine.virtual_commanded_off
+                or getattr(program._afe_clear, '__self__', None) is not machine.opaque_afe_shutdown_clear):
+            raise ValueError('OT208 shutdown asset programming lost its selected independent source/authority')
+        program.validate_state()
+    elif program is not None:
+        raise ValueError('OT208 strict shutdown cannot import a selected asset programming actor')
     if machine.bpi.output is not None and not _uint(machine.bpi.output, 10):
         raise ValueError('Invalid OT208 native BPI immediate output latch')
     if machine.board.machine is not machine or machine.flash_bus is not None and (

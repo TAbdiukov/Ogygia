@@ -76,6 +76,7 @@ from .opaque_audio_off_cycle import OpaqueDSPAudioOffCycle
 from .analog_shutdown_cycle import AnalogShutdownCycle
 from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
 from .virtual_commanded_off import VirtualCommandedOffInput
+from .shutdown_audio_programming import NativeShutdownAudioProgramming
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .audio_runtime_factory import followup_resources
@@ -242,6 +243,13 @@ class OT208Board:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
         p = self.machine.profile
+        shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
+        if shutdown_program is not None:
+            value = shutdown_program.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if shutdown_program.sequence_pending:
+                    self.machine.arm_opaque_control_sequence(shutdown_program)
+                return value
         commanded_off = getattr(self.machine, 'virtual_commanded_off', None)
         if commanded_off is not None:
             value = commanded_off.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
@@ -784,6 +792,10 @@ class OT208Board:
         keytone_epoch = getattr(self.machine, 'virtual_keytone_epoch', None)
         epoch_request = (keytone_epoch is not None and keytone_epoch.preflight_native_request(
             address, width, value, pc=reg(15), sp=reg(13)))
+        shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
+        if (shutdown_program is not None and shutdown_program.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            return
         programming_epoch = getattr(self.machine, 'native_audio_programming_epoch', None)
         if (programming_epoch is not None and programming_epoch.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
@@ -1031,6 +1043,9 @@ class OT208Board:
             runtime_epochs = getattr(self.machine, 'audio_runtime_epochs', None)
             if runtime_epochs is not None:
                 runtime_epochs.observe_sherif_write(address, width, value, pc=reg(15), sp=reg(13))
+            shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
+            if shutdown_program is not None:
+                shutdown_program.observe_native_request(address, width, value, pc=reg(15), sp=reg(13))
             marker_input = getattr(self.machine, 'virtual_frame_marker', None)
             if (marker_input is not None and marker_input.observe_native_request(address, width, value,
                     pc=reg(15), sp=reg(13))):
@@ -1296,6 +1311,7 @@ class OT208Machine(CoreMachine):
         self.analog_shutdown_queued_zero = None
         self.virtual_commanded_off = None
         self.opaque_afe_shutdown_clear = None
+        self.shutdown_audio_programming = None
         self.native_audio_programming_epoch = None
         self.virtual_keytone_epoch = None
         self.keytone_power_output_epoch = None
@@ -2297,7 +2313,21 @@ class OT208Machine(CoreMachine):
             virtual_off_snapshot=policy.snapshot, latest_operation_snapshot=self.latest_native_audio_operation,
             analog_power_snapshot=self.analog_audio_power_request.snapshot,
             afe_start_snapshot=self.afe_pending_audio_start.snapshot, enabled=True)
+        program = NativeShutdownAudioProgramming(self.firmware.data, self.board.afe.backing,
+            memory_read=self.read, registers=lambda n:self.cpu.reg(n),
+            previous_programming_snapshots=lambda:self.native_audio_programming_epoch._previous(),
+            stop_snapshot=lambda:self.audio_runtime_epochs.active.stop.snapshot(),
+            off_snapshot=lambda:self.audio_runtime_epochs.active.off.snapshot(),
+            analog_shutdown_snapshot=lambda:self.audio_runtime_epochs.active.shutdown.snapshot(),
+            shutdown_zero_snapshot=self.analog_shutdown_queued_zero.snapshot,
+            virtual_off_snapshot=policy.snapshot, afe_clear_snapshot=clear.snapshot,
+            analog_power_snapshot=self.analog_audio_power_request.snapshot,
+            afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+            sherif_snapshot=self.board.sherif.snapshot, sherif_words=lambda:dict(self.board.sherif.known_words),
+            sherif_write_count=lambda:self.board.sherif.counts['writes'], device_clock=self.device_clock,
+            enabled=True)
         self.virtual_commanded_off, self.opaque_afe_shutdown_clear = policy, clear
+        self.shutdown_audio_programming = program
 
     def read(self, address, size):
         self.check_ordinary_memory_read(address, size)
@@ -2528,10 +2558,17 @@ class OT208Machine(CoreMachine):
                 native_audio_bridge.observe_native_stop(self, self.virtual_wt_stop_cycle)
             if manager.next_deadline() != before:
                 self.request_deadline_reschedule()
+        program = self.shutdown_audio_programming
+        if program is not None and address in program.hook_pcs:
+            self._check_opaque(program.observe_native_instruction, address)
 
     def observe_wt_stop_cycle_store(self, uc, access, address, width, value, user):
         self._check_opaque(self.audio_runtime_epochs.observe_native_store,
             address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+        program = self.shutdown_audio_programming
+        if program is not None:
+            self._check_opaque(program.observe_native_store,
+                address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
 
     def publish_wt_stop_cycle_irq(self):
         line = self.native_irq_line(31)
@@ -3270,6 +3307,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_commanded_off', None) is not None else None),
                     opaque_afe_shutdown_clear=(self.opaque_afe_shutdown_clear.snapshot()
                         if getattr(self, 'opaque_afe_shutdown_clear', None) is not None else None),
+                    shutdown_audio_programming=(self.shutdown_audio_programming.snapshot()
+                        if getattr(self, 'shutdown_audio_programming', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
                     virtual_keytone_start=(self.virtual_keytone_start.snapshot()
