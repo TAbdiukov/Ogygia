@@ -11,6 +11,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .dsp_runtime_request import _BPI_COLD_SETUP
+from . import receive_registered_task_context as registered
 
 
 def _guard(condition, detail):
@@ -60,6 +61,8 @@ def request_source(state):
 
 
 def callback_context(owner, sp, source):
+    if source.get('context_kind') == registered.TAG:
+        return registered.callback_context(owner, sp, source)
     _guard(sp == 0x40005C1C, 'the observed native HISR callback frame changed')
     producer, consumer = owner._u32(0xB9E3C), owner._u32(0xB9E40)
     _guard(((producer-consumer)&0xFFFFFFFF) == 3, 'this actual callback must retain its three native FIFO records')
@@ -108,6 +111,8 @@ def request_pair(timing, frame):
 
 
 def timing_context(owner, timing, candidate):
+    if candidate.get('context_kind') == registered.TAG:
+        return registered.timing_context(owner, timing, candidate)
     events = timing.get('timed_events')
     counter, tick = timing.get('counter'), timing.get('last_instruction')
     total = events.get('total_qbits') if isinstance(events, dict) else None
@@ -128,6 +133,9 @@ def timing_context(owner, timing, candidate):
 
 
 def initial_descriptor(initial, state):
+    context = initial.get('native_cold_receive_context') if isinstance(initial, dict) else None
+    if isinstance(context, dict) and context.get('context_kind') == registered.TAG:
+        return registered.initial_descriptor(initial, state)
     source = request_source(state)
     if source is None:
         _guard(not isinstance(initial, dict) or 'native_cold_receive_context' not in initial,
@@ -149,6 +157,8 @@ def initial_descriptor(initial, state):
 
 
 def deferred_callback_context(owner, context):
+    if context.get('context_kind') == registered.TAG:
+        return registered.deferred_callback_context(owner, context)
     producer, consumer = owner._u32(0xB9E3C), owner._u32(0xB9E40)
     _guard(consumer == context['fifo_producer'] and producer == (consumer+3)&0xFFFFFFFF
         and owner._ordinary(context['deferred_callback'], 8) == struct.pack('<2I',0x08183655,3)
@@ -166,7 +176,14 @@ def deferred_callback_context(owner, context):
 def validate_retained(owner):
     context = owner._cold_context
     if context is None:
+        if owner._next:
+            _guard(type(owner._first_tick) is int and type(owner._last_tick) is int
+                and owner._first_tick <= owner._last_tick
+                and owner._first_tick//32//5000 == owner._last_tick//32//5000 == 676,
+                'nonlegacy first-pass timing requires its actual sealed caller descriptor')
         return
+    if isinstance(context, dict) and context.get('context_kind') == registered.TAG:
+        return registered.validate_retained(owner)
     keys = {'request_digest', 'native_initial_history_sha256', 'frame_sp', 'fifo_producer', 'fifo_consumer',
         'consumed_callback', 'deferred_callback', 'marker_callback', 'interrupted_task',
         'callee_saved_registers', 'tdma_frame', 'validation_count'}
@@ -195,4 +212,6 @@ def validate_retained(owner):
 
 
 def snapshot(context):
+    if isinstance(context, dict) and context.get('context_kind') == registered.TAG:
+        return registered.snapshot(context)
     return deepcopy(context)

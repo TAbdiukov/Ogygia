@@ -97,7 +97,7 @@ def validate_credit_inputs(owner):
     words,serial,stage=owner._input_words,owner._input_serial,owner._input_stage
     _guard(all(type(n) is int for n in(words,serial,stage)) and 1641<words<=1644
         and serial==1+words//3 and stage==words%3, 'empty credit input budget/order changed')
-    record,code=request(owner,548);gain,table=gain_for(owner,548,code)
+    record,code=request(owner,548,for_input=False);gain,table=gain_for(owner,548,code)
     job,triplet,latest=owner._input_last_job,owner._input_triplet,owner._input_latest;last_stage=(words-1642)%3
     _guard(all(type(v) is dict for v in(job,triplet,latest))
         and job.get('first_deferred_receipt')==first_deferred(owner)

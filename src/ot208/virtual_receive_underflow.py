@@ -200,7 +200,13 @@ class VirtualReceiveUnderflowInputs:
         _guard(type(address) is int and address == expected_address and type(width) is int and width == 2
                and type(pc) is int and pc == expected_pc, 'only the exact nine ordered native halfword reads are supported')
         slot, stage = divmod(self._next, 3)
-        cold = cold_job.request_source(self._request())
+        request_source = self._request()
+        cold = cold_job.request_source(request_source)
+        if cold is None:
+            # This separate registered-task proof supplies no BPI setup ledger,
+            # word, request credit or timing event. It only binds native callers.
+            cold = cold_job.registered.request_source(request_source,
+                task_address=self._u32(0x40006594))
         _guard(self._cold_context is None or cold is not None, 'a sealed cold descriptor lost its original native request source')
         _guard(cold is None or self._next == 0 or self._cold_context is not None,
             'missing cold first-input history cannot be reconstructed after an issued word')

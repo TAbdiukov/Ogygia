@@ -428,3 +428,115 @@ five-store prefix are visible. All earlier request/input/source histories
 compare unchanged and new inputs remain1644. No command549 has yet been
 accepted by the new owner. Fresh returned-credit-bound CPU output capture and
 the subsequent input epoch are the next unimplemented boundaries.
+
+## Fresh CPU batch and first resumed receive epoch
+
+`receive_job_epoch_after_credit.py` now captures the first four native
+commands549..552 after the recorded credit return. It independently validates
+the stored old548 input/BPI/credit stages rather than inferring permission from
+current RAM1096. The first packet accounts for the actual single extra BPI data
+write and its new five-store prefix; subsequent packets retain the absolute
+cursor. Native BPI totals3570/3575/3580/3585, each actual store and each next-PC
+commit are retained. Partial command549 and complete552 histories normal-load
+and pass whole-state equality, including256 native no-input continuations.
+The26 after-credit checks pass with zero skips.
+
+The resulting actual archive is
+`runs/persistent-job2-after-credit-20261104-034500/next-boundary.ppst`, SHA-256
+`0ed9ab65f7c8045da651172e815be4b3cdb7f8590626fda3855be5a0ed507ee6`,
+before own549's first H16 read at081835CE,
+CPU74254496/device123468609. Issued556/consumed548/limit1096, global pending
+720/712/result712 and MCU720/716 agree. Flags are back to0/2, current channels
+0..3/gains360 and saved3/360. The actual frame is771/validation772, DTIRQ180
+and FIFO1130/1127. Marker consumption remains179; its actual unconsumed
+pending request advanced584 to588, superseded404 to408, and producer ordinal
+16480 to16588, with accepted barrier16459 retained. Protected earlier request,
+input, source and credit histories compare unchanged; new words are still1644.
+
+`receive_job_epoch_resume.py` joins this genuinely renewed epoch. It requires a
+fresh actual current-frame request/withdrawal pair after the empty callback,
+plus the tracked unconsumed-marker replacements and retained consumption
+barrier. It does not assume an immediate next frame or reconstruct a request
+from elapsed time. Each resumed sample also needs its own accepted command and
+next-PC commit carrying the actual native credit receipt SHA. The normal parser
+preserves the original end, first9, first12, empty548 and credit receipts as its
+current job/batch advances. Full historical validation runs at accepted CPU
+outputs and state load; each sample uses a bounded one-request query and the
+recorded credit-chain join.
+
+The26 resumed checks pass with zero skips, including native next-nine reads /
+conversion/publication, stale/source/timing/token/credit negatives, and normal
+Machine partial-word through following556-command save/load equality with256
+native no-input continuations. `OT208_JOB2_AFTER_CREDIT_STATE` points to the
+pre-command549 archive; `OT208_JOB2_RESUME_STATE` points to the pre-input549
+archive above. The currently supported normal interval extends to own1095,
+with its next empty/credit boundary1096 still diagnostic pending actual capture.
+No later job or physical DSP/RF completion is established.
+
+## Native audio transition during the second receive interval
+
+`receive_job_epoch_audio.py` records CPU-authored audio activity that actually
+coexists with job2. It does not supply an audio reply, sample, DSP result or
+interrupt. The pending branch requires the exact six-word native packet at
+45BAC, `[0,0,1,0,08184AF9,00020040]`, BB4C0 zero, the copied flag/enqueue code
+and the original receive caller/queue guards. The active branch requires the
+actual first AFE start, its configuration900 read/reassert and captured VBI838.
+Those existing owners remain pending. Their bound callbacks are reused; there
+is no reconstructed audio history or additional serialized owner field.
+
+The actual pending boundary is
+`runs/persistent-job2-resume-20261104-040500/next-boundary.ppst`, SHA-256
+`a6db87064ff2cfb33bd3182128a20965431a8e8da675c2ac3ea894b10c5e26b0`.
+It is before own600's deferred read, CPU76334473/device125548586, with1797
+words,604 new pending commands and flags2/2. The following actual capture,
+`runs/persistent-job2-pending-audio-20261104-041500/next-boundary.ppst`, SHA-256
+`ca8ea5d605ff8b5a5a4f0b71ff087d0ff686d7484a5fb37a2d7391a9dad7ac67`,
+is before own604, CPU76494473/device125708586. It retains1809 words and608
+commands; flags are0/1002. AFE/VBI outputs and the fresh initial playback MCU1
+request have executed natively. The already selected initial reply2 is still
+unused at this boundary.
+
+This first active epoch has the observed two-entry result schedule rather than
+the usual three-entry schedule. Its retained marker193 covers own604..607.
+The helper binds that single omitted-marker epoch to the immediately preceding
+completed pending-audio input603. It cannot infer eligibility from state10,
+repeat the omission in another epoch or edit marker counters. The next capture,
+`runs/persistent-job2-active-audio-20261104-043000/next-boundary.ppst`, SHA-256
+`590a5fa1b0b7f89352701d94149aaf091929abf42921b153197e1ed40ca9c221`,
+is before own608, CPU76654473/device125868586. The three-entry schedule has
+returned, words total1821 and612 commands remain pending. The normal join
+requires actual completed607, the later native epoch, the same marker193,
+matching request/superseded deltas, the retained accepted barrier and a later
+MCU producer ordinal. Both transition receipts remain immutable as later
+normal batches advance. No elapsed-time estimate creates marker credit.
+
+The actual continuation reaches the second exhausted interval at
+`runs/persistent-job2-marker-resume-20261104-044500/next-boundary.ppst`, SHA-256
+`5694d9a6942eba354f0037d046d62dda0f6e68e34ec86447c79506008b1ac2d2`.
+It stops before own1096's first deferred read at0818365E,
+CPU84068045/device145388586. New-issued1096/consumed1095/limit1096, global
+pending1260/1259/result1259 and MCU1260/1260 agree. All1096 new DSP commands
+remain pending in their output owner;3285 virtual words cover own1..1095.
+The original164 requests/480 words, first9/12, original software end, first548
+and actual first native-credit receipt compare unchanged. The native initial
+playback consumer used its separately approved single reply2 at
+device125875451/kernel604 after its actual request/wait; that supplies no
+physical audio or DSP execution claim. AFE/VBI requests remain pending.
+
+All four captures use declared immutable V36 source copies with explicit
+receive-module overlays and empty copy/execution source-change lists. No new
+contact, ordinary guest-memory patch or reconstructed history was supplied.
+The239.24-second progress interval includes eight complete checkpoint saves;
+it is not a physical timing or emulator-speed claim. Pending, active and
+normal-after-omission tests pass12,18 and17 checks respectively with zero
+skips. Together with the26 after-credit and26 resumed cases, they exercise99
+checks (99 passed together in288.40seconds), including native conversion/publication, unchanged earlier receipts,
+strict stale/missing/transposed source negatives, partial-input complete-state
+roundtrips and256 native no-input continuations. Two additional genuine1096
+boundary cases pass with zero skips in62.93seconds: full normal-archive
+save/load graph equality and strict rejection of the next unvisited triplet
+without changing prior request/input receipts. Set
+`OT208_JOB2_SECOND_CREDIT_STATE` to the final archive above for these cases.
+The next empty1096 triplet
+and later native credit store remain diagnostic until separately checked;
+full cold Home and changed-setting persistence remain open.

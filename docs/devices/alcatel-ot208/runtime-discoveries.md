@@ -2857,3 +2857,35 @@ and896 completed FM masks before a new receive-input context diagnostic at
 prefix during investigation. The original underflow consumer's new native
 slot/caller must be proved before supplying another test word. Native
 SIM-present Home and final shutdown remain open.
+
+## Registered receive callers and the next scan window — 2026-11-04
+
+**CONFIRMED:** the TEST SIM path now executes its first nine selected virtual
+words through the original conversion, filtering and three result publications.
+The [registered NVRAM caller proof](receive-nvram-caller-context.md) binds its
+actual saved task frame and digital timing request. No BPI initial-setup ledger
+is inferred. The resulting normal archive is at CPU101064171/device112589253;
+the later clean deferred boundary reaches66 test-card transactions, PC0818365E,
+CPU101223566/device112748648. This slice supplies no deferred word at that new
+caller until its separate proof is checked.
+
+**DISPROVED:** receive callbacks always inherit MMI's literal high registers.
+The actual interrupted NVRAM task supplies different unused values.
+**DISPROVED:** callback R8/R9 must correspond to saved R8/R9. The native IRQ
+save code stages saved R5/R6 into those temporaries. The proof retains that
+actual mapping and the saved R11/frame pointer. Erasing the tagged703-frame
+receipt cannot turn it into the older676-frame legacy case.
+
+**CONFIRMED checked scan slice:** the persisted second job now retains1096
+new pending command records and1095 original-CPU software results/3285 virtual
+words. Its actual first credit store/return remains1096. Native pending/active
+startup-audio branches and one real omitted-marker transition retain their
+own request, FIFO, timing and historical joins. No audio reply, marker event,
+DSP completion or further credit is supplied by those receive guards.
+
+Independent immutable validation groups pass101 checks without skips and152
+checks with one unconfigured older raw-capture fixture skip. That skipped case
+is not counted as passed. The latter group includes the real registered-task
+nine-word execution/archive cases and the existing Home, Hash, native IMEI and
+headless shared-preview regressions. Later receive credit, SIM-present Home,
+full persisted reboot/settings durability and final shutdown remain open.

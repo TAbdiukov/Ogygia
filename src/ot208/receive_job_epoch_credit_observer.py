@@ -146,6 +146,10 @@ def validate_credit_release(owner):
                 'a changed native limit cannot reconstruct a missing credit receipt')
         return
     state=job[KEY]
+    if isinstance(state,dict) and state.get('returned') is not None:
+        from .receive_job_epoch_after_credit import returned_credit
+        returned_credit(owner)
+        return
     _guard(type(state) is dict, 'stored credit must be a native receipt object')
     pre=state.get('pre')
     _guard(type(state) is dict and type(pre) is dict and pre.get('pc')==ENTRY

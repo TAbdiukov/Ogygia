@@ -192,6 +192,10 @@ the current virtual-board identity and deterministic seed inputs.
 ## Evidence index
 
 - [M0/M1 backlog](backlog.md)
+- [Current feature milestones and remaining acceptance](runtime-feature-milestones.md)
+- [Native IRQ/SIM execution preserving unknown FM saved lanes](fm-irq-spill-evidence.md)
+- [Resource99 shutdown stop and partial analog-control clear](shutdown-analog-low2.md)
+- [Bounded host work and measured performance scope](performance.md)
 - [Authentic startup-frame acceptance](first-frame.md)
 - [Verified native post-logo animation image](post-logo-animation.md)
 - [Native no-SIM standby and input-readiness evidence](no-sim-standby.md)

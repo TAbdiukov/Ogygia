@@ -58,6 +58,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return super()._context(address,sp,logical_offset=self.global_output_base)
 
     def _sources(self):
+        if self._input_words==1644 and len(self._requests)>=548:
+            from .receive_job_epoch_after_credit import sources
+            return sources(self)
         if self._input_words>12:
             from .receive_job_epoch_pipeline import pipeline_sources
             return pipeline_sources(self)
@@ -88,6 +91,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return runtime,cancel,receive,parents
 
     def _job_proof(self,serial,producer):
+        if self.global_output_base+548<=serial<self.global_output_base+552:
+            from .receive_job_epoch_after_credit import job_proof
+            return job_proof(self,serial,producer)
         if serial>=self.global_output_base+8:
             from .receive_job_epoch_pipeline import pipeline_job_proof
             return pipeline_job_proof(self,serial,producer)
@@ -112,6 +118,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             result_fifo_consumer=queue[24],scheduling_retired=False,predecessor_history_sha256=digest(parents))
 
     def _bpi_prefix_proof(self,bpi,words,serial,job):
+        if serial>=self.global_output_base+548:
+            from .receive_job_epoch_after_credit import bpi_prefix
+            return bpi_prefix(self,bpi,words,serial,job)
         original=self._original_requests()['requests'][-1]
         previous=self._requests[-1] if self._requests else original
         cursor=previous.get('bpi_prefix_proof');anchor=original.get('bpi_prefix_proof')
@@ -209,7 +218,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             and all(type(rows) is list for rows in(self._requests,self._pre_stores,self._commits)),
             'stored epoch selection or native history is invalid')
         count,committed=len(self._requests),len(self._commits)
-        _guard(0<=committed<=count<=min(548,self._output_limit) and count-committed<=1 and len(self._pre_stores)==count
+        from .receive_job_epoch_resume import normal_limit
+        _guard(0<=committed<=count<=min(normal_limit(self),self._output_limit) and count-committed<=1 and len(self._pre_stores)==count
             and (self._pending_commit is None or type(self._pending_commit) is int)
             and self._pending_commit==(committed if count>committed else None)
             and (self.enabled or count==0)
@@ -261,8 +271,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 and pre['registers'][13]==self._sp
                 and record.get('native_job',{}).get('address')==self.job_address
                 and record.get('native_job',{}).get('predecessor_history_sha256')==digest(self._parents)
-                and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index
-                and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index,
+                and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index+(1 if index>548 else 0)
+                and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index+(1 if index>=548 else 0),
                 'stored new request lost its actual caller/frame/BPI/output receipt')
             if 4<=index<8:
                 job=record['native_job']
@@ -272,6 +282,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                         issue_limit=548,issue_index=8,consume_index=0,pending_job_producer=172,
                         pending_job_consumer=163,result_fifo_producer=167,result_fifo_consumer=163).items()),
                     'stored second batch lost its own actual first-pass/native FIFO proof')
+            elif 548<=index<552:
+                from .receive_job_epoch_after_credit import validate_output
+                validate_output(self,index,record)
             elif index>=8:
                 from .receive_job_epoch_pipeline import validate_pipeline_output
                 validate_pipeline_output(self,index,record,pre)
@@ -291,15 +304,18 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             completed=len(self._requests)==len(self._commits)==self._output_limit,sequence_pending=False,
             pending_commit=self._pending_commit,predecessor_history=deepcopy(self._parents),
             invalidating_native_observation=deepcopy(self._invalid),issued_test_words=self._input_words,
-            input_scope=('DELIBERATE VIRTUAL underflow for observed job2 only; normal first548-credit pipeline; physical RF/DSP meanings UNKNOWN'
+            input_scope=('DELIBERATE VIRTUAL underflow for observed job2 only; actual native request/credit pipeline; physical RF/DSP meanings UNKNOWN'
                 if self._input_enabled else 'strict; no replacement-job sample, companion word, status, IRQ or completion is supplied'))
 
     def snapshot(self):
         result=dict(self._metadata(),requests=deepcopy(self._requests),
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
         if self._input_enabled:
-            result.update(virtual_job_input_limit=3*JOB_TARGET,supported_virtual_input_prefix=3*548,
-                supported_native_output_prefix=548,
+            from .receive_job_epoch_resume import normal_limit
+            cap=normal_limit(self)
+            result.update(virtual_job_input_limit=3*JOB_TARGET,
+                supported_virtual_input_prefix=(3*(cap-1) if cap>548 else 3*548),
+                supported_native_output_prefix=normal_limit(self),
                 next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
                 native_first_input_context=deepcopy(self._input_context),latest_virtual_input=deepcopy(self._input_latest),
                 first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)

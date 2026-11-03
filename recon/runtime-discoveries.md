@@ -836,3 +836,20 @@ An unchanged continuation reaches896 completed FM masks and64 test-card
 transactions, then diagnoses the first receive consumer's changed slot/caller
 at081835CE. This is the next evidence task, not SIM-present Home acceptance.
 See [native IRQ evidence](../docs/devices/alcatel-ot208/fm-irq-spill-evidence.md).
+
+## OT-208 registered receive and second scan window — 2026-11-04
+
+CONFIRMED: the first NVRAM-interrupted receive executes nine already-selected
+virtual words and publishes three native results. Its saved source is a closed
+registered-task tag, separate from BPI initial-setup evidence. The following
+clean deferred boundary has66 test-card transactions. DISPROVED: callback high
+registers must be the old MMI constants, or R8/R9 must derive from saved R8/R9;
+the actual copied IRQ code stages saved R5/R6 instead. Required task/frame/
+FIFO/timing evidence stays explicit and missing tags reject.
+
+The checked second-job window retains1096 captured pending commands and1095
+native software results/3285 virtual words, including real startup-audio and
+omitted-marker transitions. The next empty1096 input remains diagnostic in
+this slice; no further limit or DSP completion is inferred. Immutable groups
+pass101/0skip and152/1older-fixture-skip; skips are not passes. Existing native
+Home/IMEI and headless shared previews remain checked.

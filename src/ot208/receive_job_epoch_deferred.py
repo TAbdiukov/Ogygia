@@ -29,12 +29,25 @@ class _View(_GuardView):
     def _batch(self):return self.owner._input_batch
     _context=VirtualReceiveJobUnderflowInputs._context
 
+    def _audio_active_proof(self):
+        return VirtualReceiveJobUnderflowInputs._audio_active_proof(self)
+
+    @property
+    def _afe_start(self):
+        provider=getattr(self.owner._original_receive,'__self__',None)
+        return getattr(provider,'_afe_start',None)
+
+    @property
+    def _vbi_notification(self):
+        provider=getattr(self.owner._original_receive,'__self__',None)
+        return getattr(provider,'_vbi_notification',None)
+
 
 def _request(owner,serial):
     query=owner.request_snapshot_for(164+serial)
     request,pre,commit=(query.get(k) for k in('request','native_pre_store','native_commit'))
     _guard(query.get('enabled') is True and query.get('request_count')==query.get('pending_request_count')==len(owner._requests)
-        and 8<=len(owner._requests)<=548
+        and 8<=len(owner._requests)<=2740
         and isinstance(request,dict) and isinstance(pre,dict) and isinstance(commit,dict)
         and request.get('job_serial')==2 and request.get('job_logical_serial')==serial
         and request.get('logical_serial')==164+serial and request.get('slot')==(serial-1)%4
