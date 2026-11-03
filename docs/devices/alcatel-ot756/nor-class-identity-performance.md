@@ -115,3 +115,10 @@ The private helper binding is loaded from the checked companion; the original
 Python bindings remain available for rollback. Evidence is
 `shared-menu-install-001/live-class-shape-adoption.json`. Live installation and
 reboot/play acceptance remain a separate [Java evidence record](jar-transfer-evidence.md).
+
+A second bounded diagnostic profile at Q180958–181057 records 18,690
+instructions, 396 raw ticks and 96 NOR completions. The former class-scan
+generator is absent; 8,585 fresh native scans take0.248 cumulative seconds
+under profiling. Other guards remain. This confirms use of the new path,
+not a throughput comparison with the earlier, different native work window.
+Artifacts: `shared-menu-install-001/live-profile-post-100.*`.

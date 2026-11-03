@@ -434,7 +434,7 @@ def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
         attach(window, channels_for('alcatel-ot756'))
         assert window.screen.get_height() == before < 656
         open_interfaces(window)
-        assert tuple(window.interface_items) == (('wired', 'open'), ('uart0', 'open'), ('uart1', 'open'))
+        assert tuple(window.interface_items) == (('wired', 'open'), ('uart0', 'open'), ('uart1', 'open'), ('', 'send_file'))
         for name in ('wired', 'uart0', 'uart1'):
             click(window, window.interface_items[name, 'open'])
             assert window.screen.get_rect().contains(window.interface_menu_rect)

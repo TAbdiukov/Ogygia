@@ -97,7 +97,10 @@ def choose_phone_file():
         root.withdraw()
         root.attributes('-topmost', True)
         return filedialog.askopenfilename(parent=root, title='Send file to phone',
-            filetypes=(('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
+            filetypes=(('Phone files', '*.jpg *.jpeg *.gif *.bmp *.png *.jar *.mid *.midi *.wav *.amr *.mp3'),
+                       ('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
+                       ('Java apps', '*.jar'),
+                       ('Sounds', '*.mid *.midi *.wav *.amr *.mp3'),
                        ('All files', '*.*'))) or None
     finally:
         root.destroy()

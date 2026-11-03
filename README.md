@@ -235,9 +235,7 @@ describe the corresponding native menu routes.
 
 The shared menu bar provides:
 
-- **File**: open firmware or close. OT-756 also offers **Send file to phone…**
-  through its [native filesystem bridge](docs/devices/alcatel-ot756/file-transfer.md).
-  Opening another image saves the current
+- **File**: open firmware or close. Opening another image saves the current
   phone's storage before launching the selected device.
 - **NVRAM**: **Import NVRAM…**, **Export NVRAM…** and confirmed **Reset NVRAM…**.
 - **Phone**: reset and **Change language**
@@ -247,6 +245,8 @@ The shared menu bar provides:
   **Screen and D-pad rotation**. OT-715 also offers **Enable Cyberpoint game** in
   its **Hack** section; changing it restarts the phone and retains storage.
 - **Interfacing**: native AT and serial console, command-line or TCP endpoint selection.
+  OT-756 also offers **Send file to phone…** through its
+  [native filesystem bridge](docs/devices/alcatel-ot756/file-transfer.md).
 - **Help**: Legacy Computing Wiki, ROMphonix Club support Discord and About.
 
 Rotation buttons are visible by default on OT-715 and hidden by default on LG W5200, OT-756 and OT-208.

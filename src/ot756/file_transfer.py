@@ -2,8 +2,9 @@
 
 This is an explicit native-API bridge, not an optical/cable protocol. The host
 supplies arguments on a verified suspended GUI task stack. Original firmware
-creates the album link, allocates, writes, closes and reads the file; original
-tasks, interrupts and NOR commits continue through ordinary Machine.run.
+allocates, writes, closes and reads the file, creates media links where needed,
+and queues its original Java installer for JARs. Original tasks, interrupts and
+NOR commits continue through ordinary Machine.run.
 """
 from collections import deque
 from hashlib import sha256
@@ -20,6 +21,13 @@ RECEIVE_RETURN, GUI_POLL_RETURN, GUI_CHANNEL = 0x03E3D6A3, 0x03DF5CBB, 0x032A69E
 CREATE, WRITE, CLOSE = 0x03C43648, 0x03B2E80C, 0x03B2DD5C
 OPEN, READ = 0x03B2DCC8, 0x03B2E53E
 LOOKUP, FLUSH_QUERY, SLEEP = 0x03B31578, 0x03B35174, 0x03B7C0E8
+JAVA_INSTALL, JAVA_GLOBAL, JAVA_CONTEXT = 0x03B025BC, 0x033BE1AC, 0x033BE2F0
+JAVA_MODULE, JAVA_MESSAGE = 0x5002, 0x5318
+JAVA_CODE = ((JAVA_INSTALL, 0x36), (0x03CEEF5A, 0x28), (0x03CEEE96, 0x66),
+             (0x03CEEFB2, 0x4E), (0x03B00162, 0x7C), (0x03B01960, 0xC),
+             (0x03B012AC, 0x6B4), (0x03CF09DC, 0x36),
+             (0x03B1BA0C, 0x50), (0x03B1B9FC, 8), (0x03B028E8, 8),
+             (0x03CEF09C, 8), (0x03B002F8, 4), (0x03CF0A14, 4))
 CODE = ((0x254, 0x14), (0x03C417DA, 0x568), (CREATE, 0x2EE),
         (0x03B2D6B0, 0x77A), (0x03B2E080, 0x61C), (WRITE, 0x10),
         (LOOKUP, 0x44), (FLUSH_QUERY, 0x3C), (0x03B3586C, 8),
@@ -40,7 +48,8 @@ FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
            '.midi': (5, 4, '.MID', '/UD/SOUND/MELO'),
            '.wav': (5, 7, '.WAV', '/UD/SOUND/MELO'),
            '.amr': (5, 3, '.AMR', '/UD/SOUND/MELO'),
-           '.mp3': (5, 6, '.MP3', '/UD/SOUND/MELO')}
+           '.mp3': (5, 6, '.MP3', '/UD/SOUND/MELO'),
+           '.jar': (28, 36, '.JAR', '/UD/JAVA')}
 _owners, _borrowed, _unfinished = WeakKeyDictionary(), WeakKeyDictionary(), WeakKeyDictionary()
 
 
@@ -57,7 +66,7 @@ def before_save(machine):
     owner = _owners.get(machine)
     owner = owner() if owner is not None else None
     if owner is not None:
-        if owner._handoff is not None:
+        if owner._handoff is not None or owner._java_workflow is not None:
             raise ValueError('Finish sending the file before saving, or reset the phone')
         owner.cancel_pending()
 
@@ -67,7 +76,7 @@ def prepare_file(path):
     source = Path(path)
     kind = FORMATS.get(source.suffix.lower())
     if kind is None:
-        raise ValueError('Choose a JPG, GIF, BMP, PNG, MIDI, WAV, AMR or MP3 file')
+        raise ValueError('Choose a JPG, GIF, BMP, PNG, MIDI, WAV, AMR, MP3 or Java JAR file')
     stem = source.stem
     if (not 1 <= len(stem) <= 36 or not stem.isascii()
             or any(not (c.isalnum() or c in ' _-') for c in stem)):
@@ -83,8 +92,12 @@ def prepare_file(path):
             decode(payload)
         except (ValueError, TypeError) as error:
             raise ValueError('Choose a supported baseline JPEG: '+str(error)) from error
-    return dict(stem=stem, category=category, media=media, payload=payload,
-                path=directory + '/' + stem + suffix, sha256=sha256(payload).hexdigest())
+    request = dict(stem=stem, category=category, media=media, payload=payload,
+                   path=directory + '/' + stem + suffix, sha256=sha256(payload).hexdigest())
+    if suffix == '.JAR':
+        from .java_package import inspect_jar
+        request['java_package'] = inspect_jar(payload)
+    return request
 
 
 class NativeFileTransfer:
@@ -106,11 +119,79 @@ class NativeFileTransfer:
         self._begin_token, self._return_token = object(), object()
         self.last_result = None
         self.recent = deque(maxlen=16)
+        self._java_observer = self._java_workflow = None
+        self._display_request = None
+        self._sequence = 0
         _owners[machine] = ref(self)
 
     @property
     def busy(self):
-        return self.requested is not None or self.active is not None
+        return (self.requested is not None or self.active is not None
+                or self._java_workflow is not None)
+
+    @property
+    def progress(self):
+        """Presentation facts sampled from existing work, without guest reads."""
+        request = self._display_request
+        if request is None:
+            return None
+        w = self.active
+        receipt = self.last_result or {}
+        workflow = self._java_workflow
+        size = len(request['payload'])
+        row = dict(transfer_id=request['transfer_id'], filename=request['filename'], size=size,
+                   accepted=0, verified=0, verification_complete=False, durable=False,
+                   java=request['media'] == 36, java_install_requested=False, installed=False,
+                   active=self.busy, stage='waiting', detail='Waiting for a safe phone task boundary.',
+                   error=None, rejected=False, completed=[])
+        if receipt:
+            row.update({key: receipt[key] for key in ('accepted', 'verified', 'verification_complete',
+                'durable', 'java_install_requested', 'installed', 'error', 'rejected') if key in receipt})
+            if receipt.get('java_install_requested'):
+                row['completed'] = ['sending', 'cleanup', 'verifying']
+        if workflow is not None:
+            row.update(accepted=size, verified=size, verification_complete=True,
+                       java_install_requested=True, durable=True, stage='installing',
+                       installation_accepted=workflow['phase'] == 'verifying',
+                       completed=['sending', 'cleanup', 'verifying'],
+                       detail='The phone is processing the app. Respond to any installation question on the phone.')
+        if w is not None:
+            phase = w['phase']
+            post_install = w['request'].get('post_install', False)
+            row.update(accepted=size if w['request']['verify_only'] else w['offset']+w.get('accepted_partial', 0),
+                       verified=w['verified'], verification_complete=w.get('verification_complete', False),
+                       stage='sending', detail='The phone is accepting file data.')
+            if w['offset'] == size or w['request']['verify_only']:
+                row['completed'] = ['sending']
+            if phase in ('flush_query', 'flush_sleep', 'close', 'error_close'):
+                busy = w.get('last_flush_busy')
+                detail = ('The phone is reclaiming flash space and saving queued changes.' if busy == 3 else
+                          'The phone is reclaiming flash space.' if busy == 1 else
+                          'The phone is saving queued changes.' if busy == 2 else
+                          'Waiting for the phone to finish its storage work.')
+                row.update(stage='cleanup', detail=detail)
+            elif phase in ('verify_lookup', 'verify_open', 'read', 'verify_close'):
+                row.update(stage='verifying', completed=['sending', 'cleanup'],
+                           detail='Reading back the original bytes and checking the end of the file.')
+            elif phase == 'java_install':
+                row.update(stage='installing', durable=True,
+                           completed=['sending', 'cleanup', 'verifying'],
+                           detail='Sending the installation request to the phone’s Java service.')
+            if post_install:
+                row['detail'] = 'The app was accepted. '+row['detail']+' Keep the phone running.'
+            if w.get('error'):
+                row.update(rejected=w.get('rejected', False),
+                           detail=w['error']+' The phone is closing the file and finishing storage cleanup.')
+        elif workflow is None and receipt:
+            row.update(stage='done' if receipt['status'] == 'PASS' else 'error', active=False,
+                       detail=(receipt.get('error') or 'The file could not be confirmed.'
+                               if receipt['status'] != 'PASS' else
+                               'Open JBlend to play the installed app.' if receipt.get('installed') else
+                               'The file was saved and its original bytes were verified.'))
+        if self.machine.halted is not None and self.busy:
+            row.update(stage='error', active=False, error=str(self.machine.halted),
+                       detail='Reset or load the phone before trying again.')
+        return row
 
     def request(self, path):
         self._queue(path, verify_only=False)
@@ -140,8 +221,20 @@ class NativeFileTransfer:
                     raise ValueError('Choose a file separate from firmware and phone storage')
         request = prepare_file(path)
         self._code()
+        if request['media'] == 36 and not verify_only:
+            self._java_code()
+            self._java_ready()
+        self._sequence += 1
+        request.update(transfer_id=self._sequence, filename=source.name)
+        self._display_request = request
         self.last_result = None
-        self.requested = dict(request, queued=m.quanta, verify_only=verify_only)
+        self._queue_prepared(request, verify_only=verify_only)
+
+    def _queue_prepared(self, request, *, verify_only, post_install=False):
+        """Queue a fresh request, retaining the originally selected immutable bytes."""
+        m = self.machine
+        self.requested = dict(request, queued=m.quanta, verify_only=verify_only,
+                              post_install=post_install)
         if self.hook is None:
             self.hook = m.uc.hook_add(UC_HOOK_CODE, self._boundary, begin=BOUNDARY, end=BOUNDARY)
         m.trace('host', 'file_transfer_queued', path=request['path'], size=len(request['payload']),
@@ -150,6 +243,12 @@ class NativeFileTransfer:
 
     def cancel_pending(self):
         if self.requested is not None and self.active is None:
+            if self._java_workflow is not None:
+                raise ValueError('Finish installing the app before saving, or reset the phone')
+            self.last_result = dict(status='FAIL', path=self.requested['path'],
+                size=len(self.requested['payload']), accepted=0, verified=0, durable=False,
+                verification_complete=False, rejected=False,
+                error='Sending was cancelled before the phone opened a file.')
             self.requested = None
 
     def _read(self, address, size):
@@ -183,6 +282,30 @@ class NativeFileTransfer:
             m.rom_library._original(address, count)
         if m.read(0x1B838, 0x128) != image.data[0xFDAD94:0xFDAEBC]:
             raise ValueError('Native file-transfer receive code differs')
+        request = self.active['request'] if self.active is not None else self.requested
+        if request is not None and request['media'] == 36 and not request['verify_only']:
+            self._java_code()
+
+    def _java_code(self):
+        for address, size in JAVA_CODE:
+            self.machine.rom_library._original(address, size)
+
+    def _java_ready(self):
+        """Require the original constructed service and a registered channel."""
+        g, context = JAVA_GLOBAL, JAVA_CONTEXT
+        if (self._word(g) != 0x03B1BA0C or self._word(context) != 0x03B1B9FC
+                or tuple(self._word(context+4*i) for i in range(1, 6))
+                    != (g+0xC, g+0x190, g+0x10, g+0xF8, g+0x22C)
+                or self._read(g+576, 1) != b'\0'):
+            raise ValueError('Wait for the phone Home screen and an idle JBlend before sending a Java app')
+        count = self._read(0x033BBBD4, 1)[0]
+        if not 1 <= count <= 8:
+            raise ValueError('Native JBlend module registry is unavailable')
+        channels = [int.from_bytes(self._read(0x033BBBDC+8*i, 2), 'little')
+                    for i in range(count) if self._word(0x033BBBD8+8*i) == JAVA_MODULE]
+        if len(channels) != 1 or not 0 < channels[0] <= 255:
+            raise ValueError('Native JBlend installation channel is unavailable')
+        return channels[0]
 
     def _owner(self):
         m, c = self.machine, self.machine.cpu
@@ -388,7 +511,36 @@ class NativeFileTransfer:
                    full_cpu_restored=True, native_call_opportunities=m.quanta-w['started'],
                    native_irq_entries=m.irq_entries-w['irqs'], policy='host native-API import')
         row.update(operation='verify-existing' if w['request']['verify_only'] else 'import',
-                   durable=not error, native_flush_history=w['flush_history'])
+                   durable=not error or w.get('storage_verified', False),
+                   native_flush_history=w['flush_history'],
+                   accepted=w['offset']+w.get('accepted_partial', 0),
+                   verification_complete=w.get('verification_complete', False),
+                   rejected=w.get('rejected', False), native_error=w.get('native_error'))
+        package = w['request'].get('java_package')
+        if package is not None:
+            row.update(java_install_requested=w.get('java_install_requested', False),
+                       java_name=package['name'], java_vendor=package['vendor'],
+                       java_version=package['version'])
+            if w.get('java_install_requested'):
+                row.update(java_channel=w['java_channel'], java_message=JAVA_MESSAGE,
+                           java_request_return=w['java_request_return'])
+        if w['request'].get('post_install'):
+            workflow = self._java_workflow
+            terminal = dict(workflow['receipt'], status=row['status'], error=error,
+                            installed=not error, persistence_confirmed=not error,
+                            durable=not error, native_installer=workflow['event'],
+                            post_install_verification=row)
+            if error:
+                terminal['error'] = 'The app was accepted, but its saved file could not be confirmed: '+error
+            row = terminal
+            self._java_workflow = None
+        elif w.get('java_install_requested'):
+            self._java_workflow = dict(observer=self._java_observer, request=w['request'],
+                                       receipt=row, phase='waiting')
+            self._java_observer = None
+        elif self._java_observer is not None:
+            self._java_observer.close()
+            self._java_observer = None
         self.last_result = row
         self.recent.append(row)
         self.active = self.requested = None
@@ -397,14 +549,43 @@ class NativeFileTransfer:
         self.guard_hook = None
         m.trace('host', 'file_transfer_finished', **row)
 
+    def _poll_java(self):
+        """Consume passive terminal evidence only after the validated producer return."""
+        flow = self._java_workflow
+        if flow is None or flow['phase'] != 'waiting':
+            return
+        event = flow['observer'].result
+        if event is None:
+            return
+        flow['observer'].close()
+        event = dict(event, producer_return_confirmed=True)
+        flow['event'] = event
+        if event['status'] == 'native-installer-succeeded':
+            flow['phase'] = 'verifying'
+            # A distinct native read/drain request proves the bytes survived
+            # installer work. No second install, old age, or source reread.
+            self._queue_prepared(flow['request'], verify_only=True, post_install=True)
+            return
+        rejected = event['status'] == 'native-installer-rejected'
+        error = (f"The phone rejected the Java app (firmware reason {event['reason']:#x})."
+                 if rejected else 'The phone’s installation result could not be verified. Check JBlend on the phone.')
+        row = dict(flow['receipt'], status='FAIL', error=error, rejected=rejected,
+                   installed=False, persistence_confirmed=False, durable=False,
+                   native_installer=event)
+        self.last_result = row
+        self.recent.append(row)
+        self._java_workflow = None
+        self.machine.trace('host', 'java_install_finished', **row)
+
     def _returned(self):
         w, m = self.active, self.machine
         self._code()
         self._retained()
         result, phase = m.cpu.reg(0), w['phase']
         s = w['owner']['scratch']
-        if result != 0 and phase != 'flush_sleep':
+        if result != 0 and phase not in ('flush_sleep', 'java_install'):
             error = f'Phone file {phase} failed ({result:#x})'
+            w.update(rejected=True, native_error=dict(operation=phase, result=result))
             if phase in ('close', 'verify_close', 'error_close'):
                 self._fail(error+'; native handle ownership is unresolved, reset required')
             if w.get('handle') is not None and phase not in ('close', 'verify_close', 'error_close'):
@@ -422,6 +603,8 @@ class NativeFileTransfer:
             count = min(CHUNK, len(w['request']['payload'])-w['offset'])
             actual = self._word(s+136)
             if actual != count:
+                w.update(rejected=True, native_error=dict(operation=phase, accepted=actual, expected=count))
+                w['accepted_partial'] = actual if 0 <= actual < count else 0
                 w['error'] = f'Phone storage accepted {actual} of {count} bytes; partial file may remain'
                 self._call('error_close', CLOSE, (w['handle'],))
                 return
@@ -438,6 +621,7 @@ class NativeFileTransfer:
             if busy not in (0, 1, 2, 3):
                 self._fail('Native filesystem query returned an unknown busy mask')
             record = w['flush_history'][-1]
+            w['last_flush_busy'] = busy
             record['queries'] += 1
             record['busy'][busy] += 1
             if busy:
@@ -452,6 +636,23 @@ class NativeFileTransfer:
                 following = w['flush_following']
                 if following == 'verify_open':
                     self._begin_verify()
+                elif (following == 'finish' and w['request']['media'] == 36
+                      and not w['request']['verify_only']):
+                    w['storage_verified'] = True
+                    try:
+                        w['java_channel'] = self._java_ready()
+                    except ValueError as error:
+                        self._finish('File saved, but installation was not requested: '+str(error))
+                    else:
+                        # The original producer allocates an owned24-byte
+                        # packet and posts5318 to the actual Java service.
+                        from .java_install_status import create
+                        try:
+                            self._java_observer = create(m, w['file_id'], w['java_channel'])
+                        except ValueError as error:
+                            self._finish('File saved, but installation status is unavailable: '+str(error))
+                        else:
+                            self._call('java_install', JAVA_INSTALL, (w['file_id'], 28, 36))
                 else:
                     self._finish(w.get('error') if following == 'error_finish' else None)
         elif phase == 'flush_sleep':
@@ -460,6 +661,13 @@ class NativeFileTransfer:
             w['file_id'] = self._word(s+132)
             if w['file_id'] in (0, 0xFFFFFFFF):
                 self._fail('Native existing-file lookup returned an invalid identity')
+            if w['request'].get('post_install'):
+                expected = self._java_workflow['receipt']['file_id']
+                if w['file_id'] != expected:
+                    w['native_error'] = dict(operation='verify_lookup',
+                        expected_file_id=expected, file_id=w['file_id'])
+                    self._finish('The file identity changed during installation; the saved app could not be confirmed.')
+                    return
             self._begin_verify()
         elif phase == 'verify_open':
             w['handle'] = self._read(s+128, 1)[0]
@@ -475,6 +683,7 @@ class NativeFileTransfer:
                 return
             w['verified'] += count
             if count == 0:
+                w['verification_complete'] = True
                 self._call('verify_close', CLOSE, (w['handle'],))
             else:
                 self._next_read()
@@ -484,9 +693,19 @@ class NativeFileTransfer:
         elif phase == 'error_close':
             w['handle'] = None
             self._begin_flush('error_finish')
+        elif phase == 'java_install':
+            channel = w['java_channel']
+            if result != (channel | (channel << 16)) or m.cpu.reg(1) != JAVA_MESSAGE:
+                self._fail('Native Java request producer returned an unexpected message envelope; reset required')
+            w['java_install_requested'] = True
+            w['java_request_return'] = (result, m.cpu.reg(1))
+            # Queued is not installed. The native worker, confirmation UI,
+            # registry, catalogue and VM execute after the GUI resumes.
+            self._finish()
 
     def after_run(self, result):
         m = self.machine
+        self._poll_java()
         if (self.active is not None and self.active['flush_started'] is not None
                 and m.quanta-self.active['flush_started'] >= self.MAX_FLUSH):
             self._fail('Native filesystem drain exceeded its total bounded work allowance; reset required')
@@ -524,11 +743,26 @@ class NativeFileTransfer:
         if self.active is not None and m.quanta-self.active['call_started'] >= self.MAX_CALL:
             self._fail('Native file operation exceeded its bounded work allowance; reset required')
         if self.requested is not None and self.active is None and m.quanta-self.requested['queued'] >= self.MAX_WAIT:
-            self.last_result = dict(status='FAIL', error='Open the phone Home screen before sending a file')
+            row = dict(status='FAIL', error='Open the phone Home screen before sending a file',
+                       path=self.requested['path'], size=len(self.requested['payload']),
+                       accepted=0, verified=0, durable=False, rejected=False)
+            if self._java_workflow is not None:
+                row = dict(self._java_workflow['receipt'], status='FAIL',
+                           error='The app was accepted, but final storage verification could not start. Open Home and try checking it again.',
+                           native_installer=self._java_workflow['event'], installed=False,
+                           persistence_confirmed=False, java_install_requested=True)
+                self._java_workflow = None
+            self.last_result = row
             self.requested = None
         return result
 
     def close(self):
+        if self._java_observer is not None:
+            self._java_observer.close()
+            self._java_observer = None
+        if self._java_workflow is not None:
+            self._java_workflow['observer'].close()
+            self._java_workflow = None
         if self.active is not None:
             _unfinished[self.machine] = 'Native file operation interrupted before restoration'
             if self.machine.halted is None:

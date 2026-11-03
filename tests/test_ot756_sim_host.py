@@ -130,6 +130,7 @@ def fake_session_ui(monkeypatch, action):
         def set_savestates(self, states): self.states = states
         def set_status(self, status): pass
         def set_notice(self, message, **kwargs): self.notices.append(message)
+        def set_file_transfer(self, progress): pass
         def rebind(self, machine): self.rebounds.append(machine)
         def close(self): self.closed = True
     ui = UI()

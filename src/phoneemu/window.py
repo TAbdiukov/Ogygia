@@ -151,6 +151,10 @@ class SharedPhoneWindow:
         self.open_firmware_path = None
         self._nvram_path = None
         self._file_path = None
+        from .file_transfer_view import FileTransferPanel
+        self.file_transfer_panel = FileTransferPanel() if spec.file_transfer_supported else None
+        self._file_transfer_keys_held = set()
+        self._file_transfer_mouse_held = False
         self.delete_confirmation = False
         self.delete_focus = 1
         self.restart_requested = None
@@ -257,8 +261,11 @@ class SharedPhoneWindow:
 
     def _menu_bar_min_width(self):
         return (350 + (58 if 'sim' in self.spec.toolbar_actions else 0)
-                + (104 if self.at_interfaces is not None and self.at_interfaces.channels else 0)
+                + (104 if self._has_interfaces() else 0)
                 + 64 + 12)  # Help tab and right margin.
+
+    def _has_interfaces(self):
+        return self.spec.file_transfer_supported or bool(self.at_interfaces is not None and self.at_interfaces.channels)
 
     def _layout(self):
         pg, scale = self.pg, self.scale
@@ -302,7 +309,7 @@ class SharedPhoneWindow:
                           'nvram': pg.Rect(262, 4, 88, 32)}
         if 'sim' in self.spec.toolbar_actions:
             self.menu_tabs['sim'] = pg.Rect(350, 4, 58, 32)
-        if self.at_interfaces is not None and self.at_interfaces.channels:
+        if self._has_interfaces():
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
         right = max(rect.right for rect in self.menu_tabs.values())
@@ -340,10 +347,9 @@ class SharedPhoneWindow:
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
-        file_actions = ('open_firmware',) + (('send_file',) if self.spec.file_transfer_supported else ()) + ('close',)
-        self.file_menu_rect = pg.Rect(12, 38, 304, 100 + 43 * (len(file_actions) - 2))
-        self.file_items = {name: pg.Rect(20, 46 + index * 41, 288, 36)
-                           for index, name in enumerate(file_actions)}
+        self.file_menu_rect = pg.Rect(12, 38, 304, 100)
+        self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
+                           'close': pg.Rect(20, 87, 288, 36)}
         phone_actions = (tuple(name for name in self.spec.toolbar_actions
                                if name not in ('sim', 'delete_nvram'))
                          + ('language',))
@@ -423,6 +429,7 @@ class SharedPhoneWindow:
                                    rotation=self.rotation, rotation_controls=self.rotation_controls)
         self._nvram_path = None
         self._file_path = None
+        self.set_file_transfer(None)
         self.controls_config = dict(emulation_config.get("input", self.controls_config))
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
         self.controls_config['allow_any'] = self.allow_any
@@ -636,6 +643,11 @@ class SharedPhoneWindow:
                 self.interface_items[(channel.id, action)] = rect
                 y += 29
             y += 4
+        if self.interface_channel is None and self.spec.file_transfer_supported:
+            rect = pg.Rect(left + 8, y, width - 16, 36)
+            self.interface_rows.append(('', 'send_file', rect))
+            self.interface_items[('', 'send_file')] = rect
+            y += 43
         self.interface_menu_rect = pg.Rect(left, 38, width, max(70, y - 38 + 40))
         self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
         self.socket_rect.center = self.screen.get_rect().center
@@ -648,6 +660,9 @@ class SharedPhoneWindow:
 
     def _activate_interface(self, item):
         channel_id, action = item
+        if item == ('', 'send_file'):
+            self._activate_host_action('send_file')
+            return
         if action in ('open', 'back'):
             previous = self.interface_channel
             self.interface_channel = channel_id if action == 'open' else None
@@ -969,8 +984,10 @@ class SharedPhoneWindow:
                     self._activate_interface(('', 'back'))
                     return
                 if key == pg.K_RIGHT and self.interface_channel is None and self.interface_items:
-                    self._activate_interface(tuple(self.interface_items)[self.menu_focus])
-                    return
+                    item = tuple(self.interface_items)[self.menu_focus]
+                    if item[1] == 'open':
+                        self._activate_interface(item)
+                        return
             groups = tuple(self.menu_tabs)
             self.menu_group = groups[(groups.index(self.menu_group) + (-1 if key == pg.K_LEFT else 1)) % len(groups)]
             self.menu_focus = 0
@@ -1062,6 +1079,66 @@ class SharedPhoneWindow:
         self._sync_text_input()
         self.dirty = True
 
+    def set_file_transfer(self, progress):
+        """Present device-owned facts; this never advances or cancels a transfer."""
+        panel = self.file_transfer_panel
+        if panel is None or not self.spec.file_transfer_supported:
+            return
+        if progress is not None and not isinstance(progress, Mapping):
+            raise ValueError('File-transfer progress must be a mapping or None')
+        if panel.update(progress):
+            self.dirty = True
+        panel.layout(self)
+
+    def dismiss_file_transfer(self):
+        if self.file_transfer_panel is not None:
+            self.file_transfer_panel.dismiss()
+            self.dirty = True
+
+    def show_file_transfer(self):
+        panel = self.file_transfer_panel
+        if panel is not None and panel.progress is not None:
+            panel.visible = panel.focused = True
+            self.dirty = True
+
+    def _file_transfer_event(self, event):
+        pg, panel = self.pg, self.file_transfer_panel
+        key = getattr(event, 'key', None)
+        if event.type in (pg.KEYDOWN, pg.KEYUP) and key in self._file_transfer_keys_held:
+            if event.type == pg.KEYUP:
+                self._file_transfer_keys_held.discard(key)
+            return True
+        if event.type == pg.MOUSEBUTTONUP and event.button == 1 and self._file_transfer_mouse_held:
+            self._file_transfer_mouse_held = self._mouse_button_held = False
+            return True
+        if panel is None or panel.progress is None or self.menu_open:
+            return False
+        panel.layout(self)
+        if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+            hit = panel.rect.collidepoint(event.pos) if panel.visible else panel.reopen_rect.collidepoint(event.pos)
+            if hit:
+                if not self._mouse_button_held:
+                    self._file_transfer_mouse_held = self._mouse_button_held = True
+                    panel.focused = True
+                    if not panel.visible:
+                        self.show_file_transfer()
+                    elif panel.dismiss_rect.collidepoint(event.pos):
+                        self.dismiss_file_transfer()
+                return True
+            panel.focused = False
+        if panel.visible and event.type == pg.KEYDOWN:
+            if key in (pg.K_ESCAPE, pg.K_TAB) or (panel.focused and key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE)):
+                self._file_transfer_keys_held.add(key)
+                self.text_suppressed = True
+                if key == pg.K_TAB:
+                    panel.focused = True
+                    self.dirty = True
+                else:
+                    self.dismiss_file_transfer()
+                return True
+            panel.focused = False
+        return False
+
     def poll(self):
         if self.closed:
             return []
@@ -1075,6 +1152,8 @@ class SharedPhoneWindow:
             # keypad presses, host shortcuts, main resizes or emulator closes.
             if getattr(event, 'window', None) is not None:
                 continue
+            if self._file_transfer_event(event):
+                continue
             if self.restart_requested and event.type not in (pg.KEYUP, pg.MOUSEBUTTONUP,
                                                              pg.QUIT, pg.WINDOWFOCUSLOST):
                 continue
@@ -1084,6 +1163,8 @@ class SharedPhoneWindow:
                 break
             elif event.type == pg.WINDOWFOCUSLOST:
                 self._mouse_button_held = False
+                self._file_transfer_mouse_held = False
+                self._file_transfer_keys_held.clear()
                 events.extend(self._release_all())
                 self._close_menu()
             elif event.type == pg.WINDOWFOCUSGAINED:
@@ -1276,8 +1357,7 @@ class SharedPhoneWindow:
             self._draw_interfaces()
             return
         if self.menu_group != 'emulation':
-            labels = {'open_firmware': 'Open another ROM…', 'send_file': 'Send file to phone…',
-                      'close': 'Close emulator',
+            labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
                       'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'language': 'Change language…'}
@@ -1350,9 +1430,15 @@ class SharedPhoneWindow:
 
     def _draw_interfaces(self):
         pg, manager = self.pg, self.at_interfaces
-        channels = {channel.id: channel for channel in manager.channels}
+        channels = {channel.id: channel for channel in manager.channels} if manager is not None else {}
         names = tuple(self.interface_items)
         for channel_id, action, rect in self.interface_rows:
+            if action == 'send_file':
+                if names.index((channel_id, action)) == self.menu_focus:
+                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                text = self._fit_text('Send file to phone…', rect.width - 16, (238, 242, 249))
+                self.screen.blit(text, (rect.left + 8, rect.centery - text.get_height() // 2))
+                continue
             if action == 'back':
                 if self.menu_focus == 0:
                     pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
@@ -1403,7 +1489,8 @@ class SharedPhoneWindow:
             text = self._fit_text(label, rect.width - 44,
                                   (142, 153, 169) if disabled else (238, 242, 249))
             self.screen.blit(text, (rect.left + 34, rect.centery - text.get_height() // 2))
-        hint = self.interface_error or 'One endpoint owns each channel. Socket settings do not open it.'
+        hint = self.interface_error or ('One endpoint owns each channel. Socket settings do not open it.'
+                                        if channels else 'Choose a file to send to this phone.')
         self.screen.blit(self._fit_text(hint, self.interface_menu_rect.width - 32,
                          (255, 183, 143) if self.interface_error else (177, 187, 201)),
                          (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 27))
@@ -1543,9 +1630,15 @@ class SharedPhoneWindow:
                      for descriptor in (self.display.screen(name),))
 
     def _draw_status(self):
+        transfer = self.file_transfer_panel
+        if transfer is not None and transfer.progress is not None and not transfer.visible:
+            transfer.layout(self)
         for rect, text, color in (
                 (self.status_rect, self.notice or self.status, (255, 183, 143) if self.notice else (177, 187, 201)),
                 (self.help_rect, self.spec.help_text, (177, 187, 201))):
+            if transfer is not None and transfer.progress is not None and not transfer.visible:
+                rect = rect.copy()
+                rect.width = max(1, transfer.reopen_rect.left-rect.left-12)
             if self.small.size(text)[0] > rect.width:
                 while text and self.small.size(text + '...')[0] > rect.width:
                     text = text[:-1]
@@ -1626,6 +1719,8 @@ class SharedPhoneWindow:
         self._draw_footer()
         self._draw_rotation()
         self._draw_status()
+        if self.file_transfer_panel is not None:
+            self.file_transfer_panel.draw(self)
         self._draw_menu()
         pg.display.flip()
 

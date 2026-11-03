@@ -152,7 +152,7 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
         machine.run = lambda count, label=label: calls.append((label, count)) or (
             results.pop(0) if results else 'budget_exhausted')
     current.reset = lambda **kwargs: replacement
-    ui = SimpleNamespace(open_firmware_path=None, statuses=[], notices=[], closed=False)
+    ui = SimpleNamespace(open_firmware_path=None, statuses=[], notices=[], transfers=[], closed=False)
     queue = iter(actions)
     def pump():
         try: ui.action = next(queue)
@@ -165,6 +165,7 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
     ui.set_savestates = lambda states: None
     ui.set_status = ui.statuses.append
     ui.set_notice = lambda text, **kwargs: ui.notices.append(text)
+    ui.set_file_transfer = ui.transfers.append
     ui.rebind = lambda machine: None
     ui.release_state_inputs = lambda: None
     ui.close = lambda: setattr(ui, 'closed', True)

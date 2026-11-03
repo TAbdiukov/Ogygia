@@ -60,10 +60,20 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
-An opt-in `file_transfer_supported` adds **File → Send file to phone…**. The
-shared shell only chooses an external path; the device owns transfer validation,
+An opt-in `file_transfer_supported` adds **Interfacing → Send file to phone…**,
+including for a device without serial channels. The shared shell only chooses an
+external path; the device owns transfer validation,
 native execution and persistence. OT-756 implements this action through its
 [native filesystem bridge](../devices/alcatel-ot756/file-transfer.md).
+
+`set_file_transfer(progress)` supplies an optional host-only transfer card.
+Its byte bars and stage checklist display device-supplied facts; drawing it
+does not read guest memory, call firmware, poll a native queue or advance time.
+Active cards can be hidden and reopened from the host status area without
+cancelling the transfer. The card handles its own input before handset mapping,
+including paired key releases, and preserves phone controls outside it.
+Terminal failures stay visible with their reason and a Dismiss action. Java
+request acceptance alone never marks the installation step complete.
 
 The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents its
 native128×128 canvas and composed unlocked contact map. It uses the same Reset
@@ -147,7 +157,8 @@ Host menu shortcuts never emit phone contacts. See
   separate launch with its explicit variant/profile. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **Interfacing** exposes only the selected device's declared AT and serial channels. OT-715's
+- **Interfacing** exposes the selected device's declared AT and serial channels
+  and optional **Send file to phone…** action. OT-715's
   Attach/Detach cable and reset action precedes endpoint choices. Off, Console,
   Command line (stdin/stdout) and TCP socket select one owner; settings and unavailable reasons
   follow the running manager. See [AT interfaces](at-interfaces.md).

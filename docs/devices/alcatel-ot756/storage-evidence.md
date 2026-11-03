@@ -68,6 +68,40 @@ are protected. Raw lower-bank offset plus `0x02800000` is an explicit bounded
 bank translation, independent of the upper bank's raw `0x800000` to runtime
 `0x03800000` mapping. It is not a global alias for analysis labels or RAM.
 
+### What filesystem does the phone use?
+
+The supported image implements a custom record-based NOR filesystem. It has
+real directories, filenames, file IDs and open/read/write/close operations;
+those features do not require a FAT or ext partition. No official product or
+format name has been established from the inspected binary. The observed
+layout and native algorithms are unlike FAT12/FAT32 or ext3.
+
+The lower layer stores eight-byte record headers and payloads allocated in
+32-byte units within the 128-KiB sectors above. Sector trailers, generation
+values and logical-group mappings let the firmware locate records after they
+move. Garbage collection copies live records into a spare sector, discards
+obsolete versions and erases the old sector. The
+[Actraiser compaction analysis](jar-transfer-evidence.md#finite-native-compaction-during-the-import-drain)
+records an actual source sector whose obsolete/live accounting matches those
+headers and the native collector's progress.
+
+Above this record manager, native file and directory services implement paths
+such as `/UD/JAVA` and `/UD/PHO/IMA`. The virtual filesystem also has providers
+for resources such as `/SDM`; a path does not imply every provider is a writable
+disk filesystem. Settings and JBlend registration additionally use numeric
+properties: wrappers `03CEEBB4`/`03CEEBFC` reach `03B35E70`/`03B36050`, split
+the 16-bit key into group/subgroup/entry and use the same underlying logical
+record storage. JBlend's 264-byte application record is one such property.
+
+The emulator's `ot756.nv` is a separate host container, not the phone's raw
+volume. It stores a firmware identity and compressed changed sectors in JSON;
+unchanged sectors come from the external firmware image. Reconstructing those
+sectors over the baseline yields the phone's actual persistent array. This
+explains why inspecting the `.nv` file does not reveal a FAT boot sector or
+ordinary disk layout. See [shared NVRAM handling](../../shared/nvram.md).
+`FT17IN03` identifies the selected program/erase algorithm header described
+above; it is not an established filesystem name.
+
 **CONFIRMED — BINARY:** the short program routine aligns its unlock start
 to 8 KiB using `LSR #13` / `LSL #13` at `0x02FFF898..8A2`, and iterates by
 `0x2000`. Consequently its unlock command addresses can lie inside a selected
@@ -156,6 +190,49 @@ validates all fields and the firmware/policy before changing live storage and
 does not write the delta file. A parent save-state adapter must reconstruct
 immutable backing from the validated external image and preserve the current
 storage path/read-only policy.
+
+### Bounded host atomic-replace retry — 4 November 2026
+
+The JAR transfer encountered Windows `WinError 5` while atomically replacing
+`phone.nv` at Q228367, after 170,426 completed NOR operations. The retained
+incident is in `jar-push-20261104/shared-menu-install-001.log`, line 1223.
+Subsequent host UI polls retained the same native quanta: this was a host
+persistence failure with an unfinished original operation, not evidence that
+the firmware had completed its cleanup or Java installation. Its continuously
+owned pending operation had already reached zero remaining ticks.
+
+`NorFlash._persist` now retries only `PermissionError` carrying Windows error
+5, 32 or 33. It reuses the same closed, flushed and fsynced candidate for at most
+six replacement attempts, with five host waits totalling 0.385 seconds. The
+candidate remains in the destination directory; the implementation does not
+delete the existing storage file or replace it with a partially written one.
+Other errors and persistent sharing/access failures retain the diagnostic.
+
+Host waiting advances no guest clock, native task or flash request. Live
+sectors, the encoded-sector cache, ready status and completion count publish
+only after persistence succeeds. Exhausting the retries preserves the prior
+completed backing and the same unfinished native operation. Once the host
+obstruction is removed, `advance(0)` may retry that already aged operation;
+it supplies no new timing credit, command or reconstructed request history.
+
+With external `OT756_FIRMWARE`, the combined `test_ot756_flash.py` and
+`test_ot756_flash_atomic.py` selection passes **32 checks, no skips**. The new
+cases cover transient 5/32/33 failures, exact candidate reuse, unchanged guest
+ticks/state during retries, persistent and unrelated failures, unchanged prior
+disk/cache, temporary-file cleanup, and a later zero-tick retry of the same
+pending request.
+
+The retained same-process recovery subsequently reports
+`RECOVERED_ORIGINAL_EPOCH` in
+`jar-push-20261104/shared-menu-install-001/storage-recovery-001/recovery.json`.
+The identical pending program, already at zero remaining ticks, commits through
+`advance(0)`; NOR completion count advances from 170,426 to 170,427. CPU state,
+quanta, instructions, timers, flash ticks, host work budgets and transfer
+identity/history remain unchanged. Only the original epoch's interrupted suffix
+then runs once, aligning its remaining devices to tick 913468/epoch 228367 before
+the same host session resumes. The original error remains in its diagnostics.
+This establishes recovery of that host commit and interrupted epoch, not yet
+JAR cleanup, installation, gameplay or cold-launch acceptance.
 
 ## Identity contradiction and remaining limits
 

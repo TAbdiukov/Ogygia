@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import zlib
 
 from phoneemu.errors import Trap
@@ -358,7 +359,18 @@ class NorFlash:
                 json.dump(self._document(sectors, compressed=compressed), stream, separators=(',', ':'))
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
+            # Windows scanners/readers can briefly deny replacement of the
+            # closed destination. Retry only those host sharing/access errors,
+            # keeping the same fsynced candidate and unfinished NOR operation.
+            # Host waiting supplies no guest ticks or flash completion credit.
+            for delay in (0.01, 0.025, 0.05, 0.1, 0.2, None):
+                try:
+                    os.replace(temporary, self.path)
+                    break
+                except PermissionError as error:
+                    if getattr(error, 'winerror', None) not in (5, 32, 33) or delay is None:
+                        raise
+                    time.sleep(delay)
         except OSError as error:
             raise Trap(f'OT756 NOR durable commit failed: {error}') from error
         finally:

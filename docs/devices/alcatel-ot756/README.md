@@ -13,7 +13,7 @@ acceptance boundaries and the [evidence index](#evidence-index) for details.
 | Startup and menus | Original reset to Home, No-SIM output, local test SIM, physical menu navigation | Virtual board/HLE policies; incomplete application and timing coverage |
 | Display and input | Native LCD writes, 24 handset contacts, optional number/SMS/browser-URL typing | Physical panel/matrix wiring inferred; separate HTML-field input has controlled coverage only |
 | Settings and storage | Native language selection and NOR-only cold restart to English Home | Other settings need their own persistence evidence |
-| File import | File menu sends images/sounds through native APIs; nonblank JPEG saved, verified, reopened and displayed after NOR-only reboot | Bounded names/types; baseline JPEG decoding; [recorded native import/view and reboot scope](file-transfer.md) |
+| File import | Interfacing menu sends images, sounds and Java JARs through native APIs, with transfer progress and firmware rejection handling; nonblank JPEG displayed after NOR-only reboot | Bounded names/types; baseline JPEG decoding; [recorded native import/view and reboot scope](file-transfer.md); [JBlend protocol and evidence](jar-transfer-evidence.md) |
 | Games | Gulo's Tale first-level exit through native game logic with position/countdown shortcuts | Unassisted play, later levels and clean game exit unverified |
 | Photo and Video | Blank capture, native JPEG rendering or H.263 encoding, temporary-capture discard, exit and physical reopen | Saved-route evidence; album durability and general playback unverified; no host camera |
 | Sound | Best-effort MIDI/WAVE, original uploads/completions, direct auditions and track replacement | Approximate voices; phone sound-menu/Java-player starts unverified; no live MP3/AMR decoder or confirmed MP4 playback |
@@ -99,7 +99,7 @@ A short End contact follows a separate Home route.
   peripheral and have exclusive ownership; UART 1 needs native initialization.
 - **NVRAM** imports/exports portable phone storage or resets it to the image
   baseline. See [shared window controls](../../shared/shared-host-window.md).
-- **File → Send file to phone…** imports supported image/sound files using the
+- **Interfacing → Send file to phone…** imports supported image/sound files and Java JARs using the
   original firmware's media and filesystem APIs. Wait for the saved notice:
   native storage and exact readback must finish before it appears. Open
   **Media Album → Images → Pictures** to find imported images. See

@@ -1,13 +1,23 @@
 # Send files to the OT-756
 
-Use **File → Send file to phone…** after the phone reaches Home. Select a file
+Use **Interfacing → Send file to phone…** after the phone reaches Home. Select a file
 and leave the phone running until the saved-file notice appears. Images go to
-the native Media Album; sound files go to the native melody folder. Leave and
-reopen an album that was already open when the file was sent.
+the native Media Album; sound files go to the native melody folder. Java JARs
+are handed to the original JBlend installer after storage verification. Leave
+and reopen an album that was already open when the file was sent.
+
+The transfer window shows accepted bytes, storage processing, byte verification
+and Java installation. Byte bars use actual native write/read results. Cleanup
+shows the phone's queue/reclamation stage without guessing a completion
+percentage. **Hide** leaves the transfer running; **View transfer progress**
+reopens its window. Native phone controls remain available for installation
+questions. Rejection shows the failed operation or original installer reason
+and leaves the emulator open. A rejected or interrupted write may leave a
+partial file; it is never reported as saved.
 
 The importer uses the original firmware's media creator, filesystem writer,
-close, open and reader. It creates the native library link as well as the real
-file. The saved notice requires successful native close, a drained native storage
+close, open and reader. It creates the real file and any required media library
+link. The saved notice requires successful native close, a drained native storage
 queue and byte-for-byte native readback through EOF, followed by a second queue
 drain. It does not overwrite an existing name. Normal **Phone →
 Reset** and later launches retain the file in the same phone storage. Use an
@@ -23,6 +33,9 @@ editing a directory table, a save state or a rendered screen.
 - JPG/JPEG, GIF, BMP and PNG are assigned native image media types.
 - MID/MIDI, WAV, AMR and MP3 are assigned native sound media types. Import does
   not expand the [sound engine's playback support](sound.md).
+- JAR files are staged in `/UD/JAVA` with native category28/media36, then sent
+  once to the original Java completed-file callback. The original installer
+  reads the JAR's own manifest; a separate JAD is unnecessary for this route.
 - File contents must be nonempty and smaller than 1 MiB. The name before the
   extension must have 1–36 ASCII letters, digits, spaces, `_` or `-`. Native
   extensions are uppercase; `.jpeg` becomes `.JPG` and `.midi` becomes `.MID`.
@@ -42,6 +55,38 @@ blank-camera JPEG path retains its original receipts and padding.
 Other file extensions and arbitrary directories are unavailable. Each format's
 native viewing/playback behavior has its own limits; selecting a recognized
 extension is not evidence that every file of that type can be interpreted.
+
+## Java applications and JBlend
+
+Choose a compatible MIDlet JAR through **Interfacing → Send file to phone…**.
+Keep the phone running through storage verification. The host then reports
+that installation was requested. Follow any original phone installation
+questions. A passive observer follows that one original request through the
+native installer and reports its acceptance, rejection or an unverified result.
+On acceptance, a fresh native lookup/read/EOF/close and two storage drains
+confirm the same file ID and original selected bytes after installation.
+Only then does the window say **Installed on the phone**. Open the phone's
+Games/JBlend catalogue to select the title. Installation does not establish
+that every game's runtime behavior is supported.
+
+Before storage changes, bounded ZIP/CRC and manifest checks require application
+name, vendor, version, CLDC/MIDP metadata and an included MIDlet entry class.
+No archive member is extracted on the host. The selected JAR bytes remain
+unchanged. Manifest text and URLs are package data, not host instructions or
+requests to fetch anything. Standalone JAD selection is unavailable.
+
+The native installer owns parsing, permission checks, application IDs, registry
+records, catalogue order and VM execution. It can recognize an existing suite
+by its name/vendor identity and perform its original update/replacement route;
+changing the host filename does not make it a different application. Native
+confirmation and error handling remain in charge of that route. JAR transfer
+does not provide cellular service or high-score network access, and it does
+not expand the existing sound engine's format support.
+
+See [native Java protocol and executable evidence](jar-transfer-evidence.md)
+for the completed-file message, readiness/code guards and recorded installation,
+launch and persistence scope. Original JBlend executes the game; no host JVM
+or replacement game renderer is used.
 
 ## Native ownership and interruption
 
