@@ -108,3 +108,35 @@ An explicit archive audition can be reproduced without running the guest:
 Omit `--playback` for WAV capture without opening an audio device. The output
 directory must be new. Desktop/cursor/focus/OS-key automation remains disabled.
 The user lifted the commit hold on2026-11-04.
+
+## Distinct native shutdown score — 2026-11-04
+
+The explicit Feeling_Off start policy reaches an actual new MCU1 request and
+commit for catalog resource99. Its source is the verified live caller frame,
+catalog row and parser extent at0828AC8E/0355, rather than the retained Wood
+MediaParameters at127D8. The bridge checks the separate request tag, native
+pre/store/commit, caller/code, catalog and exact external payload hash. A
+missing or changed shutdown tag cannot fall back to the old Wood source.
+
+The genuine request archive is
+`native-shutdown-feeling-off-request-20261104-014700/pre-boundary.ppst`, before
+the first actual Sleep2 call. A normal continuation from the prospectively
+selected pre-idle archive observes the fresh commit; the bridge copies its
+853-byte SMF during that observer and renders after CPU execution returns.
+The score produces39 notes,90,205 mono16-bit frames at22,050Hz, about4.09s.
+These are host additive-voice approximations, not physical DSP samples.
+
+Sixteen additional checks cover the real score, source/refusal cases, live
+original-CPU commit, CPU-versus-host service boundary and shared-window
+playback/rebind. The headless SDL backend accepts exactly one new39-note clip;
+complete save/load/rebind presents no old audio again and preserves the guest
+fingerprint. This is native request/host playback coverage, not acoustic
+acceptance of the shutdown score on a physical output device. The guest's
+post-wait start2 remains unused throughout these checks.
+
+The joint new/legacy bridge/renderer run initially passes44 with three optional
+fixture skips; those three existing Home/third-tone cases then pass with their
+external fixtures configured. The added shutdown shared-window case passes
+separately. Skips are not counted as passes. The actual wait's next essential
+blocker is a separate native analog FF store; host sound supplies no readback,
+timer, DSP result, native callback or power-off completion.

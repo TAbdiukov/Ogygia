@@ -40,7 +40,8 @@ DELAYED_SHUTDOWN_ZERO_POLICY = 'coherent-native-boundary-delayed-shutdown-zero-v
 COMMANDED_SHUTDOWN_POLICY = 'coherent-native-boundary-commanded-shutdown-v30'
 RECEIVE_CANCELLATION_POLICY = 'coherent-native-boundary-native-receive-cancellation-v31'
 SHUTDOWN_PROGRAMMING_POLICY = 'coherent-native-boundary-shutdown-asset-programming-v32'
-POLICY = 'coherent-native-boundary-replacement-receive-outputs-v33'
+REPLACEMENT_RECEIVE_OUTPUT_POLICY = 'coherent-native-boundary-replacement-receive-outputs-v33'
+POLICY = 'coherent-native-boundary-feeling-off-start-and-shutdown-receipts-v34'
 
 
 def state_adapter():
@@ -135,6 +136,8 @@ CLASSES = tuple('ot208.' + name for name in (
     'native_audio_programming_epoch.NativeAudioProgrammingEpoch',
     'shutdown_audio_programming.NativeShutdownAudioProgramming',
     'shutdown_audio_programming._ShutdownProgrammingOperation',
+    'virtual_shutdown_audio_start.VirtualShutdownAudioStart',
+    'shutdown_lifecycle.NativeShutdownLifecycle',
     'virtual_keytone_epoch.VirtualKeytoneEpoch',
     'keytone_power_output_epoch.KeytonePowerOutputEpoch',
     'audio_runtime_epochs.AudioEpoch', 'audio_runtime_epochs.AudioRuntimeEpochManager',
@@ -155,10 +158,12 @@ EXCLUDED.update({
          '_wt_stop_cycle_code_hooks', '_wt_stop_cycle_write_hooks',
         '_receive_cancellation_code_hooks', '_receive_cancellation_write_hooks',
         '_receive_request_epoch_code_hooks',
+        '_shutdown_lifecycle_code_hooks',
         '_native_transaction_state', '_native_transaction_devices', '_state_restore_contract'),
     'FlashBus': ('gate', 'read_gate', 'write_hook'),
     'DSPRuntimeRequestCapture': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation'),
-    'DSPRuntimeRequestEpoch': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation'),
+    'DSPRuntimeRequestEpoch': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation',
+        '_input_enabled', '_output_limit', '_input_timing', '_input_marker'),
     'VirtualReceiveJobUnderflowInputs': ('_image', '_cancellation', '_following'),
     'OpaqueDSPBit0ControlEcho': ('_image', '_cancelled_receive_context'),
     'BSIRegisters': ('_post_timed_timing_binding',),
@@ -168,6 +173,8 @@ EXCLUDED.update({
     'VirtualKeytoneStart': ('_image', '_write_count'),
     'VirtualSecondKeytoneStart': ('_image', '_write_count', '_queued_zero',
         '_queued_ff', '_pending_ff_restart'),
+    'VirtualShutdownAudioStart': ('_image', '_write_count', '_queued_zero', '_queued_ff',
+        '_pending_ff_restart', '_power_snapshot'),
     'VirtualKeytoneCycle': ('_image', '_write_count', '_queued_zero', '_queued_ff',
         '_pending_ff_restart', '_prior_stops', '_prior_starts'),
     'VirtualWTStopCycle': ('_image', '_previous_stops', '_previous_starts', '_programming'),
@@ -337,13 +344,30 @@ def _prior_schemas_with_shutdown_programming(machine):
                        for config, omitted in _prior_schemas_with_cancellation(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_runtime_epoch(machine):
     """Retain exact V32 histories; a new CPU-output owner starts unissued."""
     current=configuration(machine)
     added=('dsp_runtime_request_epoch',)
     prior=((dict(current,state_policy=SHUTDOWN_PROGRAMMING_POLICY),added),)
     return (*prior,*((config,tuple(dict.fromkeys((*omitted,*added))))
                      for config,omitted in _prior_schemas_with_shutdown_programming(machine)))
+
+
+def _prior_schemas(machine):
+    """Old archives add passive receipts only; no selected new start inputs."""
+    if machine.profile.shutdown_audio_start_policy != 'strict':
+        return ()
+    current=configuration(machine)
+    added=('virtual_shutdown_audio_start','native_shutdown_lifecycle')
+    variants=((dict(current,state_policy=REPLACEMENT_RECEIVE_OUTPUT_POLICY),added),
+        *((config,tuple(dict.fromkeys((*omitted,*added))))
+          for config,omitted in _prior_schemas_with_runtime_epoch(machine)))
+    result=[]
+    for config,omitted in variants:
+        config=deepcopy(config)
+        config['profile'].pop('shutdown_audio_start_policy',None)
+        result.append((config,omitted))
+    return tuple(result)
 
 
 def configuration_variants(machine):
@@ -415,6 +439,7 @@ def before_save(machine):
     _validate_cold_receive(machine)
     _validate_native_cancellation(machine)
     _validate_runtime_epoch(machine)
+    _validate_shutdown_start(machine)
     if machine.virtual_sim_card is not None:
         machine.virtual_sim_card.validate_state()
     if machine.sim_dma is not None:
@@ -492,9 +517,9 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY):
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -831,8 +856,29 @@ def _uint(value, bits=32):
     return type(value) is int and 0 <= value < 1 << bits
 
 
+def _validate_shutdown_start(machine):
+    from .virtual_shutdown_audio_start import VirtualShutdownAudioStart
+    from .shutdown_lifecycle import NativeShutdownLifecycle
+    start=machine.virtual_shutdown_audio_start
+    selected=machine.profile.shutdown_audio_start_policy == 'virtual-feeling-off-start'
+    if selected:
+        if type(start) is not VirtualShutdownAudioStart or start.enabled is not True:
+            raise ValueError('OT208 Feeling_Off inputs differ from their explicit policy')
+        start.validate_state()
+    elif start is not None:
+        raise ValueError('OT208 strict Feeling_Off profile cannot import an input owner')
+    lifecycle=machine.native_shutdown_lifecycle
+    if machine.profile.shutdown_policy == 'virtual-commanded-off':
+        if type(lifecycle) is not NativeShutdownLifecycle or lifecycle.enabled is not True:
+            raise ValueError('OT208 commanded shutdown lost its continuous passive receipts')
+        lifecycle.validate_state()
+    elif lifecycle is not None:
+        raise ValueError('OT208 strict shutdown cannot import lifecycle receipts')
+
+
 def _validate_data(machine):
     """Validate shared ownership, uncertainty, timer phase and finite budgets."""
+    _validate_shutdown_start(machine)
     from .virtual_commanded_off import VirtualCommandedOffInput
     from .opaque_afe_shutdown_clear import OpaqueAFEShutdownClear
     selected = machine.profile.shutdown_policy == 'virtual-commanded-off'

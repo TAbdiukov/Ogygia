@@ -156,6 +156,8 @@ class SIMDMAChannel:
         if address == START and all(fn is not None for fn in
                 (self._clock, self._transmit, self._on_start, self._delay)):
             if len(self._completed)>=2 and len(self._records)==3*(len(self._completed)+1):
+                if self._records[-3].get('transfer_kind')=='receive':
+                    return self._start_later_receive(address,width,value,pc=pc,sp=sp)
                 return self._start_later_select(address,width,value,pc=pc,sp=sp)
             if len(self._completed) == 1 and len(self._records) == 6 and self._receive is not None and self._write is not None:
                 return self._start_receive(address,width,value,pc=pc,sp=sp)
@@ -338,12 +340,15 @@ class SIMDMAChannel:
         request=self._later_request(card)
         token=self._completed[-1].get('next_command_setup')
         stop=address==START
+        receive='transferred_bytes' in request
+        length=request['data_length']
         _guard(type(token) is dict and token.get('command_serial')==serial
-            and token.get('configure_ack_pc')==0x08187C4E and token.get('receive_length')==0
+            and token.get('configure_ack_pc')==0x08187C4E and token.get('receive_length')==(length if receive else 0)
             and len(self._records)==3*serial and self._active is self._pending is None
             and self._registers[START]==0 and request.get('command_serial')==serial
-            and request.get('phase')=='awaiting-payload' and card.get('t0_commands')==serial-1
-            and card.get('tx')==[0xA0,0xA4,0,0,2] and card.get('pending_kind') is None
+            and request.get('phase')==('awaiting-start' if receive else 'awaiting-payload') and card.get('t0_commands')==serial-1
+            and card.get('tx')==list(bytes.fromhex(request['header']))
+            and card.get('pending_kind')==('t0' if receive else None)
             and card.get('irq_asserted') is False
             and request.get('dma_configuration_sha256')==self._later_configuration_history()
             and all(type(v) is int for v in (address,width,value,pc,sp)) and width==4
@@ -351,7 +356,7 @@ class SIMDMAChannel:
             and self._regs(15)==pc and self._regs(13)==sp==0x245CC
             and self._regs(0)==CHANNEL_BASE and self._regs(1)==value and self._regs(2)==0x500
             and self._regs(4)==5 and self._regs(5)==token['header_address']
-            and self._regs(6)==self._regs(7)==0 and self._word(sp+4)==0x081A94D9,
+            and self._regs(6)==(length if receive else 0) and self._regs(7)==0 and self._word(sp+4)==0x081A94D9,
             'later DMA_RUN quiet pair requires its actual fresh SELECT INS, caller and complete configuration')
         key='run_stop_pc' if stop else 'run_ack_pc'
         _guard(key not in token and (stop or token.get('run_stop_pc')==0x08187C48),
@@ -402,12 +407,47 @@ class SIMDMAChannel:
         self._registers[START]=value
         return True
 
+    def _start_later_receive(self,address,width,value,*,pc,sp):
+        serial=len(self._completed)+1;card,idle=self._card(),self._idle()
+        request=self._later_request(card);setup=self._completed[-1]['next_command_setup']
+        length=request.get('data_length');pointer=self._registers.get(PROGRAM_ADDRESS)
+        _guard(all(type(v) is int for v in (address,width,value,pc,sp,length,pointer))
+            and 4 <= serial <= MAX_NATIVE_COMMANDS and 1 <= length <= 255
+            and (address,width,value,pc,sp)==(START,4,0x8000,0x080DC5E2,0x245CC)
+            and self._regs(15)==pc and self._regs(13)==sp and self._regs(0)==value
+            and self._regs(1)==CHANNEL_BASE and self._regs(2)==0x80030000 and self._regs(4)==5
+            and self._regs(5)==setup['header_address'] and self._regs(6)==length and self._regs(7)==0
+            and self._regs(14)==0x080DC5D9 and self._word(sp+4)==0x081A94D9
+            and setup.get('run_stop_pc')==0x08187C48 and setup.get('run_ack_pc')==0x08187C4E
+            and setup.get('run_request_sha256')==_digest(request)
+            and request.get('phase')=='awaiting-start' and request.get('command_serial')==serial
+            and request.get('dma_configuration_sha256')==self._later_configuration_history()
+            and card.get('t0_commands')==serial-1 and card.get('pending_kind')=='t0'
+            and card.get('irq_asserted') is False and self._registers[START]==0
+            and self._registers[CONTROL]==0x40018 and self._registers[COUNT]==length
+            and idle.get('accepted_dma_starts')==serial-1 and idle.get('known_quiet') is False
+            and self._active is self._pending is None and self._receive is not None and self._write is not None
+            and self._ordinary(0x080DC5D0,0x1C)==self._image[0xDC5D0:0xDC5EC],
+            'later receive START lacks its fresh native INS/run/descriptor and prior complete transfers')
+        request_sha=_digest(request)
+        self._receive('preflight',request_sha256=request_sha)
+        tick=self._clock();_guard(type(tick) is int and tick>=request['device_tick'],'later receive clock regressed')
+        active=dict(command_serial=serial,address=address,width=width,value=value,pc=pc,frame_sp=sp,
+            transfer_kind='receive',destination_address=pointer,byte_count=length,control=0x40018,
+            start_tick=tick,card_request_sha256=request_sha)
+        pending=dict(deadline=tick+1,payload=bytearray(),card_request_sha256=request_sha)
+        self._on_start(serial-1,native_request_sha256=request_sha,native_configuration_writes=len(self._records))
+        self._receive('begin',request_sha256=request_sha)
+        self._active,self._pending=active,pending;self._registers[START]=value
+        return True
+
     def _later_cleanup(self,address,width,value,*,pc,sp,card):
         record=self._completed[-1]
         stop=address==START
         request=self._later_request(card)
         _guard(record.get('command_serial')==len(self._completed)==card.get('t0_commands')
-            and self._active is self._pending is None and request.get('phase')=='payload-transferred'
+            and self._active is self._pending is None
+            and request.get('phase')==('data-transferred' if record.get('transfer_kind')=='receive' else 'payload-transferred')
             and request.get('command_serial')==record['command_serial']
             and card.get('pending_kind') is None and card.get('irq_asserted') is False
             and all(type(v) is int for v in (address,width,value,pc,sp)) and width==4
@@ -719,6 +759,7 @@ class SIMDMAChannel:
             raise ValueError('Invalid OT208 native SIM DMA configuration records')
         receive_active=type(self._active) is dict and self._active.get('transfer_kind') == 'receive'
         later_active=type(self._active) is dict and 'command_serial' in self._active
+        initial_receive_active=receive_active and not later_active
         if (type(self.enabled) is not bool or type(self._records) is not list or len(self._records) > 3*MAX_NATIVE_COMMANDS
                 or type(self._completed) is not list or len(self._completed) > MAX_NATIVE_COMMANDS
                 or (self._active is None) != (self._pending is None)
@@ -846,7 +887,7 @@ class SIMDMAChannel:
                     or idle['accepted_dma_starts'] != len(self._completed)+int(self._active is not None)):
                 raise ValueError('SIM DMA/controller/retired-idle histories disagree')
             if receive_active or len(self._completed) >= 2:
-                received=self._active if receive_active else self._completed[1]
+                received=self._active if initial_receive_active else self._completed[1]
                 token=deepcopy(card.get('dma_request',{}).get('receive_request'))
                 fixed=dict(address=START,width=4,value=0x8000,pc=0x080DC5E2,frame_sp=0x245CC,
                     transfer_kind='receive',destination_address=0x247A8,byte_count=22,control=0x40018)
@@ -854,19 +895,19 @@ class SIMDMAChannel:
                         or any(type(received.get(k)) is not type(v) or received[k] != v for k,v in fixed.items())
                         or type(received.get('start_tick')) is not int or received['start_tick'] <= record['completion_tick']
                         or type(token) is not dict
-                        or token.get('phase') != ('receiving' if receive_active else 'data-transferred')):
+                        or token.get('phase') != ('receiving' if initial_receive_active else 'data-transferred')):
                     raise ValueError('Receive DMA lost its actual second request/phase/history')
-                payload=bytes(self._pending['payload']).hex() if receive_active else received.get('payload')
+                payload=bytes(self._pending['payload']).hex() if initial_receive_active else received.get('payload')
                 if (token.get('transferred_payload') != payload
                         or token.get('transferred_bytes') != len(payload)//2
-                        or not receive_active and (len(payload) != 44
+                        or not initial_receive_active and (len(payload) != 44
                             or type(received.get('completion_tick')) is not int
                             or received['completion_tick'] <= received['start_tick'])):
                     raise ValueError('Receive DMA byte history differs from its local controller')
                 token.update(phase='awaiting-start',transferred_bytes=0,transferred_payload='',native_dma_start_tick=None)
                 if _digest(token) != received.get('card_request_sha256'):
                     raise ValueError('Receive DMA original INS timestamp/provenance was lost')
-                if receive_active and (type(self._pending) is not dict
+                if initial_receive_active and (type(self._pending) is not dict
                         or type(self._pending.get('payload')) is not bytearray or len(self._pending['payload']) >= 22
                         or type(self._pending.get('deadline')) is not int
                         or self._pending['deadline'] <= received['start_tick']
@@ -879,32 +920,50 @@ class SIMDMAChannel:
             for index,transfer in enumerate(transfers):
                 serial=index+3;token=deepcopy(tokens[index])
                 active=later_active and transfer is self._active
-                fixed=dict(command_serial=serial,address=START,width=4,value=0x8000,pc=0x080DC5E2,
-                    frame_sp=0x245CC,source_address=token['source_address'],byte_count=2,control=0x14,
-                    payload=token['source_payload'])
+                receive='transferred_bytes' in token
+                length=token['data_length']
+                fixed=dict(command_serial=serial,address=START,width=4,value=0x8000,pc=0x080DC5E2,frame_sp=0x245CC,
+                    byte_count=length,control=0x40018 if receive else 0x14)
+                if receive:
+                    fixed.update(transfer_kind='receive',destination_address=self._records[3*(serial-1)]['value'])
+                    payload=bytes(self._pending['payload']).hex() if active else transfer.get('payload')
+                    if (type(payload) is not str or token.get('transferred_payload')!=payload
+                            or token.get('transferred_bytes')!=len(payload)//2
+                            or payload!=token['planned_response'][:len(payload)]
+                            or not active and len(payload)!=2*length):
+                        raise ValueError('Later receive DMA byte history differs from its actual local-card plan')
+                else:
+                    fixed.update(source_address=token['source_address'],payload=token['source_payload'])
                 if (any(type(transfer.get(k)) is not type(v) or transfer[k]!=v for k,v in fixed.items())
                         or type(transfer.get('start_tick')) is not int or transfer['start_tick']<token['device_tick']
-                        or token['phase']!=('awaiting-payload' if active else 'payload-transferred')
+                        or token['phase']!=(('receiving' if active else 'data-transferred') if receive
+                            else ('awaiting-payload' if active else 'payload-transferred'))
                         or not active and (type(transfer.get('completion_tick')) is not int
                             or transfer['completion_tick']<=transfer['start_tick'])
                         or 'stop_pc' in transfer and transfer['stop_pc']!=0x08187C48
                         or 'ack_pc' in transfer and (transfer.get('stop_pc')!=0x08187C48 or transfer['ack_pc']!=0x08187C4E)):
                     raise ValueError('Later SIM DMA source/byte/tick/cleanup history differs from its actual INS')
-                token.update(phase='awaiting-payload',transferred_payload=None)
+                if receive:
+                    token.update(phase='awaiting-start',transferred_bytes=0,transferred_payload='',native_dma_start_tick=None)
+                else:
+                    token.update(phase='awaiting-payload',transferred_payload=None)
                 if _digest(token)!=transfer['card_request_sha256']:
                     raise ValueError('Later SIM DMA original INS timestamp/caller/hash was lost')
                 if self._completed[serial-2]['next_command_setup'].get('run_request_sha256')!=_digest(token):
                     raise ValueError('Later SIM DMA run lost its continuously observed current INS token')
                 if token['dma_configuration_sha256']!=self._historical_later_configuration(serial):
                     raise ValueError('Later SIM DMA INS lost its exact retained programming/run predecessor')
-                if active and (type(self._pending) is not dict or self._pending.get('payload')!=bytes.fromhex(token['source_payload'])
-                        or self._pending.get('card_request_sha256')!=transfer['card_request_sha256']
-                        or type(self._pending.get('deadline')) is not int
-                        or self._pending['deadline']<=transfer['start_tick']):
-                    raise ValueError('Later SIM DMA pending source/deadline history is malformed')
+                if active:
+                    pending=self._pending
+                    bad_payload=(type(pending.get('payload')) is not bytearray or len(pending['payload'])>=length
+                                 if receive else pending.get('payload')!=bytes.fromhex(token['source_payload']))
+                    if (bad_payload or pending.get('card_request_sha256')!=transfer['card_request_sha256']
+                            or type(pending.get('deadline')) is not int or pending['deadline']<=transfer['start_tick']):
+                        raise ValueError('Later SIM DMA pending source/deadline history is malformed')
             if len(tokens)>len(transfers):
                 token=tokens[-1];serial=len(self._completed)+1
-                if (token.get('phase')!='awaiting-payload' or token.get('command_serial')!=serial
+                if (token.get('phase')!=('awaiting-start' if 'transferred_bytes' in token else 'awaiting-payload')
+                        or token.get('command_serial')!=serial
                         or len(self._records)!=3*serial
                         or token.get('dma_configuration_sha256')!=self._historical_later_configuration(serial)):
                     raise ValueError('Unstarted later SIM token lost its actual fresh native programming')

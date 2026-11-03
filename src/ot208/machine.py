@@ -77,6 +77,8 @@ from .analog_shutdown_cycle import AnalogShutdownCycle
 from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
 from .virtual_commanded_off import VirtualCommandedOffInput
 from .shutdown_audio_programming import NativeShutdownAudioProgramming
+from .virtual_shutdown_audio_start import VirtualShutdownAudioStart
+from .shutdown_lifecycle import NativeShutdownLifecycle
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .audio_runtime_factory import followup_resources
@@ -244,6 +246,12 @@ class OT208Board:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
         p = self.machine.profile
+        shutdown_start = getattr(self.machine, 'virtual_shutdown_audio_start', None)
+        if shutdown_start is not None:
+            value = shutdown_start.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_feeling_off_start_input', **shutdown_start.snapshot())
+                return value
         shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
         if shutdown_program is not None:
             value = shutdown_program.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
@@ -794,6 +802,9 @@ class OT208Board:
         keytone_epoch = getattr(self.machine, 'virtual_keytone_epoch', None)
         epoch_request = (keytone_epoch is not None and keytone_epoch.preflight_native_request(
             address, width, value, pc=reg(15), sp=reg(13)))
+        shutdown_start = getattr(self.machine, 'virtual_shutdown_audio_start', None)
+        epoch_request = epoch_request or (shutdown_start is not None and shutdown_start.preflight_native_request(
+            address, width, value, pc=reg(15), sp=reg(13)))
         shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
         if (shutdown_program is not None and shutdown_program.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
@@ -1053,6 +1064,9 @@ class OT208Board:
             shutdown_program = getattr(self.machine, 'shutdown_audio_programming', None)
             if shutdown_program is not None:
                 shutdown_program.observe_native_request(address, width, value, pc=reg(15), sp=reg(13))
+            shutdown_start = getattr(self.machine, 'virtual_shutdown_audio_start', None)
+            if shutdown_start is not None:
+                shutdown_start.observe_native_request(address, width, value, pc=reg(15), sp=reg(13))
             marker_input = getattr(self.machine, 'virtual_frame_marker', None)
             if (marker_input is not None and marker_input.observe_native_request(address, width, value,
                     pc=reg(15), sp=reg(13))):
@@ -1167,7 +1181,12 @@ class OT208Board:
             return
         if (self.machine.profile.rtc_calendar and 0x80210000 <= address < 0x80210100 and
                 (self.machine.profile.boot_inputs or address not in (0x80210000, 0x80210050, 0x80210054, 0x8021005C))):
+            lifecycle = getattr(self.machine, 'native_shutdown_lifecycle', None)
+            observed = lifecycle is not None and lifecycle.preflight_rtc_write(
+                address, width, value, pc=reg(15), sp=reg(13))
             self.machine.rtc.write(address, width, value)
+            if observed:
+                lifecycle.observe_rtc_write(address, width, value, pc=reg(15), sp=reg(13))
             return
         if self.machine.profile.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
             self.config[address] = value
@@ -1319,6 +1338,9 @@ class OT208Machine(CoreMachine):
         self.virtual_commanded_off = None
         self.opaque_afe_shutdown_clear = None
         self.shutdown_audio_programming = None
+        self.virtual_shutdown_audio_start = None
+        self.native_shutdown_lifecycle = None
+        self._shutdown_lifecycle_code_hooks = None
         self.native_audio_programming_epoch = None
         self.virtual_keytone_epoch = None
         self.keytone_power_output_epoch = None
@@ -2355,6 +2377,63 @@ class OT208Machine(CoreMachine):
         self.virtual_commanded_off, self.opaque_afe_shutdown_clear = policy, clear
         self.shutdown_audio_programming = program
         clear.configure_native_successor(program.operation_authority)
+        self.install_shutdown_audio_start_policy()
+        self.native_shutdown_lifecycle = NativeShutdownLifecycle(self.firmware.data,
+            memory_read=self.read, registers=lambda n:self.cpu.reg(n), device_clock=self.device_clock,
+            rtc_snapshot=lambda:self.rtc.snapshot(), storage_snapshot=self.shutdown_storage_status,
+            enabled=True)
+        self._shutdown_lifecycle_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_shutdown_lifecycle_instruction, begin=pc, end=pc)
+            for pc in self.native_shutdown_lifecycle.hook_pcs]
+
+    def shutdown_audio_histories(self):
+        """Actual independent prior owners, never a synthesized request view."""
+        rows = self.audio_runtime_epochs.epochs
+        return dict(stops=[owner.snapshot() for owner in (self.virtual_wt_stop_service,
+            self.virtual_second_wt_stop_service,self.virtual_third_wt_stop_service,
+            *(row.stop for row in rows))], starts=[owner.snapshot() for owner in (
+            self.virtual_keytone_start,self.virtual_second_keytone_start,self.virtual_keytone_cycle,
+            *(row.tone for row in rows[:-1]))], pending_start=rows[-1].tone.snapshot())
+
+    def install_shutdown_audio_start_policy(self):
+        """Select only a fresh Feeling_Off controller before its native idle read."""
+        if self.profile.shutdown_audio_start_policy == 'strict':
+            return
+        if self.virtual_shutdown_audio_start is not None or self.shutdown_audio_programming is None:
+            raise ValueError('Feeling_Off start requires its fresh independent programmed resource')
+        self.virtual_shutdown_audio_start = VirtualShutdownAudioStart(self.firmware.data,
+            memory_read=self.read,registers=lambda n:self.cpu.reg(n),
+            authored_word=lambda:(self.board.sherif.known_words.get(0x5800041C),
+                self.board.sherif.word_known_mask(0x5800041C)),
+            sherif_snapshot=self.board.sherif.snapshot,sherif_write_count=lambda:self.board.sherif.counts['writes'],
+            programming_snapshot=lambda:self.shutdown_audio_programming.snapshot(),
+            prior_histories=self.shutdown_audio_histories,analog_power_snapshot=self.analog_audio_power_request.snapshot,
+            shutdown_zero_snapshot=self.analog_shutdown_queued_zero.snapshot,
+            virtual_off_snapshot=self.virtual_commanded_off.snapshot,afe_clear_snapshot=self.opaque_afe_shutdown_clear.snapshot,
+            initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+            afe_start_snapshot=self.afe_pending_audio_start.snapshot,device_clock=self.device_clock,enabled=True)
+
+    def shutdown_storage_status(self):
+        """Inspect host model state only; do not read a functional MMIO port."""
+        from hashlib import sha256
+        import json
+        security = self.security
+        codec = getattr(security, 'nvram_codec', None)
+        bus = self.flash_bus
+        return dict(nor_state=self.flash.state,pending_flash_windows=len(bus.pending) if bus else 0,
+            nor_program_requests=self.flash.program_requests,nor_erase_requests=self.flash.erase_requests,
+            codec_pending=codec is not None and codec._pending is not None,
+            security_nvram_pending=getattr(security,'nvram_operation',None) is not None,
+            security_source_pending=getattr(security,'pending_source',None) is not None,
+            security_phase=getattr(security,'_phase',None),
+            device_transaction_pending=self.device_transaction is not None,
+            fs_volume_sha256=sha256(bus.baseline[0x3A0000:0x3F8000]).hexdigest() if bus else None,
+            codec_registry_sha256=sha256(json.dumps(codec.snapshot(),sort_keys=True,separators=(',',':')).encode()).hexdigest() if codec else None)
+
+    def observe_shutdown_lifecycle_instruction(self,uc,address,width,user):
+        owner = self.native_shutdown_lifecycle
+        if owner is not None:
+            self._check_opaque(owner.observe_instruction,address)
 
     def read(self, address, size):
         self.check_ordinary_memory_read(address, size)
@@ -2624,6 +2703,11 @@ class OT208Machine(CoreMachine):
             self._check_opaque(manager.observe_native_instruction, address)
             if address == native_audio_bridge.START_COMMIT:
                 native_audio_bridge.observe_native_start(self, self.virtual_keytone_epoch)
+        shutdown_start = getattr(self,'virtual_shutdown_audio_start',None)
+        if shutdown_start is not None:
+            if (self._check_opaque(shutdown_start.observe_native_instruction,address)
+                    and address == native_audio_bridge.START_COMMIT):
+                native_audio_bridge.observe_native_start(self,shutdown_start)
 
     def install_audio_programming_observer(self, policy):
         if self.native_audio_programming_cycle is not None:
@@ -3339,6 +3423,10 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_afe_shutdown_clear', None) is not None else None),
                     shutdown_audio_programming=(self.shutdown_audio_programming.snapshot()
                         if getattr(self, 'shutdown_audio_programming', None) is not None else None),
+                    virtual_shutdown_audio_start=(self.virtual_shutdown_audio_start.snapshot()
+                        if getattr(self, 'virtual_shutdown_audio_start', None) is not None else None),
+                    native_shutdown_lifecycle=(self.native_shutdown_lifecycle.snapshot()
+                        if getattr(self, 'native_shutdown_lifecycle', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
                     virtual_keytone_start=(self.virtual_keytone_start.snapshot()

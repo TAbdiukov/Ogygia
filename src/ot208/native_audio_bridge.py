@@ -70,6 +70,37 @@ class NativeAudioBridge:
     def _u32(self, address):
         return struct.unpack('<I', self._ordinary(address, 4))[0]
 
+    def _shutdown_source(self, owner, request, commit):
+        """The distinct native catalog/caller source, never stale Wood metadata."""
+        if not (_matches(owner, dict(phase='native-feeling-off-start',program_serial=13,resource_id=0x99))
+                and _matches(request, dict(source='continuously-observed-native-feeling-off-start-store',
+                    program_serial=13,resource_id=0x99))):
+            raise ValueError('Shutdown audio requires its separate real resource99 request')
+        frame = struct.pack('<9I',0x0828AC8E,0x355,2,0,0xFFFFFFFF,2,0,0x11,0x081B623F)
+        if (self._ordinary(FRAME_SP+0x6C,36) != frame
+                or self._u32(FRAME_SP+0x94) != 0x10E68
+                or self._u32(FRAME_SP+0xA4) != 0x081B6713
+                or self._ordinary(0x1C9EC,12) != struct.pack('<3I',0x0828AC8E,0x355,1)
+                or self._u32(0x1C54C+8) != 0x0828ACED
+                or self._ordinary(0x1C54C+0x234,64) != bytes(64)):
+            raise ValueError('Actual shutdown MIDI frame, parser extent or channels changed')
+        if self._u32(0xFE10) != 0x08292A38:
+            raise ValueError('Native shutdown resource catalog changed')
+        address,size,native_format=struct.unpack('<3I',self._ordinary(0x08292AA8,12))
+        if (address,size,native_format) != (0x0828AC8E,0x355,0x11):
+            raise ValueError('Shutdown catalog row does not name the actual external MIDI')
+        for pc,length in (*CODE_WINDOWS,(0x081B6158,0x238)):
+            offset=pc-0x08000000
+            if self._ordinary(pc,length) != self._image[offset:offset+length]:
+                raise ValueError('Native shutdown audio request/catalog/caller code changed')
+        payload=self._ordinary(address,size)
+        expected='dea0e9c22911f809a9415acd58e4802853338239b8c7b4c3c3b9481b46f099f7'
+        if sha256(payload).hexdigest() != expected:
+            raise ValueError('Native shutdown MIDI bytes differ from its external resource')
+        return request,dict(address=address,size=size,native_format=native_format,native_argument=2,
+            resource_id=0x99,resource_name='Feeling_Off_mid',native_source='catalog-and-live-caller-frame',
+            payload_sha256=expected,request_sha256=_digest(request),commit_sha256=_digest(commit)),payload
+
     def _source(self, owner, *, archival=False):
         request = owner.get('request') if isinstance(owner, dict) else None
         pre = owner.get('native_request_pre') if isinstance(owner, dict) else None
@@ -95,6 +126,9 @@ class NativeAudioBridge:
             raise ValueError('Audio request/commit native kernel changed')
         if self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
             raise ValueError('Native MIDI playing handle/format state changed')
+        if (owner.get('phase') == 'native-feeling-off-start'
+                or request.get('source') == 'continuously-observed-native-feeling-off-start-store'):
+            return self._shutdown_source(owner,request,commit)
         flags, zero, address, size, fmt, end = struct.unpack('<6I', self._ordinary(0x127D8, 24))
         flags_ok = flags in (0x240000, 0x240001) if archival else flags == 0x240001
         if not flags_ok or (zero, fmt, end) != (0, 0x11, 0) or not 0 < size <= (1 << 20):

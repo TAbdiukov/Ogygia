@@ -712,3 +712,32 @@ from28,287.494ms to717.600ms (97.46%). All six control archives agree within
 their corresponding Home/editor workload, including seven actual editor
 frames, apart from creation timestamps.84 LCD/display checks pass0skip. This is
 a bounded host-projection result; overall native throughput remains unproved.
+
+The next checked shutdown slice prospectively selects one labelled Feeling_Off
+idle0/post-native-wait2 policy. Actual execution consumes only idle0, observes
+a fresh native MCU1/pre/store/commit and reaches Sleep2. Reply2 remains unused;
+the next actual blocker is the distinct queued MCU analog FF output. V34 adds
+the separate controller and passive final-shutdown receipts. Synthetic original-
+code receipt tests do not establish native final-off/storage-drain acceptance.
+
+The host bridge now verifies resource99 through its real catalog/caller/parser
+instead of stale Wood MediaParameters. Its original SMF renders39 notes and
+90,205 mono16-bit frames at22,050Hz using labelled approximate host voices.
+Sixteen new bridge checks include the actual native commit and normal shared
+UI with SDLdummy playback, followed by complete-state load/rebind with no old
+sound replay. The host renderer runs outside CPU callbacks and grants no guest
+reply, IRQ, wait return or power completion.
+
+The fourth TEST SIM GET RESPONSE executes native INS/START, positive-time
+16+6-byte DMA/refill, SW9000 and native IRQ/result cleanup. Its next fifth
+setup remains diagnostic under a different actual SIM-task stack frame.
+DISPROVED: prior SP+74 was a universal saved-return location; the fifth call
+stores status9F16 there. Proper task-stack/request provenance is required,
+not another unexplained stack-pointer exception. SIM-present Home remains open.
+
+The curated V34/controller/lifecycle/SIM4/host-audio source tree passes120
+focused checks with zero skips in167.17s. Separate legacy/native Home,
+Hash/IMEI, shared-window/CLI and launch checks on8b0f600 pass94 with one
+missing-original-image fixture skip; that original logo-cap case then passes
+with its external image configured. The existing Home/IMEI acceptance is
+preserved; none of these results closes final shutdown or SIM-present Home.

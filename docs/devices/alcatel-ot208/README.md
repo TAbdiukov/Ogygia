@@ -269,5 +269,14 @@ the current virtual-board identity and deterministic seed inputs.
   [reusable native audio requests](request-audio-cycles.md),
   [epoch state histories](audio-epoch-states.md), [host MIDI sound](host-midi-audio.md),
   [persistent phone storage](persistent-storage.md) and [raw UART wires](serial-interfaces.md)
+- [Persisted cold-boot evidence](persistent-cold-boot-evidence.md) and
+  [independent replacement scan-job receipts](receive-job-epochs.md)
+- [Later native SIM setup](sim-native-command-setup.md),
+  [third SELECT transport](sim-later-select.md) and
+  [fourth GET RESPONSE transport](sim-later-receive.md)
+- [Native shutdown progress](native-shutdown-progress.md),
+  [Feeling_Off programming](shutdown-audio-programming.md),
+  [separate shutdown audio start](shutdown-audio-start.md) and
+  [passive final-shutdown receipts](native-shutdown-lifecycle-receipts.md)
 - [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)
