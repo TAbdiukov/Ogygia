@@ -1,6 +1,6 @@
 # Resumable save states
 
-LG W5200, Alcatel OT-715 and OT-756 use the same five-slot controls: **F2** saves the current slot,
+LG W5200, Alcatel OT-208, OT-715 and OT-756 use the same five-slot controls: **F2** saves the current slot,
 **F3** cycles slots 1 through 5 and wraps to 1, and **F4** loads the current
 slot. The shared Emulation menu provides the same actions and displays the
 selected slot. Handset call and softkey bindings remain model-specific; LG's Phone/Call uses F10
@@ -52,6 +52,13 @@ its native hooks and device connections rather than serializing host pointers.
 Host trace streams, block-history buffers and output handles are excluded.
 Device counters and polling state remain captured where they affect assertions
 or runtime behavior.
+
+A model may provide `read_memory_for_archive` for non-consuming inspection of
+its declared ordinary storage regions. The shared container checks the returned
+byte extent. OT-208 uses this path for representative shadow bytes whose
+uncertainty is recorded separately; archiving them does not make them known
+hardware values. Functional/model reads and original CPU reads retain their
+uncertainty guards after loading. Other models retain the ordinary read path.
 
 Host keyboard sources are released before saving so a held host key does not
 remain stuck after a later load. Successful loading releases the current host

@@ -1,6 +1,6 @@
 # Shared phone host window
 
-All three phone profiles use `phoneemu.window.SharedPhoneWindow`, extracted from
+LG W5200, OT-715, OT-756 and OT-208 use `phoneemu.window.SharedPhoneWindow`, extracted from
 the existing W5200 pygame interface. It owns the LCD layout, keypad buttons,
 top menu bar, integer scaling and the “With 🩶 by Tim Abdiukov”
 footer. The heart is drawn as a small gray symbol so it does not depend on an
@@ -60,6 +60,19 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
+The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents its
+native128×128 canvas and composed unlocked contact map. It uses the same Reset
+and five-slot controls, with [complete saved continuations](../devices/alcatel-ot208/save-states.md)
+that retain native clocks, uncertainty and finite virtual-input budgets.
+The normal shared window's on-screen Star button reached the native `*`
+number editor after loading a genuine no-SIM standby archive. No host
+scancode was recorded in that accepted run, so physical keyboard acceptance
+remains open. Later key/audio-stop cycles and SIM-present Home remain
+unverified. The locked original image still stops at its native logo.
+SIM insertion, AT, direct typing, portable NVRAM and Open ROM are unavailable
+in OT-208 sessions. A stopped guest accepts no further phone contacts; saving
+a host contact held at that stop is refused rather than silently clearing it.
+
 The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
 128×160 native LCD projection, physical keypad and Phone/Original numpad
 arrangement. Its native key/menu, number/SMS/browser-URL typing, local SIM,
@@ -77,7 +90,7 @@ Neither LG firmware key codes nor the LG splash live in the shell.
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
-is omitted. All three phones expose the common NVRAM import/export/reset actions
+is omitted. LG, OT-715 and OT-756 expose the common NVRAM import/export/reset actions
 and use the shared Interfacing menu for
 their declared serial services. **Direct typing** has a global opt-in preference.
 LG calls its original semantic-character producer; OT-715 uses guarded native text
@@ -91,9 +104,9 @@ when two host inputs hold the same phone key, and translates restart requests
 to the OT-715 session. The confirmed OK and C contacts retain their existing
 diagnostic names `select` and `back`; labels do not change firmware behavior.
 
-All three phones default to the Phone numpad arrangement and offer Original in
+All four phones default to the Phone numpad arrangement and offer Original in
 Emulation. Rotation buttons below the LCD are visible by default on OT-715
-and hidden by default on LG W5200 and OT-756; the menu or editable host settings can
+and hidden by default on LG W5200, OT-756 and OT-208; the menu or editable host settings can
 change their visibility. Rotation turns the
 displayed host image and remaps D-pad input to follow it, while retaining the
 firmware framebuffer, dimensions, pixels and native captures. Host settings
@@ -111,7 +124,10 @@ changes release old held mappings before accepting another press.
 
 F2 saves, F3 cycles slots 1–5 and F4 loads. The same actions and selected slot
 are available through the shared window. Phone/Call is F10; LG's right softkey
-is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny. Host menu shortcuts never emit phone contacts. See
+is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny.
+OT-208 uses F5/F6 softkeys, F7/F8 Star/Hash and F10/F11 Send/End; these
+bindings replace its historical diagnostic-window F3/F4 Star/Hash shortcuts.
+Host menu shortcuts never emit phone contacts. See
 [host preferences](device-contracts.md) and [save states](save-states.md).
 
 ## Menu bar
@@ -122,7 +138,8 @@ is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny. Host menu sh
   machine/profile/NOR arguments. Cancelling or a chooser failure retains the phone.
   A stopped OT-715 phone can also open a selected image after successful shutdown;
   its old diagnostic is retained. Failed storage, snapshot or summary cleanup
-  prevents launch. The host handoff validation is recorded below.
+  prevents launch. OT-208 reports Open ROM as unavailable and requires a
+  separate launch with its explicit variant/profile. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
 - **Interfacing** exposes only the selected device's declared AT and serial channels. OT-715's
@@ -134,7 +151,8 @@ is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny. Host menu sh
   shows a disabled action. Changing the menu does not change either device's
   card transition or restart behavior.
 - **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
-  confirmed **Reset NVRAM…** for every device. Import/export use a platform file
+  confirmed **Reset NVRAM…** for LG, OT-715 and OT-756; OT-208 reports those
+  actions as unavailable. Import/export use a platform file
   chooser and the shared portable format with device/configuration metadata;
   imports restart the current device using its own local storage path. Reset
   NVRAM deletes local settings and boots fresh model-correct storage. See

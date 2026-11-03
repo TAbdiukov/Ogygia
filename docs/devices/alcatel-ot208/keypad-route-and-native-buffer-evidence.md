@@ -1,5 +1,10 @@
 # Verified keypad route and queued native LSK record
 
+**2026-11-03 correction:** the LSK interpretation in this historical capture
+was disproved by the executed unlocked driver-to-UI conversion. Contact7
+produces driver10, then UI18/Star. Its IRQ and ring observations below remain
+valid. See [the corrected unlocked mapping](unlocked-keypad-mapping.md).
+
 ## Routing hypothesis disproved
 
 The keypad source remains8, resolved through the firmware-installed inverse

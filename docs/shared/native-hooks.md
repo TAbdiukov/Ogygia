@@ -504,6 +504,24 @@ over 4,336 intervals; it does not establish whole-phone realtime capacity.
 revocation and canonical-method overrides; its external-firmware cases compare
 CPU/device state and full MMIO history after override and restoration.
 
+## Restoring an admission meter
+
+`SparseCodeHooks.restore_meter(snapshot)` restores the scalar fields emitted by
+`meter_snapshot()` on a stopped engine. It validates the complete schema,
+native integer bounds and admitted/last-seen consistency before any mutation.
+Closed dispatchers and restoration during sparse or pending callbacks are
+rejected. Callback tables, pointers, native gate ownership and dispatch control
+remain attached to the newly constructed engine.
+
+A model state adapter must restore the matching CPU, device clocks and request
+histories as one coherent state before resuming. Restoring this counter alone
+does not reconstruct provenance or establish committed CPU instructions.
+The API adds no native ABI change or device input. Its sorted/hash continuation,
+nonadmission, malformed-state and callback-boundary regressions pass42 checks
+with zero skips. The earlier combined sparse/chain run passed85 checks and
+skipped6 deliberately unsupported Python-backend cases; those skips are not
+passes. The four later position-consistency cases are included in the42 count.
+
 ## Verification
 
 The counts and timings below describe the initial observer implementation

@@ -1,0 +1,147 @@
+# OT-208 shared host window
+
+Normal `ot208 --window` and shared-launcher OT-208 sessions now use
+`phoneemu.window.SharedPhoneWindow` through `ot208.shared_window`. The former
+diagnostic `OT208Window` and physical-F3 probe retain their historical bindings
+for reproducible evidence; they are not the normal launch interface.
+
+## Native display and input
+
+The host view reads the existing `LCDFrameCapture.last_frame`: the complete
+128×128 native RGB image after the model has applied a native partial transfer.
+It never drains frame events, reads a guessed framebuffer, draws a handset UI
+or changes native capture metadata. Shared scaling and rotation affect host
+presentation only. The CLI still writes the original PNG/RGB565 files and frame
+metadata to an external, unique capture directory.
+
+The unlocked logical keypad uses the
+[composed native matrix/KeyInfo/factory-label map](unlocked-keypad-mapping.md).
+Only contact transitions reach `machine.set_contact`; original firmware owns
+matrix sampling, IRQ handling, native messages, callbacks and drawing.
+Keyboard and mouse owners merge so releasing one owner cannot release another.
+Menu, focus and normal close release running contacts; a stopped session drops
+host latches without changing the stopped guest or its diagnostic.
+
+| Host control | Unlocked phone action |
+| --- | --- |
+| F5 / F6 | Left / right softkey, contacts18 /24 |
+| F7 / F8 | Star / Hash, contacts7 /21 |
+| Enter or keypad Enter | OK, contact15 |
+| Arrows | Up / Right / Down / Left, contacts16 /17 /3 /14 |
+| F10 / F11; Escape | Send / End; End, contacts8 /6 |
+| Number row | Native digit contacts |
+| Numpad | Shared Phone/Original arrangement; multiply=Star, decimal=Hash |
+| F2 / F3 / F4 | Shared save / select slot / load controls, never phone contacts |
+
+The original variant retains its historical contact interpretation. These
+unlocked table findings do not prove corrected original-image labels. Its
+normal launch is still restricted to the logo.
+
+The earlier F3 physical test used the historical diagnostic window. Its
+rejected capture does not establish physical-key acceptance. In the normal
+shared window Star is now F7; dummy-SDL tests and internal contact evidence
+remain separate from real physical-key acceptance.
+
+## Configuration and lifecycle
+
+`--scale auto` is the normal shared-window default; explicit1–12 scales remain
+available. `--host-config FILE.json|FILE.toml` and repeated `--host-set key=value`
+use the common validated host preferences. Hardware policies remain in
+`--config` and `--set`, including the required explicit ALNL1 unlocked profile.
+
+```powershell
+.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --window --host-set rotation=0 --output C:\captures\ot208-shared
+```
+
+Reset constructs a fresh machine from that same external input and selected
+profile. It archives the previous diagnostic and RAM under `sessions/<id>` and
+uses a new frame directory. Current runtime storage is volatile; Reset does
+not establish NVRAM persistence. The exact locked-image logo cap is reapplied
+after every Reset. Its persistent window status reads “Locked: startup logo is
+the support limit”; the diagnostic retains the full support-limit message.
+
+After a milestone, work budget or diagnostic stop, the LCD and host chrome
+remain available, while host keypad forwarding and guest execution stop.
+This prevents late host edges from changing an already saved diagnostic.
+Reset remains usable. `--exit-on-stop` closes immediately, and headless work
+budgets and exit codes retain their existing behavior.
+
+SIM insertion, AT, direct typing and portable NVRAM operations remain
+unimplemented. Unsupported actions report an unavailable notice and do not
+modify the phone. Open ROM is unavailable in this OT-208 session: a separate
+launch is required, so a selected ALNL1 package cannot silently lose its
+explicit variant/configuration. The CLI attaches the model's five-slot store;
+F2/F3/F4 and the Emulation menu save, select and load complete states. See
+[save-state usage](save-states.md). A loaded native frame is presented directly;
+only subsequently emitted transfers enter the new capture sequence.
+
+Running saves release host sources through normal matrix transitions. If the
+guest stopped while a host contact was held, its frozen provenance is retained
+and saving is refused; later host releases cannot alter the recorded guest.
+Reset/load may replace that phone, and close remains available. Capture paths
+cannot alias firmware, configuration or state inputs. An invalid archive leaves
+the active phone unchanged; a display error after validated adoption pauses the
+new phone with consistent UI/store references and an explicit notice.
+
+## Validation
+
+The focused shared-window/CLI/launch-policy suite passes69 checks with no
+skips, using dummy SDL for UI tests and the external original image for the
+existing logo regression. Test doubles are labelled as host-only evidence.
+Coverage includes original and unlocked native contact maps, asymmetric native
+pixels without draining captures, merged input ownership, shared shortcut
+separation, stopped-state preservation, Reset/capture generations and host
+configuration precedence. These checks are not physical keyboard acceptance.
+
+A real original-image CLI launch using `--window --scale 1 --exit-on-stop` and
+the dummy SDL driver rendered the native logo, then stopped at081A3010. The
+external run `shared-window-original-logo-20261103` has diagnostic SHA256
+`ec7d533f0250a6ccb89a97efaf8812fcbdcb04cb5e213ef300367d08a0a894e0`.
+Its first RGB565 frame retains SHA256
+`00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885`.
+No visible desktop window or operating-system input was automated.
+
+The subsequent launcher/window/state-control group passes90 checks with zero
+skips. The normal, visible shared-window run
+`shared-ui-normal-warm-20261103` then loads the genuine standby archive and
+accepts the user's on-screen Star button. Native code18 dispatches through
+08027EC1, followed by the editor's replay through08065C6D. Frame19 visibly
+contains `*`; native RAM, RGB565 and PNG agree. The user confirms the glyph and
+closes normally; result is `window_closed` with no error. Diagnostic SHA256:
+`e60be10c829e739ae1763846c1bebe897493341449638844d6c79695283a297d`.
+Three configured capture regressions pass with zero skips using
+`OT208_SHARED_UI_RUN`.
+
+This confirms the clickable host keypad path. The run has zero raw keyboard
+scancode records, so keyboard acceptance remains open. Later contacts enter
+the native ring but produce no additional MMI dispatch; they wait behind the
+second audio stop. Neither more successful keys nor general audio completion
+is inferred from those queued events.
+
+## Native Home return preview — 2026-11-03
+
+The genuine `native-home-return-20261103-202222` archives now pass five
+configured headless shared-window checks with zero skips. Both
+`home-return.ppst` (SHA256
+`b55d8201d4e2673861d946db7e07161f87db08c9454aa16a3e860ab185356cda`)
+and `home-stable.ppst` (SHA256
+`5b4a1f139b0d2fc8e650700834d67fedd16c95551a9624c42e69056f544c46af`)
+load through the normal complete-state loader with the full current unlocked
+profile. The existing 128×128 native Home frame is shown by the shared window
+at2× scale; every displayed LCD pixel matches nearest-neighbor scaling of
+`LCDFrame.rgb`. The native canvas retains RGB565 SHA256
+`b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`.
+
+Synthetic SDL F2/F4 events exercise only the normal host save/load actions and
+five-slot store. Complete machine fingerprints agree after save, normal load
+and window rebinding, including CPU/memory/NOR/clocks, spent finite inputs
+1/7/2/7/2/7/2, both cycle3 power outputs, all8208 receive words and2740 pending
+DSP requests. The early Home archive preserves its actual key ring5/6;
+the later stable archive preserves6/6. The UI does not consume that pending
+native record on the guest's behalf.
+
+The tests forbid firmware execution, contact publication and frame draining.
+Stopped preview, presentation and close leave the guest fingerprint unchanged.
+Only the dummy SDL driver runs: this validates native Home presentation and
+complete host state controls, without a visible desktop window, operating-system
+input, another native key or a physical-key acceptance claim.

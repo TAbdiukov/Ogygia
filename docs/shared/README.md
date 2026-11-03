@@ -2,9 +2,10 @@
 
 ## Status and scope
 
-LG W5200, Alcatel OT-715 and Alcatel OT-756 use shared ARM/Thumb execution, image parsing,
-memory plumbing, host presentation, PCM output, local test-card services and
-save-state containers. Each device owns its loader, board map, firmware guards,
+LG W5200, Alcatel OT-715, Alcatel OT-756 and experimental Alcatel OT-208 use
+shared ARM/Thumb execution, image parsing, memory plumbing, host presentation
+and save-state containers. PCM output and local test-card services are used
+only by devices which implement those capabilities. Each device owns its loader, board map, firmware guards,
 peripheral protocols and state adapter. Shared services do not imply identical
 phone features or complete hardware emulation.
 
@@ -16,7 +17,8 @@ availability and queue state never supply device timing or completion events.
 The device guides are the authority for firmware-dependent behavior:
 [LG W5200](../devices/lg-w5200/README.md) and
 [Alcatel OT-715](../devices/alcatel-ot715/README.md) and
-[Alcatel OT-756](../devices/alcatel-ot756/README.md). New device evidence belongs
+[Alcatel OT-756](../devices/alcatel-ot756/README.md) and
+[Alcatel OT-208](../devices/alcatel-ot208/README.md). New device evidence belongs
 under its own `docs/devices/<machine-id>/` folder.
 
 ## Run and configuration
@@ -24,7 +26,7 @@ under its own `docs/devices/<machine-id>/` folder.
 Follow the [repository setup and run guide](../../README.md) for source or
 packaged launches. Supply firmware externally; firmware and supplied phone
 reference C are never bundled, and that reference C is never compiled. The
-launcher detects the supported OT-715 layout and exact OT-756 image, otherwise LG's loader,
+launcher detects the supported OT-715 layout and exact OT-756/original OT-208 images, otherwise LG's loader,
 or accepts an explicit `--machine`.
 The filename and extension do not select the phone.
 
@@ -32,18 +34,27 @@ Bundled [device contracts](device-contracts.md) select trusted implementation
 entrypoints and defaults. Editable `--host-config` JSON/TOML and repeated
 `--host-set name=value` control shared preferences. Device hardware and
 compatibility settings remain in the selected model's `--config` profile.
-Output defaults to `artifacts/devices/<machine-id>/latest`; shared audits use
+OT-208's unlocked package requires its explicit model profile. Its output
+defaults outside the repository under `%LOCALAPPDATA%\w5200emu\ot208\latest`;
+the other devices use `artifacts/devices/<machine-id>/latest`. Shared audits use
 `artifacts/shared/`. See [runtime artifacts](artifacts.md).
 
 ## Controls and host features
 
-All three devices have a clickable keypad, Reset, shared NVRAM import/export/reset,
-SIM insertion/ejection, screen
-scaling, Phone/Original numpad arrangements, optional direct typing, rotation
-and five save-state slots. F2 saves, F3 cycles slots and F4 loads; F9 changes the
-local SIM. Rotation remaps directional controls while preserving native LCD
-captures. Direct typing is off by default and uses each device's guarded native
-text path.
+All four devices have a clickable keypad, Reset, screen scaling,
+Phone/Original numpad arrangements, rotation and five save-state slots.
+F2 saves, F3 cycles slots and F4 loads. LG, OT-715 and OT-756 also implement
+NVRAM import/export/reset, local SIM changes through F9 and optional native
+direct typing. Those services remain unavailable on OT-208. Rotation remaps
+directional controls while preserving native LCD captures.
+
+OT-208 can load a genuine complete no-SIM standby state without repeating the
+cold boot. The normal shared window's Star button has caused a native key
+callback and visible `*` editor transition. This establishes clickable host
+keypad input, while physical keyboard acceptance and later audio-stop cycles
+remain unverified. No-SIM standby is distinct from the unverified SIM-present
+Home route. See its [shared window](../devices/alcatel-ot208/shared-host-window.md)
+and [state scope](../devices/alcatel-ot208/save-states.md).
 
 | Feature | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
 | --- | --- | --- | --- |
@@ -70,7 +81,7 @@ Auto scale, centered within the usable desktop with room for OS window borders.
 
 Shared tests verify reusable contracts and synthetic fixtures; native phone
 behavior requires external-image integration checks. Firmware tests use
-`W5200_FIRMWARE`, `OT715_FIRMWARE` and `OT756_FIRMWARE`; an unset variable skips its tests, and
+`W5200_FIRMWARE`, `OT715_FIRMWARE`, `OT756_FIRMWARE` and the OT-208 external-image/evidence variables; an unset variable skips its tests, and
 skips are not passes. Historical counts in the detailed notes belong to their
 stated checkpoint and scope, rather than a new validation of the current tree.
 

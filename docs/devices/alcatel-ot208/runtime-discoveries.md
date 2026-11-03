@@ -5,8 +5,9 @@
 Input identity and task gates are in [the backlog](backlog.md). The original
 firmware and decompiler C remain external. Runtime and binary evidence outrank
 decompiler types and control flow. Unknown external calls and essential MMIO
-stop diagnostically. Native startup-logo frames are accepted; Home and a native
-physical-key UI transition remain open.
+stop diagnostically. Native no-SIM Home, internal keypad/editor/Home transitions
+and native `*#06#` rendering are accepted. Shared physical keyboard acceptance,
+SIM-present Home and virtual shutdown remain open.
 
 Every entry records the prior hypothesis, observation, confidence,
 implementation, validation and unresolved limits. Disproved hypotheses remain
@@ -2214,6 +2215,519 @@ in this log.
   The later low2 clear/queued-zero request remains independently unsupported.
   See [the known-bit proof](opaque-analog-audio-power-read-evidence.md).
 
+### Native partial control clear and second keypad-tone coefficient copy
+
+- CONFIRMED actual80500208 read081842AC is in native L1AUDIO task296E4,
+  AFE handler08183E08, with both output selectors−1. The known low bits select
+  a same-word low2 clear. All2048 upper-bit representatives take the same path
+  and echo their unknown bits only to that port; R0/flags are clobbered before
+  ordinary queue stores. A dedicated record retains original FF history and
+  publishes representative1C with known mask1F/unknownFFE0. Fallback full reads
+  and queued-zero writes remain diagnostic.
+- The configured component/Board/first-read/analog/AFE union passes289 checks,
+  zero skips, in23.36 seconds. Actual continuation completes the partial clear
+  without extra test input. The separate queued80500208/0 remains pending2/1.
+  `analog-low2-clear-to-second-fir-copy-checkpoint` diagnostic SHA256 is
+  `179ede66968610e5f6b14b9fc7fccf3709a64a8c378993e9d99f250796a6b8af`.
+- CONFIRMED the following MED request is keypad-tone resource1001/Wood_mid:
+  table082943C0 selects asset082929AC, length84hex, type11hex, SMF format1/
+  three tracks. The blocked MMI request and MED127D8 contain those same fields.
+  This differs from the startup SMF asset0828AFE4/seven tracks. Native object
+  12748 is reused in state3/stop0; the old stop owner records the new open's
+  byte store080E8F50 as an invalidation and cannot supply another notification.
+- A separate second FIR owner captures exactly16 further source-derived native
+  H16 outputs while keeping the first16 and all histories unchanged. Its65
+  component/native tests and three Board tests pass. The root's original-copy
+  comparison initially has one optional skip; configuring its actual pending
+  first-copy checkpoint makes that case pass separately. No skip is counted
+  as a pass. Third copies and readback stay diagnostic.
+- Actual second copy completes, then CPU195,378,139 stops at configuration
+  read80400024/080D8FDE. Complete `second-native-fir-to-afe-config-checkpoint`
+  diagnostic SHA256 is
+  `e45e7d7f0bd0ea82cc3efd42effeb7a5bea6926ba3080c7f0553aff4677824399`.
+  All seven old stop notifications and the initial start reply remain spent.
+  Native key callback count0, no new LCD frame or host-key acceptance. The
+  user has paused further commits; implementation/tests/evidence continue
+  uncommitted until they explicitly lift that hold.
+
+### Second MED configuration cycle completes before operation-control RMW
+
+- CONFIRMED the helper after the second16-word copy executes exactly four
+  H16 accesses at80400024: read900/D8FDE, write100/D8FE6, read100/D8FE8 and
+  write900/D8FF0. These are existing authored R/W configuration controls, not
+  engine-ready/status values. Original AFE start/configuration history stays
+  unchanged; shared OP1 remains pending and final configuration returns900.
+- The new65 component/native checks are included in302 configured passes
+  without skips. Four additional real Board checks bind the original owners,
+  replay the exact helper with actual captured parents, and reject wrong
+  widths/directions and future reuse. The configured new-cycle/Board/second-FIR
+  union passes137 checks without skips in10.64 seconds.
+- Actual controlled execution completes the same four accesses. It next stops
+  at H16 operation-control read80400020/0818459C, CPU195,380,248, native frame
+  40005C14. Complete external `second-med-config-to-operation-read-checkpoint`
+  has diagnostic SHA256
+  `dabc594a19df8446f41d65a131b18046b5672e631ab2f8e6f4bacaf6aa2c65608`.
+  The raw continuation ORs bit0 and echoes that same word, followed by another
+  known configuration read/reassert. No new operation value, DSP reply, IRQ,
+  engine completion or key acceptance has been supplied. Commit hold remains
+  active; these changes and evidence are uncommitted.
+
+### Second operation echo preserves reserved uncertainty and reaches MCU838
+
+- CONFIRMED the subsequent native operation-control path reads bit0 from
+  80400020, ORs1 and echoes the same word, then reads/reasserts the known900
+  configuration at80400024. All32,768 odd halfwords converge after the
+  configuration read overwrites the unknown temporary. The new exclusive
+  owner preserves operation mask0001/unknownFFFE and the original pending
+  AFE history; it grants no status or DSP-completion authority.
+- The66 component/native checks and four Board checks pass. The configured
+  operation/Board/MED-cycle union passes139 checks without skips in18.28s.
+  Actual execution completes both stores and their clobber gate, then stops
+  at a second outgoing H16 notification838 to80320004 at08184B86,
+  CPU195,380,308. The complete external capture
+  `second-operation-echo-to-vbi838-checkpoint` has diagnostic SHA256
+  `0c968bfc440c8aaafaa09b3c9a6853c306c21ac1da0d6e0ea113998f62e600a53`.
+- The native AM queue is now3/3; the separate analog-zero record remains2/1.
+  MCU-authored playback control remains3, the initial reply and seven stop
+  inputs remain spent, and native key callback count remains0. A second
+  notification is an MCU output, not a new virtual response or permission to
+  deliver one. Further work remains uncommitted under the user's hold.
+
+### Second MCU838 completes; a distinct keytone idle precondition stays strict
+
+- CONFIRMED a separate output owner captures the actual second838 store,
+  preserving the first838/839 records, seven spent notifications and authored
+  control3. It verifies the current nine-store SHERIF suffix and genuine old
+  parent digests; no historical cursor or input age is reconstructed. The
+  configured output/Board/original-notification/operation union passes249
+  checks with zero skips in21.53s. Independent review and compilation pass.
+- Actual execution reaches MED's next H16 read5800041C at081880E6,
+  CPU195,382,129, before the separate analog-zero queue is drained. AM state
+  is10 with producer/consumer3/3; analog queue remains2/1. A passive hook was
+  attached before any new start input and records this arrival. No new virtual
+  input was supplied; the retired stop owner diagnoses the essential read.
+  Complete `second-vbi-output-to-keytone-precondition-checkpoint` diagnostic
+  SHA256 is
+  `e55eab7eead7418a276c82377aadd994633bdfe7fa1630496a4b110caae86fff2`.
+- CONFIRMED raw081880E6 requires idle0, then08188108 authors request1;
+  08188112 waits for2 with native sleep2 and a bounded assertion. Supporting
+  reference C420301-420310 agrees despite its differing offsets. The current
+  authored word is3; it is not an observed idle response. UNKNOWN physical
+  engine state remains unsupported. Prior approvals supply neither another0
+  nor another2 for this distinct Wood_mid request.
+- Preparing a separately disabled keytone-start candidate and its tests does
+  not enable it. Intrinsic and active `keytone_start_policy` remain strict.
+  The16 new policy cases and earlier playback/stop policy checks pass43
+  checks without skips. An older strict-playback fixture also disables its
+  now-selected dependent first-stop policy. Native key callback count remains0,
+  frame14 and screen36E5 remain unchanged, and physical host-key/UI-transition
+  acceptance remains OPEN. All further changes stay uncommitted.
+
+### Approved first keypad-tone idle input reaches the queued analog-zero output
+
+- The user separately approves the finite first-keytone idle0/start2 policy.
+  Intrinsic defaults remain strict; the active unlocked profile explicitly
+  selects it. All209 relevant candidate/Board/profile/old-audio checks pass
+  without skips. The post-selection strict/default/active-policy checks pass61
+  without skips in25.72s; dependent strict fixtures explicitly disable later
+  policies instead of weakening their prerequisites. Commit hold remains active.
+- CONFIRMED actual idle0 is consumed once at device222191103/kernel996. The
+  unchanged CPU authors fresh control1, ordinal35780 at222191107, then reads
+  that authored1 at222191112 and reaches the real Sleep2 call at222191117.
+  All old inputs remain spent. The second approved test value2 is unused;
+  no native wait return has been observed or manufactured.
+- During that real wait, the analog queue consumes its second record and
+  reaches H16 output80500208/0 at080D8EAA, CPU195,383,673, SP40005C14.
+  Queue producer/consumer is now2/2; unchanged slots remain FF and0. This
+  confirms the previously pending zero is a real CPU output and is reached
+  before the first keytone sleep returns. It does not establish full-word
+  readback, reserved-bit zero or physical analog state.
+- Complete external `approved-keytone-idle-to-queued-analog-zero-checkpoint`
+  diagnostic SHA256 is
+  `ad3367bf93a5f48f24641f5704dc196e091b0d3edcffc357ce143be138b8c8af`.
+  It includes genuine new-request/Sleep2-call host metadata, maps and parent
+  sidecars. Native key callback0, frame14 and screen36E5 are unchanged.
+  The next slice is output-only queue capture; no new input approval or
+  permission to skip this intervening boundary is inferred.
+
+### Queued zero and native gain44 complete; a third analog command follows
+
+- CONFIRMED the second queued80500208/0 output completes through a separate
+  one-command owner. The first FF and partial1C records remain intact; current
+  low5 request bits become0 while upper11 readback stays unknown. All full
+  reads remain diagnostic, including old-owner fallback when the late owner
+  is removed. The native queue2/2 proof is bound to the actual keytone request
+  and observed Sleep2 call; it creates no response or timing credit.
+- The configured zero/callback/Board/keytone/original-analog union passes214
+  checks, zero skips, in21.50s. Independent review catches and fixes a queue
+  rollback gap: once zero is captured, return/reply cannot reuse old2/1.
+  Compilation and whitespace checks pass. Actual next boundary is the mode4
+  gain44 output80500200/081AD114 atCPU195386031; complete diagnostic SHA256
+  `cf911d72818029a9816bf925920f0d83a839a0198a884e003e07fbd6eae66b344`.
+- CONFIRMED raw table-derived gain44 changes only documented R/W low8 gain
+  fields. The passive whitelist adds this single observed value; its existing
+  reserved-zero convention stays unchanged. DISPROVED raw0C00 is not the
+  primary's mute mask03FF; variant-specific reserved-bit meanings remain
+  unknown. The new native-RMW/AFE union passes89 checks with zero skips.
+- Actual gain44 and following SHERIF zero output complete. The queue then
+  reaches its third item80500208/FF at080D8EAA, CPU195387916, producer/consumer
+  3/3 and slotsFF/0/FF. Complete diagnostic SHA256 is
+  `92ae6ff26488e7aa465bc58c993043ea49fdd9f4de2b1a3b3cd5b5f41f28cf2ee`.
+  It is a new CPU output, not physical power state or a reused first request.
+  Native Sleep2 return is still unvisited, approved start2 is unused,
+  key callback0/frame14/screen36E5 remain unchanged, and commit hold continues.
+
+### Third command completes; a native Star event visibly enters the number editor
+
+- CONFIRMED the third queued FF is a separate exact MCU output. Its buswordFF
+  is retained separately from current low5 representative1F/unknownFFE0.
+  FirstFF/partial1C/zero histories persist. Keytone permits queue3/3 only at
+  actual return/reply with matching request/Sleep2/preceding-zero proof; both
+  older2/2 and2/1 states are rejected after capture. No input credit or clocks
+  are reset. The final power/keytone/AFE union passes373 checks without skips.
+- Actual native Sleep2 returns at device222510834/kernel998. The approved
+  single start2 is consumed at222510841, while authored MCU control remains1.
+  Native dispatch code12hex, kind1, handler08027EC1 executes atCPU195393952.
+  Frame15 at196215293 changes screen36E5 into36ED. The editor then natively
+  replays its stored key as kind0, handler08065C6D at196216011. This is a
+  native replay, not proof of a second hardware event. Actual contact7 down/up
+  edges remain independently recorded; no handler is called by the emulator.
+- CONFIRMED raw driver0A maps through KeyInfo0825361C to MMI12hex; the editor
+  handler supplies ASCII2A and native buffer735C becomes UTF-16 `*`. Later
+  native redraws visibly render that glyph. Final controlled frame23 differs
+  from standby at1632 pixels, and current/previous screens are both36ED.
+  Complete `headless-native-star-visible-frame-checkpoint` diagnostic SHA256:
+  `a9275326ff6914a4fa9c7abf7c594b4774fffc2c9bca94470853896b54bbad608`.
+- DISPROVED unlocked contact7=LSK and missingUp/Down/Hash claims. They skipped
+  driver-to-MMI conversion. The full composed host map corrects unlocked
+  controls while preserving original defaults;64 dummy-SDL/native-table checks
+  pass without skips. CLI selects the image variant explicitly, and the real
+  original normal-launch logo-cap regression passes separately.
+- This proves the controlled internal-contact/native-dispatch/visible-UI chain.
+  It does not establish physical host-scancode acceptance. A fresh normal-profile
+  reset probe has started to verify the combined source without class upgrades
+  or guest patches. No commits, staging, pushes or cursor automation occur.
+
+### First full-reset Star probe exposes an alternate pending-FF order
+
+- The normal reset probe reaches native no-SIM setup, passes all installed
+  map/handler/ring/IRQ guards, and executes the one internal contact7 press/
+  release. Seven approved stop events complete through native state2/new-open.
+  It then stops at the second coefficient-copy storeD97C4, CPU195371858.
+  Complete `source-cold-native-star-20261103` diagnostic SHA256 is
+  `d96ba874c2ca83bb66a9b65c2f2542aab6af709d12f9c1aa4a133d24bc4c96da`.
+- CONFIRMED all16 CPU registers/CPSR, MED frame, Wood_mid asset/handle and
+  AM0/0/2/2 match the old second-copy capture. Fresh flags are
+  `0001000101000000`, queue1/1 retains only firstFF, authored analog isFF,
+  and both opaque read/low2 owners are unissued. The old controlled path had
+  flags`0001000001000000`, queue2/1 and partial1C; kernel994 versus995 records
+  different ordinary scheduling, not a missing hardware value.
+- DISPROVED cleanup-before-second-FIR prerequisite. RawD977E skips the idle
+  refresh after consuming an AM packet; a later empty-queue visit posts
+  separate L1AUDIO work. That work need not execute before native MED setup.
+  No clear, zero queue record, status or completion is synthesized.
+- The second-FIR owner gains an immutable conditional pending-FF branch,
+  binding exact flags/queue/firstFF/unissued-low2 hashes while retaining all
+  old guards and oldA snapshots. Its old65+fresh37 checks pass102 cases,
+  zero skips. Following control owners are being updated to carry this proof.
+  A new reset development process retains live objects on diagnostic stops;
+  later host-model upgrades will be labelled, not counted as a clean reset pass.
+  Fresh-reset and physical host-key acceptance remain OPEN; commit hold persists.
+
+### Complete normal-profile reset reaches the native visible Star editor
+
+- CONFIRMED complete run `source-cold-native-star-final-20261103` exits0 with
+  `headless_native_star_visible`, no error,196,608,230 instruction admissions,
+  10,293 run admissions,19 native frames and508.507s elapsed on the host.
+  It starts at reset, reuses no NVRAM, performs no class upgrades or guest
+  patches, and records identical start/end source hashes. External firmware
+  composed SHA256 remains4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb.
+- CONFIRMED the normal reset takes the pending-FF branch. The original FF and
+  one separately captured restart FF persist; opaque read/low2 owners remain
+  unissued and queued0/thirdFF counters remain0. Raw analog masks stay known1F/
+  unknownFFE0. This disproves the earlier controlled cleanup order as a
+  mandatory prerequisite, without marking omitted operations complete.
+- CONFIRMED continuous request ordinal35755, actual Sleep2 kernel995→997 and
+  one approved start2 at device222350840. Initial playback reply1 and stop
+  notifications7 remain spent; keytone idle0/reply2 are each spent once.
+- CONFIRMED contact7 press/release passes through native MMI dispatch at
+  CPU195388625, code18/kind1/handler08027EC1; the editor's own replay at
+  CPU196210684 uses kind0/handler08065C6D. The replay is not independently
+  proved hardware key-up. Final native screens36ED/36ED and UTF-16 buffer735C
+  `2A000000` accompany64 visible dark glyph pixels and1632 changed pixels.
+- CONFIRMED saved RGB565 equals the native RAM source buffer byte for byte.
+  Native/canvas SHA256 is
+  `a6fe4f331f1d1ee08517b15d1c5529a7a9d7912c909703de30a32f47b18f722a`.
+  Complete manifest SHA256:
+  `c3c3a4769a346729dc884685ccf6bd83ebdcbc2fb862ee60e25295dfd254db14`;
+  diagnostic SHA256:
+  `3004dc142cea0a4a076e3d8c61bef55200bf040327b06b23085f0611cdf130e8`.
+- Five configured complete-capture/current-source acceptance checks pass with
+  zero skips. See [complete native transition](native-star-ui-transition.md)
+  and [probe reproduction](headless-star-transition-probe.md). Physical F3
+  acceptance remains OPEN, as do SIM-present Home, persistent storage across
+  launches and later hardware/audio behavior. No commits, staging, pushes or
+  desktop/cursor automation occur under the active user hold.
+
+### Window Star succeeds; subsequent F3 is too late for causal acceptance
+
+- CONFIRMED normal CLI run `physical-star-20261103-131613` reaches the same
+  visible native Star editor; the user confirms the glyph. Native dispatches
+  occur at CPU196796336/197618395, and final RAM remains36ED/36ED with `*`.
+  Source hashes sampled during startup and after exit match the completed
+  reset-run identities. No desktop/cursor/key automation occurs.
+- DISPROVED host-F3-to-this-frame correlation. Unattributed contact7 edges
+  at trace425/435 precede the native Star dispatches and frame19. F3 scancode60
+  occurs only at460/462, after terminal assertion455, while the CPU is frozen.
+  The earlier contact's input device is UNKNOWN; the window's mouse route is
+  consistent with its missing keyboard-scancode predecessor. The CLI continues
+  polling after saving its stopped-state diagnostic, so late trace edges must
+  not be interpreted as executed guest input.
+- CONFIRMED next blocker is a second native playing-stop wait: state3/flag1,
+  R4=R6=200, repeated Sleep2, assertion081D3EAC with LR0821AE77. Actual literal
+  082482D8 names `..\\lc_6223\\l1audio\\jsmf.c`, line2019. A mis-transcribed
+  higher string address names unrelated ATHandler.c and is disproved by the
+  captured decimal argument and raw literal. No assertion is patched and no
+  second stop response is invented. See
+  [second stop timeout evidence](second-playing-stop-timeout-evidence.md).
+- Complete diagnostic SHA256:
+  `ad6543150271dfc985741d73a94b65cc6bf2500d12e284cbdcff74901efd0d94`;
+  trace SHA256:
+  `d6701c505f3db55d5b07169330a82174766c6f22637551170f5155b35f73288f`.
+  Physical F3 acceptance remains OPEN. A bounded keyboard-only probe is being
+  prepared to capture and pause at its first causal visible native transition.
+  It supplies no hardware input beyond actual user window events. Commit hold
+  remains active.
+
+### Shared UI and coherent save-state bring-up
+
+- CONFIRMED normal OT-208 window launches now use `SharedPhoneWindow`, retaining
+  native LCD pixels and the composed matrix map. F2/F3/F4 are shared save/slot/
+  load controls; F5/F6 select softkeys, F7/F8 Star/Hash, F10/F11 Send/End.
+  The legacy diagnostic window remains only for historical probes. Configured
+  window/launcher/state-action checks pass90 cases without skips, including
+  frozen input, capture-path protection and consistent adoption when host
+  presentation fails. These fixtures do not establish physical keyboard input.
+- CONFIRMED the real original image saves its native logo and loads it without
+  another instruction admission: both states retain10,350,516 admissions,
+  PC081A3010, identical banked-register snapshot, clocks and native display.
+  Security input/output counts remain0. External run
+  `original-logo-state-20261103` keeps the archive and matching diagnostics;
+  archive SHA256 is
+  `ce80cf2fec1babeb776eff82ea2c5e883d92708eb40899d966f1aed0a7d488e4`.
+  Normal loaded-logo launches remain capped; this does not pursue its cipher.
+- CONFIRMED the adapter retains complete pure-device histories and validates
+  native meter phase, aliases, callbacks, finite inputs and external identities.
+  Its reset/100k/8M admission and routing group passes51 checks with zero skips.
+  Sparse meter restore adds42 sorted/hash checks with zero skips. The shared
+  archive suite passes30 checks and skips9 unconfigured LG/OT-715 image cases;
+  skipped cases are not passes.
+- The first current-source cold run reaches exact native no-SIM readiness at
+  CPU194613970/frame8, but archive creation hits a functional read of the opaque
+  boot-word shadow. DISPROVED ordinary functional reads are not a valid generic
+  transport for that archived unknown storage. The optional model inspector now
+  copies only exact declared ordinary regions while retaining uncertainty data;
+  functional and actual native LDRH reads still reject the unknown word after
+  archive round trip. Eight focused checks pass without skips. No guard is
+  relaxed and no new hardware result is supplied.
+- The first retention helper exited on stdin EOF; no resumable state was
+  produced and its inspection exports are not converted into one. A tested
+  file-command retention loop preserves the next actual live model. The
+  separate run `cold-unified-nosim-state-v2-20261103` starts from reset with
+  source frozen for the legitimate archive and warm-continuation validation.
+  Physical-key acceptance remains OPEN; no commits, pushes or desktop input
+  automation occur.
+
+### Accepted coherent warm states and shared-window Star button
+
+- CONFIRMED current-source reset run `cold-unified-nosim-state-v2-20261103`
+  reaches exact native NoSIM readiness at0801C642,194,613,970 admissions,
+  device221121969 and frame8, with only normal boot-power edges. Source hashes
+  remain unchanged; no model upgrades, guest patches or reused NVRAM occur.
+  Cold readiness takes448.307534s. Complete `standby.ppst` is6,710,612bytes,
+  SHA256 `584d54d85174cfeda080318f31dd63992dbd268759a1ee62bc5b1bc2e32d1300`.
+- CONFIRMED warm loading takes1.701502s and matches all18,041 canonical guest
+  nodes/aliases, banked CPU/CP15, RAM/NOR, clocks and admission phase. Actual
+  uninterrupted/restored internal-Star branches both reach196,608,230 admissions,
+  native frame19 and `*`, matching all18,232 guest nodes and architecture again.
+  Three real-state continuation checks and five current-source complete-run
+  acceptance checks pass with zero skips. The baseline-copy amendment records
+  adding the genuine cold frame8 raw image to the branch captures; no guest
+  execution or pixels are reconstructed. See [save states](save-states.md).
+- CONFIRMED normal production `shared-ui-normal-warm-20261103` loads that
+  standby archive, receives the user's on-screen Star button, executes native
+  code18 through08027EC1 and editor replay through08065C6D, and renders native
+  `*` in frame19. Native RAM, RGB565 and PNG agree. The user confirms the glyph
+  and closes normally: `window_closed`, no error. Diagnostic SHA256 is
+  `e60be10c829e739ae1763846c1bebe897493341449638844d6c79695283a297d`.
+  Three configured capture checks pass with zero skips. This is accepted
+  clickable host-keypad input; zero raw keyboard records means physical
+  keyboard acceptance remains UNKNOWN/open.
+- DISPROVED the strict shared-F7 run is keyboard acceptance: mouse-owned
+  `Virtual:*` invalidates it before any keyboard event/native key callback.
+  Do not pair the subsequent normal-window glyph with that rejected attempt.
+- CONFIRMED subsequent normal-window contacts enter the queue but produce no
+  later MMI dispatch behind the second playing-stop. Final consumer/producer
+  03/10, released matrix, state3/stopflag1 and spent finite policies remain
+  recorded. No further audio reply, assertion bypass or arbitrary continued
+  interaction is supplied. SIM-present Home and physical keyboard acceptance
+  remain open. Commit hold and no desktop-input automation remain in effect.
+
+### Second audio-stop resumed from genuine states
+
+- CONFIRMED `second-stop-from-state-20261103-160806` loads the real saved Star
+  phone, executes a fresh internal digit1/contact11 request and saves complete
+  pre-store/committed archives at198617031/198617032 admissions. The native
+  byte write changes12749 from0 to1. AM queue is3/3 and the current playing
+  parameter is Wood_mid at082929AC/length84, distinct from the first melody.
+  See [raw/C correspondence and lifecycle evidence](second-wt-stop-binary-evidence.md).
+- CONFIRMED the independent released replay captures all200 actual Sleep2
+  iterations and the unchanged jsmf.c line2019 assertion. The matrix is released,
+  old stop7/keytone2 budgets remain spent and no further MMI callback occurs.
+  DISPROVED holding the contact caused this failure; release alone does not
+  finish the stop. See [the preserved captures](second-playing-stop-timeout-evidence.md#genuine-saved-state-replay-2026-11-03).
+- CONFIRMED the new default-off second owner observes its own real pre-store,
+  byte write and commit without resetting the first token. A legacy committed
+  state cannot create that missing history from its flag or polling PC. A new
+  archive retains the complete separate owner; missing owner/request/budget
+  fields are rejected. The exact previous state configuration is accepted only
+  as an additive disabled-observer migration. No extra hardware inputs are
+  enabled by this migration or by recording a request.
+- Configured validation:14 new passive-state/capture checks, one additional
+  real warm NoSIM→Star continuation/full-graph comparison and three host-only
+  width/routing checks pass without skips. The175 relevant existing WT/keytone,
+  save-state, CLI and locked-logo regressions also pass without skips. These
+  are focused groups, not a full repository regression. The first Star branch
+  still reaches196608230 admissions/frame19 with an empty second-owner token
+  and zero new notifications. No physical keyboard result is inferred.
+- STRONG INFERENCE the exact second empty-stream context supports testing
+  another six control2 notifications plus one control0 through unchanged native
+  ISR/HISR/task code. These would be separate deliberately virtual inputs;
+  the first-stop approval does not cover them. The candidate remains disabled
+  while its preparation checks and guards are completed. Unknown downstream
+  cleanup/startup behavior remains diagnostic. No commits or desktop automation.
+
+### Approved second stop reaches native ready state
+
+- The user separately approved the second bounded seven-notification/42-H16
+  test policy. The active unlocked configuration now explicitly selects
+  `second_wt_stop_policy=virtual-second-stop`; intrinsic defaults remain strict.
+  Its23 profile guards and24 candidate checks pass with zero skips. The full
+  new passive-state, archived-capture, actual warm Star and policy/profile group
+  passes65 checks without skips. These are focused groups, not a full suite.
+- CONFIRMED real run `second-stop-approved-20261103-163218` performs a strict
+  legacy pre-store load and explicitly selects the approved future input policy
+  before executing the actual new producer. It issues exactly seven fresh
+  notifications and42 H16 inputs, captures actual native control3 and second839,
+  and drains AM queue4/4. First-stop7 and keytone2 remain spent. Nine configured
+  runtime/routing regressions pass with zero skips. The earlier trial hit the
+  retired second-VBI guard first; narrowly routing the new839 owner before that
+  retired owner fixes this CPU-output dispatch issue. Other widths/PCs retain
+  their diagnostics.
+- A pre-commit host stop initially left the real deadline gate armed, and the
+  saver correctly refused it. No gate was cleared to make a state. The final
+  runner records the commit passively, executes normal scheduling and saves
+  only the later coherent pre-read boundary. Its `next-boundary.ppst` is at
+  198629057 admissions/device361389179 before the D9856 admission; the diagnostic
+  after the attempted read has198629058/361389180. This one-count distinction is
+  preserved, not relabelled as a guest-time change.
+- CONFIRMED `second-audio-off-20261103-163926` resumes that genuine archive and
+  executes the second confined5800037E clear. Both cleared bits remain known0;
+  the upper14 stay unknown and ordinary reads remain diagnostic. It appends a
+  second output record while preserving the first. Native frame/AM/end-handler
+  code then performs the **second state2 store**. No guest state byte, callback
+  or assertion is patched. The configured new-component/SHERIF group passes
+  186 checks, zero skips, including actual archive/native clobber execution and
+  all16384 upper-bit equivalence cases.
+- CONFIRMED next actual read is80500208 atD8EE8,198633640 admissions. The existing
+  pending-FF owner correctly refuses a full read of its upper11 unknown bits.
+  A complete pre-read archive preserves the already completed second stop and
+  its spent7/42 history. No new MMI callback or digit1 glyph occurs yet; frame27
+  retains the earlier native Star. The next slice proves the nonzero branch
+  using only knownlow5=1F and confines all remaining uncertainty.
+- A new approved-policy standby archive is kept externally as
+  `states/standby-second-stop.ppst`, retaining194613970 admissions and zero new
+  notifications. Loading takes2.314237s on this run and full guest/CPU/memory/
+  clock comparison matches. The original archive remains preserved. No commits,
+  cursor/focus control or OS keyboard automation occur.
+
+## 2026-11-03 — sequential native *1, then a fresh End stop
+
+- CONFIRMED [native `*1`](native-star-one-transition.md) at frame30,
+  CPU199019062/device365609198, after the actual second tone request and native
+  Sleep2. The separately selected two-input tone policy preserves every old
+  spent audio budget. UTF16 text, two digit callbacks and framebuffer agree.
+  The coherent archive loads/saves and continues natively;15 focused acceptance
+  checks pass0skip. This final continuation consumes an already queued genuine
+  released digit1, not a new host contact or fabricated message.
+- CONFIRMED a short internal End from that state reaches another playing stop.
+  Release does not fix the strict jsmf.c2019 timeout. Its genuine pre-store
+  archive has AM5/5 and registerqueue4/4 FF/FF/0/FF. Assertion RAM is later state
+  and cannot be substituted for that archive.
+- Under delegated Recommended decisions, the [separate third stop](third-wt-stop-evidence.md)
+  runs7 notifications/42 exactH16 virtual test inputs through native IRQ/HISR/
+  task/buffer drain/control3/839. All prior1/7/2/7/2 histories remain spent.
+  CONFIRMED next pre-read isD9856 atCPU199041027; its attempted5800037E read
+  traps at199041028 because upper14 are unknown. Native state2 and editor exit
+  still require their original guest instructions. No sound, physical DSP
+  completion, fourth stop or later tone response is established.
+- CONFIRMED [fresh readiness views](performance.md) reduce the matched editor
+  workload median24.546s→23.197s (5.50%), preserving full live state and all62
+  archived blobs. A later scalar metadata candidate showed no measured wall
+  benefit and was removed. Neither experiment supplies a universal speed ratio.
+
+### 2026-11-03 — third native cleanup and fourth programming request
+
+CONFIRMED the subsequent third clear preserves the two known37E bits and
+unknown upper14, then native ENDSTRB writes state2. The
+[analog shutdown cycle](analog-shutdown-output-cycle.md) executes its actual
+known-nonzero test and low2 echo, preserving upper11 unknown and every older
+record. Its55 focused checks and208 affected output/authority checks pass0skip.
+Four malformed current archives are rejected. Source manifests for all three
+followup captures have `source_changes=[]`.
+
+The next actual pre-store isD97C4 at199056400/device365880052. Its attempted
+fourth coefficient copy traps at199056401; the old third-copy owner refuses
+reuse. AM6/6 is drained and registerqueue5/4 has wrapped with a pending native
+zero. End's visible return still requires the new native setup and later
+request/wait; no additional playback reply is supplied by these CPU-only proofs.
+
+The standalone RAM dumps in these runs follow the runner's additional1000
+admissions or trap. Use complete archives/boundary diagnostics for their
+earlier pre-instruction contexts. Treating the later SRAM as a pre-read stack
+was a test-fixture hypothesis disproved by the coherent archive comparison;
+guards were retained and tests now use the correct archive memory.
+
+### 2026-11-03 — native End returns to Home
+
+CONFIRMED [fourth programming](fourth-audio-programming-evidence.md) records its
+own FIR/MED/AM6→7/operation/prefix/838 actions, with no playback input or DSP
+completion. The finite third tone convention then observes actual request55699,
+its authored1 poll and native Sleep2. [Queued CPU zero/FF outputs](keytone-cycle3-power-output-evidence.md)
+bind the same request/wait and preserve unknown upper11; actual timer2F548
+disproves copying the earlier2F5DC timer assumption.55 consumer,111 output-owner
+and27 authority checks pass0skip.
+
+CONFIRMED [native End back to no-SIM Home](native-end-home-return.md), frame31,
+with UI17/kind0/0800DECD and original setup/entry/exit/softkey handlers. Early
+Home state199735093 still has released End-up in ring5/6; after another million
+admissions, state200735093/device435948215 remains Home, frame32, ring6/6 drained,
+five callbacks and eight released edges. All source hashes remain unchanged.
+The native image visibly says “Plaats SIM,” Opties/SOS. No host-drawn Home or
+guest patch is used. Every previous virtual input stays spent.
+
+Five normal shared-window dummy-SDL Home preview/save/load checks pass0skip,
+preserving all scaled native pixels and full histories without executing the
+guest or publishing contacts. The final current launch/shared/UI/state/profile/
+routing group passes159 checks0skip. Shared physical keyboard, later cycles,
+SIM-present operation and physical audio remain open.
+
+CONFIRMED current-profile fresh reset→NoSIM→internal Star also completes at
+196608230 admissions/device226715639, frame19 and two callbacks, with no source
+changes, guest patches, class upgrades or reused NVRAM. Its563.967s duration is
+one concurrently loaded run, not a new matched performance result. See
+[performance scope](performance.md) for the independently matched improvements.
+
 ## Static leads awaiting native arrival
 
 The dated initial leads below are historical and superseded by the accepted
@@ -2229,3 +2743,47 @@ halfwords at `0x80110004/08/0C`; phone labels remain UNKNOWN.
 Disproved decompiler hypotheses: C folds prior keypad state to `0x2662`, but
 raw `0x081D49BA/0x081D49EC` load the previous RAM snapshot. C marks
 `sub_1D2620` nonreturning, but raw code returns at `0x081D2638`.
+
+## Native IMEI, reusable requests and saved-latch correction — 2026-11-03
+
+**CONFIRMED:** five independent new audio epochs4..8 now carry native matrix
+input through `*#06#`. Original secret handler `0804395C` sends09F4 and registers
+09F5 callback `08069021`. The actual callback executes at `08069020`; frame47
+renders `IMEI:135790246811222` and `SVN:010 01`, matching native UTF16 storage
+and RGB565. This identity comes from the explicitly virtual native-validated
+provisioning slot, not the physical handset's factory identity. No secret-code
+shortcut, CPU patch or generated handset graphics is used. Shared physical
+keyboard acceptance remains distinct from these internal matrix events.
+
+The clean Hash continuation matches the earlier changed-source seed exactly
+apart from archive creation time: every CPU/graph/blob payload and diagnostic
+agrees. The original manifest's concurrent `sim_dma.py` change is retained.
+The clean replay and subsequent IMEI pilot each have unchanged source hashes.
+Seven configured Hash/IMEI regressions pass, including complete five-epoch
+roundtrip, separate spent7/2 budgets and native rendered text/frame checks.
+
+**DISPROVED:** a consumed AM slot must be zero. Native dequeue leaves stale
+callback bytes. Request5 reuses slot1 after the eight-slot wrap; capture of the
+drained baseline plus three genuine enqueue stores proves the fresh token.
+The separate four-slot register queue also wraps without resetting its monotonic
+counter. All prior request histories and unknown DSP/AFE masks remain intact.
+
+**CONFIRMED defect and correction:** the shared serializer's generic host-field
+exclusion accidentally omitted the guest `BPIRegisters.output` latch. V27 now
+includes it explicitly and validates low10 integer/unknown-None states. Exact
+older archives retain unknown None and reject reconstructed zeros; a relevant
+functional read stays diagnostic. Seven configured regressions pass. A new
+genuine persisted cold capture preserves the actual native zero. Earlier state
+comparisons did not detect that omitted scalar; they cannot establish its lossless
+preservation. Other OT-208 object fields matching generic host names were audited;
+the remaining exclusions are machine infrastructure.
+
+The same persisted cold boot natively reads, checksums and updates two protected
+files from its external NOR/codec container. Complete cold Home/settings durability
+is still open. A virtual test SIM independently executes native ATR and SELECT/
+GET RESPONSE send/receive DMA; SIM-present Home is still open. Native long-End
+is observed from Home, with further shutdown cleanup under investigation.
+
+See [runtime milestones](runtime-feature-milestones.md),
+[request evidence](request-audio-cycles.md), [epoch state evidence](audio-epoch-states.md),
+[persistent storage](persistent-storage.md) and [raw UART wires](serial-interfaces.md).

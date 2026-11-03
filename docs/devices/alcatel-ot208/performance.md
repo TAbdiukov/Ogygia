@@ -1,0 +1,226 @@
+# OT-208 performance evidence
+
+## Accepted-write observer, 2026-11-03
+
+**CONFIRMED profiling:** the first-keytone observer previously requested a
+complete SHERIF snapshot after every accepted MCU write, although this part of
+the observer consumed only `counts.writes`. Producing that snapshot sorts and
+hashes the authoritative map and copies diagnostic history.
+
+`VirtualKeytoneStart` now accepts an optional `sherif_write_count` callback.
+The normal Machine supplies the actual owner's current write counter. The
+observer still receives every accepted write, requires an exact positive
+integer, enforces continuous increments after its idle input, and permanently
+invalidates gaps, replays and subsequent control rewrites. It creates no input
+credit before the guarded idle test. The full `_history` proof remains at
+request, poll and wait boundaries; its ownership, firmware, word/mask, recent
+store and cursor checks are unchanged.
+
+The callback is host infrastructure, excluded from state archives and rebound
+by the normal constructor. It is neither a cached cursor nor a saved permission.
+An omitted callback, including an older object without the attribute, retains
+the full-snapshot implementation. Public snapshots and guest policy identity
+are unchanged. No native instruction, MMIO access, width, device event or clock
+increment is omitted.
+
+## Matched native measurement
+
+The external research harness
+`research/profile_keytone_cursor_pair_20261103.py` loads the genuine
+`states/standby-second-stop.ppst` through the normal active-profile loader for
+each sample. That archive's SHA256 is
+`aaaf3727b9a0b5d4801430286a8ef641c8e22ee68f15765d3bd333c21f6020e9`.
+Both alternatives execute 2,000,000 native instruction admissions without a
+contact, guest patch or extra input. The reference leg changes only the host
+callback to `None`, selecting the preserved full-snapshot fallback.
+
+Evidence is under external
+`research/performance-keytone-cursor-pair-20261103-1735/`. Its
+`benchmark.json` SHA256 is
+`cb780405ba484d980b5715559d8a67ded0c7e2cd4f1267cb0e32a268bc2fb0cc`.
+
+| Measurement | Direct counter | Full snapshot fallback |
+| --- | ---: | ---: |
+| Profiled observer calls | 12,210 | 12,210 |
+| Profiled SHERIF snapshot calls | 1,665 | 13,875 |
+| Observer cumulative profiled seconds | 0.066 | 8.248 |
+| Unprofiled run seconds, two samples | 23.511 / 20.798 | 25.428 / 24.227 |
+| Median unprofiled run seconds | 22.155 | 24.828 |
+
+Exactly 12,210 unnecessary full snapshots disappear. The local median ratio is
+about 1.12 times faster in this bounded standby workload. These concurrent,
+short measurements establish neither general emulator speed nor native FPS;
+profiled cumulative costs overlap and must not be added.
+
+**CONFIRMED complete-state comparison:** all six resulting archives have the
+same 18,113-node model graph, CPU banks/CP15, memory descriptions, device and
+input histories, NOR data and all 56 blob payloads. Only archive `created_utc`
+metadata differs. Instruction clocks are194613970→196613970 and device clocks
+221121969→310028860 in both alternatives, including the same native idle sleep.
+All samples finish `budget_exhausted` without a trap.
+
+Every initially present source/profile hash remained unchanged during this
+comparison. A separate, unwired second-keytone module was added concurrently;
+the aggregate source flag therefore remains false, as recorded rather than
+rewritten. `source-amendment.json` identifies that sole addition and confirms
+it is absent from the captured model graph. The Machine, state adapter and
+profile used by the benchmark did not change.
+
+The focused cursor regression file passes28 checks with zero skips. It covers
+1,000 counter-only observations without snapshot construction, strict scalar
+types, default/legacy fallback, disabled observation, lost/replayed writes,
+spent-token rewrites and mandatory full authority checks. Compilation and
+whitespace checks pass. Synthetic component fixtures are guard tests, not
+native input acceptance.
+
+## OT-756 ideas and remaining measured work
+
+[OT-756 performance work](../alcatel-ot756/performance.md) provides a useful
+pattern: remove repeated host work while retaining fresh validation and exact
+complete-state comparison. Its Board routes impossible owners out by address;
+its scalar/history optimizations do not turn prior successful validation into
+permission. The counter callback follows that approach without adding a cache.
+
+After this change, the same profiled two-million-admission sample spends
+21.05 cumulative seconds in 38,607 `Board.write` calls and12.35 seconds in
+25,169 `Board.read_value` calls. Their own Python dispatch costs are6.08 and
+4.23 seconds respectively. SHERIF readiness proof costs4.20 cumulative seconds
+over14,430 calls. These overlap with the Board totals.
+
+**Candidates, not yet accepted performance claims:** prune impossible MMIO
+owners by exact address/PC while preserving shared-port order and deliberate
+wrong-address traps; provide narrow, freshly computed handoff-proof views
+instead of unrelated full diagnostics; reuse only RGB projection for identical
+validated frame bytes; and pre-slice immutable expected ROM spans while still
+comparing every current live byte. Each needs its own measurement and state/
+trace comparison. OT-756 instruction-skipping policies cannot be transplanted
+into OT-208's current instruction-admission/device-clock contract.
+
+## Fresh handoff views, 2026-11-03
+
+**Implemented and measured:** the four existing DSP boot/configuration/opaque
+owners now expose `readiness_snapshot()`. Only the four metadata callbacks used
+by `KnownMCUSherif._ready` select these views. Other consumers and full public
+snapshots retain their existing behavior.
+
+Each view recomputes exactly the fields consumed by the existing readiness
+checks from current state. This includes record and write counts, native phase,
+completion predicates, opaque discard/sequence state, unknown-byte mask and
+range. The post-ready table SHA256 is freshly computed on every call. The views
+avoid encoding/hashing unrelated patch records, parameter values and diagnostic
+fields; they do not cache successful validation, trust an earlier proof, seed
+new data or change any readiness predicate. No saved field, policy identity,
+native instruction, MMIO width, device event or clock is changed.
+
+### Matched native editor workload
+
+The external harness `research/profile_fresh_handoff_pair_20261103.py` normally
+loads the genuine `native-star-one-20261103-181521/star-one.ppst` archive for
+every leg. The archive SHA256 is
+`18191168fe1d1dea7aa37c24ed89ae6d1b2229c51bf0bd7d7f1d6777f9003973`.
+Its diagnostic's historical profile settings are captured once before all six
+loads; the active TOML is not reread between trials. The reference changes only
+the four host callbacks back to full snapshots. Two profiled legs are followed
+by two unprofiled ordered pairs, each executing exactly2,000,000 native
+instruction admissions without contacts, patches or additional input.
+
+This is an editor-idle workload with existing text `*1`, distinct from the
+earlier standby cursor-callback workload. **The two measured ratios must not be
+multiplied into a combined speed claim.** Neither establishes general emulator
+throughput, physical timing or native FPS.
+
+| Measurement | Fresh views | Full snapshots |
+| --- | ---: | ---: |
+| Profiled readiness calls | 21,840 | 21,840 |
+| Readiness cumulative profiled seconds | 2.3281 | 5.9806 |
+| Four parents' full snapshot calls | 2,520 | 89,880 |
+| Unprofiled wall milliseconds, two runs | 23,743.558 / 22,650.885 | 24,466.494 / 24,626.440 |
+| Median unprofiled wall milliseconds | 23,197.221 | 24,546.467 |
+| Median unprofiled process CPU milliseconds | 23,031.250 | 24,398.438 |
+
+The candidate eliminates exactly87,360 unrelated full snapshots; the2,520 full
+configuration snapshots used by other consumers remain. The local median wall
+reduction is **5.50%**, with a5.60% median process-CPU reduction. The profiled
+cumulative costs overlap, and profiler timings are not substituted for the
+unprofiled result. These short measurements ran alongside ongoing development;
+they support a bounded improvement rather than a universal speed estimate.
+
+**CONFIRMED complete-state comparison:** all six runs end `budget_exhausted`
+without a trap after the same1,688 native execution calls. Instruction clocks
+are199019062→201019062; device clocks are365609198→499952062, including the same
+native sleeps. Frames progress30→37. Contact history remains six released
+edges, native key count remains4, and spent initial-audio/first-stop/first-tone/
+second-stop/second-tone budgets remain1/7/2/7/2. The receive provider remains at
+8208 words and all2740 captured DSP commands remain pending.
+
+Complete live-state fingerprints agree. The resulting archives have identical
+CPU banks/CP15, execution-adapter state, ordinary memory, NOR, device/ownership
+histories, the18,548-node model graph and all62 blob payloads. Only archive
+`created_utc` metadata is omitted from the archive comparison.
+
+Evidence is external under
+`research/performance-fresh-handoff-pair-20261103-1840d/`. Its `benchmark.json`
+SHA256 is
+`6f529d13b88887189db1f801913ede7d1a7422c5fa47157ef2eb640e93efc46b`.
+The unchanged harness SHA256 is
+`204aa82a62130e63ddb66b34a8a93cc17e3084dfcb7dc85d7ab537e68ac73373`.
+
+The original report honestly records two concurrent disk changes: an edit to
+`virtual_second_wt_stop_service.py` and addition of
+`virtual_third_wt_stop_service.py`. The process retains its normal one-time
+imports; no class upgrade or reload occurs. All151 recorded Machine/SHERIF/
+four-parent function/code identities match at every trial start. The new
+third-stop component is absent from the final model graphs. The captured
+profile and measured handoff implementation remain fixed within the paired
+experiment. `source-amendment.json` (SHA256
+`3dcd280add17328ff14fc197f3669e376f13d163929db6bd719cb827a4afcf24`)
+records this scope without rewriting the source-change result. A separate
+harness amendment preserves the initial harness-only setup/identity failures;
+they are not counted as successful paired samples.
+
+Validation: the35 focused fresh-view checks and368 affected legacy boot-peer,
+configuration, audio, opaque-word and SHERIF checks pass with zero skips.
+Focused tests include real reset/native remap/genuine archive projections,
+every consumed state category, exact active-trap parity, strict mask/range and
+scalar types, detached results and freshly repeated table hashing. Guest reads
+and full diagnostic calls are forbidden in the isolated view test. Firmware,
+archives and benchmark artifacts remain external; the commit hold remains in
+force.
+
+## Rejected single-word metadata experiment
+
+A later candidate replaced nine ``known_words.get`` callbacks with a direct
+full-mask single-word lookup. Thirteen isolated checks passed, and four native
+1,000,000-admission runs from the genuine `*1` archive produced identical full
+live fingerprints, saved graph/CPU/memory/device histories and all archive blob
+payloads. Source hashes remained unchanged during the paired experiment.
+
+However, its full/scalar/scalar/full wall samples were14.560/14.575/13.462/
+12.582 seconds. Median candidate14.018s versus reference13.571s was3.30%
+slower in this short, concurrently loaded experiment. That does not establish
+a stable regression, but it supplies no measured improvement. The candidate
+and its callback wiring were removed. The preceding two optimizations remain;
+no speed benefit is claimed for this rejected idea.
+
+External evidence remains in
+`research/performance-single-word-20261103-190246/benchmark.json`, with four
+complete end-state archives. This negative result must not be counted as an
+accepted performance optimization.
+
+## Register-local dispatch experiment
+
+A later candidate replaced the per-access register-cache closure/dictionary in
+`OT208Board.read_value` with lazy local variables. Four matched runs from the
+genuine stable Home state each admit exactly 1,000,000 instructions. All complete
+live fingerprints, CPU state, ordinary memory, clocks and saved model histories
+match. No guest instruction is skipped or memory patched.
+
+The ordered baseline/candidate/candidate/baseline wall samples are
+13.205/13.429/13.784/14.153 seconds; process CPU samples are
+12.969/13.328/13.563/14.000 seconds. The roughly 0.53% wall and 0.29% CPU mean
+differences are inconclusive during concurrent bring-up work. The candidate is
+not adopted. Existing measured optimizations remain unchanged.
+
+External source candidates, four complete end-state archives and the report
+remain in `research/performance-register-locals-20261103-225507` under the local
+OT-208 runtime directory. This experiment is not a new speed improvement.

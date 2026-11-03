@@ -11,8 +11,44 @@ all five encoded frames of its [native startup animation](post-logo-animation.md
 and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
 with Opties/SOS. Internal contacts reach normal native key preprocessing;
 startup-melody stop completes through [native cleanup](native-audio-stop-runtime.md),
-followed by the current analog audio-control boundary. A physical host-key UI
-transition, SIM-present Home and persistence remain open.
+followed by [native keypad-tone setup and its bounded audio contracts](virtual-keytone-start-proposal.md).
+The normal profile now runs from reset through one internal Star contact to
+the [native number editor with a visible `*`](native-star-ui-transition.md).
+The complete run preserves identical source hashes and uses no model upgrades,
+guest patches or reused runtime storage.
+The [shared UI](shared-host-window.md) also confirms an actual user's on-screen
+Star press opening that native editor. Its five save slots use
+[complete resumable states](save-states.md). Matching-profile standby and Home
+archives remain outside the repository. Earlier archives are preserved with
+their historical policy identities; selecting later inputs is an explicit
+prospective operation.
+The user separately approved the [second finite audio-stop service](virtual-second-wt-stop-proposal.md):
+its seven notifications/42 test reads run the native buffer drain,
+control3/839 outputs and [second unknown-preserving control clear](second-audio-off-control-evidence.md)
+through the firmware's own second state2. Subsequent native analog cleanup,
+coefficient/configuration stores and a separately selected second tone start
+now produce [native `*1`](native-star-one-transition.md), frame30, with both
+new digit callbacks and matching text/framebuffer. Continuing a short internal
+End press runs a separate third stop's seven notifications/42 test reads;
+the native third control clear, software state2 and
+[analog shutdown proofs](analog-shutdown-output-cycle.md) now complete.
+The [fourth native programming job](fourth-audio-programming-evidence.md) and
+separately selected third tone start now let the original End handler return
+to **native no-SIM Home/standby**, “Plaats SIM,” with Opties/SOS. Its frame31,
+native handlers and code17 callback agree; another million admissions remain
+stable at Home with the released contact ring drained. This is an internal
+headless End transition. Further fresh-request audio epochs now support native
+`*#06#`: frame47 renders the labelled virtual identity `135790246811222` after
+original secret handler `0804395C` and response callback `08069020`.
+Use `profiles/ot208-unlocked-interactive.toml` for this explicit interactive
+policy; the historical profile and archive identities remain unchanged.
+[Request-cycle evidence](request-audio-cycles.md) and
+[the milestone backlog](runtime-feature-milestones.md) distinguish these native
+results from the still-open physical keyboard, SIM-present Home and shutdown
+acceptance. [External persistence](persistent-storage.md),
+[approximate host MIDI audio](host-midi-audio.md) and
+[raw serial endpoints](serial-interfaces.md) are implemented with their stated
+limits. See [the native return evidence](native-end-home-return.md).
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -22,7 +58,7 @@ Active bring-up uses the supplied clear-data provisioning and virtual runtime
 storage policies approved by the user. Native protected-file initialization,
 bounded flash erase/program, native task dispatch, keypad-worker entry and a
 successful L4-to-MMI queue exchange continue beyond the logo. DSP/peripheral
-initialization and startup-audio shutdown remain bounded; the hardware cipher
+behavior and audio inputs remain explicitly bounded; the hardware cipher
 remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
 ## Run and configuration
@@ -100,13 +136,21 @@ references and extracted inventories stay outside Git.
 
 ## Controls and host features
 
-`--window` shows original RGB pixels with an evidence-backed keypad shell;
-Enter=OK, F1/F2=softkeys, Left/Right=navigation, Escape=End and number-row
-scancodes=digits. Labels come from the firmware factory test. Up/Down/# have
-no established contact. Host contact transport is tested; the native key-event
-and visible UI-transition milestone remains open during unlocked bring-up.
-The window fits the desktop using integer scaling and retains the authentic
-frame when stopped. Close it normally, or use `--exit-on-stop` for automation.
+`--window` uses the [shared phone host interface](shared-host-window.md),
+showing original RGB pixels with the native contact map.
+For the unlocked variant, Enter=OK, F5/F6=softkeys, F7=Star, F8=Hash,
+F10/F11=Send/End, arrows=navigation, Escape=End and number-row scancodes=digits. The
+[composed native map](unlocked-keypad-mapping.md) includes the driver-to-MMI
+conversion; the original image retains its separate mapping. Internal contact
+transport, native dispatch and visible Star insertion are confirmed. Follow the
+[historical physical F3 procedure](physical-star-acceptance.md) records the
+separate diagnostic-window test; physical keyboard acceptance remains open.
+F2/F3/F4 are reserved for the shared save/select-slot/load controls.
+Host preferences use `--host-config` and `--host-set`; `--scale auto` fits the
+desktop using integer scaling. The authentic frame remains visible when stopped,
+with no further guest contact forwarding. Reset starts a fresh native boot with
+volatile runtime storage. SIM, AT, direct typing and portable NVRAM operations
+remain unavailable. Close normally, or use `--exit-on-stop` for automation.
 
 First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
 saved under a unique `frames` subdirectory of the output. `--capture-limit`
@@ -116,7 +160,7 @@ already-rendered frame retained. The default headless budget is1000quanta;
 `--max-quanta 0` runs without a budget. Windowed runs have no default budget.
 The exact locked image is automatically capped at its first frame, with
 `automatic_logo_cap` and `support_limit` recorded in its diagnostic. Its retained
-window displays "Locked firmware: startup logo is the current support limit".
+window displays "Locked: startup logo is the support limit".
 
 ## Validation and limitations
 
@@ -154,9 +198,34 @@ the current virtual-board identity and deterministic seed inputs.
 - [Verified native keypad routing](keypad-route-and-native-buffer-evidence.md)
 - [Key preprocessing blocked on native audio stop](keypad-down-up-native-audio-stop-evidence.md)
 - [Approved bounded first audio-stop test policy](virtual-wt-stop-service-proposal.md)
+- [Second playing-stop binary and matching-source evidence](second-wt-stop-binary-evidence.md)
+- [Separately approved bounded second audio-stop test policy](virtual-second-wt-stop-proposal.md)
 - [Unknown-preserving native audio-off register clear](opaque-audio-off-control.md)
+- [Second native audio-off clear and actual software state2](second-audio-off-control-evidence.md)
 - [Actual native audio-stop cleanup and state2](native-audio-stop-runtime.md)
 - [Known control bits with unknown analog reserved bits](opaque-analog-audio-power-read-evidence.md)
+- [Same-word analog control clear with unknown upper bits](opaque-analog-audio-power-low2-clear-evidence.md)
+- [Native shutdown task and queued power request](analog-shutdown-task-evidence.md)
+- [Second native coefficient copy for the keypad tone](second-upsampling-fir-copy-evidence.md)
+- [Key-down tone identity and later start boundaries](second-keytone-audio-start-evidence.md)
+- [Second MED configuration cycle](second-med-afe-configuration-evidence.md)
+- [Second native MCU838 output without a new DSP input](second-vbi-audio-notification-evidence.md)
+- [Approved bounded first keypad-tone start inputs](virtual-keytone-start-proposal.md)
+- [Native queued analog-zero output](queued-analog-zero-request-evidence.md)
+- [Third native queued analog-FF output](third-queued-analog-ff-evidence.md)
+- [Unlocked matrix, driver and UI-key composition](unlocked-keypad-mapping.md)
+- [Native mode4 paired gain44 configuration](native-audio-gain44-evidence.md)
+- [Native Star contact and visible number-editor transition](native-star-ui-transition.md)
+- [Fresh-reset internal Star transition probe](headless-star-transition-probe.md)
+- [Physical host-key acceptance procedure](physical-star-acceptance.md)
+- [Unified host window and controls](shared-host-window.md)
+- [Complete save states and verified warm continuation](save-states.md)
+- [Read-only no-SIM-ready development checkpoint](no-sim-ready-checkpoint.md)
+- [MMIO register-observation performance and invariance checks](mmio-register-observation-cache.md)
+- [Pending-FF keytone ordering evidence](pending-ff-keytone-start-evidence.md)
+- [Pending-FF operation reassertion](pending-ff-operation-reassert-evidence.md)
+- [Pending-FF second VBI output](pending-ff-second-vbi-evidence.md)
+- [Distinct pending-FF restart output](pending-ff-restart-output-evidence.md)
 - [Security Engine boundary and external replay limits](security-engine.md)
 - [Key labels and native input observation](input-evidence.md)
 - [Timer countdown, status and interrupt evidence](timer-evidence.md)
@@ -190,6 +259,15 @@ the current virtual-board identity and deterministic seed inputs.
 - [Read-only native MMI queue observation](queue-evidence.md)
 - [Security research and disproved alternatives](security-research.md)
 - [Runtime discoveries and contradictions](runtime-discoveries.md)
+- [Native sequential `*1` transition](native-star-one-transition.md),
+  [third stop](third-wt-stop-evidence.md) and [measured performance work](performance.md)
+- [Native End return to no-SIM Home](native-end-home-return.md),
+  [fourth audio programming](fourth-audio-programming-evidence.md) and
+  [third-tone queued CPU outputs](keytone-cycle3-power-output-evidence.md)
 - [Evidence ledger](evidence-ledger.csv) and [memory map](memory-map.csv)
+- [Current runtime feature milestones](runtime-feature-milestones.md),
+  [reusable native audio requests](request-audio-cycles.md),
+  [epoch state histories](audio-epoch-states.md), [host MIDI sound](host-midi-audio.md),
+  [persistent phone storage](persistent-storage.md) and [raw UART wires](serial-interfaces.md)
 - [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)

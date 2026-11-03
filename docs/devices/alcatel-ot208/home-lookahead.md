@@ -3,12 +3,54 @@
 This records the current 2026-11-03 state and preserves the earlier dated
 look-ahead for the external ALNL1 unlocked image, composed SHA256
 `4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb`.
-**Home and a host-key-driven UI transition remain open.** The locked/original
-image remains shelved at its native startup logo. The current investigation is
-headless; desktop/cursor control is disabled.
+**SIM-present operation and shared physical keyboard acceptance remain open.** Native
+no-SIM Home, a user Star-button transition and internal End back to Home are
+confirmed. The locked/
+original image remains shelved at its native startup logo. Desktop/cursor
+automation is disabled.
 Addresses and setting/timer IDs are hexadecimal; operation counts are decimal.
 
 ## Current executed state, 2026-11-03
+
+The completed normal-profile fresh-reset execution supersedes the earlier
+frame2/3 boundary below:
+all five startup animation frames complete and native [no-SIM standby](no-sim-standby.md)
+renders screen36E5 (“Plaats SIM”, Opties/SOS). After bounded native audio
+cleanup and the separately approved first-keytone0/2 inputs, internal Star
+contact7 causes native dispatch and [a visible number-editor transition](native-star-ui-transition.md)
+to screen36ED with `*`. Both approved start inputs are spent once. The
+reset-to-visible-Star run completed in508.51s,
+with identical start/end source hashes, no model upgrades, no guest patches
+and no reused NVRAM. It consumed196,608,230 instruction admissions and produced
+19 native frames. Physical host-key acceptance,
+SIM-present Home, later audio/peripheral contracts and persistence remain open.
+The shared UI now confirms an actual Star-button press through that same native
+path. The original genuine standby state loads in1.701502s after448.307534s cold readiness;
+original/restored Star branches match all18,232 guest nodes and architectural
+state. [Save states](save-states.md) now provide warm development starting points.
+The current-policy standby archive is `states/standby-current-20261103.ppst`
+outside the repository. Its latest verified load takes4.007s, followed by4.706s
+to the same native Star positions/frame/callbacks. The earlier2.314237s
+second-stop-policy archive and original archive remain intact.
+
+The separately approved [second WT stop service](virtual-second-wt-stop-proposal.md)
+now consumes exactly seven further notifications/42 test reads, preserving all
+spent first-stop and keytone histories. Native code drains its buffers, authors
+control3/839 and executes the [second same-word37E clear](second-audio-off-control-evidence.md)
+with unknown upper14 retained, then reaches its own second state2. Later native
+cleanup and another guarded tone start now render [native `*1`](native-star-one-transition.md)
+at frame30, with two new digit callbacks. A released internal End from that
+coherent state reaches a fresh third stop and completes its separate7/42 input
+budget through native control3/839. The third control clear and native state2
+now complete, followed by [analog shutdown](analog-shutdown-output-cycle.md)
+with upper14/upper11 uncertainty retained. The [fourth programming job](fourth-audio-programming-evidence.md)
+and a separately guarded third tone start now let the unchanged native End
+handler return to **no-SIM Home**, frame31. Its entry/exit and softkey handlers
+match, and another million admissions remain stable with ring6/6 and no held
+keys. See [the runtime return evidence](native-end-home-return.md). Later
+key/audio cycles still require their own supported contexts. There is no
+evidence-backed completion-time estimate for SIM-present operation or further
+hardware contracts.
 
 **CONFIRMED runtime:** all375 legacy FM requests/2625 address NACK samples and
 the six generic-ID address failures have completed. Both remaining MMI
@@ -48,7 +90,11 @@ marker input or callback. It then reaches the analog power request in the
 table above. Frames3 and native key events0 remain unchanged. Physical power
 stabilization, sound generation and DSP acknowledgement remain unsupported.
 
-## Current MMI work and asynchronous audio
+## Earlier MMI observer and asynchronous audio evidence
+
+This section describes the earlier VBI checkpoint. The completed reset run
+above supersedes its unvisited startup dependencies; its stack observations
+remain evidence for that checkpoint.
 
 **CONFIRMED raw and saved runtime context:** the first visit to`080685FC`
 sends an audio request at`080686B8→080AFE8C`, through
@@ -84,9 +130,10 @@ context already contains the native sleep return`0818813B` inside this wait,
 and actual SHERIF history retains its request1 store. A read-only observer
 attached after that entry cannot establish that the wait was unvisited.
 
-## Next native observers and remaining acceptance
+## Earlier observer targets and remaining acceptance
 
-The following are read-only observation targets, not accepted future outcomes:
+The following were read-only targets at the earlier VBI checkpoint, not
+independent acceptance criteria:
 
 - `08058A08`, `08036C68`, `08036C8A`, `08047EBA` and`08052DAA`: the current NVRAM/UI
   callback returns; `08031FB2` records return to ordinary MMI dispatch.
@@ -99,13 +146,14 @@ The following are read-only observation targets, not accepted future outcomes:
   `081A2AD2`: the next real LCD transfer. The installed`08023C10` callback is
   just`BX LR`; hitting it does not establish Home.
 
-The remaining essential uncertainties are the current NVRAM-backed callback's
-completion, native boot prerequisites and animation progression, the later
-DSP playback exchange, receive-job completion and any subsequent DSP/RF job.
-Home needs recognizable firmware-generated screen state and continued native
-scheduling. Key acceptance additionally needs a host contact, native UI key
-event and visible transition. None is inferred from an address hit, a static
-source filename, a software audio-state flag or the current animation frame.
+The complete reset run now confirms that checkpoint's NVRAM-backed startup,
+animation progression, selected receive-job consumption and bounded initial
+playback/stop/keytone exchanges through no-SIM standby and the number editor.
+Remaining acceptance is the physical host-key path, SIM-present Home,
+persistence and later DSP/RF/audio jobs. The
+[manual F3 procedure](physical-star-acceptance.md) verifies the physical step
+without cursor or OS-key automation. Further unvisited hardware contracts have
+no evidence-backed completion estimate.
 
 Validation of this update is read-only comparison of the complete checkpoint
 RAM/diagnostics, raw ARM/Thumb instructions and supplied original C. In

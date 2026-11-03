@@ -25,16 +25,66 @@ screen36E5. The native entry finishes registering its softkeys after the first
 standby transfer. This is the no-SIM GUI milestone; SIM-present Home remains
 unverified. Exactly one approved initial audio-start test reply is consumed.
 
-Internal headless LSK down/up reaches the native keypad worker and normal MMI
+Internal headless Star down/up reaches the native keypad worker and normal MMI
 preprocessing. MMI then requests startup-melody stop. The separately approved
 bounded policy now lets the unchanged native synth task drain its buffers and
 run the [real end handler to software state2](native-audio-stop-runtime.md).
-Analog audio-control handling remains the next boundary; the spent startup
-reply supplies none of those later operations. The
+The unknown-preserving analog controls, second native coefficient/configuration
+setup and second MCU838 output now complete. The separately approved
+[first keypad-tone policy](virtual-keytone-start-proposal.md) supplies idle0
+once, then observes the actual new MCU1, authored1 poll and native Sleep2 call.
+The actual Sleep2 returns and consumes the single approved start2; unchanged
+firmware dispatches Star/contact7 and renders `*` in native number-editor
+screen36ED. The completed fresh-reset run preserves its original pending FF,
+executes native gain44 and a second FF, and never needs the earlier controlled
+route's partial clear or queued zero. See the [complete native transition](native-star-ui-transition.md)
+and [fresh-reset probe](headless-star-transition-probe.md). Physical analog
+state and reserved-bit readback remain unknown. The
 [audio-stop capture](keypad-down-up-native-audio-stop-evidence.md) records the
-actual dependency. No physical host-key UI transition has yet been accepted.
+actual dependency. The earlier LSK/contact7 inference is superseded by the
+[unlocked code-domain composition](unlocked-keypad-mapping.md): contact7 is
+Star, while LSK is contact18. A real user press on the normal shared UI's Star
+button now confirms the same native transition, with matching framebuffer,
+RAM and text. No raw keyboard scancode is present in that run, so physical
+keyboard acceptance remains open. The earlier
+[second playing-stop timeout](second-playing-stop-timeout-evidence.md) is now
+followed by a separately [approved second finite stop service](virtual-second-wt-stop-proposal.md).
+Its exact seven notifications/42 test reads let native code drain the buffers,
+author control3/839 and execute the [second unknown-preserving37E clear](second-audio-off-control-evidence.md)
+before its own end handler reaches second state2. First-stop and keytone
+budgets remain spent. Subsequent native analog cleanup, coefficient/configuration
+stores and a separately selected second tone start now produce
+[native `*1`](native-star-one-transition.md), frame30, CPU199019062.
+The two new digit callbacks, UTF16 text and native framebuffer agree. A short
+released internal End then produces a fresh third stop. Its separately guarded
+seven notifications/42 test reads execute native buffer drain and control3/839.
+The third same-word control clear preserves unknown upper14 and the firmware
+reaches its own state2. Its [analog shutdown proofs](analog-shutdown-output-cycle.md)
+then preserve unknown upper11 through the native nonzero test and low2 echo.
+The [fourth programming job](fourth-audio-programming-evidence.md) now executes
+unchanged, including a fresh AM6→7 handoff and its final838 output. The separately
+selected finite third tone policy and [native queued power writes](keytone-cycle3-power-output-evidence.md)
+complete their first native wait. End then dispatches UI17/kind0 to0800DECD
+and returns to **native no-SIM Home/standby**, frame31, with the original
+entry/exit and Opties/SOS handlers. A further million admissions remain at
+Home, all contacts released and the ring drained. See the
+[complete return and saved states](native-end-home-return.md). Further cycles,
+shared physical keyboard and SIM-present operation remain unverified or diagnostic.
 Implementation and tests continue without desktop/cursor control. Dated
 checkpoints below preserve earlier boundaries and their original scope.
+
+The normal window uses the [unified host platform](shared-host-window.md) and
+five save-state slots. A genuine no-SIM state from the cold profile saves all
+CPU/device/timing/request history. The original archive loaded in1.701502s
+compared with448.307534s for cold readiness; it is preserved separately. The
+historical second-stop-policy archive loads in2.314237s. The current selected
+policies use external `states/standby-cycle3-20261103.ppst`, prospectively
+selected without guest execution. The earlier three-policy archive's recorded
+load takes4.007s, followed by4.706s to native Star. These are individual runs.
+Historical uninterrupted and loaded native Star continuations match
+all18,232 canonical guest nodes, CPU banks, RAM/NOR and clocks. See
+[state reproduction and limits](save-states.md). These states provide the
+development starting points; diagnostic RAM/JSON exports are not converted.
 
 A separately [approved first audio-stop policy](virtual-wt-stop-service-proposal.md)
 is selected by the active profile as `wt_stop_policy=virtual-first-stop`, while
@@ -42,7 +92,8 @@ intrinsic defaults stay strict. It permits only seven guarded notifications
 and 42 exact halfword test reads after the continuously observed first native
 stop request; missing or invalidated history stays diagnostic. Its original
 interrupt/HISR/task path queues native cleanup in isolated tests. Timed cleanup,
-native stop completion and the UI transition still require runtime evidence.
+native stop completion and the internal-contact UI transition are confirmed by
+the complete fresh-reset evidence linked above.
 The following register clear has an independently checked
 [unknown-preserving owner](opaque-audio-off-control.md).
 
@@ -50,7 +101,9 @@ The accepted M3 cold checkpoint confirms24 task creations,25 validated task
 dispatches, keypad-worker entry and one matched native L4-to-MMI queue exchange.
 The active profile now uses the documented nominal GPT/TDMA clock ratio;
 earlier fast-clock captures retain their separate reproduction settings.
-Home, UI key callbacks and a physical-key visible transition remain open.
+Native no-SIM standby and UI key callbacks are confirmed. SIM-present Home and
+a physical-key visible transition remain open. The dated checkpoints below
+preserve their earlier boundaries; they are not the current blocker list.
 An independent clean-source run now verifies the approved first SIM
 no-response/shutdown sequence, native FIFO cleanup and parameter rewrite through
 the second activation at `0817EE62` (86,276,372 CPU admissions). The remaining
@@ -69,9 +122,9 @@ See [queue acceptance](queue-evidence.md#native-cold-run-acceptance) and
 [clock-domain evidence](clock-domain-evidence.md). The user has now approved
 explicit [virtual calibration-failure inputs](virtual-calibration-failure-candidate.md)
 to select native failure/cleanup; these are not physical measurements or
-successful calibration. The user has lifted the earlier major-visible-milestone
-commit hold; finished, checked changes can be committed and pushed while bring-up
-continues. Earlier dated hold references below describe their capture checkpoints.
+successful calibration. The earlier major-visible-milestone commit hold was
+lifted at that checkpoint. The user's subsequent commit pause is now active:
+continue work without commits, staging or pushes until it is explicitly lifted.
 
 The enabled cold run completes the three virtual failure reads, guarded saved-
 control restore, repeated diagnostic paths, masked shared-word echo and three

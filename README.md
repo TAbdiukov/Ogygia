@@ -1,6 +1,6 @@
 # Original-firmware phone emulator
 
-Run LG W5200, Alcatel OT-715 and Alcatel OT-756 ARM/Thumb firmware through
+Run LG W5200, Alcatel OT-715, Alcatel OT-756 and experimental Alcatel OT-208 ARM/Thumb firmware through
 their original bootstrap, RTOS, menus and graphics. Each phone owns its loader, hardware model
 and compatibility policies. CPU execution, host UI and reusable services are
 shared. Supply firmware at runtime; firmware and supplied phone/decompiler
@@ -20,10 +20,23 @@ startup logo. Normal launches stop there and show that this is the locked
 image's current support limit; further locked-image bring-up is shelved.
 The unlocked variant completes its native startup animation and reaches the
 [no-SIM standby screen](docs/devices/alcatel-ot208/no-sim-standby.md).
-An internal key reaches native UI preprocessing. Its startup-melody stop now
-completes through native cleanup; analog audio controls remain the next boundary.
-Physical-key UI transitions, SIM-present Home and
-persistence remain open. The launcher recognizes
+A [fresh-reset internal Star press](docs/devices/alcatel-ot208/native-star-ui-transition.md)
+reaches the native number editor and visibly renders `*`. OT-208 now uses the
+[shared host window](docs/devices/alcatel-ot208/shared-host-window.md) and
+[five complete save-state slots](docs/devices/alcatel-ot208/save-states.md).
+Loading the genuine no-SIM state skips the cold boot; the normal window's
+on-screen Star button has reached that same native `*` editor. A saved headless
+continuation now renders [native `*1`](docs/devices/alcatel-ot208/native-star-one-transition.md)
+through the second stop and next tone start. A subsequent native End event
+returns to [no-SIM Home/standby](docs/devices/alcatel-ot208/native-end-home-return.md),
+confirmed by its frame, handlers and another million stable admissions.
+The explicit `profiles/ot208-unlocked-interactive.toml` adds reusable native
+audio request epochs and reaches the original `*#06#` screen, displaying the
+labelled virtual test identity `135790246811222`. External phone storage,
+approximate MIDI playback and raw UART endpoints are implemented. Shared
+physical keyboard acceptance, SIM-present Home, full reboot/settings durability
+and virtual power-off remain in progress.
+The launcher recognizes
 its exact supported external image regardless of
 filename; `--machine alcatel-ot208` selects the diagnostic runner explicitly.
 An [explicit external unlocked scatter variant](docs/devices/alcatel-ot208/unlocked-variant.md)
@@ -33,11 +46,12 @@ allow native initialization to continue; they do not implement the chip cipher.
 Its approved virtual SIM inputs cover native no-response handling, shutdown,
 FIFO cleanup and the [four bounded startup attempts](docs/devices/alcatel-ot208/virtual-sim-initial-retries-candidate.md).
 FM initialization uses a separately approved virtual unresponsive interface.
-Physical card/tuner behavior and physical-key transition support remain open.
+Physical card/tuner behavior remains open.
 
-LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
-local test SIMs, reset, persistent phone storage, five save-state slots and
-optional direct typing through original firmware routines. Their supported
+All four phones use shared host controls, device-specific keypads, Reset and
+five save-state slots. LG W5200, Alcatel OT-715 and Alcatel OT-756 additionally
+provide local test SIMs, persistent phone storage and optional direct typing
+through original firmware routines. Their supported
 peripherals are listed below; audio and serial services remain model-specific.
 
 | Device | Implemented and evidenced behavior | Main limits |
@@ -45,6 +59,7 @@ peripherals are listed below; audio and serial services remain model-specific.
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [virtual battery](docs/devices/alcatel-ot756/battery.md) and [synthetic identity](docs/devices/alcatel-ot756/equipment-identity.md), [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
+| [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Locked-image native logo cap; unlocked no-SIM Home, shared window/states, native `*#06#`, per-request audio, external phone storage and raw UART wires | Experimental virtual board and approximate sound; physical keyboard, SIM-present Home, full persistence reboot, shutdown, direct typing and native AT remain in progress |
 
 OT-756's [Photo](docs/devices/alcatel-ot756/camera.md) and
 [Video](docs/devices/alcatel-ot756/video-camera.md) guides cover deterministic
@@ -88,8 +103,9 @@ yield-based device epochs, 32 raw ticks and 1000-instruction default; an explici
 archives require their captured clock/profile settings and are never silently
 retimed. Physical oscillator frequency remains unknown. Omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
 whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756/menu-leaf-type.md).
-Known wrong-model selections fail. The local SIM is absent by default on all
-three phones; `--sim` inserts it before boot.
+Known wrong-model selections fail. The local SIM is absent by default on LG,
+OT-715 and OT-756; `--sim` inserts it before boot. OT-208 has no implemented
+host SIM insertion action.
 
 The [OT-756 guide](docs/devices/alcatel-ot756/README.md) covers device-specific
 operation and diagnostic tools. Its [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
@@ -126,7 +142,8 @@ is an explicit example, including `rotation_controls=false`; loading it
 overrides OT-715's device default of visible rotation buttons.
 
 Model settings remain separate: LG accepts JSON/TOML `--config` and repeated
-`--set section.field=value`; both Alcatel models accept a validated JSON `--config`.
+`--set section.field=value`; OT-715 and OT-756 accept a validated JSON `--config`.
+OT-208 accepts JSON/TOML and requires its explicit unlocked compatibility profile.
 OT-756 merges partial JSON overrides into its model-owned runtime defaults.
 See [LG configuration](docs/devices/lg-w5200/configuration.md), the
 [OT-715 guide](docs/devices/alcatel-ot715/README.md) and
@@ -182,6 +199,14 @@ stays in one place. LG's storage path is configured independently of output.
 
 ## Controls and host features
 
+OT-208's [shared-window controls](docs/devices/alcatel-ot208/shared-host-window.md)
+use F5/F6 softkeys, F7/F8 Star/Hash, Enter/Arrows and F10/F11 Send/End.
+F2/F3/F4 save, select one of five slots and load. The on-screen Star button is
+confirmed through native rendering after a saved no-SIM start; physical F7
+keyboard acceptance remains open. Its SIM, direct typing, AT, portable NVRAM
+and Open ROM actions remain unavailable. The following table covers the other
+three phones.
+
 | Host control | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
 | --- | --- | --- | --- |
 | Arrows / Enter | Navigate / OK | Navigate / OK | Navigate / OK |
@@ -222,7 +247,7 @@ The shared menu bar provides:
 - **Interfacing**: native AT and serial console, command-line or TCP endpoint selection.
 - **Help**: Legacy Computing Wiki, ROMphonix Club support Discord and About.
 
-Rotation buttons are visible by default on OT-715 and hidden by default on LG W5200 and OT-756.
+Rotation buttons are visible by default on OT-715 and hidden by default on LG W5200, OT-756 and OT-208.
 Rotation remaps keyboard arrows and the on-screen D-pad relative to the visible
 screen; digits, native pixels and captures retain their meanings. Direct typing
 is off by default and follows each device's original text/glyph restrictions.
@@ -315,7 +340,7 @@ results do not validate later changes automatically.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
-- [Alcatel OT-208](docs/devices/alcatel-ot208/README.md): experimental bootstrap, first-frame evidence and open milestones.
+- [Alcatel OT-208](docs/devices/alcatel-ot208/README.md): unlocked no-SIM standby, shared UI/save states, native Star button transition and remaining input/audio limits.
 - [LG implementation status](docs/devices/lg-w5200/implementation-plan.md): supported coverage and remaining issues.
 - [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage, compatibility policies and remaining issues.
 - [OT-756 compatibility status](docs/devices/alcatel-ot756/OT756_STATUS.md): supported routes, open limits and fixed validation records; [bring-up history](docs/devices/alcatel-ot756/status-history.md) preserves earlier checkpoints.
