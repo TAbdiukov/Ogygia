@@ -9,6 +9,7 @@ from copy import deepcopy
 from .opaque_sim_diagnostics import OpaqueSIMDiagnostics, _guard, _matches, _same, _signature
 from .opaque_sim_status import SIM_STACK, SIM_STACK_SIZE, SIM_ENTRY
 from .provisioning import UNLOCKED_SHA256
+from .sim_dma import captured_sim_frame,native_sim_frame
 
 
 BASE = 0x80140000
@@ -132,7 +133,8 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         epoch=card.get('t0_commands') if type(card) is dict else None
         _guard(type(epoch) is int and 0 <= epoch < MAX_COMMAND_EPOCHS,
                'diagnostic command serial is untyped or outside its finite scope')
-        _guard(type(sp) is int and sp == FRAME_SP and (not self._issued or
+        _guard(type(sp) is int and not sp&3 and SIM_STACK<=sp-100 and sp+0xA0<=SIM_STACK+SIM_STACK_SIZE
+            and (epoch>=4 or sp==FRAME_SP) and (not self._issued or
             self._completed and epoch == self._epoch_id+1 and len(self._epoch_records) == self._epoch_id
             and not self._unknown and self._known_overwrite_bytes == 10*epoch)
             and (self._issued or epoch == 0),
@@ -143,6 +145,10 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
             setup=dma['completed_transfers'][-1]['next_command_setup']
             pointer,receive=setup['header_address'],setup['receive_length']
             header_length=5 if receive else 5+length
+            _guard(sp==captured_sim_frame(setup),'logger does not use its actual earlier native setup frame')
+            if epoch>=4:
+                _guard(setup.get('native_frame')==native_sim_frame(self._ordinary,self._image,sp,receive!=0,command),
+                       'later logger lost its actual registered-task/immediate-caller proof')
         else:
             pointer,receive,header_length=(0x2468C,22,5) if epoch else (0x24768,0,7)
         ins=command if receive else command|0x100
@@ -158,9 +164,11 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
             and all(self._word(sp + offset) == value for offset, value in (
                 (4,receive),(8,header_length),(0xC,receive),
                 (0x10,0xA0),(0x14,command),(0x18,length),(0x28,ins),
-                (0x54,0x081A2715),(0x74,0x0811342B),(0x9C,0x080F6835 if receive else 0x080F67C3)))
+                (0x54,0x081A2715),(0x9C,setup['native_frame']['outer_return']if epoch>=4
+                    else 0x080F6835 if receive else 0x080F67C3)))
             and self._ordinary(pointer,5) == bytes(proof['tx']),
             'native SIM task, SELECT payload or saved callers changed')
+        if epoch<4:_guard(self._word(sp+0x74)==0x0811342B,'original fixed-depth outer caller changed')
         if epoch < 2:
             _guard(self._ordinary(pointer,5 if epoch else 7) == bytes.fromhex(
                 'a0c0000016' if epoch else 'a0a40000027f20'),
@@ -197,7 +205,7 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
             (8, 0x9000F6, 0x08233198, 0))]
         records += [(0x08128130, -100 + 4*n, value) for n, value in enumerate(
             (0, 0xA0, command, length, 0x081CA385))]
-        return tuple((pc, self._sp + offset, 4, value) for pc, offset, value in records)
+        return tuple((pc, entry[13] + offset, 4, value) for pc, offset, value in records)
 
     def read_override(self, address, width, *, pc, sp=None, r2=None):
         if not self.enabled:
@@ -266,12 +274,15 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
                 and not self._unknown and self._proof is None and self._virtual_proof is None,
                 'unissued diagnostic owner contains history')
         else:
-            _guard(self._completed and self._sp == FRAME_SP and self._reads == 2 and self._write_index == 26
+            _guard(self._completed and type(self._sp)is int and not self._sp&3
+                and SIM_STACK<=self._sp-100 and self._sp+0xA0<=SIM_STACK+SIM_STACK_SIZE
+                and (self._epoch_id>=4 or self._sp==FRAME_SP) and self._entry[13]==self._sp
+                and self._reads == 2 and self._write_index == 26
                 and self._writes == self._expected_writes() and type(self._proof) is dict
                 and type(self._virtual_proof) is dict
                 and type(self._frame) is bytes and len(self._frame) == 0x84
                 and len(self._unknown) + self._known_overwrite_bytes == 10*(self._epoch_id+1)
-                and self._unknown <= {FRAME_SP + n + b for n in UNKNOWN_OFFSETS for b in (0, 1)},
+                and self._unknown <= {self._sp + n + b for n in UNKNOWN_OFFSETS for b in (0, 1)},
                 'completed diagnostic owner lost native stores or uncertainty')
         for epoch,old in enumerate(self._epoch_records):
             fields={'entry','frame','card_proof','dma_proof','writes','reads','stores','completed',

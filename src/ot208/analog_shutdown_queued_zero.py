@@ -32,6 +32,12 @@ class AnalogShutdownQueuedZero:
         (self._read,self._regs,self._stop,self._off,self._shutdown,self._program,self._tone,
             self._analog,self._afe,self._queue,self._word,self._record,self._clock)=callbacks
         self._request=self._sources=None
+        self._successor_power=None
+
+    def configure_native_power_successor(self,callback):
+        if not callable(callback) or self._successor_power is not None:
+            raise ValueError('Shutdown-zero successor requires one independent actual output owner')
+        self._successor_power=callback
 
     @property
     def sequence_pending(self):return False
@@ -117,6 +123,11 @@ class AnalogShutdownQueuedZero:
         if self._request is None:
             check(self._sources is None and published is None,'unissued owner has published authority')
             return
+        from .analog_shutdown_audio_ff import retained_zero_view
+        try:
+            analog,physical_word=retained_zero_view(analog,self._word(),
+                self._successor_power() if self._successor_power is not None else None)
+        except Trap as error:raise ValueError(str(error))from error
         check(type(self._request) is dict and self._request==published
             and type(self._sources) is dict and set(self._sources)=={'stop','off','shutdown','program','tone','analog','afe'},
             'separate record/source/authority binding changed')
@@ -138,6 +149,6 @@ class AnalogShutdownQueuedZero:
             'shutdown output borrowed an unproved stop or keypad-start context')
         expected=deepcopy(sources['analog']);expected.update(authored_configuration_word=0,mcu_shutdown_zero_requests=1,
             captured_shutdown_zero=request,partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
-        check(analog==expected and self._word()==0,'zero authority changed beyond its one actual authored store')
+        check(analog==expected and self._word()==physical_word,'zero authority changed beyond its one actual authored store')
 
     trace_snapshot=snapshot

@@ -20,6 +20,50 @@ MAX_NATIVE_COMMANDS = 512
 FRAME_SP = 0x2459C
 REMAINING, REMAINING_PC, REMAINING_SP = CHANNEL_BASE + 0x24, 0x081A9432, 0x245D4
 CODE_START, CODE_SIZE = 0x080DC1D8, 0x2EC
+SIM_TASK_STACK,SIM_TASK_STACK_SIZE,SIM_TASK_ENTRY=0x24060,0x800,0x0816C711
+
+
+def _native_outer_returns(receive,command):
+    # The first APDU call accepts either direction.  The second call is the
+    # wrapper's automatic GET RESPONSE, not a universal receive caller.
+    _guard(type(receive)is bool and type(command)is int and 0<=command<=255,
+           'native APDU direction or command is untyped')
+    return (0x080F67C3,0x080F6835)if receive and command==0xC0 else (0x080F67C3,)
+
+
+def native_sim_frame(read,image,frame_sp,receive,command):
+    """Actual registered-task/caller proof; no inferred fixed stack depth."""
+    _guard(type(frame_sp)is int and not frame_sp&3
+        and SIM_TASK_STACK <= frame_sp-100 and frame_sp+0xA0 <= SIM_TASK_STACK+SIM_TASK_STACK_SIZE,
+        'per-command frame is outside the registered native SIM stack')
+    word=lambda address:int.from_bytes(read(address,4),'little')
+    task=word(0x40006594)
+    outer=word(frame_sp+0x9C)
+    _guard(word(task+0xC)==0x5441534B and read(task+0x10,4)==b'SIM\0'
+        and word(task+0x24)==SIM_TASK_STACK and word(task+0x30)==SIM_TASK_STACK_SIZE
+        and word(task+0x5C)==SIM_TASK_ENTRY and word(frame_sp+0x54)==0x081A2715
+        and outer in _native_outer_returns(receive,command),
+        'per-command task registration or immediate native caller return changed')
+    # The unchanged T0 prologue loads R6 through its saved R3 argument.  This
+    # proves direction before the later logger populates its SP+4 argument.
+    _guard((int.from_bytes(read(word(frame_sp+0x40),2),'little')!=0)==receive,
+           'native direction differs from its saved receive-length argument')
+    for address,size in ((0x081A91A0,0x14),(0x081A26D0,0x48),(0x080F67B0,0x90)):
+        offset=address-0x08000000
+        _guard(read(address,size)==image[offset:offset+size],'native APDU caller code changed')
+    return dict(frame_sp=frame_sp,task_address=task,stack_base=SIM_TASK_STACK,stack_size=SIM_TASK_STACK_SIZE,
+        task_entry=SIM_TASK_ENTRY,inner_return=0x081A2715,outer_return=outer)
+
+
+def captured_sim_frame(setup):
+    serial=setup.get('command_serial')if type(setup)is dict else None
+    _guard(type(serial)is int and serial>=3,'native setup serial is absent')
+    if serial<5:
+        _guard('native_frame'not in setup,'legacy fixed-frame receipt cannot be reinterpreted')
+        return 0x245D4
+    proof=setup.get('native_frame')
+    _guard(type(proof)is dict and type(proof.get('frame_sp'))is int,'later command lost its actual captured task frame')
+    return proof['frame_sp']
 
 
 def _digest(value):
@@ -114,8 +158,11 @@ class SIMDMAChannel:
             self.advance()
             if address in (0x80030000, START, REMAINING, CHANNEL_BASE+0x1C):
                 if address == REMAINING and width == 2:
+                    last=self._completed[-1]if self._completed else None
+                    setup=last.get('next_command_setup')if last else None
+                    frame=captured_sim_frame(setup)if setup is not None else last['frame_sp']+8 if last else REMAINING_SP
                     _guard(type(width) is int and self._active is None and pc == self._regs(15) == REMAINING_PC
-                        and sp == self._regs(13) == REMAINING_SP and self._regs(1) == CHANNEL_BASE+0x20,
+                        and sp == self._regs(13) == frame and self._regs(1) == CHANNEL_BASE+0x20,
                         'remaining halfword read requires the exact native stopped-transfer diagnostic')
                     return 0
                 _guard(type(width) is int and width == 4, 'active DMA status requires its exact word access')
@@ -153,7 +200,9 @@ class SIMDMAChannel:
         if self._completed and address in (START, ACK) and value in (0, 0x8000):
             if address != START or value != 0x8000:
                 return self._stop_ack(address, width, value, pc=pc, sp=sp)
-        if address == START and all(fn is not None for fn in
+        if address == START:
+            _guard(type(value) is int, 'START requires an integer native control value')
+        if address == START and value == 0x8000 and all(fn is not None for fn in
                 (self._clock, self._transmit, self._on_start, self._delay)):
             if len(self._completed)>=2 and len(self._records)==3*(len(self._completed)+1):
                 if self._records[-3].get('transfer_kind')=='receive':
@@ -339,6 +388,7 @@ class SIMDMAChannel:
         serial=len(self._completed)+1
         request=self._later_request(card)
         token=self._completed[-1].get('next_command_setup')
+        frame=captured_sim_frame(token)
         stop=address==START
         receive='transferred_bytes' in request
         length=request['data_length']
@@ -353,7 +403,7 @@ class SIMDMAChannel:
             and request.get('dma_configuration_sha256')==self._later_configuration_history()
             and all(type(v) is int for v in (address,width,value,pc,sp)) and width==4
             and (address,value,pc)==((START,0,0x08187C48) if stop else (ACK,0x8000,0x08187C4E))
-            and self._regs(15)==pc and self._regs(13)==sp==0x245CC
+            and self._regs(15)==pc and self._regs(13)==sp==frame-8
             and self._regs(0)==CHANNEL_BASE and self._regs(1)==value and self._regs(2)==0x500
             and self._regs(4)==5 and self._regs(5)==token['header_address']
             and self._regs(6)==(length if receive else 0) and self._regs(7)==0 and self._word(sp+4)==0x081A94D9,
@@ -374,8 +424,9 @@ class SIMDMAChannel:
         card,idle=self._card(),self._idle()
         request=self._later_request(card)
         token=self._completed[-1]['next_command_setup']
+        frame=captured_sim_frame(token)
         _guard(3 <= serial <= MAX_NATIVE_COMMANDS and all(type(v) is int for v in (address,width,value,pc,sp))
-            and (address,width,value,pc,sp)==(START,4,0x8000,0x080DC5E2,0x245CC)
+            and (address,width,value,pc,sp)==(START,4,0x8000,0x080DC5E2,frame-8)
             and self._regs(15)==pc and self._regs(13)==sp and self._regs(0)==value
             and self._regs(1)==CHANNEL_BASE and self._regs(2)==0x80030000 and self._regs(4)==5
             and self._regs(5)==token['header_address'] and self._regs(6)==self._regs(7)==0
@@ -410,10 +461,11 @@ class SIMDMAChannel:
     def _start_later_receive(self,address,width,value,*,pc,sp):
         serial=len(self._completed)+1;card,idle=self._card(),self._idle()
         request=self._later_request(card);setup=self._completed[-1]['next_command_setup']
+        frame=captured_sim_frame(setup)
         length=request.get('data_length');pointer=self._registers.get(PROGRAM_ADDRESS)
         _guard(all(type(v) is int for v in (address,width,value,pc,sp,length,pointer))
             and 4 <= serial <= MAX_NATIVE_COMMANDS and 1 <= length <= 255
-            and (address,width,value,pc,sp)==(START,4,0x8000,0x080DC5E2,0x245CC)
+            and (address,width,value,pc,sp)==(START,4,0x8000,0x080DC5E2,frame-8)
             and self._regs(15)==pc and self._regs(13)==sp and self._regs(0)==value
             and self._regs(1)==CHANNEL_BASE and self._regs(2)==0x80030000 and self._regs(4)==5
             and self._regs(5)==setup['header_address'] and self._regs(6)==length and self._regs(7)==0
@@ -452,7 +504,7 @@ class SIMDMAChannel:
             and card.get('pending_kind') is None and card.get('irq_asserted') is False
             and all(type(v) is int for v in (address,width,value,pc,sp)) and width==4
             and (address,value,pc)==((START,0,0x08187C48) if stop else (ACK,0x8000,0x08187C4E))
-            and self._regs(15)==pc and self._regs(13)==sp==0x245D4
+            and self._regs(15)==pc and self._regs(13)==sp==request.get('frame_sp')
             and self._regs(0)==CHANNEL_BASE and self._regs(1)==value and self._regs(2)==0x500
             and self._regs(4)==0x42EEC,
             'later SELECT cleanup requires its own completed native request/result and exact stop/ack caller')
@@ -506,15 +558,18 @@ class SIMDMAChannel:
         configure = self._regs(14) == 0x080DC1DD
         stop = address == START
         phase = 'configure' if configure else 'setup'
+        record=self._completed[-1];token=record.get('next_command_setup')
+        frame=captured_sim_frame(token)if token is not None else sp
+        if serial<5:_guard(frame==0x245D4,'legacy command frame changed')
+        proof=native_sim_frame(self._ordinary,self._image,frame,
+            self._regs(6)!=0 if token is None else token['receive_length']!=0,header[1])
         _guard(all(type(v) is int for v in (address,width,value,pc,sp))
             and width == 4 and (address,value,pc) == ((START,0,0x08187C48) if stop else (ACK,0x8000,0x08187C4E))
-            and self._regs(15) == pc and self._regs(13) == sp == (FRAME_SP if configure else 0x245D4)
+            and self._regs(15) == pc and self._regs(13) == sp == (frame-0x38 if configure else frame)
             and self._regs(0) == CHANNEL_BASE and self._regs(1) == value and self._regs(2) == 0x500
             and self._regs(4) == (0x42FE4 if configure else 0x42EEC)
             and self._regs(7) == 0,
             'later quiet pair must execute the exact native W32 channel5 stop/ack helper')
-        record = self._completed[-1]
-        token = record.get('next_command_setup')
         if token is None:
             _guard(stop and not configure and len(self._records) == 3*(serial-1),
                    'later command setup cannot reconstruct a missing first stop')
@@ -528,11 +583,13 @@ class SIMDMAChannel:
                 staging_identity_sha256=_staging_identity(card),
                 initial_status_reads=card['status_reads'],initial_tide=card['registers']['0x80140024'],
                 initial_irq_enable=card['registers']['0x80140010'])
+            if serial>=5:token['native_frame']=proof
         else:
             _guard(type(token) is dict and token.get('command_serial') == serial
                 and token.get('header') == header.hex() and token.get('data_length') == header[4]
                 and token.get('staging_identity_sha256') == _staging_identity(card),
                 'later quiet pair lost its actual same-command staging history')
+            _guard(serial<5 or token.get('native_frame')==proof,'actual per-command native task frame changed')
             if configure:
                 tide = 0 if token['receive_length'] else 0x100
                 suffix=[dict(operation=op,address=a,width=2,value=v,pc=p) for op,a,v,p in (
@@ -574,10 +631,13 @@ class SIMDMAChannel:
             and self._ordinary(token['header_address'],5) == header,
             'later configuration lacks actual ordered setup/configure quiet pairs')
         receive = token['receive_length'] != 0
+        frame=captured_sim_frame(token)
+        _guard(serial<5 or token.get('native_frame')==native_sim_frame(self._ordinary,self._image,frame,receive,header[1]),
+               'configuration lost its actual per-command caller frame')
         stores = RECEIVE_STORES if receive else STORES
         _guard(0 <= index < 3 and all(type(v) is int for v in (address,width,value,pc,sp))
             and width == 4 and (address,pc) == stores[index]
-            and self._regs(15) == pc and self._regs(13) == sp == FRAME_SP
+            and self._regs(15) == pc and self._regs(13) == sp == frame-0x38
             and self._regs(4) == 0x42FE4 and self._regs(6) == CHANNEL_BASE
             and self._word(sp+0x14) == 5 and self._word(sp+0x18) == 0x42FE4
             and self._word(sp+0x34) == 0x081A93BB and self._word(0x42FE8) == header[4]
@@ -809,7 +869,7 @@ class SIMDMAChannel:
                       'card_history_sha256','previous_transfer_sha256','setup_stop_pc',
                       'staging_identity_sha256','initial_status_reads','initial_tide','initial_irq_enable'}
             optional={'setup_ack_pc','configure_stop_pc','configure_ack_pc','configured_card_history_sha256',
-                      'run_stop_pc','run_ack_pc','run_request_sha256'}
+                      'run_stop_pc','run_ack_pc','run_request_sha256','native_frame'}
             if (index < 1 or type(token) is not dict or not required <= set(token) <= required|optional
                     or type(token.get('command_serial')) is not int or token['command_serial'] != index+2
                     or not 3 <= token['command_serial'] <= MAX_NATIVE_COMMANDS
@@ -837,6 +897,19 @@ class SIMDMAChannel:
                     or 'configure_stop_pc' in token and (type(token.get('configured_card_history_sha256')) is not str
                         or len(token['configured_card_history_sha256']) != 64)):
                 raise ValueError('Later SIM DMA quiet-pair history is incomplete or reordered')
+            frame=token.get('native_frame')
+            if token['command_serial']>=5:
+                expected={'frame_sp','task_address','stack_base','stack_size','task_entry','inner_return','outer_return'}
+                if (type(frame)is not dict or set(frame)!=expected or any(type(v)is not int for v in frame.values())
+                        or frame['stack_base']!=SIM_TASK_STACK or frame['stack_size']!=SIM_TASK_STACK_SIZE
+                        or frame['task_entry']!=SIM_TASK_ENTRY or frame['inner_return']!=0x081A2715
+                        or frame['outer_return'] not in _native_outer_returns(token['receive_length']!=0,
+                            bytes.fromhex(token['header'])[1])
+                        or frame['frame_sp']&3 or not SIM_TASK_STACK<=frame['frame_sp']-100
+                        or frame['frame_sp']+0xA0>SIM_TASK_STACK+SIM_TASK_STACK_SIZE):
+                    raise ValueError('Later SIM DMA lost its captured registered-task/caller frame')
+            elif frame is not None:
+                raise ValueError('Legacy fixed-frame receipt was retroactively changed')
             previous=deepcopy(completed);previous.pop('next_command_setup')
             if _digest(previous) != token['previous_transfer_sha256']:
                 raise ValueError('Later SIM DMA setup reinterpreted the previous actual transfer')
@@ -922,7 +995,7 @@ class SIMDMAChannel:
                 active=later_active and transfer is self._active
                 receive='transferred_bytes' in token
                 length=token['data_length']
-                fixed=dict(command_serial=serial,address=START,width=4,value=0x8000,pc=0x080DC5E2,frame_sp=0x245CC,
+                fixed=dict(command_serial=serial,address=START,width=4,value=0x8000,pc=0x080DC5E2,frame_sp=token['frame_sp']-8,
                     byte_count=length,control=0x40018 if receive else 0x14)
                 if receive:
                     fixed.update(transfer_kind='receive',destination_address=self._records[3*(serial-1)]['value'])
@@ -964,6 +1037,7 @@ class SIMDMAChannel:
                 token=tokens[-1];serial=len(self._completed)+1
                 if (token.get('phase')!=('awaiting-start' if 'transferred_bytes' in token else 'awaiting-payload')
                         or token.get('command_serial')!=serial
+                        or token.get('frame_sp')!=captured_sim_frame(self._completed[-1]['next_command_setup'])
                         or len(self._records)!=3*serial
                         or token.get('dma_configuration_sha256')!=self._historical_later_configuration(serial)):
                     raise ValueError('Unstarted later SIM token lost its actual fresh native programming')

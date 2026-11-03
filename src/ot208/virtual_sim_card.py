@@ -14,6 +14,7 @@ from phoneemu.errors import Trap
 from phoneemu.sim_card import SimCard
 from .virtual_sim_no_atr import VirtualSIMNoATR, BASE, STATUS, STATUS_PC, ATIME, UNLOCKED_SHA256
 from .virtual_sim_no_atr import READ_PC,OR_PC,WRITE_PC,POST_PC,CODE_WINDOWS
+from .sim_dma import captured_sim_frame,native_sim_frame,SIM_TASK_STACK,SIM_TASK_STACK_SIZE
 
 
 CONTROL, CONFIG, BAUD, IRQEN = BASE, BASE + 4, BASE + 8, BASE + 0x10
@@ -26,8 +27,20 @@ RW_MASKS = {CONTROL: 3, CONFIG: 0x7FF, BAUD: 0x7FF, IRQEN: 0x7FF,
 REGISTERS = (*RW_MASKS, STATUS, DATA, COUNT, SW1, SW2)
 RX, TX, T0END, SIMOFF = 2, 1, 0x80, 0x40
 FIFO_CAPACITY, MAX_RESPONSE, MAX_COMMANDS = 16, 256, 512
-CARD_CONFIG = dict(inserted=True, operator_name='OT208 TEST', imsi='001010208000001',
-                   iccid='89010000000208000001', pin='1234', pin_required=False)
+LEGACY_CARD_CONFIG = dict(inserted=True, operator_name='OT208 TEST', imsi='001010208000001',
+                         iccid='89010000000208000001', pin='1234', pin_required=False)
+CARD_FILE_FIXTURE = 'ot208-empty-bcch16-v1'
+CARD_CONFIG = dict(LEGACY_CARD_CONFIG, ot208_file_fixture=CARD_FILE_FIXTURE)
+
+
+def _new_card(config):
+    """Device-local, labelled reset data; never resize an existing card."""
+    card = SimCard(config)
+    if config == CARD_CONFIG:
+        # ETSI TS151011 10.3.14 specifies sixteen bytes for EFBCCH. These are
+        # deliberately zero test bytes, not recovered network information.
+        card.files[0x6F74] = bytes(16)
+    return card
 
 
 def _guard(condition, detail):
@@ -51,7 +64,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
             sim_snapshot=sim_snapshot, second_status_snapshot=second_status_snapshot,
             clock=clock, on_irq=on_irq, on_activation=on_activation,
             instructions_per_qbit=instructions_per_qbit, enabled=enabled)
-        self.card = SimCard(CARD_CONFIG)
+        self.card = _new_card(CARD_CONFIG)
         self._registers = {}
         self._rx, self._tx, self._wire = deque(), [], deque()
         self._scheduled = None
@@ -334,6 +347,10 @@ class VirtualSIMCard(VirtualSIMNoATR):
         serial=self._commands+1
         previous=(self._dma_request or {}).get('later_requests',[])
         legacy=self._legacy_token()
+        dma=self._dma()if self._dma is not None else None
+        done=dma.get('completed_transfers',[])if type(dma)is dict else []
+        setup=done[-1].get('next_command_setup')if done else None
+        frame=captured_sim_frame(setup)
         _guard(self._dma is not None and self._dma_request is not None
             and all(type(v) is int for v in (self._commands,self._atr_events,self._deactivations,self._data_writes))
             and 3 <= serial <= MAX_COMMANDS and type(previous) is list and len(previous)==serial-3
@@ -343,7 +360,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
             and self._powered and self._scheduled is None and not self._rx and not self._wire and not self._latched
             and self._tx==[0xA0,0xA4,0,0,2] and self._data_writes==5*serial
             and type(value) is int and value==0x1A4 and type(pc) is int and pc==self._regs(15)==0x081A94A6
-            and sp==self._regs(13)==0x245D4 and self._regs(0)==value and self._regs(1)==INS
+            and sp==self._regs(13)==frame and self._regs(0)==value and self._regs(1)==INS
             and self._regs(4)==0x42EEC and self._regs(7)==0
             and self._registers[P3]==2 and self._registers[CONFIG]==0x2C3 and self._registers[CONTROL]==1,
             'later SELECT needs its fresh serial/header/P3 and continuously observed second activation')
@@ -352,7 +369,9 @@ class VirtualSIMCard(VirtualSIMNoATR):
             and bytes(self._read(pointer,5))==bytes(self._tx)
             and bytes(self._read(0x081A9496,0x40))==self._image[0x1A9496:0x1A94D6],
             'later SELECT native caller/header or original INS-before-run code changed')
-        dma=self._dma()
+        if serial>=5:
+            _guard(setup['native_frame']==native_sim_frame(self._ordinary,self._image,frame,False,0xA4),
+                   'later SELECT lost its actual captured native caller/task frame')
         rows=dma.get('captured_writes') if type(dma) is dict else None
         done=dma.get('completed_transfers') if type(dma) is dict else None
         _guard(type(rows) is list and len(rows)==3*serial and type(done) is list and len(done)==serial-1
@@ -440,6 +459,10 @@ class VirtualSIMCard(VirtualSIMNoATR):
         serial=self._commands+1
         later=(self._dma_request or {}).get('later_requests',[])
         header=bytes(self._tx)
+        dma=self._dma()if self._dma is not None else None
+        done=dma.get('completed_transfers',[])if type(dma)is dict else []
+        setup=done[-1].get('next_command_setup')if done else None
+        frame=captured_sim_frame(setup)
         _guard(type(self._commands) is int and 4 <= serial <= MAX_COMMANDS
             and type(later) is list and len(later)==serial-3
             and all(row.get('phase')==('data-transferred' if 'transferred_bytes' in row else 'payload-transferred')
@@ -454,13 +477,16 @@ class VirtualSIMCard(VirtualSIMNoATR):
             and event.get('status')==(0x90,0),
             'later receive needs its actual fresh header/P3 and exact-length local-card response; short/error responses stay diagnostic')
         pointer=self._regs(5)
-        _guard(type(pc) is int and pc==self._regs(15)==0x081A94A6 and sp==self._regs(13)==0x245D4
+        _guard(type(pc) is int and pc==self._regs(15)==0x081A94A6 and sp==self._regs(13)==frame
             and self._regs(0)==value and self._regs(1)==INS and self._regs(4)==0x42EEC
             and self._regs(6)==header[4] and self._regs(7)==0
             and bytes(self._read(pointer,5))==header
             and bytes(self._read(0x081A9496,0x40))==self._image[0x1A9496:0x1A94D6],
             'later receive caller/header/native INS path changed')
-        dma=self._dma();rows=dma.get('captured_writes',[]);done=dma.get('completed_transfers',[])
+        if serial>=5:
+            _guard(setup['native_frame']==native_sim_frame(self._ordinary,self._image,frame,True,header[1]),
+                   'later receive lost its actual captured native caller/task frame')
+        rows=dma.get('captured_writes',[]);done=dma.get('completed_transfers',[])
         _guard(len(rows)==3*serial and len(done)==serial-1 and dma.get('accepted_starts')==serial-1
             and dma.get('active_transfer') is None and dma.get('next_deadline') is None
             and rows[-3].get('command_serial')==serial and rows[-3].get('header')==header.hex()
@@ -611,6 +637,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
             card=self.card.snapshot(), recent=deepcopy(list(self._history)),
             physical_card_electrical_timing_and_network='UNKNOWN; no credentials, radio service or authentication supplied',
             unimplemented='PPS, DMA, warm reset, late adoption and unknown registers stay diagnostic')
+        if self.card.config == CARD_CONFIG:
+            state['local_card_file_fixture'] = CARD_FILE_FIXTURE
         if self._dma_request is not None:
             state['dma_request'] = deepcopy(self._dma_request)
             legacy=state['dma_request'].get('legacy_activation')
@@ -627,12 +655,16 @@ class VirtualSIMCard(VirtualSIMNoATR):
         def byte(value):
             return type(value) is int and 0 <= value <= 255
         def backend(card, commands):
-            require(type(card) is SimCard and card.config == CARD_CONFIG and card.inserted is True
+            require(type(card) is SimCard,'foreign synthetic card backend')
+            known_config = next((config for config in (LEGACY_CARD_CONFIG,CARD_CONFIG)
+                if type(card.config) is dict and card.config == config
+                and all(type(card.config[k]) is type(v) for k,v in config.items())),None)
+            require(type(card) is SimCard and known_config is not None and card.inserted is True
                 and card.operator_name == CARD_CONFIG['operator_name'], 'foreign synthetic card policy')
             require(type(card.transactions) is int and card.transactions == commands
                 and type(card.resets) is int and card.resets == self._atr_events,
                 'card transaction/reset history disagrees with the controller')
-            prototype = SimCard(CARD_CONFIG)
+            prototype = _new_card(known_config)
             require(type(card.files) is dict and set(card.files) == set(prototype.files)
                 and all(type(data) is bytes and len(data) == len(prototype.files[fid]) for fid, data in card.files.items())
                 and card.records == prototype.records and type(card.invalidated) is set
@@ -684,7 +716,9 @@ class VirtualSIMCard(VirtualSIMNoATR):
                     require(set(row)==fields and row.get('phase') in ('awaiting-start','receiving','data-transferred')
                         and type(row.get('command_serial')) is int and row['command_serial']==index+3
                         and all(type(row.get(k)) is int and row[k]==v for k,v in
-                            dict(address=INS,width=2,pc=0x081A94A6,frame_sp=0x245D4).items())
+                            dict(address=INS,width=2,pc=0x081A94A6).items())
+                        and type(row.get('frame_sp'))is int and not row['frame_sp']&3
+                        and SIM_TASK_STACK<=row['frame_sp']-100 and row['frame_sp']+0xA0<=SIM_TASK_STACK+SIM_TASK_STACK_SIZE
                         and type(row.get('header')) is str and len(row['header'])==10
                         and all(c in '0123456789abcdef'for c in row['header'])
                         and type(row.get('data_length')) is int and 1 <= row['data_length'] <= 255
@@ -722,7 +756,9 @@ class VirtualSIMCard(VirtualSIMNoATR):
                 required=keys|{'command_serial','source_address','source_payload'}
                 require(type(row) is dict and set(row)==required
                     and all(type(row.get(k)) is int and row[k]==v for k,v in dict(command_serial=index+3,
-                        address=INS,width=2,value=0x1A4,pc=0x081A94A6,frame_sp=0x245D4,data_length=2).items())
+                        address=INS,width=2,value=0x1A4,pc=0x081A94A6,data_length=2).items())
+                    and type(row.get('frame_sp'))is int and not row['frame_sp']&3
+                    and SIM_TASK_STACK<=row['frame_sp']-100 and row['frame_sp']+0xA0<=SIM_TASK_STACK+SIM_TASK_STACK_SIZE
                     and row.get('phase') in ('awaiting-payload','payload-transferred')
                     and row.get('header')=='a0a4000002' and type(row.get('device_tick')) is int
                     and type(row.get('source_address')) is int and 0 <= row['source_address'] < 0xFFFFE

@@ -1,7 +1,7 @@
 """Fresh MCU outputs of the observed replacement receive job; no DSP inputs.
 
 The original request owner and all spent underflow receipts remain independent.
-Only the replacement's first native four-command batch is currently admitted.
+Its first two observed native four-command batches remain separate from inputs.
 """
 from copy import deepcopy
 import hashlib
@@ -21,22 +21,29 @@ def _guard(condition,detail):
 
 
 class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
-    hook_pcs=(COMMIT_PC,)
+    hook_pcs=(COMMIT_PC,0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC)
 
     def __init__(self,image,*,memory_read,registers,peer_snapshot,bsi_snapshot,bpi_snapshot,
                  tdma_enable_snapshot,original_request_snapshot,cancellation_snapshot,original_receive_snapshot,
-                 device_clock,job_serial=2,job_address=0x44590,global_output_base=164,enabled=False):
+                 device_clock,job_serial=2,job_address=0x44590,global_output_base=164,enabled=False,
+                 input_enabled=False,output_limit=4,timing_snapshot=None,marker_snapshot=None):
         if (type(job_serial) is not int or job_serial!=2 or type(job_address) is not int or job_address!=0x44590
                 or type(global_output_base) is not int or global_output_base!=164):
             raise ValueError('Only the actually observed replacement job2 descriptor is supported')
         if any(not callable(fn) for fn in(original_request_snapshot,cancellation_snapshot,original_receive_snapshot,device_clock)):
             raise ValueError('Replacement receive job requires its actual immutable predecessor callbacks')
+        if (type(input_enabled) is not bool or type(output_limit) is not int or output_limit not in(4,2740)
+                or input_enabled and (not enabled or not callable(timing_snapshot) or not callable(marker_snapshot))
+                or any(fn is not None and not callable(fn) for fn in(timing_snapshot,marker_snapshot))):
+            raise ValueError('New-job input requires explicit selection and actual timing/marker callbacks')
         super().__init__(image,memory_read=memory_read,registers=registers,peer_snapshot=peer_snapshot,
             bsi_snapshot=bsi_snapshot,bpi_snapshot=bpi_snapshot,tdma_enable_snapshot=tdma_enable_snapshot,
             enabled=enabled,allow_job_batches=True)
         self.job_serial,self.job_address,self.global_output_base=job_serial,job_address,global_output_base
         self._original_requests,self._cancel,self._original_receive=original_request_snapshot,cancellation_snapshot,original_receive_snapshot
         self._clock=device_clock
+        self._input_enabled,self._output_limit=input_enabled,output_limit
+        self._input_timing,self._input_marker=timing_snapshot,marker_snapshot
         self._parents=self._pending_commit=self._invalid=None
         self._pre_stores=[];self._commits=[]
         # Future input phases are declared from reset, but receive no credit.
@@ -44,12 +51,18 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         self._input_context=self._input_batch=self._input_triplet=self._input_last_job=self._input_latest=None
         self._input_first_tick=self._input_last_tick=self._native_end=None
 
-    def _request_limit(self):return self.global_output_base+4
+    def _request_limit(self):return self.global_output_base+self._output_limit
 
     def _context(self,address,sp,**unused):
         return super()._context(address,sp,logical_offset=self.global_output_base)
 
     def _sources(self):
+        if self._input_words>12:
+            from .receive_job_epoch_pipeline import pipeline_sources
+            return pipeline_sources(self)
+        if self._input_words:
+            from .receive_job_epoch_outputs import second_batch_sources
+            return second_batch_sources(self)
         runtime,cancel,receive=self._original_requests(),self._cancel(),self._original_receive()
         _guard(isinstance(runtime,dict) and isinstance(receive,dict)
             and runtime.get('firmware_sha256')==UNLOCKED_IMAGE_SHA256 and runtime.get('enabled') is True
@@ -74,6 +87,12 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return runtime,cancel,receive,parents
 
     def _job_proof(self,serial,producer):
+        if serial>=self.global_output_base+8:
+            from .receive_job_epoch_pipeline import pipeline_job_proof
+            return pipeline_job_proof(self,serial,producer)
+        if serial>=self.global_output_base+4:
+            from .receive_job_epoch_outputs import second_batch_job_proof
+            return second_batch_job_proof(self,serial,producer)
         runtime,cancel,receive,parents=self._sources()
         for address,size in JOB_WINDOWS:self._code(address,size)
         _guard(self._ordinary(0xB9F20,8)==struct.pack('<2I',0x0819A761,0x080EF275), 'native filler/result callback changed')
@@ -134,6 +153,11 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             self._invalid=dict(pc=pc,reason=str(error));raise
 
     def observe_instruction(self,pc):
+        if pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
+            from .receive_job_epoch_end import observe_native_end
+            try:return observe_native_end(self,pc)
+            except Trap as error:
+                self._invalid=dict(pc=pc,reason=str(error));raise
         if not self.enabled or pc!=COMMIT_PC or self._pending_commit is None:return False
         try:
             index=self._pending_commit;pre=self._pre_stores[index];record=self._requests[index]
@@ -150,7 +174,22 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         except Trap as error:
             self._invalid=dict(pc=pc,reason=str(error));raise
 
-    def read_override(self,address,width,**context):return None  # No new-job word/status/result is supplied.
+    def read_override(self,address,width,**context):
+        if not self._input_enabled or not self._requests:return None
+        from .receive_job_epoch_inputs import read_initial_input
+        try:
+            if self._input_serial>=5:
+                from .receive_job_epoch_pipeline import read_pipeline_input
+                return read_pipeline_input(self,address,width,timing_snapshot=self._input_timing,
+                    marker_snapshot=self._input_marker,enabled=True,**context)
+            from .receive_job_epoch_deferred import PCS,read_deferred_input
+            if context.get('pc') in PCS:
+                return read_deferred_input(self,address,width,timing_snapshot=self._input_timing,
+                    marker_snapshot=self._input_marker,enabled=True,**context)
+            return read_initial_input(self,address,width,timing_snapshot=self._input_timing,
+                marker_snapshot=self._input_marker,enabled=True,**context)
+        except Trap as error:
+            self._invalid=dict(pc=context.get('pc'),reason=str(error));raise
 
     def validate_state(self):
         """Verify stored native receipts; loading cannot fill an absent commit."""
@@ -160,15 +199,22 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             and all(type(rows) is list for rows in(self._requests,self._pre_stores,self._commits)),
             'stored epoch selection or native history is invalid')
         count,committed=len(self._requests),len(self._commits)
-        _guard(0<=committed<=count<=4 and count-committed<=1 and len(self._pre_stores)==count
+        _guard(0<=committed<=count<=min(548,self._output_limit) and count-committed<=1 and len(self._pre_stores)==count
             and (self._pending_commit is None or type(self._pending_commit) is int)
             and self._pending_commit==(committed if count>committed else None)
-            and (self.enabled or count==0) and self._input_words==self._input_stage==0 and self._input_serial==1
+            and (self.enabled or count==0)
+            and type(self._input_enabled) is bool and type(self._output_limit) is int and self._output_limit in(4,2740)
             and all(type(value) is int for value in(self._input_words,self._input_stage,self._input_serial))
             and self._first_four_request_digest is self._mode_baseline is None and self.fresh_mode_reads==self.blocked_reads==0
-            and all(value is None for value in(self._input_context,self._input_batch,self._input_triplet,
-                self._input_last_job,self._input_latest,self._input_first_tick,self._input_last_tick,self._native_end)),
+            and (self._input_last_job is None if self._input_words<=9 else type(self._input_last_job) is dict),
             'missing native output stages or unsupported new-job input history')
+        if not self._input_enabled:
+            _guard(self._input_words==self._input_stage==0 and self._input_serial==1,
+                'new-job words require their separately selected finite virtual policy')
+        from .receive_job_epoch_inputs import validate_initial_inputs
+        validate_initial_inputs(self)
+        from .receive_job_epoch_end import validate_native_end
+        validate_native_end(self)
         if not count:
             _guard(self._parents is None and self._sp is None and self._job_state is None, 'unissued epoch has fabricated parents')
             return
@@ -189,7 +235,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             _guard(isinstance(record,dict) and isinstance(pre,dict)
                 and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=165+index,
                     logical_serial=165+index,job_logical_serial=1+index,job_serial=2,command=3,width=2,
-                    address=0x5000008A+4*index,pc=REQUEST_PC,slot=index,queue_producer=168,queue_consumer=165+index).items())
+                    address=0x5000008A+4*(index%4),pc=REQUEST_PC,slot=index%4,
+                    queue_producer=168+4*(index//4),queue_consumer=165+index).items())
                 and record.get('state')=='pending; DSP execution unsupported'
                 and record.get('frame_sp')==self._sp==pre.get('frame_sp')
                 and pre.get('request_sha256')==digest(record)
@@ -205,6 +252,17 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index
                 and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index,
                 'stored new request lost its actual caller/frame/BPI/output receipt')
+            if 4<=index<8:
+                job=record['native_job']
+                _guard(self._input_words>=9 and job.get('own_published_test_words')==9
+                    and job.get('own_first_input_context_sha256')==digest(self._input_context)
+                    and all(job.get(k)==v for k,v in dict(job_logical_serial=index+1,issued=8,consumed=0,
+                        issue_limit=548,issue_index=8,consume_index=0,pending_job_producer=172,
+                        pending_job_consumer=163,result_fifo_producer=167,result_fifo_consumer=163).items()),
+                    'stored second batch lost its own actual first-pass/native FIFO proof')
+            elif index>=8:
+                from .receive_job_epoch_pipeline import validate_pipeline_output
+                validate_pipeline_output(self,index,record,pre)
             if index<committed:
                 commit=self._commits[index]
                 _guard(isinstance(commit,dict) and commit.get('pc')==COMMIT_PC
@@ -216,16 +274,25 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED native MCU replacement-job output capture; no DSP execution or input',
             job_serial=self.job_serial,job_address=self.job_address,job_target=JOB_TARGET,job_wrap=JOB_WRAP,
-            global_output_base=self.global_output_base,native_output_limit=4,
+            global_output_base=self.global_output_base,native_output_limit=self._output_limit,
             request_count=len(self._requests),pending_request_count=len(self._requests),pending=bool(self._requests),
-            completed=len(self._requests)==len(self._commits)==4,sequence_pending=False,
+            completed=len(self._requests)==len(self._commits)==self._output_limit,sequence_pending=False,
             pending_commit=self._pending_commit,predecessor_history=deepcopy(self._parents),
             invalidating_native_observation=deepcopy(self._invalid),issued_test_words=self._input_words,
-            input_scope='strict; no replacement-job sample, companion word, status, IRQ or completion is supplied')
+            input_scope=('DELIBERATE VIRTUAL underflow for observed job2 only; normal first548-credit pipeline; physical RF/DSP meanings UNKNOWN'
+                if self._input_enabled else 'strict; no replacement-job sample, companion word, status, IRQ or completion is supplied'))
 
     def snapshot(self):
-        return dict(self._metadata(),requests=deepcopy(self._requests),
+        result=dict(self._metadata(),requests=deepcopy(self._requests),
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
+        if self._input_enabled:
+            result.update(virtual_job_input_limit=3*JOB_TARGET,supported_virtual_input_prefix=3*547,
+                supported_native_output_prefix=548,
+                next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
+                native_first_input_context=deepcopy(self._input_context),latest_virtual_input=deepcopy(self._input_latest),
+                first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)
+            if self._native_end is not None:result['native_old_job_end']=deepcopy(self._native_end)
+        return result
 
     def initial_output_snapshot(self):
         """The genuine first four receipts stay independent of later epochs."""

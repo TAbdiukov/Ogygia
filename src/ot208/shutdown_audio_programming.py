@@ -120,6 +120,17 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         self._zero, self._virtual_off, self._afe_clear = callbacks
         self._operation = _ShutdownProgrammingOperation(image, afe_backing, program=self)
         self._shutdown_descriptor = None
+        self._successor_power=None
+
+    def configure_native_power_successor(self,callback):
+        if not callable(callback) or self._successor_power is not None:
+            raise ValueError('Shutdown programming successor requires one independent actual output owner')
+        self._successor_power=callback
+
+    def _retained_analog(self):
+        from .analog_shutdown_audio_ff import retained_zero_view
+        return retained_zero_view(self._analog(),self.backing.get(0x80500208),
+            self._successor_power() if self._successor_power is not None else None)
 
     def _ready(self):
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
@@ -132,15 +143,19 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         guard(header == b'MThd\0\0\0\x06\0\x01\0\x07\x01\xe0',
               'the actual format1/seven-track/division480 SMF header changed')
         row = self._ordinary(CATALOG_ROW, 56)
-        guard(self._u32(0xFE10) == 0x08292A38
-            and row == self._fir._image[CATALOG_ROW-0x08000000:CATALOG_ROW-0x08000000+56]
+        guard(row == self._fir._image[CATALOG_ROW-0x08000000:CATALOG_ROW-0x08000000+56]
             and struct.unpack_from('<3I', row) == (ASSET_ADDRESS, ASSET_SIZE, 0x11)
             and row[12:28] == b'Feeling_Off_mid\0'
-            and struct.unpack_from('<I', row, 52)[0] == RESOURCE_ID
-            and self._u32(0x8330) == 0x62374
-            and self._ordinary(0x62374+22, 2) == bytes((RESOURCE_ID, 2))
-            and self._ordinary(0x10E68+4, 4) == b'\x99\x02\x04\x04',
-            'the actual resource99 catalog/context/local parameter request is missing')
+            and struct.unpack_from('<I', row, 52)[0] == RESOURCE_ID,
+            'the admitted resource99 immutable external catalog/source changed')
+        if self._phase != 'complete':
+            # Admission must inspect the actual packet. After all native
+            # outputs finish, that temporary MED allocation is legitimately
+            # reused; the independently recorded descriptor remains history.
+            guard(self._u32(0xFE10) == 0x08292A38 and self._u32(0x8330) == 0x62374
+                and self._ordinary(0x62374+22, 2) == bytes((RESOURCE_ID, 2))
+                and self._ordinary(0x10E68+4, 4) == b'\x99\x02\x04\x04',
+                'the actual resource99 context/local parameter request is missing')
         return dict(asset_address=ASSET_ADDRESS, asset_size=ASSET_SIZE,
             asset_sha256=sha256(self._ordinary(ASSET_ADDRESS, ASSET_SIZE)).hexdigest(),
             smf_format=1, smf_track_count=TRACK_COUNT, smf_division=480,
@@ -161,6 +176,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
     def _parents(self):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
+        analog,physical_power_word=self._retained_analog()
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         counts = dict(fir=12, med=11, operation=11, vbi=12)
@@ -240,7 +256,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=operation_word))
             and all(type(self.backing.get(address)) is int and self.backing[address] == value
                 for address, value in {0x80400000: 0, OPERATION: operation_word,
-                    CONFIGURATION: self._known_configuration(), 0x80500208: 0}.items()),
+                    CONFIGURATION: self._known_configuration(), 0x80500208: physical_power_word}.items()),
             'shutdown analog0/unknown11 or operation0/unknown15 authority changed')
         source_afe = deepcopy(afe);source_afe['shared_operation_bus_word'] = 0
         result = _digest((fixed, stop, off, shutdown, zero, selected, clear, analog, source_afe, self._asset_descriptor()))
@@ -457,7 +473,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and self._request.get('shutdown_asset') == self._shutdown_descriptor
             and self._shutdown_descriptor == self._asset_descriptor()
             and self._request.get('predecessor_history_sha256') == self._parents_hash
-            and self._source_analog_hash == _digest(self._analog())
+            and self._source_analog_hash == _digest(self._retained_analog()[0])
             and self._third_stop_hash == _digest(self._wt()),
             'first store lost the actual selected resource and independent shutdown source')
         expected_fir = [dict(index=n, address=DESTINATION+2*n, width=2,

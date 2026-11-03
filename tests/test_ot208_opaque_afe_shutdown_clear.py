@@ -52,7 +52,9 @@ def f(commanded):
     f.regs[:] = [cpu.reg_read(r) for r in REGS]
     f.prefix_flags = cpu.reg_read(arm.UC_ARM_REG_CPSR)
     assert f.prefix_flags == 0x80000033
-    f.backing = {ADDRESS: 1}
+    # Match the real shared AFE dictionary: the retained MCU analog bus word
+    # is independent of the one AAFEON bit exercised by this isolated tail.
+    f.backing = {ADDRESS: 1, 0x80500208: f.analog['authored_configuration_word']}
     f.kwargs = dict(memory_read=f.kwargs['memory_read'], registers=lambda n: f.regs[n],
         virtual_off_snapshot=f.virtual.snapshot, latest_operation_snapshot=lambda: f.operation,
         analog_power_snapshot=lambda: f.analog,

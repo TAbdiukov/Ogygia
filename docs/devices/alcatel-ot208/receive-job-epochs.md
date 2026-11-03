@@ -70,12 +70,11 @@ return one detached record and its pre-store/commit receipts plus bounded
 metadata. Full snapshots remain available for boundary and archive audits.
 No runtime performance improvement is claimed without a comparable benchmark.
 
-The constructor declares future input fields as zero/None, but the current
-owner supplies no read value, status, sample, companion word, IRQ or completion.
-Its output limit is four; later commands and every replacement-job input remain
-strict. The actual job target2740 is an observed software field, not permission
-for2740 new test inputs. A later finite input policy requires its own actual
-consumer evidence, guards, selection and tests.
+The CPU-only rollout declared future input fields as zero/None and supplied
+no read value. Its first four output receipts remain independent of the
+separately selected finite virtual-input policy described below. Intrinsic
+input defaults remain strict. No input policy supplies physical RF samples,
+recovered companion meanings, DSP status, IRQ or completion.
 
 ## Validation and current limit
 
@@ -125,8 +124,229 @@ remain pending. The new job has received zero test words. The next actual
 consumer is global165/relative1, and the existing original-job provider rejects
 it. Both source-copy manifests report no changed copied source.
 
-The current checked group is66 checks, with zero skips, plus the243 original
-runtime/BPI checks above. New-job input selection, later output batches,
-terminal callbacks, cold Home and changed-setting persistence remain separate
-acceptance work. The queued native job is not physical DSP completion, RF
-measurement or cellular service.
+That CPU/final-old-triplet group has66 checks with zero skips, plus the243
+original runtime/BPI checks above. The queued native job is not physical DSP
+completion, RF measurement or cellular service.
+
+## Explicit finite job2 test inputs
+
+V35 adds `receive_job2_policy="virtual-underflow-job2"`, with intrinsic/default
+`strict`. It requires the separately selected original finite receive-job
+policy. Under the user's delegated Recommended decisions, the prepared policy
+selects deliberately virtual raw0/0/0 triplets for only the observed job2,
+bounded by its actual2740-request target and at most8220 words. Each word still
+requires its own actual native MCU request and next-PC commit. The current
+executable input prefix is the first nine immediate words; deferred/further
+phases remain diagnostic while their own evidence is checked. No job3 input,
+generic result, acknowledgment or successful RF operation follows from the
+selection.
+
+The first actual consumer is the coherent pre-new-input archive above. Its
+native Arg6 prologue copies the new slot3 channel/gain at0818359A/359E before
+the first new read. Thus saved parameters are3/360 at new global165, after
+old1013/159 were used for the final old deferred result. The new guard verifies
+actual job/header generation1, own-issued8/consumed0, the old-first unread
+FIFO, native result publication, current channels0..3/gains360, the native
+copied saved parameters, all caller/frame/code/table guards, the real43rd
+DTIRQ request/withdrawal and the fresh pending marker with42 previous accepts.
+Every word is labelled deliberate virtual data; physical sample and companion
+meanings remain unknown.
+
+`receive_job2_policy_upgrade.select_job2_policy()` performs a read-only first
+consumer preflight, then changes only the explicit profile and excluded host
+policy resources. CPU, memory, clocks, complete guest graph, all old budgets,
+request records and their original timestamps compare equal. No word or input
+context is published by selection. The selected complete archive is loaded
+normally with the exact selected profile before any guest instruction runs.
+Set/frozenset item order is normalized only for the fingerprint comparison;
+membership, ordered containers, graph aliases and every value remain checked.
+The earlier diagnostic-only run021104 preserved a selected zero-word archive
+and its order-only fingerprint difference; it executed no new word.
+
+The actual selected run is
+`runs/persistent-job2-first9-20261104-021453`. Its zero-word `selected.ppst`
+SHA-256 is `9734219fe328be1709b89c72b7526543a5dc4a362d7a6506e085a6a8a274066f`.
+After nine native reads/conversions/filter updates and result publication,
+`pre-request169.ppst` is before the next original H16 command store at080EE04E,
+CPU51807277/device100910286, SHA-256
+`77da0a7a19b79f7841fe1464beb5ac3f9467d742c5cc0632419a5061fefc81fc`.
+Old480 words,164 pending old commands, initial9/deferred3 and the immutable
+first four pending new commands remain unchanged. New-job words total9; no
+later new-job word is supplied. The next CPU context has own-issued8/consumed0,
+global pending producer172/consumer163/result167, MCU ring172/169, BPI849 and
+mode byte1. The immutable source-copy manifest reports no changed copied file.
+
+The new input/selection tests pass38 checks with zero skips, including native
+nine-read execution, missing/stale/history/width/caller/frame/timing/marker
+negatives, no-state-change prospective selection and normal complete selected
+archive roundtrips. Configure `OT208_JOB2_FIRST_INPUT_STATE` to the genuine
+pre-new-input archive and `OT208_UNLOCKED_FIRMWARE` to the external package.
+Cold Home, later request/deferred/control phases, terminal callbacks and changed
+settings persistence remain open; the work continues from the actual169 store.
+
+## Next native output batch and cancelled-job software end
+
+The next four native MCU command stores169..172 are now independently captured,
+with their real next-PC commits. `receive_job_epoch_outputs.py` requires the
+actual first nine job2 inputs, the unchanged first-four-output receipt, old480
+words, the original164 pending-command history and cancellation receipt. It
+checks new-issued8/consumed0, global pending172/163/result167, the mixed old/new
+unread FIFO, header generation1 and the exact next BPI prefixes849/854/859/864.
+There is no command173 credit and no new input in this slice.
+
+`runs/persistent-job2-second-outputs-20261104-022700/next-boundary.ppst`
+is the genuine pre-callback boundary at080F8288, CPU51809946/device100912955,
+SHA-256 `9b38b0ed4f3f2467610a9d0c8734fc6acc8a5509e645aaee79ac130ef8d2d290`.
+The original code has consumed old164 and reached its end callback through
+BLX at0819A8BA: R0/R4=444CC, R1=164, R2=080F8289, LR=0819A8BD. The original
+job's target/issued/consumed are164/164/164; new44590 remains8/0. The first
+snapshot comparison also records a legitimate native mode-read counter advance
+42 to43. Stored original requests, old input receipts and the immutable first
+four new outputs are unchanged.
+
+The matching-family C consumer `sub_19A9F0`, lines439229 onward, increments the
+job's consumed counter and calls its end callback when consumed equals target.
+The exact unlocked bytes are authoritative for addresses:0819A89E updates the
+consume index,0819A8AE updates consumed, and0819A8BA invokes the callback. Its
+080F8288 body calls the native release routine0819ACEC with allocation pointer
+444BC, returns at080F829A, then returns to the dispatcher at0819A8BC. The
+reference C at literal F8288 describes a different function and is not used as
+that callback's address proof. The observed release call leaves the allocation
+header bytes retained; header erasure or immediate heap reuse is not assumed.
+
+`receive_job_epoch_end.py` records the actual entry, release call, release
+return and dispatcher return in the epoch's existing forward-declared
+`_native_end` field. Each stage binds the original histories, the eight fresh
+output receipts, the first-nine input receipt, real frame/registers/code and
+clock ordering. An incomplete stage remains incomplete through normal loading;
+the observer supplies no callback or guest-memory edit. A retired observer does
+not read or modify a later job's context.
+
+The immutable V36-source continuation is
+`runs/persistent-job2-native-end-20261104-023200/next-boundary.ppst`,
+SHA-256 `7db9a8a53c392709b9f606c63ce5f438062064147a7db87b8214874db35d8334`.
+It is before the new job's own first deferred input at0818365E,
+CPU51965577/device101068586. The actual software end stages occurred at
+device100912955/100912983/100913000/100913032. New-issued12/consumed3,
+global pending176/167/result167 and MCU176/172 were produced natively. Saved
+deferred parameters are3/360, while current channels are4..7 with gains360.
+FIFO581/578, real DTIRQ44, marker43 and frame631 are captured. All prior input
+receipts and original commands compare unchanged in this continuation; job2
+still has only nine supplied words and eight pending captured commands. Both
+source-copy manifests report no changed copied source.
+
+The two new test modules add25 output and22 software-end checks with zero
+skips, including native stores/commits/release/return, strict missing/stale/
+transposed proofs, partial-entry and complete-state roundtrips, and256 native
+no-input continuations. Set `OT208_JOB2_SECOND_BATCH_STATE` and
+`OT208_JOB2_OLD_END_STATE` to the genuine archives above. This is software
+cleanup after deliberately virtual underflow data. All164 original and eight
+new DSP command records remain pending; physical DSP/RF completion, cold Home
+and changed-setting persistence are not established here.
+
+## First own deferred triplet
+
+The separate `receive_job_epoch_deferred.py` phase now admits only request168 /
+own4's three actual deferred H16 reads. It verifies that the saved3/360 belongs
+to the earlier request168 and first batch, while each current channel4..7/gain
+comes from its separate actual request169..172. The original native deferred
+stack allocation, copied dispatcher/filter, converter/table, callback FIFO,
+job and result counters, marker consumption/fresh token, actual DTIRQ pair and
+device clock remain required. Other audio-flag branches remain diagnostic.
+
+The immutable first-nine receipt was captured in the actual software-end source.
+After the new words advance, the end validator reads that retained receipt and
+checks it against request167, the original input context, gain table and actual
+timestamp ordering. It never substitutes an earlier live counter value or
+recreates a missing receipt. End/source/initial-context/first-four snapshots
+compare byte-for-byte before and after this new phase.
+
+`runs/persistent-job2-deferred-20261104-024200/next-boundary.ppst`, SHA-256
+`e5e56ef9d5bdc42e984d30561823ce7fa114c6c42946b67a554d4c05d54f630f`,
+is before the next own5/global169 read at081835CE,
+CPU51965855/device101068864. The original conversion/filter/result publication
+executed for own4, moving the global result producer167 to168. Job2 words now
+total12, with eight captured commands still pending. All original164 request
+records, old480 words, initial9/deferred3 and immutable new first-four/end/
+initial-input receipts compare unchanged. The native Arg6 prologue has now
+copied current slot3 parameters7/360 for the upcoming immediate batch. FIFO is
+582/579; the actual DTIRQ44/marker43/frame631 continue. Copied source changes
+are empty. The generic capture's whole-epoch comparison is false because the
+latest input receipt intentionally advanced; `phase-proof.json` records the
+separate unchanged predecessor comparisons.
+
+The42 deferred checks pass with zero skips, including real three-read
+conversion/publication, stale/history/channel/gain/FIFO/timing negatives,
+retained-first9 negatives, complete Machine partial-word and completed-triplet
+save/load parity. A following unsupported own5 read traps without consuming a
+thirteenth word. Set `OT208_JOB2_DEFERRED_STATE` to the genuine pre-deferred
+archive in the previous section. The preceding output/end plus V33/V35
+regression group also passes151 checks with zero skips. The explicit job2 policy
+still names a finite target2740/max8220; that phase's executable prefix is12
+words. The following normal pipeline extends the same explicit job2 policy.
+
+## Reusable normal pipeline through the first native credit
+
+`receive_job_epoch_pipeline.py` handles subsequent normal immediate/deferred
+callbacks by own-relative request cursors, with164 added only at shared global
+FIFO joins. Every word still needs its own accepted native MCU command and
+next-PC commit. Actual native issued/consumed/index/limit counters, pending
+FIFO contents, result space, MCU ring, constructor/header generation and exact
+producer/consumer/copy/table code must agree. Current and saved deferred
+parameters each come from their own actual command batch. Every new callback
+requires its actual request/withdrawal pair, fresh native marker token and
+timing epoch; the parser does not manufacture a clock or request age.
+
+The first following native own5 read captures the still-present completed
+first-deferred receipt, including its original timestamp, request, tables,
+frame, FIFO and timing proof. Missing older receipts remain rejected. That
+first12 receipt, the actual first9 source, the software-end receipt and the
+first-four-output view remain unchanged as progress advances. Subsequent MCU
+records retain the actual earlier input-progress proof responsible for their
+batch. All original and new DSP commands retain their pending state.
+
+Historical table validation is independent of the current triplet's stage or
+band. Both bands are checked against the existing native leaf, and a retained
+first9 source validates unchanged while isolated later-band3 metadata is
+active. The actual continuation also crossed the native band3 transition.
+The exact source counter/queue invariants come from the same matching-family
+`sub_19A95C`/`sub_19A9F0` producer/consumer algorithms and unchanged unlocked
+code windows used above. CPU parsing/conversion/filter/queue work remains
+original firmware execution; deliberately virtual raw0 words establish no
+physical receiver sample, companion-field meaning, RF success, DSP status,
+IRQ, acknowledgment or completion.
+
+The actual run is
+`runs/persistent-job2-pipeline-20261104-025400/next-boundary.ppst`, SHA-256
+`f8a3e6d5e14a35e70b603fe069755834795e3ce1ced7a7a2662de11f69734a3d`.
+It uses one immutable V36 source copy, with empty copy/execution source-change
+lists. No new contact or ordinary guest-memory patch was supplied. It executes
+own1..547's1641 total test words and captures548 native new commands, then
+stops before own548's first deferred read at0818365E,
+CPU73614442/device122828555. The original164 pending commands, old480 words,
+initial9/deferred3, initial new four outputs, actual software end and initial
+input context compare unchanged. The measured220.37seconds include eight
+complete checkpoint saves and host work; they are not physical clock evidence
+or a renderer/performance benchmark.
+
+At this genuine boundary, new-issued548/consumed547/limit548/issue-index0,
+global pending712/711/result711 and MCU712/712 agree. Current channels are
+882..885, gains164 and saved885/164. Flags are now0/0, TDMA3006 with its request
+disabled;179 request withdrawals remain, the marker count is179 and the
+current frame is767. FIFO1123/1122 identifies the actual empty deferred branch.
+BPI data writes are3564 with control9/events21/opaque7 unchanged. This branch
+has not received a test word. Its native credit release and later548-request
+epochs remain diagnostic while their own evidence is checked.
+
+Checkpoints own65/129/193/257/321/385/449/513 retain complete guest state.
+The actual own129 checkpoint (384 words/132 pending commands) normal-loads and
+passes full CPU/memory/clocks/guest-graph save/load fingerprint equality. The
+new pipeline tests pass63 checks with zero skips, including real native nine
+reads, conversion/publication, following four stores/commits, word13 partial
+and complete-state roundtrips,256 no-input continuations and missing/stale/
+queue/timing/table/receipt negatives and normal first548 full-archive
+save/load/graph-fingerprint equality. The related output/end/deferred/pipeline
+group passes152 distinct checks with zero skips (151 grouped, then the new
+actual548 case). Use `OT208_JOB2_PIPELINE_STATE` for the
+pre-own5 archive and `OT208_JOB2_CREDIT_STATE` for the actual first-credit
+archive. Full cold Home and changed-setting persistence remain open.

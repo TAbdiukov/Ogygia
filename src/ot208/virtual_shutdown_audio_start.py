@@ -46,6 +46,31 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         self._pre=self._accepted_request=self._request_commit=None
         self._power_snapshot=None
 
+    def configure_power_output(self,callback):
+        if not callable(callback) or self._power_snapshot is not None:
+            raise ValueError('Feeling_Off start requires one independent actual power-output owner')
+        self._power_snapshot=callback
+
+    def _power_receipt(self):
+        state=self._power_snapshot() if self._power_snapshot is not None else None
+        if state is None:return None,None
+        guard(type(state)is dict and set(state)=={'output','retained_zero'},'mixed power-output owner view')
+        output=state['output']
+        if output.get('captured_request') is None:
+            guard(state['retained_zero']is None and output.get('mcu_shutdown_audio_ff_requests')==0,
+                  'unissued power output contains authority')
+            return None,None
+        request=output.get('captured_request');proof=request.get('proof')if type(request)is dict else None
+        guard(matches(output,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False,
+                mcu_shutdown_audio_ff_requests=1,representative=31,known_mask=31,unknown_mask=0xFFE0))
+            and matches(request,dict(address=0x80500208,width=2,value=0xFF,pc=0x080D8EAA))
+            and type(proof)is dict and proof.get('start_request_sha256')==_digest(self._request)
+            and proof.get('native_sleep_call_sha256')==_digest(self._sleep_call)
+            and self._request is not None and self._sleep_call is not None
+            and self._pre is not None and self._request_commit is not None,
+            'later queue authority lacks this real continuously observed resource99 request and first wait')
+        return request,state['retained_zero']
+
     def _ready(self):
         return matches(self._program(),dict(cycle_serial=13,phase='complete',completed=True))
 
@@ -54,6 +79,9 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
     def _predecessors(self,*,after_request=False):
         program,prior,analog,zero,off,clear,initial,afe=(self._program(),self._prior(),self._analog(),
             self._zero(),self._off(),self._clear(),self._initial(),self._afe())
+        _,successor=self._power_receipt()
+        from .analog_shutdown_audio_ff import retained_zero_view
+        analog,_=retained_zero_view(analog,analog.get('authored_configuration_word'),successor)
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         guard(matches(program,common|dict(cycle_serial=13,phase='complete',completed=True,
                 invalidating_native_observation=None))
@@ -120,6 +148,13 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         return result
 
     def _register_queue(self,phase):
+        request,_=self._power_receipt()
+        if request is not None:
+            guard(phase in ('sleep-return','reply')
+                and self._ordinary(0x45B74,8)==bytes(8)
+                and self._ordinary(0x45B7C,40)==struct.pack('<10I',*request['proof']['native_register_queue_after']),
+                'captured Feeling_Off FF permits only its exact forward first-wait return/reply queue24/24')
+            return
         guard(self._ordinary(0x45B74,8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C,40) == struct.pack('<10I',23,23,0x80500208,0,
                 0x80500208,0xFF,0x80500208,0,0x80500208,0xFF),

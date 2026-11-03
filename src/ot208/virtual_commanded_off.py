@@ -48,6 +48,12 @@ class VirtualCommandedOffInput:
             self._operation, self._power, self._clock) = callbacks
         self.enabled = enabled
         self._input = self._sources = self._power_output = None
+        self._successor_power=None
+
+    def configure_native_power_successor(self,callback):
+        if not callable(callback) or self._successor_power is not None:
+            raise ValueError('Commanded-off successor requires one independent actual output owner')
+        self._successor_power=callback
 
     @property
     def sequence_pending(self):
@@ -221,6 +227,11 @@ class VirtualCommandedOffInput:
             and self._input['device_tick'] >= self._sources['zero']['captured_request']['proof']['device_tick'],
             'single input lost its exact retained zero/native consumer history')
         current_stop = deepcopy(self._stop())
+        from .analog_shutdown_audio_ff import retained_zero_view
+        try:
+            analog,physical_word=retained_zero_view(self._analog(),self._word(),
+                self._successor_power() if self._successor_power is not None else None)
+        except Trap as error:raise ValueError(str(error))from error
         # A later real MED open retires the old WT token without rewriting its
         # seven spent events. Retain that append-only observation separately
         # from the immutable input-time source, rather than rebasing history.
@@ -235,14 +246,14 @@ class VirtualCommandedOffInput:
         check(current_stop == self._sources['stop']
             and all(current() == self._sources[key] for key, current in
             (('zero', self._zero), ('off', self._off),
-             ('shutdown', self._shutdown), ('analog', self._analog), ('operation', self._operation)))
+             ('shutdown', self._shutdown), ('analog', lambda:analog), ('operation', self._operation)))
             and self._program().get('phase') == 'unissued'
             and self._tone().get('issued_test_inputs') == 0
             and self._tone().get('native_sleep_call') is None,
             'retained virtual input borrowed another native request or revised earlier history')
-        check(self._analog().get('captured_shutdown_zero') == self._sources['zero']['captured_request']
-            and self._analog().get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
-            and self._word() == 0, 'virtual input changed physical control authority')
+        check(analog.get('captured_shutdown_zero') == self._sources['zero']['captured_request']
+            and analog.get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
+            and self._word() == physical_word, 'virtual input changed physical control authority')
         if self._power_output is not None:
             expected_power = deepcopy(self._sources['power'])
             expected_power['canonical_registers'][0x80000308] |= POWER_VALUE

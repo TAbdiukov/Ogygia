@@ -43,6 +43,7 @@ class AnalogAudioPowerRequest:
         self._shutdown_cycle_low2 = None
         self._keytone_cycle_outputs = None
         self._shutdown_zero = None
+        self._shutdown_audio_ff = None
         self._second_shutdown_low2 = None
         self._second_keytone_zero = None
         self._second_keytone_ff = None
@@ -444,6 +445,15 @@ class AnalogAudioPowerRequest:
         self._shutdown_zero=deepcopy(request)
         self.backing[PORT]=0  # Authored low5 only; reserved upper11 remain unknown.
 
+    def record_shutdown_audio_ff(self, *, request):
+        """Append the one real Feeling_Off FF after the recorded shutdown zero."""
+        from .analog_shutdown_audio_ff import checked_publication
+        _guard(self.enabled is True and self._shutdown_audio_ff is None,
+               'the independent Feeling_Off output authority is disabled or already spent')
+        detached=checked_publication(self.snapshot(),self.backing.get(PORT),request)
+        self._shutdown_audio_ff=detached
+        self.backing[PORT]=0xFF  # Authored bus output; reserved upper11 readback stays unknown.
+
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED queued MCU power-control output; physical analog execution UNKNOWN',
@@ -505,6 +515,10 @@ class AnalogAudioPowerRequest:
         if shutdown_zero is not None:
             state.update(mcu_shutdown_zero_requests=1,captured_shutdown_zero=deepcopy(shutdown_zero),
                 partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        shutdown_ff=getattr(self,'_shutdown_audio_ff',None)
+        if shutdown_ff is not None:
+            state.update(mcu_shutdown_audio_ff_requests=1,captured_shutdown_audio_ff=deepcopy(shutdown_ff),
+                partial_control_word=dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
         return state
 
     def trace_snapshot(self):

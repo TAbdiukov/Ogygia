@@ -741,3 +741,46 @@ Hash/IMEI, shared-window/CLI and launch checks on8b0f600 pass94 with one
 missing-original-image fixture skip; that original logo-cap case then passes
 with its external image configured. The existing Home/IMEI acceptance is
 preserved; none of these results closes final shutdown or SIM-present Home.
+
+## OT-208 scan pipeline, cold SIM and shutdown FF — 2026-11-04
+
+The explicit finite job2 policy now preserves its own first-nine, deferred,
+software-end and per-request receipts through the first native548-credit
+pipeline. Actual execution reaches548 captured new commands,547 software
+results/1641 deliberate zero words, including a real band transition. All548
+new commands and the original164 remain pending as DSP work. The next empty
+deferred548 read is diagnostic in this checked slice; no later native credit
+or new job is inferred. Genuine whole-state round trips include partial input,
+later native batches and the first548 boundary. A selection fingerprint delta
+was only unordered set iteration, not lost state; only set/frozenset ordering
+is canonicalized, preserving all values, ordered history and aliases.
+
+The native TEST SIM now uses registered task-stack and captured request-frame
+provenance across later SELECT, GET RESPONSE, STATUS and READ BINARY commands.
+DISPROVED: every receive call comes from the automatic GET RESPONSE caller.
+The primary native APDU caller also receives, including actual STATUS.
+
+The standard16-byte BCCH test file is tagged on new OT208 cards only; legacy
+three-byte saved cards and the shared backend remain unchanged. A fresh reset
+exposed a real routing regression: a future transfer owner intercepted ordinary
+cold W32 STOP0. Only actual START8000 now enters that owner; the existing strict
+idle controls validate STOP/ACK. Genuine reset replay executes those controls,
+ATR and native BCCH READ16 through IRQ/cleanup, then46 complete APDUs. Its next
+DSP read is5800037A@080ED036, native argument/RAM byte2. A preliminary77A/OR1
+description is disproved by the archived address/instructions: this path clears
+bit0. Separate opaque-clear evidence is being prepared; it is not this slice's
+runtime support.
+
+V36 accepts the real queued Feeling_Off FF output with low5 known and upper11
+still unknown. Earlier zero/input histories are immutable and joined through
+the actual successor receipt. The native Sleep2 returns, consumes its separately
+guarded start2 and reaches a distinct stop caller; strict continuation retains
+the native wait-limit assertion. Program validation no longer requires a retired
+temporary parameter buffer to survive after native MED returns, while fresh
+admission still checks that real buffer. Final storage/RTC shutdown is open.
+
+The curated combined source passes126 focused cases with one missing optional
+fresh-reset fixture skip; that genuine BCCH case passes separately after
+configuration. The later pipeline's63 cases also pass with zero skips on the
+final immutable source tree. Compile and whitespace checks pass; firmware,
+reference C, compiled helpers and captures stay external to commits.

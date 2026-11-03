@@ -6,7 +6,7 @@ from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine
 from ot208.dsp_runtime_request_epoch import COMMIT_PC
-from ot208.state import configuration
+from ot208.state import configuration,POLICY
 from phoneemu import savestates
 from tests.ot208_state_comparison import compare
 from tests.test_ot208_savestates import rewrite
@@ -36,7 +36,7 @@ def test_old_genuine_boundary_load_adds_only_unissued_epoch_and_full_new_batch_r
     m=complete(evidence)
     assert (m.dsp_runtime_request.snapshot(),m.native_receive_job_cancellation.snapshot(),
         m.virtual_receive_underflow.snapshot(),m.virtual_deferred_receive_underflow.snapshot(),m.virtual_receive_job_underflow.snapshot())==old
-    assert configuration(m)['state_policy'].endswith('-v33')
+    assert configuration(m)['state_policy']==POLICY
     target=tmp_path/'native-job2-four-outputs.ppst';savestates.save_state(m,target)
     restored=savestates.load_state(OT208Machine(evidence[0],evidence[2]),target)
     assert compare(m,restored)['equal']

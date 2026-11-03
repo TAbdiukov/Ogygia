@@ -83,6 +83,7 @@ class OT208Profile:
     receive_policy: str = 'strict'
     deferred_receive_policy: str = 'strict'
     receive_job_policy: str = 'strict'
+    receive_job2_policy: str = 'strict'
     playback_ack_policy: str = 'strict'
     wt_stop_policy: str = 'strict'
     keytone_start_policy: str = 'strict'
@@ -254,6 +255,10 @@ class OT208Profile:
                 self.deferred_receive_policy != 'virtual-underflow'
                 or self.frame_control_repeat_policy != 'verified-requests'):
             raise ValueError('receive job input requires the explicit immediate/deferred inputs and verified frame-request policies')
+        if self.receive_job2_policy not in ('strict','virtual-underflow-job2'):
+            raise ValueError('receive_job2_policy must be strict or explicitly selected virtual-underflow-job2')
+        if self.receive_job2_policy == 'virtual-underflow-job2' and self.receive_job_policy != 'virtual-underflow':
+            raise ValueError('virtual-underflow-job2 requires the separately selected original finite receive-job policy')
         if self.sim_policy not in ('strict', 'virtual-no-atr', 'virtual-card'):
             raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr/virtual-card')
         if self.sim_policy == 'virtual-no-atr' and (self.variant != 'alnl1-unlocked'

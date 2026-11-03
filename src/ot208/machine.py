@@ -77,6 +77,7 @@ from .analog_shutdown_cycle import AnalogShutdownCycle
 from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
 from .virtual_commanded_off import VirtualCommandedOffInput
 from .shutdown_audio_programming import NativeShutdownAudioProgramming
+from .analog_shutdown_audio_ff import AnalogShutdownAudioFF
 from .virtual_shutdown_audio_start import VirtualShutdownAudioStart
 from .shutdown_lifecycle import NativeShutdownLifecycle
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
@@ -482,6 +483,12 @@ class OT208Board:
             if value is not None:
                 self.machine.trace('boot', 'native_afe_start_configuration_read', **audio_start.trace_snapshot())
                 return value
+        receive_epoch = getattr(self.machine, 'dsp_runtime_request_epoch', None)
+        if receive_epoch is not None:
+            value = receive_epoch.read_override(address,width,pc=reg(15),sp=reg(13),r2=reg(2))
+            if value is not None:
+                self.machine.trace('boot','virtual_receive_job2_underflow_input',**receive_epoch.trace_snapshot())
+                return value
         receive_job = getattr(self.machine, 'virtual_receive_job_underflow', None)
         if receive_job is not None:
             value = receive_job.read_override(address, width,
@@ -830,6 +837,10 @@ class OT208Board:
             self.machine.trace('boot', 'native_audio_programming_output', **programming.snapshot())
             return
         shutdown_zero = getattr(self.machine, 'analog_shutdown_queued_zero', None)
+        shutdown_ff = getattr(self.machine,'analog_shutdown_audio_ff',None)
+        if shutdown_ff is not None and shutdown_ff.write_override(address,width,value,pc=reg(15),sp=reg(13)):
+            self.machine.trace('boot','native_feeling_off_queued_ff',**shutdown_ff.trace_snapshot())
+            return
         if shutdown_zero is not None and shutdown_zero.write_override(address,width,value,pc=reg(15),sp=reg(13)):
             self.machine.trace('boot','native_shutdown_queued_zero_output',**shutdown_zero.trace_snapshot())
             return
@@ -1338,6 +1349,7 @@ class OT208Machine(CoreMachine):
         self.virtual_commanded_off = None
         self.opaque_afe_shutdown_clear = None
         self.shutdown_audio_programming = None
+        self.analog_shutdown_audio_ff = None
         self.virtual_shutdown_audio_start = None
         self.native_shutdown_lifecycle = None
         self._shutdown_lifecycle_code_hooks = None
@@ -2210,7 +2222,10 @@ class OT208Machine(CoreMachine):
                 original_request_snapshot=self.dsp_runtime_request.snapshot,
                 cancellation_snapshot=self.native_receive_job_cancellation.snapshot,
                 original_receive_snapshot=self.virtual_receive_job_underflow.snapshot,
-                device_clock=self.device_clock,enabled=True)
+                device_clock=self.device_clock,enabled=True,
+                input_enabled=p.receive_job2_policy=='virtual-underflow-job2',
+                output_limit=2740 if p.receive_job2_policy=='virtual-underflow-job2' else 4,
+                timing_snapshot=self.tdma_clock.snapshot,marker_snapshot=self.virtual_frame_marker.snapshot)
             self._receive_request_epoch_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
                 self.observe_receive_request_epoch_instruction,begin=pc,end=pc)
                 for pc in self.dsp_runtime_request_epoch.hook_pcs]
@@ -2412,6 +2427,20 @@ class OT208Machine(CoreMachine):
             virtual_off_snapshot=self.virtual_commanded_off.snapshot,afe_clear_snapshot=self.opaque_afe_shutdown_clear.snapshot,
             initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
             afe_start_snapshot=self.afe_pending_audio_start.snapshot,device_clock=self.device_clock,enabled=True)
+        output=AnalogShutdownAudioFF(self.firmware.data,memory_read=self.read,registers=lambda n:self.cpu.reg(n),
+            start_snapshot=lambda:self.virtual_shutdown_audio_start.snapshot(),
+            programming_snapshot=lambda:self.shutdown_audio_programming.snapshot(),
+            analog_power_snapshot=self.analog_audio_power_request.snapshot,
+            shutdown_zero_snapshot=self.analog_shutdown_queued_zero.snapshot,
+            afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+            authored_power_word=lambda:self.board.afe.backing.get(0x80500208),
+            record_output=self.analog_audio_power_request.record_shutdown_audio_ff,
+            device_clock=self.device_clock,enabled=True)
+        self.analog_shutdown_audio_ff=output
+        self.virtual_shutdown_audio_start.configure_power_output(output.start_consumer_receipt)
+        for owner in (self.analog_shutdown_queued_zero,self.virtual_commanded_off,self.shutdown_audio_programming,
+                      self.opaque_afe_shutdown_clear):
+            owner.configure_native_power_successor(output.retained_zero_authority)
 
     def shutdown_storage_status(self):
         """Inspect host model state only; do not read a functional MMIO port."""
@@ -3423,6 +3452,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_afe_shutdown_clear', None) is not None else None),
                     shutdown_audio_programming=(self.shutdown_audio_programming.snapshot()
                         if getattr(self, 'shutdown_audio_programming', None) is not None else None),
+                    analog_shutdown_audio_ff=(self.analog_shutdown_audio_ff.snapshot()
+                        if getattr(self,'analog_shutdown_audio_ff',None) is not None else None),
                     virtual_shutdown_audio_start=(self.virtual_shutdown_audio_start.snapshot()
                         if getattr(self, 'virtual_shutdown_audio_start', None) is not None else None),
                     native_shutdown_lifecycle=(self.native_shutdown_lifecycle.snapshot()

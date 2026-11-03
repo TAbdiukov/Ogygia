@@ -274,9 +274,13 @@ the current virtual-board identity and deterministic seed inputs.
 - [Later native SIM setup](sim-native-command-setup.md),
   [third SELECT transport](sim-later-select.md) and
   [fourth GET RESPONSE transport](sim-later-receive.md)
+- [Registered native SIM task frames](sim-native-task-frames.md),
+  [new-reset BCCH fixture](sim-bcch-fixture.md) and
+  [cold STOP/ACK routing](sim-cold-quiet-routing.md)
 - [Native shutdown progress](native-shutdown-progress.md),
   [Feeling_Off programming](shutdown-audio-programming.md),
   [separate shutdown audio start](shutdown-audio-start.md) and
   [passive final-shutdown receipts](native-shutdown-lifecycle-receipts.md)
+- [Native shutdown-audio FF and wait return](shutdown-audio-queued-ff.md)
 - [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)

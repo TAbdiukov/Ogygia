@@ -55,6 +55,12 @@ class OpaqueAFEShutdownClear:
         self._issued = self._completed = self._board_store = self._global_store = self._flag_store = False
         self._step = self._entry = self._frame = self._parents = self._last_pc = None
         self._successor_snapshot = None
+        self._successor_power = None
+
+    def configure_native_power_successor(self,callback):
+        if not callable(callback) or self._successor_power is not None:
+            raise ValueError('AFE-clear power successor requires its independent actual output')
+        self._successor_power=callback
 
     def configure_native_successor(self, snapshot):
         """Bind a host-only prospective CPU receipt, never reconstructed history."""
@@ -102,6 +108,9 @@ class OpaqueAFEShutdownClear:
         off, operation, analog, afe = self._off(), self._operation(), self._analog(), deepcopy(self._afe())
         guard(all(type(state) is dict for state in (off, operation, analog, afe)),
               'actual retained shutdown owners are missing')
+        from .analog_shutdown_audio_ff import retained_zero_view
+        analog,_=retained_zero_view(analog,self.backing.get(0x80500208),
+            self._successor_power() if self._successor_power is not None else None)
         request, power = off.get('input'), off.get('captured_native_power_output')
         zero = analog.get('captured_shutdown_zero')
         expected_word = 0 if self._global_store and self._board_store else 1

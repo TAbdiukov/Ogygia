@@ -1,6 +1,11 @@
 # Feeling_Off native start and wait
 
-Current scope, 2026-11-04: the unlocked firmware has selected its own resource99,
+Current V36 progress, 2026-11-04: the actual queued FF, native Sleep2 return and
+single Feeling_Off start2 are confirmed. A new resource99 stop reaches its
+native wait limit with old budgets spent; final off remains open. See the
+[subsequent runtime evidence](shutdown-audio-queued-ff.md).
+
+Initial V34 scope: the unlocked firmware has selected its own resource99,
 `Feeling_Off_mid` (external image0828AC8E,853bytes, seven SMF tracks), during
 native long-End shutdown. Its original FIR/MED/AM/operation/prefix/838 path is
 recorded in [shutdown-audio-programming.md](shutdown-audio-programming.md).
@@ -37,7 +42,8 @@ CONFIRMED runtime evidence is external:
   return. `native-shutdown-feeling-off-power-boundary-20261104-015000/` preserves
   the coherent pre-store archive at080D8EAA,
   CPU210625048/device519149061. Existing power-cycle owners stop diagnostically.
-  The Sleep2 return, start2, final storage calls and RTC off command remain open.
+  At that V34 boundary the Sleep2 return and start2 had not executed. The later
+  V36 evidence above confirms them; final storage calls and RTC off remain open.
 
 V34 states retain every new native request stage and the independent passive
 [shutdown lifecycle receipts](native-shutdown-lifecycle-receipts.md). Exact

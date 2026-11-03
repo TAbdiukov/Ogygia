@@ -41,7 +41,9 @@ COMMANDED_SHUTDOWN_POLICY = 'coherent-native-boundary-commanded-shutdown-v30'
 RECEIVE_CANCELLATION_POLICY = 'coherent-native-boundary-native-receive-cancellation-v31'
 SHUTDOWN_PROGRAMMING_POLICY = 'coherent-native-boundary-shutdown-asset-programming-v32'
 REPLACEMENT_RECEIVE_OUTPUT_POLICY = 'coherent-native-boundary-replacement-receive-outputs-v33'
-POLICY = 'coherent-native-boundary-feeling-off-start-and-shutdown-receipts-v34'
+FEELING_OFF_START_POLICY = 'coherent-native-boundary-feeling-off-start-and-shutdown-receipts-v34'
+JOB2_INPUT_POLICY = 'coherent-native-boundary-explicit-job2-underflow-v35'
+POLICY = 'coherent-native-boundary-feeling-off-queued-ff-v36'
 
 
 def state_adapter():
@@ -138,6 +140,7 @@ CLASSES = tuple('ot208.' + name for name in (
     'shutdown_audio_programming._ShutdownProgrammingOperation',
     'virtual_shutdown_audio_start.VirtualShutdownAudioStart',
     'shutdown_lifecycle.NativeShutdownLifecycle',
+    'analog_shutdown_audio_ff.AnalogShutdownAudioFF',
     'virtual_keytone_epoch.VirtualKeytoneEpoch',
     'keytone_power_output_epoch.KeytonePowerOutputEpoch',
     'audio_runtime_epochs.AudioEpoch', 'audio_runtime_epochs.AudioRuntimeEpochManager',
@@ -182,7 +185,10 @@ EXCLUDED.update({
     'AnalogShutdownCycle': ('_image', '_previous', '_stop_queue'),
     'NativeAudioProgrammingEpoch': ('_image', '_write_count'),
     'AudioRuntimeEpochManager': ('_machine',),
-    'OpaqueAFEShutdownClear': ('_image', '_successor_snapshot'),
+    'OpaqueAFEShutdownClear': ('_image', '_successor_snapshot', '_successor_power'),
+    'AnalogShutdownQueuedZero': ('_image','_successor_power'),
+    'VirtualCommandedOffInput': ('_image','_successor_power'),
+    'NativeShutdownAudioProgramming': ('_image','_write_count','_successor_power'),
     'VirtualKeytoneEpoch': ('_image', '_write_count', '_queued_zero', '_queued_ff',
         '_pending_ff_restart', '_prior_stops', '_prior_starts'),
     'KeytonePowerOutputCycle': ('_image', '_read', '_regs', '_keytone', '_programming',
@@ -353,7 +359,7 @@ def _prior_schemas_with_runtime_epoch(machine):
                      for config,omitted in _prior_schemas_with_shutdown_programming(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_shutdown_start(machine):
     """Old archives add passive receipts only; no selected new start inputs."""
     if machine.profile.shutdown_audio_start_policy != 'strict':
         return ()
@@ -368,6 +374,25 @@ def _prior_schemas(machine):
         config['profile'].pop('shutdown_audio_start_policy',None)
         result.append((config,omitted))
     return tuple(result)
+
+
+def _prior_schemas_with_job2(machine):
+    """Legacy archives retain strict job2 inputs and all existing histories."""
+    if machine.profile.receive_job2_policy!='strict':return ()
+    current=configuration(machine);current['profile'].pop('receive_job2_policy')
+    variants=[(dict(current,state_policy=FEELING_OFF_START_POLICY),())]
+    for config,omitted in _prior_schemas_with_shutdown_start(machine):
+        config=deepcopy(config);config['profile'].pop('receive_job2_policy',None)
+        variants.append((config,omitted))
+    return tuple(variants)
+
+
+def _prior_schemas(machine):
+    """Preserve selected V35 inputs; add only an unissued CPU-output observer."""
+    added=('analog_shutdown_audio_ff',)
+    return ((dict(configuration(machine),state_policy=JOB2_INPUT_POLICY),added),
+        *((config,tuple(dict.fromkeys((*omitted,*added))))
+          for config,omitted in _prior_schemas_with_job2(machine)))
 
 
 def configuration_variants(machine):
@@ -517,9 +542,10 @@ def validate_archive(machine, manifest, blobs):
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
             additions.update(omitted)
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY):
+            missing_analog_fields.add('_shutdown_audio_ff')
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -591,6 +617,8 @@ def validate_archive(machine, manifest, blobs):
             if value is machine:
                 required.difference_update(additions)
             elif cls.__name__ == 'AnalogAudioPowerRequest':
+                if '_shutdown_audio_ff' in missing_analog_fields and '_shutdown_audio_ff' in node.get('attrs',{}):
+                    raise ValueError('Legacy OT208 archive cannot supply future Feeling_Off FF history')
                 if '_shutdown_zero' in missing_analog_fields and '_shutdown_zero' in node.get('attrs',{}):
                     raise ValueError('Legacy OT208 archive cannot supply future shutdown-zero history')
                 required.difference_update(missing_analog_fields)
@@ -708,6 +736,9 @@ def _validate_runtime_epoch(machine):
     if owner is None:return
     from phoneemu.errors import Trap
     try:
+        selected=machine.profile.receive_job2_policy=='virtual-underflow-job2'
+        if owner._input_enabled is not selected or owner._output_limit!=(2740 if selected else 4):
+            raise ValueError('OT208 job2 input/output selection differs from its explicit profile')
         owner.validate_state()
         receive=machine.virtual_receive_job_underflow
         if receive is not None and receive._last_job is not None and 'following_output_epoch_sha256' in receive._last_job:
@@ -867,6 +898,19 @@ def _validate_shutdown_start(machine):
         start.validate_state()
     elif start is not None:
         raise ValueError('OT208 strict Feeling_Off profile cannot import an input owner')
+    from .analog_shutdown_audio_ff import AnalogShutdownAudioFF
+    output=machine.analog_shutdown_audio_ff
+    if selected:
+        if (type(output)is not AnalogShutdownAudioFF or output.enabled is not True
+                or getattr(start._power_snapshot,'__self__',None)is not output
+                or getattr(output._record,'__self__',None)is not machine.analog_audio_power_request
+                or any(getattr(owner._successor_power,'__self__',None)is not output for owner in
+                    (machine.analog_shutdown_queued_zero,machine.virtual_commanded_off,machine.shutdown_audio_programming,
+                     machine.opaque_afe_shutdown_clear))):
+            raise ValueError('OT208 Feeling_Off FF lost its independent authority/successor bindings')
+        output.validate_state()
+    elif output is not None or getattr(machine.analog_audio_power_request,'_shutdown_audio_ff',None)is not None:
+        raise ValueError('OT208 strict Feeling_Off profile cannot import a later FF output')
     lifecycle=machine.native_shutdown_lifecycle
     if machine.profile.shutdown_policy == 'virtual-commanded-off':
         if type(lifecycle) is not NativeShutdownLifecycle or lifecycle.enabled is not True:
