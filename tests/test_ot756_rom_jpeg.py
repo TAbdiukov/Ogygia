@@ -196,20 +196,22 @@ def test_original_ram_source_reads_exact_catalog_then_import_publishes_header(co
     m.jpeg_library.validate_state()
 
 
-def test_original_source_cannot_decode_an_arbitrary_or_modified_jpeg(controlled_library):
+def test_original_source_rejects_unsupported_progressive_frame(controlled_library):
     m = session(controlled_library)
     s = m.jpeg_library.sessions[CINFO]
     s.update(source=None, phase='created', resolution=None)
     m.w32(CINFO+20, 200)
     m.jpeg_library.calls, m.jpeg_library.bytes_read = 1, 0
     m.jpeg_library.history.pop()
-    payload = bytearray(camera.BLACK_JPEGS[3]); payload[-3] ^= 1
+    payload = bytearray(camera.BLACK_JPEGS[3])
+    frame = payload.index(b'\xff\xc0')
+    payload[frame+1] = 0xC2
     user, data, buffer = 0x55100, 0x55200, BLOCK+0x400
     m.write(data, payload); m.write(user, bytes(24))
     m.w32(user+12, data); m.w32(user+16, len(payload))
     m.w32(SOURCE+28, user); m.w32(SOURCE+32, buffer)
     enter(m, 'header', CINFO, 1)
-    with pytest.raises(Trap, match='outside the exact virtual-camera black JPEG catalog'):
+    with pytest.raises(Trap, match='outside bounded baseline support'):
         until(m, RETURN, budget=30, quantum=100)
     assert s['phase'] == 'created' and s['resolution'] is None
     assert m.jpeg_library.calls == 1 and m.jpeg_library.bytes_read == 0

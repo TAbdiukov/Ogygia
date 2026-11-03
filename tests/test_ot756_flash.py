@@ -60,7 +60,7 @@ def test_reads_do_not_complete_and_only_completed_deltas_survive_restart(synthet
     assert len(document['sectors']) == 1 and document['sectors'][0]['index'] == 0
 
 
-@pytest.mark.parametrize('data', [0xFF, 0x40, 0x70, 0xD0, 0xB0])
+@pytest.mark.parametrize('data', [0xFF, 0x40, 0x50, 0x70, 0xD0, 0xB0])
 def test_command_looking_halfwords_remain_program_data(synthetic_flash, data):
     flash = synthetic_flash()
     unlock(flash)
@@ -108,6 +108,63 @@ def test_erase_suspension_has_no_early_array_commit(synthetic_flash):
     assert flash.read(BASE, 4) == 0xFFFFFFFF
     assert flash.read(BASE + SECTOR_SIZE - 2, 2) == 0xFFFF
     assert flash.completed_operations == 1
+
+
+def test_suspended_erase_clear_status_retains_work_and_cold_committed_backing(synthetic_flash, tmp_path):
+    raw = bytearray([0xFF]) * 0x1000000
+    raw[:SECTOR_SIZE] = bytes(SECTOR_SIZE)
+    path = tmp_path / 'ot756.nv'
+    flash = synthetic_flash(path, baseline=raw)
+    unlock(flash)
+    flash.write(BASE, 2, 0x20)
+    flash.write(BASE, 2, 0xD0)
+    flash.advance(5)
+    flash.write(BASE, 2, 0xB0)
+    operation = flash.pending
+    before = flash.snapshot()
+    # The native cleanup can clear twice, including after selecting ARRAY.
+    for _ in range(2):
+        flash.write(BASE, 2, 0x50)
+        assert flash.pending is operation and flash.read(BASE, 2) == 0xC0
+        assert flash.snapshot() == before
+        flash.write(BASE, 2, 0xFF)
+        assert flash.read(BASE, 4) == 0
+    flash.advance(100)
+    assert flash.pending is operation and operation['remaining'] == ERASE_TICKS - 5
+    assert not path.exists() and flash.completed_operations == 0
+    restored = synthetic_flash(path, baseline=raw)
+    restored.restore(flash.snapshot())
+    assert restored.snapshot() == flash.snapshot() and not path.exists()
+    restored.write(BASE, 2, 0xD0)
+    restored.advance(ERASE_TICKS - 5)
+    restored.write(BASE, 2, 0xFF)
+    assert restored.read(BASE, 4) == 0xFFFFFFFF
+    assert restored.completed_operations == 1 and path.exists()
+    assert synthetic_flash(path, baseline=raw).read(BASE, 4) == 0xFFFFFFFF
+
+
+def test_clear_status_does_not_admit_other_busy_commands_or_owners(synthetic_flash):
+    flash = synthetic_flash()
+    unlock(flash)
+    program(flash)
+    before = flash.snapshot()
+    with pytest.raises(Trap, match='unsupported command 0x50'):
+        flash.write(BASE, 2, 0x50)
+    assert flash.snapshot() == before
+    flash.reset()
+    unlock(flash)
+    flash.write(BASE, 2, 0x20)
+    flash.write(BASE, 2, 0xD0)
+    before = flash.snapshot()
+    with pytest.raises(Trap, match='unsupported command 0x50'):
+        flash.write(BASE, 2, 0x50)
+    assert flash.snapshot() == before
+    flash.write(BASE, 2, 0xB0)
+    before = flash.snapshot()
+    for address, width, value in ((BASE+2, 2, 0x50), (BASE, 1, 0x50), (BASE, 2, 0x30)):
+        with pytest.raises(Trap):
+            flash.write(address, width, value)
+        assert flash.snapshot() == before
 
 
 def test_reset_aborts_pending_and_phase_retains_completed_sectors(synthetic_flash):
@@ -301,3 +358,32 @@ def test_external_selected_original_program_command_data_fixture(selected_origin
     assert flash.completed_operations == 2 and controller.depth == 0
     cold = NorFlash(image.file_data, flash.path)
     assert cold.read(BASE + 0x1000, 4) == 0x00D00070
+
+
+def test_external_selected_original_suspend_clear_status_fixture(selected_original_flash_fixture):
+    """Original FT17 cleanup fragment, not a resumed boot or full writer call."""
+    from unicorn import UC_HOOK_MEM_WRITE
+    machine, flash, controller, image = selected_original_flash_fixture
+    flash.write(BASE, 2, 0x20)
+    flash.write(BASE, 2, 0xD0)
+    flash.advance(5)
+    operation = flash.pending
+    before = dict(operation)
+    writes = []
+    machine.uc.hook_add(UC_HOOK_MEM_WRITE,
+        lambda uc, access, address, width, value, data: writes.append((address, width, value)),
+        begin=BASE, end=BASE)
+    # Actual boot copy3C418 and this fixture's40000 are relocations of the same
+    # original FT17 bytes. Enter its suspend/ready-test/50/FF sequence at3C78C;
+    # R1=50 was authored by the preceding native polling loop at3C6CE.
+    start, stop = (0x40000 + a-0x3C418 for a in (0x3C78C, 0x3C7AE))
+    machine.cpu.set_reg(1, 0x50)
+    machine.cpu.set_reg(5, BASE)
+    machine.cpu.branch(start | 1)
+    machine.uc.emu_start(start | 1, stop, count=100)
+    assert machine.cpu.reg(15) == stop
+    assert writes == [(BASE, 2, value) for value in (0xB0, 0x70, 0x50, 0xFF)]
+    assert flash.pending is operation and operation == dict(before, suspended=True)
+    assert flash.status == 0xC0 and flash.mode == 'array'
+    assert flash.elapsed_ticks == 5 and flash.completed_operations == 0
+    assert not flash.sectors and not flash.path.exists() and controller.depth == 0

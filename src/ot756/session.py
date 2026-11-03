@@ -76,10 +76,12 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     used = total = resets = loads = 0
     paused = None
     last_error = None
+    file_transfer = None
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,
                 errors=[],
+                file_transfers=[],
                 work_budget_scope='per successful host reset/load; no guest time while stopped')
 
     def pause_audio():
@@ -169,6 +171,15 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         path = export_nvram(machine, ui.take_nvram_path(),
                                             protected_inputs=protected_inputs)
                         ui.set_notice(f'Exported NVRAM to {path}')
+                    elif action == 'send_file_requested':
+                        if paused is not None or max_quanta and used >= max_quanta:
+                            ui.take_file_path()
+                            raise ValueError('Reset or load the phone before sending a file while emulation is stopped')
+                        from .file_transfer import NativeFileTransfer
+                        if file_transfer is None:
+                            file_transfer = NativeFileTransfer(machine)
+                        file_transfer.request(ui.take_file_path())
+                        ui.set_notice('Sending file to phone…', timeout=None)
                     elif action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
                                     'import_nvram_requested', 'delete_nvram_requested'):
                         reset_options = ({} if action == 'reset_requested' else
@@ -185,6 +196,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             replacement = machine.reset(**reset_options)
                         from .boot_progress import rebind
                         rebind(machine, replacement)
+                        if file_transfer is not None:
+                            file_transfer.close()
+                            file_transfer = None
                         machine = replacement
                         adopted = True
                         states.machine = machine
@@ -205,6 +219,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         machine = states.load()
                         from .boot_progress import rebind
                         rebind(previous, machine)
+                        if file_transfer is not None:
+                            file_transfer.close()
+                            file_transfer = None
                         adopted = True
                         paused = None
                         used = 0
@@ -255,6 +272,15 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 used += 1
                 total += 1
                 native_result = machine.run(1)
+                if file_transfer is not None:
+                    previous_result = file_transfer.last_result
+                    native_result = file_transfer.after_run(native_result)
+                    receipt = file_transfer.last_result
+                    if receipt is not previous_result and receipt is not None:
+                        host['file_transfers'].append(receipt)
+                        ui.set_notice((f"Saved {receipt['path'].rsplit('/', 1)[-1]} to the phone. Open Album to find it."
+                                       if receipt['status'] == 'PASS' else receipt['error']),
+                                      timeout=None)
                 if (native_result != 'POWER_OFF'
                         and (native_result != 'budget_exhausted' or max_quanta and used >= max_quanta)):
                     # Stop presentation before the existing after_run notice drain;
@@ -276,6 +302,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         result, status = f'OT756 window stopped: {type(error).__name__}: {error}', 1
         machine.trace('host', 'window_failed', reason=result)
     finally:
+        if file_transfer is not None:
+            file_transfer.close()
         host.update(resets=resets, loads=loads, requested_opportunities=total,
                     opportunities_since_restart=used,
                     open_firmware_path=ui.open_firmware_path)

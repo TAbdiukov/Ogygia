@@ -240,7 +240,8 @@ class NativeTextInput:
     def _safe_boundary(self):
         m, cpu = self.machine, self.cpu
         from .native_at import borrowed as at_borrowed
-        if (at_borrowed(m) or not self.supported or m.remapped is not True or m.halted is not None
+        from .file_transfer import borrowed as file_borrowed
+        if (file_borrowed(m) or at_borrowed(m) or not self.supported or m.remapped is not True or m.halted is not None
                 or cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != BOUNDARY
                 or m.device_transaction is not None or m.pending is not None
                 or self._integer(NATIVE_DEPTH, 1) != 0

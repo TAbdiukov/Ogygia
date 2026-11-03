@@ -1,11 +1,11 @@
 """Observed libjpeg-v62 decompressor imports and native 32-bit ABI.
 
-Only the virtual camera's immutable black JPEG catalog is decoded. These
-entries are unavailable ROM imports, not recovered instructions.
+The virtual camera catalog and bounded baseline JPEGs use these unavailable
+ROM imports. The entries are not recovered instructions.
 """
 from types import MappingProxyType
 
-POLICY = 'ot756-jpeg-blank-catalog-library-v2'
+POLICY = 'ot756-jpeg-baseline-library-v3'
 APIS = MappingProxyType({
     0x03C01820: (0x040076E4, 'create'),
     0x03C018A0: (0x04007D4C, 'destroy'),

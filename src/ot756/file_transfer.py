@@ -1,0 +1,543 @@
+"""Host file import through original OT756 album and filesystem APIs.
+
+This is an explicit native-API bridge, not an optical/cable protocol. The host
+supplies arguments on a verified suspended GUI task stack. Original firmware
+creates the album link, allocates, writes, closes and reads the file; original
+tasks, interrupts and NOR commits continue through ordinary Machine.run.
+"""
+from collections import deque
+from hashlib import sha256
+from pathlib import Path
+from weakref import WeakKeyDictionary, ref
+
+from unicorn import UC_HOOK_CODE
+from phoneemu.errors import Trap
+from .native_at import architecture
+from .firmware import IMAGE_SHA256
+
+BOUNDARY, GUI_ENTRY = 0x1B930, 0x03E3D585
+RECEIVE_RETURN, GUI_POLL_RETURN, GUI_CHANNEL = 0x03E3D6A3, 0x03DF5CBB, 0x032A69E4
+CREATE, WRITE, CLOSE = 0x03C43648, 0x03B2E80C, 0x03B2DD5C
+OPEN, READ = 0x03B2DCC8, 0x03B2E53E
+LOOKUP, FLUSH_QUERY, SLEEP = 0x03B31578, 0x03B35174, 0x03B7C0E8
+CODE = ((0x254, 0x14), (0x03C417DA, 0x568), (CREATE, 0x2EE),
+        (0x03B2D6B0, 0x77A), (0x03B2E080, 0x61C), (WRITE, 0x10),
+        (LOOKUP, 0x44), (FLUSH_QUERY, 0x3C), (0x03B3586C, 8),
+        (0x03B71FEC, 0x28), (SLEEP, 0x88), (0x03E3D69A, 0x26),
+        (0x03DF5C1E, 0x120), (0x03B848A8, 0x10),
+        # Receive peeks; only post-write acknowledgement removes a job. These
+        # original paths make native queue-empty a durability fence.
+        (0x14C6C, 0xCC), (0x03B6EFBC, 0x280), (0x03B71F14, 0xD8))
+SCRATCH, RESERVE, CHUNK = 0x400, 0x1000, 512
+MAX_BYTES = 1024 * 1024 - 1
+# Native media types from C417DA/C41D42. Unsupported types stay explicit.
+FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
+           '.jpeg': (9, 15, '.JPG', '/UD/PHO/IMA'),
+           '.gif': (9, 14, '.GIF', '/UD/PHO/IMA'),
+           '.bmp': (9, 13, '.BMP', '/UD/PHO/IMA'),
+           '.png': (9, 16, '.PNG', '/UD/PHO/IMA'),
+           '.mid': (5, 4, '.MID', '/UD/SOUND/MELO'),
+           '.midi': (5, 4, '.MID', '/UD/SOUND/MELO'),
+           '.wav': (5, 7, '.WAV', '/UD/SOUND/MELO'),
+           '.amr': (5, 3, '.AMR', '/UD/SOUND/MELO'),
+           '.mp3': (5, 6, '.MP3', '/UD/SOUND/MELO')}
+_owners, _borrowed, _unfinished = WeakKeyDictionary(), WeakKeyDictionary(), WeakKeyDictionary()
+
+
+def borrowed(machine):
+    try:
+        return machine in _borrowed
+    except TypeError:
+        return False
+
+
+def before_save(machine):
+    if machine in _borrowed or machine in _unfinished:
+        raise ValueError('Finish sending the file before saving, or reset the phone')
+    owner = _owners.get(machine)
+    owner = owner() if owner is not None else None
+    if owner is not None:
+        if owner._handoff is not None:
+            raise ValueError('Finish sending the file before saving, or reset the phone')
+        owner.cancel_pending()
+
+
+def prepare_file(path):
+    """Read once, bound the input, and use an unambiguous native filename."""
+    source = Path(path)
+    kind = FORMATS.get(source.suffix.lower())
+    if kind is None:
+        raise ValueError('Choose a JPG, GIF, BMP, PNG, MIDI, WAV, AMR or MP3 file')
+    stem = source.stem
+    if (not 1 <= len(stem) <= 36 or not stem.isascii()
+            or any(not (c.isalnum() or c in ' _-') for c in stem)):
+        raise ValueError('Use a filename of 1–36 English letters, digits, spaces, _ or -')
+    with source.open('rb') as stream:
+        payload = stream.read(MAX_BYTES + 1)
+    if not 0 < len(payload) <= MAX_BYTES:
+        raise ValueError('Choose a nonempty file smaller than 1 MiB')
+    category, media, suffix, directory = kind
+    if suffix == '.JPG':
+        from .jpeg_codec import decode
+        try:
+            decode(payload)
+        except (ValueError, TypeError) as error:
+            raise ValueError('Choose a supported baseline JPEG: '+str(error)) from error
+    return dict(stem=stem, category=category, media=media, payload=payload,
+                path=directory + '/' + stem + suffix, sha256=sha256(payload).hexdigest())
+
+
+class NativeFileTransfer:
+    """One bounded asynchronous native import, with full CPU restoration."""
+    MAX_WAIT = 32768
+    MAX_CALL = 32768
+    MAX_FLUSH = 262144  # Host work limit across both native drain loops.
+
+    def __init__(self, machine):
+        owner = _owners.get(machine)
+        if owner is not None and owner() is not None:
+            raise ValueError('This phone already has a file-transfer owner')
+        if machine in _unfinished or machine in _borrowed:
+            raise ValueError('Reset the interrupted file-transfer phone first')
+        self.machine = machine
+        self.requested = self.active = self.hook = self.guard_hook = None
+        self._handoff = None
+        self._irq_exit = None
+        self._begin_token, self._return_token = object(), object()
+        self.last_result = None
+        self.recent = deque(maxlen=16)
+        _owners[machine] = ref(self)
+
+    @property
+    def busy(self):
+        return self.requested is not None or self.active is not None
+
+    def request(self, path):
+        self._queue(path, verify_only=False)
+
+    def verify_existing(self, path):
+        """Drain and verify an existing native file against newly supplied bytes.
+
+        This starts a distinct read-only verification request. It neither
+        reconstructs a previous import request nor claims to have created it.
+        """
+        self._queue(path, verify_only=True)
+
+    def _queue(self, path, *, verify_only):
+        if self.busy:
+            raise ValueError('Wait for the current file transfer to finish')
+        m = self.machine
+        if m.halted is not None or m.milestones.get('POWER_OFF'):
+            raise ValueError('Start the phone before sending a file')
+        if m.flash.read_only or m.flash.path is None:
+            raise ValueError('Sending a file requires writable persistent phone storage')
+        source = Path(path)
+        for protected in (m.flash.path, getattr(getattr(m, 'firmware', None), 'path', None)):
+            if protected is not None:
+                protected = Path(protected)
+                if source.resolve() == protected.resolve() or (
+                        source.exists() and protected.exists() and source.samefile(protected)):
+                    raise ValueError('Choose a file separate from firmware and phone storage')
+        request = prepare_file(path)
+        self._code()
+        self.last_result = None
+        self.requested = dict(request, queued=m.quanta, verify_only=verify_only)
+        if self.hook is None:
+            self.hook = m.uc.hook_add(UC_HOOK_CODE, self._boundary, begin=BOUNDARY, end=BOUNDARY)
+        m.trace('host', 'file_transfer_queued', path=request['path'], size=len(request['payload']),
+                operation='verify-existing' if verify_only else 'import',
+                policy='host native-API import; firmware owns filesystem and NOR')
+
+    def cancel_pending(self):
+        if self.requested is not None and self.active is None:
+            self.requested = None
+
+    def _read(self, address, size):
+        if (type(address) is not int or type(size) is not int or not 0 < size <= 0x100000
+                or not any(r.base <= address < address + size <= r.base + r.size
+                           and 'r' in r.permissions and 'w' in r.permissions
+                           for r in self.machine.memory.descriptors)):
+            raise ValueError('Native file import requires bounded writable task RAM')
+        value = self.machine.read(address, size)
+        if len(value) != size:
+            raise ValueError('Short file-transfer task RAM read')
+        return value
+
+    def _word(self, address):
+        return int.from_bytes(self._read(address, 4), 'little')
+
+    def _code(self):
+        m = self.machine
+        from phoneemu.firmware import FirmwareImage
+        from .board import Board
+        from .rom_library import RomLibrary
+        if (type(m.board) is not Board or m.board.machine is not m
+                or type(m.rom_library) is not RomLibrary or m.rom_library.machine is not m):
+            raise ValueError('Native file transfer requires its own original library and board')
+        image = m.firmware
+        if (type(image) is not FirmwareImage or type(image.data) is not bytes
+                or image.data is not image.file_data or image.sha256 != IMAGE_SHA256):
+            raise ValueError('File transfer requires the supported original OT756 image')
+        m.rom_library._image()
+        for address, count in CODE:
+            m.rom_library._original(address, count)
+        if m.read(0x1B838, 0x128) != image.data[0xFDAD94:0xFDAEBC]:
+            raise ValueError('Native file-transfer receive code differs')
+
+    def _owner(self):
+        m, c = self.machine, self.machine.cpu
+        from .native_at import borrowed as at_borrowed
+        from .text_input import _borrowed as typing_borrowed
+        if (at_borrowed(m) or m in typing_borrowed or m.remapped is not True
+                or m.halted is not None or m.pending is not None or m.device_transaction is not None
+                or c.cpsr & 0x3F != 0x33 or c.reg(15) != BOUNDARY
+                or self._read(0x2D34, 2) != b'\0\0' or m.board.interrupts.depth):
+            return None
+        pool, count, stride = (self._word(a) for a in (0x660, 0x664, 0x668))
+        tcb, sp = self._word(0x2D30), c.reg(13)
+        if ((pool, count, stride) != (0x1A3C, 50, 0x40)
+                or not pool <= tcb < pool + count * stride or (tcb-pool) % stride or sp & 7):
+            return None
+        base, size = self._word(tcb+0x18), self._word(tcb+0x1C)
+        if not base + RESERVE + SCRATCH <= sp < sp+32 <= base+size:
+            return None
+        self._read(base, size)
+        if self._word(base) != GUI_ENTRY or self._word(base+size-12) != 0x03B80EF3:
+            return None
+        from .machine import COPY_RANGES
+        if any(sp-RESERVE-SCRATCH < a+n and a < sp+32 for a, _, n in COPY_RANGES):
+            return None
+        output, channel = c.reg(7), c.reg(4)
+        descriptor = m.read(0x03B848A8, 16)
+        limit, first = int.from_bytes(descriptor[:2], 'little'), int.from_bytes(descriptor[8:12], 'little')
+        frame = self._read(sp, 32)
+        if (channel < first or (channel-first) % 0x28 or (channel-first)//0x28 > limit
+                or int.from_bytes(frame[:4], 'little') != output
+                or int.from_bytes(frame[8:12], 'little') != channel+12
+                or int.from_bytes(frame[28:32], 'little') != RECEIVE_RETURN
+                or output != sp+32 or self._word(output+12) != GUI_POLL_RETURN
+                or (channel-first)//0x28 != int.from_bytes(self._read(GUI_CHANNEL, 2), 'little')
+                or not (output+12 <= sp-RESERVE-SCRATCH or output >= sp+32)):
+            return None
+        self._read(channel, 0x28)
+        original_output = self._read(output, 12)
+        if original_output[0] not in (0, 1, 2):
+            return None
+        return dict(tcb=tcb, sp=sp, base=base, size=size, frame=frame,
+                    output=output, original_output=original_output, scratch=sp-SCRATCH,
+                    wrapper=self._read(output, 16), channel_index=(channel-first)//0x28)
+
+    def _boundary(self, uc, address, width, data):
+        m, c = self.machine, self.machine.cpu
+        if width != 2 or m.pending is not None:
+            return
+        if self.active is not None:
+            owner = self.active['owner']
+            if self._word(0x2D30) != owner['tcb'] or c.reg(13) != owner['scratch']:
+                return
+            if self._read(0x2D34, 2) != b'\0\0' or m.board.interrupts.depth or c.cpsr & 0x3F != 0x33:
+                self._fail('Native file API returned in a foreign mode/gate')
+            self._handoff = 'return'
+            m.pending = ('stop', self._return_token)
+            uc.emu_stop()
+        elif self.requested is not None:
+            try:
+                owner = self._owner()
+            except (ValueError, OverflowError):
+                return
+            if owner is not None:
+                self._handoff = 'begin'
+                m.pending = ('stop', self._begin_token)
+                uc.emu_stop()
+
+    def _fail(self, reason):
+        _unfinished[self.machine] = reason
+        self.machine.halted = reason
+        raise Trap(reason)
+
+    def _guard(self, uc, address, width, data):
+        work = self.active
+        if work is None:
+            return
+        owner, m = work['owner'], self.machine
+        switching = 0x03B80F14 <= address < 0x03B80F26 or 0x03B69FC0 <= address < 0x03B69FD0
+        irq_return = self._irq_stack_return(address, width)
+        if (self._word(0x2D30) == owner['tcb'] and m.cpu.cpsr & 31 == 0x13
+                and self._read(0x2D35, 1) == b'\0' and not switching and not irq_return
+                and not owner['scratch']-RESERVE <= m.cpu.reg(13) <= owner['scratch']):
+            self._fail('Native file API exceeded its owned task stack reserve')
+
+    def _irq_stack_return(self, address, width):
+        """Observe the original outer IRQ's depth-store/SP-restore interval.
+
+        ARM258 publishes native depth zero before ARM264 restores task SP.
+        Only the continuously observed original five-instruction epilogue can
+        therefore retain IRQ-workspace SP while the ordinary depth is zero.
+        The complete root save frame must still belong to this borrowed call.
+        """
+        sequence = (0x254, 0x258, 0x25C, 0x260, 0x264)
+        m, c, o = self.machine, self.machine.cpu, self.active['owner']
+        if (address not in sequence or width != 4 or c.cpsr & 0xBF != 0x93
+                or self._word(0x2D30) != o['tcb'] or c.reg(4) != 0x2D35
+                or c.reg(5) != 0 or c.reg(7) != 0x06002800
+                or c.reg(8) != 0x3C2FC or c.reg(13) != 0x3C2F8):
+            self._irq_exit = None
+            return False
+        m.rom_library._original(0x254, 0x14)
+        root = self._word(0x3C3F8)
+        if not o['scratch']-RESERVE <= root < root+0x34 <= o['scratch']:
+            self._irq_exit = None
+            return False
+        frame = self._read(root, 0x34)
+        expected_depth = 1 if address in (0x254, 0x258) else 0
+        if self._read(0x2D35, 1) != bytes((expected_depth,)):
+            self._irq_exit = None
+            return False
+        if address == 0x254:
+            saved_cpsr, saved_pc = int.from_bytes(frame[:4], 'little'), int.from_bytes(frame[0x30:], 'little')
+            if saved_cpsr & 0x9F != 0x13:
+                self._irq_exit = None
+                return False
+            m.rom_library._original(saved_pc, 2 if saved_cpsr & 0x20 else 4)
+            self._irq_exit = dict(next=0x258, root=root, frame=frame)
+            return False
+        witness = self._irq_exit
+        if witness is None or witness != dict(next=address, root=root, frame=frame):
+            self._irq_exit = None
+            return False
+        self._irq_exit = (dict(next=sequence[sequence.index(address)+1], root=root, frame=frame)
+                          if address != sequence[-1] else None)
+        return address >= 0x25C
+
+    def _put(self, offset, value):
+        if type(value) is int:
+            value = value.to_bytes(4, 'little')
+        if offset < 0 or offset+len(value) > SCRATCH:
+            self._fail('File-transfer argument exceeds its owned scratch extent')
+        self.machine.write(self.active['owner']['scratch']+offset, value)
+
+    def _call(self, phase, address, args, stacked=()):
+        work, m = self.active, self.machine
+        self._code()
+        work['phase'], work['call_started'] = phase, m.quanta
+        for i, value in enumerate(stacked):
+            self._put(i*4, value)
+        for i, value in enumerate(args):
+            m.cpu.set_reg(i, value)
+        m.cpu.set_reg(13, work['owner']['scratch'])
+        m.cpu.set_reg(14, BOUNDARY | 1)
+        m.cpu.branch(address | 1)
+
+    def _next_write(self):
+        w = self.active
+        data = w['request']['payload'][w['offset']:w['offset']+CHUNK]
+        self._put(256, data)
+        self._put(136, 0)
+        self._call('write', WRITE, (w['handle'], w['owner']['scratch']+256, len(data), w['owner']['scratch']+136))
+
+    def _next_read(self):
+        w = self.active
+        count = min(CHUNK, len(w['request']['payload'])-w['verified']+1)
+        self._put(136, 0)
+        self._call('read', READ, (w['handle'], w['owner']['scratch']+256, count, w['owner']['scratch']+136))
+
+    def _begin_flush(self, following):
+        w = self.active
+        if w['flush_started'] is None:
+            w['flush_started'] = self.machine.quanta
+        w['flush_following'] = following
+        w['flush_history'].append(dict(started=self.machine.quanta, following=following,
+                                      queries=0, sleeps=0, busy={0: 0, 1: 0, 2: 0, 3: 0}))
+        self._query_flush()
+
+    def _query_flush(self):
+        w = self.active
+        self._put(136, b'\xFF')
+        self._call('flush_query', FLUSH_QUERY, (w['owner']['scratch']+136,))
+
+    def _begin_verify(self):
+        w = self.active
+        s = w['owner']['scratch']
+        self._put(64, w['request']['path'].encode('ascii')+b'\0')
+        self._put(128, b'\xFF')
+        if w['request']['verify_only'] and w.get('file_id') is None:
+            self._put(132, 0xFFFFFFFF)
+            self._call('verify_lookup', LOOKUP, (s+64, s+132))
+        else:
+            self._call('verify_open', OPEN, (s+64, s+128, 1, 0o700))
+
+    def _retained(self):
+        w, m = self.active, self.machine
+        o = w['owner']
+        if (self._word(o['tcb']+0x18) != o['base'] or self._word(o['tcb']+0x1C) != o['size']
+                or self._word(o['base']) != GUI_ENTRY or self._word(o['base']+o['size']-12) != 0x03B80EF3
+                or self._read(o['sp'], 32) != o['frame'] or self._read(o['output'], 16) != o['wrapper']
+                or int.from_bytes(self._read(GUI_CHANNEL, 2), 'little') != o['channel_index']):
+            self._fail('Native file-transfer retained receive frame/output changed')
+
+    def _finish(self, error=None):
+        w, m = self.active, self.machine
+        self._retained()
+        self.machine.write(w['owner']['scratch'], w['scratch_before'])
+        m.cpu.restore(w['saved'])
+        if architecture(m.cpu) != w['architecture']:
+            self._fail('Native file-transfer CPU/banks/CP15 restoration differs')
+        row = dict(status='FAIL' if error else 'PASS', path=w['request']['path'],
+                   size=len(w['request']['payload']), sha256=w['request']['sha256'],
+                   file_id=w.get('file_id'), verified=w['verified'], error=error,
+                   full_cpu_restored=True, native_call_opportunities=m.quanta-w['started'],
+                   native_irq_entries=m.irq_entries-w['irqs'], policy='host native-API import')
+        row.update(operation='verify-existing' if w['request']['verify_only'] else 'import',
+                   durable=not error, native_flush_history=w['flush_history'])
+        self.last_result = row
+        self.recent.append(row)
+        self.active = self.requested = None
+        del _borrowed[m]
+        m.uc.hook_del(self.guard_hook)
+        self.guard_hook = None
+        m.trace('host', 'file_transfer_finished', **row)
+
+    def _returned(self):
+        w, m = self.active, self.machine
+        self._code()
+        self._retained()
+        result, phase = m.cpu.reg(0), w['phase']
+        s = w['owner']['scratch']
+        if result != 0 and phase != 'flush_sleep':
+            error = f'Phone file {phase} failed ({result:#x})'
+            if phase in ('close', 'verify_close', 'error_close'):
+                self._fail(error+'; native handle ownership is unresolved, reset required')
+            if w.get('handle') is not None and phase not in ('close', 'verify_close', 'error_close'):
+                w['error'] = error
+                self._call('error_close', CLOSE, (w['handle'],))
+            else:
+                self._finish(error)
+            return
+        if phase == 'create':
+            w['handle'], w['file_id'] = self._read(s+128, 1)[0], self._word(s+132)
+            if w['handle'] >= 20 or w['file_id'] in (0, 0xFFFFFFFF):
+                self._fail('Native file creator returned an invalid handle/identity')
+            self._next_write()
+        elif phase == 'write':
+            count = min(CHUNK, len(w['request']['payload'])-w['offset'])
+            actual = self._word(s+136)
+            if actual != count:
+                w['error'] = f'Phone storage accepted {actual} of {count} bytes; partial file may remain'
+                self._call('error_close', CLOSE, (w['handle'],))
+                return
+            w['offset'] += actual
+            if w['offset'] == len(w['request']['payload']):
+                self._call('close', CLOSE, (w['handle'],))
+            else:
+                self._next_write()
+        elif phase == 'close':
+            w['handle'] = None
+            self._begin_flush('verify_open')
+        elif phase == 'flush_query':
+            busy = self._read(s+136, 1)[0]
+            if busy not in (0, 1, 2, 3):
+                self._fail('Native filesystem query returned an unknown busy mask')
+            record = w['flush_history'][-1]
+            record['queries'] += 1
+            record['busy'][busy] += 1
+            if busy:
+                record['sleeps'] += 1
+                # Same original Sleep(100) used by B351B0 and shutdown's
+                # B5CAF4 native drain loops. Guest timer/scheduling work runs.
+                self._call('flush_sleep', SLEEP, (100,))
+            else:
+                if getattr(m.flash, 'pending', None) is not None or getattr(m.flash, 'phase', None) is not None:
+                    self._fail('Native filesystem idle query retains unfinished NOR work')
+                record['finished'] = m.quanta
+                following = w['flush_following']
+                if following == 'verify_open':
+                    self._begin_verify()
+                else:
+                    self._finish(w.get('error') if following == 'error_finish' else None)
+        elif phase == 'flush_sleep':
+            self._query_flush()  # Sleep has no file status result to interpret.
+        elif phase == 'verify_lookup':
+            w['file_id'] = self._word(s+132)
+            if w['file_id'] in (0, 0xFFFFFFFF):
+                self._fail('Native existing-file lookup returned an invalid identity')
+            self._begin_verify()
+        elif phase == 'verify_open':
+            w['handle'] = self._read(s+128, 1)[0]
+            if w['handle'] >= 20:
+                self._fail('Native file reader returned an invalid handle')
+            self._next_read()
+        elif phase == 'read':
+            count = self._word(s+136)
+            expected = w['request']['payload'][w['verified']:w['verified']+CHUNK]
+            if count != len(expected) or count > CHUNK or (count and self._read(s+256, count) != expected):
+                w['error'] = 'Phone readback differs from the sent file'
+                self._call('error_close', CLOSE, (w['handle'],))
+                return
+            w['verified'] += count
+            if count == 0:
+                self._call('verify_close', CLOSE, (w['handle'],))
+            else:
+                self._next_read()
+        elif phase == 'verify_close':
+            w['handle'] = None
+            self._begin_flush('finish')
+        elif phase == 'error_close':
+            w['handle'] = None
+            self._begin_flush('error_finish')
+
+    def after_run(self, result):
+        m = self.machine
+        if (self.active is not None and self.active['flush_started'] is not None
+                and m.quanta-self.active['flush_started'] >= self.MAX_FLUSH):
+            self._fail('Native filesystem drain exceeded its total bounded work allowance; reset required')
+        if result is self._begin_token:
+            if self._handoff != 'begin' or m.pending is not None or self.requested is None:
+                self._fail('File-transfer start handoff changed')
+            self._handoff = None
+            self._code()
+            owner = self._owner()
+            if owner is None:
+                return 'budget_exhausted'
+            saved = m.cpu.save()
+            self.active = dict(owner=owner, saved=saved, architecture=architecture(m.cpu, saved),
+                               scratch_before=self._read(owner['scratch'], SCRATCH), request=self.requested,
+                               started=m.quanta, irqs=m.irq_entries, offset=0, verified=0, handle=None,
+                               flush_started=None, flush_history=[])
+            _borrowed[m] = True
+            self.guard_hook = m.uc.hook_add(UC_HOOK_CODE, self._guard)
+            s = owner['scratch']
+            if self.requested['verify_only']:
+                self._begin_flush('verify_open')
+            else:
+                self._put(64, self.requested['stem'].encode('ascii')+b'\0')
+                self._put(128, b'\xFF')
+                self._put(132, 0xFFFFFFFF)
+                self._call('create', CREATE, (s+64, self.requested['category'], 0, self.requested['media']),
+                           (0, s+128, s+132))
+            return 'budget_exhausted'
+        if result is self._return_token:
+            if self._handoff != 'return' or m.pending is not None or self.active is None:
+                self._fail('File-transfer return handoff changed')
+            self._handoff = None
+            self._returned()
+            return 'budget_exhausted'
+        if self.active is not None and m.quanta-self.active['call_started'] >= self.MAX_CALL:
+            self._fail('Native file operation exceeded its bounded work allowance; reset required')
+        if self.requested is not None and self.active is None and m.quanta-self.requested['queued'] >= self.MAX_WAIT:
+            self.last_result = dict(status='FAIL', error='Open the phone Home screen before sending a file')
+            self.requested = None
+        return result
+
+    def close(self):
+        if self.active is not None:
+            _unfinished[self.machine] = 'Native file operation interrupted before restoration'
+            if self.machine.halted is None:
+                self.machine.halted = 'File transfer interrupted; reset required'
+        for hook in (self.hook, self.guard_hook):
+            if hook is not None:
+                self.machine.uc.hook_del(hook)
+        self.hook = self.guard_hook = None
+        self.requested = None
+        owner = _owners.get(self.machine)
+        if owner is not None and owner() is self:
+            del _owners[self.machine]

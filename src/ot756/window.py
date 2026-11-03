@@ -91,6 +91,7 @@ OT756_WINDOW = PhoneWindowSpec(
     menu_names=('scale', 'numpad', 'allow_any'), toolbar_actions=('reset', 'sim'), max_scale=12,
     device_id='alcatel-ot756', text_input_supported=True,
     interface_submenus=True,
+    file_transfer_supported=True,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -258,6 +259,9 @@ class OT756Window(SharedPhoneWindow):
             elif action in ('import_nvram', 'export_nvram', 'delete_nvram'):
                 self._action = action + '_requested'
                 self._nvram_path = command[1]
+            elif action == 'send_file':
+                self._action = 'send_file_requested'
+                self._file_path = command[1]
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
             # Presentation tuples have already applied in SharedPhoneWindow.

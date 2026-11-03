@@ -44,6 +44,15 @@
   ],
   "peripherals": [
     {
+      "name": "Host file import through native media and filesystem APIs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; CONTROLLED_NATIVE_FRAGMENTS; NATIVE_MENU_IMPORT; NATIVE_ALBUM_VIEW; NATIVE_NOR_WRITES; NOR_ONLY_COLD_NATIVE_VIEW",
+      "virtual_policy": true,
+      "limits": "Explicit File menu action supplies bounded input arguments to original creator, writer, close and readback APIs on a verified GUI receive stack. Native RTOS, album link, file allocation and NOR writes remain firmware-owned. A nonblank baseline JPEG is saved, read back exactly, then reopened and displayed by native album/viewer after an independent NOR-only cold boot with the recorded16k/32 profile. Missing JPEG ROM imports use bounded baseline grayscale/RGB decoding through original file-source, heap and scanline callbacks. No optical, MMS or physical cable protocol is supplied. Other media interpretation and camera-capture Save remain separate scopes.",
+      "implementation": "src/ot756/file_transfer.py:NativeFileTransfer; src/ot756/rom_jpeg.py:JpegLibrary",
+      "evidence": ["docs/devices/alcatel-ot756/file-transfer.md"]
+    },
+    {
       "name": "Virtual black Photo/Video camera processor protocol",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; CONTROLLED_ARCHIVE_FIXTURE; NATIVE_SAVED_CONTINUATION",

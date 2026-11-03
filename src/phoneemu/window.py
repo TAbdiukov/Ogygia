@@ -46,6 +46,7 @@ class PhoneWindowSpec:
     direction_keys: tuple[str, ...] = ()
     hack_options: tuple[PhoneHackOption, ...] = ()
     interface_submenus: bool = False
+    file_transfer_supported: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -72,6 +73,8 @@ class PhoneWindowSpec:
             raise ValueError("Host maximum scale must be a positive integer")
         if type(self.interface_submenus) is not bool:
             raise ValueError("Interface submenus must be a boolean")
+        if type(self.file_transfer_supported) is not bool:
+            raise ValueError("File transfer support must be a boolean")
         if type(self.rotation_controls) is not bool:
             raise ValueError("Host rotation controls must be a boolean")
 
@@ -147,6 +150,7 @@ class SharedPhoneWindow:
         self.language_steps = language_guide(spec.device_id)
         self.open_firmware_path = None
         self._nvram_path = None
+        self._file_path = None
         self.delete_confirmation = False
         self.delete_focus = 1
         self.restart_requested = None
@@ -336,9 +340,10 @@ class SharedPhoneWindow:
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
-        self.file_menu_rect = pg.Rect(12, 38, 304, 100)
-        self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
-                           'close': pg.Rect(20, 87, 288, 36)}
+        file_actions = ('open_firmware',) + (('send_file',) if self.spec.file_transfer_supported else ()) + ('close',)
+        self.file_menu_rect = pg.Rect(12, 38, 304, 100 + 43 * (len(file_actions) - 2))
+        self.file_items = {name: pg.Rect(20, 46 + index * 41, 288, 36)
+                           for index, name in enumerate(file_actions)}
         phone_actions = (tuple(name for name in self.spec.toolbar_actions
                                if name not in ('sim', 'delete_nvram'))
                          + ('language',))
@@ -417,6 +422,7 @@ class SharedPhoneWindow:
         self.display.config.update(scale=self.scale_mode, show_secondary=self.show_secondary,
                                    rotation=self.rotation, rotation_controls=self.rotation_controls)
         self._nvram_path = None
+        self._file_path = None
         self.controls_config = dict(emulation_config.get("input", self.controls_config))
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
         self.controls_config['allow_any'] = self.allow_any
@@ -821,6 +827,10 @@ class SharedPhoneWindow:
         path, self._nvram_path = self._nvram_path, None
         return path
 
+    def take_file_path(self):
+        path, self._file_path = self._file_path, None
+        return path
+
     def _menu_click(self, pos):
         if self.socket_editing:
             if self.socket_save_rect.collidepoint(pos):
@@ -1004,6 +1014,16 @@ class SharedPhoneWindow:
                     self.restart_requested = action
             except Exception as error:
                 self.set_notice(f'Cannot choose NVRAM file: {error}', timeout=None)
+        elif action == 'send_file' and self.spec.file_transfer_supported:
+            from .host_actions import choose_phone_file
+            self._close_menu()
+            try:
+                selected = choose_phone_file()
+                if selected:
+                    self._file_path = selected
+                    self.host_commands.append((action, selected))
+            except Exception as error:
+                self.set_notice(f'Cannot choose file to send: {error}', timeout=None)
         elif action == 'sim':
             if self.sim_available and not self.sim_mouse_held:
                 self.sim_mouse_held = True
@@ -1256,7 +1276,8 @@ class SharedPhoneWindow:
             self._draw_interfaces()
             return
         if self.menu_group != 'emulation':
-            labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
+            labels = {'open_firmware': 'Open another ROM…', 'send_file': 'Send file to phone…',
+                      'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
                       'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'language': 'Change language…'}

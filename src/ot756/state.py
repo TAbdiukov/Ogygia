@@ -152,6 +152,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    from .file_transfer import before_save as file_before_save
+    file_before_save(machine)
     from .native_at import before_save as at_before_save
     at_before_save(machine)
     from .text_input import before_save as typing_before_save
@@ -221,15 +223,24 @@ _EXTERNAL_SHADOW_PREVIOUS_POLICY='ot756-external-link-available-service-v2'
 _EXTERNAL_SHADOW_CURRENT_POLICY='ot756-external-link-available-service-v3'
 _JPEG_PREVIOUS_POLICY='ot756-jpeg-blank-catalog-library-v1'
 _JPEG_ABORT_POLICY='ot756-jpeg-blank-catalog-library-v2'
+_JPEG_BASELINE_POLICY='ot756-jpeg-baseline-library-v3'
 _CAMERA_VIDEO_PREVIOUS_POLICY='ot756-virtual-camera-static-rgb565-black-jpeg-v1'
 _CAMERA_VIDEO_CURRENT_POLICY='ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2'
 
 
 def _before_camera_video_configuration(config):
     """Retain the complete RGB-only core, including the shared layout guard."""
-    result=dict(config)
+    result=_before_baseline_jpeg_configuration(config)
     if result.get('camera_policy')==_CAMERA_VIDEO_CURRENT_POLICY:
         result['camera_policy']=_CAMERA_VIDEO_PREVIOUS_POLICY
+    return result
+
+
+def _before_baseline_jpeg_configuration(config):
+    """Retain the complete catalog-only core, including all newer devices."""
+    result=dict(config)
+    if result.get('jpeg_library_policy')==_JPEG_BASELINE_POLICY:
+        result['jpeg_library_policy']=_JPEG_ABORT_POLICY
     return result
 
 
@@ -1648,7 +1659,8 @@ def validate_archive(machine,manifest,blobs):
     if type(pending)in(tuple,list)and pending and pending[0]=='image_widget_layout':
         raise ValueError('OT756 archive contains unfinished host image-widget work')
     _jpeg_saved_schema(machine,manifest,old='jpeg_library_policy'not in matched,
-        legacy_v1=matched.get('jpeg_library_policy')==_JPEG_PREVIOUS_POLICY)
+        legacy_v1=matched.get('jpeg_library_policy')==_JPEG_PREVIOUS_POLICY,
+        legacy_catalog=matched.get('jpeg_library_policy')in(_JPEG_PREVIOUS_POLICY,_JPEG_ABORT_POLICY))
     _board_request_saved_schema(manifest,
         old=matched.get('board_policy')!=_REQUEST_BOARD_CURRENT_POLICY)
     _source0_power_saved_schema(manifest,old=matched.get('source0_timer_policy')!=_SOURCE0_POWER_CURRENT_POLICY)
@@ -1821,12 +1833,18 @@ _PRE_GENERAL_POLICIES = {
 
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
+    current=configuration(machine)
+    previous=_before_baseline_jpeg_configuration(current)
+    retained=_before_baseline_jpeg_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_baseline_jpeg_variants(machine,current):
     # Explicit ADC inputs and nondefault UART clocks start an exact lineage;
     # historical archives cannot silently supply different hardware inputs.
     if (getattr(machine.profile, 'virtual_voltage_adc', None) is not None
             or getattr(machine.profile, 'virtual_uart_clock_multiplier', 1) != 1):
         return ()
-    current=configuration(machine)
     previous=_before_camera_video_configuration(current)
     retained=_before_camera_video_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained
@@ -2681,7 +2699,7 @@ def _jpeg_live_state(machine,*,pristine=False):
     else:box.validate_state()
 
 
-def _jpeg_saved_schema(machine,manifest,*,old,legacy_v1=False):
+def _jpeg_saved_schema(machine,manifest,*,old,legacy_v1=False,legacy_catalog=False):
     """No hidden component or executable/context data enters before hydration."""
     graph=manifest['graph'];nodes=graph['nodes']
     def ref(value):
@@ -2756,6 +2774,17 @@ def _jpeg_saved_schema(machine,manifest,*,old,legacy_v1=False):
         data(values[field])
     if set(owned)!={index,*visited}:
         raise ValueError('OT756 JPEG state contains hidden unattached data')
+    if legacy_catalog:
+        # A historical catalog identity cannot smuggle in a new external
+        # source. Check encoded session records before blob hydration.
+        sessions=nodes[ref(values['sessions'])]
+        for _,value in sessions['items']:
+            session=nodes[ref(value)]
+            if session.get('kind')!='dict':
+                raise ValueError('Invalid catalog-only JPEG session')
+            for key,value in session['items']:
+                if key=='resolution'and value is not None and type(value)is not int:
+                    raise ValueError('Catalog-only JPEG identity contains an external source')
     if legacy_v1:
         history=_transport_graph_value(nodes,values['history'])
         if any(type(row)is dict and row.get('operation')=='abort'for row in history):

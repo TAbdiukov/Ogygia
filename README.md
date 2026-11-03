@@ -235,7 +235,9 @@ describe the corresponding native menu routes.
 
 The shared menu bar provides:
 
-- **File**: open firmware or close. Opening another image saves the current
+- **File**: open firmware or close. OT-756 also offers **Send file to phone…**
+  through its [native filesystem bridge](docs/devices/alcatel-ot756/file-transfer.md).
+  Opening another image saves the current
   phone's storage before launching the selected device.
 - **NVRAM**: **Import NVRAM…**, **Export NVRAM…** and confirmed **Reset NVRAM…**.
 - **Phone**: reset and **Change language**

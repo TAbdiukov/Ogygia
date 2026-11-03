@@ -88,6 +88,21 @@ def choose_nvram(*, export=False):
         root.destroy()
 
 
+def choose_phone_file():
+    """Select an external file for a device-owned native transfer service."""
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes('-topmost', True)
+        return filedialog.askopenfilename(parent=root, title='Send file to phone',
+            filetypes=(('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
+                       ('All files', '*.*'))) or None
+    finally:
+        root.destroy()
+
+
 def firmware_command(path):
     image = Path(path).resolve()
     if not image.is_file():

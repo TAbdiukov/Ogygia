@@ -29,7 +29,8 @@ def test_v2_appends_exact_complete_v1_core_after_the_unchanged_catalog(external,
         virtual_frame_timebase='counter32768'if corrected else'legacy1024',
         virtual_epoch_policy='instruction-budget'if corrected else'legacy-yields')
     machine=SimpleNamespace(profile=profile)
-    current=state.configuration(machine);variants=before_image_widget_variants(machine)
+    current=state._before_baseline_jpeg_configuration(state.configuration(machine))
+    variants=before_image_widget_variants(machine)
     assert current['jpeg_library_policy']==state._JPEG_ABORT_POLICY
     assert variants[:-1]==before_jpeg_abort_variants(machine)
     assert variants[-1]==state._before_jpeg_abort_configuration(current)

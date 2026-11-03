@@ -200,3 +200,12 @@ reopens completed text in a new process and types another character through
 the original APIs. A specifically archived pending wake timer is not claimed
 as a separate tested boundary. Browser/custom editor and active-game state
 acceptance remain outside these checks.
+
+The OT-756 [file import adapter](../devices/alcatel-ot756/file-transfer.md) is
+also host-owned. A selected but unconsumed file may be cancelled before saving;
+an active native import, queue-drain wait or return handoff blocks saving.
+Ordinary native filesystem queues and cached file data belong to the complete
+guest graph and resume normally. Restoring that graph does not reconstruct a
+host transfer receipt or imply that queued storage work has reached NOR.
+JPEG baseline sessions retain their complete immutable source bytes. Historical
+catalog-only identities cannot introduce those external sources.

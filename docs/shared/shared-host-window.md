@@ -60,6 +60,11 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
+An opt-in `file_transfer_supported` adds **File → Send file to phone…**. The
+shared shell only chooses an external path; the device owns transfer validation,
+native execution and persistence. OT-756 implements this action through its
+[native filesystem bridge](../devices/alcatel-ot756/file-transfer.md).
+
 The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents its
 native128×128 canvas and composed unlocked contact map. It uses the same Reset
 and five-slot controls, with [complete saved continuations](../devices/alcatel-ot208/save-states.md)

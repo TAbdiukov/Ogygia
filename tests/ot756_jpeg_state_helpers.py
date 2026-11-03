@@ -1,10 +1,26 @@
 """Project only a wholly dormant JPEG adapter into exact older fixtures."""
 
 
+def before_baseline_jpeg_variants(machine):
+    from ot756 import state
+    variants=state.configuration_variants(machine)
+    current=state.configuration(machine)
+    previous=state._before_baseline_jpeg_configuration(current)
+    if previous!=current:
+        assert variants[-1]==previous
+        return variants[:-1]
+    return variants
+
+
 def before_camera_video_variants(machine):
     from ot756 import state
     variants=state.configuration_variants(machine)
     current=state.configuration(machine)
+    baseline_previous=state._before_baseline_jpeg_configuration(current)
+    if baseline_previous!=current:
+        assert variants[-1]==baseline_previous
+        variants=variants[:-1]
+        current=baseline_previous
     previous=state._before_camera_video_configuration(current)
     if previous!=current:
         assert variants[-1]==previous

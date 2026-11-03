@@ -97,6 +97,39 @@ Busy status is zero; completed status is `0x80`; suspended erase status is
 `0xC0`. Suspend retains the operation and its remaining time, and resume
 continues it. Array reads while unsuspended work remains busy stop diagnostically.
 
+### Suspended erase status clearing — 4 November 2026
+
+The NOR-only cold restart following file import exposed an unsupported `50`
+command at Q42225 with the ordinary q2000/four-tick allowance. Original FT17
+bytes establish a missing suspend-cleanup transition: the copied extended
+writer issues `B0` at `3C78E`, selects status with `70` at `3C792`, tests the
+suspend-ready bit, then writes `50` at `3C7AA` and `FF` at `3C7AC`. A suspended
+erase remains a pending operation, so the earlier busy-command guard rejected
+the status clear. This failure is separate from the independently completed
+file import and from the faster cold restart's Home observation.
+
+The endpoint now accepts aligned halfword `50` only at the owned suspended
+erase address. It retains the same pending erase, remaining ticks and `C0`
+suspend status; it neither resumes nor completes work or writes durable bytes.
+The following `FF` can expose the committed array while suspension continues.
+An actual later `D0` and the remaining explicit ticks are still required for
+completion. Unsuspended program/erase `50`, other owners, widths and unknown
+commands remain diagnostic. The state schema and policy identity are unchanged.
+
+With external `OT756_FIRMWARE`, `tests/test_ot756_flash.py` passes **24 checks**.
+The added selected-code fixture executes the original `B0,70,50,FF` sequence
+against an already pending erase and checks unchanged age, committed backing
+and completion count. Separate endpoint cases cover repeated clearing,
+suspended save/restore, resumed durable completion, strict rejection and `50`
+as ordinary program data. This manually entered instruction fragment is a
+storage ABI fixture, not a complete cold boot or physical chip-timing result.
+A separate continuation from cold-fast Q10001 used future q2000/four-tick
+allowances without retiming saved history. It reached Q11002 and NOR count6175
+without observing another pending `50`, then stopped at its diagnostic bound.
+That inconclusive replay neither reproduces the earlier failure nor establishes
+a completed default-timing cold boot. Its retained report is
+`file-push-20261104/busy-clear-native-001/report.json` under ignored artifacts.
+
 Program command-looking values such as `0x0070` or `0x00D0` remain data in
 the owned program phase. Attempts to set zero bits back to one fail with a
 program error. Locked, protected or read-only program/erase attempts return

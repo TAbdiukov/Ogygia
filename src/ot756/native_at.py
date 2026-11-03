@@ -150,7 +150,8 @@ class NativeATService:
     def _owner(self):
         m,c = self.machine,self.machine.cpu
         from .text_input import _borrowed as typing_borrowed
-        if (m in typing_borrowed or m.remapped is not True or m.halted is not None
+        from .file_transfer import borrowed as file_borrowed
+        if (file_borrowed(m) or m in typing_borrowed or m.remapped is not True or m.halted is not None
                 or m.pending is not None or m.device_transaction is not None
                 or c.cpsr&0x3F!=0x33 or c.reg(15)!=BOUNDARY
                 or self._read(0x2D34,2)!=b'\0\0' or m.board.interrupts.depth):

@@ -236,6 +236,12 @@ class NorFlash:
             if value == 0x70:
                 self.mode = 'status'
                 return
+            if value == 0x50 and operation['kind'] == 'erase' and operation['suspended']:
+                # Original FT17 suspend cleanup writes 50 after observing C0.
+                # Clear-status cannot resume/finish the retained erase or turn
+                # its suspend-ready indication into ordinary completion.
+                self.status, self.mode = 0xC0, 'status'
+                return
             if value == 0xFF:
                 self.mode = 'array'
                 return

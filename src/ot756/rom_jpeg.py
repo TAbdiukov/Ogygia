@@ -1,8 +1,9 @@
-"""Catalog-only virtual JPEG review for the deterministic blank camera.
+"""Bounded baseline JPEG ROM compatibility with original native ownership.
 
 Real guest memory-manager, file-source and cleanup callbacks run with normal
-IRQs and clocks. No host file access, generic JPEG decoder or LCD write is
-provided. The exact small immutable camera JPEGs are the only accepted input.
+IRQs and clocks. RGB decoding uses a bounded host decoder; native sources,
+heap/row leases and rendering remain unchanged. There is no host file access
+or direct LCD write.
 """
 from collections import deque
 import struct
@@ -10,6 +11,7 @@ import struct
 from unicorn.arm_const import UC_ARM_REG_CPSR
 from phoneemu.errors import Trap
 from . import camera, jpeg_abi as abi
+from . import jpeg_codec
 
 POLICY = abi.POLICY
 ZERO_ROWS = {width*3: bytes(width*3) for width, height in camera.DIMENSIONS.values()}
@@ -26,7 +28,7 @@ class JpegLibrary:
         self.history = deque(maxlen=32)
 
     def _fail(self, reason):
-        raise Trap(f'OT756 blank JPEG HLE guard: {reason}; {self.machine.context()}')
+        raise Trap(f'OT756 baseline JPEG HLE guard: {reason}; {self.machine.context()}')
 
     def recognizes(self, address):
         return address in abi.APIS or (self.active is not None and address == self.active['gate'])
@@ -142,18 +144,16 @@ class JpegLibrary:
                 self._fail('native JPEG source ownership changed')
             self._pool(s, s['source'], abi.SOURCE_SIZE, 0)
         if s['phase'] != 'created':
-            if type(s['resolution']) is not int or s['resolution'] not in camera.DIMENSIONS:
-                self._fail('unknown saved blank JPEG dimensions')
-            width, height = camera.DIMENSIONS[s['resolution']]
-            if m.read(pointer+28, 12) != struct.pack('<3I', width, height, 3):
-                self._fail('native blank JPEG header changed')
+            width, height, components = self._image_header(s)
+            if m.read(pointer+28, 12) != struct.pack('<3I', width, height, components):
+                self._fail('native JPEG header changed')
             if s['phase'] in ('scanning', 'finished'):
                 width, height = self._dimensions(s)
                 if (m.read(pointer+108, 16) != struct.pack('<4I', width, height, 3, 3)
                         or m.u32(pointer+136) != s['row']
                         or m.u32(pointer+44) != 1 or m.u32(pointer+48) != s['denominator']
                         or m.read(pointer+41, 1) != b'\x02'):
-                    self._fail('native blank JPEG output progress changed')
+                    self._fail('native JPEG output progress changed')
         return s
 
     def _word(self, address, value):
@@ -219,7 +219,7 @@ class JpegLibrary:
                     if (s['phase'] != 'header' or m.u32(pointer+44) != 1
                             or m.u32(pointer+48) not in (1, 2, 4, 8)
                             or m.read(pointer+41, 1) != b'\x02'):
-                        self._fail('blank RGB start/scale/phase')
+                        self._fail('RGB start/scale/phase')
                 elif operation == 'scanlines':
                     if s['phase'] != 'scanning' or not 1 <= cpu.reg(2) <= 160:
                         self._fail('scanline phase/count')
@@ -227,9 +227,26 @@ class JpegLibrary:
         return dict(cpu=cpu.snapshot(), address=address, returning=returning)
 
     def _dimensions(self, s):
-        width, height = camera.DIMENSIONS[s['resolution']]
+        width, height = self._image_dimensions(s)
         d = s['denominator']
         return (width+d-1)//d, (height+d-1)//d
+
+    def _image_dimensions(self, s):
+        return self._image_header(s)[:2]
+
+    def _image_header(self, s):
+        resolution = s['resolution']
+        if type(resolution) is int and resolution in camera.DIMENSIONS:
+            return (*camera.DIMENSIONS[resolution], 3)
+        # Preserve the eight-field session schema. A non-catalog resolution
+        # owns immutable complete source bytes, never a host path or pixels.
+        if type(resolution) is bytes:
+            try:
+                width, height, _ = jpeg_codec.decode(resolution)
+                return width, height, jpeg_codec.geometry(resolution)[2]
+            except ValueError as error:
+                self._fail(str(error))
+        self._fail('unknown saved JPEG dimensions/source')
 
     def _rows(self, s, rows, requested):
         width, height = self._dimensions(s)
@@ -269,26 +286,52 @@ class JpegLibrary:
                 return self._finish(0)
             s = self._session(pointer) if a['stage'] != 'destroy_memory' else self.sessions[pointer]
             if a['stage'] == 'source_init':
+                a['input'], a['input_state'] = b'', (0, False, None, False)
                 return self._guest(m.u32(s['source']+12), (pointer,), 'source_fill')
             if a['stage'] == 'source_fill':
                 source = s['source']
                 count, data = m.u32(source+4), m.u32(source)
                 if cpu.reg(0) != 1 or not 0 < count <= 1048 or data != m.u32(source+32):
-                    self._fail('native source did not provide one bounded JPEG')
+                    self._fail('native source did not provide a bounded JPEG chunk')
                 self._pool(s, data, count, 0)
-                payload = m.read(data, count)
-                resolution = next((key for key, jpeg in camera.BLACK_JPEGS.items()
-                                   if payload == jpeg), None)
+                previous = a['input']
+                payload = previous+m.read(data, count)
+                catalog = next((key for key, jpeg in camera.BLACK_JPEGS.items()
+                                if payload == jpeg), None)
+                if catalog is not None:
+                    # The established halfword camera transport includes its
+                    # exact one-byte padding after EOI. Preserve that receipt.
+                    state, end = a['input_state'], len(payload)
+                else:
+                    try:
+                        state, end = jpeg_codec.advance(payload, a['input_state'])
+                    except ValueError as error:
+                        self._fail(str(error))
+                consumed = count if end is None else end-len(previous)
+                self._word(source, data+consumed)
+                self._word(source+4, count-consumed)
+                if end is None:
+                    if len(payload) >= jpeg_codec.MAX_INPUT_BYTES:
+                        self._fail('JPEG source exhausted its bounded input extent')
+                    a['input'], a['input_state'] = payload, state
+                    return self._guest(m.u32(source+12), (pointer,), 'source_fill')
+                payload = payload[:end]
+                resolution = catalog
                 if resolution is None:
-                    self._fail('image is outside the exact virtual-camera black JPEG catalog')
-                self.bytes_read += count
+                    try:
+                        width, height, _ = jpeg_codec.decode(payload)
+                        components = jpeg_codec.geometry(payload)[2]
+                    except ValueError as error:
+                        self._fail(str(error))
+                    resolution = payload
+                else:
+                    width, height = camera.DIMENSIONS[resolution]
+                    components = 3
+                self.bytes_read += len(payload)
                 s['resolution'], s['phase'] = resolution, 'header'
-                width, height = camera.DIMENSIONS[resolution]
-                for off, value in ((28, width), (32, height), (36, 3), (44, 1), (48, 1), (20, 202)):
+                for off, value in ((28, width), (32, height), (36, components), (44, 1), (48, 1), (20, 202)):
                     self._word(pointer+off, value)
-                m.memory.write_code(pointer+40, b'\x03\x02')
-                self._word(source, data+count)
-                self._word(source+4, 0)
+                m.memory.write_code(pointer+40, bytes((1 if components == 1 else 3, 2)))
                 return self._finish(1)
             if a['stage'] == 'abort_pool':
                 # Generic image close also aborts header-only queries. This
@@ -330,8 +373,18 @@ class JpegLibrary:
         if operation == 'scanlines':
             rows = self._rows(s, regs[1], regs[2])
             width, height = self._dimensions(s)
-            for row in rows:
-                m.memory.write_code(row, ZERO_ROWS[width*3])
+            if type(s['resolution']) is bytes:
+                try:
+                    decoded_width, decoded_height, rgb = jpeg_codec.decode(s['resolution'], s['denominator'])
+                except ValueError as error:
+                    self._fail(str(error))
+                if (decoded_width, decoded_height) != (width, height):
+                    self._fail('decoded JPEG output geometry changed')
+                for index, row in enumerate(rows, s['row']):
+                    m.memory.write_code(row, rgb[index*width*3:(index+1)*width*3])
+            else:
+                for row in rows:
+                    m.memory.write_code(row, ZERO_ROWS[width*3])
             s['row'] += len(rows)
             self._word(pointer+136, s['row'])
             return self._finish(len(rows))
@@ -368,7 +421,7 @@ class JpegLibrary:
     def validate_state(self):
         if (set(vars(self)) != {'machine', 'calls', 'bytes_read', 'sessions', 'active', 'history'}
                 or type(self.calls) is not int or self.calls < 0
-                or type(self.bytes_read) is not int or not 0 <= self.bytes_read <= self.calls*1048
+                or type(self.bytes_read) is not int or not 0 <= self.bytes_read <= self.calls*jpeg_codec.MAX_INPUT_BYTES
                 or type(self.sessions) is not dict or len(self.sessions) > 4 or self.active is not None
                 or type(self.history) is not deque or self.history.maxlen != 32
                 or len(self.history) != min(self.calls, 32)):
@@ -386,8 +439,7 @@ class JpegLibrary:
             if s['phase'] == 'created':
                 if s['source'] is not None or s['resolution'] is not None or s['denominator'] != 1 or s['row']:
                     raise ValueError('Invalid OT756 JPEG created session')
-            elif (type(s['resolution']) is not int or s['resolution'] not in camera.DIMENSIONS
-                  or s['source'] is None or s['row'] > self._dimensions(s)[1]
+            elif (s['source'] is None or s['row'] > self._dimensions(s)[1]
                   or s['phase'] == 'header' and (s['row'] or s['denominator'] != 1)
                   or s['phase'] == 'finished' and s['row'] != self._dimensions(s)[1]):
                 raise ValueError('Invalid OT756 JPEG bounded session progress')
@@ -400,4 +452,4 @@ class JpegLibrary:
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, bytes_read=self.bytes_read,
                     sessions=len(self.sessions), active=None if self.active is None else self.active['stage'],
-                    history=list(self.history), scope='exact virtual-camera black JPEG catalog; native file/heap/rendering')
+                    history=list(self.history), scope='bounded baseline JPEG RGB decoding; native source/heap/rendering')

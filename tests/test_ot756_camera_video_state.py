@@ -17,6 +17,7 @@ from test_ot756_external_link import link_machine,start,until,advance_epoch,RETU
 from test_ot756_camera import camera_machine,consume_camera_reply,preview_metadata,drain_native,PAYLOAD  # noqa:F401
 from test_ot756_external_link_mode_completion import request
 from test_ot756_external_link_state import capture,write_fixture,protected
+from ot756_jpeg_state_helpers import before_baseline_jpeg_variants
 
 # Exact complete f3e71ed catalogs before the camera video grammar extension.
 PREVIOUS={(False, False, False): (8,
@@ -54,7 +55,8 @@ def test_camera_v2_keeps_exact_prior_catalog_and_complete_rgb_core(external,corr
         virtual_epoch_policy='instruction-budget'if corrected else'legacy-yields')
     m=SimpleNamespace(profile=profile,firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    current=state.configuration(m);variants=state.configuration_variants(m)
+    current=state._before_baseline_jpeg_configuration(state.configuration(m))
+    variants=before_baseline_jpeg_variants(m)
     count,catalog,core=PREVIOUS[external,corrected,sound]
     assert len(variants)==count+external
     retained=variants[:-1]if external else variants
