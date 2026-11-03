@@ -28,3 +28,9 @@ The host-wire and loopback checks use labelled independent UART fixtures. They
 are transport tests, not evidence of firmware AT operation or physical serial
 hardware. See `tests/test_ot208_uart.py` and
 `tests/test_ot208_uart_interface.py` for these separate scopes.
+
+An [isolated native receive experiment](uart-native-receive-lookahead.md)
+executes the unlocked binary's actual cause4 branch and six native RBR reads.
+It records a reference-C contradiction and early interrupt acknowledgement.
+This component is not enabled in normal endpoints and adds no production
+receive-interrupt or AT acceptance claim.

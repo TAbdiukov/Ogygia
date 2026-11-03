@@ -652,3 +652,36 @@ send/receive DMA and a synthetic local backend. Hardware timing, radio/network
 service and SIM-present Home remain unestablished. Native long-End is captured;
 final off control remains open. Firmware/reference C stay external, no C is
 compiled as emulator logic, no commits or desktop input automation were made.
+
+## OT-208 checked runtime continuation — 2026-11-04
+
+CONFIRMED: renewed Git authorization supersedes the historical holds above.
+Commit groups now combine meaningful, related checked fixes; cursor/focus/OS
+input automation remains disabled. The shutdown/scan-cancellation/SIM setup
+batch passes238 focused checks with zero skips and is pushed as626339b.
+
+CONFIRMED: the persisted boot executes its own cancel4/0 operation, caps the
+old native job at164 and drains old results through163. Its original164 DSP
+commands remain pending,477 continuation words are spent and replacement-job
+command165 remains diagnostic. No cancelled target or queue is patched.
+
+CONFIRMED: native long-End cleanup consumes its one explicitly selected virtual
+off0, performs the actual bounded AFE clear and starts the separately identified
+Feeling_Off_mid programming path. Original FIR16/MED4 and fresh AM24-to25
+enqueue/dequeue execute unchanged. The next operation and final off remain
+separate acceptance work. That programming/state slice is pushed as e853888.
+
+DISPROVED: the reference C's missing UART cause4 branch describes the unlocked
+binary. Raw08101F74..84 and actual execution include it. An isolated six-byte
+virtual-wire experiment consumes all six bytes through native H16 RBR reads
+at081AC480 and stores them in native buffers; it produces no TX or AT reply.
+DISPROVED: IRQ.active must still be populated at the IIR read. The actual
+dispatcher masks and acknowledges the mapped source before calling the ISR.
+The source request and exact native dispatch suffix are required instead.
+All2048 unknown upper-IIR patterns converge at08101F64, with no guest store
+while unknown bits are live. A separately captured logical9/UART1 path
+converges at08101FDA and consumes its own six bytes; its context/register
+clobbers are separately verified. The46 focused checks pass0skip. This development
+component is not installed by normal endpoints; production RX IRQ, general
+UART/AT and physical timing remain unsupported or UNKNOWN. See the device's
+uart-native-receive-lookahead.md for source/state hashes and scope.
