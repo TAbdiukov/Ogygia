@@ -225,7 +225,10 @@ class VirtualSIMCard(VirtualSIMNoATR):
             self._rx.append(self._wire.popleft())
         self._registers[P3] = len(self._wire) + len(self._rx)
         receive=(self._dma_request or {}).get('receive_request')
-        if not self._wire and not receive:
+        # A preserved completed receive is history, not the current byte
+        # owner. Only its actual unfinished DMA request defers T0END.
+        receive_active=type(receive) is dict and receive.get('phase') in ('awaiting-start','receiving')
+        if not self._wire and not receive_active:
             self._latched |= T0END
 
     def read_override(self, address, width, *, pc, sp, r2=None):
@@ -299,6 +302,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
 
     def _plan_dma_send(self, value, *, pc, sp):
         """Capture INS before DMA_RUN; no transfer or card response occurs here."""
+        if self._commands >= 2:
+            return self._plan_later_select(value,pc=pc,sp=sp)
         _guard(self._dma is not None and self._dma_request is None and self._commands == 0
             and self._atr_events == 1 and self._data_reads == 2 and self._data_writes == 5
             and self._powered and self._scheduled is None and not self._rx and not self._wire
@@ -325,12 +330,60 @@ class VirtualSIMCard(VirtualSIMNoATR):
             frame_sp=sp, header=bytes(self._tx).hex(), data_length=2, device_tick=self._tick(),
             dma_configuration_sha256=self._digest(dma), transferred_payload=None)
 
+    def _plan_later_select(self,value,*,pc,sp):
+        serial=self._commands+1
+        previous=(self._dma_request or {}).get('later_requests',[])
+        legacy=self._legacy_token()
+        _guard(self._dma is not None and self._dma_request is not None
+            and all(type(v) is int for v in (self._commands,self._atr_events,self._deactivations,self._data_writes))
+            and 3 <= serial <= MAX_COMMANDS and type(previous) is list and len(previous)==serial-3
+            and all(row.get('phase') == 'payload-transferred' for row in previous)
+            and self._atr_events==2 and self._deactivations==1 and type(legacy) is dict and legacy.get('phase')=='atr-published'
+            and self._powered and self._scheduled is None and not self._rx and not self._wire and not self._latched
+            and self._tx==[0xA0,0xA4,0,0,2] and self._data_writes==5*serial
+            and type(value) is int and value==0x1A4 and type(pc) is int and pc==self._regs(15)==0x081A94A6
+            and sp==self._regs(13)==0x245D4 and self._regs(0)==value and self._regs(1)==INS
+            and self._regs(4)==0x42EEC and self._regs(7)==0
+            and self._registers[P3]==2 and self._registers[CONFIG]==0x2C3 and self._registers[CONTROL]==1,
+            'later SELECT needs its fresh serial/header/P3 and continuously observed second activation')
+        pointer=self._regs(5)
+        _guard(type(pointer) is int and 0 <= pointer < pointer+7 <= 0x100000
+            and bytes(self._read(pointer,5))==bytes(self._tx)
+            and bytes(self._read(0x081A9496,0x40))==self._image[0x1A9496:0x1A94D6],
+            'later SELECT native caller/header or original INS-before-run code changed')
+        dma=self._dma()
+        rows=dma.get('captured_writes') if type(dma) is dict else None
+        done=dma.get('completed_transfers') if type(dma) is dict else None
+        _guard(type(rows) is list and len(rows)==3*serial and type(done) is list and len(done)==serial-1
+            and dma.get('accepted_starts')==serial-1 and dma.get('active_transfer') is None
+            and dma.get('next_deadline') is None and dma.get('configured') is True
+            and rows[-3].get('command_serial')==serial and rows[-3].get('header')==bytes(self._tx).hex()
+            and rows[-3].get('transfer_kind')=='send'
+            and done[-1].get('next_command_setup',{}).get('configure_ack_pc')==0x08187C4E
+            and dma.get('registers')=={'0x8003052c':pointer+5,'0x80030514':0x14,'0x80030510':2,'0x80030518':0},
+            'later SELECT INS lacks its own exact nine-or-later native DMA programming prefix')
+        payload=bytes(self._read(pointer+5,2))
+        return dict(command_serial=serial,phase='awaiting-payload',address=INS,width=2,value=value,pc=pc,
+            frame_sp=sp,header=bytes(self._tx).hex(),data_length=2,device_tick=self._tick(),
+            source_address=pointer+5,source_payload=payload.hex(),
+            dma_configuration_sha256=self._digest(dma),transferred_payload=None)
+
+    def current_send_request(self):
+        """Detached actual current INS token; never reconstruct a missing one."""
+        later=(self._dma_request or {}).get('later_requests',[])
+        return deepcopy(later[-1] if later else self._dma_request)
+
+    def _send_pending(self):
+        return (self.current_send_request() or {}).get('phase')=='awaiting-payload'
+
     def accept_dma_transmit(self, payload, *, request_sha256):
         """Device-to-device bytes from the fresh native DMA request, not a RAM patch."""
-        request = self._dma_request
+        request = self.current_send_request()
+        later=type(request) is dict and 'command_serial' in request
         _guard(self.enabled and type(request) is dict and request.get('phase') == 'awaiting-payload'
             and request_sha256 == self._digest(request) and type(payload) is bytes
-            and payload == bytes.fromhex('7f20') and self._tx == [0xA0, 0xA4, 0, 0, 2]
+            and payload == bytes.fromhex(request['source_payload'] if later else '7f20')
+            and self._tx == [0xA0, 0xA4, 0, 0, 2]
             and self._registers[INS] == 0x1A4 and self._registers[P3] == 2
             and self._scheduled is None and self._powered and not self._rx and not self._wire,
             'DMA bytes do not belong to the continuously captured first INS request')
@@ -339,7 +392,12 @@ class VirtualSIMCard(VirtualSIMNoATR):
         _guard(2 <= len(response) <= MAX_RESPONSE+2, 'DMA card response exceeds the finite exchange')
         event = dict(kind='t0', deadline=self._tick()+self._byte_delay, card=candidate,
                      payload=response[:-2], status=tuple(response[-2:]))
-        self._dma_request = dict(request, phase='payload-transferred', transferred_payload=payload.hex())
+        if later:
+            _guard(request['command_serial']==self._commands+1 and len(response)==2,
+                   'later SELECT status must retain exact current serial and no fabricated response payload')
+            self._dma_request['later_requests'][-1]=dict(request,phase='payload-transferred',transferred_payload=payload.hex())
+        else:
+            self._dma_request = dict(request, phase='payload-transferred', transferred_payload=payload.hex())
         self._scheduled = event
 
     def _plan_dma_receive(self,value,*,pc,sp):
@@ -428,7 +486,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
                'a pending receive-DMA exchange cannot be flushed or reconfigured')
         if address == DATA:
             _guard(self._powered and self._scheduled is None and not self._rx and not self._wire
-                and not (self._dma_request and self._dma_request['phase'] == 'awaiting-payload')
+                and not self._send_pending()
                 and self._registers[CONFIG] & 0x200 and value <= 255 and len(self._tx) < FIFO_CAPACITY,
                 'only bounded native T=0 staging is implemented; PPS/byte TX and DMA remain diagnostic')
             self._tx.append(value)
@@ -437,7 +495,11 @@ class VirtualSIMCard(VirtualSIMNoATR):
             _guard(value & ~RW_MASKS[INS] == 0, 'reserved INS lanes were written')
             if value & 0x100 and len(self._tx) == 5 and self._tx[4]:
                 request = self._plan_dma_send(value, pc=pc, sp=sp)
-                self._registers[INS], self._dma_request = value, request
+                self._registers[INS] = value
+                if 'command_serial' in request:
+                    self._dma_request.setdefault('later_requests',[]).append(request)
+                else:
+                    self._dma_request = request
             else:
                 event = self._plan_t0(value)
                 receive=self._plan_dma_receive(value,pc=pc,sp=sp) if self._dma is not None and not value & 0x100 else None
@@ -447,7 +509,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
         elif address == COUNT:
             _guard(value == 1 and self._scheduled is None and not self._wire,
                    'only native COUNT1 flush outside an unfinished transfer is implemented')
-            _guard(not (self._dma_request and self._dma_request['phase'] == 'awaiting-payload'),
+            _guard(not self._send_pending(),
                    'COUNT cannot discard a pending native DMA send')
             self._rx.clear()
             self._tx.clear()
@@ -457,7 +519,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
         elif address == CONTROL:
             _guard(value in (0, 1, 3) and self._scheduled is None,
                    'warm reset or overlapping control operation is not implemented')
-            _guard(not (self._dma_request and self._dma_request['phase'] == 'awaiting-payload'),
+            _guard(not self._send_pending(),
                    'control cannot discard a pending native DMA send')
             if value == 0:
                 _guard(self._powered and self._deactivations == 0 and not self._rx and not self._tx and not self._wire,
@@ -468,7 +530,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
                 _guard(self._powered, 'later activation cannot reconstruct the original cold token')
             self._registers[CONTROL] = value
         else:
-            _guard(not (self._dma_request and self._dma_request['phase'] == 'awaiting-payload')
+            _guard(not self._send_pending()
                 or address == CONFIG and value == self._registers[CONFIG],
                 'pending DMA-send configuration cannot be changed')
             _guard(value & ~RW_MASKS[address] == 0, 'reserved configuration lanes were written')
@@ -549,7 +611,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
             keys={'phase','address','width','value','pc','frame_sp','header','data_length','device_tick',
                   'dma_configuration_sha256','transferred_payload'}
             require(type(request) is dict and keys <= set(request)
-                and set(request) <= keys | {'receive_request','legacy_activation'}
+                and set(request) <= keys | {'receive_request','legacy_activation','later_requests'}
                 and request['phase'] in ('awaiting-payload','payload-transferred')
                 and all(type(request[k]) is int and request[k] == v for k,v in
                     dict(address=INS,width=2,value=0x1A4,pc=0x081A94A6,frame_sp=0x245D4,data_length=2).items())
@@ -558,6 +620,28 @@ class VirtualSIMCard(VirtualSIMNoATR):
                 and len(request['dma_configuration_sha256']) == 64
                 and request['transferred_payload'] == (None if request['phase']=='awaiting-payload' else '7f20'),
                 'DMA send lacks its exact actual INS history')
+            later=request.get('later_requests',[])
+            require(type(later) is list and len(later)<=MAX_COMMANDS-2,
+                    'later SELECT request ledger is not bounded')
+            for index,row in enumerate(later):
+                required=keys|{'command_serial','source_address','source_payload'}
+                require(type(row) is dict and set(row)==required
+                    and all(type(row.get(k)) is int and row[k]==v for k,v in dict(command_serial=index+3,
+                        address=INS,width=2,value=0x1A4,pc=0x081A94A6,frame_sp=0x245D4,data_length=2).items())
+                    and row.get('phase') in ('awaiting-payload','payload-transferred')
+                    and row.get('header')=='a0a4000002' and type(row.get('device_tick')) is int
+                    and type(row.get('source_address')) is int and 0 <= row['source_address'] < 0xFFFFE
+                    and type(row.get('source_payload')) is str and len(row['source_payload'])==4
+                    and all(c in '0123456789abcdef' for c in row['source_payload'])
+                    and type(row.get('dma_configuration_sha256')) is str and len(row['dma_configuration_sha256'])==64
+                    and all(c in '0123456789abcdef' for c in row['dma_configuration_sha256'])
+                    and row.get('transferred_payload')==(None if row['phase']=='awaiting-payload' else row['source_payload'])
+                    and (row['phase']=='payload-transferred' or index==len(later)-1),
+                    'later SELECT lost its own actual INS/byte/direction/history token')
+                if row['phase']=='awaiting-payload':
+                    require(self._commands==index+2 and self._scheduled is None
+                        and self._tx==[0xA0,0xA4,0,0,2] and not self._rx and not self._wire,
+                        'untransferred later SELECT contains an invented card result')
             if request['phase'] == 'awaiting-payload':
                 require(self._scheduled is None and self._commands == 0 and self._tx == [0xA0,0xA4,0,0,2]
                     and self._registers[INS] == 0x1A4 and not self._rx and not self._wire,

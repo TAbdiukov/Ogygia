@@ -149,8 +149,9 @@ class DSPRuntimeRequestCapture:
         _guard(self._ordinary(address, size) == self._image[offset:offset + size],
                'native receive caller or row changed')
 
-    def _context(self, address, sp):
-        serial = len(self._requests)
+    def _context(self, address, sp, *, logical_offset=0):
+        _guard(type(logical_offset) is int and logical_offset >= 0, 'native global request cursor is invalid')
+        serial = logical_offset + len(self._requests)
         limit = self._request_limit()
         _guard(serial < limit,
                'the bounded request prefix is already captured; another MCU batch is not selected/supported')

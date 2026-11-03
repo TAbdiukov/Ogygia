@@ -145,7 +145,12 @@ class LCDFrameCapture:
                 offset = ((destination_y + row) * self.width + destination_x) * 2
                 canvas[offset:offset + len(pixels)] = pixels
         raw = bytes(canvas)
-        rgb = decode_rgb565(raw, self.width, self.height)
+        # Reuse only the immutable RGB projection. All descriptor, panel,
+        # source-read and canvas work above still runs for every transfer.
+        previous = self.last_frame
+        rgb = (previous.rgb if previous is not None
+               and (previous.width, previous.height) == (self.width, self.height)
+               and previous.raw == raw else decode_rgb565(raw, self.width, self.height))
         metadata = dict(frame=self.frame_count + 1, layer=layer, control=control,
                         source_address=source_address, source_size=source_size,
                         source_width=source_width, source_height=source_height,

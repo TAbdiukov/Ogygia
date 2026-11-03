@@ -50,9 +50,41 @@ spent. A normal loader/full-state roundtrip preserves the new receipts and all
 older budgets and uncertainty owners. V32 adds this independently unissued
 CPU-output actor to exact older states without repairing past history.
 
-The new AAFEON operation consumer remains diagnostic: its known bit0 is now0,
-so the older known1 OR1 adapter is inapplicable. No new virtual idle/start
-reply, callback shortcut, DSP result, IRQ or final-off outcome is provided.
+## Native known0 OR1 and notification
+
+The actual AAFEON consumer at0818459C has known bit0=0. A separate operation
+owner returns that representative with upper15 opaque, confines the original
+OR1 echo and known900 configuration tail, and releases only at08184B36 after
+the register/flags clobber. Both Board and global observations of both stores
+are required. An exhaustive isolated execution of all32,768 even source words
+proves the exact OR1 echo and identical final registers, flags and ordinary RAM.
+The actual Board regression executes13 unchanged instructions through08184B38,
+then verifies a complete archive roundtrip.
+
+This later authored1 supersedes the current representative of the earlier
+shutdown clear, not its history. Its completed0/known0001/unknownFFFE receipt
+is unchanged. A host-only prospective callback permits the later1 only after
+this separate request/enqueue/dequeue/store/configuration/clobber receipt is
+complete and joins the original clear's hash. Generic1, a promoted full mask,
+missing store or missing clobber remains diagnostic. No new archive field or
+virtual input is introduced by this relation.
+
+`native-shutdown-known0-operation-20261104-011000/pre-boundary.ppst` captures
+the real next838 at CPU210598025/device518829205. Nine native SHERIF stores
+precede it with absolute final cursor77321. R8/R9/R11 are0/69D38/21F24 and
+remain equal to this callback's actual earlier operation-entry values. The new
+resource guard uses that recorded native frame, while the old Wood guards are
+unchanged. The exact known-map, prefix order, copied frame and retained authored
+control3 are checked. The passive838 Board regression and full-state roundtrip
+pass without changing RAM, earlier input budgets or either uncertainty mask.
+
+The immutable-source continuation
+`native-shutdown-feeling-off-idle-20261104-012000` reaches fresh native081880E6
+at CPU210599845/device518831025 before the essential idle read. The AM queue is
+25/25 and the original register queue is drained23/23. Both source manifests
+report no changes. No new virtual idle/start reply, callback shortcut, DSP
+result, IRQ or final-off outcome has been provided; the next native
+request/wait convention requires a separate labelled policy and fresh history.
 
 ## Validation of the programming slice
 

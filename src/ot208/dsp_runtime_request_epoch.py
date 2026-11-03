@@ -1,0 +1,294 @@
+"""Fresh MCU outputs of the observed replacement receive job; no DSP inputs.
+
+The original request owner and all spent underflow receipts remain independent.
+Only the replacement's first native four-command batch is currently admitted.
+"""
+from copy import deepcopy
+import hashlib
+import struct
+
+from phoneemu.errors import Trap
+from .dsp_runtime_request import DSPRuntimeRequestCapture, REQUEST_PC, JOB_WINDOWS, JOB_CALLBACKS, JOB_WRAP, JOB_TARGET
+from .native_receive_job_cancellation import validated_cancellation, validate_live_drain, digest
+from .variant import UNLOCKED_IMAGE_SHA256
+
+
+COMMIT_PC=REQUEST_PC+2
+
+
+def _guard(condition,detail):
+    if not condition:raise Trap('Unsupported OT208 replacement receive-job request: '+detail)
+
+
+class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
+    hook_pcs=(COMMIT_PC,)
+
+    def __init__(self,image,*,memory_read,registers,peer_snapshot,bsi_snapshot,bpi_snapshot,
+                 tdma_enable_snapshot,original_request_snapshot,cancellation_snapshot,original_receive_snapshot,
+                 device_clock,job_serial=2,job_address=0x44590,global_output_base=164,enabled=False):
+        if (type(job_serial) is not int or job_serial!=2 or type(job_address) is not int or job_address!=0x44590
+                or type(global_output_base) is not int or global_output_base!=164):
+            raise ValueError('Only the actually observed replacement job2 descriptor is supported')
+        if any(not callable(fn) for fn in(original_request_snapshot,cancellation_snapshot,original_receive_snapshot,device_clock)):
+            raise ValueError('Replacement receive job requires its actual immutable predecessor callbacks')
+        super().__init__(image,memory_read=memory_read,registers=registers,peer_snapshot=peer_snapshot,
+            bsi_snapshot=bsi_snapshot,bpi_snapshot=bpi_snapshot,tdma_enable_snapshot=tdma_enable_snapshot,
+            enabled=enabled,allow_job_batches=True)
+        self.job_serial,self.job_address,self.global_output_base=job_serial,job_address,global_output_base
+        self._original_requests,self._cancel,self._original_receive=original_request_snapshot,cancellation_snapshot,original_receive_snapshot
+        self._clock=device_clock
+        self._parents=self._pending_commit=self._invalid=None
+        self._pre_stores=[];self._commits=[]
+        # Future input phases are declared from reset, but receive no credit.
+        self._input_words=self._input_stage=0;self._input_serial=1
+        self._input_context=self._input_batch=self._input_triplet=self._input_last_job=self._input_latest=None
+        self._input_first_tick=self._input_last_tick=self._native_end=None
+
+    def _request_limit(self):return self.global_output_base+4
+
+    def _context(self,address,sp,**unused):
+        return super()._context(address,sp,logical_offset=self.global_output_base)
+
+    def _sources(self):
+        runtime,cancel,receive=self._original_requests(),self._cancel(),self._original_receive()
+        _guard(isinstance(runtime,dict) and isinstance(receive,dict)
+            and runtime.get('firmware_sha256')==UNLOCKED_IMAGE_SHA256 and runtime.get('enabled') is True
+            and runtime.get('request_count')==runtime.get('pending_request_count')==self.global_output_base
+            and runtime.get('pending') is True and runtime.get('sequence_pending') is False,
+            'the separate original command owner must retain every actual pending output')
+        records=runtime.get('requests');pre=validated_cancellation(cancel,records)
+        _guard(pre is not None and pre['effective_target']==self.global_output_base
+            and len(records)==self.global_output_base
+            and receive.get('issued_test_words')==3*(self.global_output_base-5)
+            and receive.get('next_logical_serial')==self.global_output_base and receive.get('next_word_index')==0
+            and receive.get('native_job_state',{}).get('native_cancellation_sha256')==digest(cancel)
+            and all(row.get('native_job',{}).get('native_cancellation_sha256')==digest(cancel)
+                    for row in records[pre['source_request_count']:]),
+            'only the observed old-job drain boundary can precede this new MCU batch')
+        validate_live_drain(self._read,pre)
+        parents=dict(original_request_history_sha256=digest(records),native_cancellation_sha256=digest(cancel),
+            original_receive_history_sha256=digest(receive),last_original_request_sha256=digest(records[-1]),
+            original_global_output_end=self.global_output_base,source_old_input_words=receive['issued_test_words'],
+            source_old_next_logical_serial=receive['next_logical_serial'],job_serial=self.job_serial,job_address=self.job_address)
+        _guard(self._parents is None or parents==self._parents, 'an actual predecessor history changed during the new output batch')
+        return runtime,cancel,receive,parents
+
+    def _job_proof(self,serial,producer):
+        runtime,cancel,receive,parents=self._sources()
+        for address,size in JOB_WINDOWS:self._code(address,size)
+        _guard(self._ordinary(0xB9F20,8)==struct.pack('<2I',0x0819A761,0x080EF275), 'native filler/result callback changed')
+        words=struct.unpack('<11I',self._ordinary(self.job_address,44))
+        queue=struct.unpack('<25I',self._ordinary(0x45850,100))
+        _guard(words==(*JOB_CALLBACKS,JOB_WRAP,JOB_TARGET,4,0,JOB_WRAP,4,0,0)
+            and queue[:5]==(0,0,0,0,self.job_address) and queue[5:7]==(self.global_output_base+4,self.global_output_base-5)
+            and queue[23:25]==(self.global_output_base-1,self.global_output_base-5)
+            and producer==self.global_output_base+4
+            and self._ordinary(0x6AE5C,8)==struct.pack('<2I',self.job_address,0x1583D0),
+            'fresh new job, global pending/result FIFO or native timer credit changed')
+        self._parents=parents
+        return dict(address=self.job_address,job_serial=self.job_serial,job_logical_serial=serial-self.global_output_base+1,
+            issued=4,consumed=0,issue_limit=JOB_WRAP,issue_index=4,consume_index=0,
+            pending_job_producer=queue[5],pending_job_consumer=queue[6],result_fifo_producer=queue[23],
+            result_fifo_consumer=queue[24],scheduling_retired=False,predecessor_history_sha256=digest(parents))
+
+    def _bpi_prefix_proof(self,bpi,words,serial,job):
+        original=self._original_requests()['requests'][-1]
+        previous=self._requests[-1] if self._requests else original
+        cursor=previous.get('bpi_prefix_proof');anchor=original.get('bpi_prefix_proof')
+        _guard(isinstance(cursor,dict) and isinstance(anchor,dict)
+            and cursor.get('logical_serial')==serial and anchor.get('logical_serial')==self.global_output_base
+            and anchor.get('data_writes')==4+5*self.global_output_base
+            and anchor.get('initial_setup_data_writes')==4
+            and anchor.get('accounted_intervening_data_writes')==0 and anchor.get('gap_after_logical_serial')==0,
+            'the actual last original BPI cursor cannot be recreated or rebased')
+        expected=dict(data_writes=cursor['data_writes']+5,control_writes=9,event_enable_writes=21,
+                      opaque_enable_writes=7,petev=0,immediate_output=0)
+        _guard(all(type(bpi.get(k)) is int and bpi[k]==v for k,v in expected.items())
+            and bpi.get('active_slots')=={}, 'new command requires its next five actual native BPI outputs')
+        self._bpi_recent_suffix(bpi,self._bpi_store_rows(words))
+        return dict(anchor,logical_serial=serial+1,previous_data_writes=cursor['data_writes'],data_writes=bpi['data_writes'],
+            intervening_data_writes=0,job_serial=self.job_serial,job_logical_serial=serial-self.global_output_base+1,
+            predecessor_request_sha256=digest(previous),original_anchor_request_sha256=digest(original),
+            scope='actual five-store native replacement-job prefix; absolute BPI cursor retained; no hardware input')
+
+    def write_override(self,address,width,value,*,pc,sp=None):
+        if not self.enabled or pc!=REQUEST_PC:return False
+        if not self._requests and (int.from_bytes(self._ordinary(0xBB624,4),'little')<=self.global_output_base
+                or int.from_bytes(self._ordinary(0x45860,4),'little')!=self.job_address):
+            return False  # Earlier outputs and the original job retain their own owner.
+        before=len(self._requests)
+        try:
+            _guard(self._invalid is None and self._pending_commit is None, 'invalidated output or missing previous next-PC commit')
+            accepted=super().write_override(address,width,value,pc=pc,sp=sp)
+            tick=self._clock()
+            _guard(accepted is True and len(self._requests)==before+1 and type(tick) is int and tick>=0,
+                'only one actually accepted native store can create a request')
+            record=self._requests[-1]
+            record.update(job_serial=self.job_serial,job_logical_serial=before+1,accepted_device_tick=tick)
+            receipt=dict(pc=pc,frame_sp=sp,registers=[self._regs(n) for n in range(16)],
+                native_frame_sha256=record['native_frame_sha256'],request_sha256=digest(record),device_tick=tick,
+                predecessor_history_sha256=digest(self._parents))
+            self._pre_stores.append(receipt);self._pending_commit=before
+            return True
+        except Trap as error:
+            self._invalid=dict(pc=pc,reason=str(error));raise
+
+    def observe_instruction(self,pc):
+        if not self.enabled or pc!=COMMIT_PC or self._pending_commit is None:return False
+        try:
+            index=self._pending_commit;pre=self._pre_stores[index];record=self._requests[index]
+            self._code(0x080EDE10,0x274)
+            _guard(self._invalid is None and self._regs(15)==pc and index==len(self._commits)
+                and [self._regs(n) for n in range(15)]==pre['registers'][:15]
+                and hashlib.sha256(self._ordinary(pre['frame_sp'],0x80)).hexdigest()==pre['native_frame_sha256']
+                and digest(record)==pre['request_sha256'] and self._clock()>=pre['device_tick'],
+                'next-PC commit lost its actual store, exact frame or original native register context')
+            self._sources()
+            self._commits.append(dict(pc=pc,request_sha256=digest(record),pre_store_sha256=digest(pre),device_tick=self._clock()))
+            self._pending_commit=None
+            return True
+        except Trap as error:
+            self._invalid=dict(pc=pc,reason=str(error));raise
+
+    def read_override(self,address,width,**context):return None  # No new-job word/status/result is supplied.
+
+    def validate_state(self):
+        """Verify stored native receipts; loading cannot fill an absent commit."""
+        _guard(type(self.enabled) is bool and type(self.job_serial) is int and self.job_serial==2
+            and type(self.job_address) is int and self.job_address==0x44590
+            and type(self.global_output_base) is int and self.global_output_base==164 and self._invalid is None
+            and all(type(rows) is list for rows in(self._requests,self._pre_stores,self._commits)),
+            'stored epoch selection or native history is invalid')
+        count,committed=len(self._requests),len(self._commits)
+        _guard(0<=committed<=count<=4 and count-committed<=1 and len(self._pre_stores)==count
+            and (self._pending_commit is None or type(self._pending_commit) is int)
+            and self._pending_commit==(committed if count>committed else None)
+            and (self.enabled or count==0) and self._input_words==self._input_stage==0 and self._input_serial==1
+            and all(type(value) is int for value in(self._input_words,self._input_stage,self._input_serial))
+            and self._first_four_request_digest is self._mode_baseline is None and self.fresh_mode_reads==self.blocked_reads==0
+            and all(value is None for value in(self._input_context,self._input_batch,self._input_triplet,
+                self._input_last_job,self._input_latest,self._input_first_tick,self._input_last_tick,self._native_end)),
+            'missing native output stages or unsupported new-job input history')
+        if not count:
+            _guard(self._parents is None and self._sp is None and self._job_state is None, 'unissued epoch has fabricated parents')
+            return
+        runtime,cancel,receive=self._original_requests(),self._cancel(),self._original_receive()
+        _guard(type(self._parents) is dict and runtime.get('request_count')==runtime.get('pending_request_count')==164
+            and len(runtime.get('requests',[]))==164
+            and self._parents.get('original_request_history_sha256')==digest(runtime['requests'])
+            and self._parents.get('native_cancellation_sha256')==digest(cancel)
+            and self._parents.get('last_original_request_sha256')==digest(runtime['requests'][-1])
+            and self._parents.get('source_old_input_words')==477
+            and self._parents.get('source_old_next_logical_serial')==164
+            and self._parents.get('original_global_output_end')==164
+            and self._parents.get('job_serial')==2 and self._parents.get('job_address')==0x44590
+            and type(receive.get('issued_test_words')) is int and 477<=receive['issued_test_words']<=480,
+            'stored epoch lost its independent immutable original history')
+        _guard(validated_cancellation(cancel,runtime['requests']) is not None, 'stored epoch lacks native cancellation')
+        for index,(record,pre) in enumerate(zip(self._requests,self._pre_stores)):
+            _guard(isinstance(record,dict) and isinstance(pre,dict)
+                and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=165+index,
+                    logical_serial=165+index,job_logical_serial=1+index,job_serial=2,command=3,width=2,
+                    address=0x5000008A+4*index,pc=REQUEST_PC,slot=index,queue_producer=168,queue_consumer=165+index).items())
+                and record.get('state')=='pending; DSP execution unsupported'
+                and record.get('frame_sp')==self._sp==pre.get('frame_sp')
+                and pre.get('request_sha256')==digest(record)
+                and pre.get('predecessor_history_sha256')==digest(self._parents)
+                and record.get('native_frame_sha256')==pre.get('native_frame_sha256')
+                and type(pre.get('device_tick')) is int and 0<=pre['device_tick']<=self._clock()
+                and record.get('accepted_device_tick')==pre['device_tick']
+                and type(pre.get('registers')) is list and len(pre['registers'])==16
+                and pre['registers'][15]==pre.get('pc')==REQUEST_PC
+                and pre['registers'][13]==self._sp
+                and record.get('native_job',{}).get('address')==self.job_address
+                and record.get('native_job',{}).get('predecessor_history_sha256')==digest(self._parents)
+                and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index
+                and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index,
+                'stored new request lost its actual caller/frame/BPI/output receipt')
+            if index<committed:
+                commit=self._commits[index]
+                _guard(isinstance(commit,dict) and commit.get('pc')==COMMIT_PC
+                    and commit.get('request_sha256')==digest(record) and commit.get('pre_store_sha256')==digest(pre)
+                    and type(commit.get('device_tick')) is int and pre['device_tick']<=commit['device_tick']<=self._clock(),
+                    'stored new request has no actual native next-PC commit')
+
+    def _metadata(self):
+        return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            classification='CONFIRMED native MCU replacement-job output capture; no DSP execution or input',
+            job_serial=self.job_serial,job_address=self.job_address,job_target=JOB_TARGET,job_wrap=JOB_WRAP,
+            global_output_base=self.global_output_base,native_output_limit=4,
+            request_count=len(self._requests),pending_request_count=len(self._requests),pending=bool(self._requests),
+            completed=len(self._requests)==len(self._commits)==4,sequence_pending=False,
+            pending_commit=self._pending_commit,predecessor_history=deepcopy(self._parents),
+            invalidating_native_observation=deepcopy(self._invalid),issued_test_words=self._input_words,
+            input_scope='strict; no replacement-job sample, companion word, status, IRQ or completion is supplied')
+
+    def snapshot(self):
+        return dict(self._metadata(),requests=deepcopy(self._requests),
+            native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
+
+    def initial_output_snapshot(self):
+        """The genuine first four receipts stay independent of later epochs."""
+        count,committed=min(4,len(self._requests)),min(4,len(self._commits))
+        complete=count==committed==4
+        return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            classification='CONFIRMED native MCU replacement-job output capture; no DSP execution or input',
+            job_serial=self.job_serial,job_address=self.job_address,job_target=JOB_TARGET,job_wrap=JOB_WRAP,
+            global_output_base=self.global_output_base,native_output_limit=4,request_count=count,pending_request_count=count,
+            pending=bool(count),completed=complete,sequence_pending=False,
+            pending_commit=None if complete else self._pending_commit,predecessor_history=deepcopy(self._parents),
+            invalidating_native_observation=None if complete else deepcopy(self._invalid),issued_test_words=0,
+            input_scope='strict; no replacement-job sample, companion word, status, IRQ or completion is supplied',
+            requests=deepcopy(self._requests[:4]),native_pre_stores=deepcopy(self._pre_stores[:4]),native_commits=deepcopy(self._commits[:4]))
+
+    def request_snapshot_for(self,global_serial):
+        if type(global_serial) is not int or global_serial<=0:raise ValueError('Actual global request serial must be positive')
+        index=global_serial-self.global_output_base-1
+        return dict(self._metadata(),requested_global_serial=global_serial,
+            request=deepcopy(self._requests[index]) if 0<=index<len(self._requests) else None,
+            native_pre_store=deepcopy(self._pre_stores[index]) if 0<=index<len(self._pre_stores) else None,
+            native_commit=deepcopy(self._commits[index]) if 0<=index<len(self._commits) else None)
+
+    def trace_snapshot(self):return self.snapshot()
+
+
+def validated_output_batch(state,*,original_request_history_sha256,last_original_request_sha256,cancellation_snapshot):
+    """Join one fully observed four-store/four-commit batch, without live reads."""
+    expected=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,job_serial=2,job_address=0x44590,
+        global_output_base=164,native_output_limit=4,request_count=4,pending_request_count=4,pending=True,
+        completed=True,sequence_pending=False,pending_commit=None,invalidating_native_observation=None,issued_test_words=0)
+    _guard(isinstance(state,dict) and all(type(state.get(k)) is type(v) and state[k]==v for k,v in expected.items()),
+        'following work requires its actual complete MCU-only output batch')
+    parents=state.get('predecessor_history')
+    _guard(isinstance(parents,dict)
+        and parents.get('original_request_history_sha256')==original_request_history_sha256
+        and parents.get('last_original_request_sha256')==last_original_request_sha256
+        and parents.get('native_cancellation_sha256')==digest(cancellation_snapshot)
+        and parents.get('original_global_output_end')==164 and parents.get('source_old_input_words')==477
+        and parents.get('source_old_next_logical_serial')==164
+        and parents.get('job_serial')==2 and parents.get('job_address')==0x44590,
+        'following output batch lost its immutable original request/cancellation parents')
+    records,stores,commits=(state.get(k) for k in('requests','native_pre_stores','native_commits'))
+    _guard(all(isinstance(rows,list) and len(rows)==4 for rows in(records,stores,commits)), 'following native stages are incomplete')
+    last_tick=-1
+    for index,(record,pre,commit) in enumerate(zip(records,stores,commits)):
+        _guard(isinstance(record,dict) and isinstance(pre,dict) and isinstance(commit,dict)
+            and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=165+index,
+                logical_serial=165+index,job_logical_serial=index+1,job_serial=2,command=3,width=2,pc=REQUEST_PC,
+                address=0x5000008A+4*index,slot=index,queue_producer=168,queue_consumer=165+index).items())
+            and record.get('state')=='pending; DSP execution unsupported'
+            and record.get('native_job',{}).get('address')==0x44590
+            and record.get('native_job',{}).get('predecessor_history_sha256')==digest(parents)
+            and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index
+            and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index
+            and pre.get('pc')==REQUEST_PC and pre.get('frame_sp')==record.get('frame_sp')
+            and pre.get('native_frame_sha256')==record.get('native_frame_sha256')
+            and pre.get('predecessor_history_sha256')==digest(parents) and pre.get('request_sha256')==digest(record)
+            and commit.get('pc')==COMMIT_PC and commit.get('pre_store_sha256')==digest(pre)
+            and commit.get('request_sha256')==digest(record)
+            and type(pre.get('device_tick')) is int and type(commit.get('device_tick')) is int
+            and last_tick<=pre['device_tick']<=commit['device_tick']
+            and record.get('accepted_device_tick')==pre['device_tick'],
+            'following request order, actual store/frame/BPI or native next-PC commit changed')
+        last_tick=commit['device_tick']
+    return 168,last_tick

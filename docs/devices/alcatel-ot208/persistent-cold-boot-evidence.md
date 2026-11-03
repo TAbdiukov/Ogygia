@@ -302,9 +302,19 @@ cold-receive receipts. Selected V30 shutdown states retain their complete
 separate input/AFE histories when loaded through V31.
 
 The native no-SIM Home checkpoint has not been reached by this cold reboot.
+The subsequent [separate replacement-job output owner](receive-job-epochs.md)
+records four real native commands and their next-PC commits, then allows only
+the last original triplet to consume its existing approval. The coherent
+`runs/persistent-job2-first-input-20261104-012028/pre-new-input.ppst` archive
+is at CPU51805875/device100908884 before global165's first input. Original
+continuation words total480; all164 original and four replacement commands
+remain pending, and the replacement input budget remains zero. Its SHA-256 is
+`5314a31e49c83846ef1e46dc11e90a79040c9e6b1064a5458afe169b9f884a6d`.
+No replacement-job word or terminal callback is established by this capture.
+
 Confirmed scope remains durable native bytes/ownership, actual protected-file
 reads/checksums and same-byte updates, and the tested original-job prefix and
 receive contexts, observed cancellation and the bounded old in-flight drain
-through163. Changed-setting persistence, the final old triplet, the new job, full cold Home and
+through164. Changed-setting persistence, new-job inputs, full cold Home and
 native power-off remain separate acceptance work. Desktop automation remains
 disabled; the user lifted the commit hold on2026-11-04.

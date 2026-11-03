@@ -269,7 +269,7 @@ def validated_cancellation(state, records):
     return pre
 
 
-def validate_live_drain(read, pre):
+def validate_live_drain(read, pre, *, following_output_end=None):
     """The old unread FIFO, rather than the newly active scheduler, owns this tail."""
     def words(address,count):
         _guard(type(address) is int and not address&3 and 0<=address<address+4*count<=0x100000,
@@ -291,8 +291,11 @@ def validate_live_drain(read, pre):
         _guard(timer==JOB and queue[5]==target, 'the native unlink-before-replacement timer context changed')
     else:
         replacement=words(active,11);issued=replacement[5]
+        following=(following_output_end==target+4 and type(following_output_end) is int
+                   and job[6]==queue[23]==target-1)
         _guard(timer==active and replacement[:5]==(*CALLBACKS,548,2740)
-            and issued in (0,4) and replacement[6:]==(0,548 if issued else 0,issued,0,0)
+            and (issued in (0,4) or following and issued==8)
+            and replacement[6:]==(0,548 if issued else 0,issued,0,0)
             and queue[5]==target+issued
             and all(queue[7+index%16]==active for index in range(target,queue[5])),
             'only the observed first replacement MCU queue batch may coexist; it receives no input credit')

@@ -45,9 +45,9 @@ class DMAIdleStatus:
     def owns(address):
         return type(address) is int and BASE <= address < END
 
-    def record_external_transfer_start(self,expected_previous=0):
+    def record_external_transfer_start(self,expected_previous=0,*,native_request_sha256=None,native_configuration_writes=None):
         """Retire reset-idle authority when the separate SIM engine really starts."""
-        if (type(expected_previous) is not int or expected_previous not in (0,1)
+        if (type(expected_previous) is not int or not 0 <= expected_previous < 512
                 or type(self.accepted_dma_starts) is not int or self.accepted_dma_starts != expected_previous
                 or self.known_quiet is not (expected_previous == 0)):
             self._reject('a fresh SIM transfer must follow the exact retained start history',
@@ -55,10 +55,18 @@ class DMAIdleStatus:
         if self.quiet_stop_pending:
             self._reject('a real transfer cannot replace an unfinished quiet stop/ack',
                          address=QUIET_STOP, width=4)
+        if expected_previous>=2 and (type(native_request_sha256) is not str or len(native_request_sha256)!=64
+                or any(c not in '0123456789abcdef' for c in native_request_sha256)
+                or type(native_configuration_writes) is not int or native_configuration_writes!=3*(expected_previous+1)):
+            self._reject('later transfer lacks its actual fresh INS hash and complete native three-store prefix',
+                         address=QUIET_STOP,width=4)
         self.accepted_dma_starts += 1
         self.known_quiet = False
-        self.recent.append(dict(operation='external_sim_channel5_start', address=QUIET_STOP,
-                                width=4, value=0x8000))
+        row=dict(operation='external_sim_channel5_start',address=QUIET_STOP,width=4,value=0x8000)
+        if expected_previous>=2:
+            row.update(command_serial=expected_previous+1,native_request_sha256=native_request_sha256,
+                       native_configuration_writes=native_configuration_writes)
+        self.recent.append(row)
 
     def _reject(self, detail, *, address, width):
         self.rejected += 1

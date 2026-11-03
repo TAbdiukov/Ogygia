@@ -78,6 +78,7 @@ class VirtualReceiveJobUnderflowInputs:
         self._last_tick = self._first_tick = None
         self._afe_start = self._vbi_notification = None
         self.configure_cancellation_snapshot(cancellation_snapshot)
+        self._following = None
         if afe_start_snapshot is not None or vbi_notification_snapshot is not None:
             self.configure_audio_active_provenance(afe_start_snapshot=afe_start_snapshot,
                 vbi_notification_snapshot=vbi_notification_snapshot)
@@ -99,6 +100,11 @@ class VirtualReceiveJobUnderflowInputs:
         if callback is not None and not callable(callback):
             raise ValueError('Native receive cancellation snapshot must be callable or None')
         self._cancellation = callback
+
+    def configure_following_requests_snapshot(self, callback=None):
+        if callback is not None and not callable(callback):
+            raise ValueError('Following MCU-only request snapshot must be callable or None')
+        self._following = callback
 
     def _ordinary(self, address, size):
         _guard(type(address) is int and type(size) is int and size > 0 and any(
@@ -245,8 +251,8 @@ class VirtualReceiveJobUnderflowInputs:
                'captured MCU gain-code word is not a known raw32-bit request')
         return count, slot, digest, gain_code
 
-    def _gain_proof(self, gain_code):
-        channel = channel_for(self._serial)
+    def _gain_proof(self, gain_code, *, logical_serial=None):
+        channel = channel_for(self._serial if logical_serial is None else logical_serial)
         band = 2 if channel <= 124 or channel >= 975 else 3
         row = 1 if gain_code & 0x1000 else 0
         offset = 0x08236F20 + 0x18 * (band - 2) + 12 * row
@@ -268,12 +274,31 @@ class VirtualReceiveJobUnderflowInputs:
                'native gain-correction provenance changed during one test triplet')
         return 24 * quotient - adjustment + 12 - correction, table_digest
 
-    def _job_proof(self, count, cancellation=None):
+    def _following_proof(self,cancellation,count):
+        if (cancellation is None or self._serial!=cancellation[1]['effective_target']
+                or self._words_at(0xBB624,1)[0]==count):return None
+        _guard(self._following is not None and self._serial==count==164 and self._words==477+self._stage,
+            'the final old triplet requires the separate following MCU output owner')
+        snapshot=self._following()
+        # This path runs for only the three final old words. Future job words
+        # use their own one-record queries; no mutable-history cache is assumed.
+        source_digest=_digest([self._query(serial)['request'] for serial in range(1,count+1)])
+        if self._stage:
+            _guard(self._triplet.get('following_output_epoch_sha256')==_digest(snapshot)
+                and self._triplet.get('following_original_request_history_sha256')==source_digest,
+                'one final old triplet changed its actual following output history')
+        from .dsp_runtime_request_epoch import validated_output_batch
+        end,last_tick=validated_output_batch(snapshot,original_request_history_sha256=source_digest,
+            last_original_request_sha256=_digest(self._query(count)['request']),cancellation_snapshot=cancellation[0])
+        _guard(self._clock is not None and last_tick<self._clock(), 'old tail cannot precede the actual following commits')
+        return dict(snapshot=snapshot,global_output_end=end,source_digest=source_digest)
+
+    def _job_proof(self, count, cancellation=None, following=None):
         words = self._words_at(JOB, 11)
         target=JOB_TARGET if cancellation is None else cancellation[1]['effective_target']
         if cancellation is not None:
             from .native_receive_job_cancellation import validate_live_drain
-            validate_live_drain(self._read,cancellation[1])
+            validate_live_drain(self._read,cancellation[1],following_output_end=(following['global_output_end'] if following else None))
         _guard(words[:5] == (*JOB_CALLBACKS, JOB_WRAP, target) and words[10] & 0xFF == 0
                and (cancellation is not None or self._ordinary(0x6AE5C, 8) == struct.pack('<2I', JOB, 0x1583D0)),
                'identified job callbacks, wrap, target, flags or timer credit source changed')
@@ -286,7 +311,8 @@ class VirtualReceiveJobUnderflowInputs:
                and result == self._serial - 1 and issued - consumed <= 16 and result - consumed < 4,
                'native job/result counters do not identify the next bounded request or FIFO has no space')
         output_producer=queue[5] if cancellation is not None else issued
-        _guard(self._words_at(0xBB620, 2) == (output_producer, count) and 0 <= output_producer - count <= 4,
+        output_consumer=following['global_output_end'] if following else count
+        _guard(self._words_at(0xBB620, 2) == (output_producer, output_consumer) and 0 <= output_producer - output_consumer <= 4,
                'actual MCU request ring counters differ from issued job/captured output history')
         _guard(limit in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP) and issued <= limit
                and issue_index == issued % JOB_WRAP and consume_index == consumed % JOB_WRAP
@@ -305,6 +331,8 @@ class VirtualReceiveJobUnderflowInputs:
                    'the first four native queue/filter results must already exist')
         if cancellation is not None:
             state.update(native_cancellation_sha256=_digest(cancellation[0]),effective_target=target)
+        if following is not None:
+            state.update(following_output_epoch_sha256=_digest(following['snapshot']),global_output_consumer=output_consumer)
         return state
 
     def _empty_boundary_proof(self, count, slot, job):
@@ -543,7 +571,7 @@ class VirtualReceiveJobUnderflowInputs:
                    and epoch == tuple(value + 1 for value in previous['epoch']),
                    'the first MCU audio-state10 callback must follow its actual pending-request transition')
 
-    def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False):
+    def _context(self, pc, sp, count, slot, expected_gain, empty_boundary=False, following=None):
         immediate = slot < 3
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x80 <= 0x4000A000,
                'native caller frame is outside bounded SRAM')
@@ -618,6 +646,15 @@ class VirtualReceiveJobUnderflowInputs:
         channels = struct.unpack('<4H', self._ordinary(0xBB5F4, 8))
         gains = struct.unpack('<4h', self._ordinary(0xBB600, 8))
         expected_channels = tuple(channel_for(count - 3 + index) for index in range(4))
+        if following is not None:
+            _guard(not immediate and slot==3 and self._serial==164, 'following outputs cannot transfer ownership of a new input')
+            expected_channels=tuple(channel_for(index+1) for index in range(4))
+            expected_gains=[]
+            for index,row in enumerate(following['snapshot']['requests']):
+                words=row['bsi_data_words'];port=0x80220068+0x10*index
+                code=words.get(port,words.get(str(port)))
+                expected_gains.append(self._gain_proof(code,logical_serial=index+1)[0])
+            _guard(gains==tuple(expected_gains), 'following native gain array lost its own accepted output provenance')
         _guard(channels == expected_channels, 'current native channel array is not the latest captured request batch')
         batch = (self._serial - 1) // 4 + 1
         if immediate:
@@ -671,11 +708,12 @@ class VirtualReceiveJobUnderflowInputs:
                'only the next logical request exact ordered halfword reads are admitted')
         cancellation = self._cancellation_proof()
         count, slot, request_digest, gain_code = self._request_proof(cancellation)
-        job = self._job_proof(count,cancellation)
+        following = self._following_proof(cancellation,count)
+        job = self._job_proof(count,cancellation,following)
         empty_boundary = self._empty_boundary_proof(count, slot, job)
         expected_gain, gain_table_digest = self._gain_proof(gain_code)
         first_sp, channels, gains, coexisting_audio_request, active_audio, omitted_marker = self._context(
-            pc, sp, count, slot, expected_gain, empty_boundary)
+            pc, sp, count, slot, expected_gain, empty_boundary,following)
         batch = (self._serial - 1) // 4 + 1
         tick, epoch, marker_history = self._timing_proof(*prefix, batch, slot, empty_boundary,
             active_audio, omitted_marker)
@@ -686,6 +724,10 @@ class VirtualReceiveJobUnderflowInputs:
                                  coexisting_active_audio_state=active_audio, audio_marker_omitted=omitted_marker,
                                  audio_marker_history=marker_history)
             self._triplet_request_digest = request_digest
+            if following is not None:
+                self._triplet.update(following_output_epoch_sha256=_digest(following['snapshot']),
+                    following_original_request_history_sha256=following['source_digest'],
+                    following_global_output_end=following['global_output_end'])
             if slot == 0:
                 self._batch = dict(number=batch, channels=channels, gains=gains, epoch=epoch)
         else:

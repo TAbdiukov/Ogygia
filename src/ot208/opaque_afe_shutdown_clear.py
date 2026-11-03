@@ -54,6 +54,13 @@ class OpaqueAFEShutdownClear:
         self._read, self._regs, self._off, self._operation, self._analog, self._afe = callbacks
         self._issued = self._completed = self._board_store = self._global_store = self._flag_store = False
         self._step = self._entry = self._frame = self._parents = self._last_pc = None
+        self._successor_snapshot = None
+
+    def configure_native_successor(self, snapshot):
+        """Bind a host-only prospective CPU receipt, never reconstructed history."""
+        if not callable(snapshot) or self._successor_snapshot is not None:
+            raise ValueError('AFE shutdown successor requires one fresh native receipt callback')
+        self._successor_snapshot = snapshot
 
     @property
     def sequence_pending(self):
@@ -97,6 +104,22 @@ class OpaqueAFEShutdownClear:
               'actual retained shutdown owners are missing')
         request, power = off.get('input'), off.get('captured_native_power_output')
         zero = analog.get('captured_shutdown_zero')
+        expected_word = 0 if self._global_store and self._board_store else 1
+        if self.backing.get(ADDRESS) != expected_word:
+            callback = getattr(self, '_successor_snapshot', None)
+            successor = callback() if callable(callback) else None
+            guard(self._completed and expected_word == 0 and self.backing.get(ADDRESS) == 1
+                and exact_fields(successor, dict(source='continuously-observed-native-shutdown-asset-operation',
+                    program_serial=13,address=ADDRESS,width=2,value=1,pc=0x081845A2,
+                    known_mask=1,unknown_mask=0xFFFE,clobber_gate=0x08184B36,
+                    board_store_validated=True,global_store_observed=True,
+                    configuration_board_store_validated=True,configuration_global_store_observed=True))
+                and successor.get('source_clear_sha256') == digest(self.snapshot())
+                and all(type(successor.get(key)) is str and len(successor[key]) == 64
+                    and all(c in '0123456789abcdef' for c in successor[key])
+                    for key in ('request_sha256','enqueue_sha256','dequeue_sha256')),
+                'a later operation1 requires its separate actual producer/store/clobber receipt')
+            expected_word = 1
         guard(off.get('enabled') is True and type(off.get('issued_test_inputs')) is int
             and off['issued_test_inputs'] == 1
             and exact_fields(request, dict(address=0x80500208, width=2, value=0, pc=0x080D8EE8, cycle_serial=12))
@@ -123,7 +146,7 @@ class OpaqueAFEShutdownClear:
             and afe.get('pending_engine_request') is True
             and afe.get('mcu_start_requests') == 1
             and type(self.backing.get(ADDRESS)) is int
-            and self.backing[ADDRESS] == (0 if self._global_store and self._board_store else 1)
+            and self.backing[ADDRESS] == expected_word
             and afe.get('shared_operation_bus_word') == self.backing[ADDRESS],
             'only the retained MCU R/W bit0 may be cleared; unknown upper15 are not a full word')
         # This is the sole derived live field; every original request record is

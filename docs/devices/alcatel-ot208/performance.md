@@ -224,3 +224,49 @@ not adopted. Existing measured optimizations remain unchanged.
 External source candidates, four complete end-state archives and the report
 remain in `research/performance-register-locals-20261103-225507` under the local
 OT-208 runtime directory. This experiment is not a new speed improvement.
+
+## Reusing an identical RGB projection — 2026-11-04
+
+**Implemented and measured:** following OT-756's separation of native pixels
+from their host color projection, OT-208 reuses the previous immutable RGB bytes
+when the newly constructed canvas and geometry match. Every descriptor/window
+check, complete source read, ROI composition, hash, frame number and callback
+still executes. A changed pixel is decoded normally. No guest instruction,
+transfer, source validation, clock or saved field is skipped or added.
+
+The external `performance-identical-rgb-20261104` experiment uses immutable
+reference/candidate copies of7e141b2; only `src/ot208/display.py` differs.
+Each leg begins with the same genuine native Home archive. A separate capture
+retains its decoded native canvas and performs1000 identical validated partial
+transfers using the real native register/window/source state. This is a host
+projection workload, not1000 firmware-generated display events.
+
+| Variant | Two wall samples for1000 transfers | Median |
+| --- | --- | --- |
+| Original conversion |30,350.440 /26,224.548ms |28,287.494ms |
+| Reused immutable projection |739.144 /696.055ms |717.600ms |
+
+The ordered reference/candidate/candidate/reference median reduction is97.46%
+for this repeated-frame workload. Source hashes remain unchanged during every
+leg, and the final transfer metadata/pixel hashes agree. This is not an overall
+emulator speed, native FPS or physical-timing claim.
+
+Four following1,000,000-admission Home controls emit no frames and produce
+identical complete archives apart from `created_utc`. Their15.85/17.04/17.89/
+20.06-second wall samples do not measure the optimized display path. A separate
+native editor reference/candidate pair executes2,000,000 admissions each,
+199019062→201019062, device499952062, and seven real new frames. Every CPU bank,
+ordinary-memory/blob payload and serialized model history matches. Its43.71/
+46.47-second wall samples during concurrent bring-up do not establish an
+end-to-end speed gain. The optimization is retained for the directly measured
+projection reduction with exact native-state equivalence.
+
+Seven new preservation checks plus existing LCD/display checks pass84 cases
+with zero skips. They cover unchanged transfers retaining fresh reads, hashes,
+frame callbacks and metadata; source changes outside the ROI; one changed
+pixel; and descriptor/window/short-read/read-error rejection after an identical
+frame. Normal archive loading continues to validate RGB against native bytes.
+The harness records and excludes two setup mistakes before measurement: the
+LCD owner's path and an initially unseeded retained canvas for a partial ROI.
+Firmware, source copies, reports and all six complete control archives remain
+external under the named research directory.

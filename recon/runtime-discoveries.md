@@ -685,3 +685,30 @@ clobbers are separately verified. The46 focused checks pass0skip. This developme
 component is not installed by normal endpoints; production RX IRQ, general
 UART/AT and physical timing remain unsupported or UNKNOWN. See the device's
 uart-native-receive-lookahead.md for source/state hashes and scope.
+
+The subsequent checked runtime slice executes replacement MCU outputs165..168
+with their own native stores/commits and then the final original164 triplet.
+The original continuation ends at480 words; the new job remains at zero input
+words in this slice. The genuine next consumer is global165/relative1, with
+separate queue/channel/gain provenance. Full V33 archives retain both owners.
+
+The TEST SIM third SELECT7F20 now executes real INS, positive-time DMA2-byte
+send, local9F16 result, native IRQ and cleanup through the fourth pre-INS.
+DISPROVED: any retained receive record should suppress T0END. Only an unfinished
+receive owner may do so; the completed first GET RESPONSE was hiding a later
+send result. The IDLE fence remains unchanged. SIM-present Home is still open.
+
+Shutdown's new known0 operation executes native OR1/configuration clobber and
+nine-prefix/838 publication before the next essential idle read. Its historical
+earlier clear receipt remains immutable; a separately proved new native write
+supersedes only the current partial representative. No new idle/start value or
+final-off event is included in this checked slice. The immutable-index runtime
+regression group passes120 cases with zero skips.
+
+Measured display optimization: identical validated native pixel canvases reuse
+immutable RGB projection bytes while all source reads, validation, metadata and
+events remain fresh. The1000-repeat captured-buffer workload's median falls
+from28,287.494ms to717.600ms (97.46%). All six control archives agree within
+their corresponding Home/editor workload, including seven actual editor
+frames, apart from creation timestamps.84 LCD/display checks pass0skip. This is
+a bounded host-projection result; overall native throughput remains unproved.

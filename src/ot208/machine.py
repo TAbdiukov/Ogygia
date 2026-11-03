@@ -86,6 +86,7 @@ from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
 from .virtual_receive_job_underflow import VirtualReceiveJobUnderflowInputs
 from .native_receive_job_cancellation import NativeReceiveJobCancellation
+from .dsp_runtime_request_epoch import DSPRuntimeRequestEpoch
 from .opaque_debug_assert import OpaqueDSPDebugControl
 from .opaque_audio_control import OpaqueDSPAudioControl
 from .opaque_vlb_control import OpaqueAFEVLBControl
@@ -247,7 +248,8 @@ class OT208Board:
         if shutdown_program is not None:
             value = shutdown_program.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
-                if shutdown_program.sequence_pending:
+                if (shutdown_program.sequence_pending
+                        and getattr(self.machine, '_active_opaque_control', None) is not shutdown_program):
                     self.machine.arm_opaque_control_sequence(shutdown_program)
                 return value
         commanded_off = getattr(self.machine, 'virtual_commanded_off', None)
@@ -895,6 +897,11 @@ class OT208Board:
                 pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_first_wt_stop_output', **wt_stop.snapshot())
             return
+        runtime_epoch = getattr(self.machine, 'dsp_runtime_request_epoch', None)
+        if (runtime_epoch is not None and runtime_epoch.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_replacement_dsp_request', **runtime_epoch.trace_snapshot())
+            return
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if (runtime is not None and runtime.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
@@ -1320,6 +1327,8 @@ class OT208Machine(CoreMachine):
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
         self.native_receive_job_cancellation = None
+        self.dsp_runtime_request_epoch = None
+        self._receive_request_epoch_code_hooks = None
         self._receive_cancellation_code_hooks = self._receive_cancellation_write_hooks = None
         self.virtual_calibration_failure = None
         self.virtual_frame_marker = None
@@ -2021,7 +2030,7 @@ class OT208Machine(CoreMachine):
                         dma_snapshot=lambda: self.sim_dma.snapshot(),
                         instructions_per_qbit=p.tdma_divisor, enabled=True)
                     self.sim_dma = SIMDMAChannel(self.firmware.data,
-                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        memory_read=self.read, registers=lambda n: self.cpu.reg(n),
                         card_snapshot=self.virtual_sim_card.snapshot, idle_snapshot=self.board.dma.snapshot,
                         clock=self.device_clock, card_transmit=self.virtual_sim_card.accept_dma_transmit,
                         on_start=self.board.dma.record_external_transfer_start,
@@ -2172,6 +2181,18 @@ class OT208Machine(CoreMachine):
             self._receive_cancellation_write_hooks = [self.uc.hook_add(UC_HOOK_MEM_WRITE,
                 self.observe_receive_cancellation_store, begin=begin-63, end=end)
                 for begin,end in receipt.ordinary_write_ranges]
+            self.dsp_runtime_request_epoch = DSPRuntimeRequestEpoch(self.firmware.data,
+                memory_read=self.diagnostic_memory_read,registers=lambda n:self.cpu.reg(n),
+                peer_snapshot=self.board.dsp_peer.snapshot,bsi_snapshot=self.bsi.snapshot,bpi_snapshot=self.bpi.snapshot,
+                tdma_enable_snapshot=lambda:{address:self.board.config.get(address) for address in(0x80200158,0x8020015C)},
+                original_request_snapshot=self.dsp_runtime_request.snapshot,
+                cancellation_snapshot=self.native_receive_job_cancellation.snapshot,
+                original_receive_snapshot=self.virtual_receive_job_underflow.snapshot,
+                device_clock=self.device_clock,enabled=True)
+            self._receive_request_epoch_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+                self.observe_receive_request_epoch_instruction,begin=pc,end=pc)
+                for pc in self.dsp_runtime_request_epoch.hook_pcs]
+            self.virtual_receive_job_underflow.configure_following_requests_snapshot(self.dsp_runtime_request_epoch.initial_output_snapshot)
         self.flash = NorFlash(p.manufacturer_id, p.device_id,
             writable_regions=((0x3A0000, 0x3F8000),) if p.variant == UNLOCKED_VARIANT else (),
             erase_sectors=NATIVE_ERASE_SECTORS if p.variant == UNLOCKED_VARIANT else (),
@@ -2274,6 +2295,11 @@ class OT208Machine(CoreMachine):
         if owner is not None and self._check_opaque(owner.observe_instruction, address):
             self.trace('boot', 'native_receive_job_cancellation', **owner.snapshot())
 
+    def observe_receive_request_epoch_instruction(self, uc, address, width, user):
+        owner = self.dsp_runtime_request_epoch
+        if owner is not None and self._check_opaque(owner.observe_instruction,address):
+            self.trace('boot','native_replacement_dsp_request_commit',**owner.trace_snapshot())
+
     def observe_receive_cancellation_store(self, uc, access, address, width, value, user):
         owner = self.native_receive_job_cancellation
         if owner is not None:
@@ -2328,6 +2354,7 @@ class OT208Machine(CoreMachine):
             enabled=True)
         self.virtual_commanded_off, self.opaque_afe_shutdown_clear = policy, clear
         self.shutdown_audio_programming = program
+        clear.configure_native_successor(program.operation_authority)
 
     def read(self, address, size):
         self.check_ordinary_memory_read(address, size)
@@ -2651,6 +2678,7 @@ class OT208Machine(CoreMachine):
                  else 'opaque_afe_operation_reassert' if control is getattr(self, 'opaque_afe_audio_operation_reassert', None)
                  else 'opaque_third_afe_operation_reassert' if control is getattr(self, 'opaque_third_afe_audio_operation_reassert', None)
                  else 'opaque_afe_shutdown_clear' if control is getattr(self, 'opaque_afe_shutdown_clear', None)
+                 else 'opaque_shutdown_audio_operation' if control is getattr(self, 'shutdown_audio_programming', None)
                  else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
                  else 'nonessential_opaque_sim_t0_diagnostics' if control is getattr(self, 'opaque_sim_t0_diagnostics', None)
@@ -2717,6 +2745,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_third_afe_operation_reassert_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_afe_shutdown_clear', None):
                 self.trace('boot', 'native_afe_shutdown_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'shutdown_audio_programming', None):
+                self.trace('boot', 'native_shutdown_audio_operation_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_t0_diagnostics', None):
@@ -3345,6 +3375,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_deferred_receive_underflow', None) is not None else None),
                     native_receive_job_cancellation=(self.native_receive_job_cancellation.snapshot()
                         if getattr(self, 'native_receive_job_cancellation', None) is not None else None),
+                    dsp_runtime_request_epoch=(self.dsp_runtime_request_epoch.snapshot()
+                        if getattr(self, 'dsp_runtime_request_epoch', None) is not None else None),
                     virtual_receive_job_underflow=(self.virtual_receive_job_underflow.snapshot()
                         if getattr(self, 'virtual_receive_job_underflow', None) is not None else None),
                     opaque_dsp_word=self.opaque_dsp_word.snapshot() if self.opaque_dsp_word is not None else None,
