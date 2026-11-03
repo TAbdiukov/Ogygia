@@ -310,3 +310,32 @@ The report SHA-256 is
 Two initial candidate load failures caused by an omitted device-definition
 directory are recorded and excluded before timing or guest execution. The
 identical frozen definitions were supplied before all candidate measurements.
+
+## Fixed-slot register-cache experiment — 2026-11-04
+
+An external candidate replaced the per-MMIO lazy register-cache dictionary
+with sixteen slots and a distinct unread sentinel. Each access still started
+fresh, called the original CPU reader on its first use of a register and
+retained its exact result, including `None`; it cached no hardware proof or
+device value. This candidate was not applied to the repository.
+
+Four immutable reference/candidate/candidate/reference controls normally load
+the genuine final-AFE shutdown state and each execute exactly4,000,000 native
+admissions,217028221→221028221, device541389053→545389053. Every complete
+archive payload, CPU bank, memory byte and model history agrees apart from
+`created_utc`, and all source hashes remain unchanged. Wall samples are
+1.2770/1.0860/1.0897/1.0180s; process CPU samples are
+1.265625/1.046875/1.078125/1.000000s. The reference spread exceeds the apparent
+median difference during concurrent development, and the final reference is
+faster than either candidate. These samples establish no stable overall gain;
+the candidate is not adopted.
+
+The external report is
+`research/performance-register-cache-list-v3-20261104/benchmark.json`, SHA256
+`97ef6eaba9bd8c9cef7d8bc56d54b20f34255654dad153c9ab98e154743a86bf`.
+The initial harness was interrupted because it repeatedly recomputed source
+manifests after timing. A separate corrected short control then revealed that
+one run quantum had stopped after7299 admissions at a device boundary; its
+15–31ms CPU samples are insufficient for a performance claim. Both earlier
+artifacts are retained and excluded. The accepted bounded trace and RGB
+projection optimizations remain unchanged.

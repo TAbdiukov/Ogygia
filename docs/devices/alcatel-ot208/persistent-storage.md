@@ -39,6 +39,14 @@ not a native filesystem-drained or physical power-off indication.
 The shared NVRAM import/export/delete menu remains separate and unsupported;
 the container is not a generic imported-phone NVRAM format.
 
+The [verified virtual shutdown](virtual-rtc-power-off.md) reaches the native
+NV/disk/FS returns and both RTC commands before the virtual cut. The host then
+commits the completed NOR/virtual-record pair once. A fresh reset restores
+identical mapped filesystem bytes and all four registered records/two paths
+with clocks0. This establishes durable data at reset, not a complete second
+boot or changed-setting persistence. A required flush failure retains its
+separate storage error even when the native power-off request is accepted.
+
 ## Format and ownership
 
 `ot208.persistence.OT208PersistentStorage` exposes `restore(machine)`,

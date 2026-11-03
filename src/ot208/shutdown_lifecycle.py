@@ -120,6 +120,20 @@ class NativeShutdownLifecycle:
               'native checkpoint PC or unaccepted RTC transaction changed')
         self._code();r=self._registers();storage=self._storage_state();tick=self._tick()
         index=len(self._calls)
+        if index and pc==self._calls[-1]['pc']:
+            # A normal archive can pause in this code hook before the original
+            # instruction executes. Re-entering that exact, unchanged boundary
+            # must not mint a second call/return receipt. Device ticks advance
+            # with every native admission, so a later duplicate still rejects.
+            prior=self._calls[-1]
+            frame=self._ordinary(r[13]-16 if index==1 else r[13],16 if index==1 else 8).hex()
+            guard(not self._rtc_commands and tick==prior['device_tick']
+                and r==prior['registers']and storage==prior['storage']
+                and frame==prior['observed_frame_hex']and self._task_context()==self._task
+                and self._ordinary(0x96A3D,1)==b'\1',
+                'a repeated checkpoint is not the exact saved pre-instruction boundary')
+            if index>1:self._context(r[13])
+            return False
         guard(index<len(HOOK_PCS)and pc==HOOK_PCS[index],'shutdown checkpoints are missing, repeated or reordered')
         if index==0:
             task=self._task_context()

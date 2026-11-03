@@ -38,3 +38,37 @@ Detailed evidence is in [registered receive callers](receive-nvram-caller-contex
 [final shutdown cleanup](shutdown-final-cleanup.md). Existing no-SIM Home and
 native IMEI acceptance remain separate from these initialization/shutdown
 branches.
+
+## Completed-transfer fences and native virtual power-off
+
+The independent immutable Git tree
+`c7bc557419472628be47d50b7aeb9b90dc11ba1d` passes228 configured checks,
+zero skips, in709.65s, with unchanged production/test source hashes.
+Documentation changes after this freeze do not change executable/test files.
+The group covers installed completed-DMA IDLE and IRQ fences; exact older
+history migration; shutdown's retained-OFF masked return; saved-hook replay;
+the virtual RTC actuator; native one-store power-off and external storage
+restore; CLI/window/audio/state controls; and existing native Home/Hash/IMEI.
+
+The accepted real power-off capture is
+`runs/native-virtual-power-off-20261104-061500/powered-off.ppst`, SHA256
+`d5aafd11e68b0d9a77ae1f3fbfe9f2cad9282af77c6ab8488a6d7f68a31f4e78`.
+The original H16 store at080DC686 is followed by the virtual cut at080DC688,
+CPU227402971/device551763803. The full22,566-node model restores exactly;
+three further run calls preserve the complete phone without advancing time.
+The external completed storage pair commits once and restores identical
+filesystem bytes and four registered records/two paths at fresh clocks0.
+
+Four real-archive SDL-dummy checks verify native pixels, frozen input/audio,
+shared slot save/load, Reset availability and a normal CLI loaded-off session
+with its actual external storage flush. The separate100-case host group
+covers paused serial endpoints and required flush failures. These tests do
+not automate the desktop or establish physical keyboard acceptance.
+
+SIM boot still stops at a later pending-card CTIRQ1 fence after75 completed
+card transactions; its new category is a separate investigation. Physical
+PMIC behavior, full post-shutdown reboot, changed-setting durability and
+shared physical-keyboard acceptance remain outside this group's result.
+See [virtual power-off](virtual-rtc-power-off.md),
+[IRQ recovery](sim-dma-irq-recovery-fence.md) and
+[the current milestone scope](runtime-feature-milestones.md).

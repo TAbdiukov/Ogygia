@@ -86,6 +86,7 @@ from .shutdown_final_zero import AnalogShutdownFinalZero
 from .shutdown_final_cleanup import VirtualShutdownFinalOffInput,OpaqueAFEFinalShutdownClear
 from .virtual_shutdown_audio_start import VirtualShutdownAudioStart
 from .shutdown_lifecycle import NativeShutdownLifecycle
+from .virtual_rtc_power_off import VirtualRTCPowerOff, CUT_PC as RTC_POWER_OFF_PC
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .audio_runtime_factory import followup_resources
@@ -126,7 +127,9 @@ from .virtual_auxadc import VirtualAuxiliaryADC
 from .dma_idle import DMAIdleStatus
 from .sim_startup import SIMPassiveStartup
 from .opaque_idle_emi_fence import OpaqueIdleEMIFenceRead
+from .completed_sim_dma_fence import NativeSIMDMAStatusReceipt, OpaqueCompletedSIMDMAEMIFence
 from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead
+from .completed_sim_dma_irq_fence import OpaqueCompletedSIMDMAIRQFence
 from .opaque_sim_status import OpaqueSIMStatusRead
 from .opaque_sim_control import OpaqueSIMControlRead
 from .opaque_sim_status_second import OpaqueSIMSecondStatusRead
@@ -139,6 +142,7 @@ from .opaque_sim_deactivation_probe import OpaqueSIMDeactivationProbe
 from .virtual_sim_deactivation import VirtualSIMDeactivation
 from .opaque_sim_retry_status import OpaqueSIMRetryStatusRead
 from .virtual_sim_initial_retries import VirtualSIMInitialRetries
+from .opaque_shutdown_sim_off_probe import OpaqueShutdownSIMOffProbe
 from .virtual_fm_no_ack import VirtualFMNoAck
 from .virtual_fm_id_no_ack import VirtualFMIDNoAck
 from .fm_irq_spill import FMIRQSpillRestore
@@ -626,12 +630,15 @@ class OT208Board:
                         getattr(self.machine, 'opaque_audio_off_control', None),
                         getattr(self.machine, 'opaque_second_audio_off_control', None),
                         getattr(self.machine, 'opaque_third_audio_off_control', None),
+                        getattr(self.machine, 'opaque_completed_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
+                        getattr(self.machine, 'opaque_completed_sim_dma_fence', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
                         getattr(self.machine, 'opaque_sim_status_second', None),
                         getattr(self.machine, 'opaque_sim_retry_status', None),
                         getattr(self.machine, 'opaque_sim_control', None),
+                        getattr(self.machine, 'opaque_shutdown_sim_off_probe', None),
                         getattr(self.machine, 'virtual_sim_initial_retries', None),
                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                         getattr(self.machine, 'virtual_fm_no_ack', None),
@@ -691,6 +698,9 @@ class OT208Board:
         if sim_dma is not None and (0x80030500 <= address < 0x80030600 or address == 0x80030000):
             value = sim_dma.read_override(address, width, pc=reg(15), sp=reg(13))
             if value is not None:
+                receipt = getattr(self.machine, 'sim_dma_status_receipt', None)
+                if receipt is not None and address == 0x80030000:
+                    receipt.observe_native_read(address, width, value, pc=reg(15), sp=reg(13))
                 return value
         if self.dma is not None and 0x80030000 <= address < 0x80031000:
             value = self.dma.read_override(address, width)
@@ -835,6 +845,9 @@ class OT208Board:
                                         getattr(self.machine, 'opaque_sim_diagnostics', None),
                                         getattr(self.machine, 'opaque_sim_deactivation_probe', None),
                                         getattr(self.machine, 'opaque_sim_retry_status', None),
+                                        getattr(self.machine, 'opaque_completed_sim_dma_fence', None),
+                                        getattr(self.machine, 'opaque_completed_sim_dma_irq_fence', None),
+                                        getattr(self.machine, 'opaque_shutdown_sim_off_probe', None),
                                         getattr(self.machine, 'virtual_sim_initial_retries', None),
                                         getattr(self.machine, 'virtual_fm_no_ack', None),
                                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
@@ -1039,12 +1052,15 @@ class OT208Board:
                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
                         getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None),
+                        getattr(self.machine, 'opaque_completed_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
+                        getattr(self.machine, 'opaque_completed_sim_dma_fence', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
                         getattr(self.machine, 'opaque_sim_status_second', None),
                         getattr(self.machine, 'opaque_sim_retry_status', None),
                         getattr(self.machine, 'opaque_sim_control', None),
+                        getattr(self.machine, 'opaque_shutdown_sim_off_probe', None),
                         getattr(self.machine, 'virtual_sim_initial_retries', None),
                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                         getattr(self.machine, 'virtual_fm_no_ack', None),
@@ -1439,6 +1455,8 @@ class OT208Machine(CoreMachine):
         self.virtual_shutdown_audio_start = None
         self.native_shutdown_lifecycle = None
         self._shutdown_lifecycle_code_hooks = None
+        self.virtual_rtc_power_off = None
+        self._virtual_rtc_power_off_code_hook = None
         self.native_audio_programming_epoch = None
         self.virtual_keytone_epoch = None
         self.keytone_power_output_epoch = None
@@ -1469,6 +1487,9 @@ class OT208Machine(CoreMachine):
         self.opaque_analog_audio_power_low2_clear = None
         self.opaque_second_analog_audio_power_low2_clear = None
         self.opaque_idle_emi_fence = None
+        self.sim_dma_status_receipt = None
+        self.opaque_completed_sim_dma_fence = None
+        self.opaque_completed_sim_dma_irq_fence = None
         self.opaque_idle_emi_recovery = None
         self.opaque_sim_status = None
         self.opaque_sim_status_second = None
@@ -1482,6 +1503,7 @@ class OT208Machine(CoreMachine):
         self.virtual_sim_deactivation = None
         self.opaque_sim_retry_status = None
         self.virtual_sim_initial_retries = None
+        self.opaque_shutdown_sim_off_probe = None
         self.virtual_fm_no_ack = None
         self.virtual_fm_id_no_ack = None
         self.idle_sleep = None
@@ -2362,6 +2384,16 @@ class OT208Machine(CoreMachine):
             self.opaque_idle_emi_recovery = OpaqueIdleEMIRecoveryRead(self.firmware.data,
                 memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
                 bus_snapshot=idle_bus_snapshot, enabled=True)
+            if self.virtual_sim_card is not None and self.sim_dma is not None:
+                completed_dma_callbacks = dict(dma_snapshot=self.board.dma.snapshot,
+                    sim_dma_snapshot=self.sim_dma.snapshot, card_snapshot=self.virtual_sim_card.snapshot,
+                    registers=lambda n: self.cpu.reg(n), instruction_clock=self.instruction_clock,
+                    device_clock=self.device_clock, enabled=True)
+                self.sim_dma_status_receipt = NativeSIMDMAStatusReceipt(self.firmware.data,
+                    **completed_dma_callbacks)
+                self.opaque_completed_sim_dma_fence = OpaqueCompletedSIMDMAEMIFence(self.firmware.data,
+                    **completed_dma_callbacks, memory_read=self.diagnostic_memory_read,
+                    bus_snapshot=idle_bus_snapshot, status_snapshot=self.sim_dma_status_receipt.snapshot)
             self.map_device(0x24000000, 0x1000, self.board,
                 'exact discarded native IDLE EMI fence; reserved memory remains unsupported')
             if p.clock_setup:
@@ -2369,6 +2401,12 @@ class OT208Machine(CoreMachine):
                     memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
                     clock=self.device_clock, enabled=True)
                 self.sleep_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.sleep_boundary)
+                if self.sim_dma_status_receipt is not None and self.opaque_completed_sim_dma_fence is not None:
+                    self.opaque_completed_sim_dma_irq_fence = OpaqueCompletedSIMDMAIRQFence(self.firmware.data,
+                        **completed_dma_callbacks, memory_read=self.diagnostic_memory_read,
+                        bus_snapshot=idle_bus_snapshot, status_snapshot=self.sim_dma_status_receipt.snapshot,
+                        idle_fence_snapshot=self.opaque_completed_sim_dma_fence.snapshot,
+                        idle_sleep_snapshot=self.idle_sleep.snapshot, irq_snapshot=self.interrupts.snapshot)
         self.map_device(0x80010000, 0x1000, self.board, 'bootstrap remap controller')
         self.map_device(0x80040000, 0x1000, self.board, 'bootstrap unlock register')
         self.map_device(0x80000000, 0x1000, self.board, 'hardware identity')
@@ -2430,6 +2468,8 @@ class OT208Machine(CoreMachine):
         if self.queue_evidence is not None:
             for queue_pc in self.queue_evidence.hook_pcs:
                 self.uc.hook_add(UC_HOOK_CODE, self.observe_native_queue, begin=queue_pc, end=queue_pc)
+        self.install_shutdown_sim_off_probe()
+        self.install_virtual_rtc_power_off()
         self.trace('boot', 'profile', firmware_sha256=self.firmware_sha256,
                    settings=p.snapshot(), cpu_revision='UNKNOWN',
                    backend_policy='ARMv5+ compatible execution hypothesis')
@@ -2507,6 +2547,49 @@ class OT208Machine(CoreMachine):
         self._shutdown_lifecycle_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
             self.observe_shutdown_lifecycle_instruction, begin=pc, end=pc)
             for pc in self.native_shutdown_lifecycle.hook_pcs]
+        self.install_shutdown_sim_off_probe()
+        self.install_virtual_rtc_power_off()
+
+    def install_virtual_rtc_power_off(self):
+        """Cut the virtual board only after the complete native RTC request."""
+        if (self.virtual_rtc_power_off is not None or self.native_shutdown_lifecycle is None
+                or not hasattr(self, 'rtc')
+                or self.profile.shutdown_final_policy != 'virtual-resource99-final-off'):
+            return
+        self.virtual_rtc_power_off = VirtualRTCPowerOff(self.firmware.data,
+            memory_read=self.read, registers=lambda n: self.cpu.reg(n), cpsr=lambda: self.cpu.cpsr,
+            lifecycle_snapshot=self.native_shutdown_lifecycle.snapshot, rtc_snapshot=self.rtc.snapshot,
+            storage_snapshot=self.shutdown_storage_status, instruction_clock=self.instruction_clock,
+            device_clock=self.device_clock, enabled=True)
+        self._virtual_rtc_power_off_code_hook = self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_virtual_rtc_power_off, begin=RTC_POWER_OFF_PC, end=RTC_POWER_OFF_PC)
+
+    @property
+    def powered_off(self):
+        owner = self.virtual_rtc_power_off
+        return owner is not None and owner.powered_off
+
+    def observe_virtual_rtc_power_off(self, uc, address, width, user):
+        owner = self.virtual_rtc_power_off
+        if owner is not None and self._check_opaque(owner.observe_instruction, address, width=width) and owner.powered_off:
+            self.mark('POWER_OFF', classification='VIRTUAL BOARD POLICY',
+                evidence='native NV/FS returns, idle storage and accepted RTC power-down request')
+            self.pending = ('stop', 'POWER_OFF')
+            self.trace('boot', 'virtual_rtc_power_off', **owner.snapshot())
+            uc.emu_stop()
+
+    def install_shutdown_sim_off_probe(self):
+        """One initially unissued mask after both real parent controllers exist."""
+        if (self.opaque_shutdown_sim_off_probe is not None or self.virtual_sim_initial_retries is None
+                or self.opaque_afe_final_shutdown_clear is None or self.native_shutdown_lifecycle is None):
+            return
+        self.opaque_shutdown_sim_off_probe=OpaqueShutdownSIMOffProbe(self.firmware.data,
+            memory_read=self.read,diagnostic_memory_read=self.diagnostic_memory_read,
+            registers=lambda n:self.cpu.reg(n),sim_snapshot=self.board.sim_startup.snapshot,
+            retry_snapshot=self.virtual_sim_initial_retries.snapshot,
+            final_zero_snapshot=self.analog_shutdown_final_zero.snapshot,
+            cleanup_snapshot=self.opaque_afe_final_shutdown_clear.snapshot,
+            lifecycle_snapshot=self.native_shutdown_lifecycle.snapshot,enabled=True)
 
     def shutdown_audio_histories(self):
         """Actual independent prior owners, never a synthesized request view."""
@@ -3001,6 +3084,7 @@ class OT208Machine(CoreMachine):
                  else 'virtual_sim_control_read' if control is getattr(self, 'virtual_sim_no_atr', None)
                  else 'virtual_sim_deactivation_control_read' if control is getattr(self, 'virtual_sim_deactivation', None)
                  else 'virtual_sim_initial_retry_sequence' if control is getattr(self, 'virtual_sim_initial_retries', None)
+                 else 'opaque_shutdown_sim_off_probe' if control is getattr(self, 'opaque_shutdown_sim_off_probe', None)
                  else 'virtual_fm_no_ack_read' if control is getattr(self, 'virtual_fm_no_ack', None)
                  else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
                  else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
@@ -3459,6 +3543,9 @@ class OT208Machine(CoreMachine):
             raise ValueError('Run budget must be positive')
         if quantum is not None and (type(quantum) is not int or quantum <= 0):
             raise ValueError('Execution quantum must be a positive integer')
+        if self.powered_off:
+            self.virtual_rtc_power_off.validate_state()
+            return 'POWER_OFF'
         try:
             for _ in range(max_quanta):
                 remaining = quantum or self.profile.quantum
@@ -3492,7 +3579,10 @@ class OT208Machine(CoreMachine):
         finally:
             if self.flash_bus:
                 self.flash_bus.restore()
-            native_audio_bridge.service_host(self)
+            if self.powered_off:
+                native_audio_bridge.stop_host(self)
+            else:
+                native_audio_bridge.service_host(self)
 
     def instruction_clock(self):
         # Pre-instruction admissions are deterministic virtual ticks, not cycles.
@@ -3656,6 +3746,8 @@ class OT208Machine(CoreMachine):
     def set_contact(self, contact, pressed):
         if type(pressed) is not bool:
             raise ValueError('Contact state must be boolean')
+        if self.powered_off:
+            raise Trap('OT208 virtual board is off; Reset starts a new phone')
         return (self.keypad.press if pressed else self.keypad.release)(contact)
 
     def observe_native_queue(self, uc, address, width, user):
@@ -3741,6 +3833,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_shutdown_audio_start', None) is not None else None),
                     native_shutdown_lifecycle=(self.native_shutdown_lifecycle.snapshot()
                         if getattr(self, 'native_shutdown_lifecycle', None) is not None else None),
+                    virtual_rtc_power_off=(self.virtual_rtc_power_off.snapshot()
+                        if getattr(self, 'virtual_rtc_power_off', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
                     virtual_keytone_start=(self.virtual_keytone_start.snapshot()
@@ -3813,6 +3907,12 @@ class OT208Machine(CoreMachine):
                     opaque_dsp_masked_echo=self.opaque_dsp_masked_echo.snapshot() if self.opaque_dsp_masked_echo is not None else None,
                     opaque_idle_emi_fence=(self.opaque_idle_emi_fence.snapshot()
                         if getattr(self, 'opaque_idle_emi_fence', None) is not None else None),
+                    sim_dma_status_receipt=(self.sim_dma_status_receipt.snapshot()
+                        if getattr(self, 'sim_dma_status_receipt', None) is not None else None),
+                    opaque_completed_sim_dma_fence=(self.opaque_completed_sim_dma_fence.snapshot()
+                        if getattr(self, 'opaque_completed_sim_dma_fence', None) is not None else None),
+                    opaque_completed_sim_dma_irq_fence=(self.opaque_completed_sim_dma_irq_fence.snapshot()
+                        if getattr(self, 'opaque_completed_sim_dma_irq_fence', None) is not None else None),
                     opaque_idle_emi_recovery=(self.opaque_idle_emi_recovery.snapshot()
                         if getattr(self, 'opaque_idle_emi_recovery', None) is not None else None),
                     afe_configuration=self.board.afe.snapshot() if self.board.afe is not None else None,
@@ -3846,6 +3946,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'virtual_sim_deactivation', None) is not None else None),
                     virtual_sim_initial_retries=(self.virtual_sim_initial_retries.snapshot()
                         if getattr(self, 'virtual_sim_initial_retries', None) is not None else None),
+                    opaque_shutdown_sim_off_probe=(self.opaque_shutdown_sim_off_probe.snapshot()
+                        if getattr(self,'opaque_shutdown_sim_off_probe',None)is not None else None),
                     virtual_fm_no_ack=(self.virtual_fm_no_ack.snapshot()
                         if getattr(self, 'virtual_fm_no_ack', None) is not None else None),
                     virtual_fm_id_no_ack=(self.virtual_fm_id_no_ack.snapshot()

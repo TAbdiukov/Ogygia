@@ -18,6 +18,17 @@ from .profile import FIRMWARE_SHA256, load_profile
 
 LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
 LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
+POWER_OFF_WINDOW_STATUS = 'Phone is off — Reset to restart'
+
+
+def _poll_interfaces(interfaces, machine):
+    if getattr(machine, 'powered_off', False) is not True:
+        interfaces.poll()
+
+
+def _stopped_window_status(locked_logo_cap, result):
+    return (LOCKED_WINDOW_STATUS if locked_logo_cap else POWER_OFF_WINDOW_STATUS
+        if result == 'POWER_OFF' else 'Emulation stopped — Reset or close')
 
 
 def _scale(value):
@@ -306,6 +317,24 @@ def _main(argv=None, *, retain_machine=None):
             stopped = False
             diagnostic = None
             code = 0
+            def retain_off_phone():
+                nonlocal stopped, diagnostic, code
+                if getattr(machine, 'powered_off', False) is not True:
+                    return False
+                collect_frames()
+                diagnostic = machine.diagnostic('POWER_OFF')
+                diagnostic.update(frames_directory=str(frames_directory) if saved_frames else None,
+                    support_limit=None, automatic_logo_cap=False)
+                if not flush_storage(required=True, diagnostic=diagnostic):
+                    code = 1
+                if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
+                    code = 1
+                if window:
+                    window.set_input_enabled(False)
+                    window.set_status(POWER_OFF_WINDOW_STATUS)
+                _save_diagnostic(machine, diagnostic, args.output, profile)
+                stopped = True
+                return True
             if loaded_state and locked_logo_cap and machine.display.last_frame is not None:
                 diagnostic = machine.diagnostic('first_native_frame')
                 diagnostic.update(frames_directory=None, support_limit=LOCKED_SUPPORT_LIMIT, automatic_logo_cap=args.stop_at is None,
@@ -316,9 +345,11 @@ def _main(argv=None, *, retain_machine=None):
                 stopped = True
                 if window:
                     window.set_input_enabled(False)
+            if not locked_logo_cap:
+                retain_off_phone()
             while True:
-                interfaces.poll()
-                if stopped and not window:
+                _poll_interfaces(interfaces, machine)
+                if stopped and (not window or args.exit_on_stop):
                     break
                 if window:
                     if not window.pump():
@@ -383,7 +414,8 @@ def _main(argv=None, *, retain_machine=None):
                                         window.set_input_enabled(False)
                                         _save_diagnostic(machine, diagnostic, args.output, profile)
                                 trace('boot', 'host_state_loaded', path=str(states.path), startup=False)
-                                window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Resumed saved phone state')
+                                if locked_logo_cap or not retain_off_phone():
+                                    window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Resumed saved phone state')
                                 operation = 'Loaded'
                             window.set_savestates(states)
                             window.set_notice(f'{operation} state slot {states.slot}', timeout=7.0)
@@ -447,7 +479,7 @@ def _main(argv=None, *, retain_machine=None):
                         continue
                 try:
                     result = machine.run(1, quantum=profile.quantum)
-                    interfaces.poll()
+                    _poll_interfaces(interfaces, machine)
                     if storage is not None and time.monotonic() - last_storage_flush >= 1.0:
                         flush_storage()
                     completed += 1
@@ -483,7 +515,7 @@ def _main(argv=None, *, retain_machine=None):
                 stopped = True
                 if not window or args.exit_on_stop:
                     break
-                window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Emulation stopped — Reset or close')
+                window.set_status(_stopped_window_status(locked_logo_cap, diagnostic['result']))
                 if diagnostic.get('error'):
                     window.set_notice(diagnostic['error'], timeout=None)
                 window.present()

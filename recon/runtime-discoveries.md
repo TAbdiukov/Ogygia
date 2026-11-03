@@ -872,3 +872,30 @@ after cleanup; only typed monotonic cursor advancement is admitted, with all
 captured sources/hashes and semantic fields retained. See the
 [current findings](../docs/devices/alcatel-ot208/runtime-discoveries.md) and
 [final cleanup record](../docs/devices/alcatel-ot208/shutdown-final-cleanup.md).
+
+## OT-208 completed-transfer fence — 2026-11-04
+
+CONFIRMED: the actual prospective native DMA status read and IDLE discard
+execute with73 completed transfers, retained START8000, unchanged earlier
+cleanup and a still-pending SIM reply. The normal state at102033965/device
+113559047 preserves both separate receipt owners and the old boot-only fence.
+The actual later reply wakes the original IRQ path and reaches its separate
+discarded read40000F7E; that fence remains diagnostic. DISPROVED: the IDLE proof
+automatically covers the later interrupt context or authorizes resetting the
+retired DMA owner. See [completed-transfer evidence](../docs/devices/alcatel-ot208/sim-dma-completed-emi-fence.md).
+
+## OT-208 first IRQ discard and native shutdown storage — 2026-11-04
+
+CONFIRMED: original IRQ LDRH/MOVS3 now completes after the actual73rd card
+response, with a normal full archive and all prior DMA/IDLE/status/IRQ records
+retained. DISPROVED: the next IRQ is another SIM response; its actual CTIRQ1
+wake precedes the pending card deadline and remains separately diagnostic.
+
+CONFIRMED: the later shutdown SIM test masks only retained virtual OFF0 low
+controls and returns in five native admissions. Original NV/disk/FS calls and
+both RTC power-down stores then execute. Physical PMIC response remains
+UNKNOWN; virtual cut and host durability are separate acceptance checks.
+DISPROVED: exact replay of a passive saved preinstruction hook is necessarily
+a second native call. Same-PC/tick/full-source replay is idempotent while new
+calls and changed evidence remain strict. See
+[current detailed findings](../docs/devices/alcatel-ot208/runtime-discoveries.md).

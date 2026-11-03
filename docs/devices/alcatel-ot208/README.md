@@ -44,11 +44,21 @@ Use `profiles/ot208-unlocked-interactive.toml` for this explicit interactive
 policy; the historical profile and archive identities remain unchanged.
 [Request-cycle evidence](request-audio-cycles.md) and
 [the milestone backlog](runtime-feature-milestones.md) distinguish these native
-results from the still-open physical keyboard, SIM-present Home and shutdown
-acceptance. [External persistence](persistent-storage.md),
+results from the still-open physical keyboard, SIM-present Home and complete
+changed-setting reboot acceptance. [External persistence](persistent-storage.md),
 [approximate host MIDI audio](host-midi-audio.md) and
 [raw serial endpoints](serial-interfaces.md) are implemented with their stated
 limits. See [the native return evidence](native-end-home-return.md).
+
+The observed long-End shutdown route now executes its native NV/disk/FS
+returns and RTC power-down stores, followed by a separately labelled
+[virtual board cut](virtual-rtc-power-off.md). The powered-off state restores
+exactly and remains frozen, with Reset available in the shared window. Its
+completed NOR/virtual-record pair commits atomically and restores identical
+data at a fresh reset. `profiles/ot208-unlocked-shutdown.toml` explicitly selects
+the bounded shutdown inputs and matches this accepted state's configuration.
+Other shutdown sequences and a full changed-setting reboot remain unverified.
+
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
 
@@ -287,5 +297,9 @@ the current virtual-board identity and deterministic seed inputs.
   [passive final-shutdown receipts](native-shutdown-lifecycle-receipts.md)
 - [Native shutdown-audio FF and wait return](shutdown-audio-queued-ff.md)
 - [Final native analog-zero and AFE shutdown cleanup](shutdown-final-cleanup.md)
+- [Native RTC request, virtual board power-off and durable commit](virtual-rtc-power-off.md)
+- [Completed SIM DMA, observed status and the separate IDLE fence](sim-dma-completed-emi-fence.md)
+- [First completed-transfer IRQ discard](sim-dma-irq-recovery-fence.md) and
+  [later shutdown SIM mask](shutdown-sim-off-probe.md)
 - [Debug/release packaging](packaging.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)

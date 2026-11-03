@@ -9,11 +9,11 @@ storage and power policies; it does not establish physical chip behavior.
 | --- | --- | --- |
 | Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star | Shared physical keyboard acceptance and further menu coverage |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,72 test-card transactions, IRQ/FM resumption, initial and deferred native receive records | Completed-DMA IDLE fence, further initialization and SIM-present Home |
+| Local test SIM | Native ATR/BCCH,75 test-card transactions, IRQ/FM resumption, initial/deferred receive, IDLE and first IRQ-side fence | Later pending-card CTIRQ1 fence, further initialization and SIM-present Home |
 | Audio | Reusable per-request budgets, native key tones and Feeling_Off score through deferred HostAudio PCM | Further assets/formats/routes; physical DSP remains unknown |
-| Persistence | Atomic NOR/records, fresh cold native protected-file read/checksum/update twice | Complete reboot/settings-change/reboot |
+| Persistence | Atomic NOR/records, native protected-file operations, post-shutdown commit and identical fresh-reset data restore | Complete reboot/settings-change/reboot |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
-| Shutdown | Native cancellation, Feeling_Off programming/start/stop, low2 clear, final queued zero and AFE cleanup | Later retained-zero SIM probe, final storage/RTC control, flush and off window |
+| Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state and durable commit | Other shutdown sequences and full persisted reboot; physical PMIC behavior unknown |
 | Performance | Measured write-dispatch, RGB projection and bounded event-trace improvements; full-state comparisons | Further workload-specific measurements preserving clocks and diagnostics |
 
 Each new WT stop has its own request and budget. Native software executes the
@@ -45,8 +45,14 @@ diagnostically. The [interrupt-safe continuation](fm-irq-spill-evidence.md)
 preserves unknown saved copies while the native timer, SIM logger and FM
 extractor execute. The first NVRAM caller context now joins its native saved
 register frame without inventing a BPI setup history. Its separately proved
-deferred caller executes the selected triplet; later original-job words reach
-the completed-DMA IDLE fence. No pending card reply is consumed to pass it.
-The shutdown branch separately reaches its
-[final analog/AFE cleanup](shutdown-final-cleanup.md), followed by a new SIM
-caller which remains diagnostic.
+deferred caller executes the selected triplet; later original-job words pass
+the completed-DMA IDLE fence after an actual native status read. No pending
+card reply is consumed to pass it. The reply later wakes the IRQ-side fence,
+which remains a separate diagnostic boundary.
+The shutdown branch passes its
+[final analog/AFE cleanup](shutdown-final-cleanup.md) and separate
+[SIM masked return](shutdown-sim-off-probe.md), then executes its native
+NV/FS and RTC path. The [virtual board cut](virtual-rtc-power-off.md) and one
+external durable commit are accepted for this observed route. The explicit
+`profiles/ot208-unlocked-shutdown.toml` matches its captured settings; this
+does not establish other key/shutdown sequences or a complete persisted reboot.

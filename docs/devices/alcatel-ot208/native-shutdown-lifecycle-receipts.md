@@ -5,14 +5,14 @@ native shutdown call chain and its accepted RTC configuration writes. It does
 not execute a call, flush storage, provide a hardware input, emit an off event,
 halt the CPU or declare storage success. Its intrinsic default is disabled.
 
-## Static evidence; final runtime path unvisited
+## Native route and acceptance boundaries
 
-The following route is **STRONG INFERENCE from matching original unlocked
-instructions, supplied decompiler C and family source**. Its checkpoints and
-final RTC writes are still **UNVISITED** at this revision: current runtime is
-waiting in the separately guarded Feeling_Off audio-start sequence. The blank
-shutdown screen, selected MIDI asset or native audio-stop state is not a
-completed phone shutdown.
+The route was established from matching original unlocked instructions,
+supplied decompiler C and family source. Its native checkpoints and two RTC
+stores are now **CONFIRMED executed** in the external captures below. Returned
+software calls and accepted configuration latches do not establish physical
+PMIC completion. The blank screen, MIDI stop and native audio state are not
+the final virtual board-off event.
 
 Native `0808069C` has the following order:
 
@@ -54,6 +54,60 @@ software spare information; its bit80/clear10 convention is firmware behavior.
 No reserved-bit RAZ behavior, physical PMIC transition, oscillator timing or
 completed shutdown is inferred from a model latch alone.
 
+## Actual native runtime receipts, 2026-11-04
+
+Following the original long-End path and finite resource99 cleanup, the
+unchanged firmware completes the final SIM masked fast return. No additional
+SIM command, event, card response or IRQ is supplied. The normal V43 archive
+`native-shutdown-after-sim-next-boundary-20261104-051300/pre-boundary.ppst`
+then reaches `0808069C`, CPU222102619/device546463451, in the genuine L4 task
+25BF4. Its continuously installed observer records the actual entry.
+
+`native-shutdown-storage-next-boundary-20261104-051700/pre-boundary.ppst`
+continues from the earlier fast-return archive through all seven native
+checkpoints and stops after the driver's PUSH at `080DC646`,
+CPU227234931/device551595763. The relevant raw return values are:
+
+| Native return | Recorded R0 | Native NOR program requests |
+| --- | --- | --- |
+| NVRAM handler `080806AC` | 8 | 286288 |
+| Clear disk flag `080806B0` | 0 | 286550 |
+| Filesystem shutdown `080806B4` | 433224 | 286550 |
+
+These values remain raw evidence; they are not mapped to success codes.
+There are nine native erase requests. Before the driver, NOR is ARRAY with
+no temporary flash windows, pending codec/security work or device transaction.
+Volume and codec-registry hashes are captured with that quiescence receipt.
+The registered NVRAM/disk/FS functions actually execute; no call is stubbed.
+
+Two further immutable continuations capture the native RTC request:
+
+| External archive | Actual boundary | CPU / device |
+| --- | --- | --- |
+| `native-shutdown-pre-bbpu-20261104-052100/pre-boundary.ppst` | Before `080DC686`; PDN2 store accepted, BBPU still430E | 227402970 / 551763802 |
+| `native-shutdown-rtc-next-boundary-20261104-051900/pre-boundary.ppst` | `080DC688`, after BBPU store; both RTC receipts complete | 227402971 / 551763803 |
+
+The first archive SHA256 is
+`bc3cb8aec263a9a3c9f243aa1e70502ad3f65bdd4322de62949f0611057b8ded`;
+the second is
+`956595576f8727fe1cf70b702a1d9103eaaee75d4c8b42b0a8e5f730c2fc20ce`.
+Actual outputs are H16 PDN2=0080 and BBPU430E→4308, with power keysA357/67D2.
+BBPU's KEY43/AUTO1/BBPU0/WRITE_EN0/PWREN0 are the native command, not an
+acknowledgment. The RTC owner accepts its ordinary latch writes before the
+observer seals each receipt. All archives save normally and each immutable
+runtime reports no source changes, guest patches or reconstructed history.
+These continuations inject no contacts.
+
+The strict latch model continues into the native reset fallback, where
+`native-shutdown-terminal-next-boundary-20261104-052200` stops diagnostically
+on H16 `80000108=0` at `080DC812`, CPU227408010/device551768842. The static
+terminal loop at `080DC81A` is not reached. No reset-controller value is
+invented or ignored. An explicitly labelled virtual board power cut can
+instead use the completed documented BBPU command; physical off acknowledgment
+is not supplied by this observer. The separate
+[virtual RTC power-cut policy](virtual-rtc-power-off.md) now accepts that
+boundary and has verified host flush/fresh-reset data restoration.
+
 ## Continuous observer scope
 
 The seven exact native code hooks record the entry, pre-NVRAM call, three
@@ -62,6 +116,15 @@ windows, records the actual current TASK identity and registered stack bounds,
 and validates the native PUSH/saved-return chain thereafter. It does not
 hardcode an unvisited TCB or stack pointer. Missing entry, reordered checkpoints
 or a late RTC arrival stays diagnostic; no history is reconstructed from RAM.
+
+A normal save can pause after a read-only checkpoint hook observes its PC but
+before that original instruction executes. The observer now treats only an
+exact replay of its latest receipt at the same device tick, registers, task,
+frame, code and storage state as idempotent. Device ticks advance with every
+native admission; a later duplicate or any changed source still rejects.
+This creates no second receipt, return, completion or budget. The genuine
+saved `0808069C` entry resumes its original PUSH exactly once and its complete
+state roundtrips without reconstructing the entry or minting a NVRAM return.
 
 Every library-return R0 is retained raw. A returned call does not establish its
 success. Before the driver call, the observer requires the recorded NOR array
@@ -80,11 +143,17 @@ genuine final-command runtime evidence and its own validation.
 
 ## Validation
 
-44 focused checks passed with zero skips; compile and whitespace checks passed.
+62 focused checks passed with zero skips; compile and whitespace checks passed.
 The earlier entry/task/storage-return contexts in these tests are explicitly
 synthetic metadata doubles, not execution of the filesystem/NVRAM functions.
 The positive native leaf test executes only the unchanged RTC instruction window
 and observes its exact two H16 stores. No library call or return is stubbed.
 Other checks cover default-off behavior, wrong task/frame/code/order, busy
 storage, wrong widths/formulas/keys, missing normal-latch publication, replay
-and malformed saved chronology. Final-path runtime acceptance remains open.
+and malformed saved chronology. The genuine saved-entry replay test uses
+`OT208_SHUTDOWN_ENTRY_STATE`; it executes the original PUSH and compares the
+complete saved/restored graph. The actual full runtime receipts above are
+separate from those metadata doubles. Virtual board-off and host storage-flush
+acceptance are owned by the separate
+[virtual board actuator](virtual-rtc-power-off.md), not inferred from this
+passive observer.

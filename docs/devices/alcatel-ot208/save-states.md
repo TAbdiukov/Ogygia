@@ -6,13 +6,21 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-resource99-final-cleanup-v41`. It retains the native
+`coherent-native-boundary-virtual-native-rtc-off-v45`. It retains the native
 final analog-zero output, its separately selected bounded input and the exact
 AFE clear, together with the earlier FM interrupt and receive-credit histories.
+The local-card profile also retains a passive receipt of the actual DMA status
+read and a separate completed-transfer IDLE fence. The boot-only fence keeps
+its original history. Loading an old pre-fence state cannot reconstruct the
+missing native status receipt; replay from an earlier complete state is needed.
 An exact older archive adds only unissued new owners; current archives cannot
 omit their histories. See [final cleanup evidence](shutdown-final-cleanup.md)
-and [receive-credit receipts](receive-job-epochs.md). Final storage/RTC power-off
-acceptance remains open.
+and [completed DMA fence evidence](sim-dma-completed-emi-fence.md). Final storage/RTC power-off
+receipts and the selected [virtual board cut](virtual-rtc-power-off.md) now
+roundtrip together. A powered-off state returns `POWER_OFF` without advancing
+CPU/device time. Its shared window retains Reset and state controls while
+blocking guest contacts, audio service and serial polling. A full persisted
+second boot and changed-setting durability remain open.
 
 Policy V27 explicitly saves `BPIRegisters.output`, a guest immediate-output
 latch whose name was previously mistaken for a host output destination by the

@@ -2917,3 +2917,54 @@ qualification allows only this typed monotonic change while preserving the
 original captured source/hash. All semantic changes still reject. See
 [final cleanup evidence](shutdown-final-cleanup.md). SIM-present Home, settings
 durability and final power-off remain open.
+
+## Completed SIM transfer and the next interrupt fence — 2026-11-04
+
+**CONFIRMED:** fresh replay observes the existing DMA owner's actual W32
+status-zero read, then executes the exact native IDLE discard/store/clobber.
+Its separate receipt and fence preserve all73 transfer records,72 previous
+native cleanup pairs, retained START8000 and the still-pending card reply.
+The original boot-only fence and reset DMA owner's retired state are unchanged.
+The normal archive at CPU102033965/device113559047 retains the original logo
+and no key event; this is initialization progress, not SIM-present Home.
+
+The existing timed reply then wakes the original interrupt path. The unchanged
+continuation reaches a separate IRQ-side discarded read at40000F7E, before
+the latest native transfer cleanup. That older fence still requires zero DMA
+starts and remains diagnostic. **DISPROVED:** the first fence's proof also
+establishes the interrupt fence, or a pending reply may be consumed early to
+make the earlier fence eligible. See
+[the complete native/status evidence](sim-dma-completed-emi-fence.md).
+
+## Separate interrupt and shutdown SIM paths — 2026-11-04
+
+**CONFIRMED:** the first completed-transfer IRQ fence executes its original
+LDRH/MOVS3 discard and normally saves at CPU102034079/device113588463. The
+existing73 transfer records, status13/IDLE1 and old186 IRQ receipts remain
+unchanged. Its pending SIM reply had actually fired before the wake; the
+separate proof binds that observed response evolution. See
+[IRQ recovery evidence](sim-dma-irq-recovery-fence.md).
+
+**DISPROVED:** every later post-DMA IRQ is another SIM response. The next
+captured IRQ follows native CTIRQ1/hardware0 wake190 before the card deadline;
+card metadata remains identical to status22/IDLE2. The one-shot earlier
+response guard rejects it. Further pending-card fence support remains a
+separate evidence task, not a fabricated early card reply or global DMA reset.
+
+**CONFIRMED:** shutdown's later SIMON test uses the previously authored virtual
+OFF0 low controls. Original LSLS31 discards the unknown upper14 bits and takes
+the native fast return in five admissions, without another command, reply or
+IRQ. Original NVRAM/disk/FS calls then return and the native RTC driver accepts
+PDN2=0080 and BBPU430E→4308 with keysA357/67D2. Current storage is idle after
+286550 native program requests and9 erases; raw return values remain raw.
+The physical PMIC response is UNKNOWN. The separate virtual board-off policy
+and durable-host acceptance are checked independently. See
+[shutdown SIM proof](shutdown-sim-off-probe.md) and
+[native lifecycle receipts](native-shutdown-lifecycle-receipts.md).
+
+**DISPROVED:** a passive observer's repeated hook callback always means a
+second native call. Saving after its observation but before the original
+instruction requires an exact replay at the same PC/tick/registers/frame/task/
+storage/code. That one replay is idempotent; a later call or any semantic
+change still rejects. The actual saved entry resumes its original PUSH once
+and roundtrips without adding or reconstructing a receipt.

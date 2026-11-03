@@ -190,6 +190,9 @@ class OT208SharedWindow(SharedPhoneWindow):
             super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
             self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
             self._configure_audio((host_settings or {}).get('audio'))
+            if getattr(self.machine, 'powered_off', False) is True:
+                self.set_input_enabled(False)
+                self.set_status('Phone is off — Reset to restart')
             if (host_settings or {}).get('allow_any_input', False):
                 self.set_notice('Direct typing is not supported for OT-208. Use its keypad.', timeout=None)
         except pygame.error as error:
@@ -201,6 +204,9 @@ class OT208SharedWindow(SharedPhoneWindow):
         return self.main_rect
 
     def _configure_audio(self, config=None):
+        if getattr(self.machine, 'powered_off', False) is True:
+            native_audio_bridge.stop_host(self.machine)
+            return
         try: native_audio_bridge.configure_host(self.machine, config)
         except (ValueError, OSError) as error:
             self.set_notice('Audio: '+str(error), timeout=None)
@@ -330,9 +336,12 @@ class OT208SharedWindow(SharedPhoneWindow):
         super().rebind_display(self._view, {'input': controls})
         self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
         self._configure_audio(audio_settings)
+        if getattr(self.machine, 'powered_off', False) is True:
+            self.set_input_enabled(False)
+            self.set_status('Phone is off — Reset to restart')
 
     def present(self):
-        if self._input_enabled:
+        if self._input_enabled and getattr(self.machine, 'powered_off', False) is not True:
             native_audio_bridge.service_host(self.machine)
             notice = native_audio_bridge.take_host_notice(self.machine)
             if notice is not None and not self.notice:
