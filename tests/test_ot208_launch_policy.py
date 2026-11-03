@@ -17,6 +17,7 @@ def stub_machine(monkeypatch, digest):
     instances = []
 
     class Machine:
+        model_id = 'alcatel-ot208'
         def __init__(self, path, profile, *, trace, stop_at):
             self.profile = profile
             self.firmware_sha256 = digest
@@ -108,36 +109,50 @@ def test_explicit_frame_stop_still_applies_to_uncapped_images(tmp_path, monkeypa
 
 
 def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, monkeypatch):
-    import ot208.window as window_module
+    import ot208.shared_window as window_module
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     windows = []
 
     class Window:
-        def __init__(self, scale, *, on_contact, on_key_event):
+        def __init__(self, machine, *, scale, host_settings, on_key_event):
             self.statuses, self.frames = [], []
+            self.variant = machine.profile.variant
             self.poll_count = 0
             self.closed = False
             windows.append(self)
 
-        def poll(self):
+        def pump(self):
             self.poll_count += 1
             return self.poll_count == 1
 
         def set_status(self, text):
             self.statuses.append(text)
 
-        def displayRGBframe(self, *frame):
-            self.frames.append(frame)
+        def take_action(self):
+            return None
+
+        def set_savestates(self, store):
+            self.savestates = store
+
+        def set_at_interfaces(self, manager):
+            self.at_interfaces = manager
+
+        def present(self):
+            pass
+
+        def set_input_enabled(self, enabled):
+            self.input_enabled = enabled
 
         def close(self):
             self.closed = True
 
-    monkeypatch.setattr(window_module, 'OT208Window', Window)
+    monkeypatch.setattr(window_module, 'OT208SharedWindow', Window)
     assert cli.main(arguments(tmp_path, window=True)) == 0
     window, = windows
-    assert window.statuses == [cli.LOCKED_SUPPORT_LIMIT, cli.LOCKED_SUPPORT_LIMIT]
-    assert window.frames == [(b'\x12\x34\x56', 1, 1)]
+    assert window.statuses == [cli.LOCKED_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS]
+    assert window.input_enabled is False
     assert window.closed and machines[0].executed == 1
+    assert window.variant == 'original'
 
 
 def test_long_locked_status_is_fully_visible_outside_native_pixels(monkeypatch):

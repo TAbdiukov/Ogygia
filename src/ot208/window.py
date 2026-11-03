@@ -1,14 +1,14 @@
 """Minimal host window for original RGB frames and physical keypad contacts.
 
-Labels come from the image's factory-test label/key-code pairing. This host
-shell does not draw handset UI, translate logical firmware events or assert an
-interrupt. A caller supplies both original frame pixels and contact routing.
+The unlocked bindings compose native matrix, driver-to-UI and factory-label
+tables. Original-image bindings retain their historical layout. This host
+shell does not draw handset UI, translate guest events or assert an interrupt.
 Importing this module does not initialize pygame or open a window.
 """
 from phoneemu.window_placement import startup_work_area, client_bounds, center_initial_window
 
 
-# Host placement only; unsupported Up/Down/# contacts are intentionally absent.
+# Historical original-image layout; keep the public constant compatible.
 BUTTON_ROWS = (
     (('LSK', 7), ('OK', 18), ('RSK', 21)),
     (('Left', 16), ('Send', 14), ('Right', 3)),
@@ -18,21 +18,36 @@ BUTTON_ROWS = (
     (('*', 15), ('0', 0), ('End', 17)),
 )
 
+# Exact ALNL1 matrix -> driver KeyInfo -> UI code -> factory-label composition.
+UNLOCKED_BUTTON_ROWS = (
+    (('LSK', 18), ('Up', 16), ('RSK', 24)),
+    (('Left', 14), ('OK', 15), ('Right', 17)),
+    (('Send', 8), ('Down', 3), ('End', 6)),
+    (('1', 11), ('2', 4), ('3', 25)),
+    (('4', 10), ('5', 1), ('6', 22)),
+    (('7', 9), ('8', 2), ('9', 23)),
+    (('*', 7), ('0', 0), ('#', 21)),
+)
+
 
 class OT208Window:
-    def __init__(self, scale=4, on_contact=None, on_key_event=None):
+    def __init__(self, scale=4, on_contact=None, on_key_event=None, *, variant='original'):
         if type(scale) is not int or not 1 <= scale <= 12:
             raise ValueError('OT208 display scale must be an integer in 1..12')
         if not callable(on_contact):
             raise ValueError('OT208 on_contact must be callable')
         if on_key_event is not None and not callable(on_key_event):
             raise ValueError('OT208 on_key_event must be callable or None')
+        if variant not in ('original', 'alnl1-unlocked'):
+            raise ValueError('OT208 window variant must be original or alnl1-unlocked')
         import pygame
         self.pg = pygame
         self.scale = scale
         self.requested_scale = scale
         self.on_contact = on_contact
         self.on_key_event = on_key_event
+        self.variant = variant
+        self.button_rows = UNLOCKED_BUTTON_ROWS if variant == 'alnl1-unlocked' else BUTTON_ROWS
         self.running = True
         self.closed = False
         self.frame_count = 0
@@ -51,6 +66,15 @@ class OT208Window:
             **{getattr(pygame, f'KSCAN_{digit}'): contact
                for digit, contact in zip('1234567890', (11, 4, 25, 10, 1, 22, 9, 2, 23, 0))},
         }
+        if variant == 'alnl1-unlocked':
+            self.scancode_contacts.update({
+                pygame.KSCAN_RETURN: 15, pygame.KSCAN_KP_ENTER: 15,
+                pygame.KSCAN_F1: 18, pygame.KSCAN_F2: 24,
+                pygame.KSCAN_F3: 7, pygame.KSCAN_F4: 21,
+                pygame.KSCAN_UP: 16, pygame.KSCAN_DOWN: 3,
+                pygame.KSCAN_LEFT: 14, pygame.KSCAN_RIGHT: 17,
+                pygame.KSCAN_ESCAPE: 6,
+            })
         try:
             pygame.display.init()
             pygame.font.init()
@@ -73,7 +97,7 @@ class OT208Window:
         while True:
             width = max(300, self.native_size[0] * self.scale + 24)
             status_height = max(26, len(self._status_lines(width - 24)) * self.font.get_linesize() + 4)
-            height = self.native_size[1] * self.scale + 268 + status_height
+            height = self.native_size[1] * self.scale + 52 + len(self.button_rows) * 36 + status_height
             if self.scale == 1 or (width <= available_width and height <= available_height):
                 break
             self.scale -= 1
@@ -85,13 +109,13 @@ class OT208Window:
         gap, button_height = 6, 30
         button_width = (width - 24 - gap * 2) // 3
         self.buttons = []
-        for row_index, row in enumerate(BUTTON_ROWS):
+        for row_index, row in enumerate(self.button_rows):
             for column, (label, contact) in enumerate(row):
                 rect = pg.Rect(12 + column * (button_width + gap),
                                button_top + row_index * (button_height + gap),
                                button_width, button_height)
                 self.buttons.append((rect, contact, label))
-        status_top = button_top + len(BUTTON_ROWS) * (button_height + gap)
+        status_top = button_top + len(self.button_rows) * (button_height + gap)
         self.status_rect = pg.Rect(12, status_top, width - 24, status_height)
         self.screen = pg.display.set_mode((width, self.status_rect.bottom + 8))
 

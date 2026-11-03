@@ -17,7 +17,7 @@ def test_intrinsic_default_is_strict_and_active_profile_selects_the_approved_pol
 
 
 def test_explicit_strict_override_still_disables_the_approved_active_input():
-    assert replace(active(), wt_stop_policy='strict').wt_stop_policy == 'strict'
+    assert replace(active(), wt_stop_policy='strict', keytone_start_policy='strict').wt_stop_policy == 'strict'
 
 
 @pytest.mark.parametrize('value', [None, True, 0, 'virtual', 'automatic', 'complete'])

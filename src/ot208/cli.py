@@ -1,6 +1,7 @@
 """Diagnostic runner; authentic display/input are accepted only from firmware."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -8,39 +9,142 @@ import uuid
 import time
 
 from phoneemu.errors import Trap
+from phoneemu.device_definition import load_host_settings
+from phoneemu.savestates import SlotStore, load_state, save_state
+from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
 
 
 LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
+LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
+
+
+def _scale(value):
+    if value == 'auto':
+        return value
+    try:
+        result = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError('scale must be auto or an integer in 1..12') from error
+    if not 1 <= result <= 12:
+        raise argparse.ArgumentTypeError('scale must be auto or an integer in 1..12')
+    return result
 
 
 def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-208 original-firmware bring-up')
     parser.add_argument('firmware', type=Path, nargs='?')
     parser.add_argument('--profile', choices=('alcatel-ot208',))
-    parser.add_argument('--at-list-channels', action='store_true')
+    add_at_arguments(parser, serial_aliases=True)
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
+    parser.add_argument('--host-config', type=Path, help='Editable shared host settings JSON/TOML')
+    parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
+    parser.add_argument('--mute', action='store_true', help='Disable host sound playback')
+    parser.add_argument('--volume', type=float, help='Host sound volume from 0 through 1 (default: 0.25)')
+    parser.add_argument('--load-state', type=Path, help='Resume a complete compatible state; external firmware is still required')
+    parser.add_argument('--save-state', type=Path, help='Save a complete state when this run stops at a supported boundary')
+    parser.add_argument('--storage', '--nvram', type=Path,
+        help='External durable native NOR and virtual-NVRAM container (unlocked only)')
+    parser.add_argument('--storage-read-only', '--read-only-nvram', action='store_true',
+        help='Load durable storage without committing changes')
     parser.add_argument('--max-quanta', type=int)
     parser.add_argument('--output', type=Path, default=Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'w5200emu/ot208/latest')
     parser.add_argument('--trace', default='boot,mmio,assertion,cpu,lcd,input')
-    parser.add_argument('--stop-at', choices=('first-frame', 'first_native_frame'))
+    parser.add_argument('--stop-at', choices=('first-frame', 'first_native_frame', 'no-sim-ready'))
     display = parser.add_mutually_exclusive_group()
     display.add_argument('--window', action='store_true')
     display.add_argument('--headless', action='store_true')
-    parser.add_argument('--scale', type=int, default=4)
+    parser.add_argument('--scale', type=_scale, default='auto')
     parser.add_argument('--capture-limit', type=int, default=64)
     parser.add_argument('--exit-on-stop', action='store_true',
                         help='Close a window immediately at a diagnostic or milestone')
     return parser
 
 
-def main(argv=None):
+def _save_diagnostic(machine, diagnostic, output, profile):
+    output.mkdir(parents=True, exist_ok=True)
+    (output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
+    (output / 'reset-window.bin').write_bytes(machine.diagnostic_memory_read(0, profile.boot_window_size))
+    if machine.board.remap_state == 3:
+        (output / 'low-ram.bin').write_bytes(machine.diagnostic_memory_read(0, profile.low_ram_size))
+        (output / 'sram.bin').write_bytes(machine.diagnostic_memory_read(profile.ram_base, profile.ram_size))
+
+
+def _protected_state_inputs(machine, args):
+    metadata = getattr(machine, 'variant_metadata', None) or {}
+    return tuple(path for path in (args.firmware, args.config, args.host_config,
+        getattr(args, 'storage', None),
+        metadata.get('scatter_path'), *(item['path'] for item in metadata.get('inputs', ())))
+        if path is not None)
+
+
+def _same_path(first, second):
+    first, second = Path(first), Path(second)
+    return first.resolve() == second.resolve() or (
+        first.exists() and second.exists() and first.samefile(second))
+
+
+def _validate_capture_paths(args):
+    inputs = tuple(path for path in (args.firmware, args.config, args.host_config, args.load_state,
+                   getattr(args, 'storage', None))
+                   if path is not None)
+    reserved = tuple(args.output / name for name in
+                     ('trace.jsonl', 'diagnostic.json', 'reset-window.bin', 'low-ram.bin', 'sram.bin'))
+    for path in (*inputs, *((args.save_state,) if args.save_state is not None else ())):
+        if any(_same_path(path, target) for target in reserved):
+            raise ValueError('A firmware, configuration or state path aliases a capture output')
+        if args.load_state == path or args.save_state == path or getattr(args, 'storage', None) == path:
+            if any(path.resolve().is_relative_to((args.output / name).resolve()) for name in ('frames', 'sessions')):
+                raise ValueError('State/storage files must stay outside reserved frame/session capture directories')
+    if args.firmware.is_dir() and args.output.resolve().is_relative_to(args.firmware.resolve()):
+        raise ValueError('Capture output must stay outside the external firmware package')
+    if args.save_state is not None:
+        if args.save_state.is_symlink() or any(_same_path(args.save_state, path)
+                for path in (args.firmware, args.config, args.host_config) if path is not None):
+            raise ValueError('State output aliases a protected firmware/configuration input')
+        if args.firmware.is_dir() and args.save_state.resolve().is_relative_to(args.firmware.resolve()):
+            raise ValueError('State output must stay outside the external firmware package')
+    storage = getattr(args, 'storage', None)
+    if storage is not None and any(_same_path(storage, path) for path in
+            (args.firmware, args.config, args.host_config, args.load_state, args.save_state) if path is not None):
+        raise ValueError('Persistent storage aliases firmware, configuration or a state archive')
+
+
+def _rebind_window(window, machine):
+    """The validated phone is adopted even if host presentation subsequently fails."""
+    try:
+        window.rebind(machine)
+        return None
+    except (ValueError, OSError, RuntimeError) as error:
+        window.machine = machine
+        window.set_input_enabled(False)
+        return f'Phone loaded, but its display could not be refreshed: {error}'
+
+
+def _save_state_result(machine, path, diagnostic, protected_inputs, window=None):
+    try:
+        if window is not None and window.has_held_host_contacts:
+            raise ValueError('Host keys were held at the stopped boundary; use a running save or reset')
+        save_state(machine, path, protected_inputs=protected_inputs)
+        diagnostic['saved_state'] = str(path.resolve())
+        print(f'Saved complete phone state: {path}')
+        return True
+    except (ValueError, OSError, Trap) as error:
+        diagnostic['save_state_error'] = str(error)
+        print(f'Save state failed: {error}')
+        return False
+
+
+def _main(argv=None, *, retain_machine=None):
+    """Run the phone; an optional development observer may retain live objects."""
+    if retain_machine is not None and not callable(retain_machine):
+        raise ValueError('retain_machine must be a callable development observer')
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.at_list_channels:
-        print('No implemented AT channels for Alcatel OT-208.')
+        print(list_channels('alcatel-ot208'))
         return 0
     if args.firmware is None:
         parser.error('firmware is required unless --at-list-channels is used')
@@ -50,8 +154,26 @@ def main(argv=None):
         parser.error('--capture-limit must be nonnegative')
     machine = None
     window = None
+    storage = None
+    interfaces = None
     try:
+        _validate_capture_paths(args)
         profile = load_profile(args.config, args.overrides)
+        if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
+            raise ValueError('--volume must be a finite number from 0 through 1')
+        interface_requests = at_requests(args, 'alcatel-ot208', headless=not args.window)
+        if args.storage_read_only and args.storage is None:
+            raise ValueError('--storage-read-only requires --storage')
+        if args.storage is not None and (profile.variant != 'alnl1-unlocked' or profile.nvram_policy != 'virtual'):
+            raise ValueError('Durable storage requires the explicitly selected unlocked virtual-NVRAM profile')
+        frame_stop = args.stop_at in ('first-frame', 'first_native_frame')
+        if args.stop_at == 'no-sim-ready' and profile.variant != 'alnl1-unlocked':
+            raise ValueError('The no-SIM-ready checkpoint requires the explicitly selected unlocked profile')
+        host_settings = load_host_settings('alcatel-ot208', args.host_config, args.host_set)
+        audio_settings = dict(enabled=not args.mute)
+        if args.volume is not None:
+            audio_settings['volume'] = args.volume
+        host_settings = dict(host_settings, audio=audio_settings)
         if profile.secro_policy == 'provided-clear':
             print('Unlocked compatibility: supplied provisioning data' +
                   (' and virtual runtime storage.' if profile.nvram_policy == 'virtual' else '.'))
@@ -85,7 +207,7 @@ def main(argv=None):
                 if not stream.closed and (category in categories or 'all' in categories):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
             machine = OT208Machine(args.firmware, profile, trace=trace,
-                                   stop_at='first_native_frame' if args.stop_at else None)
+                                   stop_at='first_native_frame' if frame_stop else None)
             locked_logo_cap = (profile.variant == 'original' and
                                machine.firmware_sha256 == FIRMWARE_SHA256)
             if locked_logo_cap:
@@ -94,19 +216,77 @@ def main(argv=None):
                 print(LOCKED_SUPPORT_LIMIT)
                 trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
                       automatic=args.stop_at is None)
-            if args.window:
-                from .window import OT208Window
-                window = OT208Window(args.scale, on_contact=machine.set_contact,
-                    on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
+            protected_inputs = _protected_state_inputs(machine, args)
+            if args.storage is not None:
+                from .persistence import OT208PersistentStorage
+                storage = OT208PersistentStorage(machine.firmware.data, args.storage,
+                    protected_inputs=(*(path for path in protected_inputs if not _same_path(path, args.storage)),
+                                      args.load_state, args.save_state),
+                    firmware_root=args.firmware if args.firmware.is_dir() else args.firmware.parent,
+                    read_only=args.storage_read_only)
+                if args.load_state is None:
+                    storage.restore(machine)
+                print(f'Durable phone storage: {storage.path}')
+            states = SlotStore(machine, host_settings['save_state_directory'], protected_inputs=protected_inputs)
+            loaded_state = args.load_state is not None
+            if loaded_state:
+                replacement = load_state(machine, args.load_state)
+                from .state import dispose
+                previous_machine, machine = machine, replacement
+                states.machine = machine
+                dispose(previous_machine)
+                # A saved logo must not resume the shelved original-image boot.
                 if locked_logo_cap:
-                    window.set_status(LOCKED_SUPPORT_LIMIT)
+                    machine.stop_at = 'first_native_frame'
+                trace('boot', 'host_state_loaded', path=str(args.load_state), startup=True)
+            storage_error = None
+            last_storage_flush = time.monotonic()
+            def flush_storage(*, required=False, diagnostic=None):
+                nonlocal storage_error, last_storage_flush
+                if storage is None:
+                    return True
+                previous_error = storage_error
+                try:
+                    storage.flush(machine)
+                    if storage.last_flush_deferred:
+                        if required:
+                            raise ValueError('Storage has unfinished native NOR/cipher work; wait before resetting or saving durable data')
+                    else:
+                        storage_error = None
+                except (ValueError, OSError, Trap) as error:
+                    storage_error = str(error)
+                last_storage_flush = time.monotonic()
+                if diagnostic is not None:
+                    diagnostic['persistent_storage'] = storage.snapshot()
+                    if storage_error:
+                        diagnostic['storage_error'] = storage_error
+                if storage_error and storage_error != previous_error:
+                    print('Phone storage: ' + storage_error, file=sys.stderr)
+                    if window:
+                        window.set_notice('Phone storage: ' + storage_error, timeout=None)
+                return storage_error is None
+            # Host endpoint handles never enter the coherent phone state.
+            interfaces = ATInterfaceManager(machine, host_settings)
+            checkpoint = None
+            if args.stop_at == 'no-sim-ready':
+                from .checkpoints import NoSIMReadyCheckpoint
+                checkpoint = NoSIMReadyCheckpoint(machine)
+            if retain_machine is not None:
+                retain_machine(machine)
+            if args.window:
+                from .shared_window import OT208SharedWindow
+                window = OT208SharedWindow(machine, scale=args.scale, host_settings=host_settings,
+                    on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
+                window.set_savestates(states)
+                window.set_at_interfaces(interfaces)
+                if locked_logo_cap:
+                    window.set_status(LOCKED_WINDOW_STATUS)
+            interfaces.start_requests(interface_requests)
             saved_frames = 0
             def collect_frames():
                 nonlocal saved_frames
                 from PIL import Image
                 for frame in machine.drain_frames():
-                    if window:
-                        window.displayRGBframe(frame.rgb, frame.width, frame.height)
                     frames_directory.mkdir(parents=True, exist_ok=True)
                     picture = Image.frombytes('RGB', (frame.width, frame.height), frame.rgb)
                     if saved_frames == 0:
@@ -121,41 +301,204 @@ def main(argv=None):
                         frame_log.write(json.dumps(dict(firmware_sha256=machine.firmware_sha256,
                                                         **frame.metadata)) + '\n')
                     saved_frames += 1
-            try:
-                budget = args.max_quanta if args.max_quanta is not None else (0 if window else 1000)
-                completed = 0
-                result = 'budget_exhausted'
-                while budget == 0 or completed < budget:
-                    if window and not window.poll():
-                        result = 'window_closed'
+            budget = args.max_quanta if args.max_quanta is not None else (0 if window else 1000)
+            completed = resets = 0
+            stopped = False
+            diagnostic = None
+            code = 0
+            if loaded_state and locked_logo_cap and machine.display.last_frame is not None:
+                diagnostic = machine.diagnostic('first_native_frame')
+                diagnostic.update(frames_directory=None, support_limit=LOCKED_SUPPORT_LIMIT, automatic_logo_cap=args.stop_at is None,
+                                  loaded_state=str(args.load_state))
+                if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
+                    code = 1
+                _save_diagnostic(machine, diagnostic, args.output, profile)
+                stopped = True
+                if window:
+                    window.set_input_enabled(False)
+            while True:
+                interfaces.poll()
+                if stopped and not window:
+                    break
+                if window:
+                    if not window.pump():
+                        if not stopped:
+                            diagnostic = machine.diagnostic('window_closed')
                         break
+                    action = window.take_action()
+                    if action in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
+                        try:
+                            if action == 'next_state_slot_requested':
+                                states.cycle_slot()
+                                operation = 'Selected'
+                            elif action == 'save_state_requested':
+                                window.release_state_inputs()
+                                states.save()
+                                operation = 'Saved'
+                            else:
+                                # Validate a fresh whole phone before touching the live one.
+                                replacement = load_state(machine, states.path)
+                                if not flush_storage(required=True):
+                                    from .state import dispose
+                                    dispose(replacement)
+                                    raise ValueError(storage_error)
+                                collect_frames()
+                                previous = diagnostic if stopped else machine.diagnostic('host_state_load')
+                                previous['frames_directory'] = str(frames_directory) if saved_frames else None
+                                archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
+                                _save_diagnostic(machine, previous, archive, profile)
+                                if checkpoint is not None:
+                                    checkpoint.close()
+                                from .state import dispose
+                                previous_machine, machine = machine, replacement
+                                interfaces.rebind(machine)
+                                states.machine = machine
+                                if locked_logo_cap:
+                                    machine.stop_at = 'first_native_frame'
+                                if retain_machine is not None:
+                                    retain_machine(machine)
+                                presentation_error = _rebind_window(window, machine)
+                                dispose(previous_machine)
+                                frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
+                                saved_frames = completed = 0
+                                stopped, diagnostic, code = False, None, 0
+                                if args.stop_at == 'no-sim-ready':
+                                    checkpoint = NoSIMReadyCheckpoint(machine)
+                                if presentation_error is not None:
+                                    stopped, code = True, 1
+                                    diagnostic = machine.diagnostic('host_presentation_failed', presentation_error)
+                                    diagnostic['frames_directory'] = None
+                                    _save_diagnostic(machine, diagnostic, args.output, profile)
+                                    window.set_savestates(states)
+                                    window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Phone paused — display refresh failed')
+                                    window.set_notice(presentation_error, timeout=None)
+                                    print(presentation_error)
+                                    continue
+                                if locked_logo_cap:
+                                    machine.stop_at = 'first_native_frame'
+                                    if machine.display.last_frame is not None:
+                                        stopped = True
+                                        diagnostic = machine.diagnostic('first_native_frame')
+                                        diagnostic.update(frames_directory=None, support_limit=LOCKED_SUPPORT_LIMIT, automatic_logo_cap=args.stop_at is None)
+                                        window.set_input_enabled(False)
+                                        _save_diagnostic(machine, diagnostic, args.output, profile)
+                                trace('boot', 'host_state_loaded', path=str(states.path), startup=False)
+                                window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Resumed saved phone state')
+                                operation = 'Loaded'
+                            window.set_savestates(states)
+                            window.set_notice(f'{operation} state slot {states.slot}', timeout=7.0)
+                        except (ValueError, OSError, Trap) as error:
+                            window.set_notice(f'Save state failed: {error}', timeout=None)
+                            print(f'Save state failed: {error}')
+                        continue
+                    if action == 'reset_requested':
+                        if not flush_storage(required=True):
+                            continue
+                        # Retain the old CPU/frames before adopting a fresh reset.
+                        collect_frames()
+                        previous = diagnostic if stopped else machine.diagnostic('host_reset')
+                        previous.update(frames_directory=str(frames_directory) if saved_frames else None,
+                            support_limit=LOCKED_SUPPORT_LIMIT if locked_logo_cap else None,
+                            automatic_logo_cap=locked_logo_cap and args.stop_at is None)
+                        archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
+                        _save_diagnostic(machine, previous, archive, profile)
+                        try:
+                            replacement = OT208Machine(args.firmware, profile, trace=trace,
+                                stop_at='first_native_frame' if frame_stop or locked_logo_cap else None)
+                            if replacement.firmware_sha256 != machine.firmware_sha256:
+                                raise ValueError('External firmware changed; launch it as a new session')
+                            if storage is not None:
+                                storage.restore(replacement)
+                        except (ValueError, OSError, Trap) as error:
+                            window.set_notice(f'Reset failed: {error}', timeout=None)
+                            continue
+                        previous_machine = machine
+                        machine = replacement
+                        interfaces.rebind(machine)
+                        if retain_machine is not None:
+                            retain_machine(machine)
+                        states.machine = machine
+                        presentation_error = _rebind_window(window, machine)
+                        window.set_savestates(states)
+                        if checkpoint is not None:
+                            checkpoint.close()
+                            checkpoint = NoSIMReadyCheckpoint(machine)
+                        resets += 1
+                        frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
+                        saved_frames = completed = 0
+                        stopped, diagnostic, code = False, None, 0
+                        from .state import dispose
+                        dispose(previous_machine)
+                        if presentation_error is not None:
+                            stopped, code = True, 1
+                            diagnostic = machine.diagnostic('host_presentation_failed', presentation_error)
+                            diagnostic['frames_directory'] = None
+                            _save_diagnostic(machine, diagnostic, args.output, profile)
+                            window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Phone paused — display refresh failed')
+                            window.set_notice(presentation_error, timeout=None)
+                            print(presentation_error)
+                            continue
+                        trace('boot', 'host_reset', generation=resets,
+                              policy=('fresh native reset with external durable phone storage' if storage is not None
+                                      else 'fresh native reset from external firmware; volatile storage is not persisted'))
+                        window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Starting original firmware')
+                    if stopped:
+                        time.sleep(0.02)
+                        continue
+                try:
                     result = machine.run(1, quantum=profile.quantum)
+                    interfaces.poll()
+                    if storage is not None and time.monotonic() - last_storage_flush >= 1.0:
+                        flush_storage()
                     completed += 1
                     collect_frames()
-                    if result != 'budget_exhausted':
-                        break
-                diagnostic = machine.diagnostic(result)
-                code = 2 if result == 'budget_exhausted' else 0
-            except Trap as error:
-                diagnostic = machine.diagnostic('diagnostic_stop', str(error))
-                code = 1
-            finally:
+                    if window:
+                        window.present()
+                    if result == 'budget_exhausted' and (budget == 0 or completed < budget):
+                        continue
+                    diagnostic = machine.diagnostic(result)
+                    code = 2 if result == 'budget_exhausted' else 0
+                except Trap as error:
+                    diagnostic = machine.diagnostic('diagnostic_stop', str(error))
+                    code = 1
+                finally:
+                    collect_frames()
+                diagnostic.update(frames_directory=str(frames_directory) if saved_frames else None,
+                    support_limit=LOCKED_SUPPORT_LIMIT if locked_logo_cap else None,
+                    automatic_logo_cap=locked_logo_cap and args.stop_at is None)
+                if checkpoint is not None:
+                    diagnostic['no_sim_checkpoint'] = checkpoint.snapshot()
+                if not flush_storage(required=True, diagnostic=diagnostic):
+                    code = 1
+                if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
+                    code = 1
+                if resets:
+                    diagnostic['host_reset_count'] = resets
+                # Freeze host contact forwarding before snapshot publication.
+                if window:
+                    window.set_input_enabled(False)
+                _save_diagnostic(machine, diagnostic, args.output, profile)
+                print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
+                print(f'Diagnostics: {args.output}')
+                stopped = True
+                if not window or args.exit_on_stop:
+                    break
+                window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Emulation stopped — Reset or close')
+                if diagnostic.get('error'):
+                    window.set_notice(diagnostic['error'], timeout=None)
+                window.present()
+            if diagnostic is not None and not stopped:
                 collect_frames()
-            diagnostic['frames_directory'] = str(frames_directory) if saved_frames else None
-            diagnostic['support_limit'] = LOCKED_SUPPORT_LIMIT if locked_logo_cap else None
-            diagnostic['automatic_logo_cap'] = locked_logo_cap and args.stop_at is None
-            (args.output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
-            (args.output / 'reset-window.bin').write_bytes(machine.diagnostic_memory_read(0, profile.boot_window_size))
-            if machine.board.remap_state == 3:
-                (args.output / 'low-ram.bin').write_bytes(machine.diagnostic_memory_read(0, profile.low_ram_size))
-                (args.output / 'sram.bin').write_bytes(machine.diagnostic_memory_read(profile.ram_base, profile.ram_size))
-            print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
-            print(f'Diagnostics: {args.output}')
-            if window and not args.exit_on_stop and diagnostic['result'] != 'window_closed':
-                window.set_status(LOCKED_SUPPORT_LIMIT if locked_logo_cap else
-                    ('First frame captured' if code == 0 else 'Stopped; details saved with capture'))
-                while window.poll():
-                    time.sleep(0.02)
+                diagnostic.update(frames_directory=str(frames_directory) if saved_frames else None,
+                    support_limit=LOCKED_SUPPORT_LIMIT if locked_logo_cap else None,
+                    automatic_logo_cap=locked_logo_cap and args.stop_at is None)
+                if not flush_storage(required=True, diagnostic=diagnostic):
+                    code = 1
+                if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
+                    code = 1
+                _save_diagnostic(machine, diagnostic, args.output, profile)
+            if checkpoint is not None:
+                checkpoint.close()
             if window:
                 window.close()
             return code
@@ -163,8 +506,18 @@ def main(argv=None):
         print(f'OT-208: {error}', file=sys.stderr)
         return 1
     finally:
-        if window:
-            window.close()
+        try:
+            if interfaces is not None:
+                interfaces.close()
+        finally:
+            if window:
+                window.close()
+
+
+def main(argv=None, *, retain_machine=None):
+    from phoneemu.at_stdio import stdio_output
+    with stdio_output(argv):
+        return _main(argv, retain_machine=retain_machine)
 
 
 if __name__ == '__main__':

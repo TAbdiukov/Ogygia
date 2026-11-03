@@ -236,6 +236,80 @@ class KnownMCUSherif:
                                 width=2, pc=pc, known_mask=3, unknown_mask=0xFFFC))
         return True
 
+    def record_second_audio_ctrl2_clear(self, value=0, *, pc=AUDIO_CTRL2_CLEAR_PC):
+        """Append the separately guarded second clear without learning upper14.
+
+        The first partial word and its earlier history are retained. The second
+        owner's actual queue/caller/token proof is separate from this storage
+        publication; generic reads and same-site stores remain diagnostic.
+        """
+        if (not self.active or not self.enabled or type(value) is not int or value != 0
+                or type(pc) is not int or pc != AUDIO_CTRL2_CLEAR_PC):
+            self._reject('second audio-control2 clear requires the active exact native store')
+        self.try_activate()
+        prior = self.counts.get('second_audio_ctrl2_clears', 0)
+        if (type(prior) is not int or prior != 0
+                or type(self._words.get(AUDIO_CTRL2_WORD)) is not int
+                or self._words[AUDIO_CTRL2_WORD] != 0
+                or self.word_known_mask(AUDIO_CTRL2_WORD) != 3):
+            self._reject('second audio-control2 clear requires the intact first partial word and no replay')
+        self.counts['partial_updates'] += 1
+        self.counts['second_audio_ctrl2_clears'] = 1
+        self.recent.append(dict(operation='second_partial_audio_ctrl2_clear', address=AUDIO_CTRL2_WORD,
+                                width=2, pc=pc, known_mask=3, unknown_mask=0xFFFC))
+        return True
+
+    def record_audio_ctrl2_cycle_clear(self, value=0, *, pc=AUDIO_CTRL2_CLEAR_PC,
+                                      cycle_serial, request_sha256):
+        """Publish one proved subsequent same-word clear, preserving upper14.
+
+        The native sequence owner proves the fresh request and confinement.
+        This ledger only accepts its next serial; it never widens a read mask.
+        """
+        if (not self.active or not self.enabled or type(value) is not int or value != 0
+                or type(pc) is not int or pc != AUDIO_CTRL2_CLEAR_PC
+                or type(cycle_serial) is not int or cycle_serial < 4
+                or type(request_sha256) is not str or len(request_sha256) != 64
+                or any(c not in '0123456789abcdef' for c in request_sha256)):
+            self._reject('audio-control2 cycle clear requires the exact native store and request identity')
+        self.try_activate()
+        previous = self.counts.get('audio_ctrl2_cycle_clears', 0)
+        if (type(previous) is not int or previous != cycle_serial-4
+                or type(self.counts.get('second_audio_ctrl2_clears')) is not int
+                or self.counts['second_audio_ctrl2_clears'] != 1
+                or type(self.counts.get('third_audio_ctrl2_clears')) is not int
+                or self.counts['third_audio_ctrl2_clears'] != 1
+                or type(self._words.get(AUDIO_CTRL2_WORD)) is not int
+                or self._words[AUDIO_CTRL2_WORD] != 0
+                or self.word_known_mask(AUDIO_CTRL2_WORD) != 3):
+            self._reject('audio-control2 cycle requires intact earlier clears and an unused next serial')
+        self.counts['partial_updates'] += 1
+        self.counts['audio_ctrl2_cycle_clears'] = previous+1
+        self.recent.append(dict(operation='cycle_partial_audio_ctrl2_clear',
+            cycle_serial=cycle_serial, request_sha256=request_sha256,
+            address=AUDIO_CTRL2_WORD, width=2, pc=pc, known_mask=3, unknown_mask=0xFFFC))
+        return True
+
+    def record_third_audio_ctrl2_clear(self, value=0, *, pc=AUDIO_CTRL2_CLEAR_PC):
+        """Record only the third proved native clear; upper14 remain unknown."""
+        if (not self.active or not self.enabled or type(value) is not int or value != 0
+                or type(pc) is not int or pc != AUDIO_CTRL2_CLEAR_PC):
+            self._reject('third audio-control2 clear requires the active exact native store')
+        self.try_activate()
+        if (type(self.counts.get('second_audio_ctrl2_clears')) is not int
+                or self.counts['second_audio_ctrl2_clears'] != 1
+                or type(self.counts.get('third_audio_ctrl2_clears', 0)) is not int
+                or self.counts.get('third_audio_ctrl2_clears', 0) != 0
+                or type(self._words.get(AUDIO_CTRL2_WORD)) is not int
+                or self._words[AUDIO_CTRL2_WORD] != 0
+                or self.word_known_mask(AUDIO_CTRL2_WORD) != 3):
+            self._reject('third audio-control2 clear requires both old clears and no replay')
+        self.counts['partial_updates'] += 1
+        self.counts['third_audio_ctrl2_clears'] = 1
+        self.recent.append(dict(operation='third_partial_audio_ctrl2_clear', address=AUDIO_CTRL2_WORD,
+                                width=2, pc=pc, known_mask=3, unknown_mask=0xFFFC))
+        return True
+
     def _record_partial_echo(self, address, value, pc, operation):
         expected_pc, mask, label = PARTIAL_ECHO_STORES[address]
         if (not self.active or not self.enabled or type(value) is not int or value != mask

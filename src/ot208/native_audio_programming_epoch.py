@@ -1,0 +1,268 @@
+"""Finite CPU programming epochs after a fresh native WT shutdown token.
+
+The queue cursor and wrapped slot come from actual captured native work. The
+FIR/config/opaque-OP/prefix algorithms retain their original finite bounds.
+"""
+from copy import deepcopy
+import hashlib
+import struct
+from phoneemu.errors import Trap
+
+from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _digest, _matches,
+    AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
+    ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
+from .variant import UNLOCKED_IMAGE_SHA256
+
+
+def _guard(condition, detail):
+    if not condition: raise Trap('Unsupported OT208 native programming epoch: '+detail)
+
+
+class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
+    ordinary_write_range = (PRODUCER-63, AM_BASE+16+8*8-1)
+
+    def __init__(self, firmware_data, afe_backing, *, cycle_serial, memory_read, registers,
+                 previous_programming_snapshots, third_wt_snapshot, third_audio_off_snapshot,
+                 analog_shutdown_snapshot, analog_power_snapshot, afe_start_snapshot,
+                 sherif_snapshot, sherif_words, sherif_write_count, device_clock, enabled=False):
+        if type(cycle_serial) is not int or cycle_serial < 5:
+            raise ValueError('A fresh programming epoch must follow the independently retained first four jobs')
+        super().__init__(firmware_data, afe_backing, memory_read=memory_read, registers=registers,
+            previous_programming_snapshots=previous_programming_snapshots, third_wt_snapshot=third_wt_snapshot,
+            third_audio_off_snapshot=third_audio_off_snapshot, analog_shutdown_snapshot=analog_shutdown_snapshot,
+            analog_power_snapshot=analog_power_snapshot, afe_start_snapshot=afe_start_snapshot,
+            sherif_snapshot=sherif_snapshot, sherif_words=sherif_words, sherif_write_count=sherif_write_count,
+            device_clock=device_clock, enabled=enabled)
+        self.cycle_serial = cycle_serial
+        self._native_am_before = self._native_register_queue_before = self._native_am_cursor = self._native_am_slot = None
+
+    def _ready(self):
+        stop, shutdown = self._wt(), self._shutdown()
+        return (_matches(stop, dict(cycle_serial=self.cycle_serial-1, issued_notifications=7, native_state2_observed=True))
+            and _matches(shutdown, dict(cycle_serial=self.cycle_serial-1, representative=0x1C, sequence_pending=False))
+            and _matches(shutdown.get('low2_clear'), dict(completed=True)))
+
+    def _parents(self):
+        previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
+            self._shutdown(), self._analog(), self._afe())
+        common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
+        counts = {'fir': self.cycle_serial-1, 'med': self.cycle_serial-2,
+            'operation': self.cycle_serial-2, 'vbi': self.cycle_serial-1}
+        _guard(isinstance(previous, dict) and set(previous) == set(counts)
+            and all(isinstance(previous[k], (tuple, list)) and len(previous[k]) == count for k, count in counts.items()),
+            'every earlier independent programming history must remain present in order')
+        fixed = deepcopy(previous)
+        fir_rows = [dict(index=n, address=DESTINATION+2*n, width=2,
+            value=int.from_bytes(self._fir._source[2*n:2*n+2], 'little'), pc=FIR_PC) for n in range(16)]
+        for row in previous['fir']:
+            _guard(_matches(row, common | dict(captured_halfwords=16, mcu_copy_stores_complete=True,
+                source_address=SOURCE, destination_start=DESTINATION, copy_store_pc=FIR_PC))
+                and row.get('captured_writes') == fir_rows
+                and all(all(type(value) is int for value in item.values()) for item in row['captured_writes'])
+                and row.get('source_sha256') == hashlib.sha256(self._fir._source).hexdigest(),
+                'earlier native FIR outputs were reset, reordered or changed')
+        for n, row in enumerate(previous['med']):
+            accesses = [dict(direction=d, address=CONFIGURATION, width=2, value=v, pc=p) for d, p, v in
+                (('read', 0x080D8FDE, 0x900), ('write', 0x080D8FE6, 0x100),
+                    ('read', 0x080D8FE8, 0x100), ('write', 0x080D8FF0, 0x900))]
+            _guard(_matches(row, common | dict(completed=True, mcu_configuration_reads=2,
+                mcu_configuration_writes=2, shared_configuration_word=self._known_configuration(), shared_pending_operation_word=1))
+                and row.get('captured_accesses') == accesses
+                and all(all(type(item.get(key)) is type(value) for key, value in expected.items())
+                    for item, expected in zip(row['captured_accesses'], accesses)),
+                'earlier MED records or live shared configuration changed')
+            fixed['med'][n]['shared_configuration_word'] = 0x900
+        for row in previous['operation']:
+            _guard(_matches(row, common | dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
+                operation_board_store_validated=True, operation_global_store_observed=True,
+                configuration_read_verified=True, configuration_board_store_validated=True, configuration_global_store_observed=True))
+                and _matches(row.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE)),
+                'earlier operation unknown upper15 or actual clobber history changed')
+        for n, row in enumerate(previous['vbi']):
+            if 'captured_notification' in row:
+                _guard(_matches(row, common | dict(completed=True, phase='complete', invalidating_native_observation=None))
+                    and _matches(row.get('captured_notification'), dict(address=VBI_PORT, width=2, value=0x838, pc=VBI_PC)),
+                    'an earlier aggregate notification/causal history is incomplete')
+                normalized = fixed['vbi'][n]
+                normalized['med']['shared_configuration_word'] = 0x900
+                normalized.pop('observed_absolute_writes', None)
+                proof = row['captured_notification'].get('proof')
+                _guard(isinstance(proof, dict) and all(proof.get(key) == _digest(normalized[source])
+                    for key, source in (('request_sha256', 'captured_native_request'),
+                        ('enqueue_sha256', 'captured_am_enqueue'), ('dequeue_sha256', 'captured_am_dequeue'),
+                        ('fir_sha256', 'fir'), ('med_sha256', 'med'), ('operation_sha256', 'operation'))),
+                    'earlier aggregate838 is detached from its captured FIR/config/AM/OP records')
+            else:
+                _guard(_matches(row, common | dict(mcu_notification_requests=1, pending_notification=True))
+                    and _matches(row.get('captured_request'), dict(address=VBI_PORT, width=2, value=0x838, pc=VBI_PC)),
+                    'an earlier independent pending838 was replaced or falsely completed')
+        serial = self.cycle_serial-1
+        _guard(_matches(stop, common | dict(cycle_serial=serial, issued_notifications=7,
+            completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
+            and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+            and _matches(off, common | dict(cycle_serial=serial, issued=True, completed=True, known_mask=3, unknown_mask=0xFFFC,
+                board_store_validated=True, global_store_observed=True))
+            and _matches(shutdown, common | dict(cycle_serial=serial, representative=0x1C,
+                known_mask=0x1F, unknown_mask=0xFFE0))
+            and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
+            and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
+                board_store_validated=True, global_store_observed=True))
+            and _matches(analog, common | dict(authored_configuration_word=0x1C, documented_rw_control_mask=0x1F))
+            and _matches(analog.get('partial_control_word'), dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+            and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
+                mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1)),
+            'fresh native stop/off/shutdown source or original AFE ownership is incomplete')
+        _guard(_matches(stop.get('request'), dict(source='continuously-observed-native-stop-cycle', cycle_serial=serial))
+            and off.get('stop_request_sha256') == shutdown.get('stop_request_sha256') == _digest(stop['request'])
+            and isinstance(stop.get('virtual_inputs'), list) and len(stop['virtual_inputs']) == 7
+            and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
+                notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(stop['virtual_inputs'])),
+            'current cleanup and seven-input history must bind this same actual stop request')
+        ledger = analog.get('captured_shutdown_cycle_low2')
+        expected = dict(cycle_serial=serial, address=0x80500208, width=2, value=0x1C, pc=0x081842BC,
+            source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        _guard(isinstance(ledger, list) and len(ledger) == serial-2 and ledger[-1] == expected
+            and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
+            and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger)
+            and all(type(self.backing.get(a)) is int and self.backing[a] == v for a, v in
+                {0x80400000: 0, OPERATION: 1, CONFIGURATION: self._known_configuration(), 0x80500208: 0x1C}.items()),
+            'fresh append-only shutdown ledger or current authored/opaque AFE knowledge changed')
+        result = _digest((fixed, stop, off, shutdown, analog, afe))
+        _guard(self._parents_hash is None or result == self._parents_hash,
+            'this epoch\'s actual programming source histories changed after its first accepted store')
+        return result
+
+    def _med_context(self):
+        _guard(self._u32(0x40006594) == 0x280AC
+            and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
+            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+            and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+            and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
+            and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
+            and self._u32(MED_SP+0x24) == 0x12748
+            and self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
+            and self._u32(MED_SP+0xA4) == 0x127D8, 'fresh native MED asset/format/null channels/caller changed')
+        producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
+        dequeue = self._wt().get('native_shutdown_dequeue')
+        _guard(producer == consumer and _matches(dequeue, dict(cycle_serial=self.cycle_serial-1, cursor=consumer))
+            and self._u16_am_state() == 0 and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000'),
+            'fresh consumed native shutdown token or pending-start flags changed')
+        am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
+        words = struct.unpack('<10I', queue)
+        _guard(((words[0]-words[1])&0xFFFFFFFF) == 1
+            and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
+            and words[3+2*((words[0]-1)&3)] == 0,
+            'new actual wrapped queued-zero producer/source is absent')
+        slot = AM_BASE+16+8*(producer&7)
+        if self._native_am_before is None:
+            self._native_am_before, self._native_register_queue_before = am, queue
+            self._native_am_cursor, self._native_am_slot = producer, slot
+        else:
+            _guard((am, queue, producer, slot) == (self._native_am_before, self._native_register_queue_before,
+                self._native_am_cursor, self._native_am_slot), 'actual queue baseline changed during MED programming')
+        self._code()
+
+    def _u16_am_state(self):
+        return struct.unpack('<H', self._ordinary(AM_BASE, 2))[0]
+
+    def write_override(self, address, width, value, *, pc, sp=None):
+        fresh = self._request is None
+        result = super().write_override(address, width, value, pc=pc, sp=sp)
+        if result and fresh and self._request is not None:
+            self._request.update(source='continuously-observed-native-programming-store', cycle_serial=self.cycle_serial)
+        return result
+
+    def _notification_proof(self, sp):
+        proof = super()._notification_proof(sp)
+        proof['cycle_serial'] = self.cycle_serial
+        return proof
+
+    def observe_native_store(self, address, width, value, *, pc, sp=None):
+        if self._request is None or self._notification is not None: return False
+        targets = (self._native_am_slot, self._native_am_slot+4, PRODUCER, CONSUMER)
+        if not any(address < target+4 and target < address+width for target in targets): return False
+        _guard(all(type(v) is int for v in (address, width, value, pc, sp)) and width == 4
+            and self._invalid is None and self._regs(15) == pc and self._regs(13) == sp,
+            'only exact fresh native AM word stores are owned')
+        self._code(); self._parents()
+        stamp, before = self._stamp(), self._native_am_cursor
+        after = (before+1)&0xFFFFFFFF
+        if address != CONSUMER:
+            index = len(self._queue_stores)
+            expected = ((self._native_am_slot, 0x08184AF9, ENQUEUE_PCS[0]),
+                (self._native_am_slot+4, 0x20040, ENQUEUE_PCS[1]), (PRODUCER, after, ENQUEUE_PCS[2]))
+            _guard(self._phase == 'await-enqueue' and self._enqueue is None and index < 3
+                and (address, value, pc) == expected[index] and sp == ENQUEUE_SP
+                and self._u32(PRODUCER) == self._u32(CONSUMER) == before
+                and self._regs(0) == (after if index == 2 else AM_BASE+8*(before&7))
+                and self._regs(4) == 0x08184AF9 and self._regs(5) == 0x20040 and self._regs(7) == AM_BASE
+                and self._regs(14) == 0x080D9F5B
+                and self._ordinary(ENQUEUE_SP+20, 20) == struct.pack('<5I', 64, 2, 0x08247F90, 0, 0x080D97DD),
+                'fresh actual wrapped function/argument/producer stores or MED caller changed')
+            frame = hashlib.sha256(self._ordinary(sp, 40)).hexdigest()
+            _guard(not index or frame == self._queue_stores[0]['frame_sha256'], 'native enqueue frame changed between actual stores')
+            self._queue_stores.append(dict(address=address, width=width, value=value, pc=pc,
+                frame_sp=sp, frame_sha256=frame, **stamp)); return True
+        _guard(self._phase == 'await-dequeue' and self._enqueue is not None and self._dequeue_store is None
+            and (value, pc, sp) == (after, DEQUEUE_PC, MANAGER_SP)
+            and self._u32(PRODUCER) == after and self._u32(CONSUMER) == before
+            and self._regs(0) == 0x20040 and self._regs(1) == 0x08184AF9 and self._regs(4) == AM_BASE
+            and self._u32(self._native_am_slot) == 0x08184AF9 and self._u32(self._native_am_slot+4) == 0x20040,
+            'actual callback dequeue lacks this same fresh native producer token')
+        self._dequeue_store = dict(address=address, width=width, value=value, pc=pc, frame_sp=sp,
+            frame_sha256=hashlib.sha256(self._ordinary(sp, 32)).hexdigest(), enqueue_sha256=_digest(self._enqueue), **stamp)
+        return True
+
+    def observe_native_instruction(self, pc):
+        if self._request is None or self._notification is not None or pc not in self.hook_pcs: return False
+        _guard(type(pc) is int and self._regs(15) == pc and self._invalid is None, 'queue observer lost its actual native instruction')
+        if pc in (*ENQUEUE_PCS, DEQUEUE_PC): return False
+        self._code(); self._parents()
+        stamp, before = self._stamp(), self._native_am_cursor
+        after = (before+1)&0xFFFFFFFF
+        if pc == ENQUEUE_COMMIT:
+            _guard(self._phase == 'await-enqueue' and len(self._queue_stores) == 3 and self._enqueue is None
+                and self._u32(PRODUCER) == after and self._u32(CONSUMER) == before,
+                'held wrapped producer cannot reconstruct three absent actual enqueue stores')
+            self._enqueue = dict(source='continuously-observed-native-programming-enqueue', cycle_serial=self.cycle_serial,
+                callback=0x08184AF9, argument=0x20040, queue_function=self._native_am_slot, queue_argument=self._native_am_slot+4,
+                producer_before=before, producer_after=after, consumer_before=before, commit_pc=pc,
+                request_sha256=_digest(self._request), stores=deepcopy(self._queue_stores), **stamp)
+            self._phase = 'await-dequeue'; return True
+        _guard(self._phase == 'await-dequeue' and self._enqueue is not None and self._dequeue_store is not None
+            and self._dequeue is None and self._u32(PRODUCER) == self._u32(CONSUMER) == after
+            and self._regs(0) == 0x20040 and self._regs(1) == 0x08184AF9,
+            'held consumed wrapped cursor cannot reconstruct absent actual dequeue/commit')
+        self._dequeue = dict(source='continuously-observed-native-programming-dequeue', cycle_serial=self.cycle_serial,
+            callback=0x08184AF9, argument=0x20040, producer=after, consumer_before=before, consumer_after=after,
+            commit_pc=pc, enqueue_sha256=_digest(self._enqueue), store=deepcopy(self._dequeue_store), **stamp)
+        self._phase = 'operation'; return True
+
+    def _callback_context(self):
+        _guard(self._enqueue is not None and self._dequeue is not None and self._invalid is None,
+            'callback requires this actual programming enqueue/dequeue token')
+        expected = bytearray(self._native_am_before)
+        after = (self._native_am_cursor+1)&0xFFFFFFFF
+        struct.pack_into('<2I', expected, 8, after, after)
+        struct.pack_into('<2I', expected, self._native_am_slot-AM_BASE, 0x08184AF9, 0x20040)
+        _guard(self._ordinary(AM_BASE, 80) == bytes(expected)
+            and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
+            and self._ordinary(0x45B7C, 40) == self._native_register_queue_before
+            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+            and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
+            and self._ordinary(0x40005C14+0x14, 20) == struct.pack('<5I', AM_BASE, 1, 0x580002A4, 0, 0x080D977F)
+            and self._u32(0x40005C14+0x44) == 0x40003255,
+            'actual wrapped callback slot, pending zero, active asset or native copied caller changed')
+        self._code()
+
+    def snapshot(self):
+        state = super().snapshot()
+        state.update(cycle_serial=self.cycle_serial,
+            policy='CPU OUTPUT CONFINEMENT: one continuously observed native programming epoch',
+            native_queue_baseline=None if self._native_am_before is None else dict(
+                am_words=list(struct.unpack('<20I', self._native_am_before)),
+                register_queue_words=list(struct.unpack('<10I', self._native_register_queue_before)),
+                am_cursor=self._native_am_cursor, queue_function=self._native_am_slot))
+        return state

@@ -49,6 +49,21 @@ playback_ack_policy = "virtual-initial-ack"
 # Separately approved finite first-stop service: seven guarded notifications,
 # 42 virtual halfword reads; no physical DSP completion or later stop policy.
 wt_stop_policy = "virtual-first-stop"
+# Separately approved idle0/start2 for one verified Wood_mid keypad-tone request.
+# Actual fresh MCU1 and native Sleep2 return required; earlier inputs stay spent.
+keytone_start_policy = "virtual-first-keytone-start"
+# Separately approved one second-stop request: another bounded seven test
+# notifications/42 H16 inputs. Old first-stop and keytone budgets stay spent.
+second_wt_stop_policy = "virtual-second-stop"
+# Recommended choice selected under the user's delegated bring-up authority:
+# one further guarded idle0/start2 after a fresh native store and real Sleep2.
+second_keytone_start_policy = "virtual-second-keytone-start"
+# Separate finite third playing-stop convention for released End from *1.
+# Selected under delegated Recommended decisions; not physical DSP completion.
+third_wt_stop_policy = "virtual-third-stop"
+# Separate finite third Wood_mid start, with fresh request and native wait.
+# Delegated Recommended choice; no sound or physical DSP work is supplied.
+keytone_cycle_policy = "virtual-cycle3-start"
 # User-approved virtual battery/temperature inputs, interpreted by native
 # default conversion routines as approximately 3.802 V and 25.025 degrees C.
 adc_policy = "virtual-battery"

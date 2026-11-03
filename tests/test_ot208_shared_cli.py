@@ -1,0 +1,119 @@
+"""Shared-window launcher lifecycle using labelled policy-routing doubles.
+
+These tests do not claim physical input acceptance or firmware execution.
+The existing external-image launcher regression covers the authentic logo.
+"""
+import json
+
+import pytest
+
+from ot208 import cli
+from ot208.profile import FIRMWARE_SHA256
+from tests.test_ot208_launch_policy import arguments, stub_machine
+
+
+def install_window(monkeypatch, actions):
+    """A host-only lifecycle double, never a guest or display implementation."""
+    from ot208 import shared_window
+    instances = []
+
+    class Window:
+        def __init__(self, machine, *, scale, host_settings, on_key_event):
+            self.machine, self.scale, self.settings = machine, scale, host_settings
+            self.actions = iter(actions)
+            self.action = None
+            self.statuses, self.notices, self.gates, self.rebindings = [], [], [], []
+            self.closed = False
+            self.has_held_host_contacts = False
+            instances.append(self)
+
+        def pump(self):
+            self.action = next(self.actions, 'close')
+            return self.action != 'close'
+
+        def take_action(self):
+            return self.action
+
+        def rebind(self, machine):
+            self.rebindings.append(machine)
+            self.machine = machine
+
+        def set_input_enabled(self, value):
+            self.gates.append(value)
+
+        def set_savestates(self, store):
+            self.savestates = store
+
+        def set_at_interfaces(self, manager):
+            self.at_interfaces = manager
+
+        def release_state_inputs(self):
+            return []
+
+        def set_status(self, text):
+            self.statuses.append(text)
+
+        def set_notice(self, text, *, timeout):
+            self.notices.append((text, timeout))
+
+        def present(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(shared_window, 'OT208SharedWindow', Window)
+    return instances
+
+
+def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_path, monkeypatch):
+    machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
+    windows = install_window(monkeypatch, [None, 'reset_requested', 'close'])
+    assert cli.main(arguments(tmp_path, window=True)) == 0
+    assert len(machines) == 2
+    assert [machine.executed for machine in machines] == [1, 1]
+    assert all(machine.stop_at == 'first_native_frame' for machine in machines)
+    window, = windows
+    assert window.rebindings == [machines[1]] and window.gates == [False, False]
+    assert window.closed
+    assert window.statuses == [cli.LOCKED_WINDOW_STATUS] * 4
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert diagnostic['host_reset_count'] == 1
+    assert diagnostic['automatic_logo_cap'] is True
+    archives = list((tmp_path / 'sessions').glob('*/diagnostic.json'))
+    assert len(archives) == 1
+    previous = json.loads(archives[0].read_text())
+    assert previous['result'] == 'first_native_frame'
+    assert previous['frames_directory'] != diagnostic['frames_directory']
+    assert len(list((tmp_path / 'frames').glob('*/frames.jsonl'))) == 2
+
+
+def test_cli_host_preferences_are_separate_from_hardware_profile(tmp_path, monkeypatch):
+    machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
+    windows = install_window(monkeypatch, [None, 'close'])
+    host = tmp_path / 'host.json'
+    host.write_text(json.dumps({'rotation': 90, 'numpad_arrangement': 'original'}))
+    assert cli.main(arguments(tmp_path, window=True) + [
+        '--host-config', str(host), '--host-set', 'rotation=180', '--scale', '2']) == 0
+    window, = windows
+    assert window.settings['rotation'] == 180
+    assert window.settings['numpad_arrangement'] == 'original'
+    assert window.scale == 2
+    assert machines[0].profile.quantum == 100000
+    assert host.read_text() == json.dumps({'rotation': 90, 'numpad_arrangement': 'original'})
+
+
+def test_invalid_host_hardware_override_is_rejected_before_machine(tmp_path, monkeypatch):
+    machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
+    assert cli.main(arguments(tmp_path) + ['--host-set', 'dsp_policy=boot-peer']) == 1
+    assert machines == []
+
+
+@pytest.mark.parametrize('value', ['0', '13', 'invalid'])
+def test_cli_rejects_invalid_display_scales(value):
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(['firmware.bin', '--scale', value])
+
+
+def test_cli_default_scale_uses_shared_auto_policy():
+    assert cli.build_parser().parse_args(['firmware.bin']).scale == 'auto'

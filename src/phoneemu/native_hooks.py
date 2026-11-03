@@ -921,6 +921,42 @@ class SparseCodeHooks:
             last_seen_admitted=bool(state.last_seen_admitted),
             meaning='preinstruction admissions; later MMIO/CPU aborts require reconciliation')
 
+    def restore_meter(self, snapshot):
+        """Restore only admission scalars on a stopped, freshly wired engine.
+
+        Code tables, callbacks, pointers, pending gates and dispatch control
+        remain owned by the current engine. The phone state adapter restores
+        its matching CPU/device history before allowing further execution.
+        """
+        if self.hook is None:
+            raise RuntimeError('Cannot restore a closed sparse-code dispatcher')
+        pending = getattr(self.helper, 'pending_group', None)
+        if self._dispatching or getattr(pending, '_dispatching', False):
+            raise RuntimeError('Cannot restore an admission meter during dispatch')
+        expected = self.meter_snapshot()
+        if (type(snapshot) is not dict or set(snapshot) != set(expected)
+                or snapshot.get('meaning') != expected['meaning']):
+            raise ValueError('Invalid sparse admission meter schema')
+        for field in ('enabled', 'last_seen_admitted'):
+            if type(snapshot[field]) is not bool:
+                raise ValueError('Sparse admission flags must be boolean')
+        for field, bits in (('entries', 64), ('last_address', 64),
+                ('last_seen_address', 64), ('last_size', 32), ('last_seen_size', 32)):
+            if type(snapshot[field]) is not int or not 0 <= snapshot[field] < 1 << bits:
+                raise ValueError('Sparse admission counters/positions exceed native scalar bounds')
+        if (not snapshot['entries'] and (snapshot['last_address'] or snapshot['last_size'])
+                or snapshot['last_seen_admitted'] and (not snapshot['entries']
+                    or (snapshot['last_seen_address'], snapshot['last_seen_size']) !=
+                       (snapshot['last_address'], snapshot['last_size']))
+                or not snapshot['enabled'] and any(snapshot[field] for field in
+                    ('entries', 'last_address', 'last_size', 'last_seen_address',
+                     'last_seen_size', 'last_seen_admitted'))):
+            raise ValueError('Inconsistent sparse admission history')
+        # Validate everything before touching the live native structure.
+        for field, value in snapshot.items():
+            if field != 'meaning':
+                setattr(self._state, 'meter_enabled' if field == 'enabled' else field, value)
+
     def close(self):
         if self._dispatching:
             raise RuntimeError('Cannot close sparse-code dispatcher during dispatch')

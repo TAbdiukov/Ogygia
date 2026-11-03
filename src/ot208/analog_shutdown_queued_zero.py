@@ -1,0 +1,143 @@
+"""One native delayed shutdown zero; physical upper11 remain unknown."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+import struct
+
+from phoneemu.errors import Trap
+from .variant import UNLOCKED_IMAGE_SHA256
+
+PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
+
+
+def digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def guard(condition,detail):
+    if not condition:raise Trap('Unsupported OT208 delayed shutdown zero: '+detail)
+
+
+class AnalogShutdownQueuedZero:
+    def __init__(self,image,*,memory_read,registers,stop_snapshot,off_snapshot,shutdown_snapshot,
+                 program_snapshot,tone_snapshot,analog_power_snapshot,afe_start_snapshot,
+                 stop_register_queue,authored_power_word,record_output,device_clock,enabled=False):
+        if type(enabled) is not bool:raise ValueError('Shutdown zero enable must be boolean')
+        self._image=bytes(image)
+        if len(self._image)!=0x400000 or sha256(self._image).hexdigest()!=UNLOCKED_IMAGE_SHA256:
+            raise ValueError('Shutdown zero needs the external unlocked image')
+        callbacks=(memory_read,registers,stop_snapshot,off_snapshot,shutdown_snapshot,program_snapshot,
+            tone_snapshot,analog_power_snapshot,afe_start_snapshot,stop_register_queue,authored_power_word,record_output,device_clock)
+        if any(not callable(fn) for fn in callbacks):raise ValueError('Shutdown zero requires actual owner callbacks')
+        self.enabled=enabled
+        (self._read,self._regs,self._stop,self._off,self._shutdown,self._program,self._tone,
+            self._analog,self._afe,self._queue,self._word,self._record,self._clock)=callbacks
+        self._request=self._sources=None
+
+    @property
+    def sequence_pending(self):return False
+
+    def read_override(self,*args,**kwargs):return None
+
+    def _ordinary(self,a,n):
+        guard(type(a) is int and type(n) is int and n>0 and any(begin<=a<a+n<=end
+            for begin,end in ((0,0x100000),(0x08000000,0x08400000),(0x40000000,0x4000A000))),
+            'source is not bounded ordinary memory')
+        data=self._read(a,n);guard(isinstance(data,(bytes,bytearray,memoryview)) and len(data)==n,'incomplete source bytes')
+        return bytes(data)
+
+    def write_override(self,address,width,value,*,pc,sp=None):
+        if not self.enabled or address!=PORT or value!=0 or self._request is not None:return False
+        stop,shutdown,program,tone=self._stop(),self._shutdown(),self._program(),self._tone()
+        if not (stop.get('native_state2_observed') is True and shutdown.get('low2_clear',{}).get('completed') is True
+                and program.get('phase')=='unissued' and tone.get('native_sleep_call') is None
+                and tone.get('issued_test_inputs')==0):return False
+        guard(all(type(v) is int for v in (address,width,value,pc,sp))
+            and (address,width,value,pc,sp)==(PORT,2,0,STORE_PC,FRAME_SP)
+            and all(self._regs(n)==v for n,v in ((0,0),(1,PORT),(2,0),(3,FRAME_SP),(4,0x45B24),
+                (5,0x45B64),(6,0),(7,0),(12,0x080D9651),(13,FRAME_SP),(14,0x080D9785),(15,STORE_PC))),
+            'only the actual native halfword queued-zero writer is established')
+        for start,size in ((0x080D8E20,0x104),(0x080D9650,0x164),(0x08184290,0x90)):
+            guard(self._ordinary(start,size)==self._image[start-0x08000000:start-0x08000000+size],
+                'native queue writer or delayed shutdown producer changed')
+        for destination,source,size in ((0x40003200,0x0827F790,0xE4),(0x40004A2C,0x08280FBC,0xC)):
+            guard(self._ordinary(destination,size)==self._image[source-0x08000000:source-0x08000000+size],
+                'copied native dispatch/IRQ caller changed')
+        guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')
+            and self._ordinary(0x712C6,4)==bytes(4) and self._ordinary(0x12748,2)==b'\x02\0'
+            and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000'),
+            'actual native shutdown flags, cleared UI or stopped object changed')
+        serial=stop.get('cycle_serial');request=stop.get('request');off=self._off();analog=self._analog();afe=self._afe()
+        guard(type(serial) is int and serial>=4 and stop.get('issued_notifications')==7
+            and stop.get('completed_native_tick_events')==7 and stop.get('invalidating_stop_write') is None
+            and type(request) is dict and request.get('frame_sp')==0x27FEC
+            and request.get('source')=='continuously-observed-native-stop-cycle'
+            and off.get('completed') is True and off.get('stop_request_sha256')==digest(request)
+            and shutdown.get('cycle_serial')==serial and shutdown.get('representative')==0x1C
+            and shutdown.get('known_mask')==0x1F and shutdown.get('unknown_mask')==0xFFE0
+            and analog.get('authored_configuration_word')==self._word()==0x1C
+            and afe.get('pending_engine_request') is True,
+            'fresh completed shutdown/opaque control history or current low1C authority changed')
+        queue=self._queue();guard(isinstance(queue,(bytes,bytearray)) and len(queue)==40,'actual stop-time queue baseline missing')
+        before=list(struct.unpack('<10I',queue));current=list(struct.unpack('<10I',self._ordinary(0x45B7C,40)))
+        guard(before[0]==before[1] and 0<=before[0]<0xFFFFFFFF,'stop-time register queue was not drained')
+        expected=before[:];expected[0]=expected[1]=before[0]+1
+        index=2+2*(before[0]&3);expected[index:index+2]=[PORT,0]
+        guard(current==expected,'the actual one fresh zero enqueue/dequeue differs from the captured native baseline')
+        cursor=stop.get('am_cursor_before')
+        guard(type(cursor) is int and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,cursor+1,cursor+1),
+            'native shutdown AM callback was not actually consumed')
+        sources=dict(stop=stop,off=off,shutdown=shutdown,program=program,tone=tone,analog=analog,afe=afe)
+        tick=self._clock();guard(type(tick) is int and tick>=request['commit_device_tick'],'device clock predates the real request')
+        proof=dict(cycle_serial=serial,stop_request_sha256=digest(request),stop_history_sha256=digest(stop),
+            shutdown_history_sha256=digest(shutdown),source_analog_history_sha256=digest(analog),
+            predecessor_history_sha256=digest(sources),native_register_queue_before=before,native_register_queue_after=current,
+            device_tick=tick)
+        record=dict(address=address,width=width,value=value,pc=pc,proof=proof)
+        self._record(request=deepcopy(record))
+        expected_analog=deepcopy(analog);expected_analog.update(authored_configuration_word=0,
+            mcu_shutdown_zero_requests=1,captured_shutdown_zero=record,
+            partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        guard(self._analog()==expected_analog and self._word()==0,'authoritative publication changed beyond this exact CPU store')
+        self._sources,self._request=deepcopy(sources),deepcopy(record)
+        return True
+
+    def snapshot(self):
+        return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            policy='CPU OUTPUT ONLY: one delayed native shutdown zero; physical upper11 remain UNKNOWN',
+            mcu_shutdown_zero_requests=int(self._request is not None),captured_request=deepcopy(self._request),
+            known_mask=0x1F if self._request else 0,unknown_mask=0xFFE0 if self._request else 0xFFFF,
+            representative=0 if self._request else None,sequence_pending=False,
+            physical_power_completion_dsp_reply_irq='UNKNOWN; none supplied')
+
+    def validate_state(self):
+        def check(condition,detail):
+            if not condition:raise ValueError('Invalid OT208 delayed shutdown zero: '+detail)
+        analog=self._analog();published=analog.get('captured_shutdown_zero')
+        check(type(self.enabled) is bool,'policy type changed')
+        if self._request is None:
+            check(self._sources is None and published is None,'unissued owner has published authority')
+            return
+        check(type(self._request) is dict and self._request==published
+            and type(self._sources) is dict and set(self._sources)=={'stop','off','shutdown','program','tone','analog','afe'},
+            'separate record/source/authority binding changed')
+        request=self._request;proof=request.get('proof',{});sources=self._sources
+        check(all(type(request.get(k)) is int and request[k]==v for k,v in
+            dict(address=PORT,width=2,value=0,pc=STORE_PC).items())
+            and type(proof) is dict and type(proof.get('cycle_serial')) is int and proof['cycle_serial']>=4
+            and proof.get('predecessor_history_sha256')==digest(sources)
+            and proof.get('source_analog_history_sha256')==digest(sources['analog'])
+            and proof.get('stop_request_sha256')==digest(sources['stop'].get('request'))
+            and proof.get('stop_history_sha256')==digest(sources['stop'])
+            and proof.get('shutdown_history_sha256')==digest(sources['shutdown']),
+            'native output lost its actual retained request/source provenance')
+        check(sources['stop'].get('cycle_serial')==proof['cycle_serial']
+            and sources['stop'].get('native_state2_observed') is True
+            and sources['stop'].get('request',{}).get('frame_sp')==0x27FEC
+            and sources['shutdown'].get('low2_clear',{}).get('completed') is True
+            and sources['program'].get('phase')=='unissued' and sources['tone'].get('issued_test_inputs')==0,
+            'shutdown output borrowed an unproved stop or keypad-start context')
+        expected=deepcopy(sources['analog']);expected.update(authored_configuration_word=0,mcu_shutdown_zero_requests=1,
+            captured_shutdown_zero=request,partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        check(analog==expected and self._word()==0,'zero authority changed beyond its one actual authored store')
+
+    trace_snapshot=snapshot

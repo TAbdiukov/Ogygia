@@ -488,6 +488,14 @@ class DSPNativeConfiguration:
         self.parent_index += 1
         return True
 
+    def readiness_snapshot(self):
+        """Current handoff fields without parameter-value encoding or hashing."""
+        return dict(firmware_sha256=UNLOCKED_SHA256, writes=self.index,
+                    expected_writes=len(WRITE_CONTRACT), complete=self.index == len(WRITE_CONTRACT),
+                    parent_writes=self.parent_index, parent_expected_writes=len(PARENT_STORES),
+                    parent_rmw_reads=len(self._parent_reads),
+                    parent_configuration_complete=self.parent_index == len(PARENT_STORES))
+
     def snapshot(self):
         values = b''.join(struct.pack('<H', self.registers[address])
                           for _, address, _ in WRITE_CONTRACT[:self.index])

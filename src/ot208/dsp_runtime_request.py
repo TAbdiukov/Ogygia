@@ -43,6 +43,15 @@ BPI_CREDIT_GAP = (
     (0x80230000, 2, 15), (0x802300AC, 2, 0),
     (0x80230000, 2, 14), (0x802300B0, 2, 0xFFFF),
     (0x802300B4, 2, 0xFFFF), (0x802300B8, 2, 0x3FFF))
+# Complete native startup ledger observed on a cold reset with retained NVRAM.
+# Two copied initializers, enable reassertion, then two ordinary immediate/
+# enable calls precede the first receive prefix. These are CPU outputs only.
+_BPI_COLD_SETUP = (
+    *BPI_CREDIT_GAP[4:], *BPI_CREDIT_GAP[1:4],
+    *BPI_CREDIT_GAP[4:], *BPI_CREDIT_GAP[1:4],
+    *BPI_CREDIT_GAP[:4], *BPI_CREDIT_GAP[4:], *BPI_CREDIT_GAP[4:])
+_BPI_INITIAL_FIELDS = ('initial_setup_data_writes', 'initial_control_writes',
+    'initial_event_enable_writes', 'initial_opaque_enable_writes', 'native_initial_history_sha256')
 
 
 def _guard(condition, detail):
@@ -226,6 +235,63 @@ class DSPRuntimeRequestCapture:
                and recent[-len(expected):] == expected,
                'the exact ordered native BPI gap/five-store prefix is missing or changed')
 
+    @staticmethod
+    def _bpi_history_digest(rows):
+        return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+    def _initial_bpi_fields(self, words):
+        rows = [dict(address=address, width=width, value=value) for address, width, value in _BPI_COLD_SETUP]
+        rows += self._bpi_store_rows(words)
+        return rows, dict(initial_setup_data_writes=sum(row[0] == 0x802300AC for row in _BPI_COLD_SETUP),
+            initial_control_writes=sum(row[0] == 0x80230000 for row in _BPI_COLD_SETUP),
+            initial_event_enable_writes=sum(row[0] in (0x802300B0, 0x802300B4, 0x802300B8) for row in _BPI_COLD_SETUP),
+            initial_opaque_enable_writes=sum(row[0] == 0x802300B8 for row in _BPI_COLD_SETUP),
+            native_initial_history_sha256=self._bpi_history_digest(rows))
+
+    def _cold_initial_bpi_prefix(self, bpi, words, job):
+        _guard(getattr(self, '_allow_job_batches', False) and not self._requests
+            and isinstance(job, dict) and all(type(job.get(key)) is int and job[key] == value for key, value in
+                dict(address=JOB, issued=4, consumed=0, issue_limit=JOB_WRAP, issue_index=4, consume_index=0).items()),
+            'a new initial BPI ledger requires the original fresh native job and request0')
+        rows, fields = self._initial_bpi_fields(words)
+        _guard(bpi.get('recent_writes') == rows and len(rows) < 64,
+            'the complete native initial BPI ledger must precede the exact first five stores')
+        self._bpi_recent_suffix(bpi, rows)
+        expected = dict(data_writes=fields['initial_setup_data_writes'] + len(words),
+            control_writes=fields['initial_control_writes'], event_enable_writes=fields['initial_event_enable_writes'],
+            opaque_enable_writes=fields['initial_opaque_enable_writes'], pin_drive_configuration=7, immediate_output=0)
+        _guard(all(type(bpi.get(key)) is int and bpi[key] == value for key, value in expected.items())
+            and bpi.get('active_slots') == {}, 'native initial BPI counters do not describe the complete recorded outputs')
+        for address, size in BPI_GAP_WINDOWS: self._code(address, size)
+        return dict(logical_serial=1, previous_data_writes=fields['initial_setup_data_writes'],
+            data_writes=bpi['data_writes'], receive_prefix_data_writes=5, intervening_data_writes=0,
+            accounted_intervening_data_writes=0, gap_after_logical_serial=0, **fields,
+            scope='complete native initial BPI output ledger and fresh prefix; absolute counts retained, no hardware response')
+
+    def _retained_initial_bpi_fields(self):
+        first = self._requests[0] if self._requests else None
+        proof = first.get('bpi_prefix_proof') if isinstance(first, dict) else None
+        if not isinstance(proof, dict) or not any(key in proof for key in _BPI_INITIAL_FIELDS):
+            return None
+        words = first.get('bpi_data_words')
+        _guard(isinstance(words, dict) and set(words) == {0x80230004+4*n for n in (0, 1, 2, 3, 35)}
+            and all(type(value) is int and 0 <= value <= 0x3FF for value in words.values()),
+            'the retained first native BPI prefix was replaced or changed')
+        _, fields = self._initial_bpi_fields(words)
+        expected = dict(sequence=1, logical_serial=1, batch=1, slot=0, queue_ring_index=0,
+            address=COMMAND_SLOTS[0], width=2, command=3, pc=REQUEST_PC, queue_producer=4, queue_consumer=1)
+        job = first.get('native_job')
+        _guard(all(type(first.get(key)) is int and first[key] == value for key, value in expected.items())
+            and isinstance(job, dict) and all(type(job.get(key)) is int and job[key] == value for key, value in
+                dict(address=JOB, issued=4, consumed=0, issue_limit=JOB_WRAP, issue_index=4, consume_index=0).items())
+            and all(type(proof.get(key)) is type(value) and proof[key] == value for key, value in fields.items())
+            and all(type(proof.get(key)) is int and proof[key] == value for key, value in
+                dict(logical_serial=1, previous_data_writes=fields['initial_setup_data_writes'],
+                    data_writes=fields['initial_setup_data_writes']+5, receive_prefix_data_writes=5,
+                    intervening_data_writes=0, accounted_intervening_data_writes=0, gap_after_logical_serial=0).items()),
+            'the immutable first native BPI baseline/proof cannot be reconstructed or replaced')
+        return fields
+
     def _bpi_prefix_proof(self, bpi, words, serial, job):
         """Account for exact bounded native credit gaps, never rebase a counter."""
         if serial < 4 and not getattr(self, '_allow_job_batches', False):
@@ -233,8 +299,13 @@ class DSPRuntimeRequestCapture:
         total = bpi.get('data_writes')
         _guard(type(total) is int and total >= 0,
                'each extended request requires its fresh five-store native BPI prefix')
+        if serial == 0 and total != 10:
+            return self._cold_initial_bpi_prefix(bpi, words, job)
+        initial = self._retained_initial_bpi_fields() if serial else None
         previous = self._requests[-1] if serial else None
         cursor = previous.get('bpi_prefix_proof') if previous is not None else None
+        _guard(initial is None or cursor is not None,
+            'the actual initial BPI baseline requires every later accepted absolute cursor')
         current_rows = self._bpi_store_rows(words)
         recent = bpi.get('recent_writes')
         gap_visible = serial in BPI_CREDIT_BOUNDARIES and isinstance(recent, list) and any(
@@ -244,15 +315,28 @@ class DSPRuntimeRequestCapture:
                    and cursor['logical_serial'] == serial
                    and type(cursor.get('data_writes')) is int and cursor['data_writes'] >= 0
                    and type(cursor.get('gap_after_logical_serial')) is int
-                   and cursor['gap_after_logical_serial'] in BPI_CREDIT_BOUNDARIES
+                   and (cursor['gap_after_logical_serial'] in BPI_CREDIT_BOUNDARIES
+                        or (initial is not None and cursor['gap_after_logical_serial'] == 0))
                    and cursor['gap_after_logical_serial'] < serial
                    and type(cursor.get('accounted_intervening_data_writes')) is int
-                   and 1 <= cursor['accounted_intervening_data_writes'] <= (
-                       cursor['gap_after_logical_serial'] // JOB_WRAP),
+                   and (1 <= cursor['accounted_intervening_data_writes'] <= (
+                       cursor['gap_after_logical_serial'] // JOB_WRAP)
+                       or (initial is not None and cursor['accounted_intervening_data_writes'] == 0
+                           and cursor['gap_after_logical_serial'] == 0)),
                    'the prior accepted absolute BPI cursor or bounded credit-gap history changed')
             previous_total = cursor['data_writes']
             accounted = cursor['accounted_intervening_data_writes']
             previous_gap = cursor['gap_after_logical_serial']
+            if initial is not None:
+                _guard(all(type(cursor.get(key)) is type(value) and cursor[key] == value for key, value in initial.items())
+                    and previous_total == initial['initial_setup_data_writes']+5*serial+accounted,
+                    'the actual initial BPI anchor or retained absolute cursor changed')
+                if total == previous_total+5 and not gap_visible:
+                    _guard(all(type(bpi.get(key)) is int and bpi[key] == value for key, value in dict(
+                        control_writes=initial['initial_control_writes']+3*accounted,
+                        event_enable_writes=initial['initial_event_enable_writes']+6*accounted,
+                        opaque_enable_writes=initial['initial_opaque_enable_writes']+2*accounted).items()),
+                        'the independently commanded initial BPI control history changed')
             if total == previous_total + 5 and not gap_visible:
                 self._bpi_recent_suffix(bpi, current_rows)
                 return dict(cursor, logical_serial=serial + 1,
@@ -283,9 +367,9 @@ class DSPRuntimeRequestCapture:
                'the immutable exhausted-credit admission lacks its original native job/BPI proof')
         new_accounted = accounted + 1
         _guard(all(type(bpi.get(key)) is int and bpi[key] == value for key, value in
-                   dict(control_writes=12 + 3 * new_accounted,
-                        event_enable_writes=27 + 6 * new_accounted,
-                        opaque_enable_writes=9 + 2 * new_accounted,
+                   dict(control_writes=(12 if initial is None else initial['initial_control_writes']) + 3 * new_accounted,
+                        event_enable_writes=(27 if initial is None else initial['initial_event_enable_writes']) + 6 * new_accounted,
+                        opaque_enable_writes=(9 if initial is None else initial['initial_opaque_enable_writes']) + 2 * new_accounted,
                         pin_drive_configuration=7, immediate_output=0).items())
                and bpi.get('active_slots') == {},
                'the independently commanded BPI output/control history changed')
@@ -300,7 +384,7 @@ class DSPRuntimeRequestCapture:
         return dict(logical_serial=serial + 1, previous_data_writes=previous_total,
             data_writes=total, receive_prefix_data_writes=5, intervening_data_writes=1,
             accounted_intervening_data_writes=new_accounted, gap_after_logical_serial=serial,
-            native_gap_history_sha256=digest(history), anchor_request_sha256=digest(previous),
+            native_gap_history_sha256=digest(history), anchor_request_sha256=digest(previous), **(initial or {}),
             scope='exact bounded native credit-gap BPI output; no counter rebase or hardware response')
 
     def _parameters(self, index, serial, job=None):

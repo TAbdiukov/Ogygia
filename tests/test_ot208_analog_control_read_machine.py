@@ -94,8 +94,9 @@ def test_actual_captured_read_bypasses_retired_full_word_guard_then_retires_safe
         m.diagnostic_memory_read(0x40000000, 0xA000), m.board.afe.backing,
         m.interrupts.snapshot(), m.virtual_wt_stop_service.snapshot())
     assert m.board.afe.backing[ADDRESS] == 0xFF
-    with pytest.raises(Trap, match='reserved-lane'):
+    with pytest.raises(Trap, match='Unsupported OT208'):
         m.board.read(ADDRESS, 2)
+    assert not m.opaque_analog_audio_power_low2_clear.snapshot()['issued']
 
 
 def test_wrong_width_leaves_parent_backing_and_exclusive_gate_untouched(create_machine, analog_read_fixture):

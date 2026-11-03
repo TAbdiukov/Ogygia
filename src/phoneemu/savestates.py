@@ -372,9 +372,14 @@ def _capture_state(machine, path, slot, protected_inputs):
     state = graph.capture(machine)
     context = export_context(machine.cpu.save(), machine.cpu)
     regions = []
+    read_archive = getattr(adapter, 'read_memory_for_archive', None)
     for region in machine.memory.descriptors:
         name = f'memory/{region.base:08x}.bin'
-        graph.blobs[name] = machine.read(region.base, region.size)
+        data = (machine.read(region.base, region.size) if read_archive is None else
+                read_archive(machine, region.base, region.size))
+        if not isinstance(data, (bytes, bytearray)) or len(data) != region.size:
+            raise ValueError('Invalid model archive memory extent')
+        graph.blobs[name] = bytes(data)
         regions.append(dict(region.snapshot(), blob=name))
     manifest = dict(format=FORMAT, version=VERSION, identity=_identity(machine, adapter),
                     created_utc=datetime.now(timezone.utc).isoformat(), slot=slot,

@@ -14,7 +14,8 @@ def active():
 def test_intrinsic_default_is_strict_and_active_approved_selection_is_explicit():
     assert OT208Profile().playback_ack_policy == 'strict'
     assert active().playback_ack_policy == 'virtual-initial-ack'
-    assert replace(active(), playback_ack_policy='strict').playback_ack_policy == 'strict'
+    assert replace(active(), playback_ack_policy='strict', wt_stop_policy='strict',
+        keytone_start_policy='strict').playback_ack_policy == 'strict'
 
 
 def test_prepared_input_requires_its_own_explicit_selection():

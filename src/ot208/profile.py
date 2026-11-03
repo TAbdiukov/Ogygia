@@ -85,6 +85,12 @@ class OT208Profile:
     receive_job_policy: str = 'strict'
     playback_ack_policy: str = 'strict'
     wt_stop_policy: str = 'strict'
+    keytone_start_policy: str = 'strict'
+    second_wt_stop_policy: str = 'strict'
+    second_keytone_start_policy: str = 'strict'
+    third_wt_stop_policy: str = 'strict'
+    keytone_cycle_policy: str = 'strict'
+    audio_cycle_policy: str = 'strict'
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
@@ -150,6 +156,56 @@ class OT208Profile:
                 or not self.interrupts or not self.timers
                 or self.playback_ack_policy != 'virtual-initial-ack'):
             raise ValueError('virtual-first-stop requires the unlocked initial-playback profile, timers and interrupts')
+        if self.keytone_start_policy not in ('strict', 'virtual-first-keytone-start'):
+            raise ValueError('keytone_start_policy must be strict or explicitly selected virtual-first-keytone-start')
+        if self.keytone_start_policy == 'virtual-first-keytone-start' and (
+                self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.dsp_policy != 'boot-peer' or not self.startup_config
+                or not self.interrupts or not self.timers
+                or self.playback_ack_policy != 'virtual-initial-ack'
+                or self.wt_stop_policy != 'virtual-first-stop'):
+            raise ValueError('virtual-first-keytone-start requires the unlocked initial-playback/first-stop profile, timers and interrupts')
+        if self.second_wt_stop_policy not in ('strict', 'virtual-second-stop'):
+            raise ValueError('second_wt_stop_policy must be strict or explicitly selected virtual-second-stop')
+        if self.second_wt_stop_policy == 'virtual-second-stop' and (
+                self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.dsp_policy != 'boot-peer' or not self.startup_config
+                or not self.interrupts or not self.timers
+                or self.playback_ack_policy != 'virtual-initial-ack'
+                or self.wt_stop_policy != 'virtual-first-stop'
+                or self.keytone_start_policy != 'virtual-first-keytone-start'):
+            raise ValueError('virtual-second-stop requires the unlocked initial-playback/first-stop/keytone startup profile, timers and interrupts')
+        if self.second_keytone_start_policy not in ('strict', 'virtual-second-keytone-start'):
+            raise ValueError('second_keytone_start_policy must be strict or explicitly selected virtual-second-keytone-start')
+        if self.second_keytone_start_policy == 'virtual-second-keytone-start' and (
+                self.second_wt_stop_policy != 'virtual-second-stop'
+                or self.keytone_start_policy != 'virtual-first-keytone-start'
+                or self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or not self.timers or not self.interrupts):
+            raise ValueError('virtual-second-keytone-start requires the verified unlocked second-stop profile, timers and interrupts')
+        if self.third_wt_stop_policy not in ('strict', 'virtual-third-stop'):
+            raise ValueError('third_wt_stop_policy must be strict or explicitly selected virtual-third-stop')
+        if self.third_wt_stop_policy == 'virtual-third-stop' and (
+                self.second_keytone_start_policy != 'virtual-second-keytone-start'
+                or self.second_wt_stop_policy != 'virtual-second-stop'
+                or self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.dsp_policy != 'boot-peer' or not self.startup_config
+                or not self.timers or not self.interrupts):
+            raise ValueError('virtual-third-stop requires the verified unlocked second-keytone profile, timers and interrupts')
+        if self.keytone_cycle_policy not in ('strict', 'virtual-cycle3-start'):
+            raise ValueError('keytone_cycle_policy must be strict or explicitly selected virtual-cycle3-start')
+        if self.keytone_cycle_policy == 'virtual-cycle3-start' and (
+                self.third_wt_stop_policy != 'virtual-third-stop'
+                or self.second_keytone_start_policy != 'virtual-second-keytone-start'
+                or self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or self.dsp_policy != 'boot-peer' or not self.startup_config
+                or not self.timers or not self.interrupts):
+            raise ValueError('virtual-cycle3-start requires the verified unlocked third-stop profile, timers and interrupts')
+        if self.audio_cycle_policy not in ('strict', 'virtual-request-cycles'):
+            raise ValueError('audio_cycle_policy must be strict or virtual-request-cycles')
+        if (self.audio_cycle_policy == 'virtual-request-cycles'
+                and self.keytone_cycle_policy != 'virtual-cycle3-start'):
+            raise ValueError('virtual-request-cycles requires the verified unlocked keytone profile')
         if self.calibration_policy not in ('strict', 'virtual-failure'):
             raise ValueError('calibration_policy must be strict or explicitly selected virtual-failure')
         if self.calibration_policy == 'virtual-failure' and (self.variant != 'alnl1-unlocked'
@@ -183,12 +239,16 @@ class OT208Profile:
                 self.deferred_receive_policy != 'virtual-underflow'
                 or self.frame_control_repeat_policy != 'verified-requests'):
             raise ValueError('receive job input requires the explicit immediate/deferred inputs and verified frame-request policies')
-        if self.sim_policy not in ('strict', 'virtual-no-atr'):
-            raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr')
+        if self.sim_policy not in ('strict', 'virtual-no-atr', 'virtual-card'):
+            raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr/virtual-card')
         if self.sim_policy == 'virtual-no-atr' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or self.frame_control_policy != 'virtual-input'
                 or not self.timers or not self.interrupts):
             raise ValueError('virtual-no-atr SIM requires the unlocked virtual-input profile with timers and interrupts')
+        if self.sim_policy == 'virtual-card' and (self.variant != 'alnl1-unlocked'
+                or self.mode != 'ui-first' or self.frame_control_policy != 'virtual-input'
+                or not self.startup_config or not self.timers or not self.interrupts):
+            raise ValueError('virtual-card SIM requires the unlocked virtual-input startup profile with timers and interrupts')
         if self.sim_shutdown_policy not in ('strict', 'virtual-completion'):
             raise ValueError('sim_shutdown_policy must be strict or explicitly selected virtual-completion')
         if self.sim_shutdown_policy == 'virtual-completion' and self.sim_policy != 'virtual-no-atr':

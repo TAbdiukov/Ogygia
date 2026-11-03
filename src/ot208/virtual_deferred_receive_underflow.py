@@ -9,6 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import receive_cold_job_context as cold_job
 from .virtual_receive_underflow import COPIES
 
 
@@ -118,6 +119,7 @@ class VirtualDeferredReceiveUnderflowInputs:
                    'pending request lost its original queue provenance')
         _guard(_digest(requests[:4]) == initial.get('pending_request_digest'),
                'deferred slot3 is not tied to the original four requests and approved input prefix')
+        cold_job.initial_descriptor(initial, state)
         pending_digest = _digest(requests)
         _guard(self._pending_digest is None or pending_digest == self._pending_digest,
                'pending request history changed during the deferred triplet')
@@ -135,13 +137,15 @@ class VirtualDeferredReceiveUnderflowInputs:
 
     def _timing_proof(self, initial):
         timing = self._timing()
+        cold = cold_job.initial_descriptor(initial, self._request())
         expected = dict(wrap=4999, register_bias=0, event_validation_position=4939,
                         event_enable1=0, instructions_per_qbit=32, epoch_instruction=0)
         _guard(isinstance(timing, dict) and all(type(timing.get(key)) is int and timing[key] == value
             for key, value in expected.items()), 'the observed TDMA clock/configuration is required')
         events = timing.get('timed_events')
         _guard(isinstance(events, dict) and type(events.get('enabled')) is int and events['enabled'] == 0x3007
-               and type(events.get('validation_count')) is int and events['validation_count'] == 678,
+               and type(events.get('validation_count')) is int
+               and events['validation_count'] == (678 if cold is None else cold['validation_count']+1),
                'only the captured deferred callback validation epoch is admitted')
         request = events.get('dsp_interrupt_request')
         counts = request.get('event_counts') if isinstance(request, dict) else None
@@ -155,16 +159,20 @@ class VirtualDeferredReceiveUnderflowInputs:
         counter, total, tick = timing.get('counter'), events.get('total_qbits'), timing.get('last_instruction')
         old_tick = initial.get('last_device_tick')
         _guard(type(counter) is int and 3382 <= counter < 4941 and type(total) is int
-               and total // 5000 == 677 and total % 5000 == counter and type(tick) is int
+               and total // 5000 == (677 if cold is None else cold['tdma_frame']+1)
+               and total % 5000 == counter and type(tick) is int
                and total == tick // 32 and type(old_tick) is int and 0 <= old_tick < tick
                and (self._last_tick is None or tick >= self._last_tick),
                'deferred test words crossed or regressed their captured frame/clock epoch')
         if self._clock is not None:
             now = self._clock()
             _guard(type(now) is int and now == tick, 'device clock and deferred TDMA epoch disagree')
+        if cold is not None:
+            cold_job.request_pair(timing, cold['tdma_frame']+1)
         return tick
 
     def _context(self, pc, sp):
+        cold = cold_job.initial_descriptor(self._initial(), self._request())
         first_sp = sp if self._next == 0 else self._first_sp
         expected_sp = first_sp if self._next == 0 else first_sp - 0x14
         _guard(type(sp) is int and not sp & 3 and first_sp == 0x40005C38 and sp == expected_sp,
@@ -174,6 +182,9 @@ class VirtualDeferredReceiveUnderflowInputs:
             4: 0xB9E28, 5: 0 if self._next == 2 else 1, 6: 0x08230D24, 7: 0x08230C28,
             8: 0xFF, 9: 0x1C54C, 10: 0x400054B0, 11: 0x21F24,
             12: 0x400017A5, 13: sp, 14: 0x400018D1, 15: pc}
+        if cold is not None:
+            values[2] = cold['fifo_producer'] if self._next == 0 else 1
+            for register in (8, 9, 11): values.pop(register)
         _guard(all(type(self._regs(n)) is int and self._regs(n) == value for n, value in values.items()),
                'native deferred slot or captured per-read registers changed')
         for offset, value in ((0, 0xB9E28), (4, 1), (8, 0x08230D24), (0xC, 0x08230C28),
@@ -188,10 +199,13 @@ class VirtualDeferredReceiveUnderflowInputs:
                'saved first-batch channel/gain or newer native request epoch changed')
         _guard(self._u32(0xB9F3C) == 0x080EE571 and self._u32(0xB9F24) == 0x080EF275,
                'native conversion or result queue function changed')
-        _guard(self._ordinary(0xB9E3C, 8) == struct.pack('<2I', 0x126, 0x123)
-               and self._ordinary(0xB9E54, 32) == struct.pack('<8I',
-                   0x08183655, 3, 0x08183581, 6, 0x08197419, 0, 0, 0),
-               'the actual old deferred FIFO record and following new batch/delimiter changed')
+        if cold is None:
+            _guard(self._ordinary(0xB9E3C, 8) == struct.pack('<2I', 0x126, 0x123)
+                   and self._ordinary(0xB9E54, 32) == struct.pack('<8I',
+                       0x08183655, 3, 0x08183581, 6, 0x08197419, 0, 0, 0),
+                   'the actual old deferred FIFO record and following new batch/delimiter changed')
+        else:
+            cold_job.deferred_callback_context(self, cold)
         _guard(self._ordinary(0x45864, 8) == struct.pack('<2I', 12, 3)
                and self._ordinary(0x4586C, 48) == struct.pack('<12I', *([0x444CC] * 12))
                and self._ordinary(0x444CC, 28) == struct.pack('<7I',

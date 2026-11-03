@@ -45,6 +45,21 @@ class DMAIdleStatus:
     def owns(address):
         return type(address) is int and BASE <= address < END
 
+    def record_external_transfer_start(self,expected_previous=0):
+        """Retire reset-idle authority when the separate SIM engine really starts."""
+        if (type(expected_previous) is not int or expected_previous not in (0,1)
+                or type(self.accepted_dma_starts) is not int or self.accepted_dma_starts != expected_previous
+                or self.known_quiet is not (expected_previous == 0)):
+            self._reject('a fresh SIM transfer must follow the exact retained start history',
+                         address=QUIET_STOP,width=4)
+        if self.quiet_stop_pending:
+            self._reject('a real transfer cannot replace an unfinished quiet stop/ack',
+                         address=QUIET_STOP, width=4)
+        self.accepted_dma_starts += 1
+        self.known_quiet = False
+        self.recent.append(dict(operation='external_sim_channel5_start', address=QUIET_STOP,
+                                width=4, value=0x8000))
+
     def _reject(self, detail, *, address, width):
         self.rejected += 1
         self.recent.append(dict(operation='rejected', address=address, width=width, detail=detail))

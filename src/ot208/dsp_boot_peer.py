@@ -281,6 +281,16 @@ class VirtualDSPBootPeer:
         """Copy actual MCU stores; virtual replies are never added here."""
         return dict(self._authored)
 
+    def readiness_snapshot(self):
+        """Fresh handoff fields, excluding unrelated patch/trailer diagnostics."""
+        return dict(firmware_sha256=UNLOCKED_SHA256, phase=self.phase,
+                    completed_control_exchange=self.phase == 'complete',
+                    consumed_patch_records=len(self._records), chunk_ack_reads=self.chunk_ack_reads,
+                    post_ready_table_records=len(self._post_records),
+                    post_ready_table_applied=self.post_table_index,
+                    post_ready_table_complete=self.post_table_index == len(self._post_records),
+                    post_ready_table_sha256=_digest(self._post_table_bytes))
+
     def snapshot(self):
         encoded = b''.join(struct.pack('<4H', *record) for record in self._records)
         return dict(policy='EMULATOR POLICY: virtual validated DSP boot-control peer only',

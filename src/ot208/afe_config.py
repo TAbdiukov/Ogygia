@@ -25,7 +25,7 @@ WRITES = {
     0x80500108: (0x84,),              # Voice analog configuration.
     0x8050010C: (0,),                 # Analog voice power-up disabled.
     0x80500110: (0,),                 # AGC operation disabled.
-    0x80500200: (0x77,),              # Analog audio gains.
+    0x80500200: (0x77, 0x44),         # Startup gains and native mode4 gain update.
     0x80500204: (0x1120,),            # Analog audio buffer configuration.
     0x80500208: (0,),                 # Analog audio power-up disabled.
     **{address: (0x7FFF,) if address == 0x80400040 else (0,) for address in COEFFICIENTS},
@@ -125,7 +125,7 @@ class AFEConfiguration:
             # The separate bounded owner captured an MCU start request. This
             # does not establish a quiescent engine or permit a passive stop.
             raise Trap('Unsupported OT208 AFE pending audio start: future operation overwrite remains diagnostic')
-        if address == 0x80500208 and self.backing.get(address) == 0xFF:
+        if address == 0x80500208 and type(self.backing.get(address)) is int and self.backing[address] in (0xFF, 0x1C):
             raise Trap('Unsupported OT208 pending analog audio power request: future overwrite remains diagnostic')
         if address == 0x80400018 and self.retain_iir_request and type(value) is int and value == 8:
             if any(type(self.backing.get(operation)) is not int or self.backing[operation] != 0

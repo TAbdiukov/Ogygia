@@ -9,7 +9,8 @@
     "machine": "ot208.machine:OT208Machine",
     "settings": "ot208.profile:load_profile",
     "image_identity": "ot208.firmware:is_ot208",
-    "detector": "ot208.firmware:is_ot208"
+    "detector": "ot208.firmware:is_ot208",
+    "state_adapter": "ot208.state:state_adapter"
   },
   "cpu": {
     "architecture": "ARMv5+",
@@ -49,25 +50,33 @@
       "name": "Native first ALCATEL startup frame",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy. The unlocked profile reaches native no-SIM standby; physical-key transitions and SIM-present Home remain open.",
-      "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py; src/ot208/window.py:OT208Window",
+      "limits": "Both supported images produce the native 128x128 startup logo. Normal original-image launches stop there by policy. The unlocked profile reaches native no-SIM standby and the shared window's Star button reaches its native number editor; physical keyboard acceptance and SIM-present Home remain open.",
+      "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py:LCDFrameCapture; src/ot208/shared_window.py:OT208SharedWindow",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     },
     {
       "name": "Native startup animation and no-SIM standby",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; NATIVE_RUN; HOST_FIXTURE",
-      "limits": "The unlocked profile visits all five encoded GIF frames and renders native no-SIM standby screen36E5. Its configured startup inputs include one virtual initial playback reply; sound and physical timing remain unestablished. Physical-key transitions and SIM-present Home remain open.",
+      "limits": "The unlocked profile visits all five encoded GIF frames and renders native no-SIM standby screen36E5, distinct from SIM-present Home. Its configured startup inputs include one virtual initial playback reply; sound and physical timing remain unestablished. Physical keyboard acceptance and SIM-present Home remain open.",
       "implementation": "src/ot208/lcd.py:LCDController; src/ot208/display.py:LCDFrameCapture",
       "evidence": ["docs/devices/alcatel-ot208/post-logo-animation.md", "docs/devices/alcatel-ot208/no-sim-standby.md", "tests/test_ot208_post_logo_animation.py", "tests/test_ot208_no_sim_standby.py"]
     },
     {
       "name": "Physical-contact keypad transport and host ownership",
-      "confidence": "STRONG INFERENCE",
-      "evidence_kind": "BINARY; HOST_FIXTURE",
-      "limits": "Exact active-low accesses and host press/release ownership are tested; native UI key event and visible transition remain unaccepted",
-      "implementation": "src/ot208/keypad.py:Keypad; src/ot208/window.py:OT208Window",
-      "evidence": ["docs/devices/alcatel-ot208/README.md", "tests/test_ot208_keypad.py", "tests/test_ot208_window.py"]
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
+      "limits": "The unlocked matrix/KeyInfo/factory-label map and normal shared-window Star button produce native code18 dispatch and visible '*' on screen36ED. Internal digit1 then renders '*1'; a released internal End dispatches code17/kind0 to0800DECD and returns to native no-SIM Home. Shared physical keyboard acceptance remains open; physical wiring/debounce, additional audio/key cycles and SIM-present operation remain unknown or unverified. Original-image labels retain their historical scope.",
+      "implementation": "src/ot208/keypad.py:Keypad; src/ot208/shared_window.py:OT208HostKeyMap; src/ot208/shared_window.py:OT208SharedWindow; src/ot208/machine.py:OT208Machine.publish_keypad_irq",
+      "evidence": ["docs/devices/alcatel-ot208/input-evidence.md", "docs/devices/alcatel-ot208/unlocked-keypad-mapping.md", "docs/devices/alcatel-ot208/shared-host-window.md", "tests/test_ot208_keypad.py", "tests/test_ot208_shared_window.py", "tests/test_ot208_shared_ui_native_capture.py"]
+    },
+    {
+      "name": "Shared host window and complete saved continuations",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "HOST_FIXTURE; NATIVE_RUN",
+      "limits": "Normal launches use SharedPhoneWindow with Reset, native pixels and five F2/F3/F4 state slots. A genuine no-SIM archive restores validated CPU/banks, RAM/NOR, clocks, uncertainty and finite input histories. The current active-policy standby archive loaded in2.314237s; the separately preserved earlier-policy archive loaded in1.701502s. These are recorded timings, not host-speed guarantees. Original and restored internal Star continuations agree; the production shared window separately accepts the on-screen Star button. Matching external firmware/profile remains required. Locked-image logo cap, frozen-contact save refusal and later essential diagnostics remain enforced. Portable NVRAM, persistent storage, SIM insertion, AT, direct typing and Open ROM are unavailable.",
+      "implementation": "src/ot208/shared_window.py:OT208SharedWindow; src/ot208/state.py:state_adapter; src/ot208/checkpoints.py:NoSIMReadyCheckpoint; src/ot208/cli.py:main",
+      "evidence": ["docs/devices/alcatel-ot208/shared-host-window.md", "docs/devices/alcatel-ot208/save-states.md", "docs/devices/alcatel-ot208/no-sim-ready-checkpoint.md", "tests/test_ot208_shared_window.py", "tests/test_ot208_warm_savestates.py", "tests/test_ot208_state_cli.py"]
     },
     {
       "name": "Configured NOR identity and bounded volatile program/sector erase",
@@ -82,7 +91,7 @@
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "BINARY; DOCUMENTATION; HOST_FIXTURE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "Instruction timing, restart phase and arbitration are policy. Cold continuation observes native-programmed GPT expiration and its native interrupt handler. Timer-driven task wakeups remain unaccepted.",
+      "limits": "Instruction timing, restart phase and arbitration are policy. Native-programmed GPT expiration, native interrupt handling and timed task continuation are exercised through no-SIM startup and saved continuations; physical clock calibration and timing remain unknown.",
       "implementation": "src/ot208/interrupts.py:InterruptController; src/ot208/timers.py:GPTTimers; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/timer-evidence.md", "tests/test_ot208_timer_delivery.py"]
     },
@@ -90,7 +99,7 @@
       "name": "Native task creation, dispatch and keypad worker",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "Nominal-clock cold unlocked continuation confirms 24 task creations, 25 validated dispatches, keypad worker entry and one matched L4-to-MMI queue transfer. DRVHISR is excluded from normal task acceptance; Home and GUI key callbacks remain open.",
+      "limits": "The early nominal-clock checkpoint confirms 24 task creations, 25 validated dispatches, keypad worker entry and a matched L4-to-MMI queue transfer. Normal unlocked continuation reaches no-SIM standby; an accepted shared-window Star button then produces native MMI dispatch and the visible number editor. DRVHISR is excluded from normal task acceptance; physical keyboard, further key/audio-stop cycles and SIM-present Home remain open.",
       "implementation": "src/ot208/task_evidence.py:NativeTaskEvidence; src/ot208/queue_evidence.py:NativeQueueEvidence",
       "evidence": ["docs/devices/alcatel-ot208/unlocked-progress.md", "docs/devices/alcatel-ot208/queue-evidence.md", "tests/test_ot208_task_evidence.py"]
     },
@@ -116,7 +125,7 @@
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "NATIVE_RUN; DOCUMENTATION; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "Boot-data reset values are explicit virtual inputs. Cold continuation records ten bounded native immediate digital transmissions. Timed slots, external transceiver responses and RF results remain unsupported.",
+      "limits": "Boot-data reset values are explicit virtual inputs. Exact guarded native MCU boot/timed programming and bounded immediate digital outputs are retained through the identified receive job and credit gaps. This does not execute a transceiver or supply RF-transfer status, responses or physical measurements; other contexts remain diagnostic.",
       "implementation": "src/ot208/bsi.py:BSIRegisters",
       "evidence": ["docs/devices/alcatel-ot208/bsi-evidence.md", "tests/test_ot208_bsi.py"]
     }
@@ -125,7 +134,7 @@
     {
       "name": "Strict unknown service and essential MMIO diagnostics",
       "confidence": "CONFIRMED",
-      "limits": "No generic return-zero service fallback. Strict original and unlocked research still stop on essential cipher outputs; explicit compatibility policies do not implement the hardware cipher. One native L4-to-MMI transfer is confirmed; complete UI readiness remains open.",
+      "limits": "No generic return-zero service fallback. Strict original and unlocked research still stop on essential cipher outputs; explicit compatibility policies do not implement the hardware cipher. The selected unlocked profile reaches native no-SIM readiness and one shared-window Star transition. Later essential behavior remains diagnostic; physical keyboard acceptance, further key/audio-stop cycles and SIM-present Home remain open.",
       "implementation": "src/ot208/machine.py:OT208Board; src/phoneemu/machine.py:CoreMachine",
       "evidence": ["docs/devices/alcatel-ot208/README.md", "docs/devices/alcatel-ot208/runtime-discoveries.md"]
     },
@@ -175,7 +184,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "User-approved test policy supplies one timed no-response and shutdown-complete input per fresh native request for exactly three further initial attempts. Controlled runtime completes these native handlers and cleanup, preserving cumulative counters and shared diagnostic uncertainty. Uninterrupted corrected-source Home and key transitions remain open. Physical card presence, command readback and timing are UNKNOWN; card data and further attempts remain unsupported.",
+      "limits": "User-approved test policy supplies one timed no-response and shutdown-complete input per fresh native request for exactly three further initial attempts. Normal unlocked startup completes these native handlers and cleanup, preserving cumulative counters and shared diagnostic uncertainty, then reaches no-SIM standby. Physical card presence, command readback and timing are UNKNOWN; card data, SIM-present Home and further attempts remain unsupported.",
       "implementation": "src/ot208/virtual_sim_initial_retries.py:VirtualSIMInitialRetries",
       "evidence": ["docs/devices/alcatel-ot208/virtual-sim-initial-retries-candidate.md", "tests/test_ot208_virtual_sim_initial_retries.py", "tests/test_ot208_sim_initial_retries_integration.py"]
     },
@@ -184,9 +193,9 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "User-approved address non-acknowledgment input requires verified native MMI/FM callers, actual GPIO direction/output/address waveform and fresh retry epochs. Only the sampled bit is supplied; native masks discard other unknown input lanes. No tuner register data, physical pin level, successful radio operation or measurement is supplied. Later callers remain diagnostic until checked; full GUI acceptance remains open.",
-      "implementation": "src/ot208/virtual_fm_no_ack.py:VirtualFMNoAck",
-      "evidence": ["docs/devices/alcatel-ot208/gpio46-serial-evidence.md", "tests/test_ot208_virtual_fm_no_ack.py", "tests/test_ot208_fm_serial_integration.py"]
+      "limits": "User-approved address non-acknowledgment input requires verified native MMI/FM callers, actual GPIO direction/output/address waveform and fresh retry epochs. The finite native startup probes complete through failure branches before no-SIM standby. Only the sampled bit is supplied; native masks discard other unknown input lanes. No tuner register data, physical pin level, successful radio operation or measurement is supplied. Later callers remain diagnostic until checked.",
+      "implementation": "src/ot208/virtual_fm_no_ack.py:VirtualFMNoAck; src/ot208/virtual_fm_id_no_ack.py:VirtualFMIDNoAck",
+      "evidence": ["docs/devices/alcatel-ot208/gpio46-serial-evidence.md", "docs/devices/alcatel-ot208/fm-generic-id-address-evidence.md", "tests/test_ot208_virtual_fm_no_ack.py", "tests/test_ot208_fm_serial_integration.py"]
     },
     {
       "name": "Explicit verified-request frame-control test input",
@@ -211,7 +220,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE",
       "virtual_policy": true,
-      "limits": "The active unlocked profile separately selects the user-approved virtual underflow policy for logical requests 5..2740 of native job 444CC only: at most 2736 further raw 0/0/0 triplets or 8208 halfwords after both finite providers complete. Each word requires actual captured commands, native job/queue/caller/code state, historical channel/gain and fresh timing/marker provenance. Native conversion, filters and queues remain unchanged. Normal cold execution consumes all2740 software results and reaches no-SIM standby; all2740 captured DSP command records remain pending. Physical samples, companion meanings, no-signal interpretation, radio success, DSP status/acknowledgement/IRQ/completion and later jobs remain UNKNOWN or unsupported. SIM-present Home and physical-key transition remain open.",
+      "limits": "The active unlocked profile separately selects the user-approved virtual underflow policy for logical requests 5..2740 of native job 444CC only: at most 2736 further raw 0/0/0 triplets or 8208 halfwords after both finite providers complete. Each word requires actual captured commands, native job/queue/caller/code state, historical channel/gain and fresh timing/marker provenance. Native conversion, filters and queues remain unchanged. Normal cold execution consumes all2740 software results and reaches no-SIM standby; all2740 captured DSP command records remain pending. Physical samples, companion meanings, no-signal interpretation, radio success, DSP status/acknowledgement/IRQ/completion and later jobs remain UNKNOWN or unsupported. SIM-present Home and physical keyboard acceptance remain open.",
       "implementation": "src/ot208/virtual_receive_job_underflow.py:VirtualReceiveJobUnderflowInputs; src/ot208/dsp_runtime_request.py:DSPRuntimeRequestCapture.request_snapshot_for; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/virtual-receive-job-underflow-proposal.md", "docs/devices/alcatel-ot208/dsp-runtime-request-evidence.md", "docs/devices/alcatel-ot208/receive-job-audio-marker-history-evidence.md", "docs/devices/alcatel-ot208/no-sim-standby.md", "tests/test_ot208_virtual_receive_job_underflow.py", "tests/test_ot208_receive_job_policy.py", "tests/test_ot208_receive_job_machine.py", "tests/test_ot208_no_sim_standby.py"]
     },
@@ -220,12 +229,83 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
       "virtual_policy": true,
-      "limits": "Separately approved single H16 test2 requires the genuine continuously observed first MCU request, exact MED caller/task/frame, first native sleep and unchanged authoritative control1. A source-cold prefix establishes that request; controlled activation supplies exactly one reply and native code advances its startup animation through all five encoded frames. Intrinsic defaults stay strict and the active unlocked profile explicitly selects the policy. The earlier paused state cannot reconstruct rolled-off request history. This supplies no physical DSP execution, sound, samples, recovered timing, later reply or Home/key acceptance.",
+      "limits": "Separately approved single H16 test2 requires the genuine continuously observed first MCU request, exact MED caller/task/frame, first native sleep and unchanged authoritative control1. Normal source-cold execution supplies exactly one reply and native code advances its startup animation through all five encoded frames. Intrinsic defaults stay strict and the active unlocked profile explicitly selects the policy. Rolled-off request history cannot be reconstructed. This supplies no physical DSP execution, sound, samples, recovered timing or later reply; no-SIM and key acceptance are separate observations of the full selected profile.",
       "implementation": "src/ot208/virtual_initial_playback_ack.py:VirtualInitialPlaybackAck; src/ot208/machine.py:OT208Machine",
       "evidence": ["docs/devices/alcatel-ot208/virtual-initial-playback-ack-candidate.md", "tests/test_ot208_virtual_initial_playback_ack.py", "tests/test_ot208_playback_ack_policy.py", "tests/test_ot208_playback_ack_machine.py"]
+    },
+    {
+      "name": "Explicit bounded virtual first playback stop service",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "The separately approved first-stop policy admits exactly seven guarded WT notifications and42 test reads after a continuously observed fresh native stop request. Native ISR/HISR/task and frame callbacks perform cleanup and write software state2. This is not physical DSP execution, audio playback or measured completion. Source-cold and restored histories preserve the same spent finite budget; the separately approved second-stop policy owns a different request and cannot reuse those inputs.",
+      "implementation": "src/ot208/virtual_wt_stop_service.py:VirtualWTStopService",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-wt-stop-service-proposal.md", "docs/devices/alcatel-ot208/native-audio-stop-runtime.md", "docs/devices/alcatel-ot208/save-states.md", "tests/test_ot208_virtual_wt_stop_native.py"]
+    },
+    {
+      "name": "Explicit bounded virtual second playback stop service",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "The separately approved second-stop policy consumes exactly seven further notifications and42 guarded test reads after its own continuously observed native request. Native code drains the buffers, authors control3/839, preserves unknown upper14 during the second same-word37E clear and reaches its own second software state2. Later native analog cleanup and a separately selected second tone start render native *1 at frame30 with two new digit callbacks. First-stop and keytone budgets remain spent. This owner supplies no third stop, later playback reply, physical DSP/audio completion or general continued-key support; later scopes have separate owners.",
+      "implementation": "src/ot208/virtual_second_wt_stop_service.py:VirtualSecondWTStopService; src/ot208/opaque_second_audio_off_control.py:OpaqueSecondDSPAudioOffControl",
+      "evidence": ["docs/devices/alcatel-ot208/second-wt-stop-binary-evidence.md", "docs/devices/alcatel-ot208/virtual-second-wt-stop-proposal.md", "docs/devices/alcatel-ot208/second-audio-off-control-evidence.md", "tests/test_ot208_second_audio_off_control.py"]
+    },
+    {
+      "name": "Explicit finite first keytone idle/start test inputs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "The separately approved policy supplies one guarded idle0, requires the actual new MCU request1 and first native sleep, then supplies one start2. Fresh caller/queue/analog and native request/wait provenance remain required across supported scheduling orders. The first native Star editor transition is confirmed, including the shared window button after a saved no-SIM start. These inputs remain spent during separately owned later stops and the native *1 transition. This owner provides no physical sound, DSP algorithms, further start/stop replies or general keyboard acceptance.",
+      "implementation": "src/ot208/virtual_keytone_start.py:VirtualKeytoneStart",
+      "evidence": ["docs/devices/alcatel-ot208/virtual-keytone-start-proposal.md", "docs/devices/alcatel-ot208/shared-host-window.md", "docs/devices/alcatel-ot208/save-states.md", "tests/test_ot208_virtual_keytone_start.py"]
+    },
+    {
+      "name": "Separately bounded second keytone and sequential native editor input",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "Under delegated Recommended decisions, one idle0 and one start2 follow an actual fresh MCU1 pre/store/commit, authored1 poll and Sleep2 call/return. Native queued analog zero/FF stores preserve unknown upper11; old1/7/2/7 budgets stay spent. Native digit1 callbacks and matching text/framebuffer produce *1 at frame30. This is internal headless input acceptance, not physical keyboard, sound, real DSP completion or an unbounded tone service.",
+      "implementation": "src/ot208/virtual_second_keytone_start.py:VirtualSecondKeytoneStart",
+      "evidence": ["docs/devices/alcatel-ot208/native-star-one-transition.md", "tests/test_ot208_native_star_one.py", "tests/test_ot208_second_keytone_start.py"]
+    },
+    {
+      "name": "Bounded third stop and native analog shutdown output proofs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "One fresh native stop after a short internal released End from *1 receives seven separately owned notifications and42 H16 test inputs. Native drain/control3/839, an unknown-preserving37E clear, software state2, known-nonzero analog test and low2 echo execute unchanged. Upper14 DSP and upper11 analog bits remain unknown, with every earlier input budget retained. A separately recorded fourth programming job and third tone start now permit native End back to no-SIM Home. This stop owner supplies no later reply, fourth stop, physical audio completion or SIM-present operation.",
+      "implementation": "src/ot208/virtual_third_wt_stop_service.py:VirtualThirdWTStopService; src/ot208/opaque_third_audio_off_control.py:OpaqueThirdDSPAudioOffControl; src/ot208/analog_shutdown_output_cycle.py:AnalogShutdownOutputCycle",
+      "evidence": ["docs/devices/alcatel-ot208/third-wt-stop-evidence.md", "tests/test_ot208_third_stop_capture.py", "tests/test_ot208_third_wt_stop_service.py"]
+    },
+    {
+      "name": "Fresh fourth audio programming and finite third keytone to native Home",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; HOST_FIXTURE; ISOLATED_NATIVE; NATIVE_RUN",
+      "virtual_policy": true,
+      "limits": "The fourth native coefficient/configuration/AM6-to7/operation/838 job is recorded independently. Two selected test inputs idle0/start2 require an actual new MCU1 pre/store/commit and native Sleep2; separate native zero/FF outputs preserve unknown upper11 and use the actual timer2F548. Original End then renders native no-SIM Home frame31 with original handlers, followed by one million stable admissions and drained ring6/6. Earlier budgets remain spent. Normal shared-UI dummy previews/save/load preserve exact native pixels and all histories. Physical keyboard, sound, physical DSP completion, additional cycles and SIM-present operation remain open.",
+      "implementation": "src/ot208/audio_programming_cycle.py:NativeAudioProgrammingCycle; src/ot208/virtual_keytone_cycle.py:VirtualKeytoneCycle; src/ot208/keytone_power_output_cycle.py:KeytonePowerOutputCycle",
+      "evidence": ["docs/devices/alcatel-ot208/native-end-home-return.md", "docs/devices/alcatel-ot208/fourth-audio-programming-evidence.md", "docs/devices/alcatel-ot208/keytone-cycle3-power-output-evidence.md", "tests/test_ot208_home_shared_preview.py"]
     }
   ],
-  "at_channels": [],
+  "at_channels": [
+    {
+      "id": "uart0",
+      "label": "UART 0 (raw polled wire)",
+      "endpoints": ["console", "stdio", "socket"],
+      "adapter": "ot208.uart_interface:UART0Interface",
+      "protocol": "raw",
+      "activation_label": "Native polling only; receive IRQ and AT service unverified"
+    },
+    {
+      "id": "uart1",
+      "label": "UART 1 (raw polled wire)",
+      "endpoints": ["console", "stdio", "socket"],
+      "adapter": "ot208.uart_interface:UART1Interface",
+      "protocol": "raw",
+      "activation_label": "Native polling only; receive IRQ and AT service unverified"
+    }
+  ],
   "host_defaults": {
     "numpad_arrangement": "phone",
     "rotation_controls": false,
@@ -241,7 +321,7 @@
     "example": "profiles/ot208-bringup.toml",
     "unlocked_example": "profiles/ot208-unlocked.toml",
     "reference": "docs/devices/alcatel-ot208/README.md",
-    "policy": "Normal original-image launches stop at the accepted native logo. Active unlocked bring-up explicitly selects provided-clear SECRO, virtual NVRAM and nominal clock-domain timing. Native tasks, keypad worker and one L4-to-MMI queue exchange are confirmed. Home, GUI keys, persistence, save states and AT remain open. Unknown essential behavior stays diagnostic."
+    "policy": "Normal original-image launches stop at the native logo. Explicit unlocked profiles select provided-clear SECRO, virtual runtime NVRAM and labelled board inputs. The interactive profile adds fresh-request audio epochs and native *#06# rendering of a virtual identity, retaining all prior histories. Native no-SIM Home, shared-window Star, internal *1 and End-to-Home are confirmed. Host MIDI playback, external durable NOR/codec storage and raw polled UART endpoints are implemented with documented limits. Physical keyboard, SIM-present Home, complete persistence reboot/settings acceptance, final power-off, direct typing and native AT remain open. V27 preserves BPI output; old omitted latches remain unknown. Unknown essential behavior stays diagnostic; loading never resets input budgets."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot208/README.md",

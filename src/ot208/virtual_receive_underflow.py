@@ -9,6 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import receive_cold_job_context as cold_job
 
 
 READ_PCS = (0x081835CE, 0x081835E6, 0x081835EA)
@@ -46,6 +47,7 @@ class VirtualReceiveUnderflowInputs:
         self._next = 0
         self._verified_prior_records = 0
         self._sp = self._first_tick = self._last_tick = self._request_digest = None
+        self._cold_context = None
 
     @property
     def sequence_pending(self):
@@ -108,7 +110,7 @@ class VirtualReceiveUnderflowInputs:
                'pending request history changed during the test pass')
         return digest
 
-    def _timing_proof(self):
+    def _timing_proof(self, cold=None):
         timing = self._timing()
         _guard(isinstance(timing, dict) and all(type(timing.get(k)) is int and timing[k] == value
             for k, value in dict(wrap=4999, register_bias=0, event_validation_position=4939,
@@ -116,7 +118,8 @@ class VirtualReceiveUnderflowInputs:
             'the captured instruction-clock TDMA configuration is required')
         events = timing.get('timed_events')
         _guard(isinstance(events, dict) and type(events.get('enabled')) is int and events['enabled'] == 0x3007
-               and type(events.get('validation_count')) is int and events['validation_count'] == 677,
+               and type(events.get('validation_count')) is int
+               and (cold is not None or events['validation_count'] == 677),
                'only the observed native TDMA validation epoch is supported')
         request = events.get('dsp_interrupt_request')
         _guard(isinstance(request, dict) and request.get('enabled') is True
@@ -127,16 +130,18 @@ class VirtualReceiveUnderflowInputs:
                'actual native timing request/withdrawal evidence is required; not a DSP acknowledgement')
         counter, total, tick = timing.get('counter'), events.get('total_qbits'), timing.get('last_instruction')
         _guard(type(counter) is int and 3382 <= counter < 4941 and type(total) is int
-               and total // 5000 == 676 and total % 5000 == counter and type(tick) is int and tick >= 0
+               and (cold is not None or total // 5000 == 676) and total % 5000 == counter and type(tick) is int and tick >= 0
                and total == tick // 32,
                'test words cannot cross the observed callback frame or validation boundary')
         if self._clock is not None:
             now = self._clock()
             _guard(type(now) is int and now == tick, 'device clock and TDMA snapshot disagree')
         _guard(self._last_tick is None or tick >= self._last_tick, 'device timing regressed during the test pass')
+        if cold is not None:
+            return cold_job.timing_context(self, timing, cold)
         return tick
 
-    def _context(self, slot, stage, pc, sp):
+    def _context(self, slot, stage, pc, sp, *, cold=None):
         _guard(type(sp) is int and not sp & 3 and 0x40000000 <= sp and sp + 0x70 <= 0x4000A000
                and (self._sp is None or sp == self._sp), 'native immediate-consumer frame changed')
         expected = {0: 0x500000A0 + 32 * slot, 1: 0xBB544, 2: 0x500000A0 if stage == 0 else 0,
@@ -144,6 +149,11 @@ class VirtualReceiveUnderflowInputs:
             7: 0x08230C28 if slot == 0 else 0x080EE571, 8: 1, 9: 0, 10: 0x400054B0,
             11: 0x2948C, 12: (0x400017A5 if slot == 0 else 0 if slot == 1 else 2),
             13: sp, 14: 0x081835AD if slot == 0 else 0x080EF2B7, 15: pc}
+        if cold is not None:
+            # Unchanged native receive/conversion code never reads these
+            # inherited high registers. Bind their actual values to the live
+            # interrupted task/FIFO frame instead of the old capture literals.
+            for register in (8, 9, 11): expected.pop(register)
         _guard(all(type(self._regs(n)) is int and self._regs(n) == value for n, value in expected.items()),
                'native slot, stage or captured callback registers changed')
         for offset, value in ((0x14, 0xB9F28), (0x18, 0xB9EE8), (0x1C, 0xB9E28), (0x20, 1),
@@ -164,10 +174,13 @@ class VirtualReceiveUnderflowInputs:
                and self._ordinary(0x444CC, 28) == struct.pack('<7I',
                     0x080E3845, 0x081A63A5, 0x080F8289, 0x224, 0xAB4, 8, 0),
                'the actual native result-context job and callback batch changed')
-        _guard(self._u32(0xB9E3C) == 0x123 and self._u32(0xB9E40) == 0x120
-               and self._ordinary(0xB9EBC, 8) == struct.pack('<2I', 0x08183581, 6)
-               and self._ordinary(0xB9E54, 8) == struct.pack('<2I', 0x08183655, 3),
-               'actual argument6 callback and separate deferred-slot3 scheduling are required')
+        if cold is None:
+            _guard(self._u32(0xB9E3C) == 0x123 and self._u32(0xB9E40) == 0x120
+                   and self._ordinary(0xB9EBC, 8) == struct.pack('<2I', 0x08183581, 6)
+                   and self._ordinary(0xB9E54, 8) == struct.pack('<2I', 0x08183655, 3),
+                   'actual argument6 callback and separate deferred-slot3 scheduling are required')
+        else:
+            cold = cold_job.callback_context(self, sp, cold)
         _guard(self._u32(0x458AC) == slot and self._u32(0x458B0) == 0,
                'preceding native six-byte queue records are not the prepared underflow test results')
         if slot:
@@ -177,6 +190,7 @@ class VirtualReceiveUnderflowInputs:
         _guard(self._ordinary(0xBAA2C, 8) == struct.pack('<4h', *expected_filters),
                'native filter effects do not match the prepared underflow test prefix')
         self._code()
+        return cold
 
     def read_override(self, address, width, *, pc, sp, r2=None):
         if not self.enabled or pc not in READ_PCS or address not in {item[0] for item in READS}:
@@ -186,13 +200,24 @@ class VirtualReceiveUnderflowInputs:
         _guard(type(address) is int and address == expected_address and type(width) is int and width == 2
                and type(pc) is int and pc == expected_pc, 'only the exact nine ordered native halfword reads are supported')
         slot, stage = divmod(self._next, 3)
-        self._context(slot, stage, pc, sp)
-        digest, tick = self._requests(), self._timing_proof()
+        cold = cold_job.request_source(self._request())
+        _guard(self._cold_context is None or cold is not None, 'a sealed cold descriptor lost its original native request source')
+        _guard(cold is None or self._next == 0 or self._cold_context is not None,
+            'missing cold first-input history cannot be reconstructed after an issued word')
+        cold = self._context(slot, stage, pc, sp, cold=cold)
+        digest = self._requests()
+        if cold is None:
+            tick = self._timing_proof()
+        else:
+            cold, tick = self._timing_proof(cold)
+            _guard(cold['request_digest'] == digest, 'cold descriptor detached from the four actual pending commands')
         self._request_digest, self._sp = digest, sp
         if self._first_tick is None:
             self._first_tick = tick
         self._last_tick = tick
         self._verified_prior_records = slot
+        if cold is not None:
+            self._cold_context = cold
         self._next += 1
         return value
 
@@ -200,7 +225,7 @@ class VirtualReceiveUnderflowInputs:
         return False
 
     def snapshot(self):
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        result = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='EMULATOR POLICY: explicit virtual receive underflow test triplets',
             selection='default off; finite pass separately approved and explicitly selected by the unlocked profile',
             classification='deliberate raw0/0/0 test inputs, not physical measurements, no-signal values or recovered outputs',
@@ -213,3 +238,6 @@ class VirtualReceiveUnderflowInputs:
             native_effect='normalization -750, return category2, queue/filter changes executed only by unchanged firmware',
             dsp_completion_readiness_irqs='not supplied; four command3 requests remain pending',
             physical_radio_state_and_companion_field_meanings='UNKNOWN')
+        if self._cold_context is not None:
+            result['native_cold_receive_context'] = cold_job.snapshot(self._cold_context)
+        return result

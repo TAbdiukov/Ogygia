@@ -99,6 +99,12 @@ class DSPAudioConfiguration:
         _guard(address in self.registers, 'audio parameter has no prior MCU-authored value')
         return self.registers[address]
 
+    def readiness_snapshot(self):
+        """Fresh request counts used by the handoff, without parameter hashing."""
+        return dict(firmware_sha256=UNLOCKED_SHA256, writes=self.index,
+                    expected_writes=len(self._values), complete=self.index == len(self._values),
+                    native_index=0 if self.index else None)
+
     def snapshot(self):
         stored = b''.join(struct.pack('<H', self.registers[DESTINATION + 2 * index])
                            for index in range(self.index))

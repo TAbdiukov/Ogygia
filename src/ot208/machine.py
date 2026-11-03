@@ -45,11 +45,40 @@ from .sherif import KnownMCUSherif
 from .dsp_bridge import DSPBridgeWrites
 from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
 from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy
+from .dsp_second_upsample_fir_copy import DSPSecondUpsampleFIRCopy
+from .dsp_third_upsample_fir_copy import DSPThirdUpsampleFIRCopy
+from .afe_med_configuration_cycle import AFEMEDConfigurationCycle
+from .afe_third_med_configuration_cycle import AFEThirdMEDConfigurationCycle
+from .opaque_afe_audio_operation_reassert import OpaqueAFEAudioOperationReassert
+from .opaque_third_afe_audio_operation_reassert import OpaqueThirdAFEAudioOperationReassert
 from .afe_pending_audio_start import AFEPendingAudioStart
 from .vbi_pending_audio_notification import VBIPendingAudioNotification
+from .vbi_second_audio_notification import VBISecondAudioNotification
+from .vbi_third_audio_notification import VBIThirdAudioNotification
 from .analog_audio_power_request import AnalogAudioPowerRequest
+from .analog_queued_zero_request import AnalogQueuedZeroRequest
+from .analog_second_keytone_queued_zero import AnalogSecondKeytoneQueuedZeroRequest
+from .analog_second_keytone_queued_ff import AnalogSecondKeytoneQueuedFFRequest
+from .analog_third_queued_ff_request import AnalogThirdQueuedFFRequest
+from .analog_pending_ff_restart_request import AnalogPendingFFRestartRequest
 from .virtual_initial_playback_ack import VirtualInitialPlaybackAck
+from .virtual_keytone_start import VirtualKeytoneStart
+from .virtual_second_keytone_start import VirtualSecondKeytoneStart
+from .virtual_keytone_cycle import VirtualKeytoneCycle
+from .keytone_power_output_cycle import KeytonePowerOutputCycle
+from . import native_audio_bridge
 from .virtual_wt_stop_service import VirtualWTStopService
+from .virtual_second_wt_stop_service import VirtualSecondWTStopService
+from .virtual_third_wt_stop_service import VirtualThirdWTStopService
+from .virtual_wt_stop_cycle import VirtualWTStopCycle
+from .virtual_wt_stop_service import _digest as wt_request_digest
+from .opaque_audio_off_cycle import OpaqueDSPAudioOffCycle
+from .analog_shutdown_cycle import AnalogShutdownCycle
+from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
+from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
+from .virtual_keytone_epoch import VirtualKeytoneEpoch
+from .audio_runtime_factory import followup_resources
+from .audio_runtime_epochs import AudioRuntimeEpochManager
 from .dsp_runtime_request import DSPRuntimeRequestCapture
 from .virtual_receive_underflow import VirtualReceiveUnderflowInputs
 from .virtual_deferred_receive_underflow import VirtualDeferredReceiveUnderflowInputs
@@ -71,7 +100,14 @@ from .virtual_frame_marker import VirtualFrameMarkerInput
 from .opaque_dsp_masked_echo import OpaqueDSPMaskedFieldEcho
 from .opaque_dsp_bit0_control import OpaqueDSPBit0ControlEcho
 from .opaque_audio_off_control import OpaqueDSPAudioOffControl
+from .opaque_second_audio_off_control import OpaqueSecondDSPAudioOffControl
+from .opaque_third_audio_off_control import OpaqueThirdDSPAudioOffControl
+from .analog_shutdown_output_cycle import AnalogShutdownOutputCycle
+from .audio_programming_cycle import NativeAudioProgrammingCycle
 from .opaque_analog_audio_power_read import OpaqueAnalogAudioPowerRead
+from .opaque_second_analog_audio_power_read import OpaqueSecondAnalogAudioPowerRead
+from .opaque_analog_audio_power_low2_clear import OpaqueAnalogAudioPowerLow2Clear
+from .opaque_second_analog_audio_power_low2_clear import OpaqueSecondAnalogAudioPowerLow2Clear
 from .auxadc import AuxiliaryADC
 from .virtual_auxadc import VirtualAuxiliaryADC
 from .dma_idle import DMAIdleStatus
@@ -82,7 +118,10 @@ from .opaque_sim_status import OpaqueSIMStatusRead
 from .opaque_sim_control import OpaqueSIMControlRead
 from .opaque_sim_status_second import OpaqueSIMSecondStatusRead
 from .virtual_sim_no_atr import VirtualSIMNoATR
+from .virtual_sim_card import VirtualSIMCard
+from .sim_dma import SIMDMAChannel
 from .opaque_sim_diagnostics import OpaqueSIMDiagnostics
+from .opaque_sim_t0_diagnostics import OpaqueSIMT0Diagnostics
 from .opaque_sim_deactivation_probe import OpaqueSIMDeactivationProbe
 from .virtual_sim_deactivation import VirtualSIMDeactivation
 from .opaque_sim_retry_status import OpaqueSIMRetryStatusRead
@@ -193,65 +232,242 @@ class OT208Board:
         return value
 
     def read_value(self, address, width):
+        # No guest instruction or model CPU-register write occurs during
+        # one MMIO dispatch. Keep observations local to this call.
+        registers = {}
+        def reg(index):
+            if index not in registers:
+                registers[index] = self.machine.cpu.reg(index)
+            return registers[index]
         p = self.machine.profile
+        keytone_epoch = getattr(self.machine, 'virtual_keytone_epoch', None)
+        if keytone_epoch is not None:
+            value = keytone_epoch.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
+        programming_epoch = getattr(self.machine, 'native_audio_programming_epoch', None)
+        if programming_epoch is not None:
+            value = programming_epoch.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if (programming_epoch.sequence_pending
+                        and getattr(self.machine, '_active_opaque_control', None) is not programming_epoch):
+                    self.machine.arm_opaque_control_sequence(programming_epoch)
+                return value
+        stop_cycle = getattr(self.machine, 'virtual_wt_stop_cycle', None)
+        if stop_cycle is not None:
+            value = stop_cycle.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_wt_stop_cycle_read', **stop_cycle.snapshot())
+                return value
+        audio_off_cycle = getattr(self.machine, 'opaque_audio_off_cycle', None)
+        if audio_off_cycle is not None:
+            value = audio_off_cycle.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(audio_off_cycle)
+                return value
+        shutdown_epoch = getattr(self.machine, 'analog_shutdown_epoch', None)
+        if shutdown_epoch is not None:
+            value = shutdown_epoch.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(shutdown_epoch)
+                return value
+        keytone_cycle = getattr(self.machine, 'virtual_keytone_cycle', None)
+        if keytone_cycle is not None:
+            value = keytone_cycle.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_keytone_cycle_read', **keytone_cycle.snapshot())
+                return value
+        programming = getattr(self.machine, 'native_audio_programming_cycle', None)
+        if programming is not None:
+            value = programming.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if (programming.sequence_pending
+                        and getattr(self.machine, '_active_opaque_control', None) is not programming):
+                    self.machine.arm_opaque_control_sequence(programming)
+                return value
+        third_stop = getattr(self.machine, 'virtual_third_wt_stop_service', None)
+        if third_stop is not None:
+            value = third_stop.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_third_wt_stop_read', **third_stop.snapshot())
+                return value
+        second_keytone = getattr(self.machine, 'virtual_second_keytone_start', None)
+        if second_keytone is not None:
+            value = second_keytone.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'second_keytone_start_control_read', **second_keytone.snapshot())
+                return value
+        second_stop = getattr(self.machine, 'virtual_second_wt_stop_service', None)
+        if second_stop is not None:
+            value = second_stop.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_second_wt_stop_read', **second_stop.snapshot())
+                return value
+        keytone = getattr(self.machine, 'virtual_keytone_start', None)
+        if keytone is not None:
+            value = keytone.read_override(address, width,
+                pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'keytone_start_control_read', **keytone.snapshot())
+                return value
         wt_stop = getattr(self.machine, 'virtual_wt_stop_service', None)
         if wt_stop is not None:
             value = wt_stop.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 self.machine.trace('boot', 'virtual_first_wt_stop_read', **wt_stop.snapshot())
                 return value
         playback_ack = getattr(self.machine, 'virtual_initial_playback_ack', None)
         if playback_ack is not None:
             value = playback_ack.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 self.machine.trace('boot', 'virtual_initial_playback_ack_input', **playback_ack.snapshot())
+                return value
+        third_vbi = getattr(self.machine, 'vbi_third_audio_notification', None)
+        if third_vbi is not None:
+            value = third_vbi.read_override(address, width, pc=reg(15))
+            if value is not None:
+                return value
+        shutdown_cycle = getattr(self.machine, 'analog_shutdown_output_cycle', None)
+        if shutdown_cycle is not None:
+            value = shutdown_cycle.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if (shutdown_cycle.sequence_pending
+                        and getattr(self.machine, '_active_opaque_control', None) is not shutdown_cycle):
+                    self.machine.arm_opaque_control_sequence(shutdown_cycle)
+                return value
+        power_epoch = getattr(self.machine, 'keytone_power_output_epoch', None)
+        if power_epoch is not None:
+            value = power_epoch.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
+        power_cycle = getattr(self.machine, 'keytone_power_output_cycle', None)
+        if power_cycle is not None:
+            value = power_cycle.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
+        second_analog = getattr(self.machine, 'opaque_second_analog_audio_power_read', None)
+        if second_analog is not None:
+            value = second_analog.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(second_analog)
+                return value
+        second_low2 = getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None)
+        if second_low2 is not None:
+            value = second_low2.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(second_low2)
+                return value
+        second_keytone_ff = getattr(self.machine, 'analog_second_keytone_queued_ff', None)
+        if second_keytone_ff is not None:
+            value = second_keytone_ff.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                raise Trap('Second-keytone queued FF captures outputs only; readback remains unknown')
+        second_keytone_zero = getattr(self.machine, 'analog_second_keytone_queued_zero', None)
+        if second_keytone_zero is not None:
+            value = second_keytone_zero.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                raise Trap('Second-keytone queued zero captures outputs only; readback remains unknown')
+        pending_restart = getattr(self.machine, 'analog_pending_ff_restart_request', None)
+        if pending_restart is not None:
+            value = pending_restart.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                raise Trap('Pending-FF restart may capture outputs only; device input is unsupported')
+        analog_ff = getattr(self.machine, 'analog_third_queued_ff_request', None)
+        if analog_ff is not None:
+            value = analog_ff.read_override(address, width,
+                pc=reg(15), sp=reg(13))
+            if value is not None:
+                raise Trap('Third queued analog FF may capture outputs only; device input is unsupported')
+        analog_zero = getattr(self.machine, 'analog_queued_zero_request', None)
+        if analog_zero is not None:
+            value = analog_zero.read_override(address, width,
+                pc=reg(15), sp=reg(13))
+            if value is not None:
+                raise Trap('Queued analog zero may capture outputs only; device input is unsupported')
+        analog_clear = getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None)
+        if analog_clear is not None:
+            value = analog_clear.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(analog_clear)
                 return value
         analog_read = getattr(self.machine, 'opaque_analog_audio_power_read', None)
         if analog_read is not None:
             value = analog_read.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.arm_opaque_control_sequence(analog_read)
                 return value
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
         if analog_power is not None:
             value = analog_power.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         vbi = getattr(self.machine, 'vbi_pending_audio_notification', None)
         if vbi is not None:
             value = vbi.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
+                return value
+        third_operation = getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None)
+        if third_operation is not None:
+            value = third_operation.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if third_operation.sequence_pending and self.machine._active_opaque_control is not third_operation:
+                    self.machine.arm_opaque_control_sequence(third_operation)
+                return value
+        operation_echo = getattr(self.machine, 'opaque_afe_audio_operation_reassert', None)
+        if operation_echo is not None:
+            value = operation_echo.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if operation_echo.sequence_pending and getattr(self.machine, '_active_opaque_control', None) is not operation_echo:
+                    self.machine.arm_opaque_control_sequence(operation_echo)
+                return value
+        third_med = getattr(self.machine, 'afe_third_med_configuration_cycle', None)
+        if third_med is not None:
+            value = third_med.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'native_third_med_configuration_read', **third_med.snapshot())
+                return value
+        med_cycle = getattr(self.machine, 'afe_med_configuration_cycle', None)
+        if med_cycle is not None:
+            value = med_cycle.read_override(address, width,
+                pc=reg(15), sp=reg(13))
+            if value is not None:
+                self.machine.trace('boot', 'native_afe_med_configuration_read', **med_cycle.trace_snapshot())
                 return value
         audio_start = getattr(self.machine, 'afe_pending_audio_start', None)
         if audio_start is not None:
             value = audio_start.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 self.machine.trace('boot', 'native_afe_start_configuration_read', **audio_start.trace_snapshot())
                 return value
         receive_job = getattr(self.machine, 'virtual_receive_job_underflow', None)
         if receive_job is not None:
             value = receive_job.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.trace('boot', 'virtual_receive_job_underflow_input', **receive_job.trace_snapshot())
                 return value
         deferred = getattr(self.machine, 'virtual_deferred_receive_underflow', None)
         if deferred is not None:
             value = deferred.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.trace('boot', 'virtual_deferred_receive_underflow_input', **deferred.snapshot())
                 return value
         receive = getattr(self.machine, 'virtual_receive_underflow', None)
         if receive is not None:
             value = receive.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.trace('boot', 'virtual_receive_underflow_input', **receive.snapshot())
                 return value
@@ -261,37 +477,54 @@ class OT208Board:
             # and prove the native register/flag discard. They do not consume
             # a DSP response or revive retired boot/calibration data.
             debug = getattr(self.machine, 'opaque_dsp_debug_cache', None)
-            pc = self.machine.cpu.reg(15)
+            pc = reg(15)
             if isinstance(debug, OpaqueDSPDebugCache) and (address, pc) in (
                     (DSP_DEBUG_A4.address, DSP_DEBUG_A4.read_pc),
                     (DSP_DEBUG_COMMAND.address, DSP_DEBUG_COMMAND.read_pc)):
                 value = debug.read_override(address, width, pc=pc,
-                    sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                    sp=reg(13), r2=reg(2))
                 if value is not None:
                     if (debug.sequence_pending
                             and getattr(self.machine, '_active_opaque_control', None) is not debug):
                         self.machine.arm_opaque_control_sequence(debug)
                     return value
             value = runtime.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         if self.slow_clock is not None and address in SLOW_CLOCK_PORTS:
             value = self.slow_clock.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         fault = getattr(self.machine, 'virtual_calibration_failure', None)
         if fault is not None and address in (0x500000B0, 0x500000B6, 0x500000B8):
             value = fault.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         marker_input = getattr(self.machine, 'virtual_frame_marker', None)
         if marker_input is not None and address == 0x50000232:
             value = marker_input.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
+                return value
+        diagnostic = getattr(self.machine, 'opaque_sim_t0_diagnostics', None)
+        if diagnostic is not None and address in (0x80140070, 0x80140074):
+            value = diagnostic.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                if diagnostic.sequence_pending and getattr(self.machine, '_active_opaque_control', None) is not diagnostic:
+                    self.machine.arm_opaque_control_sequence(diagnostic)
+                return value
+        card = getattr(self.machine, 'virtual_sim_card', None)
+        if card is not None and type(address) is int and 0x80140000 <= address < 0x80141000:
+            before = card.next_deadline()
+            value = card.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if card.sequence_pending and getattr(self.machine, '_active_opaque_control', None) is not card:
+                    self.machine.arm_opaque_control_sequence(card)
+                if card.next_deadline() != before:
+                    self.machine.request_deadline_reschedule()
                 return value
         for control in (getattr(self.machine, 'opaque_debug_control', None),
                         getattr(self.machine, 'opaque_audio_control', None),
@@ -305,6 +538,8 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
                         getattr(self.machine, 'opaque_audio_off_control', None),
+                        getattr(self.machine, 'opaque_second_audio_off_control', None),
+                        getattr(self.machine, 'opaque_third_audio_off_control', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
@@ -321,8 +556,8 @@ class OT208Board:
                         getattr(self.machine, 'dsp_calibration', None),
                         getattr(self.machine, 'opaque_frame_marker', None)):
             if control is not None:
-                value = control.read_override(address, width, pc=self.machine.cpu.reg(15),
-                                              sp=self.machine.cpu.reg(13), r2=self.machine.cpu.reg(2))
+                value = control.read_override(address, width, pc=reg(15),
+                                              sp=reg(13), r2=reg(2))
                 if value is not None:
                     if (control.sequence_pending
                             and getattr(self.machine, '_active_opaque_control', None) is not control):
@@ -339,18 +574,18 @@ class OT208Board:
                     return value
         opaque = getattr(self.machine, 'opaque_dsp_word', None)
         if opaque is not None:
-            value = opaque.read_override(address, width, pc=self.machine.cpu.reg(15),
-                                         sp=self.machine.cpu.reg(13), r4=self.machine.cpu.reg(4))
+            value = opaque.read_override(address, width, pc=reg(15),
+                                         sp=reg(13), r4=reg(4))
             if value is not None:
                 self.machine.arm_opaque_sequence()
                 return value
         if self.analog_revision is not None:
-            value = self.analog_revision.read_override(address, width, pc=self.machine.cpu.reg(15))
+            value = self.analog_revision.read_override(address, width, pc=reg(15))
             if value is not None:
                 return value
         if self.dsp_configuration is not None:
             value = self.dsp_configuration.read_override(address, width,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))
+                pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         if self.dsp_audio_configuration is not None:
@@ -358,7 +593,7 @@ class OT208Board:
             if value is not None:
                 return value
         if self.dsp_peer is not None:
-            value = self.dsp_peer.read_override(address, width, pc=self.machine.cpu.reg(15))
+            value = self.dsp_peer.read_override(address, width, pc=reg(15))
             if value is not None:
                 return value
         for peripheral in (self.power_gates, self.patch, self.afe, self.bfe):
@@ -366,6 +601,11 @@ class OT208Board:
                 value = peripheral.read_override(address, width)
                 if value is not None:
                     return value
+        sim_dma = getattr(self.machine, 'sim_dma', None)
+        if sim_dma is not None and (0x80030500 <= address < 0x80030600 or address == 0x80030000):
+            value = sim_dma.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
         if self.dma is not None and 0x80030000 <= address < 0x80031000:
             value = self.dma.read_override(address, width)
             if value is not None:
@@ -376,7 +616,7 @@ class OT208Board:
             if value is not None:
                 return value
         if self.auxadc is not None and 0x80270000 <= address < 0x80270030:
-            value = self.auxadc.read_override(address, width, pc=self.machine.cpu.reg(15))
+            value = self.auxadc.read_override(address, width, pc=reg(15))
             if value is not None:
                 return value
         if p.variant == UNLOCKED_VARIANT and p.startup_config and 0x80220000 <= address < 0x80221000:
@@ -484,14 +724,23 @@ class OT208Board:
                 and width == 4 and address in self.config):
             return self.config[address]  # Native copied flash-helper read/modify/write.
         raise Trap(f'Unknown essential MMIO read: {address:#010x}, width={width}, '
-                   f'pc={self.machine.cpu.reg(15):#010x}')
+                   f'pc={reg(15):#010x}')
 
     def write(self, address, width, value):
+        # No guest instruction or model CPU-register write occurs during
+        # one MMIO dispatch. Keep observations local to this call.
+        registers = {}
+        def reg(index):
+            if index not in registers:
+                registers[index] = self.machine.cpu.reg(index)
+            return registers[index]
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
         pending_control = getattr(self.machine, '_active_opaque_control', None)
         if (pending_control is not None and pending_control.sequence_pending
                 and pending_control in (getattr(self.machine, 'virtual_sim_no_atr', None),
+                                        getattr(self.machine, 'virtual_sim_card', None),
+                                        getattr(self.machine, 'opaque_sim_t0_diagnostics', None),
                                         getattr(self.machine, 'opaque_sim_diagnostics', None),
                                         getattr(self.machine, 'opaque_sim_deactivation_probe', None),
                                         getattr(self.machine, 'opaque_sim_retry_status', None),
@@ -500,25 +749,143 @@ class OT208Board:
                                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
                                         getattr(self.machine, 'opaque_audio_off_control', None),
+                                        getattr(self.machine, 'opaque_second_audio_off_control', None),
+                                        getattr(self.machine, 'opaque_third_audio_off_control', None),
+                                        getattr(self.machine, 'opaque_audio_off_cycle', None),
+                                        getattr(self.machine, 'analog_shutdown_epoch', None),
+                                        getattr(self.machine, 'native_audio_programming_epoch', None),
+                                        getattr(self.machine, 'analog_shutdown_output_cycle', None),
+                                        getattr(self.machine, 'native_audio_programming_cycle', None),
                                         getattr(self.machine, 'opaque_analog_audio_power_read', None),
+                                        getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
+                                        getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
+                                        getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
+                                        getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
+                                        getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None),
                                         getattr(self.machine, 'virtual_sim_deactivation', None))
                 and pending_control.write_override(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                    pc=reg(15), sp=reg(13))):
             return  # Preflight pending SIM sequences before another owner can mutate state.
+        keytone_epoch = getattr(self.machine, 'virtual_keytone_epoch', None)
+        epoch_request = (keytone_epoch is not None and keytone_epoch.preflight_native_request(
+            address, width, value, pc=reg(15), sp=reg(13)))
+        programming_epoch = getattr(self.machine, 'native_audio_programming_epoch', None)
+        if (programming_epoch is not None and programming_epoch.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            return
+        stop_cycle = getattr(self.machine, 'virtual_wt_stop_cycle', None)
+        fresh_control_output = False
+        if stop_cycle is not None and not epoch_request:
+            fresh_control_output = stop_cycle.preflight_native_control_output(
+                address, width, value, pc=reg(15), sp=reg(13))
+            if stop_cycle.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                self.machine.trace('boot', 'native_wt_stop_cycle_output', **stop_cycle.snapshot())
+                return
+        keytone_cycle = getattr(self.machine, 'virtual_keytone_cycle', None)
+        keytone_cycle_request = (keytone_cycle is not None and keytone_cycle.preflight_native_request(
+            address, width, value, pc=reg(15), sp=reg(13)))
+        programming = getattr(self.machine, 'native_audio_programming_cycle', None)
+        if (programming is not None and programming.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_audio_programming_output', **programming.snapshot())
+            return
+        shutdown_zero = getattr(self.machine, 'analog_shutdown_queued_zero', None)
+        if shutdown_zero is not None and shutdown_zero.write_override(address,width,value,pc=reg(15),sp=reg(13)):
+            self.machine.trace('boot','native_shutdown_queued_zero_output',**shutdown_zero.trace_snapshot())
+            return
+        power_epoch = getattr(self.machine, 'keytone_power_output_epoch', None)
+        if (power_epoch is not None and power_epoch.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            return
+        power_cycle = getattr(self.machine, 'keytone_power_output_cycle', None)
+        if (power_cycle is not None and power_cycle.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_keytone_power_output_cycle', **power_cycle.snapshot())
+            return
+        second_keytone = getattr(self.machine, 'virtual_second_keytone_start', None)
+        second_keytone_request = (second_keytone is not None and second_keytone.preflight_native_request(
+            address, width, value, pc=reg(15), sp=reg(13)))
+        third_stop = getattr(self.machine, 'virtual_third_wt_stop_service', None)
+        third_control_output = False
+        if third_stop is not None and not keytone_cycle_request and not fresh_control_output and not epoch_request:
+            third_control_output = third_stop.preflight_native_control_output(
+                address, width, value, pc=reg(15), sp=reg(13))
+            if third_stop.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                self.machine.trace('boot', 'native_third_wt_stop_output', **third_stop.snapshot())
+                return
+        third_vbi = getattr(self.machine, 'vbi_third_audio_notification', None)
+        if (third_vbi is not None and third_vbi.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_third_vbi_audio_notification', **third_vbi.snapshot())
+            return
+        second_stop = getattr(self.machine, 'virtual_second_wt_stop_service', None)
+        second_control_output = False
+        if (second_stop is not None and not second_keytone_request and not third_control_output
+                and not keytone_cycle_request and not fresh_control_output and not epoch_request):
+            second_control_output = second_stop.preflight_native_control_output(
+                address, width, value, pc=reg(15), sp=reg(13))
+            if second_stop.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                self.machine.trace('boot', 'native_second_wt_stop_output', **second_stop.snapshot())
+                return
+        second_vbi = getattr(self.machine, 'vbi_second_audio_notification', None)
+        if (second_vbi is not None and second_vbi.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_second_vbi_audio_notification', **second_vbi.trace_snapshot())
+            return
+        second_keytone_ff = getattr(self.machine, 'analog_second_keytone_queued_ff', None)
+        if (second_keytone_ff is not None and second_keytone_ff.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_second_keytone_queued_ff', **second_keytone_ff.snapshot())
+            return
+        second_keytone_zero = getattr(self.machine, 'analog_second_keytone_queued_zero', None)
+        if (second_keytone_zero is not None and second_keytone_zero.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_second_keytone_queued_zero', **second_keytone_zero.snapshot())
+            return
+        pending_restart = getattr(self.machine, 'analog_pending_ff_restart_request', None)
+        if (pending_restart is not None and pending_restart.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_pending_ff_restart_request', **pending_restart.snapshot())
+            return
+        analog_ff = getattr(self.machine, 'analog_third_queued_ff_request', None)
+        if (analog_ff is not None and analog_ff.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_third_queued_analog_ff_request', **analog_ff.snapshot())
+            return
+        analog_zero = getattr(self.machine, 'analog_queued_zero_request', None)
+        if (analog_zero is not None and analog_zero.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_queued_analog_zero_request', **analog_zero.snapshot())
+            return
+        keytone = getattr(self.machine, 'virtual_keytone_start', None)
+        keytone_request = (keytone is not None and keytone.preflight_native_request(
+            address, width, value, pc=reg(15), sp=reg(13)))
         wt_stop = getattr(self.machine, 'virtual_wt_stop_service', None)
-        if (wt_stop is not None and wt_stop.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+        if (not keytone_request and not second_keytone_request and not second_control_output
+                and not third_control_output
+                and not keytone_cycle_request and not fresh_control_output and not epoch_request
+                and wt_stop is not None and wt_stop.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_first_wt_stop_output', **wt_stop.snapshot())
             return
         runtime = getattr(self.machine, 'dsp_runtime_request', None)
         if (runtime is not None and runtime.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_dsp_runtime_request', **runtime.trace_snapshot())
             return
         if (self.slow_clock is not None and address in SLOW_CLOCK_PORTS
                 and self.slow_clock.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             return
+        card = getattr(self.machine, 'virtual_sim_card', None)
+        if card is not None and type(address) is int and 0x80140000 <= address < 0x80141000:
+            before = card.next_deadline()
+            if card.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                if card.sequence_pending and getattr(self.machine, '_active_opaque_control', None) is not card:
+                    self.machine.arm_opaque_control_sequence(card)
+                if card.next_deadline() != before:
+                    self.machine.request_deadline_reschedule()
+                return
         for control in (getattr(self.machine, 'opaque_debug_control', None),
                         getattr(self.machine, 'opaque_audio_control', None),
                         getattr(self.machine, 'opaque_afe_coefficients', None),
@@ -531,7 +898,19 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
                         getattr(self.machine, 'opaque_audio_off_control', None),
+                        getattr(self.machine, 'opaque_second_audio_off_control', None),
+                        getattr(self.machine, 'opaque_third_audio_off_control', None),
+                        getattr(self.machine, 'opaque_audio_off_cycle', None),
+                        getattr(self.machine, 'analog_shutdown_epoch', None),
+                        getattr(self.machine, 'native_audio_programming_epoch', None),
+                        getattr(self.machine, 'analog_shutdown_output_cycle', None),
+                        getattr(self.machine, 'native_audio_programming_cycle', None),
                         getattr(self.machine, 'opaque_analog_audio_power_read', None),
+                        getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
+                        getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
+                        getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
+                        getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
+                        getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None),
                         getattr(self.machine, 'opaque_idle_emi_recovery', None),
                         getattr(self.machine, 'opaque_idle_emi_fence', None),
                         getattr(self.machine, 'opaque_sim_status', None),
@@ -548,75 +927,121 @@ class OT208Board:
                         getattr(self.machine, 'dsp_calibration', None),
                         getattr(self.machine, 'opaque_frame_marker', None)):
             if (control is not None and control.write_override(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                    pc=reg(15), sp=reg(13))):
                 if (control.sequence_pending
                         and getattr(self.machine, '_active_opaque_control', None) is not control):
                     self.machine.arm_opaque_control_sequence(control)
                 return
+        third_copy = getattr(self.machine, 'dsp_third_upsample_fir_copy', None)
+        if (third_copy is not None and third_copy.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_third_upsample_fir_copy', **third_copy.snapshot())
+            return
+        second_copy = getattr(self.machine, 'dsp_second_upsample_fir_copy', None)
+        if (second_copy is not None and second_copy.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_second_upsample_fir_copy', **second_copy.trace_snapshot())
+            return
         upsample = getattr(self.machine, 'dsp_upsample_fir_copy', None)
         if (upsample is not None and upsample.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_upsample_fir_copy', **upsample.trace_snapshot())
+            return
+        third_med = getattr(self.machine, 'afe_third_med_configuration_cycle', None)
+        if (third_med is not None and third_med.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_third_med_configuration_write', **third_med.snapshot())
+            return
+        med_cycle = getattr(self.machine, 'afe_med_configuration_cycle', None)
+        if (med_cycle is not None and med_cycle.write_override(address, width, value,
+                pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_afe_med_configuration_write', **med_cycle.trace_snapshot())
             return
         audio_start = getattr(self.machine, 'afe_pending_audio_start', None)
         if (audio_start is not None and audio_start.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_afe_pending_start_request', **audio_start.trace_snapshot())
             return
         vbi = getattr(self.machine, 'vbi_pending_audio_notification', None)
         if (vbi is not None and vbi.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_vbi_pending_audio_notification', **vbi.trace_snapshot())
             return
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
         if (analog_power is not None and analog_power.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_analog_audio_power_request', **analog_power.trace_snapshot())
             return
         if (self.dsp_configuration is not None
-                and self.machine.cpu.reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
+                and reg(15) in (0x40002B7E, 0x40002B80, 0x40002B94, 0x40002B98)
                 and self.dsp_configuration.runtime_zero_mode_preflight(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                    pc=reg(15), sp=reg(13))):
+            return
+        sim_dma = getattr(self.machine, 'sim_dma', None)
+        if (sim_dma is not None and 0x80030500 <= address < 0x80030600
+                and sim_dma.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_sim_dma_configuration', **sim_dma.trace_snapshot())
+            self.machine.request_deadline_reschedule()
             return
         if (self.dma is not None and 0x80030000 <= address < 0x80031000
                 and self.dma.write_override(address, width, value)):
             return
         sim = getattr(self, 'sim_startup', None)
         if (sim is not None and 0x80140000 <= address < 0x80141000
-                and sim.write_override(address, width, value, pc=self.machine.cpu.reg(15))):
+                and sim.write_override(address, width, value, pc=reg(15))):
             return
         if (self.sherif is not None and self.sherif.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15))):
+                pc=reg(15))):
+            programming = getattr(self.machine, 'native_audio_programming_cycle', None)
+            if programming is not None:
+                programming.observe_native_request(address, width, value, pc=reg(15), sp=reg(13))
             playback_ack = getattr(self.machine, 'virtual_initial_playback_ack', None)
             if (playback_ack is not None and playback_ack.observe_native_request(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                    pc=reg(15), sp=reg(13))):
                 self.machine.trace('boot', 'native_initial_playback_ack_request', **playback_ack.snapshot())
+            keytone = getattr(self.machine, 'virtual_keytone_start', None)
+            if (keytone is not None and keytone.observe_native_request(address, width, value,
+                    pc=reg(15), sp=reg(13))):
+                self.machine.trace('boot', 'native_keytone_start_request', **keytone.snapshot())
+            second_keytone = getattr(self.machine, 'virtual_second_keytone_start', None)
+            if (second_keytone is not None and second_keytone.observe_native_request(address, width, value,
+                    pc=reg(15), sp=reg(13))):
+                self.machine.trace('boot', 'native_second_keytone_start_request', **second_keytone.snapshot())
+            keytone_cycle = getattr(self.machine, 'virtual_keytone_cycle', None)
+            if (keytone_cycle is not None and keytone_cycle.observe_native_request(address, width, value,
+                    pc=reg(15), sp=reg(13))):
+                self.machine.trace('boot', 'native_keytone_cycle_request', **keytone_cycle.snapshot())
+            # The current request validates every retained predecessor at this
+            # same accepted-write cursor. Publish the older observers first.
+            runtime_epochs = getattr(self.machine, 'audio_runtime_epochs', None)
+            if runtime_epochs is not None:
+                runtime_epochs.observe_sherif_write(address, width, value, pc=reg(15), sp=reg(13))
             marker_input = getattr(self.machine, 'virtual_frame_marker', None)
             if (marker_input is not None and marker_input.observe_native_request(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                    pc=reg(15), sp=reg(13))):
                 self.machine.trace('boot', 'native_frame_marker_request', **marker_input.snapshot())
             return
         for bridge in (getattr(self, 'dsp_runtime_audio_copy', None), self.dsp_bridge):
             if (bridge is not None and bridge.write_override(address, width, value,
-                    pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13),
-                    r0=self.machine.cpu.reg(0), r1=self.machine.cpu.reg(1), r2=self.machine.cpu.reg(2),
-                    r3=self.machine.cpu.reg(3))):
+                    pc=reg(15), sp=reg(13),
+                    r0=reg(0), r1=reg(1), r2=reg(2),
+                    r3=reg(3))):
                 return
         if (self.analog_revision is not None and self.analog_revision.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15))):
+                pc=reg(15))):
             return
         if (self.dsp_configuration is not None and self.dsp_configuration.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), r1=self.machine.cpu.reg(1), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), r1=reg(1), sp=reg(13))):
             return
         if (self.dsp_audio_configuration is not None and self.dsp_audio_configuration.write_override(
-                address, width, value, pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13),
-                r2=self.machine.cpu.reg(2), r3=self.machine.cpu.reg(3))):
+                address, width, value, pc=reg(15), sp=reg(13),
+                r2=reg(2), r3=reg(3))):
             return
         if (self.dsp_peer is not None and self.dsp_peer.write_override(address, width, value,
-                pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13))):
+                pc=reg(15), sp=reg(13))):
             return
         if self.power_gates is not None and self.power_gates.write_override(
-                address, width, value, pc=self.machine.cpu.reg(15)):
+                address, width, value, pc=reg(15)):
             if address >= 0x80000310:
                 self.config[address] = value  # Retain command history separately from canonical state.
             if self.machine.profile.seed_completion and address == 0x80000328 and value == 1:
@@ -626,7 +1051,7 @@ class OT208Board:
             if peripheral is not None and peripheral.write_override(address, width, value):
                 return
         if (self.auxadc is not None and 0x80270000 <= address < 0x80270030
-                and self.auxadc.write_override(address, width, value, pc=self.machine.cpu.reg(15))):
+                and self.auxadc.write_override(address, width, value, pc=reg(15))):
             return
         if (self.machine.profile.variant == UNLOCKED_VARIANT and self.machine.profile.startup_config
                 and 0x80220000 <= address < 0x80221000):
@@ -667,7 +1092,7 @@ class OT208Board:
             return
         sleep = getattr(self.machine, 'idle_sleep', None)
         if sleep is not None and address == 0x80000114 and sleep.write_override(
-                address, width, value, pc=self.machine.cpu.reg(15), sp=self.machine.cpu.reg(13)):
+                address, width, value, pc=reg(15), sp=reg(13)):
             self.config[address] = value
             self.machine.sleep_gate.arm()
             return
@@ -803,10 +1228,11 @@ class OT208Board:
                     self.remap_state = 3
                     return
         raise Trap(f'Unknown essential MMIO write: {address:#010x}, width={width}, '
-                   f'value={value:#x}, pc={self.machine.cpu.reg(15):#010x}')
+                   f'value={value:#x}, pc={reg(15):#010x}')
 
 
 class OT208Machine(CoreMachine):
+    model_id = 'alcatel-ot208'
     def __init__(self, firmware, profile=None, *, trace=None, stop_at=None):
         self.profile = profile or OT208Profile()
         self.opaque_dsp_word = None
@@ -820,11 +1246,38 @@ class OT208Machine(CoreMachine):
         self.dsp_calibration = None
         self.dsp_runtime_request = None
         self.dsp_upsample_fir_copy = None
+        self.dsp_second_upsample_fir_copy = None
+        self.dsp_third_upsample_fir_copy = None
+        self.afe_med_configuration_cycle = None
+        self.afe_third_med_configuration_cycle = None
+        self.opaque_afe_audio_operation_reassert = None
+        self.opaque_third_afe_audio_operation_reassert = None
         self.afe_pending_audio_start = None
         self.vbi_pending_audio_notification = None
+        self.vbi_second_audio_notification = None
+        self.vbi_third_audio_notification = None
         self.analog_audio_power_request = None
+        self.analog_queued_zero_request = None
+        self.analog_second_keytone_queued_zero = None
+        self.analog_second_keytone_queued_ff = None
+        self.analog_third_queued_ff_request = None
+        self.analog_pending_ff_restart_request = None
         self.virtual_initial_playback_ack = None
+        self.virtual_keytone_start = None
+        self.virtual_second_keytone_start = None
+        self.virtual_keytone_cycle = None
+        self.keytone_power_output_cycle = None
         self.virtual_wt_stop_service = None
+        self.virtual_second_wt_stop_service = None
+        self.virtual_third_wt_stop_service = None
+        self.virtual_wt_stop_cycle = None
+        self.opaque_audio_off_cycle = None
+        self.analog_shutdown_epoch = None
+        self.analog_shutdown_queued_zero = None
+        self.native_audio_programming_epoch = None
+        self.virtual_keytone_epoch = None
+        self.keytone_power_output_epoch = None
+        self.audio_runtime_epochs = None
         self.virtual_receive_underflow = None
         self.virtual_deferred_receive_underflow = None
         self.virtual_receive_job_underflow = None
@@ -836,13 +1289,23 @@ class OT208Machine(CoreMachine):
         self.opaque_dsp_masked_echo = None
         self.opaque_dsp_bit0_control = None
         self.opaque_audio_off_control = None
+        self.opaque_second_audio_off_control = None
+        self.opaque_third_audio_off_control = None
+        self.analog_shutdown_output_cycle = None
+        self.native_audio_programming_cycle = None
         self.opaque_analog_audio_power_read = None
+        self.opaque_second_analog_audio_power_read = None
+        self.opaque_analog_audio_power_low2_clear = None
+        self.opaque_second_analog_audio_power_low2_clear = None
         self.opaque_idle_emi_fence = None
         self.opaque_idle_emi_recovery = None
         self.opaque_sim_status = None
         self.opaque_sim_status_second = None
         self.opaque_sim_control = None
         self.virtual_sim_no_atr = None
+        self.virtual_sim_card = None
+        self.sim_dma = None
+        self.opaque_sim_t0_diagnostics = None
         self.opaque_sim_diagnostics = None
         self.opaque_sim_deactivation_probe = None
         self.virtual_sim_deactivation = None
@@ -944,10 +1407,10 @@ class OT208Machine(CoreMachine):
                 memory_read=self.diagnostic_memory_read, peer_snapshot=self.board.dsp_peer.snapshot,
                 enabled=True))
             self.board.sherif = KnownMCUSherif(self.firmware.data, enabled=True,
-                peer_snapshot=self.board.dsp_peer.snapshot,
-                configuration_snapshot=self.board.dsp_configuration.snapshot,
-                audio_snapshot=self.board.dsp_audio_configuration.snapshot,
-                opaque_snapshot=self.opaque_dsp_word.snapshot,
+                peer_snapshot=self.board.dsp_peer.readiness_snapshot,
+                configuration_snapshot=self.board.dsp_configuration.readiness_snapshot,
+                audio_snapshot=self.board.dsp_audio_configuration.readiness_snapshot,
+                opaque_snapshot=self.opaque_dsp_word.readiness_snapshot,
                 peer_words=self.board.dsp_peer.mcu_authored_words,
                 configuration_words=lambda: dict(self.board.dsp_configuration.registers),
                 audio_words=lambda: dict(self.board.dsp_audio_configuration.registers))
@@ -999,6 +1462,367 @@ class OT208Machine(CoreMachine):
                 authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
                 wt_stop_snapshot=self.virtual_wt_stop_service.snapshot, enabled=True)
+            self.opaque_analog_audio_power_low2_clear = OpaqueAnalogAudioPowerLow2Clear(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+                first_read_snapshot=self.opaque_analog_audio_power_read.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot,
+                record_partial_clear=self.analog_audio_power_request.record_partial_low2_clear,
+                enabled=True)
+            self.dsp_second_upsample_fir_copy = DSPSecondUpsampleFIRCopy(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                first_copy_snapshot=self.dsp_upsample_fir_copy.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                low2_clear_snapshot=self.opaque_analog_audio_power_low2_clear.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot, enabled=True)
+            self.afe_med_configuration_cycle = AFEMEDConfigurationCycle(self.firmware.data,
+                self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                second_fir_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot, enabled=True)
+            self.opaque_afe_audio_operation_reassert = OpaqueAFEAudioOperationReassert(self.firmware.data,
+                self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                second_fir_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
+                med_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot, enabled=True)
+            self.vbi_second_audio_notification = VBISecondAudioNotification(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                operation_reassert_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                second_fir_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
+                med_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                first_vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_words=lambda: self.board.sherif.known_words, enabled=True)
+            self.install_keytone_start_observer(VirtualKeytoneStart(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                authored_word=lambda: (self.board.sherif.known_words.get(0x5800041C),
+                    self.board.sherif.word_known_mask(0x5800041C)),
+                sherif_snapshot=self.board.sherif.snapshot,
+                second_vbi_snapshot=self.vbi_second_audio_notification.snapshot,
+                operation_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                med_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
+                second_fir_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                initial_ack_snapshot=lambda: (self.virtual_initial_playback_ack.snapshot()
+                    if self.virtual_initial_playback_ack is not None else None),
+                wt_stop_snapshot=self.virtual_wt_stop_service.snapshot,
+                device_clock=self.device_clock,
+                sherif_write_count=lambda: self.board.sherif.counts['writes'],
+                enabled=p.keytone_start_policy == 'virtual-first-keytone-start'))
+            self.analog_queued_zero_request = AnalogQueuedZeroRequest(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                keytone_snapshot=self.virtual_keytone_start.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                operation_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                second_vbi_snapshot=self.vbi_second_audio_notification.snapshot,
+                record_queued_zero=self.analog_audio_power_request.record_second_queued_zero,
+                enabled=True)
+            self.virtual_keytone_start.configure_queued_zero_snapshot(self.analog_queued_zero_request.snapshot)
+            self.analog_third_queued_ff_request = AnalogThirdQueuedFFRequest(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                keytone_snapshot=self.virtual_keytone_start.snapshot,
+                queued_zero_snapshot=self.analog_queued_zero_request.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                operation_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                second_vbi_snapshot=self.vbi_second_audio_notification.snapshot,
+                record_queued_ff=self.analog_audio_power_request.record_third_queued_ff,
+                enabled=True)
+            self.virtual_keytone_start.configure_queued_ff_snapshot(self.analog_third_queued_ff_request.snapshot)
+            self.analog_pending_ff_restart_request = AnalogPendingFFRestartRequest(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                keytone_snapshot=self.virtual_keytone_start.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                operation_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                second_vbi_snapshot=self.vbi_second_audio_notification.snapshot,
+                known_gain_word=lambda: self.board.afe.backing.get(0x80500200),
+                record_pending_ff_restart=self.analog_audio_power_request.record_pending_ff_restart,
+                enabled=True)
+            self.virtual_keytone_start.configure_pending_ff_restart_snapshot(
+                self.analog_pending_ff_restart_request.snapshot)
+            self.install_second_wt_stop_service(VirtualSecondWTStopService(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                first_wt_snapshot=self.virtual_wt_stop_service.snapshot,
+                keytone_snapshot=self.virtual_keytone_start.snapshot,
+                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                authored_word=lambda address: (self.board.sherif.known_words.get(address),
+                    self.board.sherif.word_known_mask(address)),
+                device_clock=self.device_clock, on_irq=self.publish_second_wt_stop_irq,
+                enabled=p.second_wt_stop_policy == 'virtual-second-stop'))
+            self.opaque_second_audio_off_control = OpaqueSecondDSPAudioOffControl(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                sherif_snapshot=self.board.sherif.snapshot,
+                record_partial=self.board.sherif.record_second_audio_ctrl2_clear,
+                word_known_mask=self.board.sherif.word_known_mask,
+                first_audio_off_snapshot=self.opaque_audio_off_control.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                enabled=True)
+            self.opaque_second_analog_audio_power_read = OpaqueSecondAnalogAudioPowerRead(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                first_read_snapshot=self.opaque_analog_audio_power_read.snapshot,
+                first_low2_snapshot=self.opaque_analog_audio_power_low2_clear.snapshot,
+                second_wt_stop_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                second_audio_off_snapshot=self.opaque_second_audio_off_control.snapshot,
+                restart_snapshot=self.analog_pending_ff_restart_request.snapshot,
+                enabled=True)
+            self.opaque_second_analog_audio_power_low2_clear = OpaqueSecondAnalogAudioPowerLow2Clear(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+                second_read_snapshot=self.opaque_second_analog_audio_power_read.snapshot,
+                first_low2_snapshot=self.opaque_analog_audio_power_low2_clear.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                second_wt_stop_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                restart_snapshot=self.analog_pending_ff_restart_request.snapshot,
+                record_partial_clear=self.analog_audio_power_request.record_second_shutdown_low2_clear,
+                enabled=True)
+            self.dsp_third_upsample_fir_copy = DSPThirdUpsampleFIRCopy(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                first_copy_snapshot=self.dsp_upsample_fir_copy.snapshot,
+                second_copy_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                second_low2_clear_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot, enabled=True)
+            self.afe_third_med_configuration_cycle = AFEThirdMEDConfigurationCycle(self.firmware.data,
+                self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                previous_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot, enabled=True)
+            self.opaque_third_afe_audio_operation_reassert = OpaqueThirdAFEAudioOperationReassert(self.firmware.data,
+                self.board.afe.backing, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                third_med_snapshot=self.afe_third_med_configuration_cycle.snapshot,
+                previous_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                previous_operation_snapshot=self.opaque_afe_audio_operation_reassert.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot, enabled=True)
+            self.vbi_third_audio_notification = VBIThirdAudioNotification(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                third_operation_snapshot=self.opaque_third_afe_audio_operation_reassert.snapshot,
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                third_med_snapshot=self.afe_third_med_configuration_cycle.snapshot,
+                previous_vbi_snapshot=self.vbi_second_audio_notification.snapshot,
+                first_vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_words=lambda: dict(self.board.sherif.known_words), enabled=True)
+            self.install_second_keytone_start_observer(VirtualSecondKeytoneStart(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                authored_word=lambda: (self.board.sherif.known_words.get(0x5800041C),
+                    self.board.sherif.word_known_mask(0x5800041C)),
+                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_write_count=lambda: self.board.sherif.counts['writes'],
+                third_vbi_snapshot=self.vbi_third_audio_notification.snapshot,
+                third_operation_snapshot=self.opaque_third_afe_audio_operation_reassert.snapshot,
+                third_med_snapshot=self.afe_third_med_configuration_cycle.snapshot,
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                first_wt_snapshot=self.virtual_wt_stop_service.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                first_keytone_snapshot=self.virtual_keytone_start.snapshot,
+                device_clock=self.device_clock,
+                enabled=p.second_keytone_start_policy == 'virtual-second-keytone-start'))
+            self.analog_second_keytone_queued_zero = AnalogSecondKeytoneQueuedZeroRequest(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                keytone_snapshot=self.virtual_second_keytone_start.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                third_vbi_snapshot=self.vbi_third_audio_notification.snapshot,
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                third_med_snapshot=self.afe_third_med_configuration_cycle.snapshot,
+                third_operation_snapshot=self.opaque_third_afe_audio_operation_reassert.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                record_queued_zero=self.analog_audio_power_request.record_second_keytone_queued_zero,
+                enabled=True)
+            self.virtual_second_keytone_start.configure_queued_zero_snapshot(
+                self.analog_second_keytone_queued_zero.snapshot)
+            self.analog_second_keytone_queued_ff = AnalogSecondKeytoneQueuedFFRequest(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                keytone_snapshot=self.virtual_second_keytone_start.snapshot,
+                second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                third_vbi_snapshot=self.vbi_third_audio_notification.snapshot,
+                third_fir_snapshot=self.dsp_third_upsample_fir_copy.snapshot,
+                third_med_snapshot=self.afe_third_med_configuration_cycle.snapshot,
+                third_operation_snapshot=self.opaque_third_afe_audio_operation_reassert.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                zero_snapshot=self.analog_second_keytone_queued_zero.snapshot,
+                known_gain_word=lambda: self.board.afe.backing.get(0x80500200),
+                record_queued_ff=self.analog_audio_power_request.record_second_keytone_queued_ff,
+                enabled=True)
+            self.virtual_second_keytone_start.configure_queued_ff_snapshot(
+                self.analog_second_keytone_queued_ff.snapshot)
+            self.install_third_wt_stop_service(VirtualThirdWTStopService(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                first_wt_snapshot=self.virtual_wt_stop_service.snapshot,
+                second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
+                first_keytone_snapshot=self.virtual_keytone_start.snapshot,
+                second_keytone_snapshot=self.virtual_second_keytone_start.snapshot,
+                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                authored_word=lambda address: (self.board.sherif.known_words.get(address),
+                    self.board.sherif.word_known_mask(address)),
+                device_clock=self.device_clock, on_irq=self.publish_third_wt_stop_irq,
+                enabled=p.third_wt_stop_policy == 'virtual-third-stop'))
+            self.opaque_third_audio_off_control = OpaqueThirdDSPAudioOffControl(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                sherif_snapshot=self.board.sherif.snapshot,
+                record_partial=self.board.sherif.record_third_audio_ctrl2_clear,
+                word_known_mask=self.board.sherif.word_known_mask,
+                first_audio_off_snapshot=self.opaque_audio_off_control.snapshot,
+                second_audio_off_snapshot=self.opaque_second_audio_off_control.snapshot,
+                third_wt_snapshot=self.virtual_third_wt_stop_service.snapshot,
+                enabled=True)
+            self.analog_shutdown_output_cycle = AnalogShutdownOutputCycle(self.firmware.data,
+                cycle_serial=3, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                authored_power_word=lambda: self.board.afe.backing.get(0x80500208),
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                stop_snapshot=self.virtual_third_wt_stop_service.snapshot,
+                audio_off_snapshot=self.opaque_third_audio_off_control.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                prior_read_snapshot=self.opaque_second_analog_audio_power_read.snapshot,
+                prior_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
+                zero_snapshot=self.analog_second_keytone_queued_zero.snapshot,
+                ff_snapshot=self.analog_second_keytone_queued_ff.snapshot,
+                record_partial_clear=self.analog_audio_power_request.record_shutdown_cycle_low2,
+                enabled=True)
+            self.install_audio_programming_observer(NativeAudioProgrammingCycle(
+                self.firmware.data, self.board.afe.backing,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                previous_programming_snapshots=lambda: dict(
+                    fir=[self.dsp_upsample_fir_copy.snapshot(), self.dsp_second_upsample_fir_copy.snapshot(),
+                         self.dsp_third_upsample_fir_copy.snapshot()],
+                    med=[self.afe_med_configuration_cycle.snapshot(), self.afe_third_med_configuration_cycle.snapshot()],
+                    operation=[self.opaque_afe_audio_operation_reassert.snapshot(),
+                               self.opaque_third_afe_audio_operation_reassert.snapshot()],
+                    vbi=[self.vbi_pending_audio_notification.snapshot(), self.vbi_second_audio_notification.snapshot(),
+                         self.vbi_third_audio_notification.snapshot()]),
+                third_wt_snapshot=self.virtual_third_wt_stop_service.snapshot,
+                third_audio_off_snapshot=self.opaque_third_audio_off_control.snapshot,
+                analog_shutdown_snapshot=self.analog_shutdown_output_cycle.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_words=lambda: dict(self.board.sherif.known_words),
+                sherif_write_count=lambda: self.board.sherif.counts['writes'],
+                device_clock=self.device_clock, enabled=True))
+            self.install_keytone_cycle_observer(VirtualKeytoneCycle(self.firmware.data,
+                cycle_serial=3, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                authored_word=lambda: (self.board.sherif.known_words.get(0x5800041C),
+                    self.board.sherif.word_known_mask(0x5800041C)),
+                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_write_count=lambda: self.board.sherif.counts['writes'],
+                programming_snapshot=self.native_audio_programming_cycle.snapshot,
+                shutdown_snapshot=self.analog_shutdown_output_cycle.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                stop_snapshot=self.virtual_third_wt_stop_service.snapshot,
+                prior_stop_snapshots=(self.virtual_wt_stop_service.snapshot,
+                                      self.virtual_second_wt_stop_service.snapshot),
+                prior_start_snapshots=(self.virtual_keytone_start.snapshot,
+                                       self.virtual_second_keytone_start.snapshot),
+                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                device_clock=self.device_clock,
+                enabled=p.keytone_cycle_policy == 'virtual-cycle3-start'))
+            self.keytone_power_output_cycle = KeytonePowerOutputCycle(self.firmware.data,
+                cycle_serial=3, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                keytone_snapshot=self.virtual_keytone_cycle.snapshot,
+                programming_snapshot=self.native_audio_programming_cycle.snapshot,
+                shutdown_snapshot=self.analog_shutdown_output_cycle.snapshot,
+                stop_snapshot=self.virtual_third_wt_stop_service.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                known_gain_word=lambda: self.board.afe.backing.get(0x80500200),
+                record_output=lambda **record: self.analog_audio_power_request.record_keytone_cycle_output(**record),
+                device_clock=self.device_clock, enabled=True)
+            self.virtual_keytone_cycle.configure_queued_zero_snapshot(self.keytone_power_output_cycle.zero_snapshot)
+            self.virtual_keytone_cycle.configure_queued_ff_snapshot(self.keytone_power_output_cycle.ff_snapshot)
+            self.install_wt_stop_cycle(VirtualWTStopCycle(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                completed_stop_snapshots=(self.virtual_wt_stop_service.snapshot,
+                    self.virtual_second_wt_stop_service.snapshot, self.virtual_third_wt_stop_service.snapshot),
+                completed_start_snapshots=(self.virtual_keytone_start.snapshot,
+                    self.virtual_second_keytone_start.snapshot, self.virtual_keytone_cycle.snapshot),
+                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                programming_snapshot=self.native_audio_programming_cycle.snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
+                sherif_snapshot=self.board.sherif.snapshot,
+                authored_word=lambda address: (self.board.sherif.known_words.get(address),
+                    self.board.sherif.word_known_mask(address)),
+                device_clock=self.device_clock, on_irq=self.publish_wt_stop_cycle_irq,
+                enabled=p.audio_cycle_policy == 'virtual-request-cycles'))
+            self.opaque_audio_off_cycle = OpaqueDSPAudioOffCycle(self.firmware.data,
+                cycle_serial=4, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                sherif_snapshot=self.board.sherif.snapshot,
+                record_partial=lambda **kw: self.board.sherif.record_audio_ctrl2_cycle_clear(
+                    cycle_serial=4, request_sha256=wt_request_digest(self.virtual_wt_stop_cycle.snapshot()['request']), **kw),
+                word_known_mask=self.board.sherif.word_known_mask,
+                stop_snapshot=self.virtual_wt_stop_cycle.snapshot,
+                prior_clear_snapshots=(self.opaque_audio_off_control.snapshot,
+                    self.opaque_second_audio_off_control.snapshot, self.opaque_third_audio_off_control.snapshot),
+                enabled=True)
+            (self.analog_shutdown_epoch, self.native_audio_programming_epoch,
+                self.virtual_keytone_epoch, self.keytone_power_output_epoch) = followup_resources(self,
+                serial=4, stop=self.virtual_wt_stop_cycle, off=self.opaque_audio_off_cycle,
+                previous_shutdowns=(self.analog_shutdown_output_cycle,),
+                previous_programs=(self.native_audio_programming_cycle,),
+                previous_stops=(self.virtual_wt_stop_service, self.virtual_second_wt_stop_service,
+                    self.virtual_third_wt_stop_service),
+                previous_starts=(self.virtual_keytone_start, self.virtual_second_keytone_start, self.virtual_keytone_cycle))
+            self.audio_runtime_epochs = AudioRuntimeEpochManager(self,
+                seed_stop=self.virtual_wt_stop_cycle, seed_off=self.opaque_audio_off_cycle,
+                seed_shutdown=self.analog_shutdown_epoch, seed_program=self.native_audio_programming_epoch,
+                seed_tone=self.virtual_keytone_epoch, seed_power=self.keytone_power_output_epoch,
+                enabled=p.audio_cycle_policy == 'virtual-request-cycles')
+            self.analog_shutdown_queued_zero = AnalogShutdownQueuedZero(self.firmware.data,
+                memory_read=self.read,registers=lambda n:self.cpu.reg(n),
+                stop_snapshot=lambda:self.audio_runtime_epochs.active.stop.snapshot(),
+                off_snapshot=lambda:self.audio_runtime_epochs.active.off.snapshot(),
+                shutdown_snapshot=lambda:self.audio_runtime_epochs.active.shutdown.snapshot(),
+                program_snapshot=lambda:self.audio_runtime_epochs.active.program.snapshot(),
+                tone_snapshot=lambda:self.audio_runtime_epochs.active.tone.snapshot(),
+                stop_register_queue=lambda:self.audio_runtime_epochs.active.stop._register_queue_before,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                afe_start_snapshot=self.afe_pending_audio_start.snapshot,
+                authored_power_word=lambda:self.board.afe.backing.get(0x80500208),
+                record_output=self.analog_audio_power_request.record_shutdown_zero,
+                device_clock=self.device_clock,enabled=True)
             self.opaque_afe_coefficients = OpaqueAFECoefficientRead(self.firmware.data,
                 enabled=True, memory_read=self.diagnostic_memory_read,
                 afe_snapshot=self.board.afe.snapshot, registers=lambda n: self.cpu.reg(n))
@@ -1145,6 +1969,34 @@ class OT208Machine(CoreMachine):
                                      begin=start - 3, end=end - 1)
                     self.trace('boot', 'virtual_sim_no_atr_policy', classification='EMULATOR POLICY',
                         scope='one virtual command readback and timed no-response failure; physical card and timing UNKNOWN')
+                elif p.sim_policy == 'virtual-card':
+                    self.virtual_sim_card = VirtualSIMCard(self.firmware.data,
+                        memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                        sim_snapshot=self.board.sim_startup.snapshot,
+                        second_status_snapshot=self.opaque_sim_status_second.snapshot,
+                        clock=self.device_clock, on_irq=self.sim_irq_changed,
+                        on_activation=self.board.sim_startup.record_external_control_write,
+                        dma_snapshot=lambda: self.sim_dma.snapshot(),
+                        instructions_per_qbit=p.tdma_divisor, enabled=True)
+                    self.sim_dma = SIMDMAChannel(self.firmware.data,
+                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        card_snapshot=self.virtual_sim_card.snapshot, idle_snapshot=self.board.dma.snapshot,
+                        clock=self.device_clock, card_transmit=self.virtual_sim_card.accept_dma_transmit,
+                        on_start=self.board.dma.record_external_transfer_start,
+                        receive_port=self.virtual_sim_card.dma_receive_port, memory_write=self.write,
+                        byte_delay=lambda: self.virtual_sim_card._byte_delay, enabled=True)
+                    self.opaque_sim_t0_diagnostics = OpaqueSIMT0Diagnostics(self.firmware.data,
+                        memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
+                        card_snapshot=self.virtual_sim_card.snapshot, dma_snapshot=self.sim_dma.snapshot, enabled=True)
+                    start, end = self.opaque_sim_t0_diagnostics.unknown_range
+                    self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_sim_t0_diagnostic_read,
+                                     begin=start - 63, end=end - 1)
+                    self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_sim_t0_diagnostic_write,
+                                     begin=start - 63, end=end - 1)
+                    self.uc.hook_add(UC_HOOK_CODE, self.observe_sim_t0_diagnostic_fetch,
+                                     begin=start - 3, end=end - 1)
+                    self.trace('boot', 'virtual_sim_card_policy', classification='EMULATOR POLICY',
+                        scope='local synthetic TEST SIM via native controller; fresh cold activation required; no network')
                 self.opaque_dsp_masked_echo = OpaqueDSPMaskedFieldEcho(self.firmware.data, enabled=True,
                     memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
                     word_known_mask=self.board.sherif.word_known_mask,
@@ -1372,6 +2224,9 @@ class OT208Machine(CoreMachine):
         sim = getattr(self, 'opaque_sim_diagnostics', None)
         if sim is not None:
             sim.check_functional_read(address, size)
+        sim_t0 = getattr(self, 'opaque_sim_t0_diagnostics', None)
+        if sim_t0 is not None:
+            sim_t0.check_functional_read(address, size)
         return super().read(address, size)
 
     def check_ordinary_memory_read(self, address, size):
@@ -1434,6 +2289,21 @@ class OT208Machine(CoreMachine):
         self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_write, begin=start - 63, end=end - 1)
         self.uc.hook_add(UC_HOOK_CODE, self.observe_opaque_fetch, begin=start - 3, end=end - 1)
 
+    def install_keytone_start_observer(self, policy):
+        if self.virtual_keytone_start is not None:
+            raise ValueError('A first keypad-tone start observer is already installed')
+        self.virtual_keytone_start = policy
+        self._keytone_start_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_keytone_start_instruction, begin=pc, end=pc) for pc in policy.hook_pcs]
+
+    def observe_keytone_start_instruction(self, uc, address, width, user):
+        policy = self.virtual_keytone_start
+        before = policy.snapshot()
+        if self._check_opaque(policy.observe_native_instruction, address):
+            after = policy.snapshot()
+            if after != before:
+                self.trace('boot', 'native_keytone_start_wait', **after)
+
     def install_wt_stop_service(self, service):
         if self.virtual_wt_stop_service is not None:
             raise ValueError('A first WT stop service observer is already installed')
@@ -1445,10 +2315,29 @@ class OT208Machine(CoreMachine):
         self._wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
             self.observe_wt_stop_store, begin=0x12749 - 63, end=0x12749)
 
+    def install_second_keytone_start_observer(self, policy):
+        if self.virtual_second_keytone_start is not None:
+            raise ValueError('A second keytone-start observer is already installed')
+        self.virtual_second_keytone_start = policy
+        self._second_keytone_start_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_second_keytone_start_instruction, begin=pc, end=pc) for pc in policy.hook_pcs]
+
+    def observe_second_keytone_start_instruction(self, uc, address, width, user):
+        policy = self.virtual_second_keytone_start
+        before = policy.snapshot()
+        if self._check_opaque(policy.observe_native_instruction, address):
+            if address == native_audio_bridge.START_COMMIT:
+                native_audio_bridge.observe_native_start(self, policy)
+            after = policy.snapshot()
+            if after != before:
+                self.trace('boot', 'native_second_keytone_start_wait', **after)
+
     def observe_wt_stop_instruction(self, uc, address, width, user):
         service = self.virtual_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
+            if address == 0x080E90D0:
+                native_audio_bridge.observe_native_stop(self, service)
             if service.next_deadline() != before:
                 self.request_deadline_reschedule()
 
@@ -1466,6 +2355,135 @@ class OT208Machine(CoreMachine):
         self.request_deadline_reschedule()
         self.trace('input', 'virtual_first_wt_stop_irq', logical_source=31, hardware_line=line,
                    classification='explicit virtual notification; physical DSP source/timing UNKNOWN')
+
+    def install_second_wt_stop_service(self, service):
+        if self.virtual_second_wt_stop_service is not None:
+            raise ValueError('A second WT stop service observer is already installed')
+        self.virtual_second_wt_stop_service = service
+        self._second_wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_second_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
+        self._second_wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_second_wt_stop_store, begin=0x12749 - 63, end=0x12749)
+
+    def observe_second_wt_stop_instruction(self, uc, address, width, user):
+        service = self.virtual_second_wt_stop_service
+        before = service.next_deadline()
+        if self._check_opaque(service.observe_native_instruction, address):
+            if service.next_deadline() != before:
+                self.request_deadline_reschedule()
+
+    def observe_second_wt_stop_store(self, uc, access, address, width, value, user):
+        self._check_opaque(self.virtual_second_wt_stop_service.observe_native_store,
+            address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+
+    def publish_second_wt_stop_irq(self):
+        line = self.native_irq_line(31)
+        if not self.profile.interrupts or line is None:
+            raise Trap('Virtual second WT stop requires the native installed DSP interrupt map')
+        if self.interrupts.requests & (1 << line):
+            raise Trap('Virtual second WT stop cannot replace an existing DSP interrupt request')
+        self.interrupts.request(line)
+        self.request_deadline_reschedule()
+        self.trace('input', 'virtual_second_wt_stop_irq', logical_source=31, hardware_line=line,
+                   classification='explicit virtual test; physical DSP timing/completion UNKNOWN')
+
+    def install_third_wt_stop_service(self, service):
+        if self.virtual_third_wt_stop_service is not None:
+            raise ValueError('A third WT stop service observer is already installed')
+        self.virtual_third_wt_stop_service = service
+        self._third_wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_third_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
+        self._third_wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_third_wt_stop_store, begin=0x12749 - 63, end=0x12749)
+
+    def observe_third_wt_stop_instruction(self, uc, address, width, user):
+        service = self.virtual_third_wt_stop_service
+        before = service.next_deadline()
+        if self._check_opaque(service.observe_native_instruction, address):
+            if service.next_deadline() != before:
+                self.request_deadline_reschedule()
+
+    def observe_third_wt_stop_store(self, uc, access, address, width, value, user):
+        self._check_opaque(self.virtual_third_wt_stop_service.observe_native_store,
+            address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+
+    def publish_third_wt_stop_irq(self):
+        line = self.native_irq_line(31)
+        if not self.profile.interrupts or line is None:
+            raise Trap('Virtual third WT stop requires the native installed DSP interrupt map')
+        if self.interrupts.requests & (1 << line):
+            raise Trap('Virtual third WT stop cannot replace an existing DSP interrupt request')
+        self.interrupts.request(line)
+        self.request_deadline_reschedule()
+        self.trace('input', 'virtual_third_wt_stop_irq', logical_source=31, hardware_line=line,
+                   classification='explicit virtual test; physical DSP timing/completion UNKNOWN')
+
+    def install_wt_stop_cycle(self, service):
+        if self.virtual_wt_stop_cycle is not None:
+            raise ValueError('A fresh WT stop observer is already installed')
+        self.virtual_wt_stop_cycle = service
+        self._wt_stop_cycle_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_wt_stop_cycle_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
+        self._wt_stop_cycle_write_hooks = [self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_wt_stop_cycle_store, begin=lo, end=hi)
+            for lo, hi in ((0x12749-63, 0x12749), service.ordinary_write_range)]
+
+    def observe_wt_stop_cycle_instruction(self, uc, address, width, user):
+        manager = self.audio_runtime_epochs
+        before = manager.next_deadline()
+        if self._check_opaque(manager.observe_native_instruction, address):
+            if address == 0x080E90D0:
+                native_audio_bridge.observe_native_stop(self, self.virtual_wt_stop_cycle)
+            if manager.next_deadline() != before:
+                self.request_deadline_reschedule()
+
+    def observe_wt_stop_cycle_store(self, uc, access, address, width, value, user):
+        self._check_opaque(self.audio_runtime_epochs.observe_native_store,
+            address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
+
+    def publish_wt_stop_cycle_irq(self):
+        line = self.native_irq_line(31)
+        if not self.profile.interrupts or line is None:
+            raise Trap('Virtual WT cycle requires the native installed DSP interrupt map')
+        if self.interrupts.requests & (1 << line):
+            raise Trap('Virtual WT cycle cannot replace an existing DSP interrupt request')
+        self.interrupts.request(line)
+        self.request_deadline_reschedule()
+        self.trace('input', 'virtual_wt_stop_cycle_irq', logical_source=31, hardware_line=line,
+                   classification='explicit virtual test; physical DSP timing/completion UNKNOWN')
+
+    def install_keytone_cycle_observer(self, policy):
+        if self.virtual_keytone_cycle is not None:
+            raise ValueError('A finite keytone-cycle observer is already installed')
+        self.virtual_keytone_cycle = policy
+        self._keytone_cycle_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_keytone_cycle_instruction, begin=pc, end=pc) for pc in policy.hook_pcs]
+
+    def observe_keytone_cycle_instruction(self, uc, address, width, user):
+        self._check_opaque(self.virtual_keytone_cycle.observe_native_instruction, address)
+        if address == native_audio_bridge.START_COMMIT:
+            native_audio_bridge.observe_native_start(self, self.virtual_keytone_cycle)
+        manager = self.audio_runtime_epochs
+        if manager is not None:
+            self._check_opaque(manager.observe_native_instruction, address)
+            if address == native_audio_bridge.START_COMMIT:
+                native_audio_bridge.observe_native_start(self, self.virtual_keytone_epoch)
+
+    def install_audio_programming_observer(self, policy):
+        if self.native_audio_programming_cycle is not None:
+            raise ValueError('An audio programming observer is already installed')
+        self.native_audio_programming_cycle = policy
+        self._audio_programming_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
+            self.observe_audio_programming_instruction, begin=pc, end=pc) for pc in policy.hook_pcs]
+        self._audio_programming_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_audio_programming_store, begin=0x45BB4-63, end=0x45BFB)
+
+    def observe_audio_programming_instruction(self, uc, address, width, user):
+        self._check_opaque(self.native_audio_programming_cycle.observe_native_instruction, address)
+
+    def observe_audio_programming_store(self, uc, access, address, width, value, user):
+        self._check_opaque(self.native_audio_programming_cycle.observe_native_store,
+            address, width, value, pc=self.cpu.reg(15), sp=self.cpu.reg(13))
 
     def install_opaque_debug_guard(self, guard):
         if self.opaque_debug_control is not None:
@@ -1485,16 +2503,27 @@ class OT208Machine(CoreMachine):
         self._active_opaque_control = control
         self.opaque_debug_gate.arm()
         self._opaque_debug_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_opaque_debug_write)
-        event = ('virtual_sim_control_read' if control is getattr(self, 'virtual_sim_no_atr', None)
+        event = ('virtual_sim_card_control_read' if control is getattr(self, 'virtual_sim_card', None)
+                 else 'virtual_sim_control_read' if control is getattr(self, 'virtual_sim_no_atr', None)
                  else 'virtual_sim_deactivation_control_read' if control is getattr(self, 'virtual_sim_deactivation', None)
                  else 'virtual_sim_initial_retry_sequence' if control is getattr(self, 'virtual_sim_initial_retries', None)
                  else 'virtual_fm_no_ack_read' if control is getattr(self, 'virtual_fm_no_ack', None)
                  else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
                  else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
                  else 'opaque_audio_off_clear' if control is getattr(self, 'opaque_audio_off_control', None)
+                 else 'opaque_second_audio_off_clear' if control is getattr(self, 'opaque_second_audio_off_control', None)
+                 else 'opaque_third_audio_off_clear' if control is getattr(self, 'opaque_third_audio_off_control', None)
+                 else 'native_analog_shutdown_cycle' if control is getattr(self, 'analog_shutdown_output_cycle', None)
+                 else 'native_audio_programming_sequence' if control is getattr(self, 'native_audio_programming_cycle', None)
                  else 'opaque_analog_power_read' if control is getattr(self, 'opaque_analog_audio_power_read', None)
+                 else 'opaque_second_analog_power_read' if control is getattr(self, 'opaque_second_analog_audio_power_read', None)
+                 else 'opaque_analog_power_low2_clear' if control is getattr(self, 'opaque_analog_audio_power_low2_clear', None)
+                 else 'opaque_second_analog_power_low2_clear' if control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None)
+                 else 'opaque_afe_operation_reassert' if control is getattr(self, 'opaque_afe_audio_operation_reassert', None)
+                 else 'opaque_third_afe_operation_reassert' if control is getattr(self, 'opaque_third_afe_audio_operation_reassert', None)
                  else 'nonessential_opaque_sim_retry_status' if control is getattr(self, 'opaque_sim_retry_status', None)
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
+                 else 'nonessential_opaque_sim_t0_diagnostics' if control is getattr(self, 'opaque_sim_t0_diagnostics', None)
                  else 'nonessential_opaque_sim_control_probe' if control in (
                      getattr(self, 'opaque_sim_control', None), getattr(self, 'opaque_sim_deactivation_probe', None))
                  else 'nonessential_opaque_dsp_control')
@@ -1516,7 +2545,10 @@ class OT208Machine(CoreMachine):
                 self.uc.hook_del(self._opaque_debug_write_hook)
                 self._opaque_debug_write_hook = None
             self._active_opaque_control = None
-            if control is getattr(self, 'virtual_sim_no_atr', None):
+            if control is getattr(self, 'virtual_sim_card', None):
+                self.trace('boot', 'virtual_sim_card_activation_request', **control.snapshot())
+                self.request_deadline_reschedule()
+            elif control is getattr(self, 'virtual_sim_no_atr', None):
                 self.trace('boot', 'virtual_sim_activation_request', **control.snapshot())
                 self.request_deadline_reschedule()
             elif control is getattr(self, 'virtual_sim_deactivation', None):
@@ -1533,10 +2565,30 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_dsp_bit0_echo_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_audio_off_control', None):
                 self.trace('boot', 'opaque_audio_off_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_second_audio_off_control', None):
+                self.trace('boot', 'opaque_second_audio_off_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_third_audio_off_control', None):
+                self.trace('boot', 'opaque_third_audio_off_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'analog_shutdown_output_cycle', None):
+                self.trace('boot', 'native_analog_shutdown_cycle_boundary', **control.snapshot())
+            elif control is getattr(self, 'native_audio_programming_cycle', None):
+                self.trace('boot', 'native_audio_programming_sequence_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_analog_audio_power_read', None):
                 self.trace('boot', 'opaque_analog_power_discarded', **control.snapshot())
+            elif control is getattr(self, 'opaque_second_analog_audio_power_read', None):
+                self.trace('boot', 'opaque_second_analog_power_discarded', **control.snapshot())
+            elif control is getattr(self, 'opaque_analog_audio_power_low2_clear', None):
+                self.trace('boot', 'opaque_analog_power_low2_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None):
+                self.trace('boot', 'opaque_second_analog_power_low2_clear_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_afe_audio_operation_reassert', None):
+                self.trace('boot', 'opaque_afe_operation_reassert_completed', **control.snapshot())
+            elif control is getattr(self, 'opaque_third_afe_audio_operation_reassert', None):
+                self.trace('boot', 'opaque_third_afe_operation_reassert_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_diagnostics', None):
                 self.trace('boot', 'opaque_sim_diagnostics_discarded', **control.snapshot())
+            elif control is getattr(self, 'opaque_sim_t0_diagnostics', None):
+                self.trace('boot', 'opaque_sim_t0_diagnostics_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_sim_retry_status', None):
                 self.trace('boot', 'opaque_sim_retry_status_discarded', **control.snapshot())
             elif control in (getattr(self, 'opaque_sim_control', None),
@@ -1560,6 +2612,16 @@ class OT208Machine(CoreMachine):
 
     def observe_sim_diagnostic_fetch(self, uc, address, width, user):
         self._check_opaque(self.opaque_sim_diagnostics.check_code_fetch, address, width)
+
+    def observe_sim_t0_diagnostic_read(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_sim_t0_diagnostics.check_guest_read, address, width)
+
+    def observe_sim_t0_diagnostic_write(self, uc, access, address, width, value, user):
+        self._check_opaque(self.opaque_sim_t0_diagnostics.observe_persistent_write,
+                           address, width, value, pc=self.cpu.reg(15))
+
+    def observe_sim_t0_diagnostic_fetch(self, uc, address, width, user):
+        self._check_opaque(self.opaque_sim_t0_diagnostics.check_code_fetch, address, width)
 
     def arm_opaque_sequence(self):
         self.opaque_sequence_gate.arm()
@@ -1689,6 +2751,22 @@ class OT208Machine(CoreMachine):
         self.trace('memory', 'remap_complete', control=3, copied_size=len(copied),
                    policy='low RAM and high read-only image; physical wiring unconfirmed')
 
+    def restore_state_memory_layout(self, remap_state):
+        """Build only saved topology; archive hydration supplies every byte.
+
+        This is not firmware reset/scatter execution and records no bootstrap
+        assertion. It is used exclusively on a fresh replacement during load.
+        """
+        if type(remap_state) is not int or remap_state not in (0, 2, 3):
+            raise ValueError('Invalid OT208 saved remap topology')
+        if self.board.remap_state != 0 or self.remap_pending is not None:
+            raise ValueError('OT208 state topology requires a fresh replacement')
+        if remap_state == 3:
+            p = self.profile
+            self.memory.unmap(0)
+            self.map_region(0, p.low_ram_size, 'firmware initialized low executable RAM', poison=0xA5)
+            self.map_region(p.ram_base, p.ram_size, 'bootstrap executable SRAM', poison=0xA5)
+
     def request_deadline_reschedule(self):
         self.deadline_gate.arm()
 
@@ -1703,22 +2781,37 @@ class OT208Machine(CoreMachine):
             self.publish_timer_irq()
             if self.tdma_clock is not None:
                 self.tdma_clock.advance()
-        for sim in (getattr(self, 'virtual_sim_no_atr', None),
+        for sim in (getattr(self, 'virtual_sim_card', None), getattr(self, 'virtual_sim_no_atr', None),
                     getattr(self, 'virtual_sim_deactivation', None),
                     getattr(self, 'virtual_sim_initial_retries', None)):
             if sim is not None:
                 sim.advance()
+        sim_dma = getattr(self, 'sim_dma', None)
+        if sim_dma is not None and sim_dma.advance():
+            self.request_deadline_reschedule()
         wt_stop = getattr(self, 'virtual_wt_stop_service', None)
         if wt_stop is not None and wt_stop.advance():
             self.trace('boot', 'virtual_first_wt_stop_notification', **wt_stop.snapshot())
+        second_stop = getattr(self, 'virtual_second_wt_stop_service', None)
+        if second_stop is not None and second_stop.advance():
+            self.trace('boot', 'virtual_second_wt_stop_notification', **second_stop.snapshot())
+        third_stop = getattr(self, 'virtual_third_wt_stop_service', None)
+        if third_stop is not None and third_stop.advance():
+            self.trace('boot', 'virtual_third_wt_stop_notification', **third_stop.snapshot())
+        stop_cycle = getattr(self, 'virtual_wt_stop_cycle', None)
+        if stop_cycle is not None and stop_cycle.advance():
+            self.trace('boot', 'virtual_wt_stop_cycle_notification', **stop_cycle.snapshot())
 
     def timed_device_deadlines(self):
         deadlines = []
+        sim_dma = getattr(self, 'sim_dma', None)
+        if sim_dma is not None and sim_dma.next_deadline() is not None:
+            deadlines.append(max(0, sim_dma.next_deadline() - self.device_clock()))
         if self.profile.timers:
             deadlines.append(self.timers.instructions_until_timeout())
             if self.tdma_clock is not None:
                 deadlines.append(self.tdma_clock.instructions_until_event())
-        for sim in (getattr(self, 'virtual_sim_no_atr', None),
+        for sim in (getattr(self, 'virtual_sim_card', None), getattr(self, 'virtual_sim_no_atr', None),
                     getattr(self, 'virtual_sim_deactivation', None),
                     getattr(self, 'virtual_sim_initial_retries', None)):
             if sim is None:
@@ -1735,6 +2828,27 @@ class OT208Machine(CoreMachine):
                 if type(absolute) is not int:
                     raise Trap('Virtual first WT stop deadline must be an absolute integer device tick')
                 deadlines.append(absolute - self.device_clock())
+        second_stop = getattr(self, 'virtual_second_wt_stop_service', None)
+        if second_stop is not None:
+            absolute = second_stop.next_deadline()
+            if absolute is not None:
+                if type(absolute) is not int:
+                    raise Trap('Virtual second WT stop deadline must be an absolute integer device tick')
+                deadlines.append(absolute - self.device_clock())
+        third_stop = getattr(self, 'virtual_third_wt_stop_service', None)
+        if third_stop is not None:
+            absolute = third_stop.next_deadline()
+            if absolute is not None:
+                if type(absolute) is not int:
+                    raise Trap('Virtual third WT stop deadline must be an absolute integer device tick')
+                deadlines.append(absolute - self.device_clock())
+        stop_cycle = getattr(self, 'virtual_wt_stop_cycle', None)
+        if stop_cycle is not None:
+            absolute = stop_cycle.next_deadline()
+            if absolute is not None:
+                if type(absolute) is not int:
+                    raise Trap('Virtual WT cycle deadline must be an absolute integer device tick')
+                deadlines.append(absolute-self.device_clock())
         return [value for value in deadlines if value is not None]
 
     def advance_timed_devices(self):
@@ -1820,6 +2934,7 @@ class OT208Machine(CoreMachine):
         finally:
             if self.flash_bus:
                 self.flash_bus.restore()
+            native_audio_bridge.service_host(self)
 
     def instruction_clock(self):
         # Pre-instruction admissions are deterministic virtual ticks, not cycles.
@@ -2032,16 +3147,58 @@ class OT208Machine(CoreMachine):
                         if getattr(self.board, 'dsp_runtime_audio_copy', None) is not None else None),
                     dsp_upsample_fir_copy=(self.dsp_upsample_fir_copy.snapshot()
                         if getattr(self, 'dsp_upsample_fir_copy', None) is not None else None),
+                    dsp_second_upsample_fir_copy=(self.dsp_second_upsample_fir_copy.snapshot()
+                        if getattr(self, 'dsp_second_upsample_fir_copy', None) is not None else None),
+                    dsp_third_upsample_fir_copy=(self.dsp_third_upsample_fir_copy.snapshot()
+                        if getattr(self, 'dsp_third_upsample_fir_copy', None) is not None else None),
+                    afe_med_configuration_cycle=(self.afe_med_configuration_cycle.snapshot()
+                        if getattr(self, 'afe_med_configuration_cycle', None) is not None else None),
+                    afe_third_med_configuration_cycle=(self.afe_third_med_configuration_cycle.snapshot()
+                        if getattr(self, 'afe_third_med_configuration_cycle', None) is not None else None),
+                    opaque_afe_audio_operation_reassert=(self.opaque_afe_audio_operation_reassert.snapshot()
+                        if getattr(self, 'opaque_afe_audio_operation_reassert', None) is not None else None),
+                    opaque_third_afe_audio_operation_reassert=(self.opaque_third_afe_audio_operation_reassert.snapshot()
+                        if getattr(self, 'opaque_third_afe_audio_operation_reassert', None) is not None else None),
                     afe_pending_audio_start=(self.afe_pending_audio_start.snapshot()
                         if getattr(self, 'afe_pending_audio_start', None) is not None else None),
                     vbi_pending_audio_notification=(self.vbi_pending_audio_notification.snapshot()
                         if getattr(self, 'vbi_pending_audio_notification', None) is not None else None),
+                    vbi_second_audio_notification=(self.vbi_second_audio_notification.snapshot()
+                        if getattr(self, 'vbi_second_audio_notification', None) is not None else None),
+                    vbi_third_audio_notification=(self.vbi_third_audio_notification.snapshot()
+                        if getattr(self, 'vbi_third_audio_notification', None) is not None else None),
                     analog_audio_power_request=(self.analog_audio_power_request.snapshot()
                         if getattr(self, 'analog_audio_power_request', None) is not None else None),
+                    analog_shutdown_queued_zero=(self.analog_shutdown_queued_zero.snapshot()
+                        if getattr(self, 'analog_shutdown_queued_zero', None) is not None else None),
                     virtual_initial_playback_ack=(self.virtual_initial_playback_ack.snapshot()
                         if getattr(self, 'virtual_initial_playback_ack', None) is not None else None),
+                    virtual_keytone_start=(self.virtual_keytone_start.snapshot()
+                        if getattr(self, 'virtual_keytone_start', None) is not None else None),
+                    virtual_second_keytone_start=(self.virtual_second_keytone_start.snapshot()
+                        if getattr(self, 'virtual_second_keytone_start', None) is not None else None),
+                    virtual_wt_stop_cycle=(self.virtual_wt_stop_cycle.snapshot()
+                        if getattr(self, 'virtual_wt_stop_cycle', None) is not None else None),
+                    virtual_keytone_cycle=(self.virtual_keytone_cycle.snapshot()
+                        if getattr(self, 'virtual_keytone_cycle', None) is not None else None),
+                    keytone_power_output_cycle=(self.keytone_power_output_cycle.snapshot()
+                        if getattr(self, 'keytone_power_output_cycle', None) is not None else None),
+                    analog_queued_zero_request=(self.analog_queued_zero_request.snapshot()
+                        if getattr(self, 'analog_queued_zero_request', None) is not None else None),
+                    analog_second_keytone_queued_zero=(self.analog_second_keytone_queued_zero.snapshot()
+                        if getattr(self, 'analog_second_keytone_queued_zero', None) is not None else None),
+                    analog_second_keytone_queued_ff=(self.analog_second_keytone_queued_ff.snapshot()
+                        if getattr(self, 'analog_second_keytone_queued_ff', None) is not None else None),
+                    analog_third_queued_ff_request=(self.analog_third_queued_ff_request.snapshot()
+                        if getattr(self, 'analog_third_queued_ff_request', None) is not None else None),
+                    analog_pending_ff_restart_request=(self.analog_pending_ff_restart_request.snapshot()
+                        if getattr(self, 'analog_pending_ff_restart_request', None) is not None else None),
                     virtual_wt_stop_service=(self.virtual_wt_stop_service.snapshot()
                         if getattr(self, 'virtual_wt_stop_service', None) is not None else None),
+                    virtual_second_wt_stop_service=(self.virtual_second_wt_stop_service.snapshot()
+                        if getattr(self, 'virtual_second_wt_stop_service', None) is not None else None),
+                    virtual_third_wt_stop_service=(self.virtual_third_wt_stop_service.snapshot()
+                        if getattr(self, 'virtual_third_wt_stop_service', None) is not None else None),
                     dsp_runtime_request=(self.dsp_runtime_request.snapshot()
                         if self.dsp_runtime_request is not None else None),
                     virtual_receive_underflow=(self.virtual_receive_underflow.snapshot()
@@ -2084,6 +3241,11 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_sim_status_second', None) is not None else None),
                     opaque_sim_control=(self.opaque_sim_control.snapshot()
                         if getattr(self, 'opaque_sim_control', None) is not None else None),
+                    sim_dma=self.sim_dma.snapshot() if getattr(self, 'sim_dma', None) is not None else None,
+                    opaque_sim_t0_diagnostics=(self.opaque_sim_t0_diagnostics.snapshot()
+                        if getattr(self, 'opaque_sim_t0_diagnostics', None) is not None else None),
+                    virtual_sim_card=(self.virtual_sim_card.snapshot()
+                        if getattr(self, 'virtual_sim_card', None) is not None else None),
                     virtual_sim_no_atr=(self.virtual_sim_no_atr.snapshot()
                         if getattr(self, 'virtual_sim_no_atr', None) is not None else None),
                     opaque_sim_diagnostics=(self.opaque_sim_diagnostics.snapshot()
@@ -2104,8 +3266,22 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
                     opaque_audio_off_control=(self.opaque_audio_off_control.snapshot()
                         if getattr(self, 'opaque_audio_off_control', None) is not None else None),
+                    opaque_second_audio_off_control=(self.opaque_second_audio_off_control.snapshot()
+                        if getattr(self, 'opaque_second_audio_off_control', None) is not None else None),
+                    opaque_third_audio_off_control=(self.opaque_third_audio_off_control.snapshot()
+                        if getattr(self, 'opaque_third_audio_off_control', None) is not None else None),
+                    analog_shutdown_output_cycle=(self.analog_shutdown_output_cycle.snapshot()
+                        if getattr(self, 'analog_shutdown_output_cycle', None) is not None else None),
+                    native_audio_programming_cycle=(self.native_audio_programming_cycle.snapshot()
+                        if getattr(self, 'native_audio_programming_cycle', None) is not None else None),
                     opaque_analog_audio_power_read=(self.opaque_analog_audio_power_read.snapshot()
                         if getattr(self, 'opaque_analog_audio_power_read', None) is not None else None),
+                    opaque_second_analog_audio_power_read=(self.opaque_second_analog_audio_power_read.snapshot()
+                        if getattr(self, 'opaque_second_analog_audio_power_read', None) is not None else None),
+                    opaque_analog_audio_power_low2_clear=(self.opaque_analog_audio_power_low2_clear.snapshot()
+                        if getattr(self, 'opaque_analog_audio_power_low2_clear', None) is not None else None),
+                    opaque_second_analog_audio_power_low2_clear=(self.opaque_second_analog_audio_power_low2_clear.snapshot()
+                        if getattr(self, 'opaque_second_analog_audio_power_low2_clear', None) is not None else None),
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,

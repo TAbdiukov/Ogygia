@@ -35,9 +35,11 @@ def identity_claim(tmp_path, monkeypatch):
 def test_contract_exposes_only_implemented_entrypoints_and_separate_open_milestones():
     contract = definitions.get_device_definition('alcatel-ot208')
     assert contract.entrypoints['detector'] == contract.entrypoints['image_identity'] == 'ot208.firmware:is_ot208'
-    assert 'state_adapter' not in contract.entrypoints
-    assert channels_for(contract.id) == ()
-    assert 'No implemented AT channels' in list_channels(contract.id)
+    assert contract.entrypoints['state_adapter'] == 'ot208.state:state_adapter'
+    channels = channels_for(contract.id)
+    assert [channel.id for channel in channels] == ['uart0', 'uart1']
+    assert all(channel.protocol == 'raw' for channel in channels)
+    assert 'raw polled wire' in list_channels(contract.id)
     data = contract.snapshot()
     assert data['firmware']['compatibility_sha256'] == firmware.IMAGE_SHA256
     assert data['firmware']['bundled'] is False

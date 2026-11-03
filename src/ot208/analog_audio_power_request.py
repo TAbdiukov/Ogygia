@@ -3,7 +3,9 @@
 Primary low-five control fields are R/W, but full-word physical readback and
 reserved lanes are not established. No stabilization, samples or IRQ is given.
 """
+from copy import deepcopy
 import hashlib
+import json
 import struct
 
 from phoneemu.errors import Trap
@@ -38,6 +40,12 @@ class AnalogAudioPowerRequest:
         self.enabled, self.backing = enabled, backing_dict
         self._read, self._regs, self._afe, self._vbi = memory_read, registers, afe_start_snapshot, vbi_snapshot
         self._request = None
+        self._shutdown_cycle_low2 = None
+        self._keytone_cycle_outputs = None
+        self._shutdown_zero = None
+        self._second_shutdown_low2 = None
+        self._second_keytone_zero = None
+        self._second_keytone_ff = None
 
     @property
     def sequence_pending(self):
@@ -122,8 +130,322 @@ class AnalogAudioPowerRequest:
             _guard(False, 'full-word reserved-lane readback and physical power state remain UNKNOWN after request00FF')
         return None
 
+    def record_partial_low2_clear(self, *, value=0x1C, pc=0x081842BC):
+        """Record the bounded same-word echo; reserved upper11 stay unknown."""
+        expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        _guard(type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
+               and self._request == expected and all(type(self._request.get(key)) is int for key in expected)
+               and getattr(self, '_partial_low2_clear', None) is None
+               and getattr(self, '_pending_ff_restart', None) is None
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
+               'same-word low2 clear lacks the unchanged first FF request')
+        record = dict(address=PORT, width=2, value=value, pc=pc,
+                      source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        self.backing[PORT] = value  # Opaque representative, never complete physical readback.
+        self._partial_low2_clear = record
+
+    def record_second_queued_zero(self, *, value=0, pc=STORE_PC):
+        """Retain one later MCU zero request; reserved readback stays unknown."""
+        expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        _guard(type(value) is int and value == 0 and type(pc) is int and pc == STORE_PC
+               and self._request == expected and all(type(self._request.get(k)) is int for k in expected)
+               and getattr(self, '_partial_low2_clear', None) == partial
+               and all(type(self._partial_low2_clear.get(k)) is int for k in partial)
+               and getattr(self, '_second_queued_zero', None) is None
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0x1C,
+               'second queued zero lacks the intact FF/partial1C output history')
+        self.backing[PORT] = 0  # Current control representative; not physical full-word readback.
+        self._second_queued_zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+
+    def record_third_queued_ff(self, *, value=0xFF, pc=STORE_PC):
+        """Retain one third MCU FF bus output without claiming reserved readback."""
+        expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        _guard(type(value) is int and value == 0xFF and type(pc) is int and pc == STORE_PC
+               and self._request == expected and all(type(self._request.get(k)) is int for k in expected)
+               and getattr(self, '_partial_low2_clear', None) == partial
+               and all(type(self._partial_low2_clear.get(k)) is int for k in partial)
+               and getattr(self, '_second_queued_zero', None) == zero
+               and all(type(self._second_queued_zero.get(k)) is int for k in zero)
+               and getattr(self, '_third_queued_ff', None) is None
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0,
+               'third queued FF lacks the intact firstFF/partial1C/secondzero history')
+        self.backing[PORT] = value  # Actual MCU bus request; physical reserved bits remain UNKNOWN.
+        self._third_queued_ff = dict(address=PORT, width=2, value=value, pc=pc)
+
+    def record_pending_ff_restart(self, *, value=0xFF, pc=STORE_PC):
+        """Append the distinct secondFF ordering; never invent partial/zero history."""
+        expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        _guard(type(value) is int and value == 0xFF and type(pc) is int and pc == STORE_PC
+               and self._request == expected and all(type(self._request.get(k)) is int for k in expected)
+               and all(getattr(self, name, None) is None for name in
+                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff', '_pending_ff_restart'))
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
+               'pendingFF restart lacks the unchanged firstFF or contains another analog ordering')
+        self.backing[PORT] = value  # Actual authored bus word; upper11 readback remains unknown.
+        self._pending_ff_restart = dict(address=PORT, width=2, value=value, pc=pc)
+
+    def record_second_shutdown_low2_clear(self, *, value=0x1C, pc=0x081842BC):
+        """Append second-shutdown same-word output after actual FF/FF history."""
+        expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        _guard(type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
+               and self._request == expected and all(type(self._request.get(k)) is int for k in expected)
+               and getattr(self, '_pending_ff_restart', None) == expected
+               and all(type(self._pending_ff_restart.get(k)) is int for k in expected)
+               and all(getattr(self, name, None) is None for name in
+                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
+               and self._second_shutdown_low2 is None
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
+               'second shutdown low2 clear lacks intact FF/FF history or was already published')
+        self._second_shutdown_low2 = dict(address=PORT, width=2, value=value, pc=pc,
+            source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        self.backing[PORT] = value  # Same-word representative only; upper11 remain unknown.
+
+    def record_second_keytone_queued_zero(self, *, value=0, pc=STORE_PC):
+        """Append the actual FF/FF/second1C ordering's native queued zero."""
+        first = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        _guard(type(value) is int and value == 0 and type(pc) is int and pc == STORE_PC
+               and self.enabled is True
+               and self._request == first and all(type(self._request.get(k)) is int for k in first)
+               and getattr(self, '_pending_ff_restart', None) == first
+               and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+               and self._second_shutdown_low2 == partial
+               and all(type(self._second_shutdown_low2.get(k)) is int for k in partial)
+               and all(getattr(self, name, None) is None for name in
+                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff', '_second_keytone_zero'))
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0x1C,
+               'second-keytone zero lacks intact FF/FF/second1C history or was already published')
+        self.backing[PORT] = 0  # MCU request only; upper11 physical readback remains unknown.
+        self._second_keytone_zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+
+    def record_second_keytone_queued_ff(self, *, value=0xFF, pc=STORE_PC):
+        """Append the next native FF after the recorded second-keytone zero."""
+        first = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+        _guard(type(value) is int and value == 0xFF and type(pc) is int and pc == STORE_PC
+               and self.enabled is True
+               and self._request == first and all(type(self._request.get(k)) is int for k in first)
+               and getattr(self, '_pending_ff_restart', None) == first
+               and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+               and self._second_shutdown_low2 == partial
+               and all(type(self._second_shutdown_low2.get(k)) is int for k in partial)
+               and getattr(self, '_second_keytone_zero', None) == zero
+               and all(type(self._second_keytone_zero.get(k)) is int for k in zero)
+               and all(getattr(self, name, None) is None for name in
+                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff', '_second_keytone_ff'))
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0,
+               'second-keytone FF lacks intact FF/FF/second1C/zero history or was already published')
+        self.backing[PORT] = value  # MCU bus word only; upper11 physical readback remains unknown.
+        self._second_keytone_ff = dict(address=PORT, width=2, value=value, pc=STORE_PC)
+
+    def record_shutdown_cycle_low2(self, *, cycle_serial=3, value=0x1C, pc=0x081842BC):
+        """Append the evidenced next shutdown echo; preserve all older records."""
+        first = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        if type(cycle_serial) is int and cycle_serial >= 4:
+            ledger, outputs = self._shutdown_cycle_low2, self._keytone_cycle_outputs
+            def exact(record, expected):
+                return (isinstance(record, dict) and set(record) == set(expected)
+                    and all(type(record.get(k)) is type(v) and record[k] == v for k, v in expected.items()))
+            _guard(self.enabled is True and type(value) is int and value == 0x1C
+                and type(pc) is int and pc == 0x081842BC
+                and type(ledger) is tuple and len(ledger) == cycle_serial-3
+                and all(exact(row, dict(cycle_serial=n+3, **partial)) for n, row in enumerate(ledger))
+                and type(outputs) is tuple and len(outputs) == 2*(cycle_serial-3)
+                and exact(self._request, first) and exact(getattr(self, '_pending_ff_restart', None), first)
+                and exact(self._second_shutdown_low2, partial)
+                and exact(getattr(self, '_second_keytone_zero', None), zero)
+                and exact(getattr(self, '_second_keytone_ff', None), first)
+                and all(getattr(self, name, None) is None for name in
+                    ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
+                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
+                'fresh shutdown clear lacks the complete separate prior shutdown/output ledger')
+            for n in range(cycle_serial-3):
+                pair = outputs[2*n:2*n+2]
+                _guard(all(isinstance(row, dict) and set(row) == {'address','width','value','pc','proof'}
+                    and all(type(row.get(k)) is int and row[k] == v for k, v in
+                        dict(address=PORT,width=2,value=expected,pc=STORE_PC).items())
+                    and isinstance(row.get('proof'), dict) and type(row['proof'].get('cycle_serial')) is int
+                    and row['proof']['cycle_serial'] == n+3
+                    and type(row['proof'].get('keytone_request_write_ordinal')) is int
+                    and row['proof']['keytone_request_write_ordinal'] > 0
+                    and all(type(row['proof'].get(k)) is str and len(row['proof'][k]) == 64
+                        and all(c in '0123456789abcdef' for c in row['proof'][k]) for k in
+                        ('keytone_request_sha256','keytone_sleep_call_sha256'))
+                    for row, expected in zip(pair,(0,0xFF)))
+                    and pair[1]['proof'].get('zero_request_sha256') == hashlib.sha256(json.dumps(
+                        pair[0],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+                    and all(type(pair[0]['proof'].get(k)) is type(pair[1]['proof'].get(k))
+                        and pair[0]['proof'].get(k) == pair[1]['proof'].get(k) for k in
+                        ('keytone_request_sha256','keytone_sleep_call_sha256','keytone_request_write_ordinal')),
+                    'earlier queued zero/FF provenance changed before the next same-word echo')
+            self._shutdown_cycle_low2 = (*ledger,dict(cycle_serial=cycle_serial, **partial))
+            self.backing[PORT] = value  # Retain unknown upper11; this is not physical readback.
+            return
+        _guard(type(cycle_serial) is int and cycle_serial == 3
+               and type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
+               and self.enabled is True and self._shutdown_cycle_low2 is None
+               and self._request == first and getattr(self, '_pending_ff_restart', None) == first
+               and self._second_shutdown_low2 == partial
+               and getattr(self, '_second_keytone_zero', None) == zero
+               and getattr(self, '_second_keytone_ff', None) == first
+               and all(type(record.get(k)) is int for record, expected in
+                   ((self._request, first), (self._pending_ff_restart, first),
+                    (self._second_shutdown_low2, partial), (self._second_keytone_zero, zero),
+                    (self._second_keytone_ff, first)) for k in expected)
+               and all(getattr(self, name, None) is None for name in
+                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
+               and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
+               'shutdown cycle3 clear requires unchanged FF/FF/second1C/zero/FF history and no replay')
+        self._shutdown_cycle_low2 = (dict(cycle_serial=cycle_serial, **partial),)
+        self.backing[PORT] = value  # Same-word representative; upper11 remain unknown.
+
+    def record_keytone_cycle_output(self, *, cycle_serial=3, kind, request):
+        """Append an actual fresh cycle's zero/FF without resetting old ledgers."""
+        def digest(value):
+            return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        def exact(record, expected):
+            return (isinstance(record, dict) and set(record) == set(expected)
+                and all(type(record.get(k)) is type(v) and record[k] == v for k, v in expected.items()))
+        first = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        zero = dict(first, value=0)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        _guard(self.enabled is True and type(cycle_serial) is int and cycle_serial >= 3
+            and type(kind) is str and kind in ('zero', 'ff')
+            and exact(self._request, first) and exact(getattr(self, '_pending_ff_restart', None), first)
+            and exact(self._second_shutdown_low2, partial)
+            and exact(getattr(self, '_second_keytone_zero', None), zero)
+            and exact(getattr(self, '_second_keytone_ff', None), first)
+            and type(self._shutdown_cycle_low2) is tuple and len(self._shutdown_cycle_low2) == cycle_serial-2
+            and all(exact(row,dict(cycle_serial=n+3,**partial))
+                    for n,row in enumerate(self._shutdown_cycle_low2))
+            and all(getattr(self, name, None) is None for name in
+                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')),
+            'keytone output requires the complete separate shutdown ledger and unchanged original history')
+        value = 0 if kind == 'zero' else 0xFF
+        _guard(isinstance(request, dict) and set(request) == {'address', 'width', 'value', 'pc', 'proof'}
+            and all(type(request.get(k)) is int and request[k] == v for k, v in
+                dict(address=PORT, width=2, value=value, pc=STORE_PC).items())
+            and isinstance(request.get('proof'), dict), 'keytone cycle output is not the exact typed native H16 store')
+        proof = request['proof']
+        hashes = ('keytone_request_sha256', 'keytone_sleep_call_sha256', 'programming_history_sha256',
+                  'shutdown_history_sha256', 'stop_history_sha256', 'source_analog_history_sha256',
+                  'predecessor_history_sha256')
+        scalar = ('cycle_serial', 'keytone_request_write_ordinal', 'keytone_observed_write_count',
+                  'device_tick', 'kernel_clock')
+        if cycle_serial >= 4:
+            scalar += ('native_timer_entry',)
+        expected_keys = set(hashes) | set(scalar) | ({'zero_request_sha256', 'known_gain_word'} if kind == 'ff' else set())
+        _guard(set(proof) == expected_keys
+            and all(type(proof.get(k)) is str and len(proof[k]) == 64
+                and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)
+            and all(type(proof.get(k)) is int for k in scalar) and proof['cycle_serial'] == cycle_serial
+            and proof['keytone_request_write_ordinal'] > 0
+            and proof['keytone_observed_write_count'] >= proof['keytone_request_write_ordinal']
+            and proof['device_tick'] >= 0 and 0 <= proof['kernel_clock'] <= 0xFFFFFFFF,
+            'keytone cycle output request/wait/source proof is incomplete or untyped')
+        if cycle_serial >= 4:
+            _guard(0 < proof['native_timer_entry'] < 0x100000 and not proof['native_timer_entry'] & 3,
+                   'actual native first-wait timer entry is not an aligned ordinary-memory address')
+        previous = self._keytone_cycle_outputs
+        prior_count = 2*(cycle_serial-3)
+        rows = () if previous is None else previous
+        _guard(type(rows) is tuple and len(rows) == prior_count+(kind == 'ff')
+            and all(isinstance(row,dict) and set(row)=={'address','width','value','pc','proof'}
+                and isinstance(row.get('proof'),dict) and type(row['proof'].get('cycle_serial')) is int
+                and row['proof']['cycle_serial']==3+n//2
+                and type(row['proof'].get('keytone_request_write_ordinal')) is int
+                and row['proof']['keytone_request_write_ordinal']>0
+                and all(type(row['proof'].get(k)) is str and len(row['proof'][k])==64
+                    and all(c in '0123456789abcdef' for c in row['proof'][k]) for k in
+                    ('keytone_request_sha256','keytone_sleep_call_sha256'))
+                and all(type(row.get(k)) is int and row[k]==v for k,v in
+                    dict(address=PORT,width=2,value=0 if n%2==0 else 0xFF,pc=STORE_PC).items())
+                for n,row in enumerate(rows)),
+            'new output would skip, duplicate or reorder a prior native cycle')
+        for n in range(0,prior_count,2):
+            z,f = rows[n:n+2]
+            _guard(f['proof'].get('zero_request_sha256')==digest(z)
+                and all(type(z['proof'].get(k)) is type(f['proof'].get(k))
+                    and z['proof'].get(k)==f['proof'].get(k) for k in
+                    ('cycle_serial','keytone_request_sha256','keytone_sleep_call_sha256',
+                     'keytone_request_write_ordinal')),
+                'a retained earlier zero/FF pair lost its separate request/wait identity')
+        if kind == 'zero':
+            _guard((previous is None if cycle_serial==3 else type(previous) is tuple)
+                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0x1C
+                and (not rows or proof['keytone_request_write_ordinal']>rows[-1]['proof'].get('keytone_request_write_ordinal',0)),
+                'new zero requires current shutdown1C and a strictly fresh actual request ordinal')
+        else:
+            _guard(type(previous) is tuple and len(previous) == prior_count+1
+                and isinstance(previous[-1], dict) and previous[-1].get('value') == 0
+                and isinstance(previous[-1].get('proof'), dict)
+                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0
+                and proof.get('zero_request_sha256') == digest(previous[-1])
+                and type(proof.get('known_gain_word')) is int and proof['known_gain_word'] == 0x44
+                and all(proof[k] == previous[-1]['proof'].get(k) for k in
+                    ('cycle_serial', 'keytone_request_sha256', 'keytone_sleep_call_sha256', 'keytone_request_write_ordinal'))
+                and (cycle_serial==3 or proof['native_timer_entry']==previous[-1]['proof'].get('native_timer_entry')),
+                'new FF requires the exact earlier zero and same native request/first-wait timer')
+        _guard(proof['source_analog_history_sha256'] == digest(self.snapshot()),
+               'keytone cycle output source does not match the current untouched analog authority')
+        detached = deepcopy(request)
+        self._keytone_cycle_outputs = (detached,) if previous is None else (*previous, detached)
+        self.backing[PORT] = value  # Authored controls only; reserved readback remains UNKNOWN.
+
+    def record_shutdown_zero(self, *, request):
+        """Publish one actual delayed shutdown store without a keytone wait."""
+        def digest(value):
+            return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        _guard(self.enabled is True and self._shutdown_zero is None
+            and type(request) is dict and set(request)=={'address','width','value','pc','proof'}
+            and all(type(request.get(k)) is int and request[k]==v for k,v in
+                dict(address=PORT,width=2,value=0,pc=STORE_PC).items()),
+            'only one actual delayed native shutdown zero may be published')
+        proof=request['proof']
+        hashes=('stop_request_sha256','stop_history_sha256','shutdown_history_sha256',
+                'source_analog_history_sha256','predecessor_history_sha256')
+        _guard(type(proof) is dict and set(proof)==set(hashes)|{'cycle_serial',
+            'native_register_queue_before','native_register_queue_after','device_tick'}
+            and all(type(proof.get(k)) is str and len(proof[k])==64
+                and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)
+            and type(proof.get('cycle_serial')) is int and proof['cycle_serial']>=4
+            and type(proof.get('device_tick')) is int and proof['device_tick']>=0,
+            'shutdown zero lacks its actual request/source/queue provenance')
+        serial=proof['cycle_serial'];ledger=self._shutdown_cycle_low2;outputs=self._keytone_cycle_outputs
+        partial=dict(address=PORT,width=2,value=0x1C,pc=0x081842BC,source_known_value=0x1F,known_mask=0x1F,unknown_mask=0xFFE0)
+        _guard(type(ledger) is tuple and len(ledger)==serial-2
+            and all(row==dict(cycle_serial=n+3,**partial) and all(type(row[k]) is int for k in row)
+                for n,row in enumerate(ledger))
+            and type(outputs) is tuple and len(outputs)==2*(serial-3)
+            and outputs[-1]['proof']['cycle_serial']==serial-1 and outputs[-1]['value']==0xFF
+            and type(self.backing.get(PORT)) is int and self.backing[PORT]==0x1C
+            and proof['source_analog_history_sha256']==digest(self.snapshot()),
+            'delayed zero cannot replace an old keytone output or incomplete current shutdown clear')
+        before,after=proof['native_register_queue_before'],proof['native_register_queue_after']
+        _guard(type(before) is list and type(after) is list and len(before)==len(after)==10
+            and all(type(v) is int and 0<=v<=0xFFFFFFFF for v in before+after)
+            and before[0]==before[1] and before[0]<0xFFFFFFFF,
+            'delayed zero has no typed consumed native queue baseline')
+        expected=before[:];expected[0]=expected[1]=before[0]+1;index=2+2*(before[0]&3)
+        expected[index:index+2]=[PORT,0]
+        _guard(after==expected,'delayed zero did not follow its one fresh native enqueue/dequeue')
+        self._shutdown_zero=deepcopy(request)
+        self.backing[PORT]=0  # Authored low5 only; reserved upper11 remain unknown.
+
     def snapshot(self):
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED queued MCU power-control output; physical analog execution UNKNOWN',
             mcu_power_requests=int(self._request is not None), pending_analog_power_request=self._request is not None,
             captured_request=dict(self._request) if self._request else None,
@@ -132,6 +454,58 @@ class AnalogAudioPowerRequest:
             physical_readback_power_stabilization='UNKNOWN; no full-word readback or ready state supplied',
             audio_samples_dsp_results_interrupts_acknowledgements='unimplemented; none generated',
             future_stop_retry_reconfiguration='unsupported', sequence_pending=False)
+        partial = getattr(self, '_partial_low2_clear', None)
+        if partial is not None:
+            state.update(mcu_partial_low2_clears=1, captured_partial_low2_clear=dict(partial),
+                         partial_control_word=dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+        queued_zero = getattr(self, '_second_queued_zero', None)
+        if queued_zero is not None:
+            state.update(mcu_second_queued_zero_requests=1, captured_second_queued_zero=dict(queued_zero),
+                         partial_control_word=dict(representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
+        third_ff = getattr(self, '_third_queued_ff', None)
+        if third_ff is not None:
+            state.update(mcu_third_queued_ff_requests=1, captured_third_queued_ff=dict(third_ff),
+                         partial_control_word=dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+        restart = getattr(self, '_pending_ff_restart', None)
+        if restart is not None:
+            state.update(mcu_pending_ff_restart_requests=1, captured_pending_ff_restart=dict(restart),
+                         partial_control_word=dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+        if self._second_shutdown_low2 is not None:
+            state.update(mcu_second_shutdown_low2_clears=1,
+                captured_second_shutdown_low2_clear=dict(self._second_shutdown_low2),
+                partial_control_word=dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+        second_keytone_zero = getattr(self, '_second_keytone_zero', None)
+        if second_keytone_zero is not None:
+            state.update(mcu_second_keytone_zero_requests=1,
+                captured_second_keytone_zero=dict(second_keytone_zero),
+                partial_control_word=dict(representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
+        second_keytone_ff = getattr(self, '_second_keytone_ff', None)
+        if second_keytone_ff is not None:
+            state.update(mcu_second_keytone_ff_requests=1,
+                captured_second_keytone_ff=dict(second_keytone_ff),
+                partial_control_word=dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+        shutdown_cycles = getattr(self, '_shutdown_cycle_low2', None)
+        if shutdown_cycles is not None:
+            state.update(mcu_shutdown_cycle_low2_clears=len(shutdown_cycles),
+                captured_shutdown_cycle_low2=[dict(record) for record in shutdown_cycles],
+                partial_control_word=dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+        cycle_outputs = getattr(self, '_keytone_cycle_outputs', None)
+        if cycle_outputs is not None:
+            # A later native shutdown clear follows the earlier cycle's FF;
+            # retain both ledgers and present the most recent authored controls.
+            latest_clear = shutdown_cycles[-1]['cycle_serial'] if shutdown_cycles else 0
+            latest_output = cycle_outputs[-1]['proof']['cycle_serial']
+            representative = (0x1C if latest_clear > latest_output
+                              else cycle_outputs[-1]['value'] & 0x1F)
+            state.update(mcu_keytone_cycle_outputs=len(cycle_outputs),
+                captured_keytone_cycle_outputs=deepcopy(list(cycle_outputs)),
+                partial_control_word=dict(representative=representative,
+                                         known_mask=0x1F, unknown_mask=0xFFE0))
+        shutdown_zero=getattr(self,'_shutdown_zero',None)
+        if shutdown_zero is not None:
+            state.update(mcu_shutdown_zero_requests=1,captured_shutdown_zero=deepcopy(shutdown_zero),
+                partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        return state
 
     def trace_snapshot(self):
         return self.snapshot()

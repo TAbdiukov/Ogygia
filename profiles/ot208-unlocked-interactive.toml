@@ -1,0 +1,74 @@
+# Explicit unlocked interactive profile: native Home, repeatable keys and *#06#.
+# Firmware sections remain external; this does not implement the chip cipher.
+machine = "alcatel-ot208"
+variant = "alnl1-unlocked"
+ram_size = 0xa000
+mode = "ui-first"
+# Rounded nominal clock-domain ratio; not a physical CPU-frequency claim.
+# GPT prescale4 ~1kHz versus TDMA qbit ~1.0833MHz.
+instructions_per_tick = 34667
+tdma_divisor = 32
+secro_policy = "provided-clear"
+nvram_policy = "virtual"
+# Approved explicit virtual input; the physical provisioning byte remains unknown.
+otp_marker_policy = "virtual-unprovisioned"
+# Approved virtual command readback and timed no-response failure input.
+# This does not establish physical card presence or original-chip timing.
+sim_policy = "virtual-no-atr"
+# Approved first virtual shutdown readback/completion; physical timing unknown.
+sim_shutdown_policy = "virtual-completion"
+# Approved bounded extension: exactly three remaining initial request pairs.
+# Each uses fresh native commands; no card data or physical timing is recovered.
+sim_retry_policy = "virtual-no-response"
+# Approved virtual unresponsive FM interface; exact native address probes only.
+# Tuner data, physical pin levels and successful radio operation remain unknown.
+fm_serial_policy = "virtual-no-ack"
+# Virtual peer consumes only the guarded native boot/patch protocol; no DSP ISA.
+dsp_policy = "boot-peer"
+# Explicit user-approved virtual input; the handset's analog revision is unknown.
+analog_revision = 0
+# Explicit user-approved fault input, selecting native failure rather than
+# claiming successful calibration or real DSP/ADC measurement outputs.
+calibration_policy = "virtual-failure"
+# Explicit user-approved input at the guarded native frame-control check;
+# this does not implement a physical DSP completion producer or algorithms.
+frame_control_policy = "virtual-input"
+# Approved reuse requires a fresh accepted native CPU request for each input.
+frame_control_repeat_policy = "verified-requests"
+# Approved finite nine-word receive underflow test pass; no physical RF samples.
+# The finite initial provider retains its original boundary.
+receive_policy = "virtual-underflow"
+# Separately approved first-batch deferred slot3: three further test words only.
+deferred_receive_policy = "virtual-underflow"
+# Separately approved continuation for actual requests5..2740 of job444CC.
+# Deliberate raw zero triplets only; no physical RF/DSP completion or later job.
+receive_job_policy = "virtual-underflow"
+# Approved single virtual initial audio-start reply after a fresh native request
+# and verified first sleep. No physical DSP playback, sound or later replies.
+playback_ack_policy = "virtual-initial-ack"
+# Separately approved finite first-stop service: seven guarded notifications,
+# 42 virtual halfword reads; no physical DSP completion or later stop policy.
+wt_stop_policy = "virtual-first-stop"
+# Separately approved idle0/start2 for one verified Wood_mid keypad-tone request.
+# Actual fresh MCU1 and native Sleep2 return required; earlier inputs stay spent.
+keytone_start_policy = "virtual-first-keytone-start"
+# Separately approved one second-stop request: another bounded seven test
+# notifications/42 H16 inputs. Old first-stop and keytone budgets stay spent.
+second_wt_stop_policy = "virtual-second-stop"
+# Recommended choice selected under the user's delegated bring-up authority:
+# one further guarded idle0/start2 after a fresh native store and real Sleep2.
+second_keytone_start_policy = "virtual-second-keytone-start"
+# Separate finite third playing-stop convention for released End from *1.
+# Selected under delegated Recommended decisions; not physical DSP completion.
+third_wt_stop_policy = "virtual-third-stop"
+# Separate finite third Wood_mid start, with fresh request and native wait.
+# Delegated Recommended choice; no sound or physical DSP work is supplied.
+keytone_cycle_policy = "virtual-cycle3-start"
+# User-approved virtual battery/temperature inputs, interpreted by native
+# default conversion routines as approximately 3.802 V and 25.025 degrees C.
+adc_policy = "virtual-battery"
+adc_voltage_raw = 684
+adc_temperature_raw = 294
+
+# Fresh native request epochs retain prior histories; no physical DSP claim.
+audio_cycle_policy = "virtual-request-cycles"

@@ -152,6 +152,12 @@ class OpaqueDSPBootWord:
             self._unknown_mask &= ~changed
             self.known_overwrite_bytes += changed.bit_count()
 
+    def readiness_snapshot(self):
+        """Current discard proof and uncertainty; no successful proof is cached."""
+        return dict(enabled=self.enabled, issued=self._issued, sequence_pending=self.sequence_pending,
+                    discarded_register_verified=self._issued and not self.sequence_pending,
+                    unknown_range=list(self.unknown_range), unknown_byte_mask=self.unknown_byte_mask)
+
     def snapshot(self):
         return dict(policy='EMULATOR POLICY: bounded nonessential opaque DSP boot word', enabled=self.enabled,
                     issued=self._issued, sequence_pending=self.sequence_pending,

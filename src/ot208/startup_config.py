@@ -9,6 +9,7 @@ from phoneemu.errors import Trap
 
 DMA_LIMITERS = frozenset((0x80030128, 0x80030428, 0x80030528,
                           0x80030628, 0x80030728, 0x80030828))
+SIM_BYTE_LIMITER = 0x80030528  # Actual native STRB0 at080DC3E0; same documented low8 field.
 ACIF_CON0 = 0x80000700
 _UNSET = object()
 
@@ -29,7 +30,7 @@ class StartupConfiguration:
 
     @staticmethod
     def _validate(address, width, value=_UNSET):
-        if type(width) is not int or width != 4:
+        if type(width) is not int or not (width == 4 or address == SIM_BYTE_LIMITER and width == 1):
             raise Trap(f'Unsupported OT208 startup configuration width: {address:#010x}, width={width!r}')
         if value is not _UNSET:
             maximum = 0xFF if address in DMA_LIMITERS else 0xFFFFFFFF
