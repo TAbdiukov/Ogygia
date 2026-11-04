@@ -217,21 +217,31 @@ class AnalogAudioPowerRequest:
         self.backing[PORT] = value  # Same-word representative only; upper11 remain unknown.
 
     def record_second_keytone_queued_zero(self, *, value=0, pc=STORE_PC):
-        """Append the actual FF/FF/second1C ordering's native queued zero."""
+        """Append one actual queued zero after either retained second1C order."""
         first = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
         partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
                        source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        def exact(record, expected):
+            return (type(record) is dict and set(record) == set(expected)
+                and all(type(record[k]) is type(v) and record[k] == v for k, v in expected.items()))
+        pending_restart = (getattr(self, '_pending_ff_restart', None) == first
+            and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+            and all(getattr(self, name, None) is None for name in
+                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
+        initial_cleanup = (getattr(self, '_pending_ff_restart', None) is None
+            and exact(self._partial_low2_clear, partial)
+            and exact(self._second_queued_zero, dict(first, value=0))
+            and exact(self._third_queued_ff, first)
+            and getattr(self, '_second_keytone_ff', None) is None)
         _guard(type(value) is int and value == 0 and type(pc) is int and pc == STORE_PC
                and self.enabled is True
                and self._request == first and all(type(self._request.get(k)) is int for k in first)
-               and getattr(self, '_pending_ff_restart', None) == first
-               and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+               and (pending_restart or initial_cleanup)
                and self._second_shutdown_low2 == partial
                and all(type(self._second_shutdown_low2.get(k)) is int for k in partial)
-               and all(getattr(self, name, None) is None for name in
-                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff', '_second_keytone_zero'))
+               and getattr(self, '_second_keytone_zero', None) is None
                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0x1C,
-               'second-keytone zero lacks intact FF/FF/second1C history or was already published')
+               'second-keytone zero lacks an intact second1C ordering or was already published')
         self.backing[PORT] = 0  # MCU request only; upper11 physical readback remains unknown.
         self._second_keytone_zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
 
@@ -241,17 +251,26 @@ class AnalogAudioPowerRequest:
         partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
                        source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
         zero = dict(address=PORT, width=2, value=0, pc=STORE_PC)
+        def exact(record, expected):
+            return (type(record) is dict and set(record) == set(expected)
+                and all(type(record[k]) is type(v) and record[k] == v for k, v in expected.items()))
+        pending_restart = (getattr(self, '_pending_ff_restart', None) == first
+            and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+            and all(getattr(self, name, None) is None for name in
+                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
+        initial_cleanup = (getattr(self, '_pending_ff_restart', None) is None
+            and exact(self._partial_low2_clear, partial)
+            and exact(self._second_queued_zero, zero)
+            and exact(self._third_queued_ff, first))
         _guard(type(value) is int and value == 0xFF and type(pc) is int and pc == STORE_PC
                and self.enabled is True
                and self._request == first and all(type(self._request.get(k)) is int for k in first)
-               and getattr(self, '_pending_ff_restart', None) == first
-               and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+               and (pending_restart or initial_cleanup)
                and self._second_shutdown_low2 == partial
                and all(type(self._second_shutdown_low2.get(k)) is int for k in partial)
                and getattr(self, '_second_keytone_zero', None) == zero
                and all(type(self._second_keytone_zero.get(k)) is int for k in zero)
-               and all(getattr(self, name, None) is None for name in
-                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff', '_second_keytone_ff'))
+               and getattr(self, '_second_keytone_ff', None) is None
                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0,
                'second-keytone FF lacks intact FF/FF/second1C/zero history or was already published')
         self.backing[PORT] = value  # MCU bus word only; upper11 physical readback remains unknown.

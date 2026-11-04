@@ -11,7 +11,8 @@ import struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
-from .virtual_second_keytone_start import PHASE
+from .virtual_second_keytone_start import PHASE, INITIAL_PHASE
+from . import third_tone_native_request as native_request
 from .virtual_keytone_start import ADDRESS, REQUEST_PC, SLEEP_CALL, SETUP_WRITES
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_STORE_PC
 from .vbi_pending_audio_notification import IDLE_ROW, PREFIX_OUTPUTS
@@ -77,13 +78,17 @@ class AnalogSecondKeytoneQueuedZeroRequest:
         return struct.unpack('<I', self._ordinary(address, 4))[0]
 
     def _proof(self, sp):
+        keytone = self._keytone()
+        initial_order = isinstance(keytone, dict) and keytone.get('phase') == INITIAL_PHASE
+        phase = INITIAL_PHASE if initial_order else PHASE
         expected = {0: 0, 1: PORT, 2: 0, 3: FRAME_SP, 4: 0x45B24, 5: 0x45B64,
                     6: 0, 7: 0, 13: FRAME_SP, 14: 0x080D9785, 15: STORE_PC}
         _guard(type(sp) is int and sp == FRAME_SP and all(type(self._regs(n)) is int and self._regs(n) == v
             for n, v in expected.items()), 'native zero address/value, dequeue operands or caller changed')
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                3, 3, PORT, 0xFF, PORT, 0xFF, PORT, 0, 0, 0)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *(
+                (4, 4, PORT, 0xFF, PORT, 0, PORT, 0xFF, PORT, 0) if initial_order else
+                (3, 3, PORT, 0xFF, PORT, 0xFF, PORT, 0, 0, 0)))
             and self._ordinary(0x45BAC, 56) == struct.pack('<14I',
                 0x10, 0, 5, 5, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
@@ -97,43 +102,60 @@ class AnalogSecondKeytoneQueuedZeroRequest:
             _guard(self._ordinary(address, size) == self._image[offset:offset + size],
                    'native dequeue/write/wait/flag producer or caller code changed')
         analog, keytone, low2, wt, vbi, fir, med, operation, afe = (
-            self._analog(), self._keytone(), self._low2(), self._wt(), self._vbi(),
+            self._analog(), keytone, self._low2(), self._wt(), self._vbi(),
             self._fir(), self._med(), self._operation(), self._afe())
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
-        for state, values, name in (
-            (analog, dict(mcu_power_requests=1, pending_analog_power_request=True,
+        analog_expected = dict(mcu_power_requests=1, pending_analog_power_request=True,
                 authored_configuration_word=0x1C, documented_rw_control_mask=0x1F,
-                mcu_pending_ff_restart_requests=1, mcu_second_shutdown_low2_clears=1), 'original FF/FF/second1C'),
+                mcu_second_shutdown_low2_clears=1)
+        if not initial_order:
+            analog_expected['mcu_pending_ff_restart_requests'] = 1
+        for state, values, name in (
+            (analog, analog_expected, 'original analog/second1C'),
             (keytone, dict(issued_idle_inputs=1, issued_start_replies=0, issued_test_inputs=1,
-                recorded_native_requests=1, initial_authored_polls=1, phase=PHASE), 'actual second-tone wait'),
+                recorded_native_requests=1, initial_authored_polls=1, phase=phase), 'actual second-tone wait'),
             (low2, dict(issued=True, completed=True, board_store_validated=True, global_store_observed=True,
                 known_mask=0x1F, unknown_mask=0xFFE0, representative=0x1C), 'completed second low2'),
             (wt, dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True), 'spent second stop'),
-            (vbi, dict(mcu_notification_requests=1, pending_notification=True, phase=PHASE), 'pending third838'),
+            (vbi, dict(mcu_notification_requests=1, pending_notification=True, phase=phase), 'pending third838'),
             (fir, dict(captured_halfwords=16, mcu_copy_stores_complete=True,
-                source_address=SOURCE, destination_start=DESTINATION, copy_store_pc=FIR_STORE_PC, phase=PHASE), 'third FIR'),
+                source_address=SOURCE, destination_start=DESTINATION, copy_store_pc=FIR_STORE_PC, phase=phase), 'third FIR'),
             (med, dict(completed=True, mcu_configuration_reads=2, mcu_configuration_writes=2,
-                shared_configuration_word=0x900, shared_pending_operation_word=1, phase=PHASE), 'third MED'),
+                shared_configuration_word=0x900, shared_pending_operation_word=1, phase=phase), 'third MED'),
             (operation, dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
                 representative=1, operation_board_store_validated=True, operation_global_store_observed=True,
                 configuration_read_verified=True, configuration_board_store_validated=True,
-                configuration_global_store_observed=True, phase=PHASE), 'third operation echo'),
+                configuration_global_store_observed=True, phase=phase), 'third operation echo'),
             (afe, dict(mcu_start_requests=1, pending_engine_request=True, mcu_configuration_reads=1,
                 mcu_configuration_reasserts=1, shared_operation_bus_word=1), 'original pending AFE')):
             _guard(_matches(state, common | values), 'actual ' + name + ' predecessor is absent or changed')
         ff = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
         partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
                        source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
-        _guard(all(_matches(analog.get(k), expected) and set(analog[k]) == set(expected)
+        if initial_order:
+            _, descriptor = native_request.from_fir(self, wt, fir)
+            _guard(descriptor is not None, 'initial-order zero lacks its actual sealed native request')
+            native_request.validate_cleanup(descriptor, analog, low2, wt, afe)
+            for state in (keytone, med, operation, vbi):
+                candidate = state.get('initial_followup_request')
+                _guard(_digest(candidate) == _digest(descriptor),
+                    'initial-order wait/programming source descriptors differ')
+                native_request.validate(self, candidate, wt)
+            candidate = vbi.get('captured_request', {}).get('proof', {}).get('initial_followup_request')
+            _guard(_digest(candidate) == _digest(descriptor), 'the actual838 lost its captured native source')
+            native_request.validate(self, candidate, wt)
+        else:
+            _guard(all(_matches(analog.get(k), expected) and set(analog[k]) == set(expected)
                 for k, expected in (('captured_request', ff), ('captured_pending_ff_restart', ff),
                                    ('captured_second_shutdown_low2_clear', partial)))
             and _matches(analog.get('partial_control_word'), dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
             and not any(k in analog for k in ('mcu_partial_low2_clears', 'captured_partial_low2_clear',
                 'mcu_second_queued_zero_requests', 'captured_second_queued_zero', 'mcu_third_queued_ff_requests',
-                'captured_third_queued_ff', 'mcu_second_keytone_zero_requests', 'captured_second_keytone_zero'))
-            and _matches(operation.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE)),
+                'captured_third_queued_ff', 'mcu_second_keytone_zero_requests', 'captured_second_keytone_zero')),
             'retained FF/FF/second1C history or unknown analog/operation lanes changed')
+        _guard(_matches(operation.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE)),
+            'the completed operation cannot promote unknown upper15 lanes')
         writes = [dict(index=n, address=DESTINATION + 2*n, width=2,
             value=int.from_bytes(self._image[SOURCE-0x08000000+2*n:SOURCE-0x08000000+2*n+2], 'little'), pc=FIR_STORE_PC)
             for n in range(16)]
@@ -146,9 +168,10 @@ class AnalogSecondKeytoneQueuedZeroRequest:
             and all(all(type(row.get(k)) is type(v) for k, v in expected.items()) for row, expected in zip(med['captured_accesses'], cycle))
             and all(_sha(state.get('predecessor_history_sha256')) for state in (fir, med, operation)),
             'complete native third FIR/configuration or immutable predecessor proof changed')
+        stop_byte = native_request.handle_from_stop(wt) + 1 if initial_order else 0x12749
         _guard(_matches(wt.get('request'), dict(source='continuously-observed-second-native-store',
-                address=0x12749, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
-            and _matches(wt.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+                address=stop_byte, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            and _matches(wt.get('invalidating_stop_write'), dict(address=stop_byte, width=1, value=0, pc=0x080E8F50))
             and _matches(wt.get('captured_pending_vbi839'), dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))
             and isinstance(wt.get('virtual_inputs'), list) and len(wt['virtual_inputs']) == 7
             and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,

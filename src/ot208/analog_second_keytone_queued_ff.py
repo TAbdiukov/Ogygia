@@ -7,6 +7,8 @@ from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
 from .analog_second_keytone_queued_zero import _digest, _matches, _sha
+from .virtual_second_keytone_start import INITIAL_PHASE
+from . import third_tone_native_request as native_request
 
 
 def _guard(condition, detail):
@@ -57,13 +59,16 @@ class AnalogSecondKeytoneQueuedFFRequest:
         return struct.unpack('<I', self._ordinary(address, 4))[0]
 
     def _proof(self, sp):
+        keytone = self._keytone()
+        initial_order = isinstance(keytone, dict) and keytone.get('phase') == INITIAL_PHASE
         expected = {0: 0xFF, 1: PORT, 2: 0, 3: FRAME_SP, 4: 0x45B24, 5: 0x45B64,
                     6: 0, 7: 0, 13: FRAME_SP, 14: 0x080D9785, 15: STORE_PC}
         _guard(type(sp) is int and sp == FRAME_SP and all(type(self._regs(n)) is int and self._regs(n) == v
             for n, v in expected.items()), 'native FF address/value, dequeue operands or caller changed')
         _guard(self._ordinary(0x45B74, 8) == bytes(8)
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                4, 4, PORT, 0xFF, PORT, 0xFF, PORT, 0, PORT, 0xFF)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *(
+                (5, 5, PORT, 0xFF, PORT, 0, PORT, 0xFF, PORT, 0) if initial_order else
+                (4, 4, PORT, 0xFF, PORT, 0xFF, PORT, 0, PORT, 0xFF)))
             and self._ordinary(0x45BAC, 56) == struct.pack('<14I',
                 0x10, 0, 5, 5, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
@@ -79,13 +84,15 @@ class AnalogSecondKeytoneQueuedFFRequest:
         gain = self._gain()
         _guard(type(gain) is int and gain == 0x44, 'the actual authored analog gain44 changed')
         analog, keytone, low2, wt, vbi, fir, med, operation, afe, zero = (
-            self._analog(), self._keytone(), self._low2(), self._wt(), self._vbi(),
+            self._analog(), keytone, self._low2(), self._wt(), self._vbi(),
             self._fir(), self._med(), self._operation(), self._afe(), self._zero())
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
-        _guard(_matches(analog, common | dict(mcu_power_requests=1, pending_analog_power_request=True,
+        analog_expected = dict(mcu_power_requests=1, pending_analog_power_request=True,
                 authored_configuration_word=0, documented_rw_control_mask=0x1F,
-                mcu_pending_ff_restart_requests=1, mcu_second_shutdown_low2_clears=1,
-                mcu_second_keytone_zero_requests=1))
+                mcu_second_shutdown_low2_clears=1, mcu_second_keytone_zero_requests=1)
+        if not initial_order:
+            analog_expected['mcu_pending_ff_restart_requests'] = 1
+        _guard(_matches(analog, common | analog_expected)
             and _matches(zero, common | dict(mcu_zero_requests=1, pending_power_request=True,
                 representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
             and _matches(analog.get('partial_control_word'), dict(representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
@@ -128,6 +135,18 @@ class AnalogSecondKeytoneQueuedFFRequest:
             partial_control_word=dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
         _guard(_digest(source_analog) == proof['source_analog_history_sha256'],
                'FF/FF/second1C history differs from the actual zero publication source')
+        if initial_order:
+            _, descriptor = native_request.from_fir(self, wt, fir)
+            _guard(descriptor is not None, 'the original-cleanup FF lacks its sealed native source')
+            native_request.validate_cleanup(descriptor, source_analog, low2, wt, afe)
+            for state in (keytone, med, operation, vbi):
+                candidate = state.get('initial_followup_request') if isinstance(state, dict) else None
+                _guard(_digest(candidate) == _digest(descriptor),
+                    'the same actual request must remain bound through zero and FF')
+                native_request.validate(self, candidate, wt)
+            candidate = vbi.get('captured_request', {}).get('proof', {}).get('initial_followup_request')
+            _guard(_digest(candidate) == _digest(descriptor), 'the real838 lost its owned original-cleanup request')
+            native_request.validate(self, candidate, wt)
         _guard(self._u32(0x40006594) == 0x29798 and self._ordinary(0x280AC + 0x18, 1) == b'\x02'
             and self._u32(0x280AC + 0x74) == 1 and self._u32(0x280AC + 0x7C) == 2
             and self._u32(0x280AC + 0x80) == 0x280AC and self._u32(0x280AC + 0x84) == 0x2F5DC

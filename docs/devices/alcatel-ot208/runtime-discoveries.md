@@ -3482,3 +3482,18 @@ hashes. Component gates separately pass100 retained-tone,138 SIM tone
 plus5 installed cases, and102 AFE cases. These scopes overlap and are
 not a single total. The initial staging-layout error ran no checks and is
 preserved separately; only the corrected candidate is accepted.
+
+**CONFIRMED:** the SIM initial-order tone issues its actual queued0 andFF
+stores without changing older analog receipts or unknown upper11 bits.
+The actual first Sleep2 then returns at kernel1780 after call1778, and
+one selected start2 is consumed. No contact is added during this interval;
+all139 card transactions remain retained. See
+[queued zero](second-keytone-initial-zero.md) and
+[queued FF](second-keytone-initial-ff.md). The later Clear callback and
+ring drain do not yet establish a visibly cleared or outgoing-call screen.
+
+The combined V55 power-output gate passes2 actual native/full-state cases,
+0 skip,111.86s on immutable source hashes. Separate zero and FF component
+gates pass93 and94 cases, and their installed suites pass3 cases each;
+these overlapping scopes are recorded separately. No new analog bits, card
+transaction, contact or virtual audio reply is supplied by these output actors.
