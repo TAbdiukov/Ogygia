@@ -101,6 +101,9 @@ records these scopes.
 
 It never compiles the
 decompiler C or embeds the image. Unknown services and essential MMIO trap.
+Implemented [HLE services use a global default-allow caller policy](hle-access.md).
+Only documented misuse can justify an explicit blacklist entry; the blacklist
+is currently empty. Service arguments and device-state requirements still apply.
 
 The separately supplied [ALNL1 unlocked scatter variant](unlocked-variant.md)
 also renders its own native startup frame through explicit hash-guarded intake.

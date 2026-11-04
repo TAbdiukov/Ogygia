@@ -3265,3 +3265,25 @@ source passes233 component/prior cases,8 installed/native cases,5 V49 migration
 cases and4 earlier V48 migration cases, all with zero skips. The next IDLE read
 has different incoming scratch registers; its own liveness evidence remains
 separate. See [retired IRQ evidence](sim-dma-retired-irq-fence.md).
+
+## Global default-allow HLE caller policy
+
+**EMULATOR POLICY, explicitly selected by the user:** implemented OT-208 HLE
+services are available to every caller unless documented misuse creates an
+explicit blacklist entry. The global blacklist is empty; no actual known-misuse
+caller is identified. New service names and previously unseen caller addresses
+do not require enrollment. Unknown service implementations remain unsupported.
+
+**CONFIRMED in the implementation:** supplied-clear SECRO and virtual NVRAM
+create/update/read use one shared gate. Fixed SE caller checks, the NVRAM outer
+caller list and codec/persistence caller-address equality checks are removed.
+The existing native frame decoder now obtains read from direction and
+create/update from the saved selector, independently of caller identity.
+The raw writer/reader layout and supporting reference C are recorded in
+[NVRAM evidence](nvram-evidence.md). Record extents, code/ABI validity, checksums,
+runtime path/seed ownership, transport completion and unknown-cipher diagnostics
+remain independent service requirements.
+
+**DISPROVED as an authorization rule:** an unfamiliar return address alone
+establishes misuse of these services. The earlier observed-site lists supplied
+no such evidence. See [HLE access policy and validation](hle-access.md).

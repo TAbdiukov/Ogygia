@@ -7,6 +7,7 @@ operation can consume this policy; all other enabled cipher outputs stay strict.
 import hashlib
 
 from phoneemu.errors import Trap
+from .hle_access import require_hle_access
 from .security import SecurityEngine
 from .variant import UNLOCKED_VARIANT
 
@@ -68,7 +69,8 @@ class ProvidedClearSecurityEngine(SecurityEngine):
         self._guard(self._phase == 'unarmed' and self.pending_source is None
                     and not self.completed_provisioning, 'operation is already armed or consumed')
         self._guard(isinstance(fields, dict), 'native metadata is missing')
-        expected = dict(pc=NATIVE_PC, lr=0x080D691F, direction_selector=0,
+        require_hle_access('provided-clear-secro', fields.get('lr'))
+        expected = dict(pc=NATIVE_PC, direction_selector=0,
                         operation='decrypt', source=SECRO_SOURCE, length=SECRO_LENGTH,
                         destination=SECRO_DESTINATION, seed=SECRO_SEED,
                         mode_word=14, mode=14, control_before=0xC00, predicted_control=0xC0E,

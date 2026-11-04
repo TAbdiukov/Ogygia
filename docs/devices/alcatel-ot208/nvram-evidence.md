@@ -164,6 +164,13 @@ It reads memory only; it does not perform copies, file I/O or cipher outputs.
 
 ## Approved virtual storage boundary
 
+The [global HLE access policy](hle-access.md) supersedes historical restrictions
+to the observed SE/outer return sites above. All callers can use the implemented
+service with valid arguments and owned data. The adapter decodes read/write
+from direction and create/update from the writer selector at `F+A4`; it no
+longer infers permission or action from a saved return address. Code fingerprints
+and the record/frame checks still validate the native ABI and data.
+
 The explicit unlocked UI-first policy can encode newly created records using
 an emulator-owned, public, reversible format. This is a compatibility format
 for the virtual handset, with no claim of cryptographic security or physical

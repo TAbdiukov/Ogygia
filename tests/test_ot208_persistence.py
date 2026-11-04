@@ -16,7 +16,7 @@ from ot208.machine import OT208Machine
 from ot208.profile import load_profile
 from ot208.persistence import OT208PersistentStorage, _pack, _encode
 from phoneemu.errors import Trap
-from tests.test_ot208_nvram_codec import begin, finish, PLAIN
+from tests.test_ot208_nvram_codec import begin, finish, metadata, PLAIN
 
 
 @pytest.fixture(scope='module')
@@ -107,6 +107,28 @@ def test_erased_native_sector_and_unprotected_files_need_no_cipher_registration(
         begin(n.security.nvram_codec,b'\x12\x34\0\0\0\0\0\0',action='read')
 
 
+@pytest.mark.parametrize('caller', [0, 0x08000001, 0xFFFFFFFF])
+def test_unseen_caller_record_ownership_survives_cold_storage(inputs, tmp_path, caller):
+    first = fresh(inputs)
+    codec = first.security.nvram_codec
+    fields, provenance = metadata(PLAIN)
+    fields['lr'] = provenance['caller_lr'] = caller
+    operation = codec.begin_native_call(fields, PLAIN, provenance=provenance)
+    finish(codec, operation)
+    program(first, 0x3A1000, operation.output_bytes)
+    store = storage(first, tmp_path/'phone-storage.json', inputs)
+    assert store.flush(first)
+    second = fresh(inputs)
+    assert storage(second, store.path, inputs).restore(second)
+    restored = second.security.nvram_codec
+    assert next(iter(restored._registry.values())).provenance == operation.provenance
+    fields, provenance = metadata(operation.output_bytes, action='read')
+    fields['lr'] = provenance['caller_lr'] = caller
+    decoded = restored.begin_native_call(fields, operation.output_bytes, provenance=provenance)
+    assert decoded.output_bytes == PLAIN
+    finish(restored, decoded)
+
+
 @pytest.mark.parametrize('phase',['command','bus','codec','engine','provisioning'])
 def test_incomplete_native_work_defers_io_without_resetting_it(inputs,tmp_path,phase):
     m=fresh(inputs);store=storage(m,tmp_path/'store.json',inputs)
@@ -147,7 +169,7 @@ def test_failed_durable_commit_preserves_previous_file_and_retry(inputs,tmp_path
     lambda d:d['virtual_nvram']['records'][0].update(seed=True),
     lambda d:d['virtual_nvram']['records'][0]['provenance'].update(basename=1),
     lambda d:d['virtual_nvram']['records'][0]['provenance'].update(created_in_runtime=False),
-    lambda d:d['virtual_nvram']['records'][0]['provenance'].update(caller_lr=0),
+    lambda d:d['virtual_nvram']['records'][0]['provenance'].update(caller_lr=True),
     lambda d:d['virtual_nvram']['paths'][0].update(packed_record_size=12),
     lambda d:d['virtual_nvram'].update(records=[]),
     lambda d:d['virtual_nvram']['records'].append(deepcopy(d['virtual_nvram']['records'][0])),

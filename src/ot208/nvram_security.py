@@ -1,7 +1,7 @@
 """Approved virtual encoding for native-created unlocked NVRAM records.
 
 This is an emulator-owned storage format, never the physical Security Engine
-algorithm. Exact native caller provenance and every input word are checked.
+algorithm. Native argument provenance and every input word are checked.
 The firmware still performs output stores, record checksums and file I/O.
 """
 from phoneemu.errors import Trap

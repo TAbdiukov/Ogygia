@@ -39,6 +39,16 @@ does not justify blanket success returns or invented hardware behavior.
 
 # Current OT-208 scope
 
+OT-208 HLE uses a global default-allow caller policy, as explicitly requested
+by the user. Implemented HLE services are available to every caller unless an
+explicit blacklist entry records demonstrated misuse and its evidence. Do not
+add caller whitelists or treat an unseen return address as misuse. Keep service
+arguments, memory bounds, data ownership and native transport validation;
+availability does not implement unknown operations or supply unknown hardware
+values. Historical exact-caller restrictions below are superseded for HLE access.
+MMIO width, finite virtual-input provenance and discarded-read proofs remain
+device behavior requirements, not HLE caller authorization.
+
 The user has shelved further locked/original-image bring-up. Normal launches
 of that exact image should render its native startup logo, stop there and
 clearly show that the logo is its current support limit. Preserve its existing

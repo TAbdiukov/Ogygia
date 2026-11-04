@@ -7,6 +7,7 @@ import hashlib
 import re
 
 from phoneemu.errors import Trap
+from .hle_access import require_hle_access
 
 from .security_operation import MAX_SOURCE_BYTES, WRAPPERS, WRAPPER_SIZE, _ordinary_error
 
@@ -20,15 +21,8 @@ CODE_SPANS = {
     'read': (0x081F5E5C, 0x25E,
              '7a346d13c2fcbac7c89ca478329b02b5ea552a45540bd920e7da7ea610178d14'),
 }
-CALLERS = {0x081F6229: 'create', 0x081F6387: 'update', 0x081F5FBF: 'read'}
-OUTER_CALLERS = {
-    'write': frozenset(address + 5 for address in (
-        0x0814799A, 0x08147A3C, 0x08147A60, 0x08147DDE, 0x081485E0,
-        0x08148624, 0x081489CA, 0x08148A02, 0x08148AA8, 0x08148B36,
-        0x08148B5E, 0x08148B7A, 0x081C999A, 0x081F6870, 0x081F688A,
-        0x081F6D86)),
-    'read': frozenset((0x081F5E51, 0x081F74DD)),
-}
+# Historical return sites are evidence, not authorization. The operation is
+# decoded from its arguments below, so new callers need no registration.
 PATH_PREFIX = 'Z:\\NVRAM\\NVD_DATA\\'
 _BASENAME = re.compile(r'[A-Z0-9_]{8}\Z', re.ASCII)
 
@@ -92,7 +86,7 @@ def capture_native_nvram_context(machine, fields):
     registers = [machine.cpu.reg(index) for index in range(4)]
     stack = machine.cpu.reg(13)
     if (fields.get('errors') or fields.get('pc') != entry
-            or fields.get('lr') != 0x080D691F or machine.cpu.reg(14) != 0x080D691F
+            or fields.get('lr') != machine.cpu.reg(14)
             or fields.get('sp') != stack or stack & 3
             or fields.get('arguments') != registers
             or fields.get('mode') != 14 or fields.get('mode_word') != 14
@@ -109,12 +103,19 @@ def capture_native_nvram_context(machine, fields):
             or not 0 < length <= MAX_SOURCE_BYTES):
         _fail('in-place aligned SE extent mismatch')
     caller = _word(machine, stack + 0x14)
-    action = CALLERS.get(caller)
-    if action is None or direction != (action != 'read'):
-        _fail('unexpected native SE caller or direction')
+    frame = stack + 0x18
+    if direction == 0:
+        action = 'read'
+    else:
+        create_flag = _word(machine, frame + 0xA4)
+        if create_flag not in (0, 1):
+            _fail('invalid native create/update flag')
+        action = 'create' if create_flag else 'update'
+    service = 'virtual-nvram.' + action
+    require_hle_access(service, fields.get('lr'))
+    require_hle_access(service, caller)
     function = 'read' if action == 'read' else 'write'
     _code(machine, function)
-    frame = stack + 0x18
     key_object = _word(machine, 0x6704)
     if seed_pointer != _word(machine, key_object + 0x14):
         _fail('native NVRAM seed pointer mismatch')
@@ -139,13 +140,11 @@ def capture_native_nvram_context(machine, fields):
         index_or_count = _word(machine, frame + 0x84)
         size = _word(machine, frame + 0x88)
         encrypted = _word(machine, frame + 0xA0)
-        create_flag = _word(machine, frame + 0xA4)
         outer_caller = _word(machine, frame + 0x9C)
-        if (create_flag == 1) != (action == 'create'):
-            _fail('native create/update flag mismatch')
-    if (outer_caller not in OUTER_CALLERS[function] or encrypted != 0x40
+    require_hle_access(service, outer_caller)
+    if (encrypted != 0x40
             or not 0 < size <= 0xFFFF or not 0 < index_or_count <= 0xFFFF):
-        _fail('native record arguments or outer caller mismatch')
+        _fail('native record arguments mismatch')
     # Preserve the unusual formula proved by the native instructions.
     padding = (size + 2) & 3
     stride = size + 2 + padding

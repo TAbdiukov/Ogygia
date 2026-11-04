@@ -56,7 +56,7 @@ def fixture(monkeypatch, action='create', *, size=6, count=1):
     word(seed_pointer, 0x12345678)
     word(stack, 14)
     word(stack + 4, source)
-    caller = next(address for address, name in context.CALLERS.items() if name == action)
+    caller = {'create': 0x081F6229, 'update': 0x081F6387, 'read': 0x081F5FBF}[action]
     word(stack + 0x14, caller)
     path = context.PATH_PREFIX + 'ST33A000'
     path_pointer = 0x3000 if action == 'read' else frame + 0x24
@@ -160,7 +160,7 @@ def test_stale_or_incompatible_observer_fields_are_rejected(monkeypatch, field, 
         context.capture_native_nvram_context(item.machine, item.fields)
 
 
-@pytest.mark.parametrize('offset,value', [(0x14, 0x081F622B), (0, 15), (4, 0x10004)])
+@pytest.mark.parametrize('offset,value', [(0, 15), (4, 0x10004)])
 def test_changed_mode_wrapper_stack_is_rejected(monkeypatch, offset, value):
     item = fixture(monkeypatch)
     item.word(item.stack + offset, value)
@@ -169,7 +169,7 @@ def test_changed_mode_wrapper_stack_is_rejected(monkeypatch, offset, value):
 
 
 @pytest.mark.parametrize('offset,value', [
-    (0xA4, 0), (0xA0, 0), (0x9C, 0x08000001), (0x84, 0), (0x88, 0x10000),
+    (0xA4, 0), (0xA4, 2), (0xA0, 0), (0x84, 0), (0x88, 0x10000),
     (0x6C, 0x10004), (0x74, 12), (0x1C, 2), (0x80, 0x801700D0)])
 def test_wrong_native_write_arguments_and_prepared_extent_reject(monkeypatch, offset, value):
     item = fixture(monkeypatch)
@@ -179,7 +179,7 @@ def test_wrong_native_write_arguments_and_prepared_extent_reject(monkeypatch, of
 
 
 @pytest.mark.parametrize('offset,value', [
-    (0x30, 0), (0x34, 2), (0x38, 4), (0x58, 0), (0x4C, 0x08000001),
+    (0x30, 0), (0x34, 2), (0x38, 4), (0x58, 0),
     (0x24, 12), (0x10, 2), (0x1C, 4), (0x2C, 0x801700D0)])
 def test_wrong_native_read_layout_and_incomplete_files_reject(monkeypatch, offset, value):
     item = fixture(monkeypatch, 'read')
@@ -244,3 +244,32 @@ def test_read_only_source_and_wrong_variant_reject(monkeypatch):
     item.machine.profile.variant = 'original'
     with pytest.raises(Trap, match='unlocked'):
         context.capture_native_nvram_context(item.machine, item.fields)
+
+
+@pytest.mark.parametrize('action', ['create', 'update', 'read'])
+@pytest.mark.parametrize('caller', [0, 0x08000001, 0x081F622B, 0xFFFFFFFF])
+def test_unseen_callers_use_argument_decoding_without_registration(monkeypatch, action, caller):
+    item = fixture(monkeypatch, action)
+    item.registers[14] = item.fields['lr'] = caller
+    item.word(item.stack + 0x14, caller)
+    item.word(item.frame + (0x4C if action == 'read' else 0x9C), caller)
+    before = bytes(item.ram), bytes(item.sram), bytes(item.flash)
+    payload, result = context.capture_native_nvram_context(item.machine, item.fields)
+    assert payload == item.payload and result['action'] == action
+    assert result['caller_lr'] == result['outer_caller_lr'] == caller
+    assert (bytes(item.ram), bytes(item.sram), bytes(item.flash)) == before
+
+
+@pytest.mark.parametrize('action', ['create', 'update', 'read'])
+def test_global_evidenced_blacklist_reaches_native_adapter_outer_caller(monkeypatch, action):
+    from ot208 import hle_access
+    item = fixture(monkeypatch, action)
+    caller = 0x12345679
+    item.word(item.frame + (0x4C if action == 'read' else 0x9C), caller)
+    denial = hle_access.HLEAccessDenial('virtual-nvram.' + action, caller,
+        'synthetic misuse fixture', 'test fixture, not an actual firmware finding')
+    monkeypatch.setattr(hle_access, 'HLE_ACCESS', hle_access.HLEAccessPolicy((denial,)))
+    before = bytes(item.ram), bytes(item.sram), bytes(item.flash)
+    with pytest.raises(Trap, match='access denied.*synthetic misuse fixture'):
+        context.capture_native_nvram_context(item.machine, item.fields)
+    assert (bytes(item.ram), bytes(item.sram), bytes(item.flash)) == before

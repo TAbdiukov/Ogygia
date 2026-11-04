@@ -1016,3 +1016,10 @@ original F7E discard after the real CTIRQ2 wake, without supplying a response
 or IRQ. Complete archives and both V48/V49 migration checks pass. See
 [receive/tone continuation](../docs/devices/alcatel-ot208/receive-active-first-tone.md)
 and [retired IRQ continuation](../docs/devices/alcatel-ot208/sim-dma-retired-irq-fence.md).
+
+EMULATOR POLICY: OT-208 HLE is globally default-allow for callers. Only an
+explicit evidenced blacklist can deny a caller; the blacklist is empty.
+Historical fixed SE/NVRAM caller lists no longer authorize services, and
+native argument decoding does not depend on those addresses. Unknown cipher
+operations and essential hardware behavior remain diagnostic. See
+[HLE access evidence](../docs/devices/alcatel-ot208/hle-access.md).

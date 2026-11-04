@@ -100,7 +100,7 @@ def test_selecting_policy_without_native_arming_cannot_supply_output(synthetic):
 
 
 @pytest.mark.parametrize('key,value', [
-    ('pc', 0x080D69CC), ('lr', 0x080D691D), ('direction_selector', 1), ('operation', 'encrypt'),
+    ('pc', 0x080D69CC), ('lr', -1), ('lr', True), ('direction_selector', 1), ('operation', 'encrypt'),
     ('source', 0x083FA004), ('length', 0x804), ('destination', 0x1E5AC), ('seed', 0),
     ('mode_word', 15), ('mode', 2), ('control_before', 0), ('predicted_control', 0xC0F),
     ('source_file_offset', 0), ('expected_output_words', 513), ('trailing_source_only_zeros', 2),
@@ -113,10 +113,36 @@ def test_selecting_policy_without_native_arming_cannot_supply_output(synthetic):
 def test_native_abi_and_live_source_guards_reject_before_arming(synthetic, key, value):
     engine, fields, _, _, _ = synthetic
     fields[key] = value
-    with pytest.raises(Trap, match='provided-clear SECRO'):
+    with pytest.raises(Trap, match='provided-clear SECRO|OT208 HLE'):
         engine.begin_native_call(fields)
     assert engine.snapshot()['provisioning']['phase'] == 'unarmed'
     assert engine.output_reads == engine.source_writes == 0
+
+
+@pytest.mark.parametrize('caller', [0, 0x080D691D, 0xFFFFFFFF])
+def test_known_clear_data_service_is_available_to_unseen_callers(synthetic, caller):
+    engine, fields, payload, _, _ = synthetic
+    fields['lr'] = caller
+    start(synthetic)
+    output = bytearray()
+    for word in words(payload):
+        engine.write(SOURCE, 4, word)
+        output.extend(engine.read(DECRYPT, 4).to_bytes(4, 'little'))
+    assert bytes(output) == payload
+    assert engine.completed_provisioning == 1
+
+
+def test_global_evidenced_blacklist_reaches_clear_service_before_arming(synthetic, monkeypatch):
+    from ot208 import hle_access
+    engine, fields, _, _, _ = synthetic
+    fields['lr'] = 0x12345679
+    denial = hle_access.HLEAccessDenial('provided-clear-secro', fields['lr'],
+        'synthetic misuse fixture', 'test fixture, not an actual firmware finding')
+    monkeypatch.setattr(hle_access, 'HLE_ACCESS', hle_access.HLEAccessPolicy((denial,)))
+    before = engine.snapshot()
+    with pytest.raises(Trap, match='access denied.*synthetic misuse fixture'):
+        engine.begin_native_call(fields)
+    assert engine.snapshot() == before
 
 
 def test_missing_metadata_or_changed_engine_state_cannot_arm(synthetic):

@@ -15,7 +15,7 @@ import zlib
 from phoneemu.errors import Trap
 from .flash import NATIVE_ERASE_SECTORS
 from .nvram_codec import (VirtualNvramCodec, _RegisteredBlock, _encode, PATH_PREFIX,
-                          CALLERS, MAX_RECORD_BYTES, RAM_RANGES)
+                          MAX_RECORD_BYTES, RAM_RANGES)
 from .variant import UNLOCKED_IMAGE_SHA256
 
 
@@ -130,7 +130,7 @@ def _read_codec(document):
             and type(meta['encrypted']) is bool and meta['encrypted'] is True
             and type(meta['validated']) is bool and meta['validated'] is True
             and type(meta['created_in_runtime']) is bool
-            and type(meta['caller_lr']) is int and meta['caller_lr'] == CALLERS[meta['action']]
+            and _int(meta['caller_lr'])
             and _int(meta['frame_sp']) and not meta['frame_sp'] & 3
             and any(a <= meta['frame_sp'] < b for a, b in RAM_RANGES)
             and _int(meta['record_index_or_count'], 1)

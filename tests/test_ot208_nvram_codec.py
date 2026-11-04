@@ -5,12 +5,14 @@ import json
 
 import pytest
 
-from ot208.nvram_codec import (VirtualNvramCodec, CALLERS, PATH_PREFIX, UNLOCKED_SHA256)
+from ot208.nvram_codec import (VirtualNvramCodec, PATH_PREFIX, UNLOCKED_SHA256)
 from ot208.profile import OT208Profile, load_profile
 from phoneemu.errors import Trap
 
 
 PLAIN = bytes.fromhex('010203040506090c')  # Six payload bytes, lane sums09/0C.
+# Historical captured return sites for the original fixture, never authority.
+OBSERVED_CALLERS = {'create': 0x081F6229, 'update': 0x081F6387, 'read': 0x081F5FBF}
 
 
 def digest(data):
@@ -39,7 +41,7 @@ def metadata(data, *, action='create', basename='ST33A000', seed=0x12345678,
                   live_source_sha256=digest(data), expected_output_words=len(data) // 4,
                   trailing_source_only_zeros=(-2 * (len(data) // 4)) & 3)
     provenance = dict(kind='native-nvram', validated=True, action=action,
-                      path=PATH_PREFIX + basename, basename=basename, caller_lr=CALLERS[action],
+                      path=PATH_PREFIX + basename, basename=basename, caller_lr=OBSERVED_CALLERS[action],
                       frame_sp=fields['sp'] + 0x18, record_size=record_size, packed_record_size=stride,
                       record_index_or_count=count, encrypted=True)
     if action == 'create':
@@ -177,7 +179,7 @@ def test_create_count_can_exceed_one_but_each_native_write_is_one_stride():
 
 
 @pytest.mark.parametrize('field,value', [
-    ('pc', 0x080D69CC), ('lr', 0), ('mode_word', 15), ('mode', 2),
+    ('pc', 0x080D69CC), ('lr', -1), ('lr', True), ('mode_word', 15), ('mode', 2),
     ('direction_selector', 7), ('operation', 'decrypt'), ('errors', ['unmapped']),
     ('word_aligned', False), ('live_source_sha256', '0' * 64), ('length', 12),
     ('source', 0x801700D0), ('source', 0xFFFFFFFC), ('destination', 0x08000000),
@@ -189,7 +191,7 @@ def test_native_input_metadata_guards_fail_before_operation_is_issued(field, val
     codec = VirtualNvramCodec(UNLOCKED_SHA256)
     fields, provenance = metadata(PLAIN)
     fields[field] = value
-    with pytest.raises(Trap, match='virtual NVRAM'):
+    with pytest.raises(Trap, match='virtual NVRAM|OT208 HLE'):
         codec.begin_native_call(fields, PLAIN, provenance=provenance)
     assert codec.snapshot()['pending'] is None and codec.snapshot()['registry_blocks'] == 0
 
@@ -197,7 +199,7 @@ def test_native_input_metadata_guards_fail_before_operation_is_issued(field, val
 @pytest.mark.parametrize('field,value', [
     ('kind', 'external'), ('validated', False), ('action', 'read'), ('encrypted', False),
     ('path', 'C:\\imported\\ST33A000'), ('basename', '../evil!'), ('basename', 'LONGER123'),
-    ('caller_lr', 0x081F622B), ('frame_sp', 0), ('record_size', 0),
+    ('caller_lr', 0x100000000), ('caller_lr', False), ('frame_sp', 0), ('record_size', 0),
     ('record_size', 5), ('packed_record_size', 12), ('record_index_or_count', 0),
     ('created_in_runtime', False),
 ])
@@ -205,8 +207,38 @@ def test_native_provenance_guards_fail_before_operation_is_issued(field, value):
     codec = VirtualNvramCodec(UNLOCKED_SHA256)
     fields, provenance = metadata(PLAIN)
     provenance[field] = value
-    with pytest.raises(Trap, match='virtual NVRAM'):
+    with pytest.raises(Trap, match='virtual NVRAM|OT208 HLE'):
         codec.begin_native_call(fields, PLAIN, provenance=provenance)
+
+
+@pytest.mark.parametrize('caller', [0, 0x08000001, 0x081F622B, 0xFFFFFFFF])
+def test_every_caller_can_create_update_and_read_owned_records(caller):
+    codec = VirtualNvramCodec(UNLOCKED_SHA256)
+    for action in ('create', 'update', 'read'):
+        payload = encoded if action == 'read' else PLAIN
+        fields, provenance = metadata(payload, action=action)
+        fields['lr'] = provenance['caller_lr'] = caller
+        operation = codec.begin_native_call(fields, payload, provenance=provenance)
+        assert dict(operation.provenance)['caller_lr'] == caller
+        if action == 'read':
+            assert operation.output_bytes == PLAIN
+        else:
+            encoded = operation.output_bytes
+        finish(codec, operation)
+
+
+def test_global_evidenced_blacklist_reaches_codec_before_issuing_operation(monkeypatch):
+    from ot208 import hle_access
+    fields, provenance = metadata(PLAIN)
+    fields['lr'] = 0x12345679
+    denial = hle_access.HLEAccessDenial('virtual-nvram.create', fields['lr'],
+        'synthetic misuse fixture', 'test fixture, not an actual firmware finding')
+    monkeypatch.setattr(hle_access, 'HLE_ACCESS', hle_access.HLEAccessPolicy((denial,)))
+    codec = VirtualNvramCodec(UNLOCKED_SHA256)
+    before = codec.snapshot()
+    with pytest.raises(Trap, match='access denied.*synthetic misuse fixture'):
+        codec.begin_native_call(fields, PLAIN, provenance=provenance)
+    assert codec.snapshot() == before
 
 
 def test_changed_record_layout_unknown_update_or_exhausted_registry_remain_diagnostic():

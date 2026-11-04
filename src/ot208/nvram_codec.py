@@ -10,13 +10,14 @@ import hashlib
 import re
 
 from phoneemu.errors import Trap
+from .hle_access import require_hle_access
 from .provisioning import UNLOCKED_SHA256
 
 
 DOMAIN = b'w5200emu/ot208/virtual-nvram/v1\0'
 PATH_PREFIX = 'Z:\\NVRAM\\NVD_DATA\\'
 MAX_RECORD_BYTES = 4 * 1024 * 1024
-CALLERS = {'create': 0x081F6229, 'update': 0x081F6387, 'read': 0x081F5FBF}
+ACTIONS = frozenset(('create', 'update', 'read'))
 RAM_RANGES = ((0, 0x100000), (0x40000000, 0x4000A000))
 READ_RANGES = RAM_RANGES + ((0x08000000, 0x08400000),)
 
@@ -100,7 +101,7 @@ class VirtualNvramCodec:
 
     def _metadata(self, fields, payload, provenance):
         _guard(isinstance(fields, dict) and isinstance(provenance, dict), 'native metadata is missing')
-        for name, value in dict(pc=0x080D685C, lr=0x080D691F, mode_word=14,
+        for name, value in dict(pc=0x080D685C, mode_word=14,
                                 mode=14, predicted_control=0xC0E).items():
             _guard(type(fields.get(name)) is int and fields[name] == value,
                    'native wrapper mismatch: ' + name)
@@ -134,14 +135,15 @@ class VirtualNvramCodec:
                'native word/trailer count mismatch')
         action, basename, path = (provenance.get(key) for key in ('action', 'basename', 'path'))
         _guard(provenance.get('kind') == 'native-nvram' and provenance.get('validated') is True
-               and isinstance(action, str) and action in CALLERS and provenance.get('encrypted') is True,
+               and isinstance(action, str) and action in ACTIONS and provenance.get('encrypted') is True,
                'unvalidated NVRAM provenance')
         _guard(isinstance(basename, str) and re.fullmatch(r'[A-Za-z0-9_]{8}', basename) is not None
                and path == PATH_PREFIX + basename, 'unsupported native record path')
         _guard((operation == 'encrypt' and action in ('create', 'update'))
                or (operation == 'decrypt' and action == 'read'), 'native action/direction mismatch')
-        _guard(provenance.get('caller_lr') == CALLERS[action]
-               and provenance.get('frame_sp') == sp + 0x18,
+        require_hle_access('virtual-nvram.' + action, fields.get('lr'))
+        require_hle_access('virtual-nvram.' + action, provenance.get('caller_lr'))
+        _guard(provenance.get('frame_sp') == sp + 0x18,
                'native NVRAM caller frame mismatch')
         record_size = provenance.get('record_size')
         _guard(_integer(record_size, 1, MAX_RECORD_BYTES - 5)
