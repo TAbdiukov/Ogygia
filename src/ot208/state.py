@@ -67,7 +67,8 @@ HEADSET_BIAS_THIRD_POLICY = 'coherent-native-boundary-headset-bias-and-third-ton
 HEADSET_ROUTE_POLICY = 'coherent-native-boundary-headset-route-ff-request-v55'
 HEADSET_ADC_VOICE_DAC_POLICY = 'coherent-native-boundary-headset-adc-and-voice-dac-route-v56'
 SECOND_HEADSET_OUTPUT_POLICY = 'coherent-native-boundary-second-headset-route-output-v57'
-POLICY = 'coherent-native-boundary-voice-nonzero-and-audio-profile-copy-v58'
+VOICE_NONZERO_PROFILE_COPY_POLICY = 'coherent-native-boundary-voice-nonzero-and-audio-profile-copy-v58'
+POLICY = 'coherent-native-boundary-headset-profile-vlb-output-v59'
 
 
 def state_adapter():
@@ -199,6 +200,7 @@ CLASSES = tuple('ot208.' + name for name in (
 ))
 EXCLUDED = {name.rsplit('.', 1)[1]: ('_image',) for name in CLASSES}
 EXCLUDED.update({
+    'OpaqueAFEVLBSet': ('_image', '_record_profile'),
     'OpaqueVoiceAnalogNonzeroRead': ('_image', '_read', '_regs', '_source', '_word', '_clock'),
     'OT208Machine': ('instruction_meter', 'regions', 'variant_metadata', 'frame_events', 'at_interfaces',
         'remap_gate', 'frame_gate', 'deadline_gate', 'irq_unmask_gate', 'sleep_gate',
@@ -210,7 +212,7 @@ EXCLUDED.update({
         '_third_wt_stop_code_hooks', '_third_wt_stop_write_hook',
         '_audio_programming_code_hooks', '_audio_programming_write_hook',
         '_keytone_cycle_code_hooks',
-         '_wt_stop_cycle_code_hooks', '_wt_stop_cycle_write_hooks',
+         '_wt_stop_cycle_code_hooks', '_wt_stop_cycle_write_hooks', '_wt_stop_cycle_stop_hook',
         '_receive_cancellation_code_hooks', '_receive_cancellation_write_hooks',
         '_receive_request_epoch_code_hooks',
         '_shutdown_lifecycle_code_hooks',
@@ -646,13 +648,19 @@ def _prior_schemas_with_second_headset_output(machine):
             *_prior_schemas_with_adc_voice_dac(machine))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_voice_nonzero_profile(machine):
     """Future copy/read observers cannot reconstruct a past native action."""
     added = ('opaque_voice_analog_nonzero_read',)
     prior = ((dict(configuration(machine), state_policy=SECOND_HEADSET_OUTPUT_POLICY), ()),
              *_prior_schemas_with_second_headset_output(machine))
     return tuple((config, tuple(dict.fromkeys((*omitted, *added))))
                  for config, omitted in prior)
+
+
+def _prior_schemas(machine):
+    """A later native OR8 store adds only its pristine nullable observer."""
+    return ((dict(configuration(machine), state_policy=VOICE_NONZERO_PROFILE_COPY_POLICY), ()),
+            *_prior_schemas_with_voice_nonzero_profile(machine))
 
 
 def configuration_variants(machine):
@@ -759,6 +767,7 @@ def before_save(machine):
     _validate_voice_dac_route(machine)
     _validate_voice_analog_nonzero(machine)
     _validate_runtime_audio_profile(machine)
+    _validate_vlb_profile_set(machine)
     _validate_headset_adc(machine)
     _validate_third_followup(machine)
     _validate_third_audio_off(machine)
@@ -835,8 +844,13 @@ def validate_archive(machine, manifest, blobs):
     legacy_third_followup = False
     legacy_headset_followup = False
     legacy_audio_profile_copy = False
+    legacy_vlb_profile_set = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            legacy_vlb_profile_set = True
+            if config['state_policy'] == VOICE_NONZERO_PROFILE_COPY_POLICY:
+                additions.update(omitted)
+                break
             legacy_audio_profile_copy = True
             if 'opaque_voice_analog_nonzero_read' in nodes[root['ref']]['attrs']:
                 raise ValueError('Legacy OT208 archive cannot supply a future native13 read')
@@ -923,6 +937,7 @@ def validate_archive(machine, manifest, blobs):
         field for field in additions if field not in nodes[root['ref']]['attrs'])
     machine._state_restore_contract['legacy_headset_followup'] = legacy_headset_followup
     machine._state_restore_contract['legacy_audio_profile_copy'] = legacy_audio_profile_copy
+    machine._state_restore_contract['legacy_vlb_profile_set'] = legacy_vlb_profile_set
     from .audio_epoch_state import prepare_scaffolds
     prepare_scaffolds(machine, manifest, additions)
     for node in nodes:
@@ -958,6 +973,10 @@ def validate_archive(machine, manifest, blobs):
                         if not registry.omitted(value, field, item)}
             if value is machine:
                 required.difference_update(additions)
+            elif cls.__name__ == 'OpaqueAFEVLBSet' and legacy_vlb_profile_set:
+                if '_profile_set' in node.get('attrs', {}):
+                    raise ValueError('Legacy OT208 archive cannot supply a future profile VLB output')
+                required.discard('_profile_set')
             elif cls.__name__ == 'DSPRuntimeAudioCopy' and legacy_audio_profile_copy:
                 if '_profile_copy' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archive cannot supply a future coefficient profile copy')
@@ -1578,6 +1597,30 @@ def _validate_runtime_audio_profile(machine, *, pristine=False):
         raise ValueError('Legacy OT208 state cannot reconstruct a coefficient profile copy')
 
 
+def _validate_vlb_profile_set(machine, *, pristine=False):
+    from .opaque_vlb_set import OpaqueAFEVLBSet
+    owner, afe = machine.opaque_afe_vlb_set, machine.board.afe
+    if owner is None:
+        if afe is not None and getattr(afe, 'vlb_masked_sets', 0) > 1:
+            raise ValueError('OT208 profile VLB publication lacks its native owner')
+        return
+    if type(owner) is not OpaqueAFEVLBSet or not hasattr(owner, '_profile_set'):
+        raise ValueError('OT208 VLB owner lost its profile-output ledger')
+    for callback, target, method in ((owner._read, machine, 'diagnostic_memory_read'),
+            (owner._afe, afe, 'snapshot'), (owner._known, afe, 'word_known_mask'),
+            (owner._record, afe, 'record_vlb_masked_set'),
+            (owner._record_profile, afe, 'record_vlb_profile_set'),
+            (owner._copies, machine.board.dsp_runtime_audio_copy, 'snapshot')):
+        if (target is None or getattr(callback, '__self__', None) is not target
+                or getattr(callback, '__func__', None) is not getattr(type(target), method)):
+            raise ValueError('OT208 profile VLB output lost its actual source/publisher binding')
+    owner.validate_profile_set()
+    if pristine and owner._profile_set is not None:
+        raise ValueError('Legacy OT208 state cannot reconstruct a profile VLB output')
+    if owner._profile_set is None and getattr(afe, 'vlb_masked_sets', 0) > 1:
+        raise ValueError('OT208 profile VLB publication lacks its owned request receipt')
+
+
 def _validate_third_followup(machine, *, legacy=False):
     owner = machine.dsp_third_upsample_fir_copy
     if owner is None:
@@ -1819,6 +1862,8 @@ def after_load(machine):
         pristine=('opaque_voice_analog_nonzero_read' in contract.get('added_components', ())))
     _validate_runtime_audio_profile(machine,
         pristine=contract.get('legacy_audio_profile_copy', False))
+    _validate_vlb_profile_set(machine,
+        pristine=contract.get('legacy_vlb_profile_set', False))
     _validate_headset_adc(machine,
         pristine=('virtual_headset_adc_input' in contract.get('added_components', ())))
     _validate_third_followup(machine, legacy=contract.get('legacy_third_followup', False))
@@ -1838,6 +1883,7 @@ def after_load(machine):
     machine.rebind_wt_stop_write_hook()
     machine.rebind_second_wt_stop_write_hook()
     machine.rebind_third_wt_stop_write_hook()
+    machine.rebind_wt_stop_cycle_write_hook()
     if machine.flash_bus is not None:
         if len(machine.flash_bus.baseline) != len(machine.firmware.data):
             raise ValueError('Invalid OT208 NOR array extent')

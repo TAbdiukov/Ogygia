@@ -10,6 +10,7 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .virtual_wt_stop_service import _digest
+from . import voice_limiter_standalone as standalone
 
 ADDRESS,READ_PC,STORE_PC,GATE_PC=0x580003B6,0x080D91A6,0x080D91AA,0x08184E56
 PATH=(0x080D91A8,STORE_PC,0x080D91AC,0x08184E40,0x08184E42,
@@ -59,7 +60,7 @@ class OpaqueVoiceLimiterBit0Set:
         return hashes
 
     def _sources(self,initial=False):
-        voice,wt=self._voice(),self._wt()
+        voice=self._voice()
         guard(type(voice)is dict and voice.get('enabled')is True
             and voice.get('firmware_sha256')==UNLOCKED_IMAGE_SHA256
             and type(voice.get('mcu_voice_requests'))is int and voice['mcu_voice_requests']==1
@@ -71,6 +72,13 @@ class OpaqueVoiceLimiterBit0Set:
             dict(address=0x80400000,width=2,value=1,pc=0x080D91A2,prior_authored_word=0).items())
             and type(request.get('registers'))is tuple and len(request['registers'])==16,
             'VAFEON source record changed')
+        if type(self._source)is dict and 'standalone_voice_source'in self._source:
+            proof=self._source['standalone_voice_source'];standalone.validate(self._image,request,proof)
+            return request,dict(voice_request_sha256=_digest(request),standalone_voice_source=deepcopy(proof))
+        wt=self._wt()
+        if type(wt)is dict and wt.get('request')is None:
+            proof=standalone.capture(self,request,wt)
+            return request,dict(voice_request_sha256=_digest(request),standalone_voice_source=proof)
         p=wt.get('pending_native_tone_on')if type(wt)is dict else None
         guard(type(p)is dict and type(p.get('admission'))is dict
             and type(p.get('consumer_store'))is dict and type(p.get('consumer_commit'))is dict
@@ -119,6 +127,7 @@ class OpaqueVoiceLimiterBit0Set:
             and frame[16:]==(0x45BAC).to_bytes(4,'little')+(0x080D977F).to_bytes(4,'little')
             and self._ordinary(0x45BAC,2)==b'\x10\0','native queued ToneOn caller/state changed')
         source.update(frame_sp=sp,frame_sha256=sha256(frame).hexdigest(),native_code_sha256=self._code())
+        if 'standalone_voice_source'in source:standalone.live(self,source['standalone_voice_source'])
         known_hash=self._metadata(0)
         self._entry,self._flags,self._frame,self._source,self._known_hash=entry,flags,frame,source,known_hash
         self._issued,self._step=True,0
@@ -138,6 +147,7 @@ class OpaqueVoiceLimiterBit0Set:
         guard(all(self._source[k]==v for k,v in source.items())
             and self._ordinary(sp,24)==self._frame and self._ordinary(0x45BAC,2)==b'\x10\0',
             'native source/frame changed before unknown registers were clobbered')
+        if 'standalone_voice_source'in source:standalone.live(self,source['standalone_voice_source'])
         if step>=2:guard(self._board_store and self._global_store and self._published,'dual native store observations are incomplete')
         self._metadata(1 if self._published else 0);self._last_pc=pc
         if pc==GATE_PC:self._completed,self._step=True,None
@@ -154,6 +164,7 @@ class OpaqueVoiceLimiterBit0Set:
         self._code();_,source=self._sources()
         guard(all(self._source[k]==v for k,v in source.items())
             and self._ordinary(sp,24)==self._frame,'native source changed before partial publication')
+        if 'standalone_voice_source'in source:standalone.live(self,source['standalone_voice_source'])
         self._metadata(1 if self._published else 0)
 
     def _publish(self):

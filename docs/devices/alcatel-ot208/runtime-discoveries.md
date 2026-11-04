@@ -3669,3 +3669,40 @@ return/single2, source corruption, preserved oldB nativeFF/archive, repeated
 NoSIM reads, genuine outgoing/speaker UI and the visible SIM1/released ring.
 Separate267 and72 component cases retain their own overlapping scopes.
 Later generic SIM stop4, profile2/VLB and standalone limiter work is excluded.
+
+**CONFIRMED:** the native speaker command selects coefficient index2 and
+executes its own90 stores, retaining the bootstrap90 and original index1
+format. The subsequent OR8 request runs unchanged for both actual index1
+and2 callers, retains hardware bit3 UNKNOWN and owns both store observations.
+V59 adds only its nullable request record and rebuilt publisher binding.
+Native profile2 and its VLB states restore21776/21899 nodes exactly; no
+sensor value, IRQ, physical audio or DSP completion is supplied. See
+[coefficient outputs](dsp-runtime-audio-copy.md) and
+[profile VLB](vlb-profile-reassert.md).
+
+**CONFIRMED:** the headset notification also reaches a first standalone
+VAFE1/limiter OR1 callback with no owned MIDI stop. Its actual VAFE request,
+AM callback/frame and private unissued-stop check now provide a separate
+source proof. It neither creates a stop parent nor spends a notification;
+bit0 becomes known and upper15 remain unknown. The native9-instruction
+clobber state restores110013 nodes exactly. Old stop-backed proofs remain
+unchanged. See [standalone limiter](standalone-voice-limiter.md).
+
+**CONFIRMED:** a second SIM1 DOWN reaches fresh generic WT4 with registered
+player127D8. The new address join derives its handle from retained program4
+and observes the actual127D9 store through a deferred narrow hook. The existing
+virtual-request-cycles policy is selected prospectively at a pristine preC4
+state; defaults and earlier spent inputs are preserved. Actual7/42 events,
+AM enqueue/dequeue and839 execute before the separate opaque-clear boundary.
+See [registered WT cycle](wt-cycle-registered-player.md). Further second-digit
+cleanup/rendering is not implied by this stop acceptance.
+
+The coherent V59 gate passes46 configured cases with0skips in504.38s on
+immutable ab1af335b9a4bf948d6c0b4e48ff437a546b8609. It combines actual
+index1/index2 copies and OR8 stores/full graphs, standalone limiter/strict
+unknown-word/source rejection, prospective registered SIM WT4 seven/42
+transport/rebound hooks, private unissued-source negatives and exact V58
+migration. Compilation, import origin and selected hashes are unchanged.
+Component251/58/50 gates and installed slices retain separate overlapping
+scopes. Later post-cancel profile0, standalone24 and SIM Off4/Analog4 work
+is excluded from this candidate.

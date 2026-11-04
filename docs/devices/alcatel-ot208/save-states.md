@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-voice-nonzero-and-audio-profile-copy-v58`. It retains complete
+`coherent-native-boundary-headset-profile-vlb-output-v59`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -41,6 +41,14 @@ only pristine history. A current state must retain both fields, and old
 archives cannot inject either future field, even as None. Completed tone
 receipts retain their original seals without claiming ownership of later
 shared audio-register values; see [retired tone lifetime](retired-tone-shared-registers.md).
+
+V59 adds one nullable profile VLB-output receipt to the existing OR8 owner.
+Older states retain their original completed set and gain no new output.
+Current archives require the field; old archives reject it even when None.
+The new masked-set publication must match its actual native request and
+independent Board/global store observations. A generic IIR bus-request count
+does not by itself establish this masked-set receipt. The host publisher is
+rebuilt and bound to the restored AFE owner, never loaded from the archive.
 
 The accessory ADC owner is distinct from the existing battery/temperature
 inputs. A native selector must create its own fresh conversion epoch and

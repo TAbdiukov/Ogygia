@@ -28,7 +28,7 @@ class OpaqueAFEVLBSet:
     this guard never writes guest memory, learns bit3 or supplies audio output.
     """
     def __init__(self, firmware_data, *, memory_read, afe_snapshot, runtime_copy_snapshot,
-                 record_partial, word_known_mask, registers, enabled=False):
+                 record_partial, word_known_mask, registers, enabled=False, record_profile=None):
         if type(enabled) is not bool:
             raise ValueError('Opaque VLB OR8 enable must be boolean')
         if not isinstance(firmware_data, (bytes, bytearray, memoryview)):
@@ -39,6 +39,8 @@ class OpaqueAFEVLBSet:
         if any(not callable(callback) for callback in (memory_read, afe_snapshot, runtime_copy_snapshot,
                 record_partial, word_known_mask, registers)):
             raise ValueError('Opaque VLB OR8 requires ordinary memory, state and partial-word callbacks')
+        if record_profile is not None and not callable(record_profile):
+            raise ValueError('Opaque profile VLB OR8 requires an optional native request publisher')
         self.enabled, self._read = enabled, memory_read
         self._afe, self._copies = afe_snapshot, runtime_copy_snapshot
         self._record, self._known, self._registers = record_partial, word_known_mask, registers
@@ -46,10 +48,11 @@ class OpaqueAFEVLBSet:
         self._step = self._sp = self._last_pc = None
         self._board_store = self._global_store = False
         self._other_registers = self._initial_r1 = None
+        self._record_profile, self._profile_set = record_profile, None
 
     @property
     def sequence_pending(self):
-        return self._step is not None
+        return self._step is not None or self._profile_set is not None and self._profile_set['step'] is not None
 
     @staticmethod
     def _matches(state, expected):
@@ -113,8 +116,11 @@ class OpaqueAFEVLBSet:
             'completed runtime FIR source/destination/hash proof changed')
 
     def read_override(self, address, width, *, pc, sp, r2=None):
-        if not self.enabled or address != ADDRESS or self._issued:
+        if not self.enabled or address != ADDRESS:
             return None
+        if self._issued:
+            from .vlb_profile_set import read
+            return read(self,address,width,pc=pc,sp=sp,r2=r2)
         mask = self._known(ADDRESS)
         if type(mask) is int and mask == 0xFFFF:
             return None
@@ -133,6 +139,9 @@ class OpaqueAFEVLBSet:
         return 0  # Representative only: the exact OR8 kills the sole unknown lane.
 
     def observe_instruction(self, pc, *, r0=None, r1=None, r2=None, cpsr=None, sp=None):
+        if self._profile_set is not None and self._profile_set['step'] is not None:
+            from .vlb_profile_set import observe_instruction
+            return observe_instruction(self,pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
         if not self.sequence_pending:
             return
         _guard(pc == FOLLOWING_PCS[self._step] and sp == self._sp,
@@ -167,6 +176,9 @@ class OpaqueAFEVLBSet:
             'store is not the single verified native OR8 request')
 
     def write_override(self, address, width, value, *, pc, sp=None):
+        if self._profile_set is not None and self._profile_set['step'] is not None:
+            from .vlb_profile_set import write
+            return write(self,address,width,value,pc=pc,sp=sp)
         if not self.sequence_pending:
             return False
         _guard(address == ADDRESS, 'unrelated write before the native request completed')
@@ -183,6 +195,9 @@ class OpaqueAFEVLBSet:
         return True
 
     def observe_guest_write(self, address, size, value, *, pc):
+        if self._profile_set is not None and self._profile_set['step'] is not None:
+            from .vlb_profile_set import global_write
+            return global_write(self,address,size,value,pc=pc)
         if not self.sequence_pending:
             return
         self._store(address, size, value, pc)
@@ -190,11 +205,19 @@ class OpaqueAFEVLBSet:
         self._global_store = True
 
     def snapshot(self):
-        return dict(policy='EMULATOR POLICY: bounded VLB OR8 convergence and native request observation',
+        result = dict(policy='EMULATOR POLICY: bounded VLB OR8 convergence and native request observation',
             enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256, issued=self._issued,
-            sequence_pending=self.sequence_pending, completed=self._issued and not self.sequence_pending,
+            sequence_pending=self.sequence_pending, completed=self._issued and self._step is None,
             board_store_mutated=self._board_store, global_store_observed=self._global_store,
             frame_sp=self._sp, representative=0 if self._issued else None,
             known_mask=self._known(ADDRESS) if self._issued else None,
             physical_bit3_readback='UNKNOWN; generic reads remain diagnostic',
             effects='no physical readback, audio/filter execution, result, completion or IRQ')
+        if self._profile_set is not None:
+            from .vlb_profile_set import snapshot
+            result['profile_set']=snapshot(self)
+        return result
+
+    def validate_profile_set(self):
+        from .vlb_profile_set import validate
+        validate(self)

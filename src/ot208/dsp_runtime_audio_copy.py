@@ -166,7 +166,8 @@ class DSPRuntimeAudioCopy:
         if self._profile_copy is not None:
             from .dsp_audio_profile_copy import snapshot
             result.update(profile_copy=snapshot(self), current_total_writes=self.total_writes+len(self._profile_copy['stores']))
-            result['source_scope'] = 'retained initial index0 copy; current observed index1 stores overlay authored words'
+            selection = result['profile_copy']['native_selection']
+            result['source_scope'] = f'retained initial index0 copy; current observed index{selection} stores overlay authored words'
         return result
 
     def authored_word(self, address):

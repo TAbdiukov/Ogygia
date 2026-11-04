@@ -92,6 +92,21 @@ class AFEConfiguration:
         self._vlb_partial_recorded = False
         self.vlb_masked_sets += 1
 
+    def record_vlb_profile_set(self, *, value=8, pc=0x08185530):
+        """Count the separately proved profile OR8; physical bit3 stays unknown."""
+        self.initialize_vlb_knowledge()
+        if (self.retain_iir_request is not True or type(value) is not int or value != 8
+                or type(pc) is not int or pc != 0x08185530 or self.vlb_masked_sets != 1
+                or any(type(v) is not int for v in (self.vlb_masked_sets,self._vlb_unknown_mask,
+                    self.vlb_masked_clears,self.iir_request_count,self.iir_request_clears))
+                or self._vlb_unknown_mask != 8 or self._vlb_partial_recorded is not False
+                or self.vlb_masked_clears != 1 or self.iir_request_count != 2
+                or self.iir_request_clears != 0 or type(self.backing.get(0x80400018)) is not int
+                or self.backing[0x80400018] != 8):
+            raise Trap('Unsupported OT208 AFE profile VLB-set provenance/value')
+        self.iir_request_count += 1
+        self.vlb_masked_sets += 1
+
     @staticmethod
     def _known(address):
         return type(address) is int and address in WRITES

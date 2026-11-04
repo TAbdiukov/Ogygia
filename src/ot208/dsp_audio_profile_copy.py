@@ -1,4 +1,4 @@
-"""One native index1 coefficient pair; retained initial output stays owned."""
+"""One observed native profile1/2 pair; initial output stays owned."""
 from copy import deepcopy
 from collections import deque
 from hashlib import sha256
@@ -57,8 +57,20 @@ def _legacy(owner, initial):
         frame_sha256=sha256(owner._frame).hexdigest(),bridge=owner._bridge_proof,history=history,registers=initial))
 
 
-def _frame(frame):
-    return (type(frame) is bytes and len(frame)==0x50 and frame[:12]==struct.pack('<3I',1,1,1)
+def _sources(selection):
+    return tuple(a+WORD_COUNT*2*selection for a in SOURCES)
+
+
+def _selection(frame):
+    if type(frame) is bytes and len(frame)==0x50:
+        values=struct.unpack_from('<3I',frame)
+        if values[0] in (1,2) and values==(values[0],)*3:return values[0]
+    return None
+
+
+def _frame(frame,selection=1):
+    return (type(selection)is int and selection in (1,2) and type(frame) is bytes
+        and len(frame)==0x50 and frame[:12]==struct.pack('<3I',selection,selection,selection)
         and int.from_bytes(frame[0x10:0x14],'little')==0x8330
         and all(int.from_bytes(frame[o:o+4],'little')==v for o,v in SAVED_RETURNS[:-1])
         and int.from_bytes(frame[0x4C:0x50],'little')==0x081B5437)
@@ -85,13 +97,14 @@ def _hashes(owner, *, live=False):
 
 def candidate(owner, stage, r0, r1):
     return owner._profile_copy is not None or (stage==0 and type(r0) is int and type(r1) is int
-        and r0==PROFILE_SOURCES[0]+2 and r1==PROFILE_SOURCES[1])
+        and any((r0,r1)==(s[0]+2,s[1]) for s in (_sources(1),_sources(2))))
 
 
-def _row(stage,index,value,sp):
+def _row(stage,index,value,sp,selection=1):
+    sources=_sources(selection)
     address=DESTINATIONS[stage]+2*index
-    regs=((PROFILE_SOURCES[0]+2*(index+1),PROFILE_SOURCES[1],index,address) if stage==0 else
-          (index,PROFILE_SOURCES[1]+2*(index+1),address,value))
+    regs=((sources[0]+2*(index+1),sources[1],index,address) if stage==0 else
+          (index,sources[1]+2*(index+1),address,value))
     return dict(stage=stage,index=index,address=address,width=2,value=value,pc=STORE_PCS[stage],sp=sp,
                 **dict(zip(('r0','r1','r2','r3'),regs)))
 
@@ -106,13 +119,15 @@ def write(owner,address,width,value,*,pc,sp,r0,r1,r2,r3):
     count=0 if p is None else len(p['stores'])
     _guard(count<90,'the observed native index1 pair is spent; later profile copies remain unknown')
     stage,index=divmod(count,WORD_COUNT)
+    _guard(all(type(v) is int for v in (address,width,value,pc,sp,r0,r1,r2,r3))
+        and not sp&3 and 0<sp<sp+0x50<=0x100000,'native profile MED stack/operands are not bounded ordinary data')
+    frame=owner._ordinary(sp,0x50);selection=_selection(frame)
+    _guard(_frame(frame,selection),'native profile descriptor, saved MED caller or source-selection frame changed')
+    source_addresses=_sources(selection)
     _guard(all(type(v) is int for v in (address,width,value,pc,sp,r0,r1,r2,r3)) and 0<=value<=0xFFFF
         and dict(stage=stage,index=index,address=address,width=width,value=value,pc=pc,sp=sp,
-                 r0=r0,r1=r1,r2=r2,r3=r3)==_row(stage,index,value,sp),
+                 r0=r0,r1=r1,r2=r2,r3=r3)==_row(stage,index,value,sp,selection),
         'index1 source/count/destination/width/store operands changed')
-    _guard(not sp&3 and 0<sp<sp+0x50<=0x100000,'native index1 MED stack is not bounded ordinary RAM')
-    frame=owner._ordinary(sp,0x50)
-    _guard(_frame(frame),'native index1 descriptor, saved MED caller or source-selection frame changed')
     _guard(owner._ordinary(0x8330,4)==struct.pack('<I',0x62374)
         and owner._ordinary(0x45BA8,1)==b'\1' and owner._ordinary(0x45C00,1)==b'\0',
         'native coefficient table/admission flags changed')
@@ -125,19 +140,20 @@ def write(owner,address,width,value,*,pc,sp,r0,r1,r2,r3):
     _guard(_task(task,sp),'native index1 copy is not in the registered MED stack/entry')
     if p is None:
         initial=dict(owner.registers);legacy=_legacy(owner,initial)
-        sources=tuple(owner._ordinary(a,90)for a in PROFILE_SOURCES)
-        proposed=dict(initial_registers=initial,legacy_history_sha256=legacy,source_addresses=PROFILE_SOURCES,
+        sources=tuple(owner._ordinary(a,90)for a in source_addresses)
+        proposed=dict(initial_registers=initial,legacy_history_sha256=legacy,source_addresses=source_addresses,
             sources=sources,frame_sp=sp,frame=frame,bridge_proof=bridge,native_task=task,
             native_code_sha256=hashes,stores=[])
     else:
         _guard(p['frame_sp']==sp and p['frame']==frame and p['native_task']==task
+            and p['source_addresses']==source_addresses
             and p['bridge_proof']==bridge and p['native_code_sha256']==hashes,
             'native index1 frame/task/bridge source changed during the pair')
         sources=p['sources'];proposed=p
     expected=sources[stage][2*index:2*index+2]
-    _guard(owner._ordinary(PROFILE_SOURCES[stage]+2*index,2)==expected
+    _guard(owner._ordinary(source_addresses[stage]+2*index,2)==expected
         and value==int.from_bytes(expected,'little'),'native index1 source changed or bus value differs')
-    row=_row(stage,index,value,sp)
+    row=_row(stage,index,value,sp,selection)
     proposed['stores'].append(row)
     owner.registers[address]=value  # Current authored map overlays only this observed store.
     owner._profile_copy=proposed
@@ -157,11 +173,12 @@ def validate(owner):
     try:
         _guard(owner.enabled is True and type(p) is dict and set(p)==KEYS,
                'index1 coefficient record has an invalid schema/capability')
+        selection=_selection(p['frame'])
         _guard(p['legacy_history_sha256']==_legacy(owner,p['initial_registers'])
-            and type(p['source_addresses']) is tuple and p['source_addresses']==PROFILE_SOURCES
+            and type(p['source_addresses']) is tuple and p['source_addresses']==_sources(selection or 0)
             and type(p['sources']) is tuple and len(p['sources'])==2
             and all(type(b) is bytes and len(b)==90 for b in p['sources'])
-            and _uint(p['frame_sp']) and not p['frame_sp']&3 and _frame(p['frame'])
+            and _uint(p['frame_sp']) and not p['frame_sp']&3 and _frame(p['frame'],selection)
             and _task(p['native_task'],p['frame_sp']) and type(p['native_code_sha256']) is list
             and p['native_code_sha256']==_hashes(owner),
             'index1 coefficient sources/frame/task/code or original90 provenance changed')
@@ -174,7 +191,7 @@ def validate(owner):
         current=dict(p['initial_registers'])
         for n,row in enumerate(rows):
             stage,index=divmod(n,45);value=int.from_bytes(p['sources'][stage][2*index:2*index+2],'little')
-            expected=_row(stage,index,value,p['frame_sp'])
+            expected=_row(stage,index,value,p['frame_sp'],selection)
             _guard(type(row) is dict and set(row)==ROW_KEYS and all(type(row[k]) is int for k in row)
                 and row==expected,'index1 accepted store history changed or is out of order')
             current[row['address']]=row['value']
@@ -189,10 +206,11 @@ def validate(owner):
 
 def snapshot(owner):
     p=owner._profile_copy
-    return dict(classification='CONFIRMED MCU index1 coefficient outputs; no DSP results or physical audio',
-        source_indices=[1,1],native_selection=1,sources=list(PROFILE_SOURCES),destinations=list(DESTINATIONS),
+    selection=_selection(p['frame'])
+    return dict(classification=f'CONFIRMED MCU index{selection} coefficient outputs; no DSP results or physical audio',
+        source_indices=[selection,selection],native_selection=selection,sources=list(p['source_addresses']),destinations=list(DESTINATIONS),
         words_per_stage=45,writes=len(p['stores']),expected_writes=90,complete=len(p['stores'])==90,
         frame_sp=p['frame_sp'],native_frame_sha256=sha256(p['frame']).hexdigest(),
         captured_sha256_le16=[sha256(b).hexdigest()for b in p['sources']],
         accepted_stores=deepcopy(p['stores']),initial_history_sha256=p['legacy_history_sha256'],
-        current_map_scope='observed index1 stores overlay retained initial values; physical readback UNKNOWN')
+        current_map_scope=f'observed index{selection} stores overlay retained initial values; physical readback UNKNOWN')

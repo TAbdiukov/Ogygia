@@ -1,0 +1,162 @@
+"""Retained native player identity for the original-order fourth WT stop.
+
+The MED request allocation has already expired.  Its complete owned descriptor
+and the real previous stop/start records identify the player; today's registry
+is used only before the new stop pre-instruction is observed.
+"""
+import struct
+
+from phoneemu.errors import Trap
+from . import programming_cycle_request
+from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
+
+
+def _guard(ok, detail):
+    if not ok:
+        raise Trap('Unsupported OT208 WT cycle registered player: ' + detail)
+
+
+def _matches(row, expected):
+    return type(row) is dict and all(type(row.get(k)) is type(v) and row[k] == v
+        for k, v in expected.items())
+
+
+def _sha(value):
+    return type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
+def stop_byte(snapshot):
+    """Return the byte from an actual historical native request, never RAM."""
+    request = snapshot.get('request') if type(snapshot) is dict else None
+    address = request.get('address') if type(request) is dict else None
+    _guard(type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000
+        and not (address - 1) & 3 and _matches(request,
+            dict(width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4)),
+        'a previous stop lost its actual bounded native request address')
+    return address
+
+
+def descriptor(owner):
+    """Validate the owned program4 source without reading freed packet bytes."""
+    from .virtual_wt_stop_cycle import VirtualWTStopCycle
+    if type(owner) is not VirtualWTStopCycle:
+        return None
+    program = owner._programming()
+    request = program.get('captured_native_request') if type(program) is dict else None
+    proof = request.get('initial_followup_request') if type(request) is dict else None
+    if proof is None:
+        # A cold/unissued owner has no descriptor yet.  A completed nonlegacy
+        # third stop cannot silently become the legacy fixed-player branch.
+        previous = owner._previous_stops[-1]()
+        prior_request = previous.get('request') if type(previous) is dict else None
+        _guard(request is None or not _matches(previous, dict(issued_notifications=7, native_state2_observed=True))
+            or type(prior_request) is dict and type(prior_request.get('address')) is int
+                and prior_request['address'] == LEGACY_OBJECT + 1,
+            'the completed original-order playback lost its owned program4 descriptor')
+        return None
+    _guard(type(owner.cycle_serial) is int and owner.cycle_serial == 4
+        and _matches(program, dict(cycle_serial=4, phase='complete', completed=True))
+        and type(owner._previous_stops) is tuple and len(owner._previous_stops) == 3
+        and type(owner._previous_starts) is tuple and len(owner._previous_starts) == 3,
+        'a different epoch cannot adopt the original-order program4 identity')
+    previous = owner._previous_stops[-1]()
+    programming_cycle_request.validate_descriptor(owner._image, previous, proof)
+    _guard(proof['source_history_sha256'] == request.get('predecessor_history_sha256')
+        and proof['source_history_sha256'] == program.get('predecessor_history_sha256'),
+        'the owned player descriptor is detached from its actual programming source')
+    start = owner._previous_starts[-1]()
+    _guard(_matches(start, dict(cycle_serial=3, issued_idle_inputs=1, issued_start_replies=1,
+        issued_test_inputs=2, recorded_native_requests=1, initial_authored_polls=1))
+        and type(start.get('request')) is dict and start.get('accepted_native_store') == start['request']
+        and _matches(start['request'], dict(source='continuously-observed-keytone-cycle-store',
+            cycle_serial=3, address=0x5800041C, width=2, value=1, pc=0x08188108))
+        and all(type(start.get(k)) is dict for k in ('native_request_pre', 'native_request_commit',
+            'native_sleep_call', 'native_sleep_return', 'start_reply'))
+        and all(row.get('frame_sha256') == start['request'].get('frame_sha256') for row in
+            (start['native_request_pre'], start['native_request_commit'],
+             start['native_sleep_call'], start['native_sleep_return']))
+        and start['start_reply'].get('request_write_ordinal') == start['request'].get('write_ordinal'),
+        'the registered player lacks its actual completed third start/first wait')
+    return proof
+
+
+def object_address(owner):
+    """Current registration before pre; sealed pre.R4 and request thereafter."""
+    proof = descriptor(owner)
+    if proof is None:
+        return LEGACY_OBJECT
+    address = captured_object(owner)
+    _guard(address == proof['handle_address'],
+        'the current or captured player differs from the owned program4 source')
+    return address
+
+
+def registered(owner):
+    """Return False for the unchanged legacy registration/packet validator."""
+    if descriptor(owner) is None:
+        return False
+    object_ = object_address(owner)
+    _guard(owner._ordinary(0xE5D8 + 31, 1) == b'\x1f'
+        and owner._ordinary(0x40005FA4 + 31 * 12, 12)
+            == struct.pack('<3I', 31, 0x080E9BAD, 0x08230CFC)
+        and owner._u16(0xFC90) == 19 and owner._u32(0xFC80) == 0x080DCBB1
+        and owner._u32(0xFC98) == 0 and owner._u32(0xFC00) == 0x080DCD15
+        and owner._u32(0x6B624) == object_
+        and owner._ordinary(object_ + 8, 0x20) == struct.pack('<8I',
+            0, 0, 0x7FFFFFFF, 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
+        and owner._u16(object_ + 0x28) == 1
+        and owner._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+        and owner._u32(0x1C54C + 8) == 0x082929EE
+        and owner._ordinary(0x1C54C + 0x234, 64) == bytes(64),
+        'actual CIRQ/HISR/WT callbacks, Wood asset, parser or null channels changed')
+    return True
+
+
+def validate_retained(owner):
+    """Join owned records at saves without rereading an expired MED frame."""
+    proof = descriptor(owner)
+    if proof is None:
+        return
+    if owner._pre is None:
+        _guard(owner._request is None and owner._saw_store is False
+            and all(value is None for value in (owner._am_before, owner._register_queue_before,
+                owner._am_cursor, owner._am_slot)),
+            'an unclaimed stop imported native store or queue history')
+        return
+    pre = owner._pre
+    registers = pre.get('registers') if type(pre) is dict else None
+    _guard(type(registers) is tuple and len(registers) == 16
+        and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in registers)
+        and registers[4] == proof['handle_address'] and registers[13] == 0x27FE4
+        and registers[15] == 0x080E90CE
+        and type(pre.get('device_tick')) is int and pre['device_tick'] >= 0
+        and type(pre.get('kernel_tick')) is int and 0 <= pre['kernel_tick'] <= 0xFFFFFFFF
+        and type(pre.get('parents')) is dict
+        and set(pre['parents']) == {'completed_stops', 'completed_starts', 'initial_reply',
+            'afe', 'vbi', 'analog', 'programming'}
+        and all(_sha(value) for value in pre['parents'].values()),
+        'the retained stop lost its actual typed pre-instruction source')
+    _guard(type(owner._am_cursor) is int and 0 <= owner._am_cursor <= 0xFFFFFFFF
+        and type(owner._am_slot) is int and owner._am_slot == 0x45BAC + 16 + 8 * (owner._am_cursor & 7)
+        and type(owner._am_before) is bytes and len(owner._am_before) == 80
+        and type(owner._register_queue_before) is bytes and len(owner._register_queue_before) == 40
+        and owner._am_before[:16] == struct.pack('<4I', 0x10, 0, owner._am_cursor, owner._am_cursor),
+        'the retained actual AM baseline, cursor or shutdown slot changed')
+    queue = struct.unpack('<10I', owner._register_queue_before)
+    _guard(queue[0] == queue[1]
+        and all(queue[2 + 2 * n] == 0x80500208 and queue[3 + 2 * n] in (0, 0xFF) for n in range(4))
+        and queue[3 + 2 * ((queue[1] - 1) & 3)] == 0xFF,
+        'the retained analog baseline lost its actual drained FF output')
+    if owner._request is not None:
+        request = owner._request
+        _guard(owner._saw_store is True and _matches(request, dict(
+            source='continuously-observed-native-stop-cycle', cycle_serial=4,
+            address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
+            frame_sp=0x27FE4, store_device_tick=pre['device_tick']))
+            and type(request.get('commit_device_tick')) is int
+            and request['commit_device_tick'] >= pre['device_tick']
+            and request.get('parents') == pre['parents']
+            and type(request.get('am_cursor_before')) is int
+            and request['am_cursor_before'] == owner._am_cursor
+            and type(request.get('shutdown_slot')) is int and request['shutdown_slot'] == owner._am_slot,
+            'the retained native request is detached from its actual pre/store/commit')

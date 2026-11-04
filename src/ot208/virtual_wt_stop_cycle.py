@@ -8,7 +8,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import wt_pending_tone,wt_call_stop_context
+from . import wt_pending_tone,wt_call_stop_context,wt_cycle_object
 from .wt_tone_off_completion import native_completion
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
     OBJECT, FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
@@ -67,6 +67,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 'native AM consumer or evidenced MED stop caller changed')
 
     def _registered(self):
+        if wt_cycle_object.registered(self):
+            return
         super()._registered()
         frame_sp=(self._pre['registers'][13] if self._pre is not None else self._regs(13))
         request_header=0x240000 if frame_sp==FRAME_SP+8 else 0x240001
@@ -77,6 +79,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64),
             'current native Wood MIDI source/parser/format or null channels changed')
 
+    def _object_address(self):
+        return wt_cycle_object.object_address(self)
+
     def _parents(self):
         if self._pre is not None:wt_pending_tone.validate(self)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
@@ -84,6 +89,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
             and len(starts) == len(stops), 'native epoch serial or immutable prior history prefix changed')
         fixed_stops, fixed_starts = [], []
+        initial = wt_cycle_object.descriptor(self) is not None
         for stop in stops:
             _guard(_matches(stop, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
@@ -93,7 +99,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
                     notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(stop['virtual_inputs'])),
                 'a prior independent seven-event stop budget or native request was reset or changed')
             for key, expected in (
-                ('captured_native_stop_clear', dict(address=STOP_BYTE, width=1, value=0, pc=0x0813D390)),
+                ('captured_native_stop_clear', dict(address=wt_cycle_object.stop_byte(stop) if initial else STOP_BYTE,
+                    width=1, value=0, pc=0x0813D390)),
                 ('captured_native_control3', dict(address=CONTROL, width=2, value=3, pc=0x080DCCA8)),
                 ('captured_pending_vbi839', dict(address=VBI_STOP, width=2, value=0x839, pc=0x080D9844))):
                 _guard(_matches(stop.get(key), expected)or key=='captured_pending_vbi839'
@@ -161,6 +168,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def _first_context(self, *, committed):
         frame_sp=self._regs(13)
+        object_=self._object_address()
         call_stop=wt_call_stop_context.admission(self)
         callers={FRAME_SP:0x081B6761,FRAME_SP+8:0x0810BE55}
         _guard(type(frame_sp) is int and frame_sp in callers,
@@ -169,13 +177,13 @@ class VirtualWTStopCycle(VirtualWTStopService):
             _guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')
                 and self._ordinary(0x712C6,4)==bytes(4),
                 'distinct native shutdown caller lacks its actual shutdown flag and cleared screen route')
-        expected = {0: 1, 1: 1, 2: 0, 3: 6, 4: OBJECT, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
+        expected = {0: 1, 1: 1, 2: 0, 3: 6, 4: object_, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
             10: 0x274B0, 11: MED_TCB-8, 13: frame_sp, 14: 0x081B5EA9,
             15: STOP_COMMIT_PC if committed else STOP_PC}
         _guard(all(type(self._regs(n)) is int and self._regs(n) == v for n, v in expected.items())
             and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
-            and self._ordinary(OBJECT, 2) == (b'\x03\x01' if committed else b'\x03\0')
+            and self._ordinary(object_, 2) == (b'\x03\x01' if committed else b'\x03\0')
             and self._ordinary(0x6B63C, 2) == bytes(2)
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
             and all(self._u32(frame_sp+o) == v for o, v in
@@ -219,7 +227,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             tone=native_completion(self)
             _guard(tone or self._event == self._completed == 7 and self._stage == 7 and len(self._inputs) == 7
                 and self._tick_done and self._hisr_done and self._shutdown_dequeue is not None
-                and self._ordinary(OBJECT, 2) == b'\x02\0' and self._u16(AM_BASE) == 0
+                and self._ordinary(self._object_address(), 2) == b'\x02\0' and self._u16(AM_BASE) == 0
                 and self._u32(PRODUCER) == self._u32(CONSUMER) == (self._am_cursor+1)&0xFFFFFFFF
                 and self._vbi_stop is not None, 'native state2 lacks this actual fresh queued shutdown and839')
             self._native_state2 = True
@@ -239,13 +247,15 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):
         if wt_pending_tone.observe_store(self,address,width,value,pc,sp):return True
-        if address <= STOP_BYTE < address+width:
+        if self._pre is None and self._request is None:return False
+        stop_byte=self._object_address()+1
+        if address <= stop_byte < address+width:
             if self._request is None and self._pre is not None:
                 frame_sp=self._pre['registers'][13]
                 _guard(all(type(v) is int for v in (address,width,value,pc,sp))
-                    and (address,width,value,pc,sp)==(STOP_BYTE,1,1,STOP_PC,frame_sp)
+                    and (address,width,value,pc,sp)==(stop_byte,1,1,STOP_PC,frame_sp)
                     and frame_sp in (FRAME_SP,FRAME_SP+8)
-                    and self._ordinary(STOP_BYTE,1)==b'\0' and not self._saw_store,
+                    and self._ordinary(stop_byte,1)==b'\0' and not self._saw_store,
                     'the fresh stop store lost its actually observed native caller frame')
                 self._saw_store=True
                 return True
@@ -358,3 +368,4 @@ class VirtualWTStopCycle(VirtualWTStopService):
     def validate_state(self):
         wt_pending_tone.validate(self)
         wt_call_stop_context.validate(self)
+        wt_cycle_object.validate_retained(self)

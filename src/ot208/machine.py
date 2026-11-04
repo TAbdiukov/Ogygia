@@ -2138,6 +2138,7 @@ class OT208Machine(CoreMachine):
                     memory_read=self.diagnostic_memory_read, afe_snapshot=self.board.afe.snapshot,
                     runtime_copy_snapshot=self.board.dsp_runtime_audio_copy.snapshot,
                     record_partial=self.board.afe.record_vlb_masked_set,
+                    record_profile=self.board.afe.record_vlb_profile_set,
                     word_known_mask=self.board.afe.word_known_mask, registers=lambda n: self.cpu.reg(n))
             self.opaque_bfe_backup = OpaqueBFEBackup(self.firmware.data, enabled=True,
                 memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),
@@ -3239,12 +3240,35 @@ class OT208Machine(CoreMachine):
             self.observe_wt_stop_cycle_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
         self._wt_stop_cycle_write_hooks = [self.uc.hook_add(UC_HOOK_MEM_WRITE,
             self.observe_wt_stop_cycle_store, begin=lo, end=hi)
-            for lo, hi in ((0x12749-63, 0x12749), service.ordinary_write_range)]
+            for lo, hi in (service.ordinary_write_range,)]
+        self._wt_stop_cycle_stop_hook = None
+
+    def rebind_wt_stop_cycle_write_hook(self):
+        """Follow the active request's actual stop byte, including overlaps."""
+        previous = getattr(self, '_wt_stop_cycle_stop_hook', None)
+        service = self.virtual_wt_stop_cycle
+        stop_byte = None
+        if service is not None and service._pre is None:
+            if service._request is not None:
+                service._object_address()  # A request cannot replace its pre-store source.
+        elif service is not None:
+            stop_byte = service._object_address() + 1
+        if previous is not None and previous[0] == stop_byte:
+            return
+        if previous is not None:
+            self.uc.hook_del(previous[1])
+            self._wt_stop_cycle_stop_hook = None
+        if stop_byte is not None:
+            hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_wt_stop_cycle_store,
+                begin=max(0, stop_byte - 63), end=stop_byte)
+            self._wt_stop_cycle_stop_hook = (stop_byte, hook)
 
     def observe_wt_stop_cycle_instruction(self, uc, address, width, user):
         manager = self.audio_runtime_epochs
         before = manager.next_deadline()
         if self._check_opaque(manager.observe_native_instruction, address):
+            if address == 0x080E90CE:
+                self.rebind_wt_stop_cycle_write_hook()
             if address == 0x080E90D0:
                 native_audio_bridge.observe_native_stop(self, self.virtual_wt_stop_cycle)
             if manager.next_deadline() != before:
@@ -3962,7 +3986,18 @@ class OT208Machine(CoreMachine):
         owner = self.opaque_voice_limiter_bit0
         source = owner._source if owner is not None else None
         if source is None:
-            return self.virtual_wt_stop_cycle.snapshot() if self.virtual_wt_stop_cycle is not None else {}
+            stop = self.virtual_wt_stop_cycle
+            if stop is None:
+                return {}
+            state = stop.snapshot()
+            if stop._request is None:
+                from .limiter_stop_source import genuinely_unissued
+                state['native_stop_unissued'] = genuinely_unissued(stop)
+            return state
+        if type(source) is dict and 'standalone_voice_source' in source:
+            # This path owns a real VAFE request and native callback proof;
+            # it does not turn an unissued MIDI stop into an invented parent.
+            return None
         expected = source.get('stop_request_sha256')
         manager = self.audio_runtime_epochs
         matches = [] if manager is None else [row.stop for row in manager.epochs

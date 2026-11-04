@@ -207,3 +207,61 @@ Its109878-node graph also restores exactly. The popup remains visible;
 normal timeout back to a stable connected editor/Idle seed remains pending
 this separately proven control path. No additional VLB representation is
 admitted by the coefficient-copy extension.
+
+## Native speakerphone profile2
+
+The real NoSIM SOS Hands-Free action reaches the same helper with input and
+output index2. The unchanged native selector at `081B6E44` maps mode2 to
+R0/R1=2/2; `0810BCD8` computes each source as its original base plus
+`5A*index`. At first store `081854FC`, R0 is advanced to`62544`, R1 is
+`6275E`, and the captured MED frame begins2/2/2. All saved returns match the
+profile1 path, including the outer`081B5437`. This identifies current ordinary
+RAM sources`62542`/`6275E`; it does not substitute coefficients or establish
+physical speaker output.
+
+The existing nullable record now accepts either independently observed
+profile1 or2 when it is pristine. It derives the typed selection from all
+three equal frame words and binds source addresses, every native store and
+the complete frame to that same selection. Its closed fields and profile1
+snapshot values remain unchanged. The single record cannot be replaced,
+reset or reused for a later copy: a run that already owns profile1 retains
+that receipt. No future index is admitted by this extension.
+
+The clean speaker pre-store is
+`runs/native-nosim-sos-speaker-profile2-pre-20261104-170800/pre-speaker-profile2-store.ppst`,
+SHA256`d4c6a5e11facc3abbf2b5fe822f394da902eee2986030cf27d5ad809cd4217bc`,
+CPU209831040/device475951121. The pilot initially rejected its newer native13
+receipt before CPU execution; a new immutable source adds the exact already
+checked native13 repeated-read leaf used to emit this archive. A second
+pre-CPU harness failure involved an absent optional SIM owner; its log is
+retained and the corrected harness preserves thatNone state.
+
+Actual native execution then completes90 stores at
+CPU209831672/device475951753, PC`0818551C`. The original90 words, source,
+frame and history remain intact; current authored values overlay only actual
+new writes. No contacts, ADC sample, DSP reply or IRQ are supplied.
+`runs/native-nosim-speaker-profile2-copy59-v3-20261104/after-speaker-profile90.ppst`,
+SHA256`f3df62c81d7787686cb396f3538bbe105f84e50393e7f837a7321dc428a3cb81`,
+restores all21776 graph nodes exactly. Its source/import hashes stay unchanged.
+Seven more native instructions produce a clean pre-OR8 archive,
+`pre-speaker-vlb-read.ppst`, SHA256
+`9784be3908ca6e9196354b96210e5cfa1a6045693f73c355fea57bc00d51b95e`,
+CPU209831679/device475951760, PC`0818552A`. That separately guarded request
+remains outside the coefficient-output capture itself.
+
+The component gate passes240cases with0skips in16.75s: observed profile2,
+retained profile1/index0 behavior, and the prior VLB proof. The isolated
+original helper executes profile2's90 stores and both count45 requests using
+explicit synthetic ordinary RAM coefficients; no DSP reads occur. Use
+`tests/test_ot208_dsp_audio_speaker_profile_copy.py` for those contracts and
+`OT208_SPEAKER_PROFILE_COPY_RUN` for the genuine pre-store directory in its
+separate installed native/state regression.
+
+The installed gate passes6cases with0skips in72.90s: three rerun the actual
+speaker profile2 and three retain the earlier genuine profile1 path. Both
+preserve complete original/current data, restore the whole graph and reject
+a missing profile ledger. This gate uses immutable
+`research/checked-speaker-profile2-accept59-20261104/source`; its production
+copy files are identical to the successful native pilot. The separate
+251-case component gate also includes the now captured profile2 OR8 source
+contract; that additional proof grants no physical hardware knowledge.
