@@ -1,0 +1,10 @@
+{
+  "device_id": "alcatel-ot208",
+  "steps": [
+    "Unlocked ALNL1, from Home (Insert SIM / Plaats SIM): Enter > Down x4 > Enter opens Settings (Instellingen).",
+    "Down x4 > Enter opens More settings (Overige instell.); Down once > Enter opens Languages (Talen).",
+    "From Automatic (Automatisch): Down once > Enter selects English. Wait for Done and the redraw. If another entry is selected, find English with Up/Down > Enter.",
+    "Tap and release each key; wait for each screen. The locked image stops at its startup logo."
+  ],
+  "evidence": "docs/devices/alcatel-ot208/language-instructions.md"
+}

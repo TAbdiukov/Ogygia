@@ -39,6 +39,14 @@ def about_details():
 
 
 def language_guide(device_id):
+    return _operating_guide(device_id, 'language-guide.json')
+
+
+def no_sim_guide(device_id):
+    return _operating_guide(device_id, 'no-sim-guide.json')
+
+
+def _operating_guide(device_id, filename):
     """Missing or malformed optional help must never prevent a phone from running."""
     # A future device may supply the same optional file without adding host
     # renderer code. Validate identifiers before constructing its path.
@@ -46,7 +54,7 @@ def language_guide(device_id):
     if device_id not in device_ids():
         return None
     try:
-        value = json.loads((definition_directory() / device_id / 'language-guide.json').read_text(encoding='utf8'))
+        value = json.loads((definition_directory() / device_id / filename).read_text(encoding='utf8'))
     except (OSError, ValueError, TypeError):
         return None
     if (not isinstance(value, dict) or value.get('device_id') != device_id

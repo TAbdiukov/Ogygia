@@ -147,11 +147,13 @@ class SharedPhoneWindow:
         self.menu_group = 'emulation'
         self.menu_focus = 0
         self.language_help_open = False
+        self.no_sim_help_open = False
         self.about_open = False
         self.info_scroll = self.info_scroll_limit = 0
-        from .host_actions import HELP_LINKS, language_guide
+        from .host_actions import HELP_LINKS, language_guide, no_sim_guide
         self.help_links = HELP_LINKS
         self.language_steps = language_guide(spec.device_id)
+        self.no_sim_steps = no_sim_guide(spec.device_id)
         self.open_firmware_path = None
         self._nvram_path = None
         self._file_path = None
@@ -356,7 +358,7 @@ class SharedPhoneWindow:
                            'close': pg.Rect(20, 87, 288, 36)}
         phone_actions = (tuple(name for name in self.spec.toolbar_actions
                                if name not in ('sim', 'delete_nvram'))
-                         + ('language',))
+                         + (('no_sim',) if self.no_sim_steps else ()) + ('language',))
         self.phone_menu_rect = pg.Rect(186, 38, 304, len(phone_actions) * 43 + 20)
         if self.phone_menu_rect.right > self.screen.get_width() - 12:
             self.phone_menu_rect.right = self.screen.get_width() - 12
@@ -811,6 +813,7 @@ class SharedPhoneWindow:
 
     def _close_menu(self):
         self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
+        self.no_sim_help_open = False
         self.about_open = False
         self.info_scroll = self.info_scroll_limit = 0
         self.socket_editing = None
@@ -895,8 +898,8 @@ class SharedPhoneWindow:
                         self.socket_focus, self.socket_replace = index, True
             self.dirty = True
             return
-        if self.language_help_open or self.about_open:
-            rect, close = ((self.language_help_rect, self.language_close_rect) if self.language_help_open
+        if self.phone_help_open or self.about_open:
+            rect, close = ((self.language_help_rect, self.language_close_rect) if self.phone_help_open
                            else (self.about_rect, self.about_close_rect))
             if close.collidepoint(pos) or not rect.collidepoint(pos):
                 self._close_menu()
@@ -986,7 +989,7 @@ class SharedPhoneWindow:
                 self.socket_replace = False
             self.dirty = True
             return
-        if self.language_help_open or self.about_open:
+        if self.phone_help_open or self.about_open:
             if key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
                 self._close_menu()
             elif key in (pg.K_UP, pg.K_DOWN, pg.K_PAGEUP, pg.K_PAGEDOWN):
@@ -1084,6 +1087,9 @@ class SharedPhoneWindow:
                 self._close_menu()
         elif action == 'language':
             self.language_help_open = True
+            self.info_scroll = self.info_scroll_limit = 0
+        elif action == 'no_sim' and self.no_sim_steps:
+            self.no_sim_help_open = True
             self.info_scroll = self.info_scroll_limit = 0
         elif action == 'about':
             from .host_actions import about_details
@@ -1208,7 +1214,7 @@ class SharedPhoneWindow:
                 self._sync_text_input()
             elif event.type == pg.WINDOWEXPOSED:
                 self.dirty = True
-            elif event.type == pg.MOUSEWHEEL and (self.language_help_open or self.about_open):
+            elif event.type == pg.MOUSEWHEEL and (self.phone_help_open or self.about_open):
                 self._scroll_info(-event.y * 3)
             elif event.type == pg.VIDEORESIZE:
                 if tuple(event.size) != self._window_size:
@@ -1243,7 +1249,7 @@ class SharedPhoneWindow:
                 scan = getattr(event, "scancode", None)
                 state_key = (self._state_key_by_scancode.get(scan) if scan is not None else
                              self._state_key_by_symbol.get(getattr(event, "key", None)))
-                if self.language_help_open or self.about_open or self.socket_editing:
+                if self.phone_help_open or self.about_open or self.socket_editing:
                     self._menu_key(event)
                     continue
                 if state_key is not None:
@@ -1290,7 +1296,7 @@ class SharedPhoneWindow:
                     self._menu_click(event.pos)
                     continue
                 group = next((name for name, rect in self.menu_tabs.items() if rect.collidepoint(event.pos)), None)
-                if group is not None and not self.language_help_open and not self.about_open and not self.socket_editing:
+                if group is not None and not self.phone_help_open and not self.about_open and not self.socket_editing:
                     events.extend(self._release_all())
                     if self.menu_open and self.menu_group == group:
                         self._close_menu()
@@ -1375,8 +1381,11 @@ class SharedPhoneWindow:
         if self.socket_editing:
             self._draw_socket_settings()
             return
-        if self.language_help_open:
-            self._draw_language_help()
+        if self.phone_help_open:
+            if self.no_sim_help_open:
+                self._draw_no_sim_help()
+            else:
+                self._draw_language_help()
             return
         if self.about_open:
             self._draw_about()
@@ -1407,7 +1416,7 @@ class SharedPhoneWindow:
             labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
                       'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
-                      'sim': self.sim_label, 'language': 'Change language…'}
+                      'sim': self.sim_label, 'no_sim': 'Start without SIM…', 'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
             labels['about'] = 'About…'
             items = self._host_menu_items()
@@ -1573,6 +1582,16 @@ class SharedPhoneWindow:
                 pg.draw.rect(self.screen, (102, 203, 191), button, 2, border_radius=4)
             text = self.small.render(label, True, (242, 244, 248))
             self.screen.blit(text, text.get_rect(center=button.center))
+
+    @property
+    def phone_help_open(self):
+        return self.language_help_open or self.no_sim_help_open
+
+    def _draw_no_sim_help(self):
+        paragraphs = tuple(f'{index + 1}. {step}' for index, step in enumerate(self.no_sim_steps))
+        self._draw_info_dialog('Start without SIM · ' + self.spec.title,
+                               'Use the phone\'s own keypad.', paragraphs,
+                               self.language_help_rect, self.language_close_rect)
 
     def _draw_language_help(self):
         """An in-window, host-only guide; it sends no guest input or setting write."""

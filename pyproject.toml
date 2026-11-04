@@ -27,7 +27,7 @@ ot756 = ["native/*.c"]
 [tool.setuptools.data-files]
 "share/w5200emu/devices" = ["devices/schema.json"]
 "share/w5200emu/devices/lg-w5200" = ["devices/lg-w5200/definition.json", "devices/lg-w5200/language-guide.json"]
-"share/w5200emu/devices/alcatel-ot208" = ["devices/alcatel-ot208/definition.json"]
+"share/w5200emu/devices/alcatel-ot208" = ["devices/alcatel-ot208/definition.json", "devices/alcatel-ot208/language-guide.json", "devices/alcatel-ot208/no-sim-guide.json"]
 "share/w5200emu/devices/alcatel-ot715" = ["devices/alcatel-ot715/definition.json", "devices/alcatel-ot715/language-guide.json"]
 "share/w5200emu/devices/alcatel-ot756" = ["devices/alcatel-ot756/definition.json", "devices/alcatel-ot756/language-guide.json"]
 

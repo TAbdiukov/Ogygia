@@ -44,6 +44,11 @@ remain separate from real physical-key acceptance.
 
 ## Configuration and lifecycle
 
+The **Phone** menu places [Start without SIM…](no-sim-instructions.md) directly
+above [Change language…](language-instructions.md). These device guides share
+the existing scrollable text dialog. They consume host input while open and
+send no phone contacts, setting writes or SIM actions.
+
 `--scale auto` is the normal shared-window default; explicit1–12 scales remain
 available. `--host-config FILE.json|FILE.toml` and repeated `--host-set key=value`
 use the common validated host preferences. Hardware policies remain in

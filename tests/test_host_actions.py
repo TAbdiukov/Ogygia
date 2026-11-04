@@ -15,6 +15,7 @@ def test_bundled_guides_keep_each_verified_phone_route_separate():
     lg = host_actions.language_guide('lg-w5200')
     ot = host_actions.language_guide('alcatel-ot715')
     ot756 = host_actions.language_guide('alcatel-ot756')
+    ot208 = host_actions.language_guide('alcatel-ot208')
     assert any('F1 > click phone 4 > phone 3 > phone 4 (Language)' in step for step in lg)
     assert any('Tools' in step for step in ot)
     assert any('phone 6 (Settings), then phone 4 (Language)' in step for step in ot)
@@ -26,18 +27,27 @@ def test_bundled_guides_keep_each_verified_phone_route_separate():
     assert len(ot756) <= 4
     assert any('Enter > 8' in step and '> 5' in step and '> 2' in step for step in ot756)
     assert any('Up twice' in step and 'Backspace (C)' in step for step in ot756)
+    assert len(ot208) <= 4
+    assert any('Down x4' in step and 'Instellingen' in step for step in ot208)
+    assert any('More settings' in step and 'Languages' in step for step in ot208)
+    assert any('Down once > Enter' in step and 'English' in step for step in ot208)
     assert host_actions.language_guide('../alcatel-ot715') is None
 
 
 @pytest.mark.parametrize('content', [None, '{', '[]', '{"device_id": "future-phone", "steps": []}',
-                                     '{"device_id": "other", "steps": ["Wrong phone"]}'])
-def test_missing_or_malformed_optional_guides_are_unavailable(tmp_path, monkeypatch, content):
+                                     '{"device_id": "other", "steps": ["Wrong phone"]}',
+                                     '{"device_id": "alcatel-ot715", "steps": [""]}',
+                                     '{"device_id": "alcatel-ot715", "steps": [1]}'])
+@pytest.mark.parametrize('name,loader', [('language-guide.json', host_actions.language_guide),
+                                        ('no-sim-guide.json', host_actions.no_sim_guide)])
+def test_missing_or_malformed_optional_guides_are_unavailable(tmp_path, monkeypatch, content, name, loader):
     monkeypatch.setattr(host_actions, 'definition_directory', lambda: tmp_path)
     folder = tmp_path / 'alcatel-ot715'
     folder.mkdir()
     if content is not None:
-        (folder / 'language-guide.json').write_text(content, encoding='utf8')
-    assert host_actions.language_guide('alcatel-ot715') is None
+        (folder / name).write_text(content, encoding='utf8')
+    assert loader('alcatel-ot715') is None
+    assert loader('../alcatel-ot715') is None
 
 
 def test_future_bundled_device_can_add_instructions_without_renderer_edits(tmp_path, monkeypatch):
@@ -198,17 +208,22 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
     assert host_actions.about_details() == (__version__, ('Future Phone',))
 
 
-@pytest.mark.parametrize('dialog', ['about', 'language'])
+@pytest.mark.parametrize('dialog', ['about', 'language', 'no_sim'])
 def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(ui, monkeypatch, dialog):
     long_names = tuple('Another supported phone ' + str(index) for index in range(35))
     if dialog == 'about':
         monkeypatch.setattr(host_actions, 'about_details', lambda: ('test', long_names))
         click(ui, ui.menu_tabs['help'])
         click(ui, ui.help_items['about'])
-    else:
+    elif dialog == 'language':
         ui.language_steps = long_names
         click(ui, ui.menu_tabs['phone'])
         click(ui, ui.phone_items['language'])
+    else:
+        ui.no_sim_steps = long_names
+        ui._layout()
+        click(ui, ui.menu_tabs['phone'])
+        click(ui, ui.phone_items['no_sim'])
     ui.resize((100, 100))
     ui.present()
     rect = ui.about_rect if dialog == 'about' else ui.language_help_rect
@@ -221,7 +236,7 @@ def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(
     ui.present()
     assert not ui.host_commands and not ui.keymap.pressed
     ui.pg.event.post(ui.pg.event.Event(ui.pg.WINDOWFOCUSLOST))
-    assert ui.poll() == [] and not ui.menu_open and not ui.about_open and not ui.language_help_open
+    assert ui.poll() == [] and not ui.menu_open and not ui.about_open and not ui.phone_help_open
 
 
 def test_language_help_is_host_only_and_blocks_phone_and_state_shortcuts(ui):

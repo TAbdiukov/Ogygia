@@ -200,6 +200,11 @@ references and extracted inventories stay outside Git.
 
 ## Controls and host features
 
+**Phone → Start without SIM…** explains the unlocked **Insert SIM → Enter**
+menu route; no code is required. Directly below it, **Change language…** shows
+the concise [English instructions](language-instructions.md). See also the
+[no-SIM guide](no-sim-instructions.md).
+
 `--window` uses the [shared phone host interface](shared-host-window.md),
 showing original RGB pixels with the native contact map.
 For the unlocked variant, Enter=OK, F5/F6=softkeys, F7=Star, F8=Hash,
