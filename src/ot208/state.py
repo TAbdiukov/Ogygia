@@ -65,7 +65,8 @@ VOICE_AFE_REQUEST_POLICY = 'coherent-native-boundary-voice-afe-request-histories
 VOICE_LIMITER_POLICY = 'coherent-native-boundary-confined-voice-limiter-bit0-v53'
 HEADSET_BIAS_THIRD_POLICY = 'coherent-native-boundary-headset-bias-and-third-tone-source-v54'
 HEADSET_ROUTE_POLICY = 'coherent-native-boundary-headset-route-ff-request-v55'
-POLICY = 'coherent-native-boundary-headset-adc-and-voice-dac-route-v56'
+HEADSET_ADC_VOICE_DAC_POLICY = 'coherent-native-boundary-headset-adc-and-voice-dac-route-v56'
+POLICY = 'coherent-native-boundary-second-headset-route-output-v57'
 
 
 def state_adapter():
@@ -622,7 +623,7 @@ def _prior_schemas_with_headset_ff(machine):
           for config, omitted in _prior_schemas_with_headset_bias(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_adc_voice_dac(machine):
     """Old archives gain pristine request owners and no past ADC publication."""
     added = ('voice_dac_route_requests', 'virtual_headset_adc_input')
     prior = ((dict(configuration(machine), state_policy=HEADSET_ROUTE_POLICY), ()),
@@ -634,6 +635,12 @@ def _prior_schemas(machine):
         variants.append((dict(config, profile=profile),
                          tuple(dict.fromkeys((*omitted, *added)))))
     return tuple(variants)
+
+
+def _prior_schemas(machine):
+    """A second accessory output needs a future observed CPU store."""
+    return ((dict(configuration(machine), state_policy=HEADSET_ADC_VOICE_DAC_POLICY), ()),
+            *_prior_schemas_with_adc_voice_dac(machine))
 
 
 def configuration_variants(machine):
@@ -706,6 +713,7 @@ def before_save(machine):
         from .wt_tone_off_completion import validate_pending_tone_completion
         for row in machine.audio_runtime_epochs.epochs:
             row.stop.validate_state()
+            row.off.validate_state()
             validate_pending_tone_completion(row.stop, row.off)
             row.program.validate_state()
             row.tone.validate_state()
@@ -740,6 +748,7 @@ def before_save(machine):
     _validate_headset_adc(machine)
     _validate_third_followup(machine)
     _validate_third_audio_off(machine)
+    _validate_initial_order_programming(machine)
     if machine.flash_bus is not None:
         machine.flash_bus.restore()  # Retire temporary bus overlays, not commands.
     meter = machine.instruction_meter
@@ -810,8 +819,13 @@ def validate_archive(machine, manifest, blobs):
     prior_card_dma_field = False
     legacy_cold_followup = False
     legacy_third_followup = False
+    legacy_headset_followup = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            legacy_headset_followup = True
+            if config['state_policy'] == HEADSET_ADC_VOICE_DAC_POLICY:
+                additions.update(omitted)
+                break
             legacy_third_followup = config['state_policy'] not in (HEADSET_BIAS_THIRD_POLICY, HEADSET_ROUTE_POLICY)
             missing_analog_fields.add('_voice_dac_route')
             for field in ('voice_dac_route_requests', 'virtual_headset_adc_input'):
@@ -886,6 +900,7 @@ def validate_archive(machine, manifest, blobs):
                 missing_analog_fields.add('_keytone_cycle_outputs')
     machine._state_restore_contract['added_components'] = tuple(
         field for field in additions if field not in nodes[root['ref']]['attrs'])
+    machine._state_restore_contract['legacy_headset_followup'] = legacy_headset_followup
     from .audio_epoch_state import prepare_scaffolds
     prepare_scaffolds(machine, manifest, additions)
     for node in nodes:
@@ -921,6 +936,10 @@ def validate_archive(machine, manifest, blobs):
                         if not registry.omitted(value, field, item)}
             if value is machine:
                 required.difference_update(additions)
+            elif cls.__name__ == 'HeadsetRouteAnalogFFRequest' and legacy_headset_followup:
+                if '_followup_request' in node.get('attrs', {}):
+                    raise ValueError('Legacy OT208 archive cannot supply a future second headset output')
+                required.discard('_followup_request')
             elif cls.__name__ == 'AnalogAudioPowerRequest':
                 if '_voice_dac_route' in missing_analog_fields and '_voice_dac_route' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archive cannot supply future voice DAC authority')
@@ -1398,7 +1417,7 @@ def _validate_voice_bias(machine, *, pristine=False):
         raise ValueError('OT208 microphone bias history is ahead of its device clock')
 
 
-def _validate_headset_ff(machine, *, pristine=False):
+def _validate_headset_ff(machine, *, pristine=False, legacy_followup=False):
     from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
     from phoneemu.errors import Trap
     owner = machine.headset_route_analog_ff_request
@@ -1409,6 +1428,10 @@ def _validate_headset_ff(machine, *, pristine=False):
         return
     if type(owner) is not HeadsetRouteAnalogFFRequest or owner.enabled is not machine.virtual_headset.enabled:
         raise ValueError('OT208 headset route request differs from its selected accessory')
+    if not hasattr(owner, '_followup_request'):
+        raise ValueError('OT208 headset route lost its nullable second-output field')
+    if legacy_followup and owner._followup_request is not None:
+        raise ValueError('Legacy OT208 state cannot reconstruct a second headset route output')
     for callback, target, method in ((owner._read, machine, 'read'),
             (owner._bias, machine.voice_analog_bias_request, 'snapshot'),
             (owner._headset, machine.virtual_headset, 'snapshot'),
@@ -1421,7 +1444,7 @@ def _validate_headset_ff(machine, *, pristine=False):
         owner.validate_state()
     except Trap as error:
         raise ValueError('Invalid OT208 headset route request: ' + str(error)) from error
-    if pristine and owner._request is not None:
+    if pristine and (owner._request is not None or owner._followup_request is not None):
         raise ValueError('Legacy OT208 state cannot reconstruct a headset-route output')
     if owner._request is not None and owner._request['proof']['device_tick'] > machine.device_clock():
         raise ValueError('OT208 headset-route request is ahead of its device clock')
@@ -1561,6 +1584,20 @@ def _validate_third_audio_off(machine):
         stop = machine.virtual_third_wt_stop_service
         if stop._request is None or stop._event != 7 or stop._completed != 7 or stop._vbi_stop is None:
             raise ValueError('OT208 third audio clear precedes its actual seven-event stop and839')
+
+
+def _validate_initial_order_programming(machine):
+    from .programming_cycle_request import validate_retained, legacy_without_initial_followup
+    from phoneemu.errors import Trap
+    owner = machine.native_audio_programming_cycle
+    if owner is None:
+        return
+    try:
+        if owner._request is None and not legacy_without_initial_followup(owner):
+            raise ValueError('Unissued OT208 programming cannot reconstruct a captured source')
+        validate_retained(owner)
+    except Trap as error:
+        raise ValueError('Invalid OT208 initial-order programming: ' + str(error)) from error
 
 
 def after_load(machine):
@@ -1709,13 +1746,15 @@ def after_load(machine):
     _validate_voice_bias(machine,
         pristine=('voice_analog_bias_request' in contract.get('added_components', ())))
     _validate_headset_ff(machine,
-        pristine=('headset_route_analog_ff_request' in contract.get('added_components', ())))
+        pristine=('headset_route_analog_ff_request' in contract.get('added_components', ())),
+        legacy_followup=contract.get('legacy_headset_followup', False))
     _validate_voice_dac_route(machine,
         pristine=('voice_dac_route_requests' in contract.get('added_components', ())))
     _validate_headset_adc(machine,
         pristine=('virtual_headset_adc_input' in contract.get('added_components', ())))
     _validate_third_followup(machine, legacy=contract.get('legacy_third_followup', False))
     _validate_third_audio_off(machine)
+    _validate_initial_order_programming(machine)
     _validate_sim_t0_publication(machine)
     _validate_published_sim_dma_irq_fence(machine)
     _validate_native_cancellation(machine)

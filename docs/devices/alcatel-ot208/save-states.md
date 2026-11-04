@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-headset-adc-and-voice-dac-route-v56`. It retains complete
+`coherent-native-boundary-second-headset-route-output-v57`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -43,6 +43,12 @@ retain unknown sensor data. Both model ownership and rebuilt host callback
 bindings are checked, including the ADC's exact accessory provider alias.
 See [headset ADC evidence](headset-adc-input.md) and
 [voice-DAC outputs](voice-dac-route-requests.md).
+
+V57 adds one nullable second headset-route output receipt. Exact V56 and
+earlier archives retain only an unissued None; even a None field injected into
+an older schema rejects. Current archives must declare the field. The first
+route, ADC input and microphone-bias histories retain their original records.
+The second native FF output supplies no new analog authority or sensor value.
 
 The trusted graph limit is500000 nodes with the ordinary100000 ZIP-member
 and256MiB byte bounds unchanged. A

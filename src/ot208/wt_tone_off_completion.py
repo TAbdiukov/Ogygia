@@ -5,14 +5,18 @@ from phoneemu.errors import Trap
 from .audio_off_pending_tone import completed
 from .opaque_audio_off_control import ADDRESS, PATH
 from .opaque_second_audio_off_control import _digest, _matches
+from . import wt_call_stop_context,audio_off_call_stop
 
 
 def native_completion(owner):
     """Check the current native commit; supply no status or guest write."""
     state = owner.snapshot()
-    if state.get('pending_native_tone_on') is None:
+    call_source=wt_call_stop_context.proof(owner)is not None
+    if state.get('pending_native_tone_on') is None and not call_source:
         return False
-    if not completed(state, owner._image):
+    if call_source:
+        owner.validate_state()
+    elif not completed(state, owner._image):
         return False
     cursor = owner._am_cursor + 1
     authority = owner._sherif()
@@ -42,10 +46,11 @@ def native_completion(owner):
 def validate_pending_tone_completion(stop, off):
     """Join retained actors without rereading expired frames or bounded recents."""
     state = stop.snapshot()
-    if state.get('pending_native_tone_on') is None or not stop._native_state2:
+    call_source=wt_call_stop_context.proof(stop)is not None
+    if state.get('pending_native_tone_on') is None and not call_source or not stop._native_state2:
         return
     try:
-        valid_tone = completed(state, stop._image)
+        valid_tone = (audio_off_call_stop.qualifies(off,state)if call_source else completed(state, stop._image))
     except Trap as exc:
         raise ValueError('Invalid OT208 pending-tone completion history') from exc
     if not (valid_tone and stop._end_store is True and stop._vbi_stop is None

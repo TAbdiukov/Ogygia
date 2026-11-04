@@ -3549,3 +3549,37 @@ change, no checks skip, and the initial failed phase remains recorded. Scope
 includes native sensor conversion/classifier, strict unknown input, exact
 archives, NoSIM13/wait/Yes/reassert, dynamic third stop/clear, old B restore
 and source/publication rejection; later call/analog routes remain open.
+
+**CONFIRMED:** the subsequent native stop-by-string dispatch enters the MED
+handler through its actual16-byte ILM and6-byte local parameter. Its own
+request/store/commit, seven notifications/42 reads, AM2/no839, masked control
+clear and native player-state2 complete. The unissued shutdown12 history is
+retained. A same-word13 CPU reassert then executes; the following nonzero
+analog read is a separate frontier. See [call-origin stop](native-call-origin-midi-stop.md),
+[control clear](audio-off-call-origin-stop.md) and
+[native completion](native-call-midi-completion.md).
+
+**CONFIRMED:** the SIM first1 route completes its original-order cycle3
+analog read/low2 publication with1C/mask1F/unknownFFE0. Its fourth native
+programming request owns all36 packet bytes and27 semantic bytes, executes
+FIR16/MED4/operation confinement/838 and reaches the next idle/start boundary.
+The actual matrix release for first1 remains pending in ring5/6; no visible digit or
+later Tone3 input is inferred from these outputs. See
+[cycle3 cleanup](analog-shutdown-cycle-initial-order.md) and
+[cycle4 programming](programming-cycle4-initial-order.md).
+
+**CONFIRMED:** native EARPHONE2 dispatch removes the completed ADC schedule
+and requests microphone-bias20→0, then another queued FF. Both are CPU
+outputs, with the first sensor input and all earlier receipts retained.
+The original display renders “Earphone plugged in!”; the complete109778-node
+state restores exactly. There is no repeated sensor value or physical audio
+result in this acceptance. See [headset route](headset-route-analog-ff.md).
+
+The coherent V57 integration gate passes33 configured native/state cases,
+0skip, in714.47s on immutable tree2afd8811ef3804221d0dc67a59f86928a052a26c.
+It covers call-origin stop13/clear/native completion/same-word13, SIM
+initial-order cycle3/4, headset bias-clear/secondFF/native popup and precise
+V56-to-V57 migration/rejection. Module origins, compilation and selected
+source hashes are checked. The separate migration-only gate passes3 cases
+in74.67s on its unchanged candidate; counts overlap and are not summed.
+Later profile-copy/retired-source and Tone3/nonzero routes are excluded.

@@ -69,13 +69,17 @@ class AnalogShutdownOutputCycle(OpaqueAnalogAudioPowerRead):
                    'native low-bit tests, same-word echo or caller code changed')
 
     def _context_for(self, phase):
+        source = self._analog() if self._source_analog is None else self._source_analog
+        initial_order = isinstance(source, dict) and 'captured_partial_low2_clear' in source
+        object_ = self._object_address()
         # Exact prospective descriptor; no count is inferred from serial3.
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0000000001000000')
             and self._ordinary(0x45BAC, 64) == struct.pack('<16I',
                 0, 0, 6, 6, *(0x08184AF9, 0x20040, 0x080D97F5, 0) * 3)
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                4, 4, ADDRESS, 0xFF, ADDRESS, 0xFF, ADDRESS, 0, ADDRESS, 0xFF)
-            and self._ordinary(0x12748, 2) == b'\x02\0'
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *(
+                (5, 5, ADDRESS, 0xFF, ADDRESS, 0, ADDRESS, 0xFF, ADDRESS, 0) if initial_order else
+                (4, 4, ADDRESS, 0xFF, ADDRESS, 0xFF, ADDRESS, 0, ADDRESS, 0xFF)))
+            and self._ordinary(object_, 2) == b'\x02\0'
             and self._ordinary(0x6B63C, 2) == b'\x04\x04',
             'cycle3 descriptor requires native state2, drained ring, AM6/6 and register queue4/4')
         if phase == 'nonzero':
@@ -93,6 +97,17 @@ class AnalogShutdownOutputCycle(OpaqueAnalogAudioPowerRead):
     def _context(self):
         return self._context_for(self._phase)
 
+    def _object_address(self):
+        state = self._wt()
+        request = state.get('request') if isinstance(state, dict) else None
+        address = request.get('address') if isinstance(request, dict) else None
+        _guard(_matches(request, dict(source='continuously-observed-third-native-store',
+            width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            and type(address) is int and 0 < address-1 < address-1+0x34 <= 0x100000
+            and not (address-1) & 3,
+            'cycle3 lacks its retained continuously observed third-stop player')
+        return address-1
+
     @staticmethod
     def _publication():
         return dict(cycle_serial=3, address=ADDRESS, width=2, value=0x1C, pc=STORE_PC,
@@ -103,12 +118,16 @@ class AnalogShutdownOutputCycle(OpaqueAnalogAudioPowerRead):
             self._analog(), self._wt(), self._off(), self._afe(), self._prior_read(),
             self._prior_low2(), self._zero(), self._ff())
         source = analog if self._source_analog is None else self._source_analog
+        initial_order = isinstance(source, dict) and 'captured_partial_low2_clear' in source
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
+        source_expected = dict(mcu_power_requests=1, pending_analog_power_request=True,
+            authored_configuration_word=0xFF, documented_rw_control_mask=0x1F,
+            mcu_second_shutdown_low2_clears=1, mcu_second_keytone_zero_requests=1,
+            mcu_second_keytone_ff_requests=1)
+        if not initial_order:
+            source_expected['mcu_pending_ff_restart_requests'] = 1
         for state, expected, name in (
-            (source, dict(mcu_power_requests=1, pending_analog_power_request=True,
-                authored_configuration_word=0xFF, documented_rw_control_mask=0x1F,
-                mcu_pending_ff_restart_requests=1, mcu_second_shutdown_low2_clears=1,
-                mcu_second_keytone_zero_requests=1, mcu_second_keytone_ff_requests=1), 'source analog'),
+            (source, source_expected, 'source analog'),
             (wt, dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True,
                 invalidating_stop_write=None, next_deadline=None), 'continuously observed native stop'),
@@ -132,13 +151,24 @@ class AnalogShutdownOutputCycle(OpaqueAnalogAudioPowerRead):
         zero_word = dict(first, value=0)
         old_partial = dict(address=ADDRESS, width=2, value=0x1C, pc=STORE_PC,
                            source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
-        _guard(all(_exact(source.get(key), expected) for key, expected in (
-            ('captured_request', first), ('captured_pending_ff_restart', first),
+        source_records = [
+            ('captured_request', first),
             ('captured_second_shutdown_low2_clear', old_partial),
-            ('captured_second_keytone_zero', zero_word), ('captured_second_keytone_ff', first)))
+            ('captured_second_keytone_zero', zero_word), ('captured_second_keytone_ff', first)]
+        if initial_order:
+            source_records += [('captured_partial_low2_clear', old_partial),
+                ('captured_second_queued_zero', zero_word), ('captured_third_queued_ff', first)]
+            _guard(all(type(source.get(k)) is int and source[k] == 1 for k in
+                ('mcu_partial_low2_clears', 'mcu_second_queued_zero_requests', 'mcu_third_queued_ff_requests'))
+                and 'mcu_pending_ff_restart_requests' not in source and 'captured_pending_ff_restart' not in source,
+                'original-cleanup analog prefix is incomplete or mixed with a restart')
+        else:
+            source_records.append(('captured_pending_ff_restart', first))
+        _guard(all(_exact(source.get(key), expected) for key, expected in source_records)
             and _exact(source.get('partial_control_word'), dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
-            and not any(k in source for k in ('captured_partial_low2_clear', 'captured_second_queued_zero',
-                'captured_third_queued_ff', 'mcu_shutdown_cycle_low2_clears', 'captured_shutdown_cycle_low2')),
+            and not any(k in source for k in ('mcu_shutdown_cycle_low2_clears', 'captured_shutdown_cycle_low2'))
+            and (initial_order or not any(k in source for k in ('captured_partial_low2_clear',
+                'captured_second_queued_zero', 'captured_third_queued_ff'))),
             'source analog history is mixed with another ordering or future publication')
         for state, expected in ((zero, zero_word), (ff, first)):
             request = state.get('captured_request')
@@ -178,12 +208,13 @@ class AnalogShutdownOutputCycle(OpaqueAnalogAudioPowerRead):
             and type(fp.get('known_gain_word')) is int and fp['known_gain_word'] == 0x44,
             'the source zero/FF chain or actual known gain/cursor changed')
         request = wt.get('request')
+        stop_byte = self._object_address() + 1
         _guard(_matches(request, dict(source='continuously-observed-third-native-store',
-            address=0x12749, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            address=stop_byte, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
             and isinstance(request.get('parents'), dict) and request['parents'].get('analog') == _digest(source),
             'fresh stop request does not bind this intact source analog history')
         for key, expected in (
-            ('captured_native_stop_clear', dict(address=0x12749, width=1, value=0, pc=0x0813D390)),
+            ('captured_native_stop_clear', dict(address=stop_byte, width=1, value=0, pc=0x0813D390)),
             ('captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             ('captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
             _guard(_exact(wt.get(key), expected), 'actual stop/command3/VBI839 output history changed')

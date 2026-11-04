@@ -124,3 +124,97 @@ The existing virtual battery policy rejects channel2 before supplying a value,
 at CPU208568261/device364431772. This establishes the next request boundary,
 not conversion completion, a sample, native classification or headset UI
 acceptance. No new ADC input is enabled by this output capture.
+
+## Separate second output after native bias teardown
+
+The separately selected first ADC2 input reached the unchanged native EARPHONE
+ID2 classifier and dispatcher. Its subsequent native Bias20→0 teardown has a
+[separate receipt](voice-analog-bias-request.md). With no new host action or ADC
+value, the AFE producer then queues another FF. The register ring is now5/5:
+its fifth item wraps over the original FF slot, so equal slot bytes alone cannot
+establish this distinct request. AM remains3/3. The original route receipt,
+Bias3 and the first conversion remain intact.
+
+Normal continuation stops before this H16 store at`080D8EAA`, CPU208890859/
+device364909053. Archive
+`runs/native-headset-pre-second-route-ff56-20261104/pre-second-route-ff.ppst`,
+SHA256`b4415c605c444b09484aa4e16adbbe1142168ab7c6e5e0276daa435bc1a3dea6`,
+restores its complete109754-node graph exactly. This copied queue writer runs
+in the native interrupted MMI context (TCB`29490`), unlike the first output's
+IDLE context. Its raw12-byte header is`KSATMMI\0MMI `; the semantic name ends
+at NUL and all padding is retained. The copied item and outer return remain
+the original native frame at`40003F14`. Unused high registers are retained,
+without a historical caller allowlist.
+
+The owner adds only nullable `_followup_request`, initiallyNone. V57 migration
+from V56 retainsNone and cannot reconstruct a second request from queue bytes.
+The original `_request`, its snapshot fields and source hashes remain exact.
+Only an actual second accepted store adds `mcu_followup_ff_requests=1` and
+`captured_followup_request`. The original first-output counter remains1.
+
+Admission requires the actual wrapped5/5 queue, AM3/3, native copied frame,
+MMI task tag/name and source code, plus the retained first FF, completed stable
+plug and valid Bias3 clear. The record joins the first receipt, Bias3 prefix
+and completed-plug hashes, without copying mutable ADC state. It retains the
+small analog authority source and known1F/unknownFFE0 masks. Recording the
+same FF changes no backing word, old analog authority, ADC budget or IRQ.
+Full physical readback and a third route output remain diagnostic.
+
+Historical validation checks the sealed native context and owned source
+prefixes. It permits later genuine control values and host actions while
+retaining the original prefix; it does not reread an expired copied frame or
+rebase a request clock. The existing first-output snapshot remains unchanged
+when no followup exists.
+
+The detached component gate passes83cases,0skips in68.77s, with3 genuine
+archive cases deselected. These comprise the38 original cases and45 new
+followup cases. The separate native tests use
+`tests/test_ot208_headset_route_followup_ff.py` and external
+`OT208_HEADSET_ROUTE_FOLLOWUP_RUN` pointing to the b441 pre-store run above.
+Wired-headset UI acceptance remains separate from these CPU request receipts.
+
+The native second store executes at CPU208890860/device364909054,
+PC`080D8EAC`. Archive
+`runs/native-headset-followup-ff57-20261104/after-followup-ff.ppst`, SHA256
+`fc33476aa380c3e4465b40441376a395c285c9d95f6cd6eed6d79e5902b901ba`,
+restores its complete109766-node graph exactly. The first route receipt,
+Bias3, ADC1, analog authority, controlled plug, SIM139, keypad, IRQ state and
+ordinary RAM/SRAM remain unchanged. Only the new CPU-output receipt advances.
+
+The native/state gate passes3cases with0skips (83 component cases deselected)
+in151.01s: the new second-store and full-state cases plus the original3035
+first-store regression. This uses external `OT208_HEADSET_ROUTE_FOLLOWUP_RUN`
+and `OT208_HEADSET_ROUTE_FF_RUN`. Its immutable source is
+`research/checked-headset-followup-ff57-20261104/source`: checked V56 tree
+`0eb17e3d4653f9e48688a8cd51c8e2d0c4e7905a`, the isolated V57 state overlay,
+frozen Bias3 and only this FF leaf/test/document. Source/import hashes stay
+unchanged; no other pending workspace integration is included.
+
+## Native earphone popup acceptance
+
+With no additional contact, host action, ADC selector, getter or virtual value,
+normal execution renders the native frame58 popup **“Earphone plugged in!”**
+at CPU209597838/device365616032. The raw native frame was visually inspected;
+the host only exports its pixels. Archive
+`runs/native-headset-followup-ff57-20261104/next-boundary.ppst`, SHA256
+`f53e8e6103de1365a4c448aab5955d5cebe71882ba11cd71991d349295a44265`,
+restores all109778 graph nodes exactly.
+
+This full128×128 RGB565 frame comes from native RAM`59CE0`. Its raw/canvas
+SHA256 is`01ac097b1109943877b738518261c9594e70ac05eed748f10361ba043434f59c`;
+decoded RGB SHA256 is
+`1470920ed33741114815e0f648b570a7f8a634d1a5b83ea7e7826feb16a0ccb0`.
+The exported PNG decodes to those same RGB bytes, and the raw bytes exactly
+match the current native RAM buffer. Native prior accessory ID is2, the
+controlled plug has one completed event, Bias records remain20/20/0, and the
+ADC provider still owns exactly one raw400 publication and one sample read.
+SIM139 and the released keypad remain intact.
+
+The new captured-popup acceptance case passes separately,1case with0skips
+(47 other cases deselected) in14.28s. It uses
+`OT208_HEADSET_NATIVE_POPUP_RUN` for this run and explicitly binds the checked
+source/configuration. A superseded first test invocation used an ambiguous
+repository-root path; its result is retained but is not the source-bound gate.
+This popup proves the native virtual wired-accessory UI path. It does not prove
+physical electrical levels, headset audio, a speakerphone route or a call.
+Popup timeout and a stable post-popup seed are subsequent milestones.

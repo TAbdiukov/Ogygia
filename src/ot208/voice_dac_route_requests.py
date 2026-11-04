@@ -204,14 +204,20 @@ class VoiceDACRouteRequests:
         route=type(address)is int and address==VAPDN and type(value)is int and value==0x24
         analog=type(address)is int and address==PORT and type(value)is int and value==0x13
         if not route and not analog:return False  # No source snapshots on unrelated traffic.
-        if route and self._route is not None and self._analog_request is not None:
-            # VAPDN is an R/W command latch. A same-word CPU reassert neither
+        if self._route is not None and self._analog_request is not None:
+            # These are R/W command latches. A same-word CPU reassert neither
             # replaces the original setup receipts nor creates input credit.
             _guard(type(width)is int and width==2 and type(pc)is int,
                 'voice-DAC control reassert requires a native halfword output')
             self.validate_state()
-            _guard(type(self.backing.get(VAPDN))is int and self.backing[VAPDN]==0x24,
+            _guard(type(self.backing.get(address))is int and self.backing[address]==value,
                 'voice-DAC reassert cannot replace a different current route')
+            if analog:
+                current=self._analog()
+                _guard(_matches(current,dict(authored_configuration_word=0x13))
+                    and _matches(current.get('partial_control_word'),dict(representative=0x13,
+                        known_mask=0x1F,unknown_mask=0xFFE0)),
+                    'native13 reassert must preserve its current known low5/unknown upper11')
             return True
         _guard(all(type(v)is int for v in(address,width,value,pc))and width==2
             and pc==(ROUTE_PC if route else STORE_PC),'only the actual native H16 route request is supported')

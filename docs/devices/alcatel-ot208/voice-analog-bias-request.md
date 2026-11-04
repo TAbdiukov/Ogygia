@@ -166,3 +166,72 @@ aliases, disabled owners and other active words reject.
 The shared-owner gate passes9 new cases plus34 route cases,0 skip,4.90s.
 All64 existing Bias cases pass,0 skip,7.45s. Native route execution and its
 complete-state acceptance are recorded separately from these component checks.
+
+## Post-sample native bias teardown
+
+The separately selected single virtual ADC2 conversion reached the unchanged
+native classifier and returned accessory ID2. Matching-family
+`interface/hwdrv/drvsignals.h:231` enumerates PLUGOUT0, TVOUT1 and EARPHONE2;
+hook press/release are3/4. The live classifier's in-range first result follows
+that EARPHONE branch. This identifies the native message meaning, not a
+physical headset measurement or accepted MMI display.
+
+The matching AUX path (`auxmain.c:1008..1013`) removes the completed logical
+ADC schedule and calls `AFE_TurnOffMicBias` when not in its talking/polling
+mode, before classifying the sample. Raw `0810C54A` removes logical4 and
+`0810C558` calls the native turn-off veneer. Matching-family `afe2.c:2298`
+clears `accessory_flag` and schedules an AFE refresh; its audio-DAC branch at
+2106/2116 selects20 or0 from that flag. This teardown does not mean unplug or
+create another conversion budget.
+
+On checked V56 source, normal no-input continuation reached H16
+`8050010C=0` at`0818425E`, CPU208733274/device364751468. The old provider
+stopped before accepting its third output. No repeated channel2 selector or
+getter appeared, and the first input, SIM139 and keypad histories were
+unchanged. A fresh normal replay stopped before the store at CPU208733273/
+device364751467. The raw opcode`9D81` is `STRH R5,[R3,#C]`, with R5=0,
+R3=`80500100` and live accessory flag0. It needs no unknown readback.
+
+The coherent pre-store is
+`runs/native-headset-pre-bias-clear56-20261104/pre-bias-clear.ppst`, SHA256
+`5ed6e31a35a6856caa913b20a805339c814e072ceca1818ae0b3185699263ef1`.
+All109714 graph nodes restore exactly. Its source is the checked immutable
+V56 tree`0eb17e3d4653f9e48688a8cd51c8e2d0c4e7905a`; source/import hashes
+remain unchanged, with no host action or diagnostic-memory import.
+
+The additional receipt accepts only this third owned20→0 output under the
+original native AFE callback, registered L1Audio task/frame, completed plug
+and cleared accessory flag. Its record binds the second request's hash, which
+already binds the first, and retains the actual flag0. The original first two
+record and snapshot shapes remain exact. Only the new three-record snapshot
+reports authored word0. Retained validation uses the sealed records, not a
+later reused task stack. No fields, callbacks, sample values or physical
+readbacks are added; a fourth output remains diagnostic.
+
+The component gate passes97cases with0skips (2 genuine-state cases separately
+deselected) in17.01s, comprising the64 original cases and33 new clear cases.
+The new `tests/test_ot208_voice_analog_bias_clear.py` also contains installed
+native/store/full-state cases selected with external
+`OT208_HEADSET_BIAS_CLEAR_RUN` pointing to the clean pre-store above.
+
+The unchanged native store then writes0 at CPU208733274/device364751468,
+PC`08184260`. Its first two Bias records, single ADC input, SIM139, released
+keypad, ordinary RAM/SRAM and IRQ state remain intact. Archive
+`runs/native-headset-bias-clear56-20261104/after-bias-clear.ppst`, SHA256
+`7f62ebc588ddc105947896fa32bcc5d284adf9e03b5688462e1333129ac5f74c`,
+restores its complete109753-node graph exactly. This execution used immutable
+`research/checked-headset-bias-clear-20261104/source`, checked V56 plus only
+the Bias leaf, its new test file and this evidence document; source/import
+hashes remained unchanged.
+
+Both installed native/full-state cases pass in61.94s. Their initial grouped
+invocation skipped9 unrelated shared24 fixtures because that separate context
+variable was unset. Those9 cases were then rerun with the recorded native
+VoiceDAC context and all pass; the skips are not counted as passes. The
+original shared24 behavior and foreign-owner validation are unchanged.
+
+Further native continuation reaches a distinct queuedFF output before another
+ADC2 selector or getter. The one-output route observer stops there as intended;
+that later request is separate evidence and creates no additional input credit.
+No new frame had rendered at this boundary, so wired-headset UI acceptance is
+still unclaimed.

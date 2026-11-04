@@ -8,7 +8,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import wt_pending_tone
+from . import wt_pending_tone,wt_call_stop_context
 from .wt_tone_off_completion import native_completion
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
     OBJECT, FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
@@ -70,8 +70,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
         super()._registered()
         frame_sp=(self._pre['registers'][13] if self._pre is not None else self._regs(13))
         request_header=0x240000 if frame_sp==FRAME_SP+8 else 0x240001
+        call_stop=wt_call_stop_context.current(self)
         _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._ordinary(0x127D8, 24) == struct.pack('<6I', request_header, 0, 0x082929AC, 0x84, 0x11, 0)
+            and (call_stop is not None or self._ordinary(0x127D8, 24) == struct.pack('<6I', request_header, 0, 0x082929AC, 0x84, 0x11, 0))
             and self._u32(0x1C54C+8) == 0x082929EE
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64),
             'current native Wood MIDI source/parser/format or null channels changed')
@@ -95,7 +96,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 ('captured_native_stop_clear', dict(address=STOP_BYTE, width=1, value=0, pc=0x0813D390)),
                 ('captured_native_control3', dict(address=CONTROL, width=2, value=3, pc=0x080DCCA8)),
                 ('captured_pending_vbi839', dict(address=VBI_STOP, width=2, value=0x839, pc=0x080D9844))):
-                _guard(_matches(stop.get(key), expected), 'prior native stop producer/control3/839 history changed')
+                _guard(_matches(stop.get(key), expected)or key=='captured_pending_vbi839'
+                    and stop.get(key)is None and wt_call_stop_context.previous_tone_stop(self,stop),
+                    'prior native stop producer/control3/839 history changed')
             fixed = deepcopy(stop)
             fixed.pop('invalidating_stop_write', None)  # Live retirement metadata, never a new request/budget.
             fixed_stops.append(fixed)
@@ -135,8 +138,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1))
             and _matches(vbi, common | dict(mcu_notification_requests=1, pending_notification=True))
-            and _matches(analog, common | dict(authored_configuration_word=0xFF, documented_rw_control_mask=0x1F))
-            and _matches(analog.get('partial_control_word'), dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+            and (_matches(analog, common | dict(authored_configuration_word=0xFF, documented_rw_control_mask=0x1F))
+                and _matches(analog.get('partial_control_word'), dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+                or wt_call_stop_context.current(self)is not None)
             and _matches(program, common | dict(cycle_serial=self.cycle_serial, phase='complete', completed=True,
                 invalidating_native_observation=None))
             and type(program.get('observed_absolute_writes')) is int and program['observed_absolute_writes'] == total,
@@ -157,10 +161,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def _first_context(self, *, committed):
         frame_sp=self._regs(13)
+        call_stop=wt_call_stop_context.admission(self)
         callers={FRAME_SP:0x081B6761,FRAME_SP+8:0x0810BE55}
         _guard(type(frame_sp) is int and frame_sp in callers,
             'native MED stop frame is not a proved keytone or shutdown caller')
-        if frame_sp==FRAME_SP+8:
+        if frame_sp==FRAME_SP+8 and call_stop is None:
             _guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')
                 and self._ordinary(0x712C6,4)==bytes(4),
                 'distinct native shutdown caller lacks its actual shutdown flag and cleared screen route')
@@ -175,7 +180,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
             and all(self._u32(frame_sp+o) == v for o, v in
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, callers[frame_sp])))
-            and self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65,
+            and (call_stop is not None or self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65),
             'actual MED native stop/caller/untouched ring differs; no GUI key supplies credit')
         self._registered(); self._code(); self._known_control(1)
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
@@ -183,13 +188,13 @@ class VirtualWTStopCycle(VirtualWTStopService):
         dequeue = program.get('captured_am_dequeue') if isinstance(program, dict) else None
         am=self._ordinary(AM_BASE,80);flags=self._ordinary(0x45B74,8)
         pending_tone=wt_pending_tone.admission(self,am,flags,dequeue) if producer!=consumer else None
-        _guard((pending_tone is not None or producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
+        _guard((call_stop is not None or (pending_tone is not None or producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
             callback=0x08184AF9, argument=0x20040, commit_pc=DEQUEUE_COMMIT))
-            and flags == bytes(8)) and self._u16(AM_BASE) == 0x10,
+            and flags == bytes(8)) and self._u16(AM_BASE) == 0x10),
             'the actual currently consumed playback callback/cursor or cleared analog flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         q = struct.unpack('<10I', queue)
-        _guard(q[0] == q[1] and all(q[2+2*n] == 0x80500208 and q[3+2*n] in (0, 0xFF) for n in range(4))
+        _guard(call_stop is not None or q[0] == q[1] and all(q[2+2*n] == 0x80500208 and q[3+2*n] in (0, 0xFF) for n in range(4))
             and q[3+2*((q[1]-1)&3)] == 0xFF,
             'actual wrapped analog queue is not drained after its native FF output')
         slot = AM_BASE+16+8*(producer&7)
@@ -220,12 +225,16 @@ class VirtualWTStopCycle(VirtualWTStopService):
             self._native_state2 = True
             return True
         accepted = super().observe_native_instruction(pc)
-        if pc==STOP_PC and accepted:wt_pending_tone.seal(self)
+        if pc==STOP_PC and accepted:
+            wt_pending_tone.seal(self)
+            wt_call_stop_context.seal(self)
         if pc == STOP_COMMIT_PC and accepted and self._request is not None:
             self._request.update(source='continuously-observed-native-stop-cycle', cycle_serial=self.cycle_serial,
                 frame_sp=self._pre['registers'][13],am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot)
             if wt_pending_tone.proof(self)is not None:
                 self._request['pending_tone_on_admission_sha256']=_digest(wt_pending_tone.proof(self)['admission'])
+            if wt_call_stop_context.proof(self)is not None:
+                self._request['native_call_stop_sha256']=_digest(wt_call_stop_context.proof(self))
         return accepted
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):
@@ -342,7 +351,10 @@ class VirtualWTStopCycle(VirtualWTStopService):
             subsequent_notifications_restarts_reads='this epoch is finite; another requires a separate fresh native request/ledger entry')
         tone=wt_pending_tone.snapshot(self)
         if tone is not None:state['pending_native_tone_on']=tone
+        call_stop=wt_call_stop_context.proof(self)
+        if call_stop is not None:state['native_call_stop']=deepcopy(call_stop)
         return state
 
     def validate_state(self):
         wt_pending_tone.validate(self)
+        wt_call_stop_context.validate(self)

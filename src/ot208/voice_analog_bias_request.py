@@ -175,18 +175,21 @@ class VoiceAnalogBiasRequest:
                 and done['source']['deferred_active'] == 0)
 
     def _capture_refresh(self, address, width, value, *, pc, sp):
-        _guard(len(self._requests) == 1, 'a third analog-bias output has not been observed')
+        clearing = len(self._requests) == 2
+        _guard(len(self._requests) == 1 or clearing and value == 0,
+               'only the observed third bias-clear0 output is supported; later outputs remain unknown')
         try:
             self.validate_state()
         except ValueError:
             _guard(False, 'the original bias request lost its retained native source')
+        expected = 0 if clearing else 0x20
         _guard(all(type(v) is int for v in (address, width, value, pc))
-               and width == 2 and value == 0x20 and pc == REFRESH_PC,
-               'only the observed next AFE event-handler H16 reassertion20 is supported')
+               and width == 2 and value == expected and pc == REFRESH_PC,
+               'only the observed next AFE event-handler H16 reassertion20 or owned clear0 is supported')
         registers = tuple(self._regs(n) for n in range(16))
         _guard(all(_uint(v) for v in registers) and registers[15] == pc
                and registers[2] == 0x45B24 and registers[3] == 0x80500100
-               and registers[4] == 0x45BA4 and registers[5] == 0x20,
+               and registers[4] == 0x45BA4 and registers[5] == expected,
                'native AFE event-handler destination or store operands changed')
         stack = registers[13]
         _guard(not stack & 3 and 0x40000000 <= stack <= 0x4000A000 - 0x38
@@ -218,22 +221,26 @@ class VoiceAnalogBiasRequest:
                'the actual callback is not running in the registered L1Audio task')
         base, size = int.from_bytes(task[0x18:0x1C], 'little'), int.from_bytes(task[0x24:0x28], 'little')
         _guard(0x40000000 <= base <= stack < stack + 0x38 <= base + size <= 0x4000A000
-               and self._read(0x45B2D, 1) == b'\1' and self._read(AUX_STATE, 2) == b'\1\1'
+               and self._read(0x45B2D, 1) == bytes((0 if clearing else 1,))
+               and self._read(AUX_STATE, 2) == b'\1\1'
                and self._read(DEFERRED_ACTIVE, 4) == bytes(4),
                'actual task stack, completed AUX source or accessory flag changed')
         tick, source = self._clock(), self._headset()
-        _guard(_uint(tick, 0xFFFFFFFFFFFFFFFF) and tick > self._requests[0]['device_tick']
+        _guard(_uint(tick, 0xFFFFFFFFFFFFFFFF) and tick > self._requests[-1]['device_tick']
                and self._completed_headset(source) and self._retains_headset(self._requests[0]['headset'])
                and source['last_device_tick'] <= tick,
                'the original bias source or actual completed headset prefix is missing')
-        record = dict(kind='native-afe-bias-reassertion', address=address, width=width, value=value,
+        record = dict(kind='native-afe-bias-clear' if clearing else 'native-afe-bias-reassertion',
+            address=address, width=width, value=value,
             pc=pc, sp=stack, device_tick=tick, registers=registers, prior_authored_word=0x20,
-            parent_request_sha256=_digest(self._requests[0]), native_code_sha256=hashes,
+            parent_request_sha256=_digest(self._requests[-1]), native_code_sha256=hashes,
             native_event_frame=frame, native_event_source=dict(current_tcb=tcb,
                 task_header=tuple(int.from_bytes(task[n:n + 4], 'little') for n in range(0, 12, 4)),
                 stack_base=base, stack_size=size, event_table=table, event_index=index,
                 pending_bits=pending, callback=callback, callback_argument=argument),
             headset=deepcopy(source), headset_history_sha256=_digest(source))
+        if clearing:
+            record['native_accessory_flag'] = 0
         self.backing[ADDRESS] = value
         self._requests.append(record)
         return True
@@ -247,14 +254,14 @@ class VoiceAnalogBiasRequest:
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification=CLASSIFICATION, mcu_bias_requests=len(self._requests),
             pending_bias_request=bool(self._requests), captured_requests=deepcopy(self._requests),
-            authored_analog_word=0x20 if self._requests else None,
+            authored_analog_word=self._requests[-1]['value'] if self._requests else None,
             effects='no physical bias readback, ADC measurement, IRQ, audio or completion supplied')
 
     def validate_state(self, *, shared_control_owner=None):
         if (type(self._image) is not bytes or len(self._image) != 0x400000
                 or sha256(self._image).hexdigest() != UNLOCKED_IMAGE_SHA256
                 or type(self.enabled) is not bool or type(self.backing) is not dict
-                or type(self._requests) is not list or len(self._requests) > 2
+                or type(self._requests) is not list or len(self._requests) > 3
                 or not self.enabled and self._requests):
             raise ValueError('Invalid voice analog bias capability/history')
         if not self._requests:
@@ -289,28 +296,36 @@ class VoiceAnalogBiasRequest:
                 or not self._observed_headset_prefix(record.get('headset'), record['device_tick'])
                 or record.get('headset_history_sha256') != _digest(record['headset'])
                 or not self._retains_headset(record['headset'])
-                or type(self.backing.get(ADDRESS)) is not int or self.backing[ADDRESS] != 0x20):
+                or type(self.backing.get(ADDRESS)) is not int
+                or self.backing[ADDRESS] != (0 if len(self._requests) == 3 else 0x20)):
             raise ValueError('Voice analog bias request lost its complete native bus/source history')
-        if len(self._requests) == 2:
+        if len(self._requests) >= 2:
             self._validate_refresh(self._requests[1])
+        if len(self._requests) == 3:
+            self._validate_refresh(self._requests[2], index=2)
 
-    def _validate_refresh(self, record):
+    def _validate_refresh(self, record, *, index=1):
         keys = {'kind', 'address', 'width', 'value', 'pc', 'sp', 'device_tick', 'registers',
                 'prior_authored_word', 'parent_request_sha256', 'native_code_sha256',
                 'native_event_frame', 'native_event_source', 'headset', 'headset_history_sha256'}
+        if index == 2:
+            keys.add('native_accessory_flag')
         def valid(ok):
             if not ok:
                 raise ValueError('Voice analog bias refresh lost its actual native parent/callback history')
         valid(type(record) is dict and set(record) == keys)
-        valid(record['kind'] == 'native-afe-bias-reassertion'
+        expected = 0 if index == 2 else 0x20
+        if index == 2:
+            valid(type(record['native_accessory_flag']) is int and record['native_accessory_flag'] == 0)
+        valid(record['kind'] == ('native-afe-bias-clear' if index == 2 else 'native-afe-bias-reassertion')
               and all(type(record[k]) is int and record[k] == v for k, v in
-                dict(address=ADDRESS, width=2, value=0x20, pc=REFRESH_PC, prior_authored_word=0x20).items())
+                dict(address=ADDRESS, width=2, value=expected, pc=REFRESH_PC, prior_authored_word=0x20).items())
               and _uint(record['device_tick'], 0xFFFFFFFFFFFFFFFF)
-              and record['device_tick'] > self._requests[0]['device_tick']
-              and record['parent_request_sha256'] == _digest(self._requests[0]))
+              and record['device_tick'] > self._requests[index - 1]['device_tick']
+              and record['parent_request_sha256'] == _digest(self._requests[index - 1]))
         regs, frame, source = record['registers'], record['native_event_frame'], record['native_event_source']
         valid(type(regs) is tuple and len(regs) == 16 and all(_uint(v) for v in regs)
-              and regs[2:6] == (0x45B24, 0x80500100, 0x45BA4, 0x20) and regs[15] == REFRESH_PC
+              and regs[2:6] == (0x45B24, 0x80500100, 0x45BA4, expected) and regs[15] == REFRESH_PC
               and type(record['sp']) is int and record['sp'] == regs[13] and not regs[13] & 3
               and type(frame) is tuple and len(frame) == 14 and all(_uint(v) for v in frame)
               and _uint(frame[9], 17) and frame[12:14] == (1, 0x080E9673)

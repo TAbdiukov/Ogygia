@@ -4,6 +4,7 @@ from copy import deepcopy
 from .audio_runtime_epochs import AudioEpoch,ALIASES
 from .virtual_wt_stop_service import _digest
 from .wt_tone_off_completion import validate_pending_tone_completion
+from .wt_call_stop_context import ready_for_followup
 
 ACTOR_CLASSES=dict(stop='virtual_wt_stop_cycle.VirtualWTStopCycle',off='opaque_audio_off_cycle.OpaqueDSPAudioOffCycle',
     shutdown='analog_shutdown_cycle.AnalogShutdownCycle',program='native_audio_programming_epoch.NativeAudioProgrammingEpoch',
@@ -113,6 +114,7 @@ def validate_epochs(machine,ledger,power_ledger):
     for index,row in enumerate(manager.epochs):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
         stop.validate_state()
+        off.validate_state()
         validate_pending_tone_completion(stop,off)
         program.validate_state()
         tone.validate_state()
@@ -222,5 +224,6 @@ def validate_epochs(machine,ledger,power_ledger):
                 'queued zero/FF no longer share their actual timer and source')
         if index<len(manager.epochs)-1:
             require(stop._event==stop._completed==7 and stop._native_state2 is True and off._completed
-                and shutdown._low2_done and program._phase=='complete' and tone._reply is not None,
+                and (shutdown._low2_done or ready_for_followup(row,validate=True))
+                and program._phase=='complete' and tone._reply is not None,
                 'a new epoch bypassed an incomplete earlier native lifecycle')

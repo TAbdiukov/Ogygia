@@ -1,0 +1,230 @@
+"""Actual MED stop-by-string request after the retained-tone voice route.
+
+This qualifies one fresh virtual WT convention, not HLE caller authorization.
+The previous Wood packet has been freed; only its sealed history is retained.
+"""
+from copy import deepcopy
+from hashlib import sha256
+import struct
+
+from phoneemu.errors import Trap
+from .virtual_wt_stop_service import _digest
+from .program_pending_tone import KEY
+from .audio_off_pending_tone import completed
+from .voice_dac_route_requests import checked_analog_record
+from .variant import UNLOCKED_IMAGE_SHA256
+
+TAG='native-med-stop-string-after-voice-route-v1'
+FIELD='native_call_stop'
+SP,ILM=0x27FEC,0x28078
+WINDOWS=((0x081ED158,0x60),(0x081B5238,0x310),(0x0810BE30,0xD0),(0x081B5E24,0xA0))
+LINEAGE_KEYS={'previous_stop_request_sha256','previous_start_request_sha256','previous_start_wait_sha256',
+    'previous_start_reply_sha256','program_request_sha256','program_notification_sha256',
+    'program_tone_source_sha256','voice_analog_request_sha256','original_ff_source_sha256'}
+
+
+def guard(ok,detail):
+    if not ok:raise Trap('Unsupported OT208 call-origin native WT stop: '+detail)
+
+
+def matches(row,expected):
+    return type(row)is dict and all(type(row.get(k))is type(v)and row[k]==v for k,v in expected.items())
+
+
+def _sha(value):return type(value)is str and len(value)==64 and all(c in '0123456789abcdef'for c in value)
+
+
+def _code(owner,live):
+    hashes=[]
+    for address,size in WINDOWS:
+        raw=owner._image[address-0x08000000:address-0x08000000+size]
+        guard(not live or owner._ordinary(address,size)==raw,'native MED dispatch/stop handler code changed')
+        hashes.append(sha256(raw).hexdigest())
+    return hashes
+
+
+def _program_source(program):
+    request=program.get('captured_native_request')if type(program)is dict else None
+    return request.get(KEY)if type(request)is dict else None
+
+
+def ready_for_followup(row,*,validate=False):
+    """Read owned records cheaply; full source validation is explicit at saves."""
+    p,t,s,o,a=(getattr(row,k)for k in('program','tone','stop','off','shutdown'))
+    request=p._request
+    seal=request.get(KEY)if type(request)is dict else None
+    if seal is None:return False
+    guard(type(seal)is dict and s._native_state2 is True and s._end_store is True
+        and s._event==s._completed==s._stage==7 and s._vbi_stop is None
+        and all(v is True for v in(o._issued,o._completed,o._board_store,o._global_store))
+        and o._request_hash==_digest(s._request)
+        and p.cycle_serial==row.serial+1 and p._phase=='complete'and p._notification is not None
+        and t.cycle_serial==row.serial and all(type(v)is dict for v in
+            (t._idle,t._request,t._accepted_request,t._request_commit,t._initial_poll,t._sleep_call,t._sleep_return,t._reply))
+        and t._accepted_request==t._request and t._idle.get(KEY)==seal
+        and seal.get('stop_request_sha256')==_digest(s._request)
+        and t._reply.get('request_write_ordinal')==t._request.get('write_ordinal')
+        and all(v is False for v in(a._issued,a._nonzero_done,a._low2_issued,a._low2_done,a._board_store,a._global_store))
+        and getattr(o._stop,'__self__',None)is s and getattr(p._wt,'__self__',None)is s
+        and getattr(t._wt,'__self__',None)is s and getattr(t._program,'__self__',None)is p,
+        'the earlier retained-tone epoch did not actually complete its own stop/off/program/start')
+    if validate:
+        stop=s.snapshot()
+        guard(completed(stop,s._image)
+            and seal.get('native_tone_sha256')==_digest(stop.get('pending_native_tone_on'))
+            and seal.get('completed_off_sha256')==_digest(o.snapshot())
+            and seal.get('unissued_shutdown_sha256')==_digest(a.snapshot()),
+            'the retained native tone/off/unissued-shutdown source seal changed')
+    return True
+
+
+def _lineage(owner,*,fresh):
+    program=owner._programming();seal=_program_source(program)
+    stop,start=owner._previous_stops[-1](),owner._previous_starts[-1]()
+    analog=owner._analog()
+    common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
+    guard(type(seal)is dict and all(matches(s,common)for s in(stop,start,program,analog))
+        and matches(analog,dict(documented_rw_control_mask=0x1F))and completed(stop,owner._image)
+        and matches(stop,dict(cycle_serial=owner.cycle_serial-1,native_state2_observed=True,
+            issued_notifications=7,completed_native_tick_events=7,event_stage=7))
+        and stop.get('captured_pending_vbi839')is None
+        and seal.get('stop_request_sha256')==_digest(stop.get('request'))
+        and seal.get('native_tone_sha256')==_digest(stop.get('pending_native_tone_on'))
+        and matches(program,dict(cycle_serial=owner.cycle_serial,phase='complete',completed=True))
+        and matches(start,dict(cycle_serial=owner.cycle_serial-1,issued_idle_inputs=1,issued_start_replies=1,
+            issued_test_inputs=2,recorded_native_requests=1,initial_authored_polls=1))
+        and start.get('idle_input',{}).get(KEY)==seal
+        and start.get('accepted_native_store')==start.get('request')
+        and all(type(start.get(k))is dict for k in('request','native_sleep_call','native_sleep_return','start_reply'))
+        and start['start_reply'].get('request_write_ordinal')==start['request'].get('write_ordinal'),
+        'the genuine prior Wood/tone/start lineage is missing')
+    record=checked_analog_record(analog.get('captured_voice_dac_route_request'));p=record['proof']
+    guard(type(analog.get('mcu_voice_dac_route_requests'))is int and analog['mcu_voice_dac_route_requests']==1
+        and all(p.get(k)==value for k,value in(
+            ('tone_request_sha256',_digest(start['request'])),
+            ('native_sleep_call_sha256',_digest(start['native_sleep_call'])),
+            ('program_request_sha256',_digest(program['captured_native_request'])),
+            ('program_notification_sha256',_digest(program.get('captured_notification'))),
+            ('program_source_sha256',_digest(seal)),('stop_request_sha256',_digest(stop['request'])),
+            ('off_history_sha256',seal.get('completed_off_sha256')),
+            ('shutdown_history_sha256',seal.get('unissued_shutdown_sha256'))))
+        and p['source_analog_history_sha256']==seal.get('source_analog_history_sha256')
+        and matches(analog.get('partial_control_word'),dict(known_mask=0x1F,unknown_mask=0xFFE0)),
+        'the original native13 output lost its actual request/wait/program/stop source')
+    if fresh:
+        guard(matches(analog,dict(authored_configuration_word=0x13))
+            and matches(analog.get('partial_control_word'),dict(representative=0x13)),
+            'the fresh request does not retain the actual known low5 command13')
+        before=deepcopy(analog)
+        for key in('mcu_voice_dac_route_requests','captured_voice_dac_route_request'):before.pop(key)
+        before.update(authored_configuration_word=0xFF,
+            partial_control_word=dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
+        guard(_digest(before)==p['source_analog_history_sha256'],
+            'the original FF source cannot be rebased from changed authority data')
+    return dict(previous_stop_request_sha256=_digest(stop['request']),
+        previous_start_request_sha256=_digest(start['request']),
+        previous_start_wait_sha256=_digest(start['native_sleep_call']),
+        previous_start_reply_sha256=_digest(start['start_reply']),
+        program_request_sha256=_digest(program['captured_native_request']),
+        program_notification_sha256=_digest(program.get('captured_notification')),
+        program_tone_source_sha256=_digest(seal),voice_analog_request_sha256=_digest(record),
+        original_ff_source_sha256=p['source_analog_history_sha256'])
+
+
+def proof(owner):
+    return owner._pre.get(FIELD)if type(owner._pre)is dict else None
+
+
+def admission(owner,*,prospective=False):
+    """Read live producer data only before the actual STRB/commit pair."""
+    if owner._pre is not None and FIELD not in owner._pre and not prospective:return None
+    if owner._regs(13)!=SP or _program_source(owner._programming())is None:return None
+    # The original shutdown branch and its receipt shape stay unchanged.
+    if owner._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')and owner._ordinary(0x712C6,4)==bytes(4):return None
+    lineage=_lineage(owner,fresh=True)
+    packet=owner._ordinary(ILM,16);local=int.from_bytes(packet[8:12],'little')
+    guard(packet[:6]==bytes.fromhex('252441007c15')and packet[12:16]==bytes(4)
+        and type(local)is int and 0<local<local+6<=0x100000 and not local&3,
+        'the registered MED caller lacks its actual native stop-by-string packet')
+    para=owner._ordinary(local,6)
+    guard(para[0]==1 and para[2:4]==b'\x06\0'and para[4]==0,
+        'the owned six-byte native stop parameter has changed semantic fields')
+    frame=owner._ordinary(SP,0x90)
+    guard(all(struct.unpack_from('<I',frame,offset)[0]==value for offset,value in
+        ((8,ILM),(0x24,0x081B5EA9),(0x4C,0x0810BEC9),(0x64,0x0810BE55),
+         (0x7C,0x081ED1B7),(0x84,0x081ED385)))and frame[0x8C:0x90]==packet[:4],
+        'the current MED stop handler/dispatcher frame differs from its owned packet')
+    am,queue=owner._ordinary(0x45BAC,80),owner._ordinary(0x45B7C,40)
+    a,q=struct.unpack('<20I',am),struct.unpack('<10I',queue)
+    source=checked_analog_record(owner._analog()['captured_voice_dac_route_request'])['proof']
+    expected=list(source['register_queue']);expected[2+2*(expected[0]&3):4+2*(expected[0]&3)]=[0x80500208,0x13]
+    expected[0]=(expected[0]+1)&0xFFFFFFFF
+    guard(am==struct.pack('<20I',*source['am_queue'])and a[0]==0x12 and a[2]==a[3]
+        and q==tuple(expected)and owner._ordinary(0x45B74,8)==bytes(8),
+        'the actual retained tone or next pending native13 queue changed')
+    row=dict(tag=TAG,**lineage,packet_address=ILM,packet_hex=packet.hex(),local_parameter_address=local,
+        local_parameter_hex=para.hex(),frame_sp=SP,native_frame_hex=frame.hex(),am_before_hex=am.hex(),
+        register_queue_before_hex=queue.hex(),native_code_sha256=_code(owner,True))
+    row['evidence_sha256']=_digest(row)
+    return row
+
+
+def seal(owner):
+    row=admission(owner,prospective=True)
+    if row is None:return
+    if proof(owner)is None:owner._pre[FIELD]=row
+    else:guard(proof(owner)==row,'actual pre/store/commit producer data changed')
+
+
+def validate(owner):
+    row=proof(owner)
+    if row is None:
+        guard(not(type(owner._pre)is dict and type(owner._am_before)is bytes
+            and owner._am_before[:4]==struct.pack('<I',0x12)),
+            'the retained-tone stop lost its actual call-origin admission')
+        return
+    keys=LINEAGE_KEYS|{'tag','packet_address','packet_hex','local_parameter_address','local_parameter_hex',
+        'frame_sp','native_frame_hex','am_before_hex','register_queue_before_hex','native_code_sha256','evidence_sha256'}
+    guard(type(row)is dict and set(row)==keys and matches(row,dict(tag=TAG,packet_address=ILM,frame_sp=SP))
+        and all(_sha(row.get(k))for k in LINEAGE_KEYS)and row['native_code_sha256']==_code(owner,False)
+        and all(row[k]==v for k,v in _lineage(owner,fresh=False).items())
+        and type(owner._pre.get('registers'))is tuple and owner._pre['registers'][13]==SP
+        and _sha(row.get('evidence_sha256'))and row['evidence_sha256']==_digest({k:v for k,v in row.items()if k!='evidence_sha256'})
+        and (owner._request is None or owner._request.get('native_call_stop_sha256')==_digest(row)),
+        'the retained native call-stop receipt lost its original source')
+    for key,size in(('packet_hex',16),('local_parameter_hex',6),('native_frame_hex',0x90),
+        ('am_before_hex',80),('register_queue_before_hex',40)):
+        value=row.get(key)
+        guard(type(value)is str and len(value)==size*2 and all(c in '0123456789abcdef'for c in value),
+            'the retained call-stop bytes have changed type or extent')
+    packet,para,frame=(bytes.fromhex(row[k])for k in('packet_hex','local_parameter_hex','native_frame_hex'))
+    guard(packet[:6]==bytes.fromhex('252441007c15')and packet[12:16]==bytes(4)
+        and type(row['local_parameter_address'])is int and 0<row['local_parameter_address']<0x100000-6
+        and not row['local_parameter_address']&3
+        and int.from_bytes(packet[8:12],'little')==row['local_parameter_address']
+        and para[0]==1 and para[2:4]==b'\x06\0'and para[4]==0
+        and all(struct.unpack_from('<I',frame,offset)[0]==value for offset,value in
+            ((8,ILM),(0x24,0x081B5EA9),(0x4C,0x0810BEC9),(0x64,0x0810BE55),
+             (0x7C,0x081ED1B7),(0x84,0x081ED385)))and frame[0x8C:0x90]==packet[:4]
+        and type(owner._am_before)is bytes and owner._am_before.hex()==row['am_before_hex']
+        and type(owner._register_queue_before)is bytes and owner._register_queue_before.hex()==row['register_queue_before_hex'],
+        'the retained packet/frame/native queue no longer matches its original admission')
+    source=checked_analog_record(owner._analog()['captured_voice_dac_route_request'])['proof']
+    expected=list(source['register_queue']);expected[2+2*(expected[0]&3):4+2*(expected[0]&3)]=[0x80500208,0x13]
+    expected[0]=(expected[0]+1)&0xFFFFFFFF
+    guard(row['am_before_hex']==struct.pack('<20I',*source['am_queue']).hex()
+        and row['register_queue_before_hex']==struct.pack('<10I',*expected).hex(),
+        'the stored call-stop source differs from its actual retained tone/pending13 geometry')
+
+
+def current(owner):
+    if owner._pre is None:return admission(owner)
+    row=proof(owner)
+    if row is not None:validate(owner)
+    return row
+
+
+def previous_tone_stop(owner,stop):
+    row=current(owner)
+    return row is not None and completed(stop,owner._image)and matches(stop,
+        dict(cycle_serial=owner.cycle_serial-1,native_state2_observed=True))and row['previous_stop_request_sha256']==_digest(stop.get('request'))

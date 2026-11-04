@@ -5,7 +5,7 @@ from .opaque_audio_off_control import (OpaqueDSPAudioOffControl, ADDRESS, READ_P
     STORE_PC, AM_BASE, FLAG_ADDRESS, OFF_FLAG_ADDRESS, KNOWN_MASK, UNKNOWN_MASK, PATH)
 from .opaque_second_audio_off_control import _digest, _matches
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import audio_off_pending_tone
+from . import audio_off_pending_tone,audio_off_call_stop
 from phoneemu.errors import Trap
 
 
@@ -35,6 +35,10 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         self._stop,self._prior=stop_snapshot,prior_clear_snapshots
         self._parents_hash=self._request_hash=None
 
+    def _retained_tone(self,stop=None):
+        stop=self._stop()if stop is None else stop
+        return stop.get('pending_native_tone_on')is not None or audio_off_call_stop.qualifies(self,stop)
+
     def _ready(self):
         stop=self._stop()
         return _matches(stop,dict(cycle_serial=self.cycle_serial,issued_notifications=7,
@@ -42,8 +46,9 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
                 stop.get('captured_pending_vbi839'),dict) or (
                     _matches(stop,dict(cycle_serial=self.cycle_serial,issued_notifications=7,
                         completed_native_tick_events=7,event_stage=7,sequence_pending=False))
-                    and stop.get('pending_native_tone_on') is not None
-                    and audio_off_pending_tone.completed(stop,self._image))
+                    and (stop.get('pending_native_tone_on') is not None
+                        and audio_off_pending_tone.completed(stop,self._image)
+                        or audio_off_call_stop.qualifies(self,stop)))
 
     def _parents(self):
         previous=tuple(fn() for fn in self._prior);stop=self._stop()
@@ -84,7 +89,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
                 notification=19,control=2 if ordinal<7 else 0)) and type(event.get('device_tick')) is int
                 and event['device_tick']>tick,'spent notification values or chronology changed')
             tick=event['device_tick']
-        tone=audio_off_pending_tone.completed(stop,self._image)
+        tone=audio_off_pending_tone.completed(stop,self._image)or audio_off_call_stop.qualifies(self,stop)
         for key,record in (
             ('captured_native_stop_clear',dict(address=0x12749,width=1,value=0,pc=0x0813D390)),
             ('captured_native_control3',dict(address=0x5800041C,width=2,value=3,pc=0x080DCCA8)),
@@ -116,7 +121,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
 
     def _context(self):
         parents,request,cursor,slot=self._parents()
-        tone=self._stop().get('pending_native_tone_on') is not None
+        tone=self._retained_tone()
         _guard(self._ordinary(AM_BASE,16)==struct.pack('<4I',2 if tone else 0,0,cursor+1,cursor+1)
             and self._ordinary(slot,8)==struct.pack('<2I',0x080D97F5,0)
             and self._word(FLAG_ADDRESS,1)==(0 if tone else 1) and self._word(OFF_FLAG_ADDRESS,1)==1,
@@ -142,7 +147,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         _guard(all(type(v) is int for v in (address,width,pc,sp)) and width==2 and pc==READ_PC
             and not sp&3 and 0x400054B0<=sp<sp+40<=0x40005CB0,'only the exact current native halfword clear is supported')
         entry=tuple(self._regs(n) for n in range(15))
-        tone=self._stop().get('pending_native_tone_on') is not None
+        tone=self._retained_tone()
         cursor=self._stop().get('am_cursor_before')
         _guard(all(type(v) is int for v in entry) and self._regs(15)==READ_PC
             and entry[0]==ADDRESS and entry[1]==(0x400 if tone else 0x45B74)
@@ -159,7 +164,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         return 0  # Same-word representative only; upper14 are never learned.
 
     def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
-        if not self.sequence_pending or self._stop().get('pending_native_tone_on') is None:
+        if not self.sequence_pending or not self._retained_tone():
             return super().observe_instruction(pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
         step=self._step;expected=list(self._entry)
         expected[1]=2 if step>=6 else 0
@@ -186,3 +191,6 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
             predecessor_history_sha256=self._parents_hash,stop_request_sha256=self._request_hash,
             source_known_mask=KNOWN_MASK,source_unknown_mask=UNKNOWN_MASK)
         return state
+
+    def validate_state(self):
+        audio_off_call_stop.validate(self)

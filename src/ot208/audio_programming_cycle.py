@@ -16,6 +16,7 @@ from .afe_med_configuration_cycle import CONFIGURATION, OPERATION, STEPS as MED_
 from .opaque_afe_audio_operation_reassert import OpaqueAFEAudioOperationReassert, COPIES
 from .vbi_pending_audio_notification import (PREFIX_OUTPUTS, IDLE_ROW, CODE_WINDOWS,
     PORT as VBI_PORT, STORE_PC as VBI_PC, FRAME_SP as VBI_SP)
+from . import programming_cycle_request as native_request
 
 
 AM_BASE, PRODUCER, CONSUMER = 0x45BAC, 0x45BB4, 0x45BB8
@@ -211,7 +212,9 @@ class NativeAudioProgrammingCycle:
             (afe, dict(mcu_start_requests=1, pending_engine_request=True, mcu_configuration_reads=1,
                 mcu_configuration_reasserts=1, shared_operation_bus_word=1), 'original pending AFE')):
             _guard(_matches(state, common | expected), 'actual ' + label + ' source is absent or changed')
-        _guard(_matches(wt.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+        initial_order=native_request.initial_order(self)
+        stop_byte=native_request.handle(self)+1 if initial_order else 0x12749
+        _guard(_matches(wt.get('invalidating_stop_write'), dict(address=stop_byte, width=1, value=0, pc=0x080E8F50))
             and _matches(wt.get('request'), dict(source='continuously-observed-third-native-store'))
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
@@ -236,6 +239,22 @@ class NativeAudioProgrammingCycle:
                 'native copy/configuration/new-open/AM enqueue/dequeue code changed')
 
     def _med_context(self):
+        if native_request.initial_order(self):
+            player=native_request.handle(self)
+            native_request.live_med_context(self)
+            _guard(self._u32(0x40006594)==0x280AC
+                and self._ordinary(0x280AC+0xC,8)==struct.pack('<I',0x5441534B)+b'MED\0'
+                and self._u32(0x6B624)==player and self._ordinary(player,4)==b'\x03\0\x01\x64'
+                and self._ordinary(0x1C9EC,12)==struct.pack('<3I',0x082929AC,0x84,1)
+                and self._u32(0x1C54C+8)==0x082929EE and self._ordinary(0x1C54C+0x234,64)==bytes(64)
+                and self._ordinary(0x45BAC,64)==struct.pack('<16I',0,0,6,6,
+                    *(0x08184AF9,0x20040,0x080D97F5,0)*3)
+                and self._ordinary(0x45B74,8)==bytes.fromhex('0001000001000000')
+                and self._ordinary(0x45B7C,40)==struct.pack('<10I',6,5,
+                    0x80500208,0xFF,0x80500208,0,0x80500208,0xFF,0x80500208,0),
+                'actual original-order MED/player/AM6/pending-zero6:5 source changed')
+            self._code()
+            return
         _guard(self._u32(0x40006594) == 0x280AC
             and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
             and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
@@ -320,6 +339,8 @@ class NativeAudioProgrammingCycle:
             self._med_context()
             parents = self._parents()
             stamp = self._stamp() if self._request is None else None
+            proof=(native_request.capture(self,address=address,width=width,value=value,pc=pc,sp=sp,
+                predecessor_history_sha256=parents) if self._request is None and native_request.initial_order(self) else None)
             accepted = self._fir.write_override(address, width, value, pc=pc, sp=sp)
             if accepted and self._request is None:
                 self._parents_hash, self._source_analog_hash, self._third_stop_hash = parents, _digest(self._analog()), _digest(self._wt())
@@ -329,6 +350,8 @@ class NativeAudioProgrammingCycle:
                     frame_sha256=hashlib.sha256(self._ordinary(MED_SP, 0xB0)).hexdigest(),
                     predecessor_history_sha256=parents, source_analog_history_sha256=self._source_analog_hash,
                     third_stop_history_sha256=self._third_stop_hash, **stamp)
+                if proof is not None:
+                    self._request['initial_followup_request']=proof
             self._phase = 'med' if len(self._fir._writes) == 16 else 'fir'
             return accepted
         if address == CONFIGURATION and len(self._med_records) < 4 and self._request is not None:
@@ -474,15 +497,22 @@ class NativeAudioProgrammingCycle:
             self._enqueue, self._dequeue))
 
     def _callback_context(self):
+        initial_order=native_request.initial_order(self)
+        if initial_order:
+            _,proof=native_request.from_request(self)
+            player=proof['handle_address']
+        else:
+            player=0x12748
         _guard(self._enqueue is not None and self._dequeue is not None and self._invalid is None
             and self._u32(PRODUCER) == self._u32(CONSUMER) == 7
             and self._ordinary(AM_BASE, 72) == struct.pack('<18I', 0, 0, 7, 7,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040)
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', 5, 4,
-                0x80500208, 0, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF)
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *(
+                (6,5,0x80500208,0xFF,0x80500208,0,0x80500208,0xFF,0x80500208,0) if initial_order else
+                (5,4,0x80500208,0,0x80500208,0xFF,0x80500208,0,0x80500208,0xFF)))
+            and self._ordinary(player, 4) == b'\x03\0\x01\x64'
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x40005C14+0x14, 20) == struct.pack('<5I', AM_BASE, 1, 0x580002A4, 0, 0x080D977F)

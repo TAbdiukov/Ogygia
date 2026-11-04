@@ -323,19 +323,28 @@ class AnalogAudioPowerRequest:
             self._shutdown_cycle_low2 = (*ledger,dict(cycle_serial=cycle_serial, **partial))
             self.backing[PORT] = value  # Retain unknown upper11; this is not physical readback.
             return
+        def exact_initial(record, expected):
+            return (type(record) is dict and set(record) == set(expected)
+                and all(type(record[k]) is type(v) and record[k] == v for k, v in expected.items()))
+        pending_restart = (getattr(self, '_pending_ff_restart', None) == first
+            and all(type(self._pending_ff_restart.get(k)) is int for k in first)
+            and all(getattr(self, name, None) is None for name in
+                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
+        initial_cleanup = (getattr(self, '_pending_ff_restart', None) is None
+            and exact_initial(self._partial_low2_clear, partial)
+            and exact_initial(self._second_queued_zero, zero)
+            and exact_initial(self._third_queued_ff, first))
         _guard(type(cycle_serial) is int and cycle_serial == 3
                and type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
                and self.enabled is True and self._shutdown_cycle_low2 is None
-               and self._request == first and getattr(self, '_pending_ff_restart', None) == first
+               and self._request == first and (pending_restart or initial_cleanup)
                and self._second_shutdown_low2 == partial
                and getattr(self, '_second_keytone_zero', None) == zero
                and getattr(self, '_second_keytone_ff', None) == first
                and all(type(record.get(k)) is int for record, expected in
-                   ((self._request, first), (self._pending_ff_restart, first),
+                   ((self._request, first),
                     (self._second_shutdown_low2, partial), (self._second_keytone_zero, zero),
                     (self._second_keytone_ff, first)) for k in expected)
-               and all(getattr(self, name, None) is None for name in
-                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
                'shutdown cycle3 clear requires unchanged FF/FF/second1C/zero/FF history and no replay')
         self._shutdown_cycle_low2 = (dict(cycle_serial=cycle_serial, **partial),)

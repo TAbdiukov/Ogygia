@@ -581,7 +581,12 @@ def test_real_complete_pre_enqueue_archive_executes_actual_three_stores_and_comm
     # negative component tests. No owner records are inferred from RAM.
     firmware = os.environ['OT208_UNLOCKED_FIRMWARE']
     path = os.environ['OT208_AUDIO_PROGRAMMING_AM_STATE']
-    m = load_state(OT208Machine(firmware, load_profile(Path(__file__).resolve().parents[1]/'profiles/ot208-unlocked.toml')), path)
+    # This native archive predates later profile selections. Preserve its
+    # captured configuration instead of implicitly enabling future policies.
+    import json
+    from ot208.profile import OT208Profile
+    profile = OT208Profile(**json.loads((Path(path).parent/'boundary-diagnostic.json').read_text())['settings'])
+    m = load_state(OT208Machine(firmware, profile), path)
     owner = m.native_audio_programming_cycle
     old = copy.deepcopy((owner.snapshot()['captured_native_request'], owner.snapshot()['fir'], owner.snapshot()['med']))
     assert m.run(1, quantum=6) == 'budget_exhausted'
