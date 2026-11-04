@@ -101,8 +101,12 @@ real TDMA wake and original discarded-read instructions. The following
 [IDLE status context](sim-dma-native-status-scratch-registers.md) also succeeds:
 the original code overwrites incoming scratch registers before using them.
 Both [observed timer wake sources](sim-dma-observed-ctirq-causes.md) now pass
-native discard and complete-state checks. The pending SIM-present Star then
-reaches its next audio-request layout check, which remains under investigation.
+native discard and complete-state checks. A
+[packet-padding correction](cold-first-tone-packet-padding.md) and the correct
+[TDMA enable-bit mapping](sim-dma-ctirq-enable-bits.md) now let the pending Star
+render its [native SIM-present editor](native-sim-star-transition.md), with
+Save/Clear and a complete109250-object state. Physical keyboard and further
+SIM-present key routes remain separate acceptance work.
 [Grouped validation](cold-home-validation.md)
 records these scopes.
 

@@ -97,7 +97,7 @@ def test_unproved_cause_count_or_wake_cannot_admit_a_new_scalar(f,bad):
     elif bad=='pulse-kind':t['recent'][-1]['kind']='dtirq_timing_request'
     elif bad=='pulse-width':t['recent'][-1]['instruction']+=1
     elif bad=='position':t['active_interrupt_positions'][0x80200014]+=1
-    elif bad=='disabled':t['enabled']&=~1
+    elif bad=='disabled':t['enabled']&=~2  # EVTENA0 CTIRQ1 is bit1; bit0 is DSP DTIRQ.
     elif bad=='count-bool':t['event_counts']['ctirq1']=True
     elif bad=='count-zero':t['event_counts']['ctirq1']=0
     elif bad=='pending':s['irq']['pending']=2

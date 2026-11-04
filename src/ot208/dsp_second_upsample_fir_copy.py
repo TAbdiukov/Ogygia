@@ -12,7 +12,8 @@ import copy
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_stop_object import followup_object
-from .cold_first_tone_request import capture as capture_cold_request,validate as validate_cold_request
+from .cold_first_tone_request import (capture as capture_cold_request,
+    validate as validate_cold_request,request_matches)
 from .dsp_upsample_fir_copy import (DSPUpsampleFIRCopy, DESTINATION, SOURCE,
     WORD_COUNT, STORE_PC, FRAME_SP)
 
@@ -69,7 +70,7 @@ class DSPSecondUpsampleFIRCopy:
                and self._ordinary(FRAME_SP + 0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
                and self._ordinary(FRAME_SP + 0x24, 4) == struct.pack('<I', handle),
                'the fresh native playing handle, cleared stop flag or MED request frame changed')
-        _guard(self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+        _guard(request_matches(self,med_request,cold_request)
                and self._ordinary(0x1C54C + 8, 4) == struct.pack('<I', 0x082929EE)
                and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I',
                    0x082929AC, 2, 0x84, 0x11, 0x081B62D3)

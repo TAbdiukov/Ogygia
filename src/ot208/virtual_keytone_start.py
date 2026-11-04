@@ -12,7 +12,7 @@ import struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_stop_object import followup_object
-from .cold_first_tone_request import from_fir,validate as validate_cold_descriptor
+from .cold_first_tone_request import from_fir,validate as validate_cold_descriptor,request_matches
 
 
 ADDRESS, IDLE_PC, REQUEST_PC, POLL_PC = 0x5800041C, 0x081880E6, 0x08188108, 0x08188112
@@ -335,7 +335,7 @@ class VirtualKeytoneStart:
         _guard(all(self._u32(FRAME_SP + offset) == value for offset, value in SAVED_RETURNS)
                and self._ordinary(FRAME_SP + 0x6C, 0x24) == struct.pack('<9I',
                    0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-               and self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+               and request_matches(self,med_request,fir.get('cold_first_tone_request'))
                and self._ordinary(handle, 4) == b'\x03\0\x01\x64',
                'the distinct Wood_mid asset/format/handle or saved MED parent chain changed')
         if fir.get('cold_first_tone_request')is not None:

@@ -3344,3 +3344,38 @@ four complete83801-node graphs and245 ordered events match; no source or
 guest behavior changes during a run. Public detached snapshots and captured
 progress ownership remain unchanged. Qualification chooses a fast path,
 without denying HLE callers. See [request performance](borrowed-request-performance.md).
+
+## Native TEST SIM Star through packet padding and EVTENA checks
+
+**CONFIRMED:** the saved SIM-present first Wood request differs from the earlier
+cold packet only in ABI padding. Raw producer0810B7E0 requests an uncleared
+allocation and writes the27 declared bytes using their actual byte/halfword/word
+widths. The nine padding bytes remain ordinary allocated contents. All36 actual
+bytes are now sealed and hashed, while declared fields remain strict; the five
+live actors compare against that sealed packet. Earlier v1 records and the
+legacy24-byte path retain their data/shape. See
+[packet evidence](cold-first-tone-packet-padding.md).
+
+**DISPROVED:** a TDMA event-enable bit uses the controller hardware-mask index.
+EVTENA CTIRQ1/2 uses bits1/2; controller lines0/1 use bits0/1. Native3007→3006
+disables DTIRQ while CTIRQ1 remains enabled and actually pulses. The corrected
+live/saved proof follows this mapping and the original F82 discard. No enabled
+bit, pulse, status or card data is invented. See
+[enable-bit evidence](sim-dma-ctirq-enable-bits.md).
+
+**CONFIRMED:** the retained internal Star reaches its actual glyph at
+CPU208107642/device340088224/frame56, screen2AFA, Save/Clear. There are64 black
+body pixels; raw canvas SHA256 is
+`7c7043adfad82e886450f2d4b57fc3931bf01c1cc9fef5f82e2d633725f7d900`.
+Its complete109250-node archive, SHA256
+`e05c3720097fa547e762a46f4d8e0d42972b4e1b8ef71e800b9ca0d26e8e7c5c`,
+normally reloads with exact graph equality. All139 card/DMA histories, first
+WT7/42 and first-tone0/2 budgets,8208 receive words and2740 pending DSP commands
+remain intact. No new contact, reply, history or policy is added during the
+continuation. See [native SIM Star](native-sim-star-transition.md).
+
+The earlier154500 state had a Star text buffer but zero black body pixels.
+It is preserved as a partial editor, not rendered-glyph acceptance. Inspection
+of the actual PNG corrected the premature milestone label; original captures
+remain unchanged. Physical host-key acceptance and the buffered release remain
+separate work.

@@ -12,7 +12,7 @@ import struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_stop_object import followup_object
-from .cold_first_tone_request import from_fir as cold_med_request
+from .cold_first_tone_request import from_fir as cold_med_request,request_matches
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, WORD_COUNT, STORE_PC as FIR_STORE_PC
 
 
@@ -122,7 +122,7 @@ class OpaqueAFEAudioOperationReassert:
                'the newly consumed third AM packet, pending zero queue or native request flags changed')
         _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
                and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
-               and self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+               and request_matches(self,med_request,self._second().get('cold_first_tone_request')),
                'the distinct second MED asset/parser/native playing handle changed')
         _guard(self._ordinary(FRAME_SP + 0x14, 20) == struct.pack('<5I', 0x45BAC, 1, 0x580002A4, 0, 0x080D977F)
                and self._ordinary(FRAME_SP + 0x44, 4) == struct.pack('<I', 0x40003255),

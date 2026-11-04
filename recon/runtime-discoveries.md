@@ -1043,3 +1043,12 @@ bounded native window with identical whole states/events and default-allow HLE.
 See [complete state](../docs/devices/alcatel-ot208/persisted-cold-star-archive.md),
 [timer proof](../docs/devices/alcatel-ot208/sim-dma-observed-ctirq-causes.md) and
 [performance](../docs/devices/alcatel-ot208/borrowed-request-performance.md).
+
+CONFIRMED: the local TEST SIM now renders its native `*` editor, including64
+actual glyph pixels and Save/Clear, with a complete109250-node normal state.
+Native uncleared-packet padding is retained in full; declared bytes stay strict.
+TDMA enable bits and controller masks use their correct separate indices after
+the actual DTIRQ-disable store. All139 SIM histories and spent audio/RF budgets
+remain intact; HLE stays default-allow. The earlier blank partial editor with a
+Star text buffer is explicitly not glyph acceptance. See
+[SIM key evidence](../docs/devices/alcatel-ot208/native-sim-star-transition.md).

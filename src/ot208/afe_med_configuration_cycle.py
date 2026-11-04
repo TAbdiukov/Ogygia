@@ -11,7 +11,7 @@ import copy
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_stop_object import followup_object
-from .cold_first_tone_request import from_fir as cold_med_request
+from .cold_first_tone_request import from_fir as cold_med_request,request_matches
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, WORD_COUNT, STORE_PC
 
 
@@ -103,7 +103,7 @@ class AFEMEDConfigurationCycle:
                and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
                and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', med_request),
                'distinct second asset/parser/format and native MED return chain changed')
-        _guard(self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+        _guard(request_matches(self,med_request,self._second().get('cold_first_tone_request'))
                and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
                and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC),
                'the second native playing request has not retained its distinct asset and handle')

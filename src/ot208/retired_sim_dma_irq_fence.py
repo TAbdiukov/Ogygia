@@ -53,7 +53,7 @@ def _source_valid(s):
         or any(not _int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
             'wake_device_tick','tdma_validation',count_key,'native_status_read_cpu','native_status_read_tick'))
         or not _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
-        or not _int(s.get('tdma_enabled'),1,0xFFFF)or not s['tdma_enabled']&(1<<(logical-1))
+        or not _int(s.get('tdma_enabled'),1,0xFFFF)or not s['tdma_enabled']&(1<<logical)
         or any(type(s.get(k))is not str or len(s[k])!=64
             or any(c not in '0123456789abcdef'for c in s[k])for k in hashes)):
         return False
@@ -101,6 +101,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
     _guard(type(lines)is list and len(lines)==1 and type(lines[0])is int and lines[0]in(0,1),
         'a single actual observed CTIRQ1/2 wake line is required')
     logical=lines[0]+1;mask=1<<lines[0]
+    tdma_enable=1<<logical  # EVTENA0 bit0 is DTIRQ; controller hardware lines start at0.
     _guard(_int(sequence,1) and _same(idle_sleep,dict(enabled=True,sleeping=False,
         sequence_pending=False,wakes=sequence,wake_checks=sequence,pending_request=None))
         and _same(request,dict(value=3,store_pc=0x40000F10,poststore_pc=0x40000F12,
@@ -121,7 +122,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         'an actual new IDLE sleep and selected CTIRQ pulse must explain this recovery')
     timed=tdma.get('timed_events');recent=timed.get('recent')if type(timed)is dict else None
     _guard(_same(tdma,dict(wrap=4999,wrap_immediate=4999,instructions_per_qbit=32))
-        and type(timed)is dict and _int(timed.get('enabled'),1,0xFFFF) and timed['enabled']&mask
+        and type(timed)is dict and _int(timed.get('enabled'),1,0xFFFF) and timed['enabled']&tdma_enable
         and type(recent)is list and len(recent)>=2,'native TDMA pulse timing metadata is absent')
     asserted,withdrawn=recent[-2:]
     position=timed.get('active_interrupt_positions',{}).get(0x80200010+4*logical)
