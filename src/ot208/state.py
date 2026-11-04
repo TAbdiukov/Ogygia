@@ -71,7 +71,8 @@ VOICE_NONZERO_PROFILE_COPY_POLICY = 'coherent-native-boundary-voice-nonzero-and-
 PROFILE_VLB_POLICY = 'coherent-native-boundary-headset-profile-vlb-output-v59'
 OBSERVED_COPY_SEQUENCES_POLICY = 'coherent-native-boundary-observed-audio-copy-sequences-v60'
 OBSERVED_VLB_SEQUENCES_POLICY = 'coherent-native-boundary-observed-vlb-request-sequences-v61'
-POLICY = 'coherent-native-boundary-native-voice-dac-shutdown-v62'
+VOICE_DAC_SHUTDOWN_POLICY = 'coherent-native-boundary-native-voice-dac-shutdown-v62'
+POLICY = 'coherent-native-boundary-native-vapdn-route-update-v63'
 
 
 def state_adapter():
@@ -90,6 +91,7 @@ CLASSES = tuple('ot208.' + name for name in (
     'voice_dac_route_requests.VoiceDACRouteRequests',
     'opaque_voice_analog_nonzero_read.OpaqueVoiceAnalogNonzeroRead',
     'opaque_voice_dac_shutdown.OpaqueVoiceDACShutdown',
+    'opaque_vapdn_route_update.OpaqueVAPDNRouteUpdate',
     'virtual_headset_adc_input.VirtualHeadsetADCInput',
     'keypad.Keypad', 'uart.UARTController', 'uart.UARTChannel', 'rtc.RTCRegisters',
     'gpio.GPIO', 'download.DownloadPorts', 'lcd.LCDController',
@@ -207,6 +209,7 @@ EXCLUDED.update({
     'OpaqueAFEVLBSet': ('_image', '_record_profile', '_current_copies', '_record_followup'),
     'OpaqueVoiceAnalogNonzeroRead': ('_image', '_read', '_regs', '_source', '_word', '_clock'),
     'OpaqueVoiceDACShutdown': ('_image', '_read', '_regs', '_cpsr', '_sources', '_authored', '_record', '_clock'),
+    'OpaqueVAPDNRouteUpdate': ('_image', '_read', '_regs', '_cpsr', '_sources', '_authored', '_clock'),
     'OT208Machine': ('instruction_meter', 'regions', 'variant_metadata', 'frame_events', 'at_interfaces',
         'remap_gate', 'frame_gate', 'deadline_gate', 'irq_unmask_gate', 'sleep_gate',
         'opaque_sequence_gate', 'opaque_debug_gate', '_bfe_setup_memory_hooks',
@@ -681,11 +684,19 @@ def _prior_schemas_with_vlb_sequences(machine):
             *_prior_schemas_with_copy_sequences(machine))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_voice_dac_shutdown(machine):
     """A past analog request cannot reconstruct its later native shutdown."""
     prior=((dict(configuration(machine), state_policy=OBSERVED_VLB_SEQUENCES_POLICY), ()),
         *_prior_schemas_with_vlb_sequences(machine))
     return tuple((config,tuple(dict.fromkeys((*omitted,'opaque_voice_dac_shutdown'))))
+        for config,omitted in prior)
+
+
+def _prior_schemas(machine):
+    """The later native control read and queue stores require their own proof."""
+    prior=((dict(configuration(machine),state_policy=VOICE_DAC_SHUTDOWN_POLICY),()),
+        *_prior_schemas_with_voice_dac_shutdown(machine))
+    return tuple((config,tuple(dict.fromkeys((*omitted,'opaque_vapdn_route_update'))))
         for config,omitted in prior)
 
 
@@ -794,6 +805,7 @@ def before_save(machine):
     _validate_voice_dac_route(machine)
     _validate_voice_analog_nonzero(machine)
     _validate_voice_dac_shutdown(machine)
+    _validate_vapdn_route_update(machine)
     _validate_runtime_audio_profile(machine)
     _validate_vlb_profile_set(machine)
     _validate_headset_adc(machine)
@@ -877,6 +889,11 @@ def validate_archive(machine, manifest, blobs):
     legacy_vlb_sequence = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            if 'opaque_vapdn_route_update' in nodes[root['ref']]['attrs']:
+                raise ValueError('Legacy OT208 archive cannot supply a future VAPDN route update')
+            if config['state_policy'] == VOICE_DAC_SHUTDOWN_POLICY:
+                additions.update(omitted)
+                break
             if 'opaque_voice_dac_shutdown' in nodes[root['ref']]['attrs']:
                 raise ValueError('Legacy OT208 archive cannot supply a future voice DAC shutdown')
             missing_analog_fields.add('_voice_dac_shutdown')
@@ -1502,7 +1519,9 @@ def _validate_voice_bias(machine, *, pristine=False):
         return
     if type(owner) is not VoiceAnalogBiasRequest or owner.enabled is not machine.virtual_headset.enabled:
         raise ValueError('OT208 microphone bias request differs from its accessory capability')
-    foreign = machine.voice_dac_route_requests if owner.backing.get(0x8050010C) == 0x24 else None
+    word=owner.backing.get(0x8050010C)
+    foreign=(machine.voice_dac_route_requests if word==0x24 else
+        machine.opaque_vapdn_route_update if word==0x25 else None)
     owner.validate_state(shared_control_owner=foreign)
     if owner.backing is not machine.board.config:
         raise ValueError('OT208 microphone bias configuration alias split')
@@ -1667,6 +1686,38 @@ def _validate_voice_dac_shutdown(machine, *, pristine=False):
         raise ValueError('OT208 voice DAC shutdown is ahead of its native clock')
     if pristine and (owner._issued or publication is not None or owner._source is not None):
         raise ValueError('Legacy OT208 state cannot reconstruct a voice DAC shutdown')
+
+
+def _validate_vapdn_route_update(machine, *, pristine=False):
+    from .opaque_vapdn_route_update import OpaqueVAPDNRouteUpdate
+    owner=machine.opaque_vapdn_route_update
+    if machine.opaque_voice_dac_shutdown is None:
+        if owner is not None:
+            raise ValueError('OT208 VAPDN update lacks its native shutdown source')
+        return
+    if (type(owner) is not OpaqueVAPDNRouteUpdate
+            or owner.enabled is not(machine.profile.mode=='ui-first')):
+        raise ValueError('OT208 VAPDN update differs from its selected board')
+    for callback,target,method in ((owner._read,machine,'read'),
+            (owner._regs,machine.cpu,'reg'),
+            (owner._cpsr,machine,'vapdn_route_update_cpsr'),
+            (owner._sources,machine,'vapdn_route_update_source_snapshot'),
+            (owner._authored,machine,'vapdn_authored_word'),
+            (owner._clock,machine,'device_clock')):
+        if (getattr(callback,'__self__',None) is not target
+                or getattr(callback,'__func__',None) is not getattr(type(target),method)):
+            raise ValueError('OT208 VAPDN update lost its actual source binding')
+    owner.validate_state()
+    queued=type(owner._source) is dict and 'queued_output' in owner._source
+    if machine.board.config.get(0x8050010C)==0x25 or queued:
+        receipt=owner.validate_queued_output(current_word=machine.vapdn_authored_word())
+        if type(receipt) is not dict:
+            raise ValueError('OT208 queued VAPDN word lacks its actual native output receipt')
+    for tick in (owner._read_tick,owner._board_tick):
+        if tick is not None and tick>machine.device_clock():
+            raise ValueError('OT208 VAPDN update is ahead of its native clock')
+    if pristine and (owner._issued or owner._stores or owner._source is not None):
+        raise ValueError('Legacy OT208 state cannot reconstruct a VAPDN queue request')
 
 
 def _validate_runtime_audio_profile(machine, *, pristine=False, pristine_sequence=False):
@@ -1959,6 +2010,8 @@ def after_load(machine):
         pristine=('opaque_voice_analog_nonzero_read' in contract.get('added_components', ())))
     _validate_voice_dac_shutdown(machine,
         pristine=('opaque_voice_dac_shutdown' in contract.get('added_components', ())))
+    _validate_vapdn_route_update(machine,
+        pristine=('opaque_vapdn_route_update' in contract.get('added_components', ())))
     _validate_runtime_audio_profile(machine,
         pristine=contract.get('legacy_audio_profile_copy', False),
         pristine_sequence=contract.get('legacy_audio_copy_sequence', False))

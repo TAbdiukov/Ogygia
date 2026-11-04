@@ -3797,3 +3797,30 @@ keyboard, connected call, speech or complete wired SOS cell is claimed.
 Program5 UID is native U16 bookkeeping bound to its owned packet/context,
 not a DSP result whitelist. V63 producer/queued25 and the prospective virtual
 post-voice input remain outside this candidate.
+
+V63 producer/consumer integration covers84 distinct configured cases on
+immutable7d27193425d9d50a5ca935489c40d137f8287c65. The first invocation passed49
+producer/native/migration cases but skipped35 queued cases because their
+external-run variable was missing; those skips are NOT passes. The corrected
+configured queued gate then passes all35 with0skips in84.02s on the same
+unchanged source. Compilation/import/selected hashes and both reports match.
+The original producer31/installed9/migration9 and queued58/installed8 gates
+overlap these scopes and are not added totals.
+All1024 unknown-upper10 patterns converge through the original67-admission
+producer and six exact-width CPU stores. Its real request remains pending
+until the separate original queued H16store25 atD8EAA. Actual812447cc113211982e840d21141893374bcb98e54b3f59021e5dcd603a85be43
+restores24801nodes; new receipts preserve producer fields and old24/13/zero
+histories, actual callbacks26 and all30releasededges. Typed Bias ownership
+requires the same control dictionary, a real queued receipt and correct
+chronology. Explicit state joins reject dropped current25 evidence.
+Independent historical post-zero hashing closes a retained-source gap found
+in review; AMbool/taskfloat aliases also reject. Oldc4 producer archives
+retain their original receipt/source keysets. Compact parent views keep
+original actors complete. Final complete-getter benchmark measures5.015ms
+to3.617ms (1.39x throughput), identical data and24782unchanged nodes. The
+earlier10.07x extraction-only measurement does not describe this final getter
+or overall emulator/save speed.
+The next actualD8EE8 fullwordread has knownlow0/unknownupper11: counterfactual
+execution diverges1zero path/2047nonzero paths, so no physical0 is inferred.
+The proposed finite virtual input/policy and its V64 adapter remain outside
+this candidate. Home-handler readiness is still open in the speaker-on lane.

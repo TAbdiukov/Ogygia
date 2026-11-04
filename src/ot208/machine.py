@@ -25,6 +25,7 @@ from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
 from .voice_dac_route_requests import VoiceDACRouteRequests
 from .opaque_voice_analog_nonzero_read import OpaqueVoiceAnalogNonzeroRead
 from .opaque_voice_dac_shutdown import OpaqueVoiceDACShutdown
+from .opaque_vapdn_route_update import OpaqueVAPDNRouteUpdate
 from .virtual_headset_adc_input import VirtualHeadsetADCInput
 from .keypad import Keypad
 from .uart import UARTController
@@ -276,6 +277,13 @@ class OT208Board:
         # Resolve the independently proved native13 read before older analog
         # guards inspect the same port with their different saved operands.
         voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
+        vapdn_update = getattr(self.machine, 'opaque_vapdn_route_update', None)
+        if vapdn_update is not None and address == 0x8050010C:
+            value = vapdn_update.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(vapdn_update)
+                return value
         voice_shutdown = getattr(self.machine, 'opaque_voice_dac_shutdown', None)
         if voice_shutdown is not None and address == 0x80500208:
             value = voice_shutdown.read_override(address, width,
@@ -937,6 +945,7 @@ class OT208Board:
                                         getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
                                         getattr(self.machine, 'opaque_voice_analog_nonzero_read', None),
                                         getattr(self.machine, 'opaque_voice_dac_shutdown', None),
+                                        getattr(self.machine, 'opaque_vapdn_route_update', None),
                                         getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
@@ -998,6 +1007,14 @@ class OT208Board:
         if (voice_route is not None and address in (0x8050010C, 0x80500208)
                 and voice_route.write_override(address, width, value, pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_voice_dac_route_request', **voice_route.snapshot())
+            return
+        vapdn_update = self.machine.opaque_vapdn_route_update
+        if (vapdn_update is not None and address == 0x8050010C
+                and vapdn_update.claims_pending_native_output(address, width, value, pc=reg(15), sp=reg(13))):
+            if not vapdn_update.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                raise Trap('Pending native VAPDN output lost its owning decoder')
+            self.config[address] = value
+            self.machine.trace('boot', 'native_vapdn_queued_output', **vapdn_update.snapshot())
             return
         headset_ff = self.machine.headset_route_analog_ff_request
         if (headset_ff is not None and address == 0x80500208
@@ -1138,6 +1155,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
                         getattr(self.machine, 'opaque_voice_analog_nonzero_read', None),
                         getattr(self.machine, 'opaque_voice_dac_shutdown', None),
+                        getattr(self.machine, 'opaque_vapdn_route_update', None),
                         getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
@@ -1532,6 +1550,7 @@ class OT208Machine(CoreMachine):
         self.voice_dac_route_requests = None
         self.opaque_voice_analog_nonzero_read = None
         self.opaque_voice_dac_shutdown = None
+        self.opaque_vapdn_route_update = None
         self.virtual_headset_adc_input = None
         self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
@@ -2385,6 +2404,11 @@ class OT208Machine(CoreMachine):
                 source_snapshot=self.voice_dac_shutdown_source_snapshot,
                 authored_word=self.voice_analog_authored_word,
                 record_zero=self.analog_audio_power_request.record_voice_dac_shutdown_zero,
+                device_clock=self.device_clock, enabled=p.mode == 'ui-first')
+            self.opaque_vapdn_route_update = OpaqueVAPDNRouteUpdate(self.firmware.data,
+                memory_read=self.read, registers=self.cpu.reg, cpsr=self.vapdn_route_update_cpsr,
+                source_snapshot=self.vapdn_route_update_source_snapshot,
+                authored_word=self.vapdn_authored_word,
                 device_clock=self.device_clock, enabled=p.mode == 'ui-first')
         if (isinstance(self.board.auxadc, VirtualAuxiliaryADC)
                 and self.voice_analog_bias_request is not None and self.headset_route_analog_ff_request is not None):
@@ -3426,6 +3450,7 @@ class OT208Machine(CoreMachine):
                  else 'opaque_second_analog_power_read' if control is getattr(self, 'opaque_second_analog_audio_power_read', None)
                  else 'opaque_voice_analog_nonzero_read' if control is self.opaque_voice_analog_nonzero_read
                  else 'opaque_voice_dac_shutdown' if control is self.opaque_voice_dac_shutdown
+                 else 'opaque_vapdn_route_update' if control is self.opaque_vapdn_route_update
                  else 'opaque_analog_power_low2_clear' if control is getattr(self, 'opaque_analog_audio_power_low2_clear', None)
                  else 'opaque_second_analog_power_low2_clear' if control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None)
                  else 'opaque_afe_operation_reassert' if control is getattr(self, 'opaque_afe_audio_operation_reassert', None)
@@ -3526,6 +3551,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_voice_analog_nonzero_discarded', **control.snapshot())
             elif control is self.opaque_voice_dac_shutdown:
                 self.trace('boot', 'native_voice_dac_shutdown_completed', **control.snapshot())
+            elif control is self.opaque_vapdn_route_update:
+                self.trace('boot', 'native_vapdn_route_update_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_analog_audio_power_low2_clear', None):
                 self.trace('boot', 'opaque_analog_power_low2_clear_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None):
@@ -4091,6 +4118,29 @@ class OT208Machine(CoreMachine):
     def voice_dac_shutdown_cpsr(self):
         return self.cpu.cpsr
 
+    def vapdn_route_update_cpsr(self):
+        return self.cpu.cpsr
+
+    def vapdn_authored_word(self):
+        return (self.board.config.get(0x8050010C), 0x3F)
+
+    def vapdn_route_update_source_snapshot(self):
+        from .variant import UNLOCKED_IMAGE_SHA256
+        from .voice_dac_route_requests import _digest
+        from .opaque_vapdn_route_update import post_zero_analog_sha256
+        zero=self.opaque_voice_dac_shutdown
+        request=zero._receipt
+        proof=request.get('proof') if type(request) is dict else None
+        parent=dict(enabled=zero.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+            issued=zero._issued,completed=zero._completed,sequence_pending=zero.sequence_pending,
+            board_store_validated=zero._board_store,global_store_observed=zero._global_store,
+            published=zero._published,read_device_tick=zero._read_tick,
+            request_sha256=_digest(request) if request is not None else None,
+            source_sha256=proof.get('source_sha256') if type(proof) is dict else None,
+            post_analog_sha256=post_zero_analog_sha256(zero._source,request) if request is not None else None)
+        return dict(route=self.voice_dac_route_requests.snapshot(),
+            analog=self.analog_audio_power_request.snapshot(),zero=parent)
+
     def voice_dac_shutdown_source_snapshot(self):
         return dict(route=self.voice_dac_route_requests.snapshot(),
             analog=self.analog_audio_power_request.snapshot())
@@ -4458,6 +4508,8 @@ class OT208Machine(CoreMachine):
                         if self.opaque_voice_analog_nonzero_read is not None else None),
                     opaque_voice_dac_shutdown=(self.opaque_voice_dac_shutdown.snapshot()
                         if self.opaque_voice_dac_shutdown is not None else None),
+                    opaque_vapdn_route_update=(self.opaque_vapdn_route_update.snapshot()
+                        if self.opaque_vapdn_route_update is not None else None),
                     opaque_analog_audio_power_low2_clear=(self.opaque_analog_audio_power_low2_clear.snapshot()
                         if getattr(self, 'opaque_analog_audio_power_low2_clear', None) is not None else None),
                     opaque_second_analog_audio_power_low2_clear=(self.opaque_second_analog_audio_power_low2_clear.snapshot()

@@ -265,6 +265,7 @@ class VoiceAnalogBiasRequest:
                 or not self.enabled and self._requests):
             raise ValueError('Invalid voice analog bias capability/history')
         foreign_control = False
+        foreign_word = 0x24
         if self.backing.get(ADDRESS) == 0x24 and shared_control_owner is not None:
             from .voice_dac_route_requests import VoiceDACRouteRequests
             foreign = shared_control_owner
@@ -282,6 +283,27 @@ class VoiceAnalogBiasRequest:
                         or type(tick) is not int or tick <= last['device_tick']):
                     raise ValueError('Foreign shared24 must follow the genuine completed bias-clear history')
             foreign_control = True
+        elif self.backing.get(ADDRESS) == 0x25 and shared_control_owner is not None:
+            from .opaque_vapdn_route_update import OpaqueVAPDNRouteUpdate
+            foreign=shared_control_owner
+            if (type(foreign) is not OpaqueVAPDNRouteUpdate or not foreign.enabled
+                    or len(self._requests) not in (0,3)):
+                raise ValueError('Voice bias cannot borrow an unowned queued VAPDN25')
+            phone=getattr(foreign._authored,'__self__',None)
+            if getattr(getattr(phone,'board',None),'config',None) is not self.backing:
+                raise ValueError('Voice bias cannot borrow queued VAPDN25 from another control dictionary')
+            receipt=foreign.validate_queued_output(current_word=(self.backing[ADDRESS],0x3F))
+            if type(receipt) is not dict:
+                raise ValueError('Voice bias requires the actual queued VAPDN25 receipt')
+            if self._requests:
+                last=self._requests[-1];tick=receipt['proof']['device_tick']
+                if (type(last) is not dict or last.get('kind')!='native-afe-bias-clear'
+                        or type(last.get('value')) is not int or last['value']!=0
+                        or type(last.get('device_tick')) is not int
+                        or type(tick) is not int or tick<=last['device_tick']):
+                    raise ValueError('Queued VAPDN25 must follow the completed native bias-clear history')
+            foreign_control=True
+            foreign_word=0x25
         if not self._requests:
             if ADDRESS in self.backing and (type(self.backing[ADDRESS]) is not int or self.backing[ADDRESS] != 0):
                 if foreign_control:
@@ -317,7 +339,7 @@ class VoiceAnalogBiasRequest:
                 or record.get('headset_history_sha256') != _digest(record['headset'])
                 or not self._retains_headset(record['headset'])
                 or type(self.backing.get(ADDRESS)) is not int
-                or self.backing[ADDRESS] != (0x24 if foreign_control else 0 if len(self._requests) == 3 else 0x20)):
+                or self.backing[ADDRESS] != (foreign_word if foreign_control else 0 if len(self._requests) == 3 else 0x20)):
             raise ValueError('Voice analog bias request lost its complete native bus/source history')
         if len(self._requests) >= 2:
             self._validate_refresh(self._requests[1])
