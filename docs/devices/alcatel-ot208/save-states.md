@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-headset-profile-vlb-output-v59`. It retains complete
+`coherent-native-boundary-observed-audio-copy-sequences-v60`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -49,6 +49,13 @@ The new masked-set publication must match its actual native request and
 independent Board/global store observations. A generic IIR bus-request count
 does not by itself establish this masked-set receipt. The host publisher is
 rebuilt and bound to the restored AFE owner, never loaded from the archive.
+
+V60 adds a nullable append-only ledger for subsequent actual CPU coefficient
+requests. It retains the bootstrap and first profile exactly. Earlier states
+gain only an empty prospective owner; no earlier producer or store is inferred.
+The VLB receipt reads an explicitly historical first-profile view, while public
+snapshots, current authored words and complete states retain every later store.
+This avoids rebasing a completed request onto a later profile selection.
 
 The accessory ADC owner is distinct from the existing battery/temperature
 inputs. A native selector must create its own fresh conversion epoch and

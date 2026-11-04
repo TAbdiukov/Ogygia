@@ -3706,3 +3706,14 @@ migration. Compilation, import origin and selected hashes are unchanged.
 Component251/58/50 gates and installed slices retain separate overlapping
 scopes. Later post-cancel profile0, standalone24 and SIM Off4/Analog4 work
 is excluded from this candidate.
+
+The coherent V60 gate passes25 configured cases with0skips in265.05s on
+immutable990fbf8f8b82f9397d95728e938244a2dd65d3fd. It combines the native
+post-cancel profile0 coefficient reset and append-only output history, exact
+V59 migration/binding rejection, standalone headset DAC24 output and its
+independent bias owner, registered SIM player Off4, and native cancellation
+capture. The first two profile copies and existing virtual inputs remain
+unchanged. Compilation, imports and selected source hashes are checked.
+Earlier component/native gates retain separate overlapping scopes. Native
+Cancel is visible; return Home, network connection and the eight SOS route
+cells remain open. Followup OR8, headset MIC and SIM Analog4 work are excluded.

@@ -2136,7 +2136,7 @@ class OT208Machine(CoreMachine):
             if self.board.dsp_runtime_audio_copy is not None:
                 self.opaque_afe_vlb_set = OpaqueAFEVLBSet(self.firmware.data, enabled=True,
                     memory_read=self.diagnostic_memory_read, afe_snapshot=self.board.afe.snapshot,
-                    runtime_copy_snapshot=self.board.dsp_runtime_audio_copy.snapshot,
+                    runtime_copy_snapshot=self.board.dsp_runtime_audio_copy.retained_profile_snapshot,
                     record_partial=self.board.afe.record_vlb_masked_set,
                     record_profile=self.board.afe.record_vlb_profile_set,
                     word_known_mask=self.board.afe.word_known_mask, registers=lambda n: self.cpu.reg(n))
@@ -4018,6 +4018,14 @@ class OT208Machine(CoreMachine):
         from .virtual_wt_stop_service import _digest
         owner = self.voice_dac_route_requests
         route = owner._route if owner is not None else None
+        limiter = self.opaque_voice_limiter_bit0
+        limiter_source = limiter._source if limiter is not None else None
+        standalone = ('standalone_voice_source' in route.get('proof', {}) if type(route) is dict
+                      else type(limiter_source) is dict and 'standalone_voice_source' in limiter_source)
+        if standalone:
+            if self.voice_afe_requests is None or limiter is None:
+                raise Trap('Standalone voice DAC route lacks its actual VAFE/limiter outputs')
+            return dict(voice=self.voice_afe_requests.snapshot(), limiter=limiter.snapshot())
         manager = self.audio_runtime_epochs
         if route is None:
             row = manager.active if manager is not None else None

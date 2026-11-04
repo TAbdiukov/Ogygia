@@ -264,8 +264,28 @@ class VoiceAnalogBiasRequest:
                 or type(self._requests) is not list or len(self._requests) > 3
                 or not self.enabled and self._requests):
             raise ValueError('Invalid voice analog bias capability/history')
+        foreign_control = False
+        if self.backing.get(ADDRESS) == 0x24 and shared_control_owner is not None:
+            from .voice_dac_route_requests import VoiceDACRouteRequests
+            foreign = shared_control_owner
+            if (type(foreign) is not VoiceDACRouteRequests or not foreign.enabled
+                    or foreign.backing is not self.backing or foreign._route is None
+                    or len(self._requests) not in (0, 3)):
+                raise ValueError('Voice bias cannot borrow a foreign shared control without its owner')
+            foreign.validate_state()
+            if self._requests:
+                last = self._requests[-1]
+                tick = foreign._route['proof']['device_tick']
+                if (type(last) is not dict or last.get('kind') != 'native-afe-bias-clear'
+                        or type(last.get('value')) is not int or last['value'] != 0
+                        or type(last.get('device_tick')) is not int
+                        or type(tick) is not int or tick <= last['device_tick']):
+                    raise ValueError('Foreign shared24 must follow the genuine completed bias-clear history')
+            foreign_control = True
         if not self._requests:
             if ADDRESS in self.backing and (type(self.backing[ADDRESS]) is not int or self.backing[ADDRESS] != 0):
+                if foreign_control:
+                    return
                 from .voice_dac_route_requests import VoiceDACRouteRequests
                 foreign = shared_control_owner
                 if (type(self.backing[ADDRESS]) is not int or self.backing[ADDRESS] != 0x24
@@ -297,7 +317,7 @@ class VoiceAnalogBiasRequest:
                 or record.get('headset_history_sha256') != _digest(record['headset'])
                 or not self._retains_headset(record['headset'])
                 or type(self.backing.get(ADDRESS)) is not int
-                or self.backing[ADDRESS] != (0 if len(self._requests) == 3 else 0x20)):
+                or self.backing[ADDRESS] != (0x24 if foreign_control else 0 if len(self._requests) == 3 else 0x20)):
             raise ValueError('Voice analog bias request lost its complete native bus/source history')
         if len(self._requests) >= 2:
             self._validate_refresh(self._requests[1])

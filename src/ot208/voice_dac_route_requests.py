@@ -10,6 +10,7 @@ from .program_pending_tone import KEY
 from .analog_audio_power_request import PORT,STORE_PC,FRAME_SP,CODE_WINDOWS
 from .voice_afe_requests import CODE_START as VOICE_CODE,CODE_SIZE as VOICE_SIZE
 from .audio_off_pending_tone import completed as completed_tone
+from . import voice_dac_standalone as standalone
 
 VAPDN,ROUTE_PC=0x8050010C,0x0818425E
 WINDOWS=((0x08183E08,0x5AC),(0x080E965E,0x1A),*CODE_WINDOWS)
@@ -114,8 +115,8 @@ class VoiceDACRouteRequests:
             result.append(sha256(raw).hexdigest())
         return result
 
-    def _identities(self,*,fresh):
-        s=self._source()
+    def _identities(self,*,fresh,sources=None):
+        s=self._source()if sources is None else sources
         _guard(type(s)is dict and set(s)==SOURCE_KEYS and all(type(v)is dict for v in s.values()),
             'the source getter lost its uniquely owned native audio epoch')
         tone,program,stop,off,shutdown,voice,limiter=(s[k]for k in('tone','program','stop','off','shutdown','voice','limiter'))
@@ -226,7 +227,12 @@ class VoiceDACRouteRequests:
         regs=tuple(self._regs(n)for n in range(16))
         _guard(all(_uint(v)for v in regs)and regs[15]==pc and (sp is None or type(sp)is int and sp==regs[13]),
             'bus operands disagree with the actual native CPU')
-        ids,sources=self._identities(fresh=True);stamp=self._stamp();authority=self._analog()
+        sources=self._source()
+        if type(sources)is dict and set(sources)==standalone.SOURCE_KEYS:
+            _guard(route and self._route is None and self._analog_request is None,
+                'standalone queued13 requires its own observed native consumer before support')
+            return standalone.capture_route(self,sources,regs,self._stamp(),self._analog())
+        ids,sources=self._identities(fresh=True,sources=sources);stamp=self._stamp();authority=self._analog()
         _guard(_matches(authority,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,authored_configuration_word=0xFF))
             and _matches(authority.get('partial_control_word'),dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
             and _digest(authority)==sources['program']['captured_native_request'][KEY]['source_analog_history_sha256']
@@ -294,6 +300,11 @@ class VoiceDACRouteRequests:
             and len(self._image)==0x400000 and sha256(self._image).hexdigest()==UNLOCKED_IMAGE_SHA256)
         if self._route is None:
             valid(self._analog_request is None);return
+        if type(self._route)is dict and type(self._route.get('proof'))is dict and standalone.KEY in self._route['proof']:
+            valid(self.enabled)
+            try:standalone.validate_route(self)
+            except Trap as exc:raise ValueError('Invalid standalone voice-DAC route history')from exc
+            return
         valid(self.enabled and type(self._route)is dict and set(self._route)=={'address','width','value','pc','proof'}
             and _matches(self._route,dict(address=VAPDN,width=2,value=0x24,pc=ROUTE_PC)))
         p=self._route['proof'];keys=IDENTITY_KEYS|STAMP_KEYS|{'source_analog_history_sha256','registers','native_frame',

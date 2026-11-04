@@ -44,6 +44,7 @@ class DSPRuntimeAudioCopy:
         self._history = deque(maxlen=16)
         self.registers = {}
         self._profile_copy = None
+        self._profile_copies = None
 
     @staticmethod
     def _stage(address):
@@ -149,7 +150,8 @@ class DSPRuntimeAudioCopy:
                 source_sha256_le16=[hashlib.sha256(data).hexdigest() for data in sources]))
         return True
 
-    def snapshot(self):
+    def retained_profile_snapshot(self):
+        """Explicit historical bootstrap/first-profile source for retained VLB."""
         result = dict(policy='EMULATOR POLICY: ordered native MED MCU-authored audio coefficient output capture',
             enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256, sources=list(SOURCES),
             destinations=list(DESTINATIONS), words_per_stage=WORD_COUNT,
@@ -168,6 +170,19 @@ class DSPRuntimeAudioCopy:
             result.update(profile_copy=snapshot(self), current_total_writes=self.total_writes+len(self._profile_copy['stores']))
             selection = result['profile_copy']['native_selection']
             result['source_scope'] = f'retained initial index0 copy; current observed index{selection} stores overlay authored words'
+        return result
+
+    def snapshot(self):
+        result = self.retained_profile_snapshot()
+        if self._profile_copies is not None:
+            from copy import deepcopy
+            from .dsp_audio_copy_ledger import snapshots
+            records = snapshots(self)
+            result['subsequent_profile_copies'] = records
+            result['current_profile_copy'] = deepcopy(records[-1])
+            result['current_total_writes'] += sum(len(record['stores']) for record in self._profile_copies)
+            result['source_scope'] = ('retained bootstrap and first profile; current observed profile0 '
+                'stores overlay the complete append-only native output ledger')
         return result
 
     def authored_word(self, address):

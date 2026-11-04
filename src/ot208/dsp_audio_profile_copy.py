@@ -111,12 +111,17 @@ def _row(stage,index,value,sp,selection=1):
 
 def write(owner,address,width,value,*,pc,sp,r0,r1,r2,r3):
     p=owner._profile_copy
+    _guard(p is not None or owner._profile_copies is None,
+        'later coefficient ledger cannot replace a missing first profile receipt')
     if p is not None:
         try:
             validate(owner)
         except ValueError:
             _guard(False,'the native index1 copy lost its retained initial/current store history')
     count=0 if p is None else len(p['stores'])
+    if count==90:
+        from .dsp_audio_copy_ledger import write as later_write
+        return later_write(owner,address,width,value,pc=pc,sp=sp,r0=r0,r1=r1,r2=r2,r3=r3)
     _guard(count<90,'the observed native index1 pair is spent; later profile copies remain unknown')
     stage,index=divmod(count,WORD_COUNT)
     _guard(all(type(v) is int for v in (address,width,value,pc,sp,r0,r1,r2,r3))
@@ -163,6 +168,8 @@ def write(owner,address,width,value,*,pc,sp,r0,r1,r2,r3):
 def validate(owner):
     p=owner._profile_copy
     if p is None:
+        if owner._profile_copies is not None:
+            raise ValueError('Later coefficient ledger has no retained first profile receipt')
         if owner._current_writes==90:
             if (type(owner._sources) is not tuple or len(owner._sources)!=2
                     or any(type(b) is not bytes or len(b)!=90 for b in owner._sources)
@@ -195,6 +202,8 @@ def validate(owner):
             _guard(type(row) is dict and set(row)==ROW_KEYS and all(type(row[k]) is int for k in row)
                 and row==expected,'index1 accepted store history changed or is out of order')
             current[row['address']]=row['value']
+        from .dsp_audio_copy_ledger import validate as validate_later
+        current=validate_later(owner,current)
         _guard(type(owner.registers) is dict and owner.registers==current
             and all(type(k) is int and type(v) is int for k,v in owner.registers.items()),
             'current authored coefficient map is stale or contains an unobserved value')
