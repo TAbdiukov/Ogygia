@@ -14,6 +14,7 @@ from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
 from .virtual_keytone_start import (ADDRESS, REQUEST_PC, SLEEP_CALL, SETUP_WRITES,
     FRAME_SP as KEYTONE_SP, MED_TCB)
 from .virtual_keytone_cycle import VirtualKeytoneCycle
+from . import programming_cycle_request as native_request
 
 
 REQUEST_COMMIT = 0x0818810A
@@ -80,6 +81,42 @@ class KeytonePowerOutputCycle:
     def _u32(self, address):
         return struct.unpack('<I', self._ordinary(address, 4))[0]
 
+    def _initial_descriptor(self, programming, stop):
+        if type(self) is not KeytonePowerOutputCycle:
+            return None
+        request=programming.get('captured_native_request') if type(programming) is dict else None
+        proof=request.get('initial_followup_request') if type(request) is dict else None
+        stop_request=stop.get('request') if type(stop) is dict else None
+        address=stop_request.get('address') if type(stop_request) is dict else None
+        if proof is None:
+            _guard(address is None or type(address) is int and address==0x12749,
+                'original-order output lost its actual cycle4 request proof')
+            return None
+        native_request.validate_descriptor(self._image,stop,proof)
+        _guard(proof['source_history_sha256']==request.get('predecessor_history_sha256')
+            and proof['source_history_sha256']==programming.get('predecessor_history_sha256'),
+            'the actual cycle4 packet lost its complete programming source')
+        return proof
+
+    def _initial_wait(self):
+        # Native08101CEC inserts the MED task's embedded timer into a delta
+        # list. Here a genuine2-tick head precedes MED's zero delta; +84 is
+        # the next link, not a replacement or reconstructed duration.
+        node=MED_TCB+0x78
+        kind,delta,owner,next_node,previous=struct.unpack('<5I',self._ordinary(node,20))
+        _guard((kind,delta,owner)==(0,0,MED_TCB)
+            and all(0<p<p+20<=0x100000 and not p&3 for p in (next_node,previous))
+            and node not in (next_node,previous) and next_node!=previous,
+            'actual embedded MED wait node or bounded native links changed')
+        before=struct.unpack('<5I',self._ordinary(previous,20))
+        after=struct.unpack('<5I',self._ordinary(next_node,20))
+        _guard(self._u32(0x40005EC8)==previous and before[0:2]==(1,2)
+            and before[3]==node and after[0]==1 and after[4]==node,
+            'the actual two-tick delta head and both MED timer backlinks changed')
+        start,size=0x08101CEC,0xB0
+        _guard(self._ordinary(start,size)==self._image[start-0x08000000:start-0x08000000+size],
+            'native delta-list insertion code changed')
+
     def write_override(self, address, width, value, *, pc, sp=None):
         if not self.enabled or address != PORT and pc != STORE_PC:
             return False
@@ -119,9 +156,14 @@ class KeytonePowerOutputCycle:
         _guard(type(sp) is int and sp == FRAME_SP
             and all(type(self._regs(n)) is int and self._regs(n) == value for n, value in enumerate(expected)),
             'actual third-keytone FF operands, queued writer or native caller changed')
+        programming,stop=self._programming(),self._stop()
+        descriptor=self._initial_descriptor(programming,stop)
+        initial_order=descriptor is not None
+        queue=(7,7,PORT,255,PORT,0,PORT,255,PORT,0) if initial_order else (
+            6,6,PORT,0,PORT,255,PORT,0,PORT,255)
         _guard(self._ordinary(0x45B74, 8) == bytes(8)
             and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                6, 6, PORT, 0, PORT, 0xFF, PORT, 0, PORT, 0xFF)
+                *queue)
             and self._ordinary(0x45BAC, 72) == struct.pack('<18I', 0x10, 0, 7, 7,
                 *(0x08184AF9, 0x20040, 0x080D97F5, 0)*3, 0x08184AF9, 0x20040)
             and self._ordinary(FRAME_SP+0x10, 24) == struct.pack('<6I', PORT, 0xFF, 0x45BAC, 1, 0x580002A4, 0x080D9785)
@@ -134,8 +176,8 @@ class KeytonePowerOutputCycle:
                 'native FF/gain producer, queued writer, first wait or caller code changed')
         gain = self._gain()
         _guard(type(gain) is int and gain == 0x44, 'actual authored gain44 is required before this FF')
-        sources = dict(keytone=self._keytone(), programming=self._programming(), shutdown=self._shutdown(),
-            stop=self._stop(), analog=self._analog(), afe=self._afe())
+        sources = dict(keytone=self._keytone(), programming=programming, shutdown=self._shutdown(),
+            stop=stop, analog=self._analog(), afe=self._afe())
         keytone, programming, shutdown, stop, analog, afe = (sources[k] for k in
             ('keytone', 'programming', 'shutdown', 'stop', 'analog', 'afe'))
         request, sleep = self._native_token(keytone, programming)
@@ -177,9 +219,11 @@ class KeytonePowerOutputCycle:
             and type(zero_proof.get('kernel_clock')) is int and zero_proof['kernel_clock'] == sleep['kernel_clock']
             and kernel == (sleep['kernel_clock']+1) & 0xFFFFFFFF
             and self._u32(0x40006594) == 0x29798 and self._ordinary(MED_TCB+0x18, 1) == b'\x02'
-            and self._u32(MED_TCB+0x74) == 1 and self._u32(MED_TCB+0x7C) == 2
-            and self._u32(MED_TCB+0x80) == MED_TCB and self._u32(MED_TCB+0x84) == 0x2F548,
+            and self._u32(MED_TCB+0x74) == 1
+            and (initial_order or self._u32(MED_TCB+0x7C)==2
+                and self._u32(MED_TCB+0x80)==MED_TCB and self._u32(MED_TCB+0x84)==0x2F548),
             'actual first subsequent kernel epoch or still-pending MED timer2F548 changed before FF')
+        if initial_order:self._initial_wait()
         return dict(cycle_serial=3, keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
             keytone_request_write_ordinal=request['write_ordinal'], keytone_observed_write_count=keytone['observed_absolute_writes'],
             programming_history_sha256=_digest(programming), shutdown_history_sha256=_digest(shutdown),
@@ -241,9 +285,14 @@ class KeytonePowerOutputCycle:
         _guard(type(sp) is int and sp == FRAME_SP
             and all(type(self._regs(n)) is int and self._regs(n) == value for n, value in enumerate(expected)),
             'actual third-keytone zero operands, queued writer or native caller changed')
+        programming,stop=self._programming(),self._stop()
+        descriptor=self._initial_descriptor(programming,stop)
+        initial_order=descriptor is not None
+        queue=(6,6,PORT,255,PORT,0,PORT,255,PORT,0) if initial_order else (
+            5,5,PORT,0,PORT,255,PORT,0,PORT,255)
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                5, 5, PORT, 0, PORT, 0xFF, PORT, 0, PORT, 0xFF)
+                *queue)
             and self._ordinary(0x45BAC, 72) == struct.pack('<18I', 0x10, 0, 7, 7,
                 *(0x08184AF9, 0x20040, 0x080D97F5, 0)*3, 0x08184AF9, 0x20040)
             and self._ordinary(FRAME_SP+0x10, 24) == struct.pack('<6I', PORT, 0, 0x45BAC, 1, 0x580002A4, 0x080D9785)
@@ -253,8 +302,8 @@ class KeytonePowerOutputCycle:
             offset = address-0x08000000
             _guard(self._ordinary(address, size) == self._image[offset:offset+size],
                 'native queued output/flag producer/request/wait/caller code changed')
-        sources = dict(keytone=self._keytone(), programming=self._programming(), shutdown=self._shutdown(),
-            stop=self._stop(), analog=self._analog(), afe=self._afe())
+        sources = dict(keytone=self._keytone(), programming=programming, shutdown=self._shutdown(),
+            stop=stop, analog=self._analog(), afe=self._afe())
         keytone, programming, shutdown, stop, analog, afe = (sources[k] for k in
             ('keytone', 'programming', 'shutdown', 'stop', 'analog', 'afe'))
         request, sleep = self._native_token(keytone, programming)
@@ -265,7 +314,9 @@ class KeytonePowerOutputCycle:
                 board_store_validated=True, global_store_observed=True))
             and _matches(stop, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-            and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+            and _matches(stop.get('invalidating_stop_write'), dict(
+                address=descriptor['handle_address']+1 if initial_order else 0x12749,
+                width=1, value=0, pc=0x080E8F50))
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1)),
             'actual shutdown3, spent third-stop or original pending AFE source changed')
@@ -275,12 +326,26 @@ class KeytonePowerOutputCycle:
         ff = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
         partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
             source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
-        _guard(_matches(analog, common | dict(mcu_power_requests=1, pending_analog_power_request=True,
+        original=dict(mcu_power_requests=1, pending_analog_power_request=True,
             authored_configuration_word=0x1C, documented_rw_control_mask=0x1F,
-            mcu_pending_ff_restart_requests=1, mcu_second_shutdown_low2_clears=1,
-            mcu_second_keytone_zero_requests=1, mcu_second_keytone_ff_requests=1, mcu_shutdown_cycle_low2_clears=1))
+            mcu_second_shutdown_low2_clears=1,mcu_second_keytone_zero_requests=1,
+            mcu_second_keytone_ff_requests=1,mcu_shutdown_cycle_low2_clears=1)
+        if initial_order:
+            original.update(mcu_partial_low2_clears=1,mcu_second_queued_zero_requests=1,mcu_third_queued_ff_requests=1)
+            _guard(not any(k in analog for k in ('mcu_pending_ff_restart_requests','captured_pending_ff_restart'))
+                and all(_matches(analog.get(k),v) and set(analog[k])==set(v) for k,v in (
+                    ('captured_partial_low2_clear',partial),
+                    ('captured_second_queued_zero',dict(address=PORT,width=2,value=0,pc=STORE_PC)),
+                    ('captured_third_queued_ff',ff))),
+                'original-order output mixed or changed its retained initial cleanup records')
+        else:
+            original['mcu_pending_ff_restart_requests']=1
+            _guard(_matches(analog.get('captured_pending_ff_restart'),ff)
+                and set(analog['captured_pending_ff_restart'])==set(ff),
+                'original pending-restart FF source changed')
+        _guard(_matches(analog, common | original)
             and all(_matches(analog.get(k), expected) and set(analog[k]) == set(expected)
-                for k, expected in (('captured_request', ff), ('captured_pending_ff_restart', ff),
+                for k, expected in (('captured_request', ff),
                     ('captured_second_shutdown_low2_clear', partial),
                     ('captured_second_keytone_zero', dict(address=PORT, width=2, value=0, pc=STORE_PC)),
                     ('captured_second_keytone_ff', ff)))
@@ -292,9 +357,11 @@ class KeytonePowerOutputCycle:
         _guard(type(tick) is int and tick > sleep['device_tick'] and kernel == sleep['kernel_clock']
             and keytone['observed_absolute_writes'] == request['write_ordinal']
             and self._u32(0x40006594) == 0x29798 and self._ordinary(MED_TCB+0x18, 1) == b'\x02'
-            and self._u32(MED_TCB+0x74) == 1 and self._u32(MED_TCB+0x7C) == 2
-            and self._u32(MED_TCB+0x80) == MED_TCB and self._u32(MED_TCB+0x84) == 0x2F548,
+            and self._u32(MED_TCB+0x74) == 1
+            and (initial_order or self._u32(MED_TCB+0x7C)==2
+                and self._u32(MED_TCB+0x80)==MED_TCB and self._u32(MED_TCB+0x84)==0x2F548),
             'actual Sleep2 call has not remained in its first kernel epoch with the fresh MED timer2F548')
+        if initial_order:self._initial_wait()
         return dict(cycle_serial=3, keytone_request_sha256=_digest(request),
             keytone_sleep_call_sha256=_digest(sleep), keytone_request_write_ordinal=request['write_ordinal'],
             keytone_observed_write_count=keytone['observed_absolute_writes'],

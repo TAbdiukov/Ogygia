@@ -77,12 +77,19 @@ def _hashes(owner, live):
     return result
 
 
-def validate(owner, proof):
-    player=handle(owner)
+def validate_descriptor(image, stop, proof):
+    """Validate owned bytes without a live MED allocation or producer object."""
+    source=stop.get('request') if type(stop) is dict else None
+    address=source.get('address') if type(source) is dict else None
+    _guard(type(address) is int and 0<address-1<address-1+0x34<=0x100000 and not (address-1)&3
+        and all(type(source.get(k)) is type(v) and source[k]==v for k,v in dict(
+            source='continuously-observed-third-native-store',width=1,value=1,pc=0x080E90CE,frame_sp=0x27FE4).items()),
+        'owned descriptor has no actual retained third-stop player')
+    player=address-1
     request=proof.get('med_request_address') if type(proof) is dict else None
     ilm=proof.get('ilm_address') if type(proof) is dict else None
     entry=proof.get('entry_registers') if type(proof) is dict else None
-    value=int.from_bytes(owner._fir._source[:2],'little')
+    value=int.from_bytes(image[SOURCE-0x08000000:SOURCE-0x08000000+2],'little')
     expected={0:15,1:SOURCE+2,2:DESTINATION,3:value,4:64,5:2,13:FRAME,14:CALLER_RETURN,15:STORE_PC}
     _guard(type(proof) is dict and set(proof)==KEYS and proof.get('tag')==TAG
         and type(proof.get('cycle_serial')) is int and proof['cycle_serial']==4
@@ -95,10 +102,10 @@ def validate(owner, proof):
         and type(proof.get('ilm_words')) is list and proof['ilm_words']==[0x00412425,0x0001157A,request,0]
         and all(type(v) is int for v in proof['ilm_words'])
         and _sha(proof.get('source_stop_request_sha256'))
-        and proof['source_stop_request_sha256']==digest(owner._wt()['request'])
+        and proof['source_stop_request_sha256']==digest(source)
         and _exact(proof.get('native_open_write'),dict(address=player+1,width=1,value=0,pc=0x080E8F50))
         and _sha(proof.get('source_history_sha256')) and type(proof.get('native_code_sha256')) is list
-        and proof['native_code_sha256']==_hashes(owner,False)
+        and proof['native_code_sha256']==[sha256(image[a-0x08000000:a-0x08000000+n]).hexdigest() for a,n in WINDOWS]
         and _exact(proof.get('first_fir_store'),dict(address=DESTINATION,width=2,value=value,pc=STORE_PC,sp=FRAME))
         and type(entry) is list and len(entry)==16 and all(type(v) is int and 0<=v<=0xFFFFFFFF for v in entry)
         and all(entry[k]==v for k,v in expected.items()),
@@ -106,6 +113,13 @@ def validate(owner, proof):
     _guard(_sha(proof.get('evidence_sha256'))
         and proof['evidence_sha256']==digest({k:v for k,v in proof.items() if k!='evidence_sha256'}),
         'owned fourth-request evidence digest changed')
+    return request
+
+
+def validate(owner, proof):
+    player=handle(owner)
+    request=validate_descriptor(owner._fir._image,owner._wt(),proof)
+    _guard(proof['handle_address']==player,'owned descriptor differs from the producer ancestry')
     return request
 
 

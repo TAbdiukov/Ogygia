@@ -16,6 +16,7 @@ from .virtual_keytone_start import (
 from .virtual_second_keytone_start import VirtualSecondKeytoneStart, REQUEST_COMMIT
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
+from . import programming_cycle_request as native_request
 
 
 def _guard(condition, detail):
@@ -68,6 +69,26 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
 
     def _pending_ff_proof(self, *unused):
         return None  # The current descriptor binds the actual published shutdown3 ledger.
+
+    def _initial_request(self, program=None, stop=None):
+        # Later epoch subclasses own their separate source contracts.
+        if type(self) is not VirtualKeytoneCycle:
+            return None
+        program=self._program() if program is None else program
+        stop=self._wt() if stop is None else stop
+        request=program.get('captured_native_request') if type(program) is dict else None
+        proof=request.get('initial_followup_request') if type(request) is dict else None
+        stop_request=stop.get('request') if type(stop) is dict else None
+        address=stop_request.get('address') if type(stop_request) is dict else None
+        if proof is None:
+            _guard(address is None or type(address) is int and address==0x12749,
+                'issued original-order program lost its owned cycle4 request')
+            return None
+        native_request.validate_descriptor(self._image,stop,proof)
+        _guard(proof['source_history_sha256']==request.get('predecessor_history_sha256')
+            and proof['source_history_sha256']==program.get('predecessor_history_sha256'),
+            'owned cycle4 packet is detached from its actual programming source')
+        return proof
 
     def _output_proof(self, state, *, kind, source, zero=None):
         count, value = ('mcu_zero_requests', 0) if kind == 'zero' else ('mcu_ff_requests', 0xFF)
@@ -164,6 +185,9 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
         return ('queued-ff' if present[1] else 'queued-zero'), baseline
 
     def _program_proof(self, program, analog, stop):
+        # The existing power-output owner borrows this proof routine directly.
+        # Only this exact finite input owner adopts the new request context.
+        VirtualKeytoneCycle._initial_request(self,program,stop)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         _guard(_matches(program, common | dict(cycle_serial=4, phase='complete', completed=True,
             invalidating_native_observation=None)), 'actual fourth programming collector is incomplete or invalid')
@@ -229,11 +253,18 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
         prior_stops = tuple(fn() for fn in self._prior_stops)
         prior_starts = tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
+        initial_order=self._initial_request(program,stop) is not None
         spent_stop = dict(recorded_native_stop_requests=1, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True)
         for item in (*prior_stops, stop):
+            request=item.get('request') if type(item) is dict else None
+            stop_byte=request.get('address') if initial_order and type(request) is dict else 0x12749
+            if initial_order:
+                _guard(type(stop_byte) is int and 0<stop_byte-1<stop_byte+0x33<=0x100000 and not (stop_byte-1)&3
+                    and _matches(request,dict(width=1,value=1,pc=0x080E90CE,frame_sp=0x27FE4)),
+                    'a prior stop lost its actual captured native player request')
             _guard(_matches(item, common | spent_stop)
-                and _matches(item.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+                and _matches(item.get('invalidating_stop_write'), dict(address=stop_byte, width=1, value=0, pc=0x080E8F50))
                 and isinstance(item.get('virtual_inputs'), list) and len(item['virtual_inputs']) == 7
                 and all(_matches(r, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
                     notification=19, control=2 if n < 6 else 0)) for n, r in enumerate(item['virtual_inputs'])),
@@ -283,6 +314,20 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
 
     def _register_queue(self, phase):
         current, _ = self._analog_phase()
+        if self._initial_request() is not None:
+            if current=='queued-ff':
+                _guard(phase in ('sleep-return','reply') and self._ordinary(0x45B74,8)==bytes(8)
+                    and self._ordinary(0x45B7C,40)==struct.pack('<10I',7,7,
+                        0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0),
+                    'actual original-order zero/FF requires its own queue7/7 before first return/reply')
+            else:
+                _guard(current=='pending-zero' and phase not in ('sleep-return','reply'),
+                    'original-order first return needs separately captured native zero/FF outputs')
+                _guard(self._ordinary(0x45B74,8)==bytes.fromhex('0001000000000000')
+                    and self._ordinary(0x45B7C,40)==struct.pack('<10I',6,5,
+                        0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0),
+                    'original-order current pending zero queue6/5 changed')
+            return
         if current == 'queued-zero':
             _guard(False, 'actual queued zero is intermediate provenance; same-cycle FF must precede the first return/reply')
         if current == 'queued-ff':
@@ -299,6 +344,14 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
             'descriptor requires its actual fifth queued-zero producer and fourth consumer')
 
     def _context(self, pc, sp, *, phase):
+        descriptor=self._initial_request()
+        handle=descriptor['handle_address'] if descriptor is not None else 0x12748
+        if descriptor is not None:
+            _guard(self._u32(FRAME_SP+0x14)==handle
+                and self._u32(FRAME_SP+0x94)==descriptor['med_request_address']
+                and self._u32(FRAME_SP+0x9C)==descriptor['ilm_address']
+                and self._u32(FRAME_SP+0xA4)==0x081B67BB,
+                'actual saved MED parent differs from the sealed cycle4 player/request/ILM')
         _guard(type(pc) is int and self._regs(15) == pc and type(sp) is int and sp == FRAME_SP
             and self._regs(13) == FRAME_SP and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
@@ -315,9 +368,9 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
         _guard(all(self._u32(FRAME_SP+o) == v for o, v in SAVED_RETURNS)
             and self._ordinary(FRAME_SP+0x6C, 0x24) == struct.pack('<9I',
                 0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748+0x14, 20) == struct.pack('<5I',
+            and (descriptor is not None or self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0))
+            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle+0x14, 20) == struct.pack('<5I',
                 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._u32(0x1C54C+8) == 0x082929EE

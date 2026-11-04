@@ -13,6 +13,8 @@ REPRESENTATIVE,KNOWN_MASK,UNKNOWN_MASK=0x13,0x1F,0xFFE0
 SOURCE_KEYS={'stop','off','analog','voice'}
 IDENTITIES={'stop_request_sha256','call_source_sha256','off_history_sha256',
     'voice_route_sha256','voice_analog_request_sha256'}
+REPEAT_KEYS={'entry_registers','frame_hex','source_history_sha256','source_analog_history_sha256',
+    'register_queue','device_tick','entry_cpsr','last_pc','completed'}
 
 
 def _guard(ok,detail):
@@ -75,7 +77,29 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             voice_analog_request_sha256=_digest(record))
         return ids,sources
 
-    def _context(self,sources):
+    @staticmethod
+    def _observed_queue(words,baseline):
+        # These are current native RAM bytes. This does not reconstruct or
+        # assert observation of the intervening producer/consumer stores.
+        if not(type(words)is list and len(words)==10 and all(_uint(v)for v in words)
+            and words[0]==words[1]>=baseline[0] and words[0]>0
+            and all(baseline[2+2*n]==ADDRESS for n in range(4))):return False
+        expected=list(baseline);expected[0]=expected[1]=words[0]
+        # Deterministic final ring contents, bounded to the last four slots.
+        # This is not a receipt for any unobserved intermediate instruction.
+        for cursor in range(max(baseline[0],words[0]-4),words[0]):
+            index=2+2*(cursor&3);expected[index:index+2]=[ADDRESS,REPRESENTATIVE]
+        return(words==expected
+            and words[2+2*((words[0]-1)&3):4+2*((words[0]-1)&3)]==[ADDRESS,REPRESENTATIVE])
+
+    @staticmethod
+    def _frame_valid(frame,*,require_item=True):
+        return (type(frame)is bytes and len(frame)==0x48
+            and(not require_item or frame[0x10:0x18]==struct.pack('<2I',ADDRESS,REPRESENTATIVE))
+            and frame[0x18:0x28]==struct.pack('<4I',0x45BAC,1,0x580002A4,0x080D9785)
+            and frame[0x44:]==struct.pack('<I',0x40003255))
+
+    def _context(self,sources,*,repeat=False):
         stop=sources['stop'];call=stop['native_call_stop'];cursor=stop.get('am_cursor_before')
         slot=stop.get('shutdown_slot');dequeue=stop.get('native_shutdown_dequeue')
         _guard(type(cursor)is int and type(slot)is int and slot==0x45BBC+8*(cursor&7)
@@ -89,33 +113,46 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         am[0]=2;am[2]=am[3]=cursor+1
         index=(slot-0x45BAC)//4;am[index:index+2]=[0x080D97F5,0]
         queue[1]=queue[0]
-        _guard(queue[0]>0 and queue[2+2*((queue[0]-1)&3):4+2*((queue[0]-1)&3)]==[ADDRESS,REPRESENTATIVE]
+        observed=list(struct.unpack('<10I',self._ordinary(0x45B7C,40)))
+        _guard(self._observed_queue(observed,queue)and(repeat or observed==queue)
             and self._ordinary(0x45BAC,80)==struct.pack('<20I',*am)
-            and self._ordinary(0x45B7C,40)==struct.pack('<10I',*queue)
             and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000')
             and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
             'the actual AM2/native2/drained13 queue or flag bytes changed')
         frame=self._ordinary(FRAME_SP,0x48)
-        _guard(frame[0x10:0x28]==struct.pack('<6I',ADDRESS,REPRESENTATIVE,0x45BAC,1,0x580002A4,0x080D9785)
-            and frame[0x44:]==struct.pack('<I',0x40003255),
+        _guard(self._frame_valid(frame,require_item=not repeat),
             'the real consumed13 item/manager/copied-frame chain changed')
-        return frame
+        return frame,observed
 
     def read_override(self,address,width,*,pc=None,sp=None,r2=None):
-        if not self.enabled or address!=ADDRESS or self._issued or pc!=READ_PC:return None
+        if not self.enabled or address!=ADDRESS or pc!=READ_PC:return None
         word=self._word()
         if not(type(word)is tuple and len(word)==2 and all(type(v)is int for v in word)
             and word==(REPRESENTATIVE,KNOWN_MASK)):return None
         _guard(all(type(v)is int for v in(address,width,pc,sp))and width==2 and sp==FRAME_SP,
             'only the actual halfword nonzero consumer has this confinement proof')
+        _guard(not self.sequence_pending,'another read cannot interrupt live unknown lanes')
+        if self._issued:self._validate_retained(full_history=False)
         entry=tuple(self._regs(n)for n in range(15))
         expected={0:0x80000300,1:0x80500200,4:0x45B74,5:0x45B64,6:0,13:FRAME_SP}
         _guard(all(_uint(v)for v in entry)and self._regs(15)==pc
             and all(entry[n]==value for n,value in expected.items())
             and(r2 is None or type(r2)is int and r2==entry[2]),
             'actual reader registers or retained native operands changed')
-        self._code();ids,sources=self._sources(fresh=True);frame=self._context(sources)
+        self._code();ids,sources=self._sources(fresh=True);frame,queue=self._context(sources,repeat=self._issued)
         tick=self._clock();_guard(_uint(tick,0xFFFFFFFFFFFFFFFF),'device clock is unavailable')
+        if self._issued:
+            previous=self._receipt.get('repeated_reads',[])
+            _guard(ids=={k:self._receipt[k]for k in IDENTITIES}
+                and tick>(previous[-1]['device_tick']if previous else self._receipt['device_tick'])
+                and(not previous or queue[0]>=previous[-1]['register_queue'][0]),
+                'a fresh repeated read lost its original owner or clock chronology')
+            # No retained first-read field changes. This proposed row is not
+            # published until the unknown register/flags reach the real gate.
+            self._step=dict(entry_registers=list(entry),frame_hex=frame.hex(),
+                source_history_sha256=_digest(sources),source_analog_history_sha256=_digest(sources['analog']),
+                register_queue=queue,device_tick=tick,entry_cpsr=None,last_pc=None,completed=False,path_index=0)
+            return REPRESENTATIVE
         self._entry,self._frame,self._parents=entry,frame,_digest(sources)
         self._receipt=dict(**ids,cycle_serial=sources['stop']['cycle_serial'],device_tick=tick,
             source_analog_history_sha256=_digest(sources['analog']),entry_cpsr=None)
@@ -124,7 +161,10 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
 
     def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
         if not self.sequence_pending:return
-        step=self._step;expected=list(self._entry)
+        repeated=type(self._step)is dict
+        proposed=self._step if repeated else None
+        step=proposed['path_index']if repeated else self._step
+        expected=list(proposed['entry_registers']if repeated else self._entry)
         expected[1]=REPRESENTATIVE if step<5 else 2
         if step>=3:expected[13]=FRAME_SP+0x18
         if step>=4:expected[4:7]=[0x45BAC,1,0x580002A4];expected[13]=FRAME_SP+0x28
@@ -135,13 +175,26 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             and((cpsr&0x0FFFFFFF)==0x33 if step==0 else cpsr==(0x33 if step==6 else 0x20000033)),
             'unknown upper lanes escaped the native nonzero/known-AM2 clobber path')
         self._code();ids,sources=self._sources(fresh=True)
-        _guard(ids=={k:self._receipt[k]for k in IDENTITIES}and self._context(sources)==self._frame
-            and _digest(sources)==self._parents and self._word()==(REPRESENTATIVE,KNOWN_MASK),
+        frame,queue=self._context(sources,repeat=repeated)
+        _guard(ids=={k:self._receipt[k]for k in IDENTITIES}
+            and frame==(bytes.fromhex(proposed['frame_hex'])if repeated else self._frame)
+            and(not repeated or queue==proposed['register_queue'])
+            and _digest(sources)==(proposed['source_history_sha256']if repeated else self._parents)
+            and self._word()==(REPRESENTATIVE,KNOWN_MASK),
             'the actual source changed while unknown bits were live')
-        if step==0:self._receipt['entry_cpsr']=cpsr
-        self._last_pc=pc
-        if step==len(PATH)-1:self._completed,self._step=True,None
-        else:self._step+=1
+        if repeated:
+            if step==0:proposed['entry_cpsr']=cpsr
+            proposed['last_pc']=pc
+            if step==len(PATH)-1:
+                proposed['completed']=True
+                self._receipt.setdefault('repeated_reads',[]).append({k:v for k,v in proposed.items()if k!='path_index'})
+                self._step=None
+            else:proposed['path_index']+=1
+        else:
+            if step==0:self._receipt['entry_cpsr']=cpsr
+            self._last_pc=pc
+            if step==len(PATH)-1:self._completed,self._step=True,None
+            else:self._step+=1
 
     def observe_guest_write(self,address,size,value,*,pc):
         if self.sequence_pending:_guard(False,'this read/clobber proof permits no guest store')
@@ -158,6 +211,9 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             effects='known13 nonzero branch only; upper11 discarded before knownAM2 branch; no power result/IRQ/write')
 
     def validate_state(self):
+        self._validate_retained(full_history=True)
+
+    def _validate_retained(self,*,full_history):
         def valid(ok):
             if not ok:raise ValueError('Invalid OT208 native13 nonzero confinement history')
         valid(type(self.enabled)is bool and type(self._issued)is bool and type(self._completed)is bool)
@@ -165,18 +221,37 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             valid(not self._completed and all(v is None for v in
                 (self._step,self._entry,self._frame,self._parents,self._last_pc,self._receipt)));return
         keys=IDENTITIES|{'cycle_serial','device_tick','source_analog_history_sha256','entry_cpsr'}
+        repeated=self._receipt.get('repeated_reads')if type(self._receipt)is dict else None
         valid(self.enabled and self._completed and self._step is None and self._last_pc==PATH[-1]
-            and type(self._receipt)is dict and set(self._receipt)==keys
+            and type(self._receipt)is dict and set(self._receipt)==keys|({'repeated_reads'}if repeated is not None else set())
             and all(_sha(self._receipt.get(k))for k in IDENTITIES|{'source_analog_history_sha256'})
             and type(self._receipt.get('cycle_serial'))is int and self._receipt['cycle_serial']>=4
             and _uint(self._receipt.get('device_tick'),0xFFFFFFFFFFFFFFFF)and self._receipt['device_tick']<=self._clock()
             and _uint(self._receipt.get('entry_cpsr'))and self._receipt['entry_cpsr']&0x0FFFFFFF==0x33
             and _sha(self._parents)and type(self._entry)is tuple and len(self._entry)==15 and all(_uint(v)for v in self._entry)
             and self._entry[0:2]==(0x80000300,0x80500200)and self._entry[4:7]==(0x45B74,0x45B64,0)
-            and self._entry[13]==FRAME_SP and type(self._frame)is bytes and len(self._frame)==0x48
-            and self._frame[0x10:0x28]==struct.pack('<6I',ADDRESS,REPRESENTATIVE,0x45BAC,1,0x580002A4,0x080D9785)
-            and self._frame[0x44:]==struct.pack('<I',0x40003255))
+            and self._entry[13]==FRAME_SP and self._frame_valid(self._frame))
         try:ids,sources=self._sources(fresh=False)
         except Trap as exc:raise ValueError('Native13 confinement lost its original source')from exc
         valid(ids=={k:self._receipt[k]for k in IDENTITIES}
             and self._receipt['cycle_serial']==sources['stop']['cycle_serial'])
+        if repeated is not None:
+            valid(type(repeated)is list and len(repeated)>0)
+            try:baseline=list(struct.unpack('<10I',bytes.fromhex(sources['stop']['native_call_stop']['register_queue_before_hex'])))
+            except(ValueError,KeyError,struct.error)as exc:raise ValueError('Repeated read lost its native queue baseline')from exc
+            last=self._receipt['device_tick'];last_cursor=baseline[0]
+            # The execution path checks only its latest closed read. The full
+            # append-only history is checked at explicit archive boundaries.
+            for row in repeated if full_history else repeated[-1:]:
+                valid(type(row)is dict and set(row)==REPEAT_KEYS)
+                entry=row['entry_registers'];frame=row['frame_hex']
+                valid(type(entry)is list and len(entry)==15 and all(_uint(v)for v in entry)
+                    and entry[:2]==[0x80000300,0x80500200]and entry[4:7]==[0x45B74,0x45B64,0]
+                    and entry[13]==FRAME_SP and type(frame)is str and len(frame)==0x90
+                    and all(c in'0123456789abcdef'for c in frame)and self._frame_valid(bytes.fromhex(frame),require_item=False)
+                    and all(_sha(row[k])for k in('source_history_sha256','source_analog_history_sha256'))
+                    and self._observed_queue(row['register_queue'],baseline)and row['register_queue'][0]>=last_cursor
+                    and _uint(row['device_tick'],0xFFFFFFFFFFFFFFFF)and last<row['device_tick']<=self._clock()
+                    and _uint(row['entry_cpsr'])and row['entry_cpsr']&0x0FFFFFFF==0x33
+                    and type(row['last_pc'])is int and row['last_pc']==PATH[-1]and row['completed']is True)
+                last=row['device_tick'];last_cursor=row['register_queue'][0]

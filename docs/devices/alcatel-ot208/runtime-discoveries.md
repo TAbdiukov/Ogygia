@@ -3616,6 +3616,37 @@ remain unchanged. The next VLB-control read is still diagnostic. See
 [coefficient-copy evidence](dsp-runtime-audio-copy.md). No call or physical
 audio-result acceptance follows from these CPU outputs.
 
+**CONFIRMED:** fresh native13 reads can repeat for the same owned call stop
+without replacing the original receipt or adding input credit. Closed per-read
+records retain actual registers, full frame, queue bytes, clock and source
+seals. The native path does not read the two scratch words reused by later
+kernel work; used saved registers/returns and in-flight full-frame equality
+remain mandatory. Admission checks only current sources/latest receipt;
+archive validation walks the full ledger.
+
+The clean continuation renders native outgoing “Alarmnummer”, screen2722,
+frame59 at CPU208390114/device472524660. The complete21564-node state restores
+exactly (archive22293f711c60ec390e4110c917af9d6685a52f76caf0d3f3bd9cc5d7e522edb1).
+A subsequent native LSK press/release renders “Luidspreker is aan”, screen272F,
+frame63; all21640 nodes restore exactly. These are outgoing/speaker-on UI
+milestones; physical audio, network connection and cancellation are not claimed.
+See [repeat evidence](voice-analog-native13-repeated.md) and the
+[eight-case scope](sos-test-matrix.md).
+
+**CONFIRMED:** the SIM lane's initial-order third key tone retains its owned
+program4 descriptor, first request and actual Sleep2 history through native
+zero/FF outputs and the existing finite start2 convention. The embedded MED
+timer's zero delta follows a real two-tick predecessor; it is not evidence of
+an expired wait. Only the actual return permits the one selected reply.
+The first1 then renders natively at frame79 (84 body pixels), with buffer735C
+equal to1, seven callbacks including editor redispatch, released eight matrix
+edges, ring6/6 and card/DMA139 retained. The complete archive is
+4c588737ee9db58172891d206327f4e894724a8e632d1259f033fb2b06ef9d26.
+Earlier blank editor frames remain explicitly partial, not accepted glyphs.
+See [initial-order tone](keytone-cycle3-initial-order.md),
+[zero](keytone-cycle3-initial-zero.md), [FF/return](keytone-cycle3-initial-ff.md)
+and [visible first1](native-sim-first-one-transition.md).
+
 The coherent V58 integration gate passes36 configured cases with0skips
 in179.24s on immutable tree3c0401f1d063e6dbef6a3de08f600aecc6960d37.
 Scope is retired-tone lifetime/negatives, exact V57 migration/rejection,
@@ -3626,3 +3657,15 @@ on58382ba6 passes0skip241.34s; final36 includes the changed helper integrity
 and final port-filter dispatch. Separate105 coefficient and37 confinement
 component cases retain their own scopes and are not summed with integration.
 Future repeat-read, VLB and SIM Tone3 work is excluded from this candidate.
+
+The coherent outgoing/SIM-key batch validates23 distinct configured cases
+with0skips:21 integration cases on immutable9097fea (549.77s), then2 native
+first1 capture/full-reload/64-step-twin cases on323177af (86.80s). Every
+production source hash is identical across the two trees; the latter adds
+only acceptance tests/docs. Compilation, import origin, source hashes and
+method-only composition preserving the VoiceDAC publisher are checked.
+The scoped gates cover current58 initial-order idle/request/zero/FF/actual
+return/single2, source corruption, preserved oldB nativeFF/archive, repeated
+NoSIM reads, genuine outgoing/speaker UI and the visible SIM1/released ring.
+Separate267 and72 component cases retain their own overlapping scopes.
+Later generic SIM stop4, profile2/VLB and standalone limiter work is excluded.

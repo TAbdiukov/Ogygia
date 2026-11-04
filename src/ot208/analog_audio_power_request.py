@@ -361,17 +361,22 @@ class AnalogAudioPowerRequest:
         zero = dict(first, value=0)
         partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
                        source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        pending_restart=(exact(getattr(self,'_pending_ff_restart',None),first)
+            and all(getattr(self,name,None) is None for name in
+                ('_partial_low2_clear','_second_queued_zero','_third_queued_ff')))
+        initial_cleanup=(type(cycle_serial) is int and cycle_serial==3 and type(kind) is str and kind in ('zero','ff')
+            and getattr(self,'_pending_ff_restart',None) is None
+            and exact(self._partial_low2_clear,partial) and exact(self._second_queued_zero,zero)
+            and exact(self._third_queued_ff,first))
         _guard(self.enabled is True and type(cycle_serial) is int and cycle_serial >= 3
             and type(kind) is str and kind in ('zero', 'ff')
-            and exact(self._request, first) and exact(getattr(self, '_pending_ff_restart', None), first)
+            and exact(self._request, first) and (pending_restart or initial_cleanup)
             and exact(self._second_shutdown_low2, partial)
             and exact(getattr(self, '_second_keytone_zero', None), zero)
             and exact(getattr(self, '_second_keytone_ff', None), first)
             and type(self._shutdown_cycle_low2) is tuple and len(self._shutdown_cycle_low2) == cycle_serial-2
             and all(exact(row,dict(cycle_serial=n+3,**partial))
-                    for n,row in enumerate(self._shutdown_cycle_low2))
-            and all(getattr(self, name, None) is None for name in
-                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')),
+                    for n,row in enumerate(self._shutdown_cycle_low2)),
             'keytone output requires the complete separate shutdown ledger and unchanged original history')
         value = 0 if kind == 'zero' else 0xFF
         _guard(isinstance(request, dict) and set(request) == {'address', 'width', 'value', 'pc', 'proof'}

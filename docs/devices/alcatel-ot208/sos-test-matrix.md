@@ -8,10 +8,10 @@ still require evidence.
 
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
-| Absent | Disconnected | Open: native SOS confirmation reached | Open |
+| Absent | Disconnected | Partial: native outgoing screen; cancellation/route checks pending | Partial: native speaker-on confirmation; routing/cancellation pending |
 | Absent | Connected | Open | Open |
-| Local TEST SIM | Disconnected | Open: Clear returns visibly to Idle;112 entry started | Open |
-| Local TEST SIM | Connected | Open | Open |
+| Local TEST SIM | Disconnected | Partial: first `1` visible/released; `112` and call pending | Open |
+| Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
 route/control, released key and native cancellation/return have been captured.
@@ -26,13 +26,20 @@ not establish an accepted outgoing call.
 - Native no-SIM RSK reaches “Alarmnummer bellen?” with Ja/Nee, screen36EE.
   Firmware supplies112 in its own number buffer. The queued prompt tone must
   run before the queued Yes callback; see [SOS evidence](no-sim-sos-call.md).
+- Continued unchanged no-SIM execution now renders “Alarmnummer” with
+  Handsf./Annul. controls (native screen2722, frame59). A native LSK press
+  and release then displays “Luidspreker is aan” (screen272F, frame63).
+  These confirm outgoing and speaker-on UI, while route/cancellation,
+  speech and connection checks remain separate. See
+  [repeated native control reads](voice-analog-native13-repeated.md).
 - The SIM lane's [second stop](second-wt-registered-stop.md) follows the actual
   player127D8 and completes seven notifications/42 inputs. Subsequent cleanup
   must retain that identity and the original native storage history.
 - Its later native Clear release now returns the original display to
   [Searching/Radio/Dir.](native-sim-clear-idle-transition.md), with the ring
-  drained and card history preserved. The first1 for112 reaches a fresh third
-  stop; the remaining digits and outgoing call are not yet accepted.
+  drained and card history preserved. The [first1](native-sim-first-one-transition.md)
+  now displays its native glyph with DOWN/UP handled and the ring drained6/6.
+  The remaining digits and outgoing call are not yet accepted.
 
 ## Accessory and audio evidence
 

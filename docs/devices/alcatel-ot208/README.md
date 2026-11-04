@@ -50,6 +50,19 @@ results from the still-open physical keyboard and further SIM-present key/audio 
 [raw serial endpoints](serial-interfaces.md) are implemented with their stated
 limits. See [the native return evidence](native-end-home-return.md).
 
+From the checked no-SIM saved state, native keys reach the original outgoing
+“Alarmnummer” screen with Handsf./Annul. controls. Pressing and releasing its
+left softkey displays “Luidspreker is aan” and changes the native speaker
+flags and route command. Further coefficient output, cancellation and the
+SIM/headset combinations remain in the [SOS test matrix](sos-test-matrix.md).
+These local UI results do not establish network connection or physical speech.
+See [outgoing evidence](voice-analog-native13-repeated.md) and
+[speakerphone evidence](no-sim-speakerphone-native.md).
+With the local TEST SIM, Clear returns to Idle and the
+[first digit1](native-sim-first-one-transition.md) now renders in the native
+number editor with its key released. Further digits and SIM call setup remain
+under investigation.
+
 The accepted warm Home also opens the original
 [Menu-opties, Settings and Display pages](native-menu-settings.md) through
 internal OK/Down contacts, retaining the firmware's own callbacks and pixels.
