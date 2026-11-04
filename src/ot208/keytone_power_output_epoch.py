@@ -13,6 +13,7 @@ from .virtual_keytone_cycle import _sha
 from .virtual_keytone_start import ADDRESS, REQUEST_PC, SLEEP_CALL, FRAME_SP as MED_SP, MED_TCB, SETUP_WRITES
 from .analog_audio_power_request import CODE_WINDOWS
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import programming_epoch_request as native_request
 from phoneemu.errors import Trap
 
 
@@ -30,6 +31,25 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
     def _sources(self):
         return dict(keytone=self._keytone(), programming=self._programming(), shutdown=self._shutdown(),
             stop=self._stop(), analog=self._analog(), afe=self._afe())
+
+    def _initial_descriptor(self, program, stop):
+        if type(self) is not KeytonePowerOutputEpoch or self.cycle_serial != 4:
+            return None
+        request = program.get('captured_native_request') if type(program) is dict else None
+        proof = request.get(native_request.KEY) if type(request) is dict else None
+        stopped = stop.get('request') if type(stop) is dict else None
+        address = stopped.get('address') if type(stopped) is dict else None
+        if proof is None:
+            _guard(address is None or type(address) is int and address == 0x12749,
+                'original-order output lost its owned fifth programming request')
+            return None
+        native_request.validate_descriptor(self._image, stop, proof)
+        _guard(type(program.get('cycle_serial')) is int and program['cycle_serial'] == 5
+            and type(request.get('cycle_serial')) is int and request['cycle_serial'] == 5
+            and proof['source_history_sha256'] == request.get('predecessor_history_sha256')
+            == program.get('predecessor_history_sha256'),
+            'original-order output changed its actual programming source')
+        return proof
 
     def _native_token(self, keytone, program):
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
@@ -115,6 +135,7 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
         sources = self._sources()
         keytone, program, shutdown, stop, analog, afe = (sources[k] for k in
             ('keytone', 'programming', 'shutdown', 'stop', 'analog', 'afe'))
+        self._initial_descriptor(program, stop)
         request, sleep = self._native_token(keytone, program)
         timer = self._context(kind, sp, sources)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)

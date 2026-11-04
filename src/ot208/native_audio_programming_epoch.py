@@ -12,7 +12,7 @@ from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _dige
     AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
     ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import program_pending_tone
+from . import program_pending_tone,programming_epoch_request
 from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
 
 
@@ -54,6 +54,10 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
         pending_tone=program_pending_tone.source(self)
+        initial_order=programming_epoch_request.initial_order(self)
+        if initial_order:
+            if self._request is None:programming_epoch_request._previous(self)
+            else:programming_epoch_request.from_request(self)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         counts = {'fir': self.cycle_serial-1, 'med': self.cycle_serial-2,
             'operation': self.cycle_serial-2, 'vbi': self.cycle_serial-1}
@@ -108,7 +112,9 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         serial = self.cycle_serial-1
         _guard(_matches(stop, common | dict(cycle_serial=serial, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-            and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+            and _matches(stop.get('invalidating_stop_write'), dict(
+                address=programming_epoch_request.player(self)+1 if initial_order else 0x12749,
+                width=1, value=0, pc=0x080E8F50))
             and _matches(off, common | dict(cycle_serial=serial, issued=True, completed=True, known_mask=3, unknown_mask=0xFFFC,
                 board_store_validated=True, global_store_observed=True))
             and (pending_tone is not None or _matches(shutdown, common | dict(cycle_serial=serial, representative=0x1C,
@@ -145,16 +151,23 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return result
 
     def _med_context(self):
-        _guard(self._u32(0x40006594) == 0x280AC
-            and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-            and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
-            and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
-            and self._u32(MED_SP+0x24) == 0x12748
-            and self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._u32(MED_SP+0xA4) == 0x127D8, 'fresh native MED asset/format/null channels/caller changed')
+        if programming_epoch_request.initial_order(self):
+            _guard(self._u32(0x40006594)==0x280AC
+                and self._ordinary(0x280AC+0xC,8)==struct.pack('<I',0x5441534B)+b'MED\0',
+                'original-order programming lacks its actual MED task')
+            programming_epoch_request.live_player(self)
+            programming_epoch_request.live_context(self)
+        else:
+            _guard(self._u32(0x40006594) == 0x280AC
+                and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
+                and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+                and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+                and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+                and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
+                and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
+                and self._u32(MED_SP+0x24) == 0x12748
+                and self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
+                and self._u32(MED_SP+0xA4) == 0x127D8, 'fresh native MED asset/format/null channels/caller changed')
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
         pending_tone=program_pending_tone.source(self)
         dequeue = self._wt().get('native_shutdown_dequeue')
@@ -183,14 +196,21 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
     def write_override(self, address, width, value, *, pc, sp=None):
         fresh = self._request is None
         pending_tone=(program_pending_tone.source(self) if self.enabled and fresh and pc==FIR_PC and self._ready() else None)
+        proof=None
+        if self.enabled and fresh and pc==FIR_PC and self._ready() and programming_epoch_request.initial_order(self):
+            self._med_context()
+            proof=programming_epoch_request.capture(self,address=address,width=width,value=value,pc=pc,sp=sp,
+                predecessor_history_sha256=self._parents())
         result = super().write_override(address, width, value, pc=pc, sp=sp)
         if result and fresh and self._request is not None:
             self._request.update(source='continuously-observed-native-programming-store', cycle_serial=self.cycle_serial)
             if pending_tone is not None:self._request[program_pending_tone.KEY]=pending_tone
+            if proof is not None:self._request[programming_epoch_request.KEY]=proof
         return result
 
     def validate_state(self):
         program_pending_tone.validate(self)
+        programming_epoch_request.validate_retained(self)
 
     def _admit_med(self,direction,address,width,value,pc,sp):
         if self._wt().get('pending_native_tone_on') is None:
@@ -291,13 +311,18 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         _guard(self._enqueue is not None and self._dequeue is not None and self._invalid is None,
             'callback requires this actual programming enqueue/dequeue token')
         expected = bytearray(self._native_am_before)
+        initial_order=programming_epoch_request.initial_order(self)
+        handle=0x12748
+        if initial_order:
+            programming_epoch_request.from_request(self)
+            handle=programming_epoch_request.live_player(self)
         after = (self._native_am_cursor+1)&0xFFFFFFFF
         struct.pack_into('<2I', expected, 8, after, after)
         struct.pack_into('<2I', expected, self._native_am_slot-AM_BASE, 0x08184AF9, 0x20040)
         _guard(self._ordinary(AM_BASE, 80) == bytes(expected)
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C, 40) == self._native_register_queue_before
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x40005C14+0x14, 20) == struct.pack('<5I', AM_BASE, 1, 0x580002A4, 0, 0x080D977F)

@@ -999,6 +999,13 @@ class OT208Board:
                 and voice_route.write_override(address, width, value, pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_voice_dac_route_request', **voice_route.snapshot())
             return
+        headset_ff = self.machine.headset_route_analog_ff_request
+        if (headset_ff is not None and address == 0x80500208
+                and headset_ff.claims_pending_native_output(address, width, value, pc=reg(15), sp=reg(13))):
+            if not headset_ff.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                raise Trap('Pending native headset output lost its owning decoder')
+            self.machine.trace('boot', 'native_headset_route_analog_ff_request', **headset_ff.snapshot())
+            return
         power_epoch = getattr(self.machine, 'keytone_power_output_epoch', None)
         if (power_epoch is not None and power_epoch.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):

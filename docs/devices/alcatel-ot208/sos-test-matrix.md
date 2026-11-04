@@ -9,8 +9,8 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI/control/cancel-return cycle; connected call/speech open | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
-| Absent | Connected | Open | Open |
-| Local TEST SIM | Disconnected | Partial: first `1` visible/released; `112` and call pending | Open |
+| Absent | Connected | Open: native wired-headset popup; call pending | Open |
+| Local TEST SIM | Disconnected | Partial: native `11` visible/released; `112` and call pending | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
@@ -46,7 +46,9 @@ not establish an accepted outgoing call.
   [Searching/Radio/Dir.](native-sim-clear-idle-transition.md), with the ring
   drained and card history preserved. The [first1](native-sim-first-one-transition.md)
   now displays its native glyph with DOWN/UP handled and the ring drained6/6.
-  The remaining digits and outgoing call are not yet accepted.
+  Its [second1](native-sim-second-one-transition.md) now renders native`11`,
+  with ring8/8 drained, all10 edges released,9 callbacks and139 card/DMA
+  commands preserved. The remaining digit and outgoing call are not accepted.
 
 ## Accessory and audio evidence
 
@@ -62,6 +64,10 @@ sensor input, established separately from interrupt mapping; headset audio
 and the connected-headset call cells remain open. See
 [accessory ADC](headset-adc-input.md) and
 [native route outputs](headset-route-analog-ff.md).
+An independent no-SIM branch now renders native **“Headset aangesloten!”**
+after one plug action, real Bias20/20/0, one ADC400 conversion/getter and
+the two captured native FF outputs. It adds no key contact. Stable wired
+Home and its call cells remain separate from this recognition milestone.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

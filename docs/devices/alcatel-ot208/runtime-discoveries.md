@@ -3773,3 +3773,27 @@ was DISPROVED in that lane: both profile ledgers stayNone and bootstrap90
 is unchanged, so no copy model is widened. Connection/speech and other
 SOS cells remain open. SIM program5, wiredNoSIM FF and010C read proof
 work are excluded from this candidate.
+
+The coherent SIM/headset decoder batch passes81 configured cases with0skips
+in629.55s onimmutablecc1aa8af371af18732392a1ab5d1a8cc94ab86e4. It combines
+actual program5 FIR16/MED4/OP/838 states, original-order Tone4 and B admission,
+actual zero/FF/first-wait return, visible native11 and whole-state/twin
+continuations, plus both NoSIM headset FFs and native popup. Code compilation,
+module origins and selected hashes remain unchanged. The first combined
+candidate had1failure/19passes: Tone4 demanded a future descriptor while
+program5 was entirely unissued. A pure pristine-wait contract fixes it without
+creating a request. The actual earliest load/save, exact FIR/MED progression,
+21 malformed-history cases and late/B checks are retained with the failed
+source; the complete81 gate passes on the replacement.
+SIM native frame82 visibly displays11 with Save/Clear at212415053/device397290112,
+archive97762dd6 prefix, ring8/8,9callbacks/10releasededges and139card/DMA
+commands intact. NoSIM native frame33 displays Headset aangesloten after
+one plug, Bias20/20/0, one ADC400/getter and two CPUFF outputs;
+6706f4ea0ec320300746bf1d4b41c01684972b436a39888dbdf2292f07f41236
+restores19274nodes exactly. Existing SIM4/5 request records remain unchanged.
+The Board routes only the actual pending headset request ahead of retired
+power owners; it grants no input, parent or budget credit. No physical
+keyboard, connected call, speech or complete wired SOS cell is claimed.
+Program5 UID is native U16 bookkeeping bound to its owned packet/context,
+not a DSP result whitelist. V63 producer/queued25 and the prospective virtual
+post-voice input remain outside this candidate.

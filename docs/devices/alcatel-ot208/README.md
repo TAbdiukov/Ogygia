@@ -387,6 +387,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Debug/release packaging](packaging.md)
 - [SOS and both hands-free modes](sos-test-matrix.md),
   [no-SIM outgoing/Cancel/Home UI cycle](no-sim-speaker-off-cancel.md),
+  [native TEST SIM `11` with released keys](native-sim-second-one-transition.md),
   [SIM Clear returning visibly to Idle](native-sim-clear-idle-transition.md),
   [native pending ToneOn](wt-stop-pending-native-tone.md),
   [voice request](voice-afe-requests.md), [headset transport](virtual-headset.md)

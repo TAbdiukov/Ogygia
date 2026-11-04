@@ -15,6 +15,7 @@ from .virtual_keytone_cycle import VirtualKeytoneCycle, _matches, _sha
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
 from . import keytone_pending_tone
+from . import keytone_epoch_request
 
 
 def _guard(condition, detail):
@@ -208,12 +209,13 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
         prior_stops, prior_starts = tuple(fn() for fn in self._prior_stops), tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
+        owned_request = keytone_epoch_request.descriptor(self, program, stop)
         _guard(len(prior_stops) == len(prior_starts) == self.cycle_serial-1,
             'the exact completed stop/start prefix is required for this separate epoch')
         for item in (*prior_stops, stop):
             _guard(_matches(item, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-                and _matches(item.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+                and _matches(item.get('invalidating_stop_write'), keytone_epoch_request.retirement(self, item, owned_request))
                 and isinstance(item.get('virtual_inputs'), list) and len(item['virtual_inputs']) == 7
                 and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
                     notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(item['virtual_inputs'])),
@@ -299,6 +301,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             'only the actual newly queued zero phase may reach initial request/poll/wait')
 
     def _context(self, pc, sp, *, phase):
+        owned_request = keytone_epoch_request.descriptor(self)
         _guard(type(pc) is int and self._regs(15) == pc and type(sp) is int and sp == FRAME_SP
             and self._regs(13) == sp and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
@@ -315,8 +318,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(all(self._u32(FRAME_SP+offset) == value for offset, value in SAVED_RETURNS)
             and self._ordinary(FRAME_SP+0x6C, 0x24) == struct.pack('<9I',
                 0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and keytone_epoch_request.live_context(self, owned_request)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x6B63C, 2) == bytes(2) and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0),
@@ -352,6 +354,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
 
     def validate_state(self):
         keytone_pending_tone.validate(self)
+        keytone_epoch_request.validate_retained(self)
 
     def snapshot(self):
         state = super().snapshot()

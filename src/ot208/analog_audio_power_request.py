@@ -369,7 +369,7 @@ class AnalogAudioPowerRequest:
         pending_restart=(exact(getattr(self,'_pending_ff_restart',None),first)
             and all(getattr(self,name,None) is None for name in
                 ('_partial_low2_clear','_second_queued_zero','_third_queued_ff')))
-        initial_cleanup=(type(cycle_serial) is int and cycle_serial==3 and type(kind) is str and kind in ('zero','ff')
+        initial_cleanup=(type(cycle_serial) is int and cycle_serial in (3,4) and type(kind) is str and kind in ('zero','ff')
             and getattr(self,'_pending_ff_restart',None) is None
             and exact(self._partial_low2_clear,partial) and exact(self._second_queued_zero,zero)
             and exact(self._third_queued_ff,first))
