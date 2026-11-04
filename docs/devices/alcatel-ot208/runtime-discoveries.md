@@ -3717,3 +3717,19 @@ unchanged. Compilation, imports and selected source hashes are checked.
 Earlier component/native gates retain separate overlapping scopes. Native
 Cancel is visible; return Home, network connection and the eight SOS route
 cells remain open. Followup OR8, headset MIC and SIM Analog4 work are excluded.
+
+The coherent V61 gate passes11 configured cases with0skips in55.16s on
+immutabled5eadb909e29c65af3adc179fa79cbdc990ccdba. It combines exact V60
+migration and missing/detached-field rejection, actual post-Cancel native
+OR8/dual stores, spent-copy rejection and complete-state restore, plus
+read-only cancellation transport. Component335/0skip46.04s is a separate
+overlapping scope. Selected hashes, compilation and imports stay unchanged.
+The native five-instruction OR8 reaches0819CD1E atCPU215593943/device610674767,
+AFE4requests/3sets and unchangedFFF7/unknown8. The external after-followup-vlb
+archive a09ff6f5eb0bdb17f1703e38033459adda4b0714c6aecb096267c150e4a95416
+restores24693nodes exactly. No contact, notification, DSP output or IRQ is
+added. Further cleanup reaches actual80500100=1677 at08183EA0; Home remains
+open. Native Cancel transport separately records both08E7/08E8 pairs and
+all8native send returns, with23219nodes exact and no new contact/peer.
+Headset microphone configuration, standalone13 and registered Analog4 are
+excluded from this candidate.

@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-observed-audio-copy-sequences-v60`. It retains complete
+`coherent-native-boundary-observed-vlb-request-sequences-v61`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -26,7 +26,7 @@ reboots and English-setting durability are confirmed by the
 [cold reboot](post-shutdown-cold-home.md) and
 [language evidence](native-menu-settings.md).
 
-Policies V51–V55 add the virtual wired-headset EINT/debounce/AUX transport,
+Policies V51â€“V55 add the virtual wired-headset EINT/debounce/AUX transport,
 native voice request, confined limiter bit, microphone-bias outputs, initial
 tone descriptor and queued headset-route output. Each retains its own actual
 request evidence; later metadata does not reconstruct an earlier event.
@@ -56,6 +56,12 @@ gain only an empty prospective owner; no earlier producer or store is inferred.
 The VLB receipt reads an explicitly historical first-profile view, while public
 snapshots, current authored words and complete states retain every later store.
 This avoids rebasing a completed request onto a later profile selection.
+
+V61 separately owns subsequent VLB requests. Each new record consumes one
+actually completed later copy token and retains its native read/OR8/store
+observations. Older states add only the pristine nullable ledger. Both the
+historical and current-copy callbacks, and the followup publisher, are rebuilt
+against the restored owners; no callback or past request is synthesized.
 
 The accessory ADC owner is distinct from the existing battery/temperature
 inputs. A native selector must create its own fresh conversion epoch and

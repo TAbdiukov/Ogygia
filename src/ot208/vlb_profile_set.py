@@ -101,8 +101,8 @@ def read(owner,address,width,*,pc,sp,r2):
     return 0  # Only bit3 is unknown; either0/8 converges to the identical OR8 result.
 
 
-def observe_instruction(owner,pc,*,r0,r1,r2,cpsr,sp):
-    p=owner._profile_set;step=p['step'];regs=p['registers']
+def observe_instruction(owner,pc,*,r0,r1,r2,cpsr,sp,record=None,requests=3,sets=2):
+    p=owner._profile_set if record is None else record;step=p['step'];regs=p['registers']
     _guard(type(step) is int and 0<=step<4 and pc==FOLLOWING_PCS[step] and sp==regs[13],
         'profile OR8 instruction order/frame changed')
     owner._unchanged(pc,2)
@@ -114,14 +114,14 @@ def observe_instruction(owner,pc,*,r0,r1,r2,cpsr,sp):
     expected_r0=0 if step<2 else 8;expected_r1=regs[1] if step==0 else 8
     _guard((r0,r1)==(expected_r0,expected_r1),'profile read representative escaped its native OR8 convergence')
     if step==3:
-        _guard(p['board_store'] and p['global_store'] and _iir(owner._afe(),3,2)
+        _guard(p['board_store'] and p['global_store'] and _iir(owner._afe(),requests,sets)
             and owner._known(ADDRESS)==KNOWN_MASK,'profile OR8 lacks both native stores or learned physical bit3')
     p['instructions'].append(dict(pc=pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp))
     p['last_pc']=pc;p['step']=None if step==3 else step+1
 
 
-def _store(owner,address,width,value,pc):
-    p=owner._profile_set
+def _store(owner,address,width,value,pc,record=None):
+    p=owner._profile_set if record is None else record
     _guard(p is not None and p['step']==3 and p['last_pc']==STORE_PC
         and all(type(v) is int for v in (address,width,value,pc))
         and (address,width,value,pc)==(ADDRESS,2,8,STORE_PC),'not the actual fresh profile OR8 store')
@@ -140,8 +140,8 @@ def write(owner,address,width,value,*,pc,sp):
     return True
 
 
-def global_write(owner,address,width,value,*,pc):
-    p=_store(owner,address,width,value,pc)
+def global_write(owner,address,width,value,*,pc,record=None):
+    p=_store(owner,address,width,value,pc,record)
     _guard(not p['global_store'],'duplicate independent profile store observation')
     p['global_store']=True
 
@@ -149,6 +149,8 @@ def global_write(owner,address,width,value,*,pc):
 def validate(owner):
     p=owner._profile_set
     if p is None:
+        if owner._profile_sets is not None:
+            raise ValueError('Followup VLB ledger has no original profile receipt')
         source=owner._afe();request=source.get('iir_request')if type(source)is dict else None
         if type(request)is dict and type(request.get('opaque_masked_sets'))is int and request['opaque_masked_sets']>1:
             raise ValueError('AFE profile masked-set counter has no owned receipt')
@@ -186,10 +188,12 @@ def validate(owner):
         else:_guard(p['native_store']is None and p['afe_after']is None,'unobserved profile OR8 store was invented')
         _guard(not(p['board_store']or p['global_store'])or n>=3,'profile OR8 store precedes its convergent instructions')
         if n==4:_guard(p['board_store']and p['global_store'],'profile OR8 completed without both stores')
+        from .vlb_profile_followup import validate as validate_followups
+        followup_stores=validate_followups(owner)
         current=owner._afe();iir=current.get('iir_request')if type(current)is dict else None
         _guard(type(iir)is dict and type(iir.get('opaque_masked_sets'))is int
-            and iir['opaque_masked_sets']==(2 if p['board_store']else 1)
-            and type(iir.get('requests'))is int and iir['requests']>=(3 if p['board_store']else 2),
+            and iir['opaque_masked_sets']==(2 if p['board_store']else 1)+followup_stores
+            and type(iir.get('requests'))is int and iir['requests']>=(3 if p['board_store']else 2)+followup_stores,
             'profile OR8 lost its current AFE request prefix')
         copies=owner._copies()
         _guard(_copy(owner,copies) and copies['profile_copy']==p['copy']['profile_copy'],

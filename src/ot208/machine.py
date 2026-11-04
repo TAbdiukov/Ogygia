@@ -2137,8 +2137,10 @@ class OT208Machine(CoreMachine):
                 self.opaque_afe_vlb_set = OpaqueAFEVLBSet(self.firmware.data, enabled=True,
                     memory_read=self.diagnostic_memory_read, afe_snapshot=self.board.afe.snapshot,
                     runtime_copy_snapshot=self.board.dsp_runtime_audio_copy.retained_profile_snapshot,
+                    runtime_current_copy_snapshot=self.board.dsp_runtime_audio_copy.snapshot,
                     record_partial=self.board.afe.record_vlb_masked_set,
                     record_profile=self.board.afe.record_vlb_profile_set,
+                    record_followup=self.board.afe.record_vlb_followup_set,
                     word_known_mask=self.board.afe.word_known_mask, registers=lambda n: self.cpu.reg(n))
             self.opaque_bfe_backup = OpaqueBFEBackup(self.firmware.data, enabled=True,
                 memory_read=self.diagnostic_memory_read, registers=lambda n: self.cpu.reg(n),

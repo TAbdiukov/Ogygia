@@ -8,7 +8,7 @@ still require evidence.
 
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
-| Absent | Disconnected | Partial: native outgoing screen; cancellation/route checks pending | Partial: native speaker-on confirmation; routing/cancellation pending |
+| Absent | Disconnected | Partial: native outgoing screen; complete route/return checks pending | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
 | Absent | Connected | Open | Open |
 | Local TEST SIM | Disconnected | Partial: first `1` visible/released; `112` and call pending | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
@@ -29,7 +29,9 @@ not establish an accepted outgoing call.
 - Continued unchanged no-SIM execution now renders “Alarmnummer” with
   Handsf./Annul. controls (native screen2722, frame59). A native LSK press
   and release then displays “Luidspreker is aan” (screen272F, frame63).
-  These confirm outgoing and speaker-on UI, while route/cancellation,
+  Native RSK then displays “Oproep geannuleerd” (screen272E, frame68), with
+  both08E7 cancellation messages and native08E8 replies captured. These
+  confirm outgoing, speaker-on and cancellation UI, while full route/return,
   speech and connection checks remain separate. See
   [repeated native control reads](voice-analog-native13-repeated.md).
 - The SIM lane's [second stop](second-wt-registered-stop.md) follows the actual
@@ -65,4 +67,5 @@ the upper15 bits as unknown and prove disposal of both affected CPU registers.
 Detailed records are [pending ToneOn](wt-stop-pending-native-tone.md),
 [voice request](voice-afe-requests.md) and [headset transport](virtual-headset.md).
 The binary and native runtime take precedence over family C or OT-756 routing
-conventions. Speakerphone entry/transport remains to be observed in this image.
+conventions. The native speakerphone state writes and confirmation are observed
+in this image; physical routing, samples and the full cell acceptance remain open.
