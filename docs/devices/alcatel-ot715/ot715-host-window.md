@@ -8,6 +8,10 @@ options. No LG firmware key codes or services are used by the OT adapter.
 
 ## Controls and handset labels
 
+Quick on-screen taps retain a minimum held/released interval in guest time and
+are queued in order. Native `*#06#` rendering is verified with all five clicks
+arriving in one host event batch; see [rapid keypad evidence](../../shared/rapid-keypad-clicks.md).
+
 | Host control | Phone/session action |
 | --- | --- |
 | OK or Enter/numpad Enter | Existing joystick center contact, internal name `select`, logical18 |

@@ -47,6 +47,10 @@ def install_window(monkeypatch, actions):
         def set_at_interfaces(self, manager):
             self.at_interfaces = manager
 
+        def set_keypad_clock(self, clock, *, owner):
+            assert owner is self
+            self.keypad_clock = clock
+
         def release_state_inputs(self):
             return []
 
@@ -75,6 +79,9 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
     assert all(machine.stop_at == 'first_native_frame' for machine in machines)
     window, = windows
     assert window.rebindings == [machines[1]] and window.gates == [False, False]
+    machines[0].device_clock = lambda: 0
+    machines[1].device_clock = lambda: machines[1].profile.tdma_divisor * 13_000_000
+    assert window.keypad_clock() == 12  # The rebound phone owns the input clock.
     assert window.closed
     assert window.statuses == [cli.LOCKED_WINDOW_STATUS] * 4
     diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())

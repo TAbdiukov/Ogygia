@@ -17,7 +17,7 @@ evidence is tied to the supported image SHA-256
 
 | Area | Supported behavior and evidence | Limit |
 | --- | --- | --- |
-| Boot and UI | Original SIM/no-SIM startup, menus, LCD rendering, physical keypad and optional [direct typing](ot715-direct-typing.md) | Local test SIM and guarded factory fallback; full peripheral coverage is unproven |
+| Boot and UI | Original SIM/no-SIM startup, menus, LCD rendering, physical keypad, [queued rapid on-screen taps](../../shared/rapid-keypad-clicks.md) and optional [direct typing](ot715-direct-typing.md) | Local test SIM and guarded factory fallback; full peripheral coverage is unproven |
 | Games | Native Killer Expo initialization, update/render and physical 6/4/2/8/5 controls; Run Run Run input/exit under [bounded elapsed pacing](ot715-game-responsiveness.md) | Complete game-event coverage and saved scores remain unproven |
 | Cyberpoint | Optional visible Games choice and native menu/Training route; [controls and evidence](ot715-cyberpoint.md) | Off by default; a compatibility hack, not an original exposed Games entry |
 | Phone storage | Delayed native NOR writes and English language persistence across a cold process restart; [milestone validation](ot715-milestone-validation.md) | Other setting/application save paths require their own evidence |

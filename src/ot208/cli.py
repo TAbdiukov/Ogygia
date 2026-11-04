@@ -288,6 +288,8 @@ def _main(argv=None, *, retain_machine=None):
                 from .shared_window import OT208SharedWindow
                 window = OT208SharedWindow(machine, scale=args.scale, host_settings=host_settings,
                     on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
+                window.set_keypad_clock(lambda: window.machine.device_clock() * 12 /
+                    (window.machine.profile.tdma_divisor * 13_000_000), owner=window)
                 window.set_savestates(states)
                 window.set_at_interfaces(interfaces)
                 if locked_logo_cap:

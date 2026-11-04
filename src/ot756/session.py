@@ -179,6 +179,10 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
 
     try:
         ui.set_savestates(states)
+        if hasattr(ui, 'set_keypad_clock'):
+            from .time_grid import corrected
+            ui.set_keypad_clock(lambda: machine.board.timers.elapsed_ticks /
+                (32768 if corrected(machine.profile) else 1024 * 650 / 3), owner=ui)
         ui.set_status('Starting original firmware')
         if interfaces is not None:
             try:

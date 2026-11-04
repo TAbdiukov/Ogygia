@@ -714,6 +714,8 @@ class OT715Machine(CoreMachine):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT715 run budgets must be positive integers')
+        if ui is not None and hasattr(ui, 'set_keypad_clock'):
+            ui.set_keypad_clock(lambda: self.time * 3 / 5200, owner=self)
         shutdown = getattr(getattr(self.dsp_mailbox, 'guard', None), 'shutdown', None)
         if shutdown is not None and shutdown.powered_off:
             audio = getattr(self, 'host_audio', None)

@@ -114,6 +114,10 @@ class SharedPhoneWindow:
         self.rotation = host_settings.get("rotation", display.config.get("rotation", 0))
         self._validate_rotation(self.rotation)
         self.pending_key_events = deque()
+        self._keypad_clicks = None
+        self._keypad_clock_owner = None
+        self._keypad_cancel_filters = None
+        self._immediate_click_releases = []
         self.closed = False
         self.mouse_key = None
         self._mouse_button_held = False
@@ -418,6 +422,10 @@ class SharedPhoneWindow:
         self._release_all()
         self.host_commands.clear()
         self.pending_key_events.clear()
+        self._immediate_click_releases.clear()
+        if self._keypad_clicks is not None:
+            from .keypad_clicks import KeypadClicks
+            self._keypad_clicks = KeypadClicks(self._keypad_clicks.clock)
         if preserve_input_latches:
             self.sim_key_held, self.sim_mouse_held, self._mouse_button_held = sim_latches
         else:
@@ -475,6 +483,8 @@ class SharedPhoneWindow:
         if self.mouse_key and self.mouse_key[1].removeprefix('Virtual:') in self.spec.direction_keys:
             self.pending_key_events.append((self.mouse_key[0], 0, self.mouse_key[1]))
             self.mouse_key = None
+        self._cancel_keypad_clicks(lambda code, owner:
+            owner.removeprefix('Virtual:') in self.spec.direction_keys)
         self.rotation = rotation
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
@@ -536,10 +546,34 @@ class SharedPhoneWindow:
         # queued its release without a poll yet. Preserve that release too.
         events = [event for event in self.pending_key_events if event[1] == 0]
         events.extend(self._release_all())
+        events.extend(self._immediate_click_releases)
+        self._immediate_click_releases.clear()
         self.pending_key_events.clear()
         return list(dict.fromkeys(events))
 
+    def set_keypad_clock(self, clock, *, owner=None):
+        """Pace on-screen matrix contacts with the running phone's guest clock.
+
+        LG already serializes native key callbacks and leaves this disabled.
+        Matrix phones bind once per machine; repeated bounded run calls must
+        retain queued taps and their original deadlines.
+        """
+        owner = clock if owner is None else owner
+        if self._keypad_clicks is not None and self._keypad_clock_owner is owner:
+            return
+        from .keypad_clicks import KeypadClicks
+        self._cancel_keypad_clicks()
+        self._keypad_clicks = KeypadClicks(clock)
+        self._keypad_clock_owner = owner
+
+    def _cancel_keypad_clicks(self, predicate=None):
+        if self._keypad_cancel_filters is not None:
+            self._keypad_cancel_filters.append(predicate)
+        if self._keypad_clicks is not None:
+            self._immediate_click_releases.extend(self._keypad_clicks.cancel(predicate))
+
     def _state_action(self, action):
+        self.pending_key_events.extend(self._release_all())
         if action == "next_state_slot":
             self.set_state_slot(self.state_slot % 5 + 1)
         self.host_commands.append((action, None))
@@ -755,6 +789,7 @@ class SharedPhoneWindow:
         return "Eject SIM (F9)" if self.sim_inserted else "Insert SIM (F9)"
 
     def _release_all(self):
+        self._cancel_keypad_clicks()
         self.sim_key_held = self.sim_mouse_held = False
         self._state_keys_held.clear()
         events = [mapped for result in self.keymap.release_all()
@@ -834,6 +869,7 @@ class SharedPhoneWindow:
         self._request_restart(action)
 
     def _request_restart(self, action):
+        self.pending_key_events.extend(self._release_all())
         self.host_commands.append((action, None))
         self.restart_requested = action
         self._close_menu()
@@ -1143,6 +1179,7 @@ class SharedPhoneWindow:
         if self.closed:
             return []
         pg, events = self.pg, list(self.pending_key_events)
+        cancel_filters = self._keypad_cancel_filters = []
         self.pending_key_events.clear()
         for event in pg.event.get():
             if self.at_interfaces is not None and self.at_interfaces.handle_event(event):
@@ -1309,6 +1346,16 @@ class SharedPhoneWindow:
                     self.dirty = True
         events.extend(self.pending_key_events)
         self.pending_key_events.clear()
+        if self._keypad_clicks is not None:
+            if cancel_filters:
+                # A click collected before a menu/focus/state boundary in
+                # this very SDL batch must not be replayed after cancellation.
+                events = [event for event in events if not event[2].startswith('Virtual:')
+                    or not any(predicate is None or predicate(event[0], event[2])
+                               for predicate in cancel_filters)]
+            events = self._immediate_click_releases + self._keypad_clicks.feed(events)
+            self._immediate_click_releases.clear()
+        self._keypad_cancel_filters = None
         return events
 
     def _draw_menu(self):

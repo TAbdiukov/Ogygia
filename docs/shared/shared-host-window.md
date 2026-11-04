@@ -7,6 +7,11 @@ footer. The heart is drawn as a small gray symbol so it does not depend on an
 installed emoji font. Phone menus and applications still render through
 original firmware; the host controls never enter LCD captures.
 
+On-screen OT-715, OT-756 and OT-208 taps are queued with separate held/released
+intervals in guest time, so quick clicks remain visible to the native matrix
+scanner. See [rapid keypad clicks](rapid-keypad-clicks.md) for policy,
+cancellation rules and native OT-715 `*#06#` validation.
+
 All devices default to **Auto** scale. The initial window is centered in the
 usable monitor area, reserving room for the taskbar, title bar and window
 borders before selecting the largest fitting integer LCD scale. On Windows,

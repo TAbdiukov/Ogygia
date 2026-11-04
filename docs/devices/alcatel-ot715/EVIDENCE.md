@@ -20,6 +20,7 @@ Use these pages to operate the phone or reproduce a bounded native check. Record
 - [OT-715 Cyberpoint Games hack](ot715-cyberpoint.md).
 - [OT-715 direct typing](ot715-direct-typing.md).
 - [OT-715 host window](ot715-host-window.md).
+- [Rapid on-screen `*#06#` and shared matrix-tap delivery](../../shared/rapid-keypad-clicks.md).
 - [OT-715 Infrared and native AT access](ot715-infrared-at.md).
 - [Launch preflight with accumulated captures](ot715-launch-preflight.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
