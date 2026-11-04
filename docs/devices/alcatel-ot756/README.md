@@ -14,6 +14,7 @@ acceptance boundaries and the [evidence index](#evidence-index) for details.
 | Display and input | Native LCD writes, 24 handset contacts, optional number/SMS/browser-URL typing | Physical panel/matrix wiring inferred; separate HTML-field input has controlled coverage only |
 | Settings and storage | Native language selection and NOR-only cold restart to English Home | Other settings need their own persistence evidence |
 | File import | Interfacing menu sends images, sounds and Java JARs through native APIs, with transfer progress and firmware rejection handling; nonblank JPEG displayed after NOR-only reboot | Bounded names/types; baseline JPEG decoding; [recorded native import/view and reboot scope](file-transfer.md); [JBlend protocol and evidence](jar-transfer-evidence.md) |
+| Java apps | Original installer registers Actraiser; independent NOR-only reboot retains it in JBlend's All view and reaches its title/New Game menu | At the recorded settings, level loading exhausts the original Java heap and returns to the catalogue; gameplay unavailable; [native OOM evidence](jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit) |
 | Games | Gulo's Tale first-level exit through native game logic with position/countdown shortcuts | Unassisted play, later levels and clean game exit unverified |
 | Photo and Video | Blank capture, native JPEG rendering or H.263 encoding, temporary-capture discard, exit and physical reopen | Saved-route evidence; album durability and general playback unverified; no host camera |
 | Sound | Best-effort MIDI/WAVE, original uploads/completions, direct auditions and track replacement | Approximate voices; phone sound-menu/Java-player starts unverified; no live MP3/AMR decoder or confirmed MP4 playback |
@@ -99,11 +100,15 @@ A short End contact follows a separate Home route.
   peripheral and have exclusive ownership; UART 1 needs native initialization.
 - **NVRAM** imports/exports portable phone storage or resets it to the image
   baseline. See [shared window controls](../../shared/shared-host-window.md).
-- **Interfacing → Send file to phone…** imports supported image/sound files and Java JARs using the
-  original firmware's media and filesystem APIs. Wait for the saved notice:
-  native storage and exact readback must finish before it appears. Open
-  **Media Album → Images → Pictures** to find imported images. See
-  [file transfer and JPEG limits](file-transfer.md).
+- **Interfacing → Send file to phone…** imports supported image/sound files and
+  Java JARs using the original firmware's media and filesystem APIs. The panel
+  distinguishes accepted bytes, native storage cleanup, readback, installation
+  and firmware rejection. Wait for the saved or installed result; accepted
+  bytes alone do not establish durable storage. Open **Media Album → Images →
+  Pictures** for images. For installed JARs, open **JBlend → All**; the Games
+  and Applications tabs may exclude the imported app. See
+  [file transfer and JPEG limits](file-transfer.md) and
+  [Java installation and title-specific limits](jar-transfer-evidence.md).
 
 [Photo](camera.md) and [Video](video-camera.md) document their capture controls
 and native loss-confirmation/discard routes. Wait for the actual question before
@@ -173,13 +178,14 @@ output outside commits. Runtime does not compile the supplied reference C.
 | Input and host window | [Keypad window](host-window.md), [native keypad](native-keypad.md), [direct typing](direct-typing.md) |
 | Settings and storage | [Language instructions](language-instructions.md), [persistence evidence](settings-evidence.md), [NOR](storage-evidence.md), [factory slots](factory-policy-slots.md) |
 | File import and nonblank JPEG | [Menu transfer, native storage and viewer evidence](file-transfer.md) |
+| Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md) |
 | Photo and Video | [Photo](camera.md), [Video](video-camera.md), [encoder](video-encoder-frame.md), [shared image layout](shared-image-widget-layout.md) |
 | Sound | [Playback/format scope](sound.md), [sound evidence](sound-evidence.md), [logical-file recovery](sound-resource-boundaries.md), [host MIDI](host-midi.md) |
 | SIM, calls and Infrared | [Local card](sim-card.md), [SOS/Hands-Free](calls.md), [Infrared](infrared.md) |
 | Serial, battery and identity | [UART/AT](uart.md), [battery](battery.md), [equipment identity](equipment-identity.md) |
 | Reset, memory and resources | [Reset mapping](reset-evidence.md), [resources](resources.md), [ROM imports](rom-library.md), [protected NOR execution](flash-execute.md), [runtime overlay](runtime-overlay.md) |
 | IRQs, timers and tasks | [IRQ evidence](irq-evidence.md), [timer evidence](timer-evidence.md), [Source0](source0-timer.md), [frame clock](frame-clock.md), [native contexts](native-contexts.md) |
-| Performance | [Measurements and state equivalence](performance.md), [PyPy comparison](pypy-and-performance.md) |
+| Performance | [Measurements and state equivalence](performance.md), [fresh identity-scan measurements](nor-class-identity-performance.md), [PyPy comparison](pypy-and-performance.md) |
 | Validation and packaging history | [Validation records](OT756_STATUS.md#validation-records), [bring-up archive](status-history.md) |
 | Shared contracts | [Device definitions](../../shared/device-contracts.md), [CPU backend](../../shared/cpu-backend.md), [state format](../../shared/save-states.md), [artifact layout](../../shared/artifacts.md) |
 

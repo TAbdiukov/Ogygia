@@ -146,7 +146,7 @@ def test_later_observer_receipts_keep_identity_and_wait_for_install_persistence(
     assert all(actual is expected for actual, expected in zip(report['file_transfers'], receipts))
     assert len(report['file_transfers']) == 3 and queued['installed'] is False
     assert [(count, text) for count, text in notices if text.startswith('Installed ')] == [
-        (3, 'Installed Actraiser.JAR. Open JBlend to play.')]
+        (3, "Installed Actraiser.JAR. Open JBlend's All view to play.")]
     assert ui.transfers[-1]['stage'] == 'done' and ui.transfers[-1]['installed'] is True
 
 

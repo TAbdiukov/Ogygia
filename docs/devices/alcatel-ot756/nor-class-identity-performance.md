@@ -122,3 +122,31 @@ generator is absent; 8,585 fresh native scans take0.248 cumulative seconds
 under profiling. Other guards remain. This confirms use of the new path,
 not a throughput comparison with the earlier, different native work window.
 Artifacts: `shared-menu-install-001/live-profile-post-100.*`.
+
+## Rejected method-search experiment
+
+A follow-up tried replacing the repeated generator/`next` owner search in
+`_stock` with an explicit loop. It retained every ordered `isinstance` query
+and fresh method, bound-owner and function identity check. Canonical method
+table, builtin and metaclass guards selected the loop; foreign bindings kept
+the original search. Twelve focused mutation, accessor, builtin-shadow and
+changed-ancestry checks passed without skips. No C or native helper changed.
+
+The same 400-opportunity queued-NOR workload and companion used above produced:
+
+| Order | Original wall / CPU seconds | Candidate wall / CPU seconds |
+| --- | ---: | ---: |
+| Original then candidate | 26.125 / 25.203 | 28.255 / 27.031 |
+| Candidate then original | 35.767 / 33.406 | 38.011 / 34.531 |
+
+All four starting states match, and all four final states match, including
+complete CPU/RAM, StateGraph/blobs, devices, request histories, clocks and
+counters. Every leg makes 19,915 method scans and the same 207 NOR completions.
+The candidate takes **7.1% more elapsed time and 5.0% more process CPU time**
+across the two pairs. Its qualification work outweighs the allocation saving
+in this workload, so the candidate and its temporary test file were removed.
+Production `_stock` remains unchanged; the accepted native class-scan result
+above remains 7.5% less elapsed time and 9.5% less CPU time. No live process,
+release binary or ready-to-play asset was changed. Reports and the archived
+experiment are `method-search-pair-{001,002}/`, `method-search-summary.json`
+and `method-search-experiment/` under `jar-push-20261104/`.

@@ -169,6 +169,7 @@ def test_early_terminal_waits_for_producer_return_then_fresh_readonly_drains(jav
     assert h.observer_calls == [(FID, 90)] and len(h.observers) == 1
     assert not h.s.busy and not module.borrowed(h.m) and vars(h.m.cpu) == original_cpu
     assert h.s.progress['stage'] == 'done' and h.s.progress['installed'] is True
+    assert h.s.progress['detail'] == "Open JBlend's All view to run the installed app."
     module.before_save(h.m)
 
 

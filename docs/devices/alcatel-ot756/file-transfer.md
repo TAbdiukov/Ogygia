@@ -66,8 +66,12 @@ native installer and reports its acceptance, rejection or an unverified result.
 On acceptance, a fresh native lookup/read/EOF/close and two storage drains
 confirm the same file ID and original selected bytes after installation.
 Only then does the window say **Installed on the phone**. Open the phone's
-Games/JBlend catalogue to select the title. Installation does not establish
-that every game's runtime behavior is supported.
+JBlend catalogue's **All** view to select the title. Native Games and
+Applications views apply separate category filters; a newly imported JAR can
+be present in All while absent from both filtered views. Actraiser's native
+default is category1; the two built-in games have category3. The host preserves
+that native classification. Installation does not establish that every game's
+runtime behavior is supported.
 
 Before storage changes, bounded ZIP/CRC and manifest checks require application
 name, vendor, version, CLDC/MIDP metadata and an included MIDlet entry class.

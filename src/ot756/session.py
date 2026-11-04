@@ -334,7 +334,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         if receipt['status'] == 'PASS':
                             name = receipt['path'].rsplit('/', 1)[-1]
                             if receipt.get('installed') is True and receipt.get('persistence_confirmed') is True:
-                                notice = f'Installed {name}. Open JBlend to play.'
+                                notice = f"Installed {name}. Open JBlend's All view to play."
                             elif receipt.get('java_install_requested') is True:
                                 # The native installer has been queued; completion remains phone work.
                                 notice = f'Sent {name}. Finish installation on the phone, then open JBlend.'

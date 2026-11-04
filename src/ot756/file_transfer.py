@@ -186,7 +186,7 @@ class NativeFileTransfer:
             row.update(stage='done' if receipt['status'] == 'PASS' else 'error', active=False,
                        detail=(receipt.get('error') or 'The file could not be confirmed.'
                                if receipt['status'] != 'PASS' else
-                               'Open JBlend to play the installed app.' if receipt.get('installed') else
+                               "Open JBlend's All view to run the installed app." if receipt.get('installed') else
                                'The file was saved and its original bytes were verified.'))
         if self.machine.halted is not None and self.busy:
             row.update(stage='error', active=False, error=str(self.machine.halted),
