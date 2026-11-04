@@ -5,7 +5,7 @@ import pytest
 
 from ot715 import state
 from ot715.display_timer_resources import (
-    DISPLAY_BASE, DISPLAY_FLAG, DISPLAY_STATE, EVENT_ID, LOAD_PC,
+    DISPLAY_BASE, DISPLAY_FLAG, DISPLAY_STATE, DISPLAY_TIMER_DELAY, EVENT_ID, LOAD_PC,
     PRODUCER_PC, PRODUCER_RETURN, TIMER_CALL, TIMER_HANDLE,
 )
 from ot715.factory_resources import GETTER_PC, HANDLE_TABLE
@@ -62,7 +62,7 @@ def test_in_flight_lookup_archive_resumes_once_without_restarting_native_timer(
         guard, packet = prepared_lookup(machine)
         if loaded:
             assert CoreMachine.run(machine, 1, quantum=1) == 'budget_exhausted'
-            assert machine.cpu.reg(15) == LOAD_PC + 2 and machine.cpu.reg(0) == 1
+            assert machine.cpu.reg(15) == LOAD_PC + 2 and machine.cpu.reg(0) == DISPLAY_TIMER_DELAY
             assert guard.loads == 1 and guard._call['loaded']
         path = tmp_path / f'display130c-{loaded}.ppst'
         save_state(machine, path)
@@ -82,7 +82,7 @@ def test_in_flight_lookup_archive_resumes_once_without_restarting_native_timer(
             clone.uc.hook_del(hook)
         assert restored.loads == restored.timer_requests == 1
         assert restored._call is None and restored._producer_stack is None
-        assert tuple(clone.cpu.reg(i) for i in range(4)) == (TIMER_HANDLE, packet, 1, 3)
+        assert tuple(clone.cpu.reg(i) for i in range(4)) == (TIMER_HANDLE, packet, DISPLAY_TIMER_DELAY, 3)
         assert clone.read(TIMER_HANDLE, 2) == machine.read(TIMER_HANDLE, 2) == b'\xff\xff'
         assert guard.timer_requests == 0  # Original phone retains its in-flight lookup.
         assert clone.read(packet, 20) == machine.read(packet, 20)

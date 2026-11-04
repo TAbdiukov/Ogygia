@@ -135,6 +135,10 @@ def configuration(machine):
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
+        # RAM contains native timers and cached factory data from this cadence.
+        # An older complete archive cannot be silently retimed at installation.
+        from .display_timer_resources import DISPLAY_TIMER_POLICY
+        value['display_cursor_timing'] = DISPLAY_TIMER_POLICY
         from .factory_resources import FACTORY_LAYOUT_POLICY
         value['factory_integrity_policy'] = FACTORY_LAYOUT_POLICY
         # Hands-free mode2 adds the original1705 second byte. Earlier archives

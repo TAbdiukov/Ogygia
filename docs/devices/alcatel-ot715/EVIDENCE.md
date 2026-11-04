@@ -97,6 +97,7 @@ These pages establish device-local register/resource contracts and explicit virt
 - [OT-715 bounded detection thresholds](ot715-detection-resources.md).
 - [OT-715 display and input evidence](ot715-display-input.md).
 - [Deferred display timer resource130C](ot715-display-timer-resource.md).
+- [Native text cursor cadence and performance](ot715-cursor-timing.md).
 - [OT-715 asynchronous producer/consumer and early-start audit](ot715-early-start-audit.md).
 - [OT-715 elapsed CPU opportunities](ot715-elapsed-cpu-opportunities.md).
 - [OT-715 acknowledged frame boundary](ot715-elapsed-frame-boundary.md).

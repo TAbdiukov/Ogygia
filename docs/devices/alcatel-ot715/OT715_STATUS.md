@@ -88,6 +88,11 @@ Cyberpoint changes and cable attachment changes retain that storage.
 rejects guest flash writes/erases, so fresh native filesystem initialization needs
 writable storage. Keep separate files for different firmware images.
 
+The [native cursor timer](ot715-cursor-timing.md) uses a labelled half-second
+compatibility cadence in the factory profile. The physical factory byte remains
+unknown; GSM, CPU-work and audio clocks retain their existing rates. Older
+complete states with the minimum-delay cursor policy require Reset.
+
 Complete save states are separate from persistent storage and diagnostic dumps.
 They require matching firmware, settings and guarded board/transport identities.
 Changed factory layouts, work/timer policy, VOX transport and shutdown histories

@@ -1,4 +1,4 @@
-# Deferred display timer resource130C
+# Display/caret timer resource130C
 
 The reported physical `#` key failure stopped at the original factory getter
 `03C215BC`, requesting erased tag13 field `130C`. This field configures a
@@ -34,12 +34,15 @@ commit, `03C36B44` checks for native handle `FFFF` through `03C1FAC6`, then
 through the original timer callback. These paths explain why reproducing the
 reported failure requires the relevant display transition as well as key input.
 
-Default OT factory compatibility supplies one provisional positive byte `01`.
-It is the smallest positive value accepted by this original byte/unit3 path,
-and converts to three software-timer ticks. This is an explicit virtual policy,
-not recovered factory calibration, milliseconds, or a proved physical refresh
-period. Zero would also enter a native minimum-delay branch, but is not supplied.
-Strict mode still exposes the missing factory data.
+Default OT factory compatibility supplies byte `32` (decimal50), with policy
+`virtual-caret-half-second-v1`. Native unit3 conversion produces109 frames,
+about503.08ms per cursor phase and1.006s per full on/off cycle under the
+[GSM frame timebase](ot715-virtual-clock.md#gsm-timebase-and-arm-frequency-are-separate).
+This is a labelled virtual cadence selected to correct the reported fast cursor;
+the erased physical factory byte remains **UNKNOWN**. Strict mode still exposes
+the missing factory data. The previous minimum positive byte `01` was a bring-up
+placeholder, not a handset timing specification; its repeated cursor redraws
+were also unnecessary host work. See the [native cursor investigation](ot715-cursor-timing.md).
 
 The OT-only guard verifies the supported firmware hash, owned tag13 record,
 original producer/getter/load/timer code and literals, callback table, and
@@ -59,6 +62,9 @@ compatibility has a separate factory-layout identity so preceding
 archives cannot silently retain stale pointers. The guard's pending
 producer/lookup state is serialized with the guest. Timer allocation, countdown,
 interrupt masking and eventual task delivery remain original firmware behavior.
+The separate `display_cursor_timing` archive identity rejects the preceding
+minimum-delay cadence before guest restoration; Reset and create new complete
+states. Persistent NOR remains usable.
 
 Focused external-image checks execute the original state-one call, header
 stores, wrapper/getter, LDRB, argument setup and unit3 conversion. Their sole
@@ -69,7 +75,7 @@ stack/packet addresses are rejected without reading MMIO. These component
 checks establish the resource ABI and native conversion, not full handset
 refresh timing or a complete interactive `#` regression.
 
-The current targeted final-source selection passed **906 tests,0 skipped,
+The October6 targeted final-source selection passed **906 tests,0 skipped,
 0 failed** in356.39s, including130C data/code/context and archive-state
 checks alongside the battery, factory/serial/analog/ADC, keypad/timer/IRQ and
 audio cases. This is a selected regression suite, not the complete repository

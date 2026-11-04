@@ -1,15 +1,16 @@
-"""A bounded positive delay for the original deferred display-event timer.
+"""Virtual half-second cadence for the original display/caret phase timer.
 
-The factory byte is missing. One is a provisional virtual policy, converted by
-native unit-three code into three software-timer ticks; it is not milliseconds
-or recovered handset configuration. No timer start or completion is replaced.
+The factory byte is missing. Fifty native unit-three counts convert to 109 GSM
+frames (about 503 ms). This is explicit compatibility timing, not recovered
+handset configuration. Native scheduling, phase toggling and drawing still run.
 """
 from types import MappingProxyType
 
 from phoneemu.errors import Trap
 
 
-DISPLAY_TIMER_DELAY, DISPLAY_TIMER_UNIT = 1, 3
+DISPLAY_TIMER_POLICY = 'virtual-caret-half-second-v1'
+DISPLAY_TIMER_DELAY, DISPLAY_TIMER_UNIT = 50, 3
 DISPLAY_TIMER_FIELDS = MappingProxyType({0x0C: bytes((DISPLAY_TIMER_DELAY,))})
 TIMER_HANDLE, DISPLAY_STATE = 0x03084164, 0x03092B1C
 DISPLAY_BASE, DISPLAY_FLAG = 0x03092B18, 0x03092B1E
@@ -148,14 +149,16 @@ class DisplayTimerResourceGuard:
         self._producer_stack = None
         self.machine.trace('hle', 'display_timer_request', resource=0x130C,
                            event_id=EVENT_ID, delay=DISPLAY_TIMER_DELAY, unit=DISPLAY_TIMER_UNIT,
-                           confidence='PROVISIONAL positive delay; physical period unknown',
+                           policy=DISPLAY_TIMER_POLICY,
+                           confidence='virtual half-second cadence; physical factory byte unknown',
                            **self.machine.context())
 
     def snapshot(self):
-        return dict(resource=0x130C, delay=DISPLAY_TIMER_DELAY, unit=DISPLAY_TIMER_UNIT,
+        return dict(resource=0x130C, policy=DISPLAY_TIMER_POLICY,
+                    delay=DISPLAY_TIMER_DELAY, unit=DISPLAY_TIMER_UNIT,
                     event_id=EVENT_ID, loads=self.loads, timer_requests=self.timer_requests,
                     active=self._call is not None or self._producer_stack is not None,
-                    limitation='provisional factory byte; native scheduling and event delivery unchanged')
+                    limitation='virtual caret cadence; native scheduling and drawing unchanged')
 
     def close(self):
         for hook in self.hooks:

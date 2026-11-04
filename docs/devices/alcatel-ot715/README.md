@@ -44,6 +44,12 @@ MHz claim. Auto timing uses elapsed time in a window and deterministic time
 headlessly. See [virtual-clock policy](ot715-virtual-clock.md) and
 [shared host settings](../../shared/device-contracts.md).
 
+The native text cursor uses an explicit virtual half-second toggle cadence;
+its original factory timing byte is erased. See the
+[cursor timing investigation](ot715-cursor-timing.md) for native behavior and
+performance measurements. Reset before creating new complete save states;
+archives using the previous minimum cursor delay are incompatible.
+
 The default output directory is `artifacts/devices/alcatel-ot715/latest`, and
 default persistent phone storage is its `ot715.nv`. Changing `--output` therefore
 selects a different default storage file; use `--nvram` to keep storage independent

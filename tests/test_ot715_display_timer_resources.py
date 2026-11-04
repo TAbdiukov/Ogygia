@@ -72,9 +72,9 @@ def test_native_display_message_getter_byte_load_and_timer_conversion(display_ti
     assert len(machine.allocations) == 1
     assert machine.read(machine.packet + 6, 10) == struct.pack('<HHHI', 20, 0xFFFF, 0x12, EVENT_ID)
     assert guard.loads == guard.timer_requests == 1 and guard._call is None
-    assert DISPLAY_TIMER_DELAY == 1
+    assert DISPLAY_TIMER_DELAY == 50
     assert machine.cpu.reg(0) == 0
-    assert machine.u32(machine.cpu.reg(13)) == 3  # floor(1*13/6)+1, nativeAF30.
+    assert machine.u32(machine.cpu.reg(13)) == 109  # NativeAF30: floor(50*13/6)+1.
     assert machine.factory_fallback.read_ids['0x130c'] == 1
     assert machine.cpu.unaligned_loads == before
     assert machine.read(TIMER_HANDLE, 2) == b'\xff\xff'
