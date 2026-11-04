@@ -22,10 +22,12 @@ DEBUG_ASSERT_WORD, DEBUG_ASSERT_STORE_PC = 0x580004F8, 0x0818514E
 AUDIO_PAR_WORD, AUDIO_PAR_STORE_PC = 0x5800021E, 0x08185526
 BIT0_CONTROL_WORD, BIT0_CONTROL_STORE_PC = 0x5800037A, 0x080ED03C
 AUDIO_CTRL2_WORD, AUDIO_CTRL2_CLEAR_PC = 0x5800037E, 0x080D985C
+VOICE_LIMITER_WORD, VOICE_LIMITER_STORE_PC = 0x580003B6, 0x080D91AA
 PARTIAL_ECHO_STORES = {
     DEBUG_ASSERT_WORD: (DEBUG_ASSERT_STORE_PC, 4, 'debug-control'),
     AUDIO_PAR_WORD: (AUDIO_PAR_STORE_PC, 3, 'audio-parameter'),
     BIT0_CONTROL_WORD: (BIT0_CONTROL_STORE_PC, 1, 'native-bit0-control'),
+    VOICE_LIMITER_WORD: (VOICE_LIMITER_STORE_PC, 1, 'native-voice-limiter-control'),
 }
 
 
@@ -216,6 +218,16 @@ class KnownMCUSherif:
     def record_bit0_control_update(self, value=1, *, pc=BIT0_CONTROL_STORE_PC):
         """Record only the native OR1 bit; the echoed high15 remain unknown."""
         return self._record_partial_echo(BIT0_CONTROL_WORD, value, pc, 'partial_bit0_control_update')
+
+    def record_voice_limiter_bit0_set(self, value=1, *, pc=VOICE_LIMITER_STORE_PC,
+                                    voice_request_sha256):
+        """Publish only native OR1's known bit after the separate confinement proof."""
+        if (type(voice_request_sha256) is not str or len(voice_request_sha256) != 64
+                or any(c not in '0123456789abcdef' for c in voice_request_sha256)):
+            self._reject('voice limiter update requires its native voice request identity')
+        self._record_partial_echo(VOICE_LIMITER_WORD, value, pc, 'partial_voice_limiter_bit0_set')
+        self.recent[-1]['voice_request_sha256'] = voice_request_sha256
+        return True
 
     def record_bit0_control_clear(self, value=0, *, pc=BIT0_CONTROL_STORE_PC):
         """Retain native mode2's one cleared bit, never a fully known zero."""

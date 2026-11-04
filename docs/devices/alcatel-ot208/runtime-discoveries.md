@@ -3404,3 +3404,32 @@ assumes12749; it remains diagnostic here. See
 **UNKNOWN:** outgoing SOS acceptance, cancellation and the complete SIM,
 speakerphone and connected-headset matrix. Reaching a confirmation screen or
 completing tone cleanup does not establish a call or cellular service.
+
+**CONFIRMED:** the registered second stop's audio-control2 clear follows its
+actual127D9 stop byte. Native state2 is reached. Its next wake is GPT0/hardware9,
+not CTIRQ1/2; derive the discard proof from the actual timer expiry, status,
+level and fresh sleep/wake phase while preserving both older CTIRQ histories.
+The Clear key is then released once, and the initial FF/zero/FF analog history
+passes native nonzero and low2 cleanup. The subsequent native FIR copy is a
+separate frontier. See [second clear](second-audio-off-registered-request.md),
+[GPT wake](retired-sim-gpt-irq-recovery.md) and
+[initial-order analog cleanup](second-analog-initial-order.md).
+
+**CONFIRMED:** the no-SIM prompt's pending ToneOn can coexist with WT stop7/42.
+The original CPU executes its queue consumer23→24 and VAFEON1 output. The
+following unknown limiter word is used only in the verified same-port OR1
+echo before both affected registers and flags converge. Only bit0 may become
+known; upper15 remain unknown. All65536 halfword patterns follow the same
+isolated native path. No voice-engine result or8kHz interrupt is supplied.
+See [pending tone](wt-stop-pending-native-tone.md),
+[voice request](voice-afe-requests.md) and
+[limiter confinement](voice-limiter-bit0-confinement.md).
+
+**DISPROVED:** one headset interrupt/ACK completes a stable plug event. The
+original firmware starts a50-tick software debounce first. A fresh replay then
+executes its timer, native unmask, second LISR, deferred EINT_HISR and AUX
+callback before reaching the actual microphone-bias20 store. All139 SIM
+transactions and the keypad remain unchanged; the full109293-node pre-store
+state restores exactly. Microphone/ADC classification and the
+[eight call cases](sos-test-matrix.md) remain open. See
+[headset evidence](virtual-headset.md).

@@ -59,7 +59,10 @@ PENDING_SIM_DMA_IRQ_FENCE_POLICY = 'coherent-native-boundary-pending-sim-dma-irq
 PROSPECTIVE_SIM_T0_PUBLICATION_POLICY = 'coherent-native-boundary-prospective-sim-t0-publications-v47'
 COLD_FIRST_TONE_POLICY = 'coherent-native-boundary-sealed-cold-first-tone-request-v48'
 RETIRED_SIM_DMA_STATUS_POLICY = 'coherent-native-boundary-prospective-retired-sim-dma-status-v49'
-POLICY = 'coherent-native-boundary-retired-sim-ctirq2-wake-v50'
+RETIRED_SIM_CTIRQ_WAKE_POLICY = 'coherent-native-boundary-retired-sim-ctirq2-wake-v50'
+VIRTUAL_HEADSET_POLICY = 'coherent-native-boundary-virtual-headset-eint-inputs-v51'
+VOICE_AFE_REQUEST_POLICY = 'coherent-native-boundary-voice-afe-request-histories-v52'
+POLICY = 'coherent-native-boundary-confined-voice-limiter-bit0-v53'
 
 
 def state_adapter():
@@ -70,6 +73,9 @@ def state_adapter():
 CLASSES = tuple('ot208.' + name for name in (
     'machine.OT208Machine', 'machine.OT208Board', 'flash.NorFlash', 'flash_bus.FlashBus',
     'interrupts.InterruptController', 'external_interrupts.ExternalInterrupts',
+    'virtual_headset.VirtualHeadset',
+    'voice_afe_requests.VoiceAFERequests',
+    'opaque_voice_limiter_bit0.OpaqueVoiceLimiterBit0Set',
     'keypad.Keypad', 'uart.UARTController', 'uart.UARTChannel', 'rtc.RTCRegisters',
     'gpio.GPIO', 'download.DownloadPorts', 'lcd.LCDController',
     'display.LCDFrameCapture', 'display.LCDFrame', 'timers.GPTTimers',
@@ -238,6 +244,11 @@ EXCLUDED.update({
     'KeytonePowerOutputCycle': ('_image', '_read', '_regs', '_keytone', '_programming',
         '_shutdown', '_stop', '_analog', '_afe', '_gain', '_record', '_clock'),
     'VirtualSIMCard': ('_image', '_read', '_regs', '_sim', '_second', '_clock', '_on_irq', '_activation', '_dma', '_publication_observer'),
+    'VirtualHeadset': ('_image', '_read', '_eint', '_irq_line', '_set_irq', '_clock'),
+    'VoiceAFERequests': ('_image', '_read', '_regs', '_clock'),
+    'OpaqueVoiceLimiterBit0Set': ('_image', '_read', '_regs', '_cpsr', '_voice', '_wt',
+        '_sherif', '_mask', '_record'),
+    'OpaqueRetiredSIMDMAIRQFence': ('_image', '_timers'),
     'SIMDMAChannel': ('_image', '_read', '_regs', '_card', '_idle', '_clock', '_transmit', '_on_start', '_delay', '_receive', '_write'),
     'ProvidedClearSecurityEngine': ('_provisioned_bytes',),
     'VirtualNvramSecurityEngine': ('_provisioned_bytes',),
@@ -551,12 +562,36 @@ def _prior_schemas_with_retired_sim_dma_status(machine):
           for config,omitted in _prior_schemas_with_cold_first_tone(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_retired_sim_irq(machine):
     """Keep the actual V49 status/discard; add only an unissued wake reader."""
     added=('opaque_retired_sim_dma_irq_fence',)
     return ((dict(configuration(machine),state_policy=RETIRED_SIM_DMA_STATUS_POLICY),added),
         *((config,tuple(dict.fromkeys((*omitted,*added))))
           for config,omitted in _prior_schemas_with_retired_sim_dma_status(machine)))
+
+
+def _prior_schemas_with_headset(machine):
+    """Old states may gain only a pristine, inactive accessory endpoint."""
+    added = ('virtual_headset',)
+    return ((dict(configuration(machine), state_policy=RETIRED_SIM_CTIRQ_WAKE_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_retired_sim_irq(machine)))
+
+
+def _prior_schemas_with_voice_requests(machine):
+    """A new voice request observer starts empty, never from a retained latch."""
+    added = ('voice_afe_requests',)
+    return ((dict(configuration(machine), state_policy=VIRTUAL_HEADSET_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_headset(machine)))
+
+
+def _prior_schemas(machine):
+    """Older archives gain only an unissued limiter confinement observer."""
+    added = ('opaque_voice_limiter_bit0',)
+    return ((dict(configuration(machine), state_policy=VOICE_AFE_REQUEST_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_voice_requests(machine)))
 
 
 def configuration_variants(machine):
@@ -625,6 +660,9 @@ def _boundary(machine):
 def before_save(machine):
     _boundary(machine)
     _scaffold_optional(machine)
+    if machine.audio_runtime_epochs is not None:
+        for row in machine.audio_runtime_epochs.epochs:
+            row.stop.validate_state()
     _validate_cold_first_tone(machine)
     _validate_cold_receive(machine)
     _validate_native_cancellation(machine)
@@ -646,6 +684,10 @@ def before_save(machine):
     _validate_sim_t0_publication(machine)
     _validate_published_sim_dma_irq_fence(machine)
     _validate_fm_irq_spill(machine)
+    from .headset_state import validate_headset
+    validate_headset(machine)
+    _validate_voice_afe_requests(machine)
+    _validate_voice_limiter(machine)
     if machine.flash_bus is not None:
         machine.flash_bus.restore()  # Retire temporary bus overlays, not commands.
     meter = machine.instruction_meter
@@ -717,6 +759,17 @@ def validate_archive(machine, manifest, blobs):
     legacy_cold_followup = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            if ('virtual_headset' in nodes[root['ref']]['attrs']
+                    and config['state_policy'] not in (VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY)):
+                raise ValueError('Legacy OT208 archive cannot supply future headset actions')
+            if ('voice_afe_requests' in nodes[root['ref']]['attrs']
+                    and config['state_policy'] != VOICE_AFE_REQUEST_POLICY):
+                raise ValueError('Legacy OT208 archive cannot supply future voice requests')
+            if 'opaque_voice_limiter_bit0' in nodes[root['ref']]['attrs']:
+                raise ValueError('Legacy OT208 archive cannot supply future voice limiter history')
+            additions.update(omitted)
+            if config['state_policy'] in (RETIRED_SIM_CTIRQ_WAKE_POLICY, VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY):
+                break
             if (config['state_policy'] != RETIRED_SIM_DMA_STATUS_POLICY
                     and any(field in nodes[root['ref']]['attrs'] for field in
                         ('retired_sim_dma_status_receipt','opaque_retired_sim_dma_fence'))):
@@ -1010,7 +1063,8 @@ def _validate_retired_sim_dma_irq_fence(machine):
             (owner._status, machine.retired_sim_dma_status_receipt, 'snapshot'),
             (owner._idle, machine.opaque_retired_sim_dma_fence, 'snapshot'),
             (owner._sleep, machine.idle_sleep, 'snapshot'), (owner._irq, machine.interrupts, 'snapshot'),
-            (owner._tdma, machine.tdma_clock, 'snapshot'), (owner._read, machine, 'diagnostic_memory_read'),
+            (owner._tdma, machine.tdma_clock, 'snapshot'), (owner._timers, machine.timers, 'snapshot'),
+            (owner._read, machine, 'diagnostic_memory_read'),
             (owner._instruction, machine, 'instruction_clock'), (owner._clock, machine, 'device_clock')):
         if (target is None or getattr(callback, '__self__', None) is not target
                 or getattr(callback, '__func__', None) is not getattr(getattr(target, method), '__func__', None)):
@@ -1191,8 +1245,70 @@ def _validate_runtime_epoch(machine):
         raise ValueError('Invalid OT208 replacement receive output history: '+str(error)) from error
 
 
+def _validate_voice_afe_requests(machine, *, pristine=False):
+    from .voice_afe_requests import VoiceAFERequests
+    owner = machine.voice_afe_requests
+    selected = machine.profile.variant == 'alnl1-unlocked' and machine.board.afe is not None
+    if not selected:
+        if owner is not None:
+            raise ValueError('OT208 voice request observer lacks its selected board')
+        return
+    if type(owner) is not VoiceAFERequests or owner.enabled is not (machine.profile.mode == 'ui-first'):
+        raise ValueError('OT208 voice request observer differs from its selected policy')
+    owner.validate_state()
+    if owner.backing is not machine.board.config:
+        raise ValueError('OT208 voice request configuration alias split')
+    for callback, method in ((owner._read, 'read'), (owner._clock, 'device_clock')):
+        if (getattr(callback, '__self__', None) is not machine
+                or getattr(callback, '__func__', None) is not getattr(type(machine), method)):
+            raise ValueError('OT208 voice request observer lost its native memory/clock binding')
+    if pristine and owner._voice_requests:
+        raise ValueError('Legacy OT208 state cannot reconstruct a voice request')
+    if owner._voice_requests and owner._voice_requests[-1]['device_tick'] > machine.device_clock():
+        raise ValueError('OT208 voice request history is ahead of its device clock')
+
+
+def _validate_voice_limiter(machine, *, pristine=False):
+    from .opaque_voice_limiter_bit0 import OpaqueVoiceLimiterBit0Set
+    owner = machine.opaque_voice_limiter_bit0
+    selected = machine.voice_afe_requests is not None and machine.board.sherif is not None
+    if not selected:
+        if owner is not None:
+            raise ValueError('OT208 voice limiter confinement lacks its native parents')
+        return
+    if (type(owner) is not OpaqueVoiceLimiterBit0Set
+            or owner.enabled is not (machine.profile.mode == 'ui-first')):
+        raise ValueError('OT208 voice limiter confinement differs from its selected policy')
+    for callback, target, method in ((owner._read, machine, 'read'),
+            (owner._voice, machine.voice_afe_requests, 'snapshot'),
+            (owner._wt, machine, 'voice_limiter_stop_snapshot'),
+            (owner._sherif, machine.board.sherif, 'snapshot'),
+            (owner._mask, machine.board.sherif, 'word_known_mask'),
+            (owner._record, machine.board.sherif, 'record_voice_limiter_bit0_set')):
+        if (getattr(callback, '__self__', None) is not target
+                or getattr(callback, '__func__', None) is not getattr(type(target), method)):
+            raise ValueError('OT208 voice limiter lost its source or partial-word publisher')
+    from phoneemu.errors import Trap
+    try:
+        owner.validate_state()
+    except Trap as error:
+        raise ValueError('Invalid OT208 voice limiter confinement: ' + str(error)) from error
+    mask = machine.board.sherif.word_known_mask(0x580003B6)
+    if not owner._issued and mask not in (0, 0xFFFF):
+        raise ValueError('Unissued OT208 limiter observer cannot import a partial control word')
+    if pristine and owner._issued:
+        raise ValueError('Legacy OT208 state cannot reconstruct a limiter read')
+
+
 def after_load(machine):
     contract = machine._state_restore_contract
+    if 'voice_afe_requests' in contract.get('added_components', ()):
+        voice = machine.voice_afe_requests
+        if voice is not None:
+            voice.validate_state()
+            if voice._voice_requests:
+                raise ValueError('New OT208 voice observer cannot contain reconstructed history')
+            voice.backing = machine.board.config
     if 'opaque_afe_final_shutdown_clear'in contract.get('added_components',()):
         final=machine.opaque_afe_final_shutdown_clear
         if final is not None:
@@ -1307,6 +1423,13 @@ def after_load(machine):
     if type(machine._sleep_elapsed_ticks) is not int or machine._sleep_elapsed_ticks < 0:
         raise ValueError('Invalid OT208 elapsed sleep time')
     now = machine.device_clock()
+    from .headset_state import validate_headset
+    validate_headset(machine,
+        pristine=('virtual_headset' in contract.get('added_components', ())))
+    _validate_voice_afe_requests(machine,
+        pristine=('voice_afe_requests' in contract.get('added_components', ())))
+    _validate_voice_limiter(machine,
+        pristine=('opaque_voice_limiter_bit0' in contract.get('added_components', ())))
     _validate_sim_t0_publication(machine)
     _validate_published_sim_dma_irq_fence(machine)
     _validate_native_cancellation(machine)

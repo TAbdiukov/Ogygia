@@ -1064,3 +1064,18 @@ control still assumes the old stop-byte address and remains diagnostic.
 Outgoing SOS/cancel and all SIM/speakerphone/headset combinations are UNKNOWN.
 See [SOS confirmation](../docs/devices/alcatel-ot208/no-sim-sos-call.md) and
 [registered stop](../docs/devices/alcatel-ot208/second-wt-registered-stop.md).
+
+CONFIRMED: native SIM second-stop/control2/analog cleanup retains actual player
+127D8 and the initial FF/zero/FF producer history. Its next wake is real GPT0
+hardware9; retain that expiry/status/phase proof separately from both older
+CTIRQ causes. One actual Clear release is delivered; the next native FIR is
+still a separate frontier. Native no-SIM prompt ToneOn overlaps WT7/42, and
+the CPU emits VAFEON1 before its unknown limiter-control OR1. Only one control
+bit is established by the confined echo; upper15 remain unknown.
+
+DISPROVED: one headset LISR/ACK completes a stable plug. The original50-tick
+timer qualifies the held input through a second native LISR and deferred AUX
+callback. A fresh one-action replay reaches microphone-bias STRH20 before it
+is supported, retaining139 SIM histories and exact normal full-state equality.
+No ADC classification, outgoing SOS acceptance or complete hands-free matrix
+is established. See the [eight native call cases](../docs/devices/alcatel-ot208/sos-test-matrix.md).

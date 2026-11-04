@@ -17,6 +17,9 @@ from .gpio import GPIO
 from .lcd import LCDController
 from .timers import GPTTimers
 from .external_interrupts import ExternalInterrupts
+from .virtual_headset import VirtualHeadset
+from .voice_afe_requests import VoiceAFERequests
+from .opaque_voice_limiter_bit0 import OpaqueVoiceLimiterBit0Set
 from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
@@ -540,6 +543,11 @@ class OT208Board:
             if value is not None:
                 self.machine.trace('boot', 'native_afe_start_configuration_read', **audio_start.trace_snapshot())
                 return value
+        voice = self.machine.voice_afe_requests
+        if voice is not None and address == 0x80400000:
+            value = voice.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                return value
         receive_epoch = getattr(self.machine, 'dsp_runtime_request_epoch', None)
         if receive_epoch is not None:
             value = receive_epoch.read_override(address,width,pc=reg(15),sp=reg(13),r2=reg(2))
@@ -633,6 +641,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_dsp_debug_discard', None),
                         getattr(self.machine, 'opaque_dsp_masked_echo', None),
                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                        getattr(self.machine, 'opaque_voice_limiter_bit0', None),
                         getattr(self.machine, 'opaque_audio_off_control', None),
                         getattr(self.machine, 'opaque_second_audio_off_control', None),
                         getattr(self.machine, 'opaque_third_audio_off_control', None),
@@ -795,6 +804,10 @@ class OT208Board:
             if address in (0x80210000, 0x80210050, 0x80210054) and width == 2:
                 return self.config.get(address, 0)  # Explicit cold RTC signature policy.
             if 0x80020100 <= address < 0x80020200:
+                headset = self.machine.virtual_headset
+                value = headset.read_override(address, width) if headset is not None else None
+                if value is not None:
+                    return value
                 return self.machine.external_interrupts.read(address, width)
         if p.timers and 0x80100000 <= address < 0x80101000:
             value = self.machine.timers.read(address, width)
@@ -1058,6 +1071,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_second_audio_off_control', None),
                         getattr(self.machine, 'opaque_third_audio_off_control', None),
                         getattr(self.machine, 'opaque_audio_off_cycle', None),
+                        getattr(self.machine, 'opaque_voice_limiter_bit0', None),
                         getattr(self.machine, 'opaque_shutdown_audio_off_cycle', None),
                         getattr(self.machine, 'analog_shutdown_epoch', None),
                         getattr(self.machine, 'native_audio_programming_epoch', None),
@@ -1128,6 +1142,11 @@ class OT208Board:
         if (audio_start is not None and audio_start.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_afe_pending_start_request', **audio_start.trace_snapshot())
+            return
+        voice = self.machine.voice_afe_requests
+        if (voice is not None and address == 0x80400000
+                and voice.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_voice_afe_request', **voice.snapshot())
             return
         vbi = getattr(self.machine, 'vbi_pending_audio_notification', None)
         if (vbi is not None and vbi.write_override(address, width, value,
@@ -1329,6 +1348,8 @@ class OT208Board:
             return
         if self.machine.profile.boot_inputs and 0x80020100 <= address < 0x80020200:
             self.machine.external_interrupts.write(address, width, value)
+            if self.machine.virtual_headset is not None:
+                self.machine.virtual_headset.observe_eint_write(address, width, value, pc=reg(15))
             return
         if self.machine.profile.timers and 0x80100000 <= address < 0x80101000:
             self.machine.timers.write(address, width, value)
@@ -1441,6 +1462,8 @@ class OT208Machine(CoreMachine):
         self.opaque_afe_audio_operation_reassert = None
         self.opaque_third_afe_audio_operation_reassert = None
         self.afe_pending_audio_start = None
+        self.voice_afe_requests = None
+        self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
         self.vbi_second_audio_notification = None
         self.vbi_third_audio_notification = None
@@ -2240,6 +2263,25 @@ class OT208Machine(CoreMachine):
             self.uc.hook_add(UC_HOOK_CODE, self.observe_bfe_shadow_fetch, begin=start - 3, end=end - 1)
         self.interrupts = InterruptController()
         self.external_interrupts = ExternalInterrupts(p.external_pin_levels)
+        if p.variant == UNLOCKED_VARIANT and self.board.afe is not None:
+            self.voice_afe_requests = VoiceAFERequests(self.firmware.data, self.board.config,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                device_clock=self.device_clock, enabled=p.mode == 'ui-first')
+            if self.board.sherif is not None:
+                self.opaque_voice_limiter_bit0 = OpaqueVoiceLimiterBit0Set(self.firmware.data,
+                    memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                    cpsr=lambda: self.cpu.cpsr, voice_snapshot=self.voice_afe_requests.snapshot,
+                    wt_stop_snapshot=self.voice_limiter_stop_snapshot,
+                    sherif_snapshot=self.board.sherif.snapshot,
+                    word_known_mask=self.board.sherif.word_known_mask,
+                    record_partial=self.board.sherif.record_voice_limiter_bit0_set,
+                    enabled=p.mode == 'ui-first')
+        self.virtual_headset = VirtualHeadset(self.firmware.data,
+            memory_read=self.read, eint_snapshot=self.external_interrupts.snapshot,
+            native_irq_line=self.native_irq_line, set_irq_level=self.publish_headset_irq,
+            device_clock=self.device_clock,
+            enabled=(p.variant == UNLOCKED_VARIANT and p.mode == 'ui-first'
+                     and p.boot_inputs and p.interrupts)) if p.variant == UNLOCKED_VARIANT else None
         self.keypad = Keypad(on_change=self.keypad_changed)
         self._installing_boot_power = False
         self._pending_contact_irq = False
@@ -2447,7 +2489,7 @@ class OT208Machine(CoreMachine):
                             bus_snapshot=idle_bus_snapshot, status_snapshot=self.retired_sim_dma_status_receipt.snapshot,
                             idle_fence_snapshot=self.opaque_retired_sim_dma_fence.snapshot,
                             idle_sleep_snapshot=self.idle_sleep.snapshot, irq_snapshot=self.interrupts.snapshot,
-                            tdma_snapshot=self.tdma_clock.snapshot)
+                            tdma_snapshot=self.tdma_clock.snapshot, timers_snapshot=self.timers.snapshot)
                     self.opaque_published_sim_dma_irq_fence = OpaquePublishedSIMDMAIRQFence(self.firmware.data,
                         **completed_dma_callbacks, memory_read=self.diagnostic_memory_read,
                         bus_snapshot=idle_bus_snapshot, status_snapshot=self.sim_dma_status_receipt.snapshot,
@@ -3195,6 +3237,7 @@ class OT208Machine(CoreMachine):
                  else 'virtual_fm_no_ack_read' if control is getattr(self, 'virtual_fm_no_ack', None)
                  else 'virtual_fm_id_no_ack_read' if control is getattr(self, 'virtual_fm_id_no_ack', None)
                  else 'opaque_dsp_bit0_echo' if control is getattr(self, 'opaque_dsp_bit0_control', None)
+                 else 'opaque_voice_limiter_bit0_set' if control is getattr(self, 'opaque_voice_limiter_bit0', None)
                  else 'opaque_dsp_bit0_clear' if control is getattr(self, 'opaque_dsp_bit0_clear', None)
                  else 'opaque_shutdown_analog_nonzero' if control is getattr(self, 'opaque_shutdown_analog_power', None)
                  else 'opaque_shutdown_analog_low2' if control is getattr(self, 'opaque_shutdown_analog_low2', None)
@@ -3533,6 +3576,9 @@ class OT208Machine(CoreMachine):
         uc.emu_stop()
 
     def advance_timed_devices_once(self):
+        # The pristine endpoint costs no callback or snapshot while unused.
+        if self.virtual_headset is not None and self.virtual_headset._requested_connected is not None:
+            self.virtual_headset.service()
         if self.profile.timers:
             self.timers.advance()
             self.publish_timer_irq()
@@ -3794,6 +3840,35 @@ class OT208Machine(CoreMachine):
         self.interrupts.request(line)
         self._pending_contact_irq = False
         self.trace('input', 'keypad_irq_requested', logical_source=8, hardware_line=line)
+
+    def voice_limiter_stop_snapshot(self):
+        """Keep the captured ToneOn stop after the manager advances to another row."""
+        from .virtual_wt_stop_service import _digest
+        owner = self.opaque_voice_limiter_bit0
+        source = owner._source if owner is not None else None
+        if source is None:
+            return self.virtual_wt_stop_cycle.snapshot() if self.virtual_wt_stop_cycle is not None else {}
+        expected = source.get('stop_request_sha256')
+        manager = self.audio_runtime_epochs
+        matches = [] if manager is None else [row.stop for row in manager.epochs
+            if row.stop._request is not None and _digest(row.stop._request) == expected]
+        if len(matches) != 1:
+            raise Trap('Voice limiter lost the unique originally captured native stop request')
+        return matches[0].snapshot()
+
+    def set_headset_connected(self, connected):
+        """Queue an explicit virtual accessory input; firmware handles the edge."""
+        if self.virtual_headset is None:
+            raise ValueError('Virtual headset is unavailable for this image variant')
+        self.virtual_headset.set_connected(connected)
+        self.request_deadline_reschedule()
+
+    def publish_headset_irq(self, line, asserted):
+        """The current accessory endpoint is the only active EINT source owner."""
+        if not self.profile.interrupts or self.native_irq_line(11) != line:
+            raise Trap('Virtual headset requires the native installed EINT interrupt map')
+        self.interrupts.set_level(line, asserted)
+        self.request_deadline_reschedule()
 
     def native_irq_line(self, logical):
         """Validate the inverse map produced by native boot; never seed it."""
@@ -4099,6 +4174,10 @@ class OT208Machine(CoreMachine):
                     fm_irq_spill=(self.fm_irq_spill.snapshot() if self.fm_irq_spill is not None else None),
                     opaque_dsp_bit0_control=(self.opaque_dsp_bit0_control.snapshot()
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
+                    voice_afe_requests=(self.voice_afe_requests.snapshot()
+                        if self.voice_afe_requests is not None else None),
+                    opaque_voice_limiter_bit0=(self.opaque_voice_limiter_bit0.snapshot()
+                        if self.opaque_voice_limiter_bit0 is not None else None),
                     opaque_dsp_bit0_clear=(self.opaque_dsp_bit0_clear.snapshot()
                         if getattr(self,'opaque_dsp_bit0_clear',None)is not None else None),
                     opaque_audio_off_control=(self.opaque_audio_off_control.snapshot()
@@ -4122,7 +4201,9 @@ class OT208Machine(CoreMachine):
                     analog_revision=self.board.analog_revision.snapshot() if self.board.analog_revision is not None else None,
                     conversions=self.board.conversions, keypad=self.keypad.snapshot(),
                     boot_power_contact=self.boot_power_contact,
-                    external_interrupts=self.external_interrupts.snapshot(), uarts=self.uarts.snapshot(),
+                    external_interrupts=self.external_interrupts.snapshot(),
+                    virtual_headset=(self.virtual_headset.snapshot() if self.virtual_headset is not None else None),
+                    uarts=self.uarts.snapshot(),
                     rtc=self.rtc.snapshot(), display=self.display.snapshot(), security=self.security.snapshot(),
                     native_key_event_count=self.native_key_event_count,
                     native_key_events=list(self.native_key_events),

@@ -60,15 +60,18 @@ class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
             native_state2_observed=False, invalidating_stop_write=None, next_deadline=None)),
             'the actual second seven-event shutdown is incomplete or changed')
         request = second.get('request')
+        stop_byte=request.get('address') if isinstance(request,dict) else None
         _guard(_matches(request, dict(source='continuously-observed-second-native-store',
-            address=0x12749, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            and type(stop_byte) is int and 0<stop_byte-1<stop_byte-1+0x34<=0x100000
+            and not (stop_byte-1)&3
             and type(request.get('store_device_tick')) is int
             and type(request.get('commit_device_tick')) is int
             and 0 <= request['store_device_tick'] <= request['commit_device_tick']
             and isinstance(request.get('parents'), dict),
             'the second shutdown lacks its continuously observed native request')
         for key, record in (
-            ('captured_native_stop_clear', dict(address=0x12749, width=1, value=0, pc=0x0813D390)),
+            ('captured_native_stop_clear', dict(address=stop_byte, width=1, value=0, pc=0x0813D390)),
             ('captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             ('captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
             _guard(_matches(second.get(key), record) and set(second[key]) == set(record),

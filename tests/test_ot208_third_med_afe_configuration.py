@@ -232,7 +232,7 @@ def test_replay_reordering_and_changed_followups_do_not_advance_credit(third_fix
     assert (f.owner.snapshot(), f.backing) == before
 
 
-def test_original_pending_owner_still_rejects_operation_and_future_configuration(third_fixture):
+def test_spent_original_token_delegates_con1_but_keeps_operations_strict(third_fixture):
     f = third_fixture
     f.owner.enabled = True
     old = AFEPendingAudioStart(f.image, f.backing, memory_read=f.read, registers=lambda n: f.regs[n],
@@ -248,11 +248,11 @@ def test_original_pending_owner_still_rejects_operation_and_future_configuration
     assert f.owner.read_override(OPERATION, 2, pc=0) is None
     assert not f.owner.write_override(OPERATION, 2, 0, pc=0)
     for action in (lambda: old.read_override(OPERATION, 2, pc=0),
-                   lambda: old.write_override(OPERATION, 2, 0, pc=0),
-                   lambda: old.read_override(CONFIGURATION, 2, pc=STEPS[0][1]),
-                   lambda: old.write_override(CONFIGURATION, 2, 0x100, pc=STEPS[1][1])):
+                   lambda: old.write_override(OPERATION, 2, 0, pc=0)):
         with pytest.raises(Trap):
             action()
+    assert old.read_override(CONFIGURATION, 2, pc=STEPS[0][1]) is None
+    assert not old.write_override(CONFIGURATION, 2, 0x100, pc=STEPS[1][1])
     assert old.snapshot() == before and f.backing[OPERATION] == 1
 
 

@@ -193,17 +193,25 @@ class AnalogAudioPowerRequest:
         self._pending_ff_restart = dict(address=PORT, width=2, value=value, pc=pc)
 
     def record_second_shutdown_low2_clear(self, *, value=0x1C, pc=0x081842BC):
-        """Append second-shutdown same-word output after actual FF/FF history."""
+        """Append second same-word output; retain either actual earlier ordering."""
         expected = dict(address=PORT, width=2, value=0xFF, pc=STORE_PC)
+        partial = dict(address=PORT, width=2, value=0x1C, pc=0x081842BC,
+                       source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+        def exact(actual, wanted):
+            return (type(actual) is dict and set(actual) == set(wanted)
+                    and all(type(actual[k]) is type(v) and actual[k] == v for k, v in wanted.items()))
+        pending_restart = (exact(self._pending_ff_restart, expected)
+            and all(getattr(self, name, None) is None for name in
+                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
+        initial_cleanup = (self._pending_ff_restart is None
+            and exact(self._partial_low2_clear, partial)
+            and exact(self._second_queued_zero, dict(expected, value=0))
+            and exact(self._third_queued_ff, expected))
         _guard(type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
-               and self._request == expected and all(type(self._request.get(k)) is int for k in expected)
-               and getattr(self, '_pending_ff_restart', None) == expected
-               and all(type(self._pending_ff_restart.get(k)) is int for k in expected)
-               and all(getattr(self, name, None) is None for name in
-                   ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
+               and exact(self._request, expected) and (pending_restart or initial_cleanup)
                and self._second_shutdown_low2 is None
                and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
-               'second shutdown low2 clear lacks intact FF/FF history or was already published')
+               'second shutdown low2 lacks intact native earlier ordering or was already published')
         self._second_shutdown_low2 = dict(address=PORT, width=2, value=value, pc=pc,
             source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
         self.backing[PORT] = value  # Same-word representative only; upper11 remain unknown.

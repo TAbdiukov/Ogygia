@@ -18,6 +18,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 LIMIT=512
 CTIRQ2_V1='retired-local-sim139-ctirq2-recovery-v1'
 CTIRQ1_V2='retired-local-sim139-ctirq1-recovery-v2'
+GPT0_V3='retired-local-sim139-gpt0-recovery-v3'
 
 
 def _guard(ok,detail):
@@ -37,6 +38,7 @@ def _digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(','
 
 def _source_valid(s):
     if type(s)is not dict:return False
+    if s.get('tag')==GPT0_V3:return _gpt_source_valid(s)
     if s.get('tag')==CTIRQ2_V1:
         logical,count_key,extra=2,'tdma_ctirq2_count',set()
     elif s.get('tag')==CTIRQ1_V2 and type(s.get('ctirq_logical_source'))is int and s['ctirq_logical_source']==1:
@@ -68,12 +70,84 @@ def _source_valid(s):
             instruction=s['wake_device_tick']+32,logical_source=logical,asserted=False)))
 
 
+
+def _gpt_source_valid(s):
+    hashes={'status_sha256','idle_fence_sha256','idle_request_sha256','idle_wake_sha256',
+        'irq_observation_sha256','irq_sha256'}
+    keys=hashes|{'tag','command_serial','status_ordinal','idle_discard_count','sleep_sequence',
+        'wake_device_tick','retired_engine_source','gpt_expiration_count','gpt_timer',
+        'native_status_read_cpu','native_status_read_tick','idle_request_store_tick'}
+    timer=dict(channel=0,hardware_line=9,control=0xC000,period=9,prescaler=4,
+        instructions_per_tick=34667,status=1,remaining=9,running=True,irq_asserted=True,
+        expiry_phase_numerator=0)
+    return(type(s)is dict and set(s)==keys and s.get('tag')==GPT0_V3
+        and type(s.get('command_serial'))is int and s['command_serial']==139
+        and all(_int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
+            'wake_device_tick','gpt_expiration_count','native_status_read_cpu','native_status_read_tick'))
+        and _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
+        and all(type(s.get(k))is str and len(s[k])==64 and all(c in '0123456789abcdef'for c in s[k])for k in hashes)
+        and valid_source(s.get('retired_engine_source'))
+        and _same(s.get('gpt_timer'),timer)and set(s['gpt_timer'])==set(timer))
+
+
+def _gpt_source(source,receipt,count,status,idle_fence,idle_sleep,irq,timers,device_tick):
+    sequence=idle_sleep.get('requests');request=idle_sleep.get('last_request')
+    wake=idle_sleep.get('last_wake');observation=idle_sleep.get('last_irq_observation');mask=1<<9
+    _guard(_int(sequence,1)and _same(idle_sleep,dict(enabled=True,sleeping=False,
+        sequence_pending=False,wakes=sequence,wake_checks=sequence,pending_request=None))
+        and _same(request,dict(value=3,store_pc=0x40000F10,poststore_pc=0x40000F12,
+            sequence=sequence,committed_cpsr=0xF3,stop_mcu=True,stop_ahb=True,
+            frame_sp=idle_fence.get('last_frame_sp'),tcb_pointer=0x29798))
+        and _int(request.get('store_time'),receipt['device_tick']+1,device_tick-1)
+        and type(request.get('commit_time'))is int and request['commit_time']==request['store_time']
+        and _same(wake,dict(sequence=sequence,request_sequence=sequence,eligible_mask=mask))
+        and type(wake.get('hardware_lines'))is list and wake['hardware_lines']==[9]
+        and _int(wake.get('time'),request['commit_time']+1,device_tick-1)
+        and type(wake.get('elapsed_device_ticks'))is int
+        and wake['elapsed_device_ticks']==wake['time']-request['commit_time']
+        and _same(observation,dict(pending=0,asserted=mask,requests=mask,active=None,
+            can_deliver=True,eligible_mask=mask,time=wake['time']))
+        and _same(irq,dict(pending=0,asserted=mask,requests=mask,active=None,can_deliver=True))
+        and type(irq.get('mask'))is int and irq['mask']==observation.get('mask')
+        and type(irq.get('mode'))is int and irq['mode']==observation.get('mode'),
+        'an actual new IDLE sleep and GPT0 level must explain this recovery')
+    registers=timers.get('registers')if type(timers)is dict else None
+    elapsed=device_tick-wake['time'];divisor=34667<<4
+    _guard(type(registers)is dict and all(type(k)is int for k in registers)
+        and _same(registers,{0:0xC000,4:9,0x14:4})
+        and _same(timers,dict(last_clock=device_tick,instructions_per_tick=34667,status=1,irq_asserted=True))
+        and type(timers.get('running'))is list and len(timers['running'])==2
+        and all(type(v)is bool for v in timers['running'])and timers['running']==[True,False]
+        and type(timers.get('remaining'))is list and len(timers['remaining'])==2
+        and all(type(v)is int for v in timers['remaining'])and timers['remaining']==[9,0]
+        and type(timers.get('expirations'))is list and len(timers['expirations'])==2
+        and _int(timers['expirations'][0],1)and type(timers['expirations'][1])is int and timers['expirations'][1]==0
+        and type(timers.get('phase_numerators'))is list and len(timers['phase_numerators'])==3
+        and all(_int(v)for v in timers['phase_numerators'])
+        and 0<=elapsed*16<divisor and timers['phase_numerators'][0]==elapsed*16
+        and timers['phase_numerators'][1]==0,
+        'fresh GPT0 status/configuration/expiration and exact elapsed phase must retain the real level wake')
+    # A stable expiry-based record is rebuilt only after fresh current phase
+    # validation. No observed clock, live timer or earlier receipt is rewritten.
+    return dict(tag=GPT0_V3,command_serial=source['command_serial'],status_ordinal=receipt['ordinal'],
+        idle_discard_count=count,sleep_sequence=sequence,wake_device_tick=wake['time'],
+        native_status_read_cpu=receipt['instruction_clock'],native_status_read_tick=receipt['device_tick'],
+        idle_request_store_tick=request['store_time'],retired_engine_source=source,
+        status_sha256=_digest(status),idle_fence_sha256=_digest(idle_fence),
+        idle_request_sha256=_digest(request),idle_wake_sha256=_digest(wake),
+        irq_observation_sha256=_digest(observation),irq_sha256=_digest(irq),
+        gpt_expiration_count=timers['expirations'][0],
+        gpt_timer=dict(channel=0,hardware_line=9,control=0xC000,period=9,prescaler=4,
+            instructions_per_tick=34667,status=1,remaining=9,running=True,irq_asserted=True,
+            expiry_phase_numerator=0))
+
 def _selected_counter(source):
+    if source['tag']==GPT0_V3:return 9,source['gpt_expiration_count']
     if source['tag']==CTIRQ2_V1:return 2,source['tdma_ctirq2_count']
     return source['ctirq_logical_source'],source['tdma_selected_event_count']
 
 
-def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,device_tick):
+def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,device_tick,timers=None):
     _guard(all(type(s)is dict for s in(dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma))
         and _int(device_tick,1),'actual current owner/clock metadata is required')
     _guard('global_status'in dma and {'active_transfer','next_deadline'}<=set(sim_dma)
@@ -98,6 +172,8 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
     sequence=idle_sleep.get('requests');request=idle_sleep.get('last_request')
     wake=idle_sleep.get('last_wake');observation=idle_sleep.get('last_irq_observation')
     lines=wake.get('hardware_lines')if type(wake)is dict else None
+    if type(lines)is list and len(lines)==1 and type(lines[0])is int and lines[0]==9:
+        return _gpt_source(source,receipt,count,status,idle_fence,idle_sleep,irq,timers,device_tick)
     _guard(type(lines)is list and len(lines)==1 and type(lines[0])is int and lines[0]in(0,1),
         'a single actual observed CTIRQ1/2 wake line is required')
     logical=lines[0]+1;mask=1<<lines[0]
@@ -161,7 +237,9 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
 class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
     def __init__(self,firmware_data,*,memory_read,registers,bus_snapshot,dma_snapshot,
             sim_dma_snapshot,card_snapshot,status_snapshot,idle_fence_snapshot,idle_sleep_snapshot,
-            irq_snapshot,tdma_snapshot,instruction_clock,device_clock,enabled=False):
+            irq_snapshot,tdma_snapshot,instruction_clock,device_clock,timers_snapshot=None,enabled=False):
+        if timers_snapshot is not None and not callable(timers_snapshot):raise ValueError('Retired SIM GPT source must be a callback or None')
+        self._timers=timers_snapshot
         callbacks=(dma_snapshot,sim_dma_snapshot,card_snapshot,status_snapshot,idle_fence_snapshot,
             idle_sleep_snapshot,irq_snapshot,tdma_snapshot,instruction_clock,device_clock)
         if any(not callable(f)for f in callbacks):raise ValueError('Retired SIM IRQ fence requires explicit current source callbacks')
@@ -198,8 +276,12 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
         counts={k:flash.get(k)for k in('program_requests','programmed_halfwords','erase_requests','erased_sectors')}
         _guard(all(_int(v)for v in counts.values())and counts['program_requests']==counts['programmed_halfwords']
             and counts['erase_requests']==counts['erased_sectors'],'accepted bounded NOR work must already be committed')
+        sleep=self._sleep()
+        wake=sleep.get('last_wake')if type(sleep)is dict else None
+        gpt=type(wake)is dict and wake.get('hardware_lines')==[9]
         source=retired_irq_source(dma=dma,sim_dma=self._sim(),card=self._card(),status=self._status(),
-            idle_fence=self._idle(),idle_sleep=self._sleep(),irq=self._irq(),tdma=self._tdma(),device_tick=self._clock())
+            idle_fence=self._idle(),idle_sleep=sleep,irq=self._irq(),tdma=self._tdma(),device_tick=self._clock(),
+            timers=self._timers()if gpt and getattr(self,'_timers',None)is not None else None)
         if not self.sequence_pending:
             last=self._records[-1]['proof']['retired_sim_dma_source']if self._records else None
             logical,event_count=_selected_counter(source)
@@ -249,6 +331,9 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
         if any(s['tag']==CTIRQ1_V2 for s in sources):
             state.update(policy='OPAQUE bounded retired-SIM139/completed-DMA observed CTIRQ1/2 recovery; no supplied hardware data',
                 dma_scope='139 actual payload/STOP/ACK histories; reset owner remains retired and unknown; fresh49 status/IDLE and selected real CTIRQ wake')
+        if any(s['tag']==GPT0_V3 for s in sources):
+            state.update(policy='OPAQUE bounded retired-SIM139/completed-DMA observed CTIRQ1/2 or GPT0 recovery; no supplied hardware data',
+                dma_scope='139 actual payload/STOP/ACK histories; fresh49 status/IDLE and selected actual pulse or GPT level wake')
         return state
 
     @staticmethod

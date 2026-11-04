@@ -258,7 +258,8 @@ def test_actual_complete_next_boundary_archive_runs_native_second_clear_and_clob
     """Load the genuine archive normally; execute its exact native tail in isolation."""
     from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
     from ot208.machine import OT208Machine
-    from ot208.profile import load_profile
+    from ot208.profile import OT208Profile
+    import json
     from phoneemu.savestates import load_state
     value = os.environ.get('OT208_SECOND_AUDIO_OFF_CHECKPOINT')
     if not value: pytest.skip('complete external OT208_SECOND_AUDIO_OFF_CHECKPOINT is required')
@@ -267,7 +268,8 @@ def test_actual_complete_next_boundary_archive_runs_native_second_clear_and_clob
     assert not root.is_relative_to(repo)
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not firmware: pytest.skip('external OT208_UNLOCKED_FIRMWARE is required')
-    machine = load_state(OT208Machine(firmware, load_profile(repo / 'profiles/ot208-unlocked.toml')),
+    profile = OT208Profile(**json.loads((root / 'boundary-diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, profile),
                          root / 'next-boundary.ppst')
     # The coherent archive precedes admission of the attempted read. The later
     # diagnostic includes that admission and is one tick/instruction ahead.

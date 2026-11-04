@@ -111,6 +111,7 @@ def validate_epochs(machine,ledger,power_ledger):
     fixed_offs=(machine.opaque_audio_off_control,machine.opaque_second_audio_off_control,machine.opaque_third_audio_off_control)
     for index,row in enumerate(manager.epochs):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
+        stop.validate_state()
         require(all(type(actor.enabled) is bool and actor.enabled==(expected_enabled if name in ('stop','tone') else True)
             for name,actor in ((name,getattr(row,name)) for name in ALIASES)),'actor policy differs from selected profile')
         previous_stops=(*fixed_stops,*(old.stop for old in manager.epochs[:index]))

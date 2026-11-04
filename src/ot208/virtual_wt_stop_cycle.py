@@ -8,6 +8,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import wt_pending_tone
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
     OBJECT, FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
 
@@ -31,7 +32,8 @@ def _sha(value):
 
 
 class VirtualWTStopCycle(VirtualWTStopService):
-    hook_pcs = (*VirtualWTStopService.hook_pcs, *ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT)
+    hook_pcs = (*VirtualWTStopService.hook_pcs, *ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
+        wt_pending_tone.STATE_RETURN)
     ordinary_write_range = (PRODUCER-63, AM_BASE+16+8*8-1)
 
     def __init__(self, firmware_data, *, memory_read, registers, completed_stop_snapshots,
@@ -74,6 +76,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             'current native Wood MIDI source/parser/format or null channels changed')
 
     def _parents(self):
+        if self._pre is not None:wt_pending_tone.validate(self)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         stops, starts = tuple(fn() for fn in self._previous_stops), tuple(fn() for fn in self._previous_starts)
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
@@ -177,9 +180,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
         program = self._programming()
         dequeue = program.get('captured_am_dequeue') if isinstance(program, dict) else None
-        _guard(producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
+        am=self._ordinary(AM_BASE,80);flags=self._ordinary(0x45B74,8)
+        pending_tone=wt_pending_tone.admission(self,am,flags,dequeue) if producer!=consumer else None
+        _guard((pending_tone is not None or producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
             callback=0x08184AF9, argument=0x20040, commit_pc=DEQUEUE_COMMIT))
-            and self._ordinary(0x45B74, 8) == bytes(8) and self._u16(AM_BASE) == 0x10,
+            and flags == bytes(8)) and self._u16(AM_BASE) == 0x10,
             'the actual currently consumed playback callback/cursor or cleared analog flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         q = struct.unpack('<10I', queue)
@@ -200,7 +205,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         return self._parents()
 
     def observe_native_instruction(self, pc):
-        if pc in (*ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT):
+        if pc in (*ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,wt_pending_tone.STATE_RETURN):
             return self._observe_am_instruction(pc)
         if pc == STOP_PC and not self._ready(): return False
         if pc == END_COMMIT and self._end_store:
@@ -213,12 +218,16 @@ class VirtualWTStopCycle(VirtualWTStopService):
             self._native_state2 = True
             return True
         accepted = super().observe_native_instruction(pc)
+        if pc==STOP_PC and accepted:wt_pending_tone.seal(self)
         if pc == STOP_COMMIT_PC and accepted and self._request is not None:
             self._request.update(source='continuously-observed-native-stop-cycle', cycle_serial=self.cycle_serial,
                 frame_sp=self._pre['registers'][13],am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot)
+            if wt_pending_tone.proof(self)is not None:
+                self._request['pending_tone_on_admission_sha256']=_digest(wt_pending_tone.proof(self)['admission'])
         return accepted
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):
+        if wt_pending_tone.observe_store(self,address,width,value,pc,sp):return True
         if address <= STOP_BYTE < address+width:
             if self._request is None and self._pre is not None:
                 frame_sp=self._pre['registers'][13]
@@ -244,7 +253,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
             expected = ((self._am_slot, 0x080D97F5, ENQUEUE_PCS[0]),
                 (self._am_slot+4, 0, ENQUEUE_PCS[1]), (PRODUCER, next_cursor, ENQUEUE_PCS[2]))
             _guard(index < 3 and (address, value, pc) == expected[index]
-                and self._shutdown_enqueue is None and self._u32(PRODUCER) == self._u32(CONSUMER) == self._am_cursor
+                and self._shutdown_enqueue is None and self._u32(PRODUCER) == self._am_cursor
+                and wt_pending_tone.consumer_allowed(self,self._u32(CONSUMER))
                 and self._regs(4) == 0x080D97F5 and self._regs(5) == 0 and self._regs(7) == AM_BASE
                 and self._regs(14) == 0x080D9F5B,
                 'actual ordered shutdown function/argument/producer token changed')
@@ -267,12 +277,13 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def _observe_am_instruction(self, pc):
         if self._request is None or self._invalid is not None: return False
+        if wt_pending_tone.observe_instruction(self,pc):return True
         _guard(self._regs(15) == pc, 'native AM observer is not at the actual instruction')
         if pc in (*ENQUEUE_PCS, DEQUEUE_PC): return False
         next_cursor = (self._am_cursor+1)&0xFFFFFFFF
         if pc == ENQUEUE_COMMIT:
             _guard(len(self._shutdown_stores) == 3 and self._shutdown_enqueue is None
-                and self._u32(PRODUCER) == next_cursor and self._u32(CONSUMER) == self._am_cursor
+                and self._u32(PRODUCER) == next_cursor and wt_pending_tone.consumer_allowed(self,self._u32(CONSUMER))
                 and self._u32(self._am_slot) == 0x080D97F5 and self._u32(self._am_slot+4) == 0,
                 'held next AM producer cannot reconstruct absent native shutdown stores')
             self._shutdown_enqueue = dict(cycle_serial=self.cycle_serial, cursor_before=self._am_cursor,
@@ -327,4 +338,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
             native_shutdown_stores=deepcopy(self._shutdown_stores), native_shutdown_dequeue_store=deepcopy(self._shutdown_dequeue_store),
             am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot,
             subsequent_notifications_restarts_reads='this epoch is finite; another requires a separate fresh native request/ledger entry')
+        tone=wt_pending_tone.snapshot(self)
+        if tone is not None:state['pending_native_tone_on']=tone
         return state
+
+    def validate_state(self):
+        wt_pending_tone.validate(self)

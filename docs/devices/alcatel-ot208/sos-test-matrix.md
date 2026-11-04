@@ -1,0 +1,52 @@
+# Native virtual SOS test matrix
+
+The requested scope covers both meanings of hands-free: the firmware's
+speakerphone control and a connected wired headset. Each call route must use
+native keys, screens, messages and cleanup. These are local emulator tests.
+HLE caller access remains default-allow; device data and request histories
+still require evidence.
+
+| SIM | Wired headset | Speakerphone off | Speakerphone on |
+| --- | --- | --- | --- |
+| Absent | Disconnected | Open: native SOS confirmation reached | Open |
+| Absent | Connected | Open | Open |
+| Local TEST SIM | Disconnected | Open: native key/audio cleanup in progress | Open |
+| Local TEST SIM | Connected | Open | Open |
+
+Accept each cell only after the native outgoing SOS screen, applicable audio
+route/control, released key and native cancellation/return have been captured.
+Record any explicitly virtual call peer separately from physical network or
+audio accuracy. A confirmation prompt or a completed sound-stop sequence does
+not establish an accepted outgoing call.
+
+## Confirmed starting points
+
+- The accepted [SIM Star](native-sim-star-transition.md) already has its key
+  release drained. A100000-admission no-contact continuation preserves it.
+- Native no-SIM RSK reaches “Alarmnummer bellen?” with Ja/Nee, screen36EE.
+  Firmware supplies112 in its own number buffer. The queued prompt tone must
+  run before the queued Yes callback; see [SOS evidence](no-sim-sos-call.md).
+- The SIM lane's [second stop](second-wt-registered-stop.md) follows the actual
+  player127D8 and completes seven notifications/42 inputs. Subsequent cleanup
+  must retain that identity and the original native storage history.
+
+## Accessory and audio evidence
+
+The connected-headset route is a virtual stable input to EINT0. The first native
+interrupt starts software debounce, masks and acknowledges it. Its native
+50-tick timer callback later changes the debounce record and unmasks the source;
+this must qualify the still-held input before the native deferred AUX callback.
+The earlier one-pulse prototype acknowledged the first stage and never reached
+AUX. That hypothesis is disproved and its captures are preserved. No ADC channel2
+classification value is established by the interrupt mapping.
+
+The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
+queue consumer, flags and AM state updates. The first VAFEON store is an actual
+MCU request, with no engine samples or8kHz interrupt supplied. Its next unknown
+SHERIF word is confined to an OR1 echo; any supported publication must retain
+the upper15 bits as unknown and prove disposal of both affected CPU registers.
+
+Detailed records are [pending ToneOn](wt-stop-pending-native-tone.md),
+[voice request](voice-afe-requests.md) and [headset transport](virtual-headset.md).
+The binary and native runtime take precedence over family C or OT-756 routing
+conventions. Speakerphone entry/transport remains to be observed in this image.

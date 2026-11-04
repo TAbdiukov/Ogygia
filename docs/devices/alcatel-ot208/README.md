@@ -125,6 +125,12 @@ successful L4-to-MMI queue exchange continue beyond the logo. DSP/peripheral
 behavior and audio inputs remain explicitly bounded; the hardware cipher
 remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
+The [virtual SOS test matrix](sos-test-matrix.md) covers SIM present/absent,
+speakerphone off/on and a wired headset disconnected/connected. Native no-SIM
+SOS confirmation is reached; outgoing call/cancel and the full matrix remain
+open. The headset input follows the native EINT, debounce timer and AUX path;
+microphone power, classification and call audio are separate evidence stages.
+
 ## Run and configuration
 
 From the source environment:
@@ -363,4 +369,8 @@ the current virtual-board identity and deterministic seed inputs.
 - [First completed-transfer IRQ discard](sim-dma-irq-recovery-fence.md) and
   [later shutdown SIM mask](shutdown-sim-off-probe.md)
 - [Debug/release packaging](packaging.md)
+- [SOS and both hands-free modes](sos-test-matrix.md),
+  [native pending ToneOn](wt-stop-pending-native-tone.md),
+  [voice request](voice-afe-requests.md), [headset transport](virtual-headset.md)
+  and [observed GPT wake](retired-sim-gpt-irq-recovery.md)
 - [Reconnaissance log](../../../recon/runtime-discoveries.md)
