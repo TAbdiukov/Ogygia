@@ -35,7 +35,12 @@ class _View(_GuardView):
             from .receive_active_first_tone import capture_active_first_tone
             callback=getattr(self.owner,'_audio_program',None)
             _guard(callable(callback),'active first tone requires its actual programming/wait source')
-            return capture_active_first_tone(self,callback())
+            source=callback()
+            tone=source.get('keytone_start')if isinstance(source,dict)else None
+            if isinstance(tone,dict) and tone.get('start_reply')is not None:
+                from .receive_replied_first_tone import capture_replied
+                return capture_replied(self,source)
+            return capture_active_first_tone(self,source)
         return VirtualReceiveJobUnderflowInputs._audio_active_proof(self)
 
     def _audio_pending_off_proof(self):

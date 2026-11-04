@@ -58,7 +58,11 @@ def capture_active(owner,view,active,omitted):
     result=dict(classification='CONFIRMED native AFE/VBI pending output and MCU state10; no DSP completion',
         afe=afe,vbi=vbi,afe_sha256=digest(afe),vbi_sha256=digest(vbi))
     if first_tone is not None:
-        result['first_tone_proof']=first_tone
+        from .receive_replied_first_tone import TAG as REPLIED_TAG
+        if first_tone.get('tag')==REPLIED_TAG:
+            result['first_tone_proof']=first_tone['pre_reply_proof']
+            result['first_tone_replied_proof']=first_tone
+        else:result['first_tone_proof']=first_tone
         validate_active(owner,result,True)
     return result
 
@@ -87,6 +91,12 @@ def validate_active(owner,proof,active):
         from .receive_active_first_tone import validate_active_first_tone
         from .receive_job_epoch_deferred import _View
         validate_active_first_tone(_View(owner),proof['first_tone_proof'])
+        replied=proof.get('first_tone_replied_proof')
+        if replied is not None:
+            from .receive_replied_first_tone import validate_replied
+            validate_replied(_View(owner),replied)
+            _guard(digest(replied['pre_reply_proof'])==digest(proof['first_tone_proof']),
+                'the replied input lost its actual retained pre-reply source')
 
 
 def transition(owner,active,omitted,epoch,observation):
@@ -168,6 +178,12 @@ def validate_transition(owner,history,triplet,latest,active):
             and digest(first_tone.get('pending_triplet'))==digest(prior)
             and digest(first_tone.get('pending_latest'))==digest(before),
             'the new first-tone active transition cannot lose or replace its programming/wait receipt')
+        replied=triplet['active_audio_proof'].get('first_tone_replied_proof')
+        _guard(replied is not None or latest['job_logical_serial']<=first_tone['first_serial']+7,
+            'post-reply inputs cannot drop the completed FF/return/reply receipt')
+        if replied is not None:
+            _guard(replied['logical_serial']==latest['job_logical_serial'],
+                'the replied receipt belongs to another actual receive publication')
         if 'normal_origin'in first_tone:
             origin=first_tone['normal_origin'];normal=history.get('normal_after_omission')
             _guard(type(normal)is dict

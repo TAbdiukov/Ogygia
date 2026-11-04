@@ -35,7 +35,7 @@ def valid_receipt(row):
         and type(row.get('entry_registers')) is list and len(row['entry_registers']) == 16
         and all(integer(v,0,0xFFFFFFFF) for v in row['entry_registers'])
         and all(row['entry_registers'][k] == v for k,v in
-            {0:STATUS_ADDRESS,1:0x44,2:0x80000300,6:1,7:0x4000612C,13:SP,14:0x40000E93,15:STATUS_PC}.items()))
+            {0:STATUS_ADDRESS,6:1,7:0x4000612C,13:SP,14:0x40000E93,15:STATUS_PC}.items()))
 
 
 class NativeRetiredSIMDMAStatusReceipt:
@@ -65,7 +65,7 @@ class NativeRetiredSIMDMAStatusReceipt:
     def _context(self,sp):
         regs=[self._regs(i) for i in range(16)]
         guard(type(sp) is int and sp==SP and all(integer(v,0,0xFFFFFFFF) for v in regs)
-            and all(regs[k]==v for k,v in {0:STATUS_ADDRESS,1:0x44,2:0x80000300,6:1,
+            and all(regs[k]==v for k,v in {0:STATUS_ADDRESS,6:1,
                 7:0x4000612C,13:SP,14:0x40000E93,15:STATUS_PC}.items()),
             'the accepted read must be the actual masked native IDLE caller')
         frame=self._ordinary(sp,0x28)
@@ -181,8 +181,13 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
             and status['observed_native_global_reads']==row['ordinal'], 'the latest accepted status receipt changed')
         current=retired_engine_source(dma=dma,sim_dma=engine,card=card,device_tick=self._clock())
         guard(digest(current)==digest(row['source']), 'engine/card history changed after the real status read')
+        # E9C overwrites R1 and EA2 overwrites R2 before either incoming
+        # value is read. Keep both actual pre-values in the receipt. The
+        # original native fence still requires its known post-prefix R2.
+        post_r2=self._regs(2)
         guard(sha256(self._ordinary(SP,0x28)).hexdigest()==row['frame_sha256']
-            and all(self._regs(i)==row['entry_registers'][i] for i in range(2,15)),
+            and type(post_r2)is int and post_r2==0x80000300
+            and all(self._regs(i)==row['entry_registers'][i] for i in range(3,15)),
             'native caller/frame diverged between status and the opaque discard')
         if not self.sequence_pending:
             guard(row['ordinal']>self._last_dma_reads
@@ -232,8 +237,8 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
                 or type(self._entry) is not tuple or len(self._entry)!=15
                 or any(not integer(v,0,0xFFFFFFFF)for v in self._entry)
                 or self._sp!=SP or self._first_sp!=SP or self._entry[13]!=SP
-                or self._entry[0]!=ADDRESS or self._entry[1]!=0x303 or self._entry[4]>4999
-                or any(self._entry[i]!=saved['native_status_receipt']['entry_registers'][i]for i in range(2,15))
+                or self._entry[0]!=ADDRESS or self._entry[1]!=0x303 or self._entry[2]!=0x80000300 or self._entry[4]>4999
+                or any(self._entry[i]!=saved['native_status_receipt']['entry_registers'][i]for i in range(3,15))
                 or not integer(self._flags,0,0xFFFFFFFF) or self._flags&0xF00000FF!=0xF3
                 or self._last_pc!=CLOBBER_PC or self._store_seen is not True):
             raise ValueError('Retired SIM fence lost its actual source, native frame or finished tail')

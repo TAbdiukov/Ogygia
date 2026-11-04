@@ -8,10 +8,10 @@ storage and power policies; it does not establish physical chip behavior.
 
 | Milestone | Current evidence | Acceptance still required |
 | --- | --- | --- |
-| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home; warm Menu-opties/Settings/Display | Cold-boot first key/audio path, shared physical keyboard acceptance and further menu leaves |
+| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home and captured first cold `*`; warm Menu-opties/Settings/Display | Larger cold-Star archive, current-source reset-to-key lineage, shared physical keyboard acceptance and further menu leaves |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,139 transactions, Idle/Searching with Radio/Dir.; first key's allocated stop and fully cleaned DMA/IDLE check; complete large states | Following interrupt-wake check and first visible SIM-present key transition; RF/network registration unsupported |
-| Audio | Reusable budgets, native key tones and Feeling_Off via host PCM; cold allocated stop/receive/programming outputs and first idle0→native start1/poll1→Sleep2 call | Cold-key start reply/visible editor, SIM-present first key, further formats/routes; physical DSP unknown |
+| Local test SIM | Native ATR/BCCH,139 transactions, Idle/Searching with Radio/Dir.; first key's allocated stop, cleaned DMA/IDLE, CTIRQ2 discard and second status/IDLE loop; complete large states | Following CTIRQ1 wake and first visible SIM-present key transition; RF/network registration unsupported |
+| Audio | Reusable budgets, native key tones and Feeling_Off via host PCM; cold allocated stop/receive/programming, first0→native start1/poll1→Sleep2 return→2 and visible editor | SIM-present first key and further formats/routes; physical DSP unknown |
 | Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; single-source post-shutdown reset→Home; native English selection, changed-data export and English Home after fresh cold boot | Other settings and additional storage/reboot routes |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
 | Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state, durable commit and full persisted reboot to Home | Other shutdown sequences; physical PMIC behavior unknown |

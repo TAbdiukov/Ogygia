@@ -66,11 +66,12 @@ def f(evidence):
     return f
 
 
-def seal(f):
+def seal(f,*,incoming=None):
     # Synthetic accepted-read callback, exact real read-time metadata. Production
     # must observe this after the established SIMDMA owner accepts native E9A.
     old=f.regs[:],f.cpu,f.tick
     f.regs[:]=f.before['registers']['registers']
+    if incoming is not None:f.regs[1],f.regs[2]=incoming
     f.cpu,f.tick=206885687,334992119
     result=f.status.observe_native_read(0x80030000,4,0,pc=0x40000E9A,sp=f.regs[13])
     f.regs[:],f.cpu,f.tick=old
@@ -198,8 +199,8 @@ def test_admission_preserves_exact27_join_and_original_native_bus_guards(f,bad):
     assert f.fence.admitted_reads==0
 
 
-def native_discard(f):
-    assert seal(f)
+def native_discard(f,*,incoming=None):
+    assert seal(f,incoming=incoming)
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM)
     for base,size,data in ((0,0x100000,f.low),(0x08000000,0x400000,f.image),
             (0x40000000,0xA000,f.sram),(ADDRESS,0x1000,b'')):
@@ -246,7 +247,7 @@ def test_isolated_actual_native_three_instructions_preserve139_histories_and_unk
 
 
 @pytest.mark.parametrize('bad',['partial','lost-receipt','receipt-ordinal','receipt-source','fence-count',
-    'fence-source','fence-ordinal','fence-store','fence-entry','fence-entry-r0','fence-entry-r1',
+    'fence-source','fence-ordinal','fence-store','fence-entry','fence-entry-r0','fence-entry-r1','fence-entry-r2',
     'receipt-code','fence-code','fence-uncredited-count'])
 def test_corrupted_or_partial_component_state_rejects(f,bad):
     native_discard(f)
@@ -263,5 +264,41 @@ def test_corrupted_or_partial_component_state_rejects(f,bad):
     elif bad=='fence-code':f.fence._bus_proof['native_status_receipt']['native_code_sha256'][0]='0'*64
     elif bad=='fence-uncredited-count':f.fence.admitted_reads=f.fence.completed_discards=f.fence.native_known_stores=2
     else:
-        row=list(f.fence._entry);row[0 if bad=='fence-entry-r0' else 1]=0;f.fence._entry=tuple(row)
+        row=list(f.fence._entry);row[int(bad[-1])]=0;f.fence._entry=tuple(row)
     with pytest.raises(ValueError):f.status.validate_state();f.fence.validate_state()
+
+
+@pytest.mark.parametrize('incoming',[(0,0),(0xFFFFFFFF,0xFFFFFFFF),(0x80000100,0x44C94325)])
+def test_unused_incoming_scratch_values_are_retained_without_becoming_postprefix_constraints(f,incoming):
+    # Explicit synthetic metadata: the independent raw-code test proves both
+    # incoming registers overwritten, and the real second-loop replay is a
+    # separate whole-Machine gate. No source value or age is reconstructed.
+    before=deepcopy(f.sources)
+    assert seal(f,incoming=incoming)
+    row=f.status.snapshot()['eligible_receipt']
+    assert tuple(row['entry_registers'][1:3])==incoming
+    assert start(f)==0 and f.sources==before
+
+
+@pytest.mark.parametrize('index,value',[(1,False),(2,True),(1,-1),(2,0x100000000)])
+def test_unused_scratch_still_requires_actual_unsigned_register_values(f,index,value):
+    incoming=[0x44,0x80000300];incoming[index-1]=value
+    assert not seal(f,incoming=incoming)
+    assert f.status._receipt is None and f.fence.admitted_reads==0
+    f.status.validate_state()
+
+
+def test_postprefix_r2_and_preserved_registers_remain_strict(f):
+    assert seal(f,incoming=(0x80000100,0x44C94325))
+    f.regs[2]=0x44C94325
+    with pytest.raises(Trap):start(f)
+    f.regs[2]=0x80000300;f.regs[3]+=1
+    with pytest.raises(Trap):start(f)
+    assert f.fence.admitted_reads==0
+
+
+def test_isolated_original_discard_accepts_recorded_dead_scratch_and_keeps_known_post_r2(f):
+    native_discard(f,incoming=(0x80000100,0x44C94325))
+    assert f.fence._entry[2]==0x80000300
+    assert f.fence._bus_proof['native_status_receipt']['entry_registers'][2]==0x44C94325
+    f.status.validate_state();f.fence.validate_state()

@@ -77,8 +77,11 @@ notifications and guarded receive overlaps execute. The
 native FIR/MED programming, operation handshake and838 output. Its first tone
 idle input now qualifies a [fresh native start and Sleep2 call](cold-first-keytone-start.md).
 Further [native receive callbacks](receive-active-first-tone.md) let Sleep2 return
-and consume its original single start reply. The native Star handler executes;
-visible cold-key Star remains open at the following receive callback. Rebooting the exact later
+and consume its original single start reply. Further
+[post-reply receive callbacks](receive-first-tone-after-reply.md) now render the
+[native cold-key Star editor](persisted-cold-star-frame.md). The complete archive
+at that new frame reaches the current state-graph limit; earlier checkpoints
+remain resumable. Rebooting the exact later
 [post-shutdown container](post-shutdown-cold-home.md) now has a confirmed native
 cold-reset lineage to Home through normal complete-state resumptions. An
 independent single-source reset→Home run confirms the same native result.
@@ -94,8 +97,10 @@ The first SIM-present key also passes the separate
 [fully cleaned DMA status/IDLE check](sim-dma-retired-emi-fence.md), retaining
 all139 native transfers. Its following
 [interrupt-wake check](sim-dma-retired-irq-fence.md) now qualifies through the
-real TDMA wake and original discarded-read instructions; the next IDLE status
-context remains under investigation.
+real TDMA wake and original discarded-read instructions. The following
+[IDLE status context](sim-dma-native-status-scratch-registers.md) also succeeds:
+the original code overwrites incoming scratch registers before using them.
+Its next wake uses the other timer source and remains under investigation.
 [Grouped validation](cold-home-validation.md)
 records these scopes.
 

@@ -3287,3 +3287,30 @@ remain independent service requirements.
 **DISPROVED as an authorization rule:** an unfamiliar return address alone
 establishes misuse of these services. The earlier observed-site lists supplied
 no such evidence. See [HLE access policy and validation](hle-access.md).
+
+## Persisted cold Star and second retired SIM status loop
+
+**CONFIRMED:** the retained first-tone return/reply and existing finite RF
+inputs now let the original number editor render `*` after persisted cold Home.
+The immutable native frame13 at CPU87045111/device152005985 has the same raw
+and RGB hashes as the accepted warm Star editor. Native callbacks18/kind1 and
+18/kind0 execute, and the internal contact remains released. Physical keyboard
+and a latest-source cold-reset lineage are separate claims. Saving this new
+frame reaches the200000-node host limit; it does not yet establish a complete
+Star archive. See [captured cold frame](persisted-cold-star-frame.md).
+
+**CONFIRMED:** the next retired SIM IDLE read's changed incoming R1/R2 values
+are overwritten by the original E9C/EA2 instructions before use. They remain
+recorded verbatim, while the post-prefix R2, frame, code and fresh read receipt
+remain required. Genuine status2 reaches ED6 with only its known SRAM store;
+an already-past ineligible read cannot be repaired by loading it. No status,
+card reply, IRQ or policy value is supplied. See
+[scratch-register evidence](sim-dma-native-status-scratch-registers.md).
+
+The replied-receive group29 and captured-frame group5 pass with zero skips.
+The scratch/raw group80, actual native/state group5 and combined component146
+pass with zero skips (scopes overlap). Final immutable5996a21c integration40
+passes with zero skips in227.44s, including the two genuine SIM archive cases,
+actual RF3+9 reads/full-state restore and the global default-allow contracts.
+Its source hashes remain unchanged. The following CTIRQ1 wake and larger
+Star archive remain separate work.

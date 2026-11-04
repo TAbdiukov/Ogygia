@@ -1023,3 +1023,12 @@ Historical fixed SE/NVRAM caller lists no longer authorize services, and
 native argument decoding does not depend on those addresses. Unknown cipher
 operations and essential hardware behavior remain diagnostic. See
 [HLE access evidence](../docs/devices/alcatel-ot208/hle-access.md).
+
+CONFIRMED: the original editor now renders the first `*` after persisted cold
+Home, through both native callbacks and a released internal contact. Its next
+archive hits the200000-node host bound; this is not a successful Star state.
+The virtual SIM's next native status/IDLE loop also executes after proving its
+incoming scratch registers are overwritten before use. No new hardware reply
+or HLE caller restriction is added. Final common-source integration40 passes
+without skips. See [cold frame](../docs/devices/alcatel-ot208/persisted-cold-star-frame.md)
+and [native status liveness](../docs/devices/alcatel-ot208/sim-dma-native-status-scratch-registers.md).

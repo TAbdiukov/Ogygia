@@ -119,10 +119,10 @@ def source_snapshot(machine):
         tone=machine.virtual_keytone_start
         if tone is not None:
             state=tone.snapshot()
-            if (state.get('request') is not None and state.get('native_sleep_return') is None
-                    and state.get('start_reply') is None):
-                # During the new pending wait, the real owner must still join
-                # its immutable parents and continuously observed authored1.
+            if state.get('request') is not None and state.get('invalidating_native_write') is None:
+                # Before and after the one reply, the real owner must retain
+                # its parents and continuously observed authored1. Retired
+                # receipts remain readable after a later invalidating write.
                 tone._predecessors(after_request=True)
                 tone._history(1)
             result['keytone_start']=state
