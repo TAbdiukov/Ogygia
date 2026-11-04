@@ -463,7 +463,12 @@ def test_genuine_v10_v11_waits_load_and_join_proofs_without_execution_or_new_inp
     firmware, archive = os.environ.get('OT208_UNLOCKED_FIRMWARE'), os.environ.get(variable)
     if not firmware or not archive:
         pytest.skip('external unlocked image and the configured genuine waiting archive are required')
-    profile = load_profile(Path(__file__).resolve().parents[1]/'profiles/ot208-unlocked.toml')
+    import json
+    from ot208.profile import OT208Profile
+    # Preserve the actual historical selection; future active TOML flags do
+    # not grant this earlier waiting state new policies or rewrite its identity.
+    settings = json.loads(Path(archive).with_name('boundary-diagnostic.json').read_text())['settings']
+    profile = OT208Profile(**settings)
     assert profile.second_keytone_start_policy == 'virtual-second-keytone-start'
     monkeypatch.setattr(OT208Machine, 'run', lambda *args, **kwargs: pytest.fail('archive check executed firmware'))
     machine = load_state(OT208Machine(firmware, profile), archive)

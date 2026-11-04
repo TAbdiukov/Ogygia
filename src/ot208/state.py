@@ -688,6 +688,7 @@ def before_save(machine):
             row.stop.validate_state()
             validate_pending_tone_completion(row.stop, row.off)
             row.program.validate_state()
+            row.tone.validate_state()
     _validate_cold_first_tone(machine)
     _validate_cold_receive(machine)
     _validate_native_cancellation(machine)

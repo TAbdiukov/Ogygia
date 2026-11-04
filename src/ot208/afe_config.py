@@ -26,7 +26,7 @@ WRITES = {
     0x8050010C: (0,),                 # Analog voice power-up disabled.
     0x80500110: (0,),                 # AGC operation disabled.
     0x80500200: (0x77, 0x44),         # Startup gains and native mode4 gain update.
-    0x80500204: (0x1120,),            # Analog audio buffer configuration.
+    0x80500204: (0x1120, 0x1240),     # Latched stereo-audio / voice DAC buffer routing.
     0x80500208: (0,),                 # Analog audio power-up disabled.
     **{address: (0x7FFF,) if address == 0x80400040 else (0,) for address in COEFFICIENTS},
 }

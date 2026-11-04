@@ -17,10 +17,12 @@ from .virtual_keytone_start import (
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, STORE_PC as FIR_STORE_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
 from .analog_audio_power_request import CODE_WINDOWS as ANALOG_OUTPUT_WINDOWS
+from . import third_tone_native_request as native_request
 
 
 REQUEST_COMMIT = 0x0818810A
 PHASE = 'second-stop-low2-cleared-before-pending-zero-dequeue'
+INITIAL_PHASE = 'initial-order-second-stop-low2-cleared-before-pending-zero-dequeue'
 
 
 def _guard(condition, detail):
@@ -63,8 +65,9 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
         self._pre = self._accepted_request = self._request_commit = None
 
     def _ready(self):
-        return _matches(self._vbi(), dict(mcu_notification_requests=1, pending_notification=True,
-                                         phase=PHASE))
+        state=self._vbi()
+        phase=INITIAL_PHASE if isinstance(state,dict)and state.get('initial_followup_request')is not None else PHASE
+        return _matches(state, dict(mcu_notification_requests=1, pending_notification=True,phase=phase))
 
     def _pending_ff_proof(self, *unused):
         return None  # This later ordering has its own completed second low2 clear.
@@ -199,23 +202,36 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
         vbi, op, med, fir, low2, afe, initial, first, second, keytone = (
             self._vbi(), self._operation(), self._cycle(), self._fir(), self._low2(),
             self._afe(), self._initial(), self._first_wt(), self._wt(), self._first_keytone())
+        descriptor=fir.get('initial_followup_request')if isinstance(fir,dict)else None
+        initial_order=descriptor is not None;phase=INITIAL_PHASE if initial_order else PHASE
+        if initial_order:
+            native_request.from_fir(self,second,fir)
+            native_request.validate_cleanup(descriptor,analog,low2,second,afe)
+            for state in(vbi,op,med):
+                candidate=state.get('initial_followup_request')if isinstance(state,dict)else None
+                _guard(_digest(candidate)==_digest(descriptor),'third programming owners lost the same actual native request')
+                native_request.validate(self,candidate,second)
+            nested=vbi.get('captured_request',{}).get('proof',{}).get('initial_followup_request')
+            _guard(_digest(nested)==_digest(descriptor),'third notification lacks its actual stored source descriptor')
+            native_request.validate(self,nested,second)
+        analog_expected=dict(mcu_power_requests=1,pending_analog_power_request=True,
+            authored_configuration_word=0x1C,documented_rw_control_mask=0x1F,mcu_second_shutdown_low2_clears=1)
+        if not initial_order:analog_expected['mcu_pending_ff_restart_requests']=1
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         spent_stop = dict(recorded_native_stop_requests=1, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True)
         for state, expected, label in (
-            (vbi, dict(mcu_notification_requests=1, pending_notification=True, phase=PHASE), 'third838'),
+            (vbi, dict(mcu_notification_requests=1, pending_notification=True, phase=phase), 'third838'),
             (op, dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
                 representative=1, operation_board_store_validated=True, operation_global_store_observed=True,
                 configuration_read_verified=True, configuration_board_store_validated=True,
-                configuration_global_store_observed=True, phase=PHASE), 'third partial operation echo'),
+                configuration_global_store_observed=True, phase=phase), 'third partial operation echo'),
             (med, dict(address=0x80400024, completed=True, mcu_configuration_reads=2,
                 mcu_configuration_writes=2, shared_configuration_word=0x900,
-                shared_pending_operation_word=1, phase=PHASE), 'third MED configuration'),
+                shared_pending_operation_word=1, phase=phase), 'third MED configuration'),
             (fir, dict(captured_halfwords=16, mcu_copy_stores_complete=True, source_address=SOURCE,
-                destination_start=DESTINATION, copy_store_pc=FIR_STORE_PC, phase=PHASE), 'third FIR'),
-            (analog, dict(mcu_power_requests=1, pending_analog_power_request=True,
-                authored_configuration_word=0x1C, documented_rw_control_mask=0x1F,
-                mcu_pending_ff_restart_requests=1, mcu_second_shutdown_low2_clears=1), 'FF/FF/second1C'),
+                destination_start=DESTINATION, copy_store_pc=FIR_STORE_PC, phase=phase), 'third FIR'),
+            (analog, analog_expected, 'actual retained analog ordering'),
             (low2, dict(issued=True, completed=True, board_store_validated=True, global_store_observed=True,
                 address=0x80500208, read_pc=0x081842AC, store_pc=0x081842BC, clobber_gate=0x081842C4,
                 known_mask=0x1F, unknown_mask=0xFFE0, representative=0x1C), 'second low2 clear'),
@@ -228,9 +244,9 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
             _guard(_matches(state, common | expected), 'actual ' + label + ' history is missing or changed')
         _guard(_matches(op.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE))
             and _matches(analog.get('partial_control_word'), dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
-            and not any(k in analog for k in ('mcu_partial_low2_clears', 'captured_partial_low2_clear',
+            and (initial_order or not any(k in analog for k in ('mcu_partial_low2_clears', 'captured_partial_low2_clear',
                 'mcu_second_queued_zero_requests', 'captured_second_queued_zero',
-                'mcu_third_queued_ff_requests', 'captured_third_queued_ff')),
+                'mcu_third_queued_ff_requests', 'captured_third_queued_ff'))),
             'unknown analog/operation lanes or this pending-zero ordering changed')
         expected_fir = [dict(index=n, address=DESTINATION+2*n, width=2,
             value=int.from_bytes(self._image[SOURCE-0x08000000+2*n:SOURCE-0x08000000+2*n+2], 'little'),
@@ -263,12 +279,17 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
             'third838 source-derived prefix, retained control or fresh absolute cursor is absent')
         for state, source in ((first, 'continuously-observed-native-store'),
                               (second, 'continuously-observed-second-native-store')):
-            _guard(_matches(state.get('request'), dict(source=source, address=0x12749, width=1,
+            request=state.get('request')if isinstance(state,dict)else None
+            stop_byte=request.get('address')if isinstance(request,dict)else None
+            _guard(type(stop_byte)is int and 0<stop_byte-1<stop_byte-1+0x34<=0x100000
+                and not(stop_byte-1)&3 and (initial_order or stop_byte==0x12749),
+                'a spent native stop lost its actual retained bounded object')
+            _guard(_matches(state.get('request'), dict(source=source, address=stop_byte, width=1,
                 value=1, pc=0x080E90CE, frame_sp=0x27FE4))
-                and _matches(state.get('invalidating_stop_write'), dict(address=0x12749, width=1,
+                and _matches(state.get('invalidating_stop_write'), dict(address=stop_byte, width=1,
                     value=0, pc=0x080E8F50)), 'a spent stop token was reset, repaired or replaced')
             for key, expected in (
-                ('captured_native_stop_clear', dict(address=0x12749, width=1, value=0, pc=0x0813D390)),
+                ('captured_native_stop_clear', dict(address=stop_byte, width=1, value=0, pc=0x0813D390)),
                 ('captured_native_control3', dict(address=ADDRESS, width=2, value=3, pc=0x080DCCA8)),
                 ('captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
                 _guard(_matches(state.get(key), expected) and set(state[key]) == set(expected),
@@ -282,13 +303,14 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
                     and type(event.get('device_tick')) is int and event['device_tick'] > previous,
                     'earlier stop input values or chronology changed')
                 previous = event['device_tick']
-        for key, expected in (
-            ('captured_request', dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
-            ('captured_pending_ff_restart', dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
-            ('captured_second_shutdown_low2_clear', dict(address=0x80500208, width=2, value=0x1C,
-                pc=0x081842BC, source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))):
-            _guard(_matches(analog.get(key), expected) and set(analog[key]) == set(expected),
-                   'actual FF/FF/second1C authored history changed')
+        if not initial_order:
+            for key, expected in (
+                ('captured_request', dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
+                ('captured_pending_ff_restart', dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA)),
+                ('captured_second_shutdown_low2_clear', dict(address=0x80500208, width=2, value=0x1C,
+                    pc=0x081842BC, source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))):
+                _guard(_matches(analog.get(key), expected) and set(analog[key]) == set(expected),
+                       'actual FF/FF/second1C authored history changed')
         expected_rewrite = dict(address=ADDRESS, width=2, value=1 if after_request else 3,
                                 pc=REQUEST_PC if after_request else 0x080DCCA8)
         _guard(_matches(initial.get('invalidating_native_write'), expected_rewrite)
@@ -324,10 +346,16 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
 
     def _register_queue(self, phase):
         current, _ = self._analog_phase()
+        initial_order=self._fir().get('initial_followup_request')is not None
+        pending=((4,3,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if initial_order else
+            (3,2,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
+        after_zero=((4,4,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if initial_order else
+            (3,3,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
+        after_ff=((5,5,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if initial_order else
+            (4,4,0x80500208,255,0x80500208,255,0x80500208,0,0x80500208,255))
         if current == 'pending-zero':
             _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-                and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                    3, 2, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0),
+                and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*pending),
                 'exact FF/FF/pending-zero queue3/2 changed without its separate native output proof')
             _guard(phase not in ('sleep-return', 'reply'),
                 'this observed branch requires the actual queued zero and following FF before its first Sleep2 return')
@@ -336,16 +364,21 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
             'later queued outputs cannot authorize earlier idle/store/poll/call consumers')
         if current == 'queued-zero':
             _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-                and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                    3, 3, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0),
+                and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*after_zero),
                 'captured native zero requires its exact retained FF/FF/zero queue3/3')
             _guard(False, 'the captured zero is intermediate provenance only; the actual following FF must precede the first Sleep2 return')
         _guard(self._ordinary(0x45B74, 8) == bytes(8)
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                4, 4, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF),
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*after_ff),
             'captured native FF requires its exact FF/FF/zero/FF queue4/4 and cleared flags')
 
     def _context(self, pc, sp, *, phase):
+        request,descriptor=native_request.from_fir(self,self._wt(),self._fir())
+        handle=descriptor['handle_address']if descriptor is not None else 0x12748
+        if descriptor is not None:
+            _guard(self._u32(FRAME_SP+0x14)==handle and self._u32(FRAME_SP+0x94)==request
+                and self._u32(FRAME_SP+0x9C)==descriptor['ilm_address']
+                and self._u32(FRAME_SP+0xA4)==0x081B67BB,
+                'actual saved MED parent does not retain its sealed request/ILM/player')
         _guard(type(pc) is int and self._regs(15) == pc and type(sp) is int and sp == FRAME_SP
             and self._regs(13) == FRAME_SP and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
@@ -362,9 +395,9 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
         _guard(all(self._u32(FRAME_SP+o) == v for o, v in SAVED_RETURNS)
             and self._ordinary(FRAME_SP+0x6C, 0x24) == struct.pack('<9I',
                 0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748+0x14, 20) == struct.pack('<5I',
+            and (descriptor is not None or native_request.request_matches(self,request,None))
+            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle+0x14, 20) == struct.pack('<5I',
                 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._u32(0x1C54C+8) == 0x082929EE
@@ -508,4 +541,9 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
             accepted_native_store=copy.deepcopy(self._accepted_request),
             native_request_commit=copy.deepcopy(self._request_commit),
             future_requests_polls_and_held_bootstrap='unsupported; no missing pre/store/commit/wait reconstruction')
+        if self._idle is not None:
+            fir=self._fir()
+            descriptor=fir.get('initial_followup_request')if isinstance(fir,dict)else None
+            if descriptor is not None:
+                state.update(initial_followup_request=copy.deepcopy(descriptor),phase=INITIAL_PHASE)
         return state

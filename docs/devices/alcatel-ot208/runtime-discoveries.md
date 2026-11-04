@@ -3466,3 +3466,19 @@ headset histories and executes the next authored outputs:11 cases pass,
 and missing-seal rejection case passes,0 skip,30.67s. Both use immutable
 source tree ca5502cb with the external ALNL1 image; its hashes stay exact.
 These12 cases validate the combined boundary, not the open call matrix.
+
+**CONFIRMED:** both the SIM initial-order and no-SIM retained-tone paths
+capture one selected idle0, an actual fresh MCU1 store, its authored poll
+and first native Sleep2 call. The start2 reply remains unspent. The no-SIM
+CPU also writes AAC1240, selecting its voice DAC route through documented
+R/W fields without granting a voice-engine completion. See
+[SIM tone](second-keytone-initial-order.md),
+[retained-tone start](keytone-start-with-native-tone.md) and
+[audio buffer route](afe-audio-buffer-route.md).
+
+The combined V55 tone/buffer gate passes3 genuine firmware continuation
+and complete-archive cases,0 skip,107.49s, with unchanged immutable source
+hashes. Component gates separately pass100 retained-tone,138 SIM tone
+plus5 installed cases, and102 AFE cases. These scopes overlap and are
+not a single total. The initial staging-layout error ran no checks and is
+preserved separately; only the corrected candidate is accepted.

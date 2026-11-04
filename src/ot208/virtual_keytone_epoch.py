@@ -14,6 +14,7 @@ from .virtual_keytone_start import (VirtualKeytoneStart, ADDRESS, REQUEST_PC, FR
 from .virtual_keytone_cycle import VirtualKeytoneCycle, _matches, _sha
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
+from . import keytone_pending_tone
 
 
 def _guard(condition, detail):
@@ -48,6 +49,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         return _matches(self._program(), dict(cycle_serial=self.cycle_serial+1, phase='complete', completed=True))
 
     def _program_proof(self, program, analog, stop):
+        pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         _guard(_matches(program, common | dict(cycle_serial=self.cycle_serial+1, completed=True,
             phase='complete', invalidating_native_observation=None)), 'this actual native programming epoch is incomplete')
@@ -73,15 +75,16 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             and fir.get('captured_writes') == expected_fir
             and fir.get('source_sha256') == hashlib.sha256(self._image[SOURCE-0x08000000:SOURCE-0x08000000+32]).hexdigest()
             and _matches(med, common | dict(completed=True, mcu_configuration_reads=2, mcu_configuration_writes=2,
-                shared_configuration_word=0x900, shared_pending_operation_word=1))
+                shared_configuration_word=0x93C if pending_tone else 0x900, shared_pending_operation_word=1))
             and _matches(op, common | dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
                 operation_board_store_validated=True, operation_global_store_observed=True,
                 configuration_read_verified=True, configuration_board_store_validated=True, configuration_global_store_observed=True))
             and _matches(op.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE)),
             'current native FIR/MED/opaque-operation work is incomplete or unknown lanes changed')
+        high,low=(0x93C,0x13C) if pending_tone else (0x900,0x100)
         accesses = [dict(direction=d, address=0x80400024, width=2, value=v, pc=p) for d, p, v in
-            (('read', 0x080D8FDE, 0x900), ('write', 0x080D8FE6, 0x100),
-                ('read', 0x080D8FE8, 0x100), ('write', 0x080D8FF0, 0x900))]
+            (('read', 0x080D8FDE, high), ('write', 0x080D8FE6, low),
+                ('read', 0x080D8FE8, low), ('write', 0x080D8FF0, high))]
         _guard(med.get('captured_accesses') == accesses
             and all(all(type(item.get(k)) is type(v) for k, v in expected.items())
                 for item, expected in zip(med['captured_accesses'], accesses)), 'actual four native MED accesses changed')
@@ -154,6 +157,13 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _analog_phase(self):
         analog = self._analog()
         _guard(isinstance(analog, dict), 'actual analog authority is unavailable')
+        pending_tone=keytone_pending_tone.closure(self,analog=analog)
+        if pending_tone is not None:
+            for callback,count in((self._queued_zero,'mcu_zero_requests'),(self._queued_ff,'mcu_ff_requests')):
+                state=callback() if callable(callback) else None
+                _guard(state is None or _matches(state,{count:0,'captured_request':None}),
+                    'a retained-tone start cannot import unobserved same-cycle zero/FF outputs')
+            return 'retained-tone-ff',analog
         zero = self._queued_zero() if callable(self._queued_zero) else None
         ff = self._queued_ff() if callable(self._queued_ff) else None
         present = []
@@ -194,6 +204,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _predecessors(self, *, after_request=False):
         _, analog = self._analog_phase()
         program, shutdown, stop, initial, afe = self._program(), self._shutdown(), self._wt(), self._initial(), self._afe()
+        pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
         prior_stops, prior_starts = tuple(fn() for fn in self._prior_stops), tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         _guard(len(prior_stops) == len(prior_starts) == self.cycle_serial-1,
@@ -236,14 +247,15 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             and _matches(initial.get('invalidating_native_write'), expected_rewrite)
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1))
-            and _matches(shutdown, common | dict(cycle_serial=self.cycle_serial,
+            and (pending_tone is not None or _matches(shutdown, common | dict(cycle_serial=self.cycle_serial,
                 representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
-                board_store_validated=True, global_store_observed=True))
-            and _matches(analog, common | dict(authored_configuration_word=0x1C,
-                mcu_shutdown_cycle_low2_clears=self.cycle_serial-2))
-            and _matches(analog.get('partial_control_word'), dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0)),
+                board_store_validated=True, global_store_observed=True)))
+            and _matches(analog, common | dict(authored_configuration_word=0xFF if pending_tone else 0x1C,
+                mcu_shutdown_cycle_low2_clears=self.cycle_serial-(3 if pending_tone else 2)))
+            and _matches(analog.get('partial_control_word'), dict(representative=0x1F if pending_tone else 0x1C,
+                known_mask=0x1F, unknown_mask=0xFFE0)),
             'fresh current shutdown/retained initial input/AFE/analog source changed')
         self._program_proof(program, analog, stop)
         _guard(program.get('observed_absolute_writes') == cursor, 'programming collector lost actual accepted-write continuity')
@@ -259,6 +271,11 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(isinstance(baseline, dict) and isinstance(baseline.get('register_queue_words'), list),
             'actual programming queue baseline is unavailable')
         words = list(baseline['register_queue_words'])
+        if current=='retained-tone-ff':
+            _guard(self._ordinary(0x45B74,8)==bytes.fromhex('0001000000000000')
+                and self._ordinary(0x45B7C,40)==struct.pack('<10I',*words),
+                'retained-tone start requires the unchanged actual drained FF queue')
+            return
         if current == 'queued-zero': _guard(False, 'native zero is intermediate provenance; actual FF must precede first return')
         if current == 'queued-ff':
             cursor = (words[0]+1)&0xFFFFFFFF
@@ -299,7 +316,8 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         baseline = self._program().get('native_queue_baseline')
         _guard(isinstance(baseline, dict), 'fresh actual queue baseline is missing')
         words = list(baseline['am_words']); after = (baseline['am_cursor']+1)&0xFFFFFFFF
-        words[0], words[2], words[3] = 0x10, after, after
+        pending_tone=keytone_pending_tone.closure(self)
+        words[0], words[2], words[3] = (0x12 if pending_tone else 0x10), after, after
         index = (baseline['queue_function']-0x45BAC)//4
         words[index:index+2] = [0x08184AF9, 0x20040]
         _guard(self._ordinary(0x45BAC, 80) == struct.pack('<20I', *words),
@@ -315,6 +333,17 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         frame = hashlib.sha256(self._ordinary(FRAME_SP, 0x60)).hexdigest()
         _guard(self._frame_hash is None or frame == self._frame_hash, 'actual fresh request frame changed')
         return frame
+
+    def read_override(self,address,width,*,pc,sp=None,r2=None):
+        seal=(keytone_pending_tone.closure(self) if self.enabled and address==ADDRESS
+            and self._idle is None and self._ready() else None)
+        result=super().read_override(address,width,pc=pc,sp=sp,r2=r2)
+        if seal is not None and result==0 and self._idle is not None:
+            self._idle[keytone_pending_tone.KEY]=seal
+        return result
+
+    def validate_state(self):
+        keytone_pending_tone.validate(self)
 
     def snapshot(self):
         state = super().snapshot()
