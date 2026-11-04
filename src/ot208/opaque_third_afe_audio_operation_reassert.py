@@ -13,6 +13,7 @@ from .opaque_afe_audio_operation_reassert import (
     OpaqueAFEAudioOperationReassert, OPERATION, CONFIGURATION, FRAME_SP,
     READ_PC, STORE_PC, CONFIG_READ_PC, CONFIG_STORE_PC, PATH, _digest)
 from phoneemu.errors import Trap
+from . import third_tone_native_request as native_request
 
 
 def _guard(condition, detail):
@@ -50,17 +51,20 @@ class OpaqueThirdAFEAudioOperationReassert(OpaqueAFEAudioOperationReassert):
         return None
 
     def _context(self, pending_ff=None):
+        request,proof=native_request.from_fir(self,self._wt(),self._second())
+        handle=proof['handle_address']if proof is not None else 0x12748
+        queue=((4,3,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if proof is not None else
+            (3,2,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                3, 2, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*queue)
             and self._ordinary(0x45BAC, 56) == struct.pack('<14I',
                 0, 0, 5, 5, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
             'native fifth AM packet, FF/FF/pending-zero queue or refresh flags changed')
-        _guard(self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+        _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+            and (proof is not None or native_request.request_matches(self,request,proof)),
             'third native Wood_mid parser, active parameters or playing handle changed')
         _guard(self._ordinary(FRAME_SP + 0x14, 20) == struct.pack('<5I',
                 0x45BAC, 1, 0x580002A4, 0, 0x080D977F)
@@ -71,6 +75,8 @@ class OpaqueThirdAFEAudioOperationReassert(OpaqueAFEAudioOperationReassert):
         third, cycle, previous, low2, wt, afe, analog, old_op = (
             self._second(), self._cycle(), self._previous_cycle(), self._low2(),
             self._wt(), self._afe(), self._analog(), self._previous_operation())
+        if third.get('initial_followup_request')is not None:
+            return self._initial_metadata(third,cycle,previous,low2,wt,afe,analog,old_op)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         for state, expected, name in (
             (third, dict(captured_halfwords=16, mcu_copy_stores_complete=True, source_address=SOURCE,
@@ -148,10 +154,59 @@ class OpaqueThirdAFEAudioOperationReassert(OpaqueAFEAudioOperationReassert):
             'shared pending operation, known900 configuration or opaque analog1C changed')
         return _digest((third, cycle, previous, low2, wt, afe, analog, old_op))
 
+    def _initial_metadata(self,third,cycle,previous,low2,wt,afe,analog,old_op):
+        _,proof=native_request.from_fir(self,wt,third)
+        native_request.validate_cleanup(proof,analog,low2,wt,afe)
+        common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
+        for state,expected in((third,dict(captured_halfwords=16,mcu_copy_stores_complete=True,source_address=SOURCE,
+                destination_start=DESTINATION,copy_store_pc=FIR_STORE_PC)),
+            (old_op,dict(operation_address=OPERATION,read_pc=READ_PC,store_pc=STORE_PC,clobber_gate=PATH[-1],
+                issued=True,completed=True,operation_board_store_validated=True,operation_global_store_observed=True,
+                configuration_read_verified=True,configuration_board_store_validated=True,configuration_global_store_observed=True,
+                known_mask=1,unknown_mask=0xFFFE,representative=1))):
+            _guard(_matches(state,common|expected),'initial-order prior copy/operation history is missing')
+        _guard(native_request._exact(old_op.get('operation_partial_word'),dict(representative=1,known_mask=1,unknown_mask=0xFFFE)),
+            'previous operation upper15 uncertainty changed')
+        expected_writes=[dict(index=n,address=DESTINATION+2*n,width=2,
+            value=int.from_bytes(self._image[SOURCE-0x08000000+2*n:SOURCE-0x08000000+2*n+2],'little'),pc=FIR_STORE_PC)for n in range(16)]
+        expected_cycle=[dict(direction=d,address=CONFIGURATION,width=2,value=v,pc=p)for d,p,v in
+            (('read',0x080D8FDE,0x900),('write',0x080D8FE6,0x100),('read',0x080D8FE8,0x100),('write',0x080D8FF0,0x900))]
+        _guard(type(third.get('captured_writes'))is list and len(third['captured_writes'])==16
+            and all(native_request._exact(row,wanted)for row,wanted in zip(third['captured_writes'],expected_writes))
+            and third.get('source_sha256')==hashlib.sha256(self._image[SOURCE-0x08000000:SOURCE-0x08000000+32]).hexdigest(),
+            'the actual initial-order third16 ROM-derived output records changed')
+        for state in(cycle,previous):
+            _guard(_matches(state,common|dict(address=CONFIGURATION,completed=True,mcu_configuration_reads=2,
+                mcu_configuration_writes=2,shared_configuration_word=0x900,shared_pending_operation_word=1))
+                and type(state.get('captured_accesses'))is list and len(state['captured_accesses'])==4
+                and all(native_request._exact(row,wanted)for row,wanted in zip(state['captured_accesses'],expected_cycle))
+                and _sha(state.get('predecessor_history_sha256'))
+                and 'pending_analog_ff_before_cleanup'not in state,
+                'initial-order current/previous MED configuration records changed')
+        candidate=cycle.get('initial_followup_request')
+        _guard(_digest(candidate)==_digest(proof),'third MED lost its same sealed native request')
+        native_request.validate(self,candidate,wt)
+        _guard(cycle['predecessor_history_sha256']==_digest((third,previous,analog,low2,wt,afe)),
+            'third MED is not bound to these actual initial-order parents')
+        for key,wanted in(('captured_start',dict(address=OPERATION,width=2,value=1,pc=STORE_PC)),
+            ('captured_configuration_read',dict(address=CONFIGURATION,width=2,value=0x900,pc=CONFIG_READ_PC)),
+            ('captured_configuration_reassert',dict(address=CONFIGURATION,width=2,value=0x900,pc=CONFIG_STORE_PC))):
+            _guard(native_request._exact(afe.get(key),wanted),'original pending AFE records changed')
+        _guard(all(type(self.backing.get(a))is int and self.backing[a]==v for a,v in
+            {0x80400000:0,OPERATION:1,CONFIGURATION:0x900,0x80500208:28}.items()),
+            'actual shared AFE/analog backing changed')
+        return _digest((third,cycle,previous,low2,wt,afe,analog,old_op))
+
     def snapshot(self):
         state = super().snapshot()
         state.update(policy='MCU OUTPUT CONFINEMENT: third known-bit0 AAFEON OR1 echo; upper15 remain opaque',
             request_scope='third completed FIR/MED plus consumed fifth AM packet only; earlier operation unchanged',
             phase='second-stop-low2-cleared-before-pending-zero-dequeue',
             predecessor_history_sha256=self._parents)
+        if self._issued:
+            proof=self._second().get('initial_followup_request')
+            if proof is not None:
+                from copy import deepcopy
+                state.update(initial_followup_request=deepcopy(proof),
+                    phase='initial-order-second-stop-low2-cleared-before-pending-zero-dequeue')
         return state

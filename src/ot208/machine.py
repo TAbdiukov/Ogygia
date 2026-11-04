@@ -20,6 +20,8 @@ from .external_interrupts import ExternalInterrupts
 from .virtual_headset import VirtualHeadset
 from .voice_afe_requests import VoiceAFERequests
 from .opaque_voice_limiter_bit0 import OpaqueVoiceLimiterBit0Set
+from .voice_analog_bias_request import VoiceAnalogBiasRequest
+from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
 from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
@@ -496,6 +498,11 @@ class OT208Board:
                 self.machine.arm_opaque_control_sequence(analog_read)
                 return value
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
+        headset_ff = self.machine.headset_route_analog_ff_request
+        if headset_ff is not None and address == 0x80500208:
+            value = headset_ff.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
         if analog_power is not None:
             value = analog_power.read_override(address, width,
                 pc=reg(15), sp=reg(13))
@@ -546,6 +553,11 @@ class OT208Board:
         voice = self.machine.voice_afe_requests
         if voice is not None and address == 0x80400000:
             value = voice.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                return value
+        bias = self.machine.voice_analog_bias_request
+        if bias is not None and address == 0x8050010C:
+            value = bias.read_override(address, width, pc=reg(15), sp=reg(13))
             if value is not None:
                 return value
         receive_epoch = getattr(self.machine, 'dsp_runtime_request_epoch', None)
@@ -882,6 +894,7 @@ class OT208Board:
                                         getattr(self.machine, 'virtual_fm_no_ack', None),
                                         getattr(self.machine, 'virtual_fm_id_no_ack', None),
                                         getattr(self.machine, 'opaque_dsp_bit0_control', None),
+                                        getattr(self.machine, 'opaque_voice_limiter_bit0', None),
                                         getattr(self.machine, 'opaque_dsp_bit0_clear', None),
                                         getattr(self.machine, 'opaque_shutdown_analog_power', None),
                                         getattr(self.machine, 'opaque_shutdown_analog_low2', None),
@@ -962,6 +975,11 @@ class OT208Board:
         if (power_cycle is not None and power_cycle.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_keytone_power_output_cycle', **power_cycle.snapshot())
+            return
+        headset_ff = self.machine.headset_route_analog_ff_request
+        if (headset_ff is not None and address == 0x80500208
+                and headset_ff.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_headset_route_analog_ff_request', **headset_ff.snapshot())
             return
         second_keytone = getattr(self.machine, 'virtual_second_keytone_start', None)
         second_keytone_request = (second_keytone is not None and second_keytone.preflight_native_request(
@@ -1147,6 +1165,11 @@ class OT208Board:
         if (voice is not None and address == 0x80400000
                 and voice.write_override(address, width, value, pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_voice_afe_request', **voice.snapshot())
+            return
+        bias = self.machine.voice_analog_bias_request
+        if (bias is not None and address == 0x8050010C
+                and bias.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_voice_analog_bias_request', **bias.snapshot())
             return
         vbi = getattr(self.machine, 'vbi_pending_audio_notification', None)
         if (vbi is not None and vbi.write_override(address, width, value,
@@ -1463,6 +1486,8 @@ class OT208Machine(CoreMachine):
         self.opaque_third_afe_audio_operation_reassert = None
         self.afe_pending_audio_start = None
         self.voice_afe_requests = None
+        self.voice_analog_bias_request = None
+        self.headset_route_analog_ff_request = None
         self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
         self.vbi_second_audio_notification = None
@@ -2282,6 +2307,18 @@ class OT208Machine(CoreMachine):
             device_clock=self.device_clock,
             enabled=(p.variant == UNLOCKED_VARIANT and p.mode == 'ui-first'
                      and p.boot_inputs and p.interrupts)) if p.variant == UNLOCKED_VARIANT else None
+        if self.virtual_headset is not None and self.board.afe is not None:
+            self.voice_analog_bias_request = VoiceAnalogBiasRequest(self.firmware.data,
+                self.board.config, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                headset_snapshot=self.virtual_headset.snapshot, device_clock=self.device_clock,
+                enabled=self.virtual_headset.enabled)
+            if self.analog_audio_power_request is not None:
+                self.headset_route_analog_ff_request = HeadsetRouteAnalogFFRequest(self.firmware.data,
+                    memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                    bias_snapshot=self.voice_analog_bias_request.snapshot,
+                    headset_snapshot=self.virtual_headset.snapshot,
+                    analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                    device_clock=self.device_clock, enabled=self.virtual_headset.enabled)
         self.keypad = Keypad(on_change=self.keypad_changed)
         self._installing_boot_power = False
         self._pending_contact_irq = False
@@ -4176,6 +4213,10 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_dsp_bit0_control', None) is not None else None),
                     voice_afe_requests=(self.voice_afe_requests.snapshot()
                         if self.voice_afe_requests is not None else None),
+                    voice_analog_bias_request=(self.voice_analog_bias_request.snapshot()
+                        if self.voice_analog_bias_request is not None else None),
+                    headset_route_analog_ff_request=(self.headset_route_analog_ff_request.snapshot()
+                        if self.headset_route_analog_ff_request is not None else None),
                     opaque_voice_limiter_bit0=(self.opaque_voice_limiter_bit0.snapshot()
                         if self.opaque_voice_limiter_bit0 is not None else None),
                     opaque_dsp_bit0_clear=(self.opaque_dsp_bit0_clear.snapshot()

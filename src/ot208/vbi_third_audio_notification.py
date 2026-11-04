@@ -9,6 +9,7 @@ from .vbi_second_audio_notification import VBISecondAudioNotification, COPIES, _
 from .vbi_pending_audio_notification import PORT, STORE_PC, FRAME_SP, IDLE_ROW, CODE_WINDOWS, PREFIX_OUTPUTS
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, STORE_PC as FIR_STORE_PC
 from .afe_third_med_configuration_cycle import _matches, _sha
+from . import third_tone_native_request as native_request
 
 
 def _guard(condition, detail):
@@ -32,21 +33,24 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
         self._previous, self._analog, self._low2 = previous_vbi_snapshot, analog_power_snapshot, second_low2_snapshot
 
     def _context(self, sp):
+        request,proof=native_request.from_fir(self,self._wt(),self._second())
+        handle=proof['handle_address']if proof is not None else 0x12748
+        queue=((4,3,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if proof is not None else
+            (3,2,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
         expected = {0: 0x838, 1: 0x80320000, 2: 10, 3: 10, 4: 0x360, 5: 2, 6: 0x40, 7: 0x40,
                     13: FRAME_SP, 14: 0x08184B83, 15: STORE_PC}
         _guard(type(sp) is int and sp == FRAME_SP and all(type(self._regs(n)) is int and self._regs(n) == v
             for n, v in expected.items()), 'native third-notification operands or callback caller changed')
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                3, 2, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*queue)
             and self._ordinary(0x45BAC, 56) == struct.pack('<14I',
                 0, 0, 5, 5, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
             'the fifth consumed AM callback, actual flags or FF/FF/pending-zero queue3/2 changed')
-        _guard(self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+        _guard(self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+            and (proof is not None or native_request.request_matches(self,request,proof)),
             'the active Wood_mid parameters, MED request or playing handle changed')
         _guard(self._ordinary(FRAME_SP + 0x14, 20) == struct.pack('<5I', 0x45BAC, 1, 0x580002A4, 0, 0x080D977F)
             and self._ordinary(FRAME_SP + 0x44, 4) == struct.pack('<I', 0x40003255),
@@ -64,6 +68,8 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
         operation, third, med, previous, first, wt, afe, analog, low2 = (
             self._operation(), self._second(), self._cycle(), self._previous(), self._first(),
             self._wt(), self._afe(), self._analog(), self._low2())
+        if third.get('initial_followup_request')is not None:
+            return self._initial_parents(operation,third,med,previous,first,wt,afe,analog,low2)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         for state, expected, name in (
             (operation, dict(issued=True, completed=True, operation_address=0x80400020,
@@ -152,6 +158,57 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
             'original AFE/838 records no longer match the genuine continuously observed second-stop request')
         return _digest((operation, third, med, previous, first, wt, afe, analog, low2)), prior
 
+    def _initial_parents(self,operation,third,med,previous,first,wt,afe,analog,low2):
+        _,proof=native_request.from_fir(self,wt,third)
+        native_request.validate_cleanup(proof,analog,low2,wt,afe)
+        common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
+        for state,expected in((operation,dict(issued=True,completed=True,operation_address=0x80400020,
+                read_pc=0x0818459C,store_pc=0x081845A2,clobber_gate=0x08184B36,
+                operation_board_store_validated=True,operation_global_store_observed=True,
+                configuration_read_verified=True,configuration_board_store_validated=True,
+                configuration_global_store_observed=True,known_mask=1,unknown_mask=0xFFFE,representative=1)),
+            (third,dict(captured_halfwords=16,mcu_copy_stores_complete=True,source_address=SOURCE,
+                destination_start=DESTINATION,copy_store_pc=FIR_STORE_PC)),
+            (med,dict(address=0x80400024,completed=True,mcu_configuration_reads=2,mcu_configuration_writes=2,
+                shared_configuration_word=0x900,shared_pending_operation_word=1)),
+            (previous,dict(mcu_notification_requests=1,pending_notification=True)),
+            (first,dict(mcu_notification_requests=1,pending_notification=True))):
+            _guard(_matches(state,common|expected),'actual initial-order operation/copy/MED/earlier838 history changed')
+        for state in(operation,med):
+            candidate=state.get('initial_followup_request')
+            _guard(_digest(candidate)==_digest(proof),'third output parents do not retain the same sealed native request')
+            native_request.validate(self,candidate,wt)
+            _guard(_sha(state.get('predecessor_history_sha256')),'third output predecessor digest is missing')
+        _guard(native_request._exact(operation.get('operation_partial_word'),dict(representative=1,known_mask=1,unknown_mask=0xFFFE)),
+            'third operation lost unknown upper15')
+        expected_writes=[dict(index=n,address=DESTINATION+2*n,width=2,
+            value=int.from_bytes(self._image[SOURCE-0x08000000+2*n:SOURCE-0x08000000+2*n+2],'little'),pc=FIR_STORE_PC)for n in range(16)]
+        expected_cycle=[dict(direction=d,address=0x80400024,width=2,value=v,pc=p)for d,p,v in
+            (('read',0x080D8FDE,0x900),('write',0x080D8FE6,0x100),('read',0x080D8FE8,0x100),('write',0x080D8FF0,0x900))]
+        _guard(type(third.get('captured_writes'))is list and len(third['captured_writes'])==16
+            and all(native_request._exact(row,wanted)for row,wanted in zip(third['captured_writes'],expected_writes))
+            and third.get('source_sha256')==hashlib.sha256(self._image[SOURCE-0x08000000:SOURCE-0x08000000+32]).hexdigest()
+            and type(med.get('captured_accesses'))is list and len(med['captured_accesses'])==4
+            and all(native_request._exact(row,wanted)for row,wanted in zip(med['captured_accesses'],expected_cycle)),
+            'third source-derived16 outputs or four authored configuration records changed')
+        for state in(first,previous):
+            record=state.get('captured_request')
+            _guard(type(record)is dict and _matches(record,dict(address=PORT,width=2,value=0x838,pc=STORE_PC))
+                and type(record.get('proof'))is dict,'preserved actual earlier838 output is missing')
+        _guard(first['captured_request']['proof'].get('afe_start_pending')is True,
+            'original838 pending-start proof changed')
+        prior=previous['captured_request']['proof']
+        _guard(_sha(prior.get('predecessor_history_sha256'))
+            and type(prior.get('native_prefix_final_write_count'))is int and prior['native_prefix_final_write_count']>=9
+            and _matches(prior,dict(retained_mcu_playback_control=3))
+            and 'pending_analog_ff_before_cleanup'not in previous
+            and 'pending_analog_ff_before_cleanup'not in prior,
+            'the earlier initial-order838 prefix/cursor history changed or imported pendingFF')
+        saved=wt['request'].get('parents')
+        _guard(type(saved)is dict and saved.get('vbi')==_digest(first)and saved.get('afe')==_digest(afe),
+            'original838/AFE no longer match the actual second-stop source')
+        return _digest((operation,third,med,previous,first,wt,afe,analog,low2)),prior
+
     def _prefix(self, previous):
         state, words = self._sherif(), self._words()
         _guard(_matches(state, dict(enabled=True, active=True, firmware_sha256=UNLOCKED_IMAGE_SHA256)),
@@ -211,6 +268,8 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
         parents, previous = self._parents()
         proof = self._prefix(previous)
         proof['predecessor_history_sha256'] = parents
+        descriptor=self._second().get('initial_followup_request')
+        if descriptor is not None:proof['initial_followup_request']=copy.deepcopy(descriptor)
         self._request = dict(address=address, width=width, value=value, pc=pc, proof=proof)
         return True
 
@@ -220,7 +279,7 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
         return None
 
     def snapshot(self):
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED third MCU838 output; physical VBI delivery UNKNOWN',
             mcu_notification_requests=int(self._request is not None), pending_notification=self._request is not None,
             captured_request=copy.deepcopy(self._request), sequence_pending=False,
@@ -229,3 +288,9 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
             physical_status_irq_delivery_dsp_acknowledgements='UNKNOWN; none generated or supplied',
             playback_control='retained MCU3; no zero, response2 or additional input',
             further_notifications_reads_and_retries='unsupported; diagnostic')
+        if self._request is not None:
+            descriptor=self._request['proof'].get('initial_followup_request')
+            if descriptor is not None:
+                state.update(initial_followup_request=copy.deepcopy(descriptor),
+                    phase='initial-order-second-stop-low2-cleared-before-pending-zero-dequeue')
+        return state

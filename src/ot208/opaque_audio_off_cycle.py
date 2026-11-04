@@ -5,6 +5,7 @@ from .opaque_audio_off_control import (OpaqueDSPAudioOffControl, ADDRESS, READ_P
     STORE_PC, AM_BASE, FLAG_ADDRESS, OFF_FLAG_ADDRESS, KNOWN_MASK, UNKNOWN_MASK, PATH)
 from .opaque_second_audio_off_control import _digest, _matches
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import audio_off_pending_tone
 from phoneemu.errors import Trap
 
 
@@ -38,7 +39,11 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         stop=self._stop()
         return _matches(stop,dict(cycle_serial=self.cycle_serial,issued_notifications=7,
             completed_native_tick_events=7,event_stage=7,sequence_pending=False)) and isinstance(
-                stop.get('captured_pending_vbi839'),dict)
+                stop.get('captured_pending_vbi839'),dict) or (
+                    _matches(stop,dict(cycle_serial=self.cycle_serial,issued_notifications=7,
+                        completed_native_tick_events=7,event_stage=7,sequence_pending=False))
+                    and stop.get('pending_native_tone_on') is not None
+                    and audio_off_pending_tone.completed(stop,self._image))
 
     def _parents(self):
         previous=tuple(fn() for fn in self._prior);stop=self._stop()
@@ -79,10 +84,12 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
                 notification=19,control=2 if ordinal<7 else 0)) and type(event.get('device_tick')) is int
                 and event['device_tick']>tick,'spent notification values or chronology changed')
             tick=event['device_tick']
+        tone=audio_off_pending_tone.completed(stop,self._image)
         for key,record in (
             ('captured_native_stop_clear',dict(address=0x12749,width=1,value=0,pc=0x0813D390)),
             ('captured_native_control3',dict(address=0x5800041C,width=2,value=3,pc=0x080DCCA8)),
-            ('captured_pending_vbi839',dict(address=0x80320004,width=2,value=0x839,pc=0x080D9844))):
+            *((('captured_pending_vbi839',dict(address=0x80320004,width=2,value=0x839,pc=0x080D9844)),)
+                if not tone else ())):
             _guard(_matches(stop.get(key),record) and set(stop[key])==set(record),
                 'fresh native stop clear/control3/839 output is missing or changed')
         enqueue,dequeue=stop.get('native_shutdown_enqueue'),stop.get('native_shutdown_dequeue')
@@ -109,10 +116,15 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
 
     def _context(self):
         parents,request,cursor,slot=self._parents()
-        _guard(self._ordinary(AM_BASE,16)==struct.pack('<4I',0,0,cursor+1,cursor+1)
+        tone=self._stop().get('pending_native_tone_on') is not None
+        _guard(self._ordinary(AM_BASE,16)==struct.pack('<4I',2 if tone else 0,0,cursor+1,cursor+1)
             and self._ordinary(slot,8)==struct.pack('<2I',0x080D97F5,0)
-            and self._word(FLAG_ADDRESS,1)==self._word(OFF_FLAG_ADDRESS,1)==1,
+            and self._word(FLAG_ADDRESS,1)==(0 if tone else 1) and self._word(OFF_FLAG_ADDRESS,1)==1,
             'this actual consumed shutdown callback, queue cursor or flag bytes changed')
+        if tone:
+            for address,size in audio_off_pending_tone.WINDOWS:
+                _guard(self._ordinary(address,size)==self._image[address-0x08000000:address-0x08000000+size],
+                    'native tone callback/queue code changed during confinement')
         if self._parents_hash is not None:
             _guard(parents==self._parents_hash and request==self._request_hash,
                 'fresh stop token or earlier clear histories changed during opaque confinement')
@@ -130,9 +142,13 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         _guard(all(type(v) is int for v in (address,width,pc,sp)) and width==2 and pc==READ_PC
             and not sp&3 and 0x400054B0<=sp<sp+40<=0x40005CB0,'only the exact current native halfword clear is supported')
         entry=tuple(self._regs(n) for n in range(15))
+        tone=self._stop().get('pending_native_tone_on') is not None
+        cursor=self._stop().get('am_cursor_before')
         _guard(all(type(v) is int for v in entry) and self._regs(15)==READ_PC
-            and entry[0]==ADDRESS and entry[1]==0x45B74 and entry[2]==0x80320000
-            and entry[4]==AM_BASE and entry[5]==1 and entry[13]==sp and entry[14]==0x080D9853
+            and entry[0]==ADDRESS and entry[1]==(0x400 if tone else 0x45B74)
+            and entry[2]==(cursor+1 if tone and type(cursor)is int else 0x80320000)
+            and entry[4]==AM_BASE and entry[5]==1 and entry[13]==sp
+            and entry[14]==(0x080D983B if tone else 0x080D9853)
             and (r2 is None or type(r2) is int and r2==entry[2]),'native callback operands changed')
         _guard(self._word(sp)==AM_BASE and self._word(sp+4)==0x080D977F and self._word(sp+36)==0x40003255,
             'native dispatcher/copied-frame return chain changed')
@@ -141,6 +157,27 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         self._parents_hash,self._request_hash,self._known_hash=parents,request,known
         self._issued,self._step=True,0
         return 0  # Same-word representative only; upper14 are never learned.
+
+    def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
+        if not self.sequence_pending or self._stop().get('pending_native_tone_on') is None:
+            return super().observe_instruction(pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
+        step=self._step;expected=list(self._entry)
+        expected[1]=2 if step>=6 else 0
+        expected[13]=self._sp if step<4 else self._sp+8
+        expected[0]=1 if step>=7 else ADDRESS
+        flags=0x20000033 if step in(0,8) else 0x00000033 if step==7 else 0x40000033
+        _guard(all(type(v)is int for v in(pc,r0,r1,r2,cpsr,sp)) and pc==PATH[step]
+            and self._regs(15)==pc and tuple(self._regs(n)for n in range(15))==tuple(expected)
+            and (r0,r1,r2,sp)==(expected[0],expected[1],expected[2],expected[13]) and cpsr==flags,
+            'opaque register/flags escaped the native remaining-tone clobber sequence')
+        self._code();self._context()
+        _guard(self._ordinary(self._sp,40)==self._frame,'native remaining-tone callback frame changed')
+        if step>=3:
+            _guard(self._board_store and self._global_store,'same-word clear lacks both actual store observations')
+        self._metadata(KNOWN_MASK)
+        self._last_pc=pc
+        if step==len(PATH)-1:self._completed,self._step=True,None
+        else:self._step+=1
 
     def snapshot(self):
         state=super().snapshot()

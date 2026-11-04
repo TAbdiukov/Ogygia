@@ -62,7 +62,9 @@ RETIRED_SIM_DMA_STATUS_POLICY = 'coherent-native-boundary-prospective-retired-si
 RETIRED_SIM_CTIRQ_WAKE_POLICY = 'coherent-native-boundary-retired-sim-ctirq2-wake-v50'
 VIRTUAL_HEADSET_POLICY = 'coherent-native-boundary-virtual-headset-eint-inputs-v51'
 VOICE_AFE_REQUEST_POLICY = 'coherent-native-boundary-voice-afe-request-histories-v52'
-POLICY = 'coherent-native-boundary-confined-voice-limiter-bit0-v53'
+VOICE_LIMITER_POLICY = 'coherent-native-boundary-confined-voice-limiter-bit0-v53'
+HEADSET_BIAS_THIRD_POLICY = 'coherent-native-boundary-headset-bias-and-third-tone-source-v54'
+POLICY = 'coherent-native-boundary-headset-route-ff-request-v55'
 
 
 def state_adapter():
@@ -76,6 +78,8 @@ CLASSES = tuple('ot208.' + name for name in (
     'virtual_headset.VirtualHeadset',
     'voice_afe_requests.VoiceAFERequests',
     'opaque_voice_limiter_bit0.OpaqueVoiceLimiterBit0Set',
+    'voice_analog_bias_request.VoiceAnalogBiasRequest',
+    'headset_route_analog_ff_request.HeadsetRouteAnalogFFRequest',
     'keypad.Keypad', 'uart.UARTController', 'uart.UARTChannel', 'rtc.RTCRegisters',
     'gpio.GPIO', 'download.DownloadPorts', 'lcd.LCDController',
     'display.LCDFrameCapture', 'display.LCDFrame', 'timers.GPTTimers',
@@ -246,6 +250,8 @@ EXCLUDED.update({
     'VirtualSIMCard': ('_image', '_read', '_regs', '_sim', '_second', '_clock', '_on_irq', '_activation', '_dma', '_publication_observer'),
     'VirtualHeadset': ('_image', '_read', '_eint', '_irq_line', '_set_irq', '_clock'),
     'VoiceAFERequests': ('_image', '_read', '_regs', '_clock'),
+    'VoiceAnalogBiasRequest': ('_image', '_read', '_regs', '_headset', '_clock'),
+    'HeadsetRouteAnalogFFRequest': ('_image', '_read', '_regs', '_bias', '_headset', '_analog', '_clock'),
     'OpaqueVoiceLimiterBit0Set': ('_image', '_read', '_regs', '_cpsr', '_voice', '_wt',
         '_sherif', '_mask', '_record'),
     'OpaqueRetiredSIMDMAIRQFence': ('_image', '_timers'),
@@ -586,12 +592,28 @@ def _prior_schemas_with_voice_requests(machine):
           for config, omitted in _prior_schemas_with_headset(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_voice_limiter(machine):
     """Older archives gain only an unissued limiter confinement observer."""
     added = ('opaque_voice_limiter_bit0',)
     return ((dict(configuration(machine), state_policy=VOICE_AFE_REQUEST_POLICY), added),
         *((config, tuple(dict.fromkeys((*omitted, *added))))
           for config, omitted in _prior_schemas_with_voice_requests(machine)))
+
+
+def _prior_schemas_with_headset_bias(machine):
+    """Only an unissued bias owner and unissued/legacy third FIR can migrate."""
+    added = ('voice_analog_bias_request',)
+    return ((dict(configuration(machine), state_policy=VOICE_LIMITER_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_voice_limiter(machine)))
+
+
+def _prior_schemas(machine):
+    """A newly observed same-word route output requires a fresh native store."""
+    added = ('headset_route_analog_ff_request',)
+    return ((dict(configuration(machine), state_policy=HEADSET_BIAS_THIRD_POLICY), added),
+        *((config, tuple(dict.fromkeys((*omitted, *added))))
+          for config, omitted in _prior_schemas_with_headset_bias(machine)))
 
 
 def configuration_variants(machine):
@@ -661,8 +683,11 @@ def before_save(machine):
     _boundary(machine)
     _scaffold_optional(machine)
     if machine.audio_runtime_epochs is not None:
+        from .wt_tone_off_completion import validate_pending_tone_completion
         for row in machine.audio_runtime_epochs.epochs:
             row.stop.validate_state()
+            validate_pending_tone_completion(row.stop, row.off)
+            row.program.validate_state()
     _validate_cold_first_tone(machine)
     _validate_cold_receive(machine)
     _validate_native_cancellation(machine)
@@ -688,6 +713,9 @@ def before_save(machine):
     validate_headset(machine)
     _validate_voice_afe_requests(machine)
     _validate_voice_limiter(machine)
+    _validate_voice_bias(machine)
+    _validate_headset_ff(machine)
+    _validate_third_followup(machine)
     if machine.flash_bus is not None:
         machine.flash_bus.restore()  # Retire temporary bus overlays, not commands.
     meter = machine.instruction_meter
@@ -757,18 +785,26 @@ def validate_archive(machine, manifest, blobs):
     legacy_cold_receive = False
     prior_card_dma_field = False
     legacy_cold_followup = False
+    legacy_third_followup = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            legacy_third_followup = config['state_policy'] != HEADSET_BIAS_THIRD_POLICY
             if ('virtual_headset' in nodes[root['ref']]['attrs']
-                    and config['state_policy'] not in (VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY)):
+                    and config['state_policy'] not in (VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY, VOICE_LIMITER_POLICY, HEADSET_BIAS_THIRD_POLICY)):
                 raise ValueError('Legacy OT208 archive cannot supply future headset actions')
             if ('voice_afe_requests' in nodes[root['ref']]['attrs']
-                    and config['state_policy'] != VOICE_AFE_REQUEST_POLICY):
+                    and config['state_policy'] not in (VOICE_AFE_REQUEST_POLICY, VOICE_LIMITER_POLICY, HEADSET_BIAS_THIRD_POLICY)):
                 raise ValueError('Legacy OT208 archive cannot supply future voice requests')
-            if 'opaque_voice_limiter_bit0' in nodes[root['ref']]['attrs']:
+            if ('opaque_voice_limiter_bit0' in nodes[root['ref']]['attrs']
+                    and config['state_policy'] not in (VOICE_LIMITER_POLICY, HEADSET_BIAS_THIRD_POLICY)):
                 raise ValueError('Legacy OT208 archive cannot supply future voice limiter history')
+            if ('voice_analog_bias_request' in nodes[root['ref']]['attrs']
+                    and config['state_policy'] != HEADSET_BIAS_THIRD_POLICY):
+                raise ValueError('Legacy OT208 archive cannot supply future microphone bias requests')
+            if 'headset_route_analog_ff_request' in nodes[root['ref']]['attrs']:
+                raise ValueError('Legacy OT208 archive cannot supply a future headset-route FF request')
             additions.update(omitted)
-            if config['state_policy'] in (RETIRED_SIM_CTIRQ_WAKE_POLICY, VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY):
+            if config['state_policy'] in (RETIRED_SIM_CTIRQ_WAKE_POLICY, VIRTUAL_HEADSET_POLICY, VOICE_AFE_REQUEST_POLICY, VOICE_LIMITER_POLICY, HEADSET_BIAS_THIRD_POLICY):
                 break
             if (config['state_policy'] != RETIRED_SIM_DMA_STATUS_POLICY
                     and any(field in nodes[root['ref']]['attrs'] for field in
@@ -875,6 +911,11 @@ def validate_archive(machine, manifest, blobs):
                 if '_cold_followup_request' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 FIR archive cannot supply a future cold MED receipt')
                 required.discard('_cold_followup_request')
+            elif cls.__name__ == 'DSPThirdUpsampleFIRCopy' and legacy_third_followup:
+                if '_initial_followup_request' in node.get('attrs', {}):
+                    raise ValueError('Legacy OT208 archive cannot supply a future third-tone descriptor')
+                required.discard('_initial_followup_request')
+                machine._state_restore_contract['legacy_third_followup'] = True
             elif cls.__name__ == 'VirtualSIMCard' and prior_card_dma_field:
                 if '_dma_request' not in node.get('attrs', {}):
                     required.discard('_dma_request')
@@ -1300,8 +1341,110 @@ def _validate_voice_limiter(machine, *, pristine=False):
         raise ValueError('Legacy OT208 state cannot reconstruct a limiter read')
 
 
+def _validate_voice_bias(machine, *, pristine=False):
+    from .voice_analog_bias_request import VoiceAnalogBiasRequest
+    owner = machine.voice_analog_bias_request
+    selected = machine.virtual_headset is not None and machine.board.afe is not None
+    if not selected:
+        if owner is not None:
+            raise ValueError('OT208 microphone bias request lacks its selected board')
+        return
+    if type(owner) is not VoiceAnalogBiasRequest or owner.enabled is not machine.virtual_headset.enabled:
+        raise ValueError('OT208 microphone bias request differs from its accessory capability')
+    owner.validate_state()
+    if owner.backing is not machine.board.config:
+        raise ValueError('OT208 microphone bias configuration alias split')
+    for callback, target, method in ((owner._read, machine, 'read'),
+            (owner._headset, machine.virtual_headset, 'snapshot'),
+            (owner._clock, machine, 'device_clock')):
+        if (getattr(callback, '__self__', None) is not target
+                or getattr(callback, '__func__', None) is not getattr(type(target), method)):
+            raise ValueError('OT208 microphone bias observer lost its actual source binding')
+    if pristine and owner._requests:
+        raise ValueError('Legacy OT208 state cannot reconstruct a microphone bias store')
+    if owner._requests and owner._requests[-1]['device_tick'] > machine.device_clock():
+        raise ValueError('OT208 microphone bias history is ahead of its device clock')
+
+
+def _validate_headset_ff(machine, *, pristine=False):
+    from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
+    from phoneemu.errors import Trap
+    owner = machine.headset_route_analog_ff_request
+    selected = machine.voice_analog_bias_request is not None and machine.analog_audio_power_request is not None
+    if not selected:
+        if owner is not None:
+            raise ValueError('OT208 headset route request lacks its native analog sources')
+        return
+    if type(owner) is not HeadsetRouteAnalogFFRequest or owner.enabled is not machine.virtual_headset.enabled:
+        raise ValueError('OT208 headset route request differs from its selected accessory')
+    for callback, target, method in ((owner._read, machine, 'read'),
+            (owner._bias, machine.voice_analog_bias_request, 'snapshot'),
+            (owner._headset, machine.virtual_headset, 'snapshot'),
+            (owner._analog, machine.analog_audio_power_request, 'snapshot'),
+            (owner._clock, machine, 'device_clock')):
+        if (getattr(callback, '__self__', None) is not target
+                or getattr(callback, '__func__', None) is not getattr(type(target), method)):
+            raise ValueError('OT208 headset route request lost its actual source binding')
+    try:
+        owner.validate_state()
+    except Trap as error:
+        raise ValueError('Invalid OT208 headset route request: ' + str(error)) from error
+    if pristine and owner._request is not None:
+        raise ValueError('Legacy OT208 state cannot reconstruct a headset-route output')
+    if owner._request is not None and owner._request['proof']['device_tick'] > machine.device_clock():
+        raise ValueError('OT208 headset-route request is ahead of its device clock')
+
+
+def _validate_third_followup(machine, *, legacy=False):
+    owner = machine.dsp_third_upsample_fir_copy
+    if owner is None:
+        return
+    from .third_tone_native_request import legacy_without_initial_followup, validate_retained, validate
+    from .virtual_wt_stop_service import _digest
+    from phoneemu.errors import Trap
+    try:
+        if not hasattr(owner, '_initial_followup_request'):
+            raise ValueError('OT208 third FIR lost its nullable native descriptor field')
+        if legacy and (owner._initial_followup_request is not None
+                       or not legacy_without_initial_followup(owner)):
+            raise ValueError('Legacy OT208 third FIR cannot reconstruct a native follow-up descriptor')
+        validate_retained(owner)
+        med = machine.afe_third_med_configuration_cycle
+        operation = machine.opaque_third_afe_audio_operation_reassert
+        vbi = machine.vbi_third_audio_notification
+        records = med._records if med is not None else []
+        issued = operation is not None and operation._issued
+        request = vbi._request if vbi is not None else None
+        if type(records) is not list or type(issued) is not bool or request is not None and type(request) is not dict:
+            raise ValueError('OT208 third native programming prefix has untyped progress')
+        if records or issued or request is not None:
+            if len(owner._copy._writes) != 16:
+                raise ValueError('OT208 third MED/operation/VBI lacks all sixteen native FIR stores')
+        if issued or request is not None:
+            if len(records) != 4:
+                raise ValueError('OT208 third operation/VBI lacks its four native MED accesses')
+        if request is not None and (operation is None or operation._completed is not True):
+            raise ValueError('OT208 third VBI precedes native operation-register disposal')
+        descriptor = owner._initial_followup_request
+        if descriptor is not None and request is not None:
+            proof = request.get('proof') if type(request) is dict else None
+            candidate = proof.get('initial_followup_request') if type(proof) is dict else None
+            if type(candidate) is not dict or _digest(candidate) != _digest(descriptor):
+                raise ValueError('OT208 third VBI lost or changed its actual owned follow-up descriptor')
+            validate(owner, candidate, owner._wt())
+    except Trap as error:
+        raise ValueError('Invalid OT208 third-tone native source: ' + str(error)) from error
+
+
 def after_load(machine):
     contract = machine._state_restore_contract
+    if 'voice_analog_bias_request' in contract.get('added_components', ()):
+        bias = machine.voice_analog_bias_request
+        if bias is not None:
+            bias.validate_state()
+            if bias._requests:
+                raise ValueError('New OT208 bias observer cannot contain reconstructed history')
+            bias.backing = machine.board.config
     if 'voice_afe_requests' in contract.get('added_components', ()):
         voice = machine.voice_afe_requests
         if voice is not None:
@@ -1430,6 +1573,11 @@ def after_load(machine):
         pristine=('voice_afe_requests' in contract.get('added_components', ())))
     _validate_voice_limiter(machine,
         pristine=('opaque_voice_limiter_bit0' in contract.get('added_components', ())))
+    _validate_voice_bias(machine,
+        pristine=('voice_analog_bias_request' in contract.get('added_components', ())))
+    _validate_headset_ff(machine,
+        pristine=('headset_route_analog_ff_request' in contract.get('added_components', ())))
+    _validate_third_followup(machine, legacy=contract.get('legacy_third_followup', False))
     _validate_sim_t0_publication(machine)
     _validate_published_sim_dma_irq_fence(machine)
     _validate_native_cancellation(machine)

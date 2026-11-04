@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from .audio_runtime_epochs import AudioEpoch,ALIASES
 from .virtual_wt_stop_service import _digest
+from .wt_tone_off_completion import validate_pending_tone_completion
 
 ACTOR_CLASSES=dict(stop='virtual_wt_stop_cycle.VirtualWTStopCycle',off='opaque_audio_off_cycle.OpaqueDSPAudioOffCycle',
     shutdown='analog_shutdown_cycle.AnalogShutdownCycle',program='native_audio_programming_epoch.NativeAudioProgrammingEpoch',
@@ -112,6 +113,8 @@ def validate_epochs(machine,ledger,power_ledger):
     for index,row in enumerate(manager.epochs):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
         stop.validate_state()
+        validate_pending_tone_completion(stop,off)
+        program.validate_state()
         require(all(type(actor.enabled) is bool and actor.enabled==(expected_enabled if name in ('stop','tone') else True)
             for name,actor in ((name,getattr(row,name)) for name in ALIASES)),'actor policy differs from selected profile')
         previous_stops=(*fixed_stops,*(old.stop for old in manager.epochs[:index]))

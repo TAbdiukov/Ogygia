@@ -483,3 +483,17 @@ four-output window. Median process CPU falls31.964%, from18.2578125 to
 12.421875 seconds. All complete83801-node graphs and245 ordered events match
 exactly, and every normal state roundtrip passes. This scoped result is not
 combined with the trace figures above or claimed as overall frame/boot speed.
+
+## Rejected smaller SHERIF control view
+
+A development experiment projected only the five authority fields needed by
+the limiter guard. It used the actual pre-limiter state,218 known words and
+four balanced reference/candidate/candidate/reference trials of10000 metadata
+queries each. All projected fields and the complete controller diagnostic
+remained unchanged; no firmware instruction or hardware input was executed.
+
+Median process CPU fell only5.714%, with the first candidate trial slower than
+the first reference. This metadata-only result does not establish an emulator
+speed improvement. The smaller view was not implemented; existing complete
+snapshots and source bindings are preserved. Evidence is external at
+`research/sherif-control-view-benchmark-20261104/report.json`.

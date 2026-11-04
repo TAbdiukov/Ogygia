@@ -12,6 +12,8 @@ from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _dige
     AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
     ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import program_pending_tone
+from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
 
 
 def _guard(condition, detail):
@@ -39,12 +41,19 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
     def _ready(self):
         stop, shutdown = self._wt(), self._shutdown()
         return (_matches(stop, dict(cycle_serial=self.cycle_serial-1, issued_notifications=7, native_state2_observed=True))
-            and _matches(shutdown, dict(cycle_serial=self.cycle_serial-1, representative=0x1C, sequence_pending=False))
-            and _matches(shutdown.get('low2_clear'), dict(completed=True)))
+            and ((_matches(shutdown, dict(cycle_serial=self.cycle_serial-1, representative=0x1C, sequence_pending=False))
+                and _matches(shutdown.get('low2_clear'), dict(completed=True)))
+                or stop.get('pending_native_tone_on') is not None))
+
+    def _known_configuration(self):
+        if self._wt().get('pending_native_tone_on') is not None:
+            return 0x13C if len(self._med_records) in (2,3) else 0x93C
+        return super()._known_configuration()
 
     def _parents(self):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
+        pending_tone=program_pending_tone.source(self)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         counts = {'fir': self.cycle_serial-1, 'med': self.cycle_serial-2,
             'operation': self.cycle_serial-2, 'vbi': self.cycle_serial-1}
@@ -102,18 +111,19 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
             and _matches(off, common | dict(cycle_serial=serial, issued=True, completed=True, known_mask=3, unknown_mask=0xFFFC,
                 board_store_validated=True, global_store_observed=True))
-            and _matches(shutdown, common | dict(cycle_serial=serial, representative=0x1C,
+            and (pending_tone is not None or _matches(shutdown, common | dict(cycle_serial=serial, representative=0x1C,
                 known_mask=0x1F, unknown_mask=0xFFE0))
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
-                board_store_validated=True, global_store_observed=True))
-            and _matches(analog, common | dict(authored_configuration_word=0x1C, documented_rw_control_mask=0x1F))
-            and _matches(analog.get('partial_control_word'), dict(representative=0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+                board_store_validated=True, global_store_observed=True)))
+            and _matches(analog, common | dict(authored_configuration_word=0xFF if pending_tone else 0x1C, documented_rw_control_mask=0x1F))
+            and _matches(analog.get('partial_control_word'), dict(representative=0x1F if pending_tone else 0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1)),
             'fresh native stop/off/shutdown source or original AFE ownership is incomplete')
         _guard(_matches(stop.get('request'), dict(source='continuously-observed-native-stop-cycle', cycle_serial=serial))
-            and off.get('stop_request_sha256') == shutdown.get('stop_request_sha256') == _digest(stop['request'])
+            and off.get('stop_request_sha256') == _digest(stop['request'])
+            and (pending_tone is not None or shutdown.get('stop_request_sha256') == _digest(stop['request']))
             and isinstance(stop.get('virtual_inputs'), list) and len(stop['virtual_inputs']) == 7
             and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
                 notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(stop['virtual_inputs'])),
@@ -121,13 +131,15 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         ledger = analog.get('captured_shutdown_cycle_low2')
         expected = dict(cycle_serial=serial, address=0x80500208, width=2, value=0x1C, pc=0x081842BC,
             source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
-        _guard(isinstance(ledger, list) and len(ledger) == serial-2 and ledger[-1] == expected
+        _guard((pending_tone is not None or isinstance(ledger, list) and len(ledger) == serial-2 and ledger[-1] == expected
             and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
-            and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger)
+            and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger))
             and all(type(self.backing.get(a)) is int and self.backing[a] == v for a, v in
-                {0x80400000: 0, OPERATION: 1, CONFIGURATION: self._known_configuration(), 0x80500208: 0x1C}.items()),
+                {0x80400000: 1 if pending_tone else 0, OPERATION: 1, CONFIGURATION: self._known_configuration(),
+                    0x80500208: 0xFF if pending_tone else 0x1C}.items()),
             'fresh append-only shutdown ledger or current authored/opaque AFE knowledge changed')
         result = _digest((fixed, stop, off, shutdown, analog, afe))
+        if pending_tone is not None:result=_digest((fixed,stop,off,shutdown,analog,afe,pending_tone))
         _guard(self._parents_hash is None or result == self._parents_hash,
             'this epoch\'s actual programming source histories changed after its first accepted store')
         return result
@@ -144,15 +156,17 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
             and self._u32(MED_SP+0xA4) == 0x127D8, 'fresh native MED asset/format/null channels/caller changed')
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
+        pending_tone=program_pending_tone.source(self)
         dequeue = self._wt().get('native_shutdown_dequeue')
         _guard(producer == consumer and _matches(dequeue, dict(cycle_serial=self.cycle_serial-1, cursor=consumer))
-            and self._u16_am_state() == 0 and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000'),
+            and self._u16_am_state() == (2 if pending_tone else 0)
+            and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000'),
             'fresh consumed native shutdown token or pending-start flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         words = struct.unpack('<10I', queue)
-        _guard(((words[0]-words[1])&0xFFFFFFFF) == 1
+        _guard(((words[0]-words[1])&0xFFFFFFFF) == (0 if pending_tone else 1)
             and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
-            and words[3+2*((words[0]-1)&3)] == 0,
+            and words[3+2*((words[0]-1)&3)] == (0xFF if pending_tone else 0),
             'new actual wrapped queued-zero producer/source is absent')
         slot = AM_BASE+16+8*(producer&7)
         if self._native_am_before is None:
@@ -168,10 +182,44 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
 
     def write_override(self, address, width, value, *, pc, sp=None):
         fresh = self._request is None
+        pending_tone=(program_pending_tone.source(self) if self.enabled and fresh and pc==FIR_PC and self._ready() else None)
         result = super().write_override(address, width, value, pc=pc, sp=sp)
         if result and fresh and self._request is not None:
             self._request.update(source='continuously-observed-native-programming-store', cycle_serial=self.cycle_serial)
+            if pending_tone is not None:self._request[program_pending_tone.KEY]=pending_tone
         return result
+
+    def validate_state(self):
+        program_pending_tone.validate(self)
+
+    def _admit_med(self,direction,address,width,value,pc,sp):
+        if self._wt().get('pending_native_tone_on') is None:
+            return super()._admit_med(direction,address,width,value,pc,sp)
+        index=len(self._med_records)
+        steps=(('read',0x080D8FDE,0x93C),('write',0x080D8FE6,0x13C),
+            ('read',0x080D8FE8,0x13C),('write',0x080D8FF0,0x93C))
+        _guard(self._request is not None and index<4 and len(self._fir._writes)==16 and self._invalid is None,
+            'pending-tone MED configuration requires its actual sixteen-word copy')
+        _guard(all(type(v)is int for v in(address,width,value,pc,sp))
+            and (address,width,direction,pc,value,sp)==(CONFIGURATION,2,*steps[index],MED_SP),
+            'only the native known93C/13C R/W configuration sequence is supported')
+        r1,r2=((SOURCE+32,DESTINATION+32),(0x13C,0xC00),(0x13C,0xC00),(0x93C,0x800))[index]
+        expected={0:CONFIGURATION,1:r1,2:r2,3:0x88,4:64,5:2,13:MED_SP,14:MED_RETURN|1,15:pc}
+        _guard(all(type(self._regs(n))is int and self._regs(n)==v for n,v in expected.items()),
+            'native pending-tone configuration operands changed')
+        self._med_context();self._parents()
+        if direction=='write':self.backing[CONFIGURATION]=value
+        self._med_records.append(dict(direction=direction,address=address,width=width,value=value,pc=pc))
+        self._phase='await-enqueue' if len(self._med_records)==4 else 'med'
+
+    def read_override(self,address,width,*,pc,sp=None,r2=None):
+        if self.enabled and self._request is not None and self._wt().get('pending_native_tone_on') is not None:
+            if address==CONFIGURATION and len(self._med_records)<4:
+                value=(0x93C,0x13C,0x13C,0x93C)[len(self._med_records)]
+                _guard(r2 is None or type(r2)is int and r2==self._regs(2),'configuration read operands changed')
+                self._admit_med('read',address,width,value,pc,sp)
+                return value
+        return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
 
     def _notification_proof(self, sp):
         proof = super()._notification_proof(sp)

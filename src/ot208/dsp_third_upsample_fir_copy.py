@@ -12,6 +12,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 from .dsp_upsample_fir_copy import (
     DSPUpsampleFIRCopy, DESTINATION, SOURCE, WORD_COUNT, STORE_PC, FRAME_SP)
 from .dsp_second_upsample_fir_copy import WINDOWS
+from . import third_tone_native_request as native_request
 
 
 def _guard(condition, detail):
@@ -45,6 +46,7 @@ class DSPThirdUpsampleFIRCopy:
         self._analog, self._low2 = analog_power_snapshot, second_low2_clear_snapshot
         self._wt, self._afe = second_wt_snapshot, afe_start_snapshot
         self._parents = None
+        self._initial_followup_request = None
 
     @property
     def sequence_pending(self):
@@ -53,34 +55,41 @@ class DSPThirdUpsampleFIRCopy:
     def _ordinary(self, address, size):
         return self._copy._ordinary(address, size)
 
-    def _context(self):
+    def _context(self,proof=None):
+        initial=proof is not None
+        handle=proof['handle_address']if initial else 0x12748
+        request=proof['med_request_address']if initial else 0x127D8
+        queue=((4,3,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if initial else
+            (3,2,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
+        if initial:
+            _guard(self._ordinary(0x6B624,4)==struct.pack('<I',handle),
+                'registered third-tone object changed after its first store')
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                3, 2, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*queue)
             and self._ordinary(0x45BAC, 48) == struct.pack('<12I',
                 0, 0, 4, 4, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0),
             'native flags, retained FF/FF/pending-zero queue or consumed AM4/4 packets changed')
         _guard(self._ordinary(0x40006594, 4) == struct.pack('<I', 0x280AC)
             and self._ordinary(0x280AC + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MED\0'
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._ordinary(FRAME_SP + 0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
-            and self._ordinary(FRAME_SP + 0x24, 4) == struct.pack('<I', 0x12748),
+            and self._ordinary(FRAME_SP + 0x24, 4) == struct.pack('<I', handle),
             'fresh native MED playing handle, active Wood_mid parameters or open frame changed')
-        _guard(self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+        _guard(native_request.request_matches(self,request,proof)
             and self._ordinary(0x1C54C + 8, 4) == struct.pack('<I', 0x082929EE)
             and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I',
                 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', 0x127D8),
+            and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', request),
             'third native MED asset/length/format and originating request frame changed')
         for address, size in WINDOWS + ((0x080D9740, 0x52), (0x080D9048, 0xC), (0x081844F4, 0xC)):
             offset = address - 0x08000000
             _guard(self._ordinary(address, size) == self._copy._image[offset:offset + size],
                 'native new-open, stop, flag producer or MED caller code changed')
 
-    def _metadata(self):
+    def _metadata(self,proof=None):
         first, second, analog, low2, wt, afe = (
             self._first(), self._second(), self._analog(), self._low2(), self._wt(), self._afe())
         expected_writes = [dict(index=n, address=DESTINATION + 2 * n, width=2,
@@ -94,6 +103,14 @@ class DSPThirdUpsampleFIRCopy:
                 and state.get('captured_writes') == expected_writes
                 and all(all(type(row.get(k)) is int for k in row) for row in state['captured_writes']),
                 'the intact ' + name + '16 source-derived copy records are required')
+        if proof is not None:
+            native_request.validate(self,proof,wt)
+            native_request.validate_cleanup(proof,analog,low2,wt,afe)
+            parents=_digest((first,second,analog,low2,wt,afe))
+            _guard(parents==proof['source_history_sha256']
+                and (self._parents is None or self._parents==parents),
+                'actual initial-order predecessors changed during third FIR copy')
+            return parents
         _guard(isinstance(second.get('first_copy_and_predecessor_history_sha256'), str)
             and len(second['first_copy_and_predecessor_history_sha256']) == 64
             and isinstance(second.get('pending_analog_ff_before_cleanup'), dict),
@@ -164,11 +181,15 @@ class DSPThirdUpsampleFIRCopy:
             return False  # Earlier loops retain their original, separate owners.
         _guard(len(self._copy._writes) < WORD_COUNT,
             'the third bounded copy is complete; a fourth invocation remains unsupported')
-        self._context()
-        parents = self._metadata()
+        descriptor=self._initial_followup_request
+        if descriptor is None and native_request.initial_order(self._analog()):
+            descriptor=native_request.capture(self,wt,address=address,width=width,value=value,pc=pc,sp=sp)
+        self._context(descriptor)
+        parents = self._metadata(descriptor)
         accepted = self._copy.write_override(address, width, value, pc=pc, sp=sp)
         if accepted and self._parents is None:
             self._parents = parents
+            self._initial_followup_request = descriptor
         return accepted
 
     def read_override(self, address, width, *, pc=None, sp=None, r2=None):
@@ -176,7 +197,7 @@ class DSPThirdUpsampleFIRCopy:
 
     def snapshot(self):
         copy_state = self._copy.snapshot()
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED third native MCU FIR output after second-stop software cleanup',
             scope='one additional16-H16 copy only; first and second histories remain separate',
             source_address=SOURCE, source_size=32, source_sha256=copy_state['source_sha256'],
@@ -189,6 +210,12 @@ class DSPThirdUpsampleFIRCopy:
             sequence_pending=False, physical_dsp_memory_readback='UNKNOWN; no reads supplied',
             dsp_execution_results_acknowledgements_irqs='unimplemented; no new input or completion supplied',
             further_copies_and_queued_zero='unsupported; diagnostic')
+        if self._initial_followup_request is not None:
+            from copy import deepcopy
+            state.update(initial_followup_request=deepcopy(self._initial_followup_request),
+                phase='initial-order-second-stop-low2-cleared-before-pending-zero-dequeue',
+                pending_register_queue='4/3 with FF,zero,FF,zero; last zero remains pending')
+        return state
 
     def trace_snapshot(self):
         return self.snapshot()

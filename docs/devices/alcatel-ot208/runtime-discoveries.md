@@ -3433,3 +3433,36 @@ transactions and the keypad remain unchanged; the full109293-node pre-store
 state restores exactly. Microphone/ADC classification and the
 [eight call cases](sos-test-matrix.md) remain open. See
 [headset evidence](virtual-headset.md).
+
+**CONFIRMED:** initial-order SIM playback now executes its actual16 FIR stores,
+four MED configuration accesses, confined operation reassertion and838 output.
+Its new packet has identifier3; all27 semantic bytes and all36 owned bytes are
+validated. Later OP/VBI checks use retained evidence after MED frees the
+packet. Native idle/start replies for this next tone remain a separate stage.
+See [initial-order programming](third-tone-initial-request.md).
+
+**CONFIRMED:** no-SIM cleanup retains the independent AM tone bit. Its AudioOff
+callback leaves AM2, skips839 and still performs the native low2 control echo;
+the actual MIDI player then stores state2. The next programming sequence runs
+with voice active, no fabricated analog shutdown, and native CON1
+93C→13C→93C. Its next idle/start wait is separate virtual-input acceptance.
+See [AudioOff](audio-off-with-native-tone.md),
+[native completion](native-midi-end-with-pending-tone.md) and
+[programming with a retained tone](programming-with-native-tone.md).
+
+**CONFIRMED:** headset handling emits two native microphone-bias20 stores,
+completes its AUX/polarity/deferred handler, and reasserts the already authored
+analogFF through its native queue. This records a distinct CPU output without
+changing existing analog authority or learning unknown upper bits. The task's
+IDLE name has nonzero bytes after its NUL; those bytes are retained and hashed,
+not assumed zero. The next actual ADC request selects channel2/mask4 and
+remains diagnostic until a separately selected test input is supported.
+See [bias requests](voice-analog-bias-request.md) and
+[route output](headset-route-analog-ff.md).
+
+The coherent V55 integration gate restores genuine SIM initial-order and
+headset histories and executes the next authored outputs:11 cases pass,
+0 skip,391.16s. A separate no-SIM VBI/completed-lifetime/normal-archive
+and missing-seal rejection case passes,0 skip,30.67s. Both use immutable
+source tree ca5502cb with the external ALNL1 image; its hashes stay exact.
+These12 cases validate the combined boundary, not the open call matrix.

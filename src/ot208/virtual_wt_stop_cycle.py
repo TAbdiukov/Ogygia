@@ -9,6 +9,7 @@ import struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from . import wt_pending_tone
+from .wt_tone_off_completion import native_completion
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
     OBJECT, FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
 
@@ -210,7 +211,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if pc == STOP_PC and not self._ready(): return False
         if pc == END_COMMIT and self._end_store:
             if self._invalid is not None: return False
-            _guard(self._event == self._completed == 7 and self._stage == 7 and len(self._inputs) == 7
+            tone=native_completion(self)
+            _guard(tone or self._event == self._completed == 7 and self._stage == 7 and len(self._inputs) == 7
                 and self._tick_done and self._hisr_done and self._shutdown_dequeue is not None
                 and self._ordinary(OBJECT, 2) == b'\x02\0' and self._u16(AM_BASE) == 0
                 and self._u32(PRODUCER) == self._u32(CONSUMER) == (self._am_cursor+1)&0xFFFFFFFF

@@ -58,6 +58,58 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
     def _metadata(self):
         return self._program._operation_metadata()
 
+    def _tone_configuration(self):
+        request=self._program._request
+        return (isinstance(request,dict) and 'pending_native_tone_source' in request)
+
+    def read_override(self,address,width,*,pc,sp=None,r2=None):
+        if not self._tone_configuration() or not self.sequence_pending:
+            return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
+        _guard(all(type(v)is int for v in(address,width,pc,sp))
+            and (address,width,pc,sp)==(CONFIGURATION,2,0x081845A4,0x40005C14)
+            and self._last_pc==pc and not self._config_read and self._board_op and self._global_op
+            and (r2 is None or type(r2)is int and r2==1),
+            'only the following known93C read may clobber the operation register')
+        self._unchanged();self._config_read=True
+        return 0x93C
+
+    def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
+        if not self._tone_configuration() or not self.sequence_pending:
+            return super().observe_instruction(pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
+        from .opaque_afe_audio_operation_reassert import PATH
+        step=self._step;expected=list(self._entry)
+        expected[2]=1 if step<4 else 0x24F if step==5 else 0x93C
+        if step>=1:expected[3]=1
+        if step>=9:expected[0]=0x93C
+        flags=0x40000033 if step in(7,8) else 0x33
+        _guard(all(type(v)is int for v in(pc,r0,r1,r2,cpsr,sp)) and pc==PATH[step]
+            and self._regs(15)==pc and tuple(self._regs(n)for n in range(15))==tuple(expected)
+            and (r0,r1,r2,sp,cpsr)==(expected[0],OPERATION,expected[2],0x40005C14,flags),
+            'unknown operation bits escaped the known93C native clobber path')
+        self._unchanged()
+        if step>=3:_guard(self._board_op and self._global_op,'operation echo lacks both actual store observations')
+        if step>=4:_guard(self._config_read,'actual known93C read has not clobbered the operation register')
+        if step>=10:_guard(self._board_config and self._global_config,'configuration reassert lacks both actual observations')
+        self._last_pc=pc
+        if step==len(PATH)-1:self._completed,self._step=True,None
+        else:self._step+=1
+
+    def _store(self,address,width,value,pc,sp):
+        if not self._tone_configuration():return super()._store(address,width,value,pc,sp)
+        operation=pc==0x081845A2
+        expected=(OPERATION,2,1,0x081845A2,0x40005C14) if operation else (CONFIGURATION,2,0x93C,0x081845B0,0x40005C14)
+        _guard(self.sequence_pending and all(type(v)is int for v in(address,width,value,pc,sp))
+            and (address,width,value,pc,sp)==expected and self._last_pc==pc,
+            'only the same-word OR1 and actual known93C reassert stores are supported')
+        self._unchanged()
+        return operation
+
+    def snapshot(self):
+        state=super().snapshot()
+        if self._tone_configuration():
+            state['effects']='same-word partial echo and known93C configuration only; original pending-start history unchanged'
+        return state
+
 
 class NativeAudioProgrammingCycle:
     hook_pcs = (*ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT)

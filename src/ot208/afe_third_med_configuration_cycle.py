@@ -8,6 +8,7 @@ from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .afe_med_configuration_cycle import CONFIGURATION, OPERATION, FRAME_SP, STEPS, RETURN_PC, WINDOWS
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, WORD_COUNT, STORE_PC
+from . import third_tone_native_request as native_request
 
 
 def _guard(condition, detail):
@@ -68,6 +69,10 @@ class AFEThirdMEDConfigurationCycle:
         return isinstance(third, dict) and third.get('mcu_copy_stores_complete') is True
 
     def _context(self, stage, pc, sp):
+        request,proof=native_request.from_fir(self,self._wt(),self._third())
+        handle=proof['handle_address']if proof is not None else 0x12748
+        queue=((4,3,0x80500208,255,0x80500208,0,0x80500208,255,0x80500208,0)if proof is not None else
+            (3,2,0x80500208,255,0x80500208,255,0x80500208,0,0,0))
         r1, r2 = ((SOURCE + 32, DESTINATION + 32), (0x100, 0xC00),
                   (0x100, 0xC00), (0x900, 0x800))[stage]
         expected = {0: CONFIGURATION, 1: r1, 2: r2, 3: 0x88, 4: 0x40, 5: 2,
@@ -77,22 +82,21 @@ class AFEThirdMEDConfigurationCycle:
             'native configuration operands, third FIR endpoints or MED caller changed')
         _guard(self._ordinary(FRAME_SP, 16) == struct.pack('<4I', 0x6B634, 0, 0, 0x08188097)
             and self._ordinary(FRAME_SP + 0x14, 0x1C) == struct.pack('<7I',
-                0x1C54C, 3, 0x0816CC6D, 0x6B5F4, 0x12748, 0x0813D2F9, 0x0813D36D)
+                0x1C54C, 3, 0x0816CC6D, 0x6B5F4, handle, 0x0813D2F9, 0x0813D36D)
             and self._ordinary(FRAME_SP + 0x8C, 0x14) == struct.pack('<5I',
                 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', 0x127D8),
+            and self._ordinary(FRAME_SP + 0xA4, 4) == struct.pack('<I', request),
             'native MED frame, asset, parser or return chain changed')
         _guard(self._ordinary(0x40006594, 4) == struct.pack('<I', 0x280AC)
             and self._ordinary(0x280AC + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MED\0'
-            and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x12748 + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+            and native_request.request_matches(self,request,proof)
+            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
             and self._ordinary(0x1C54C + 8, 4) == struct.pack('<I', 0x082929EE),
             'current MED task, playing handle or active Wood_mid parameters changed')
         _guard(self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000')
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                3, 2, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0, 0)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',*queue)
             and self._ordinary(0x45BAC, 48) == struct.pack('<12I',
                 0, 0, 4, 4, 0x08184AF9, 0x20040, 0x080D97F5, 0,
                 0x08184AF9, 0x20040, 0x080D97F5, 0),
@@ -111,6 +115,33 @@ class AFEThirdMEDConfigurationCycle:
         expected_writes = [dict(index=n, address=DESTINATION + 2 * n, width=2,
             value=int.from_bytes(self._image[SOURCE - 0x08000000 + 2*n:SOURCE - 0x08000000 + 2*n + 2], 'little'),
             pc=STORE_PC) for n in range(WORD_COUNT)]
+        descriptor=third.get('initial_followup_request')if isinstance(third,dict)else None
+        if descriptor is not None:
+            native_request.from_fir(self,wt,third)
+            native_request.validate_cleanup(descriptor,analog,low2,wt,afe)
+            _guard(_matches(third,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+                captured_halfwords=16,mcu_copy_stores_complete=True,source_address=SOURCE,
+                destination_start=DESTINATION,copy_store_pc=STORE_PC,sequence_pending=False))
+                and type(third.get('captured_writes'))is list and len(third['captured_writes'])==16
+                and all(native_request._exact(row,wanted)for row,wanted in zip(third['captured_writes'],expected_writes))
+                and third.get('source_sha256')==hashlib.sha256(self._image[SOURCE-0x08000000:SOURCE-0x08000000+32]).hexdigest(),
+                'initial-order third copy is not its complete actual ROM-derived16 stores')
+            _guard(_matches(previous,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+                sequence_pending=False,mcu_configuration_reads=2,mcu_configuration_writes=2,completed=True,
+                address=CONFIGURATION,shared_configuration_word=current,shared_pending_operation_word=1))
+                and type(previous.get('captured_accesses'))is list and len(previous['captured_accesses'])==4
+                and all(native_request._exact(row,wanted)for row,wanted in zip(previous['captured_accesses'],expected_accesses))
+                and _sha(previous.get('predecessor_history_sha256'))
+                and 'pending_analog_ff_before_cleanup'not in previous,
+                'the actual earlier initial-order MED records changed or imported pending-FF history')
+            _guard(all(type(self.backing.get(a))is int and self.backing[a]==v for a,v in
+                {0x80400000:0,OPERATION:1,CONFIGURATION:current,0x80500208:28}.items()),
+                'actual retained AFE/analog configuration backing changed')
+            historical_previous=dict(previous,shared_configuration_word=0x900)
+            parents=_digest((third,historical_previous,analog,low2,wt,afe))
+            _guard(self._parents is None or self._parents==parents,
+                'initial-order predecessor histories changed during the third MED cycle')
+            return parents
         for state, expected, name in (
             (third, dict(captured_halfwords=16, mcu_copy_stores_complete=True,
                 source_address=SOURCE, destination_start=DESTINATION, copy_store_pc=STORE_PC,
@@ -218,7 +249,7 @@ class AFEThirdMEDConfigurationCycle:
         return True
 
     def snapshot(self):
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED one native third-MED authored R/W AFE configuration cycle; engine state UNKNOWN',
             address=CONFIGURATION, mcu_configuration_reads=sum(r['direction'] == 'read' for r in self._records),
             mcu_configuration_writes=sum(r['direction'] == 'write' for r in self._records),
@@ -228,6 +259,12 @@ class AFEThirdMEDConfigurationCycle:
             phase='second-stop-low2-cleared-before-pending-zero-dequeue', sequence_pending=False,
             physical_operation_stabilization_samples_irqs_dsp_replies='UNKNOWN; none supplied',
             further_configuration_operations_starts_and_queued_zero='unsupported; diagnostic')
+        if self._records:
+            proof=self._third().get('initial_followup_request')
+            if proof is not None:
+                state.update(initial_followup_request=copy.deepcopy(proof),
+                    phase='initial-order-second-stop-low2-cleared-before-pending-zero-dequeue')
+        return state
 
     def trace_snapshot(self):
         return self.snapshot()
