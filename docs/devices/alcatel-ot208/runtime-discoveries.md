@@ -3824,3 +3824,25 @@ The next actualD8EE8 fullwordread has knownlow0/unknownupper11: counterfactual
 execution diverges1zero path/2047nonzero paths, so no physical0 is inferred.
 The proposed finite virtual input/policy and its V64 adapter remain outside
 this candidate. Home-handler readiness is still open in the speaker-on lane.
+
+V64's finite post-voice input is checked on immutable3d165ae99c7b1ec4b0dc9aadb75774f0be07a04a.
+The first gate passed26 installed/profile/migration cases in143.85s but skipped32
+component cases because their external capture variable was omitted. Those skips
+are not passes. The correctly configured component rerun passed32/0skip in16.40s
+on the same unchanged source, giving58 distinct configured checks. Compilation,
+import origins and both source-hash reports match. Earlier overlapping gates are
+not added totals.
+Counterfactual execution of all2048 upper11 patterns disproves physical fullzero:
+only0000 selects the zero branch. Under the user's delegated Recommended-input
+choice, the unlocked profile explicitly selects one guarded virtual fullzero;
+intrinsic profiles remain strict. Existing analog authority stays1F/FFE0. This
+supplies no physical readback, completion, DSP/RF result or IRQ. Prospective
+selection changes no guest state; old archives gain no implicit capability or
+input history. Missing receipts, detached callbacks and damaged ancestry reject.
+The actual one-input archive861f4e67addbe70a88802f510ba3e32ec28c7adf367df39db4978179eeb0db49
+executes the original clock-gate store1000H16 atD8EF2. Clean pre-AFE archive
+9bed0eeeff46fbdbbe6fddbbc5288709ca3887f0dcaec0f9251e2cb7544e008b
+restores24807nodes exactly atD8EF8, CPU215908250/device610989074. All30key edges
+remain released and26callbacks are retained. Following80400020 behavior is not
+supplied by this candidate. Speaker-on Home readiness and connected calls remain
+open. Firmware and artifacts stay external; no cursor automation occurred.

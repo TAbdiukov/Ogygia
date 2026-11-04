@@ -39,6 +39,14 @@ does not justify blanket success returns or invented hardware behavior.
 
 # Current OT-208 scope
 
+Under the user's delegated instruction to choose Recommended bring-up inputs,
+the unlocked profile selects one virtual full-zero read for the verified
+post-voice-zero/queued-VAPDN25 cleanup request. Its physical upper11 bits remain
+UNKNOWN; real counterfactual execution disproved full-word convergence. Keep
+the input finite, guarded by actual receipts/frame/task/code, labelled virtual,
+and separate from the authoritative1F/FFE0 analog mask. Intrinsic profiles stay
+strict. This grants no additional read, IRQ, completion, calibration or RF value.
+
 OT-208 HLE uses a global default-allow caller policy, as explicitly requested
 by the user. Implemented HLE services are available to every caller unless an
 explicit blacklist entry records demonstrated misuse and its evidence. Do not

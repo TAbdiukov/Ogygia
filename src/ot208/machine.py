@@ -26,6 +26,7 @@ from .voice_dac_route_requests import VoiceDACRouteRequests
 from .opaque_voice_analog_nonzero_read import OpaqueVoiceAnalogNonzeroRead
 from .opaque_voice_dac_shutdown import OpaqueVoiceDACShutdown
 from .opaque_vapdn_route_update import OpaqueVAPDNRouteUpdate
+from .virtual_voice_audio_off_zero import VirtualVoiceAudioOffZero
 from .virtual_headset_adc_input import VirtualHeadsetADCInput
 from .keypad import Keypad
 from .uart import UARTController
@@ -296,6 +297,12 @@ class OT208Board:
                 pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.arm_opaque_control_sequence(voice_nonzero)
+                return value
+        voice_off = getattr(self.machine, 'virtual_voice_audio_off_zero', None)
+        if voice_off is not None and address == 0x80500208:
+            value = voice_off.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.trace('boot', 'virtual_post_voice_full_zero', **voice_off.snapshot())
                 return value
         final_off=getattr(self.machine,'virtual_shutdown_final_off',None)
         if final_off is not None:
@@ -1008,6 +1015,13 @@ class OT208Board:
                 and voice_route.write_override(address, width, value, pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_voice_dac_route_request', **voice_route.snapshot())
             return
+        headset_ff = self.machine.headset_route_analog_ff_request
+        if (headset_ff is not None and address == 0x80500208
+                and headset_ff.claims_pending_native_output(address, width, value, pc=reg(15), sp=reg(13))):
+            if not headset_ff.write_override(address, width, value, pc=reg(15), sp=reg(13)):
+                raise Trap('Pending native headset output lost its owning decoder')
+            self.machine.trace('boot', 'native_headset_route_analog_ff_request', **headset_ff.snapshot())
+            return
         vapdn_update = self.machine.opaque_vapdn_route_update
         if (vapdn_update is not None and address == 0x8050010C
                 and vapdn_update.claims_pending_native_output(address, width, value, pc=reg(15), sp=reg(13))):
@@ -1015,13 +1029,6 @@ class OT208Board:
                 raise Trap('Pending native VAPDN output lost its owning decoder')
             self.config[address] = value
             self.machine.trace('boot', 'native_vapdn_queued_output', **vapdn_update.snapshot())
-            return
-        headset_ff = self.machine.headset_route_analog_ff_request
-        if (headset_ff is not None and address == 0x80500208
-                and headset_ff.claims_pending_native_output(address, width, value, pc=reg(15), sp=reg(13))):
-            if not headset_ff.write_override(address, width, value, pc=reg(15), sp=reg(13)):
-                raise Trap('Pending native headset output lost its owning decoder')
-            self.machine.trace('boot', 'native_headset_route_analog_ff_request', **headset_ff.snapshot())
             return
         power_epoch = getattr(self.machine, 'keytone_power_output_epoch', None)
         if (power_epoch is not None and power_epoch.write_override(address, width, value,
@@ -1551,6 +1558,7 @@ class OT208Machine(CoreMachine):
         self.opaque_voice_analog_nonzero_read = None
         self.opaque_voice_dac_shutdown = None
         self.opaque_vapdn_route_update = None
+        self.virtual_voice_audio_off_zero = None
         self.virtual_headset_adc_input = None
         self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
@@ -2410,6 +2418,12 @@ class OT208Machine(CoreMachine):
                 source_snapshot=self.vapdn_route_update_source_snapshot,
                 authored_word=self.vapdn_authored_word,
                 device_clock=self.device_clock, enabled=p.mode == 'ui-first')
+            self.virtual_voice_audio_off_zero = VirtualVoiceAudioOffZero(self.firmware.data,
+                memory_read=self.read, registers=self.cpu.reg, cpsr=self.voice_audio_off_cpsr,
+                source_snapshot=self.voice_audio_off_source_snapshot,
+                authored_word=self.voice_analog_authored_word,
+                device_clock=self.device_clock,
+                enabled=p.voice_audio_off_policy == 'virtual-post-voice-zero')
         if (isinstance(self.board.auxadc, VirtualAuxiliaryADC)
                 and self.voice_analog_bias_request is not None and self.headset_route_analog_ff_request is not None):
             self.virtual_headset_adc_input = VirtualHeadsetADCInput(self.firmware.data,
@@ -4121,6 +4135,16 @@ class OT208Machine(CoreMachine):
     def vapdn_route_update_cpsr(self):
         return self.cpu.cpsr
 
+    def voice_audio_off_cpsr(self):
+        return self.cpu.cpsr
+
+    def voice_audio_off_source_snapshot(self):
+        owner=self.opaque_vapdn_route_update
+        queued=type(owner._source) is dict and 'queued_output' in owner._source
+        return dict(queued_output=owner.validate_queued_output() if queued else None,
+            post_analog_sha256=owner._source.get('analog_history_sha256') if queued else None,
+            vapdn_word=self.vapdn_authored_word(),analog=self.analog_audio_power_request.snapshot())
+
     def vapdn_authored_word(self):
         return (self.board.config.get(0x8050010C), 0x3F)
 
@@ -4510,6 +4534,8 @@ class OT208Machine(CoreMachine):
                         if self.opaque_voice_dac_shutdown is not None else None),
                     opaque_vapdn_route_update=(self.opaque_vapdn_route_update.snapshot()
                         if self.opaque_vapdn_route_update is not None else None),
+                    virtual_voice_audio_off_zero=(self.virtual_voice_audio_off_zero.snapshot()
+                        if self.virtual_voice_audio_off_zero is not None else None),
                     opaque_analog_audio_power_low2_clear=(self.opaque_analog_audio_power_low2_clear.snapshot()
                         if getattr(self, 'opaque_analog_audio_power_low2_clear', None) is not None else None),
                     opaque_second_analog_audio_power_low2_clear=(self.opaque_second_analog_audio_power_low2_clear.snapshot()

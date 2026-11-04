@@ -69,3 +69,6 @@ keytone_cycle_policy = "virtual-cycle3-start"
 adc_policy = "virtual-battery"
 adc_voltage_raw = 684
 adc_temperature_raw = 294
+# Delegated Recommended bring-up input, once after actual voice-zero and
+# queued VAPDN25 cleanup. Upper11 zero bits are virtual; not physical readback.
+voice_audio_off_policy = "virtual-post-voice-zero"
