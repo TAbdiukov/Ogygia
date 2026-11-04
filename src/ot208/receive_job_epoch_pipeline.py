@@ -30,8 +30,36 @@ def _guard(condition,detail):
     if not condition:raise Trap('Unsupported OT208 job2 normal receive pipeline: '+detail)
 
 
+from types import MethodType
+from .dsp_runtime_request_epoch import (
+    DSPRuntimeRequestEpoch as _RequestEpoch,
+    _CANONICAL_REQUEST_SNAPSHOT_FOR as _CANONICAL_QUERY)
+
+
+def _request_guard_query(owner, global_serial):
+    """Borrow only for synchronous read-only guards; public snapshots detach.
+
+    Subclasses and custom query callbacks keep the ordinary detached route.
+    No record or successful validation is cached. Consumers must not retain or
+    mutate these references; captured progress keeps its original deep copies.
+    """
+    query = owner.request_snapshot_for
+    if (type(owner) is not _RequestEpoch
+            or type(query) is not MethodType
+            or getattr(query, '__self__', None) is not owner
+            or getattr(query, '__func__', None) is not _CANONICAL_QUERY):
+        return query(global_serial)
+    if type(global_serial) is not int or global_serial <= 0:
+        raise ValueError('Actual global request serial must be positive')
+    index = global_serial - owner.global_output_base - 1
+    return dict(owner._metadata(), requested_global_serial=global_serial,
+        request=owner._requests[index] if 0 <= index < len(owner._requests) else None,
+        native_pre_store=owner._pre_stores[index] if 0 <= index < len(owner._pre_stores) else None,
+        native_commit=owner._commits[index] if 0 <= index < len(owner._commits) else None)
+
+
 def request(owner,serial,*,for_input=True):
-    count=len(owner._requests);query=owner.request_snapshot_for(164+serial)
+    count=len(owner._requests);query=_request_guard_query(owner,164+serial)
     record,pre,commit=(query.get(k) for k in('request','native_pre_store','native_commit'))
     slot=(serial-1)%4
     cap=normal_limit(owner) if for_input else 2740

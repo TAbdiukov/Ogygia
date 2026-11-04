@@ -3314,3 +3314,33 @@ passes with zero skips in227.44s, including the two genuine SIM archive cases,
 actual RF3+9 reads/full-state restore and the global default-allow contracts.
 Its source hashes remain unchanged. The following CTIRQ1 wake and larger
 Star archive remain separate work.
+
+## Complete cold-Star state and observed SIM timer causes
+
+**CONFIRMED:** normal execution from the genuine native12 checkpoint recreates
+the original cold Star at exactly CPU87045111/device152005985/frame13.
+The trusted host node limit increases to500000 while ordinary100000 limits,
+ZIP-member limits and256MiB byte bounds remain unchanged. The complete archive
+contains354133 nodes,63 members and223215494 uncompressed bytes; its35099112-byte
+file is SHA256`e1a61967e52d629c5c4724d42280ef5433f6f233841b48b50b6c6cda1d2e2aef`.
+Normal restore compares the full graph, and256 further native admissions on
+original/restored phones still compare exactly. No input budget, history or
+alias is removed. Source hashes stay unchanged. See
+[complete Star archive](persisted-cold-star-archive.md).
+
+**CONFIRMED:** the following virtual SIM wake comes from CTIRQ1/hardware0,
+not the prior CTIRQ2/hardware1. Its actual pulse/wake/source and original
+discard instructions support a closed v2 receipt. Earlier v1 CTIRQ2 records
+remain unchanged, with event-counter freshness checked separately per line.
+The original F82 tail executes without a new status, response or IRQ.
+The29 new,66 prior and5 native/state cases pass without skips; see
+[observed timer causes](sim-dma-observed-ctirq-causes.md). The pending native
+Star subsequently reaches first Wood/FIR and a separate MED frame-layout
+check; that request remains preserved for further evidence.
+
+**MEASURED:** private read-only native-request inspection uses31.964% less
+median process CPU in the balanced25000-admission/four-output window. All
+four complete83801-node graphs and245 ordered events match; no source or
+guest behavior changes during a run. Public detached snapshots and captured
+progress ownership remain unchanged. Qualification chooses a fast path,
+without denying HLE callers. See [request performance](borrowed-request-performance.md).

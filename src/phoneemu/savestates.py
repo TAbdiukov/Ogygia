@@ -28,7 +28,7 @@ FORMAT = 'phoneemu-savestate'
 VERSION = 1
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_NODES = 100000
-HARD_MAX_GRAPH_NODES = 200000
+HARD_MAX_GRAPH_NODES = 500000
 MODES = (0x10, 0x11, 0x12, 0x13, 0x17, 0x1b, 0x1f)
 # Supported backend system state. Both configured cores lack VFP. These CP15
 # words are accessible through Unicorn's typed coprocessor API; arbitrary raw

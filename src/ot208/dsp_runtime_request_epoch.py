@@ -422,3 +422,8 @@ def validated_output_batch(state,*,original_request_history_sha256,last_original
             'following request order, actual store/frame/BPI or native next-PC commit changed')
         last_tick=commit['device_tick']
     return 168,last_tick
+
+
+# Definition-time reference used only to qualify a private read-only fast path.
+# Class-level or instance query overrides keep their ordinary callback behavior.
+_CANONICAL_REQUEST_SNAPSHOT_FOR = DSPRuntimeRequestEpoch.request_snapshot_for

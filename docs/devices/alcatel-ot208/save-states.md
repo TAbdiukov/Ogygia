@@ -6,9 +6,11 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-virtual-native-rtc-off-v45`. It retains the native
-final analog-zero output, its separately selected bounded input and the exact
-AFE clear, together with the earlier FM interrupt and receive-credit histories.
+`coherent-native-boundary-retired-sim-ctirq2-wake-v50`. It retains complete
+cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
+final analog-zero output, bounded input and AFE clear, together with the FM
+interrupt and receive-credit histories. Legacy archives may add only unissued
+prospective owners; required historical fields remain mandatory even when None.
 The local-card profile also retains a passive receipt of the actual DMA status
 read and a separate completed-transfer IDLE fence. The boot-only fence keeps
 its original history. Loading an old pre-fence state cannot reconstruct the
@@ -19,8 +21,16 @@ and [completed DMA fence evidence](sim-dma-completed-emi-fence.md). Final storag
 receipts and the selected [virtual board cut](virtual-rtc-power-off.md) now
 roundtrip together. A powered-off state returns `POWER_OFF` without advancing
 CPU/device time. Its shared window retains Reset and state controls while
-blocking guest contacts, audio service and serial polling. A full persisted
-second boot and changed-setting durability remain open.
+blocking guest contacts, audio service and serial polling. Native persisted
+reboots and English-setting durability are confirmed by the
+[cold reboot](post-shutdown-cold-home.md) and
+[language evidence](native-menu-settings.md).
+
+The trusted graph limit is500000 nodes with the ordinary100000 ZIP-member
+and256MiB byte bounds unchanged. A
+[complete cold Star state](persisted-cold-star-archive.md) now restores all354133
+objects and continues identically. It preserves spent input budgets and provides
+a development resume point at the native editor.
 
 Policy V27 explicitly saves `BPIRegisters.output`, a guest immediate-output
 latch whose name was previously mistaken for a host output destination by the

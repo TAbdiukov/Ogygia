@@ -1,4 +1,4 @@
-"""Bounded exact CTIRQ2 recovery after fully cleaned local SIM139 transfers.
+"""Bounded observed CTIRQ1/2 recovery after cleaned local SIM139 transfers.
 
 Every observation joins actual49 status/IDLE and native sleep/wake receipts.
 No status, card data, publication, IRQ or DMA completion is supplied.
@@ -16,6 +16,8 @@ from .variant import UNLOCKED_IMAGE_SHA256
 
 
 LIMIT=512
+CTIRQ2_V1='retired-local-sim139-ctirq2-recovery-v1'
+CTIRQ1_V2='retired-local-sim139-ctirq1-recovery-v2'
 
 
 def _guard(ok,detail):
@@ -34,18 +36,24 @@ def _digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(','
 
 
 def _source_valid(s):
+    if type(s)is not dict:return False
+    if s.get('tag')==CTIRQ2_V1:
+        logical,count_key,extra=2,'tdma_ctirq2_count',set()
+    elif s.get('tag')==CTIRQ1_V2 and type(s.get('ctirq_logical_source'))is int and s['ctirq_logical_source']==1:
+        logical,count_key,extra=1,'tdma_selected_event_count',{'ctirq_logical_source'}
+    else:return False
     hashes={'status_sha256','idle_fence_sha256','idle_request_sha256','idle_wake_sha256',
         'irq_observation_sha256','irq_sha256'}
     keys=hashes|{'tag','command_serial','status_ordinal','idle_discard_count','sleep_sequence',
         'wake_device_tick','retired_engine_source','tdma_pulse',
-        'tdma_validation','tdma_ctirq2_count','tdma_enabled','native_status_read_cpu',
-        'native_status_read_tick','idle_request_store_tick'}
-    if(type(s)is not dict or set(s)!=keys or s.get('tag')!='retired-local-sim139-ctirq2-recovery-v1'
+        'tdma_validation',count_key,'tdma_enabled','native_status_read_cpu',
+        'native_status_read_tick','idle_request_store_tick'}|extra
+    if(set(s)!=keys
         or type(s.get('command_serial'))is not int or s['command_serial']!=139
         or any(not _int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
-            'wake_device_tick','tdma_validation','tdma_ctirq2_count','native_status_read_cpu','native_status_read_tick'))
+            'wake_device_tick','tdma_validation',count_key,'native_status_read_cpu','native_status_read_tick'))
         or not _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
-        or not _int(s.get('tdma_enabled'),1,0xFFFF)or not s['tdma_enabled']&2
+        or not _int(s.get('tdma_enabled'),1,0xFFFF)or not s['tdma_enabled']&(1<<(logical-1))
         or any(type(s.get(k))is not str or len(s[k])!=64
             or any(c not in '0123456789abcdef'for c in s[k])for k in hashes)):
         return False
@@ -55,9 +63,14 @@ def _source_valid(s):
         return False
     a,b=pair;position=a.get('counter')
     return(_int(position,0,4998)and _int(a.get('total_qbits'),1)and a['total_qbits']%5000==position
-        and _same(a,dict(kind='ctirq_pulse',counter=position,instruction=s['wake_device_tick'],logical_source=2,asserted=True))
+        and _same(a,dict(kind='ctirq_pulse',counter=position,instruction=s['wake_device_tick'],logical_source=logical,asserted=True))
         and _same(b,dict(kind='ctirq_pulse',counter=position+1,total_qbits=a['total_qbits']+1,
-            instruction=s['wake_device_tick']+32,logical_source=2,asserted=False)))
+            instruction=s['wake_device_tick']+32,logical_source=logical,asserted=False)))
+
+
+def _selected_counter(source):
+    if source['tag']==CTIRQ2_V1:return 2,source['tdma_ctirq2_count']
+    return source['ctirq_logical_source'],source['tdma_selected_event_count']
 
 
 def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,device_tick):
@@ -84,6 +97,10 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         'the completed IDLE source and current DMA/card state differ')
     sequence=idle_sleep.get('requests');request=idle_sleep.get('last_request')
     wake=idle_sleep.get('last_wake');observation=idle_sleep.get('last_irq_observation')
+    lines=wake.get('hardware_lines')if type(wake)is dict else None
+    _guard(type(lines)is list and len(lines)==1 and type(lines[0])is int and lines[0]in(0,1),
+        'a single actual observed CTIRQ1/2 wake line is required')
+    logical=lines[0]+1;mask=1<<lines[0]
     _guard(_int(sequence,1) and _same(idle_sleep,dict(enabled=True,sleeping=False,
         sequence_pending=False,wakes=sequence,wake_checks=sequence,pending_request=None))
         and _same(request,dict(value=3,store_pc=0x40000F10,poststore_pc=0x40000F12,
@@ -91,28 +108,27 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
             frame_sp=idle_fence.get('last_frame_sp'),tcb_pointer=0x29798))
         and _int(request.get('store_time'),receipt['device_tick']+1,device_tick-1)
         and type(request.get('commit_time'))is int and request['commit_time']==request['store_time']
-        and _same(wake,dict(sequence=sequence,request_sequence=sequence,eligible_mask=2))
+        and _same(wake,dict(sequence=sequence,request_sequence=sequence,eligible_mask=mask))
         and type(wake.get('hardware_lines'))is list and len(wake['hardware_lines'])==1
-        and type(wake['hardware_lines'][0])is int and wake['hardware_lines'][0]==1
         and _int(wake.get('time'),request['commit_time']+1,device_tick-32)
         and type(wake.get('elapsed_device_ticks'))is int
         and wake['elapsed_device_ticks']==wake['time']-request['commit_time']
-        and _same(observation,dict(pending=2,asserted=2,requests=2,active=None,
-            can_deliver=True,eligible_mask=2,time=wake['time']))
-        and _same(irq,dict(pending=2,asserted=0,requests=2,active=None,can_deliver=True))
+        and _same(observation,dict(pending=mask,asserted=mask,requests=mask,active=None,
+            can_deliver=True,eligible_mask=mask,time=wake['time']))
+        and _same(irq,dict(pending=mask,asserted=0,requests=mask,active=None,can_deliver=True))
         and type(irq.get('mask'))is int and irq['mask']==observation.get('mask')
         and type(irq.get('mode'))is int and irq['mode']==observation.get('mode'),
-        'an actual new IDLE sleep and hardware1 pulse must explain this recovery')
+        'an actual new IDLE sleep and selected CTIRQ pulse must explain this recovery')
     timed=tdma.get('timed_events');recent=timed.get('recent')if type(timed)is dict else None
     _guard(_same(tdma,dict(wrap=4999,wrap_immediate=4999,instructions_per_qbit=32))
-        and type(timed)is dict and _int(timed.get('enabled'),1,0xFFFF) and timed['enabled']&2
+        and type(timed)is dict and _int(timed.get('enabled'),1,0xFFFF) and timed['enabled']&mask
         and type(recent)is list and len(recent)>=2,'native TDMA pulse timing metadata is absent')
     asserted,withdrawn=recent[-2:]
-    position=timed.get('active_interrupt_positions',{}).get(0x80200018)
+    position=timed.get('active_interrupt_positions',{}).get(0x80200010+4*logical)
     _guard(_int(position,0,4998)
-        and _same(asserted,dict(kind='ctirq_pulse',logical_source=2,asserted=True,
+        and _same(asserted,dict(kind='ctirq_pulse',logical_source=logical,asserted=True,
             counter=position,instruction=wake['time']))
-        and _same(withdrawn,dict(kind='ctirq_pulse',logical_source=2,asserted=False,
+        and _same(withdrawn,dict(kind='ctirq_pulse',logical_source=logical,asserted=False,
             counter=position+1,instruction=wake['time']+32))
         and _int(asserted.get('total_qbits'),1)
         and asserted['total_qbits']%5000==position
@@ -121,12 +137,14 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         and _same(timed.get('irq_levels'),{1:False,2:False})
         and set(timed['irq_levels'])=={1,2}and all(type(k)is int for k in timed['irq_levels'])
         and _int(timed.get('validation_count'),1)
-        and _int(timed.get('event_counts',{}).get('ctirq2'),1)
+        and _int(timed.get('event_counts',{}).get('ctirq'+str(logical)),1)
         and _same(timed,dict(total_qbits=withdrawn['total_qbits']))
         and _same(tdma,dict(counter=position+1))
         and wake['time']+32<=device_tick<wake['time']+64,
-        'actual native CTIRQ2 assertion/one-qbit withdrawal must explain the pending controller pulse')
-    return dict(tag='retired-local-sim139-ctirq2-recovery-v1',
+        'actual selected CTIRQ assertion/one-qbit withdrawal must explain the pending controller pulse')
+    selected=({'tdma_ctirq2_count':timed['event_counts']['ctirq2']}if logical==2 else
+        dict(ctirq_logical_source=logical,tdma_selected_event_count=timed['event_counts']['ctirq1']))
+    return dict(tag=CTIRQ2_V1 if logical==2 else CTIRQ1_V2,
         command_serial=source['command_serial'],status_ordinal=receipt['ordinal'],
         idle_discard_count=count,sleep_sequence=sequence,wake_device_tick=wake['time'],
         native_status_read_cpu=receipt['instruction_clock'],native_status_read_tick=receipt['device_tick'],
@@ -136,7 +154,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         idle_request_sha256=_digest(request),idle_wake_sha256=_digest(wake),
         irq_observation_sha256=_digest(observation),irq_sha256=_digest(irq),
         tdma_pulse=deepcopy([asserted,withdrawn]),tdma_validation=timed['validation_count'],
-        tdma_ctirq2_count=timed['event_counts']['ctirq2'],tdma_enabled=timed['enabled'])
+        **selected,tdma_enabled=timed['enabled'])
 
 
 class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
@@ -183,14 +201,17 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
             idle_fence=self._idle(),idle_sleep=self._sleep(),irq=self._irq(),tdma=self._tdma(),device_tick=self._clock())
         if not self.sequence_pending:
             last=self._records[-1]['proof']['retired_sim_dma_source']if self._records else None
+            logical,event_count=_selected_counter(source)
+            previous=next((row['proof']['retired_sim_dma_source']for row in reversed(self._records)
+                if _selected_counter(row['proof']['retired_sim_dma_source'])[0]==logical),None)
             _guard(source['status_ordinal']>self._last_status_ordinal
                 and source['idle_discard_count']>self._last_idle_count
                 and source['sleep_sequence']>self._last_sleep_sequence
                 and(last is None or source['wake_device_tick']>last['wake_device_tick']
-                    and source['tdma_ctirq2_count']>last['tdma_ctirq2_count']
                     and source['command_serial']>=last['command_serial']
                     and source['native_status_read_cpu']>self._records[-1]['proof']['irq_read_cpu']
                     and source['native_status_read_tick']>self._records[-1]['proof']['irq_read_tick'])
+                and(previous is None or event_count>_selected_counter(previous)[1])
                 and self._clock()-source['wake_device_tick']==39 and self._regs(15)==READ_PC,
                 'every recovery requires fresh actual status/IDLE/sleep epochs and its exact IRQ entry')
             cpu,tick=self._instruction(),self._clock()
@@ -222,6 +243,11 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
             recovery_limit=LIMIT,last_status_ordinal=self._last_status_ordinal,
             last_idle_count=self._last_idle_count,last_sleep_sequence=self._last_sleep_sequence,
             records=[self._record_view(row)for row in self._records],last_bus_proof=deepcopy(self._bus_proof))
+        sources=[row['proof']['retired_sim_dma_source']for row in self._records]
+        if self._bus_proof is not None:sources.append(self._bus_proof['retired_sim_dma_source'])
+        if any(s['tag']==CTIRQ1_V2 for s in sources):
+            state.update(policy='OPAQUE bounded retired-SIM139/completed-DMA observed CTIRQ1/2 recovery; no supplied hardware data',
+                dma_scope='139 actual payload/STOP/ACK histories; reset owner remains retired and unknown; fresh49 status/IDLE and selected real CTIRQ wake')
         return state
 
     @staticmethod
@@ -245,17 +271,20 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
             or self.admitted_reads!=self.completed_discards or self.completed_discards!=len(self._records)
             or self.native_known_stores!=0 or self._last_dma_reads!=0 or self._store_seen is not False
             or self._first_sp is not None):raise ValueError('Invalid completed retired-SIM139 IRQ fence history')
-        status=idle=sleep=wake=count=serial=last_cpu=last_tick=0
+        status=idle=sleep=wake=serial=last_cpu=last_tick=0
+        selected_counts={}
         for row in self._records:
             if(type(row)is not dict or set(row)!={'proof','entry','frame','sp','flags'}
                 or type(row['proof'])is not dict):raise ValueError('Incomplete retired-SIM139 IRQ receipt')
             proof=row['proof'];s=proof.get('retired_sim_dma_source')
+            if not _source_valid(s):raise ValueError('Retired-SIM139 IRQ source variant is invalid')
+            logical,event_count=_selected_counter(s)
             if(not _source_valid(s)or set(proof)!={'dma_reads','flash_policy','program_requests',
                     'programmed_halfwords','erase_requests','erased_sectors','retired_sim_dma_source','irq_read_cpu','irq_read_tick'}
                 or not _int(s.get('status_ordinal'),status+1)or not _int(s.get('idle_discard_count'),idle+1)
                 or not _int(s.get('sleep_sequence'),sleep+1)
                 or s['command_serial']<serial or not _int(s.get('wake_device_tick'),wake+1)
-                or not _int(s.get('tdma_ctirq2_count'),count+1)
+                or event_count<=selected_counts.get(logical,0)
                 or s['native_status_read_cpu']<=last_cpu or s['native_status_read_tick']<=last_tick
                 or not _int(proof.get('irq_read_cpu'),1)or not _int(proof.get('irq_read_tick'),1)
                 or proof['irq_read_cpu']<=s['native_status_read_cpu']
@@ -277,7 +306,8 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
                 for offset,target in((0x1C,0x40000DAC),(0x20,0x40000E44),(0x24,0x080D6B31)))):
                 raise ValueError('Retired-SIM139 IRQ receipt lost the original native entry/returns')
             status,idle,sleep=s['status_ordinal'],s['idle_discard_count'],s['sleep_sequence']
-            wake,count,serial=s['wake_device_tick'],s['tdma_ctirq2_count'],s['command_serial']
+            wake,serial=s['wake_device_tick'],s['command_serial']
+            selected_counts[logical]=event_count
             last_cpu,last_tick=proof['irq_read_cpu'],proof['irq_read_tick']
         if (self._last_status_ordinal,self._last_idle_count,self._last_sleep_sequence)!=(status,idle,sleep):
             raise ValueError('Retired-SIM139 IRQ progress differs from retained append-only receipts')

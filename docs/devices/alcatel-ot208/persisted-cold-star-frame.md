@@ -3,8 +3,10 @@
 On2026-11-04 the genuine persisted-cold-Home continuation reached the native
 number editor containing`*`. This confirms its first internal Star action
 through the original MMI handlers and LCD transfer. Physical keyboard input,
-a latest-build source-cold reset and a final Star save-state roundtrip are
-separate claims and remain open here.
+a current-source cold reset and a final Star save-state roundtrip are
+separate claims. The later [complete Star archive](persisted-cold-star-archive.md)
+now establishes the roundtrip; the original failed save below remains historical
+evidence.
 
 The source chain is the original persisted-cold-Home archive lineage, not the
 separate061500 post-shutdown storage seed. Legitimate archive migrations add

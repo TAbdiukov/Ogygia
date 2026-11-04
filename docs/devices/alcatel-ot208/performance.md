@@ -470,3 +470,16 @@ check old full-snapshot equivalence, exact projected metadata, absence of a
 full-snapshot/history walk in the trace path, fresh proof hashes and complete
 old uncertainty history. No hardware reply, physical accuracy, registration,
 sound or GUI milestone is inferred from this performance check.
+
+## Private read-only request lookup
+
+A [measured private query](borrowed-request-performance.md) avoids making
+detached copies solely to inspect accepted native requests. Public snapshots,
+captured progress and every existing state alias retain their original
+semantics. Custom callbacks and subclasses use their existing query path.
+
+Four balanced reference/candidate controls execute the same25000-admission,
+four-output window. Median process CPU falls31.964%, from18.2578125 to
+12.421875 seconds. All complete83801-node graphs and245 ordered events match
+exactly, and every normal state roundtrip passes. This scoped result is not
+combined with the trace figures above or claimed as overall frame/boot speed.

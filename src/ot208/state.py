@@ -9,7 +9,7 @@ import sys
 
 MODEL, VERSION = 'alcatel-ot208', 1
 # Trusted host codec capacity; this changes no guest graph or archive identity.
-MAX_GRAPH_NODES = 200000
+MAX_GRAPH_NODES = 500000
 LEGACY_POLICY = 'coherent-native-boundary-request-histories-v1'
 SECOND_STOP_POLICY = 'coherent-native-boundary-second-stop-histories-v2'
 SECOND_AUDIO_OFF_POLICY = 'coherent-native-boundary-second-audio-off-histories-v3'

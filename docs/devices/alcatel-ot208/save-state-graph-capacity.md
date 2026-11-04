@@ -1,4 +1,16 @@
-# Complete TEST SIM state graph capacity
+# Complete OT-208 state graph capacity
+
+The trusted OT-208 adapter permits500000 graph nodes. Other adapters retain
+the100000 default; archives cannot choose their own budget. The ZIP-member
+bound remains100000 and the uncompressed byte bound remains256MiB.
+The [complete persisted cold Star archive](persisted-cold-star-archive.md)
+contains354133 nodes, retains all histories/aliases and passes normal restore
+plus a256-admission twin continuation. No device schema or input budget changes.
+
+## Historical TEST SIM increase to200000
+
+The evidence below records the earlier200000-node limit, subsequently reached
+by the cold Star route and superseded by the bounded500000 limit above.
 
 The continuously observed local TEST SIM run exceeded the shared default
 100,000-object save-state graph limit. Native execution continued; this was a
@@ -7,7 +19,7 @@ The last ordinary checkpoint at CPU140491790 contains99,870 nodes. An unchanged
 1,200,000-instruction replay reaches CPU141691790/device155674336, where the
 original codec rejects saving with `State graph exceeds supported size`.
 
-The trusted OT-208 state adapter now selects `MAX_GRAPH_NODES=200000`. The codec
+The first trusted OT-208 state-adapter increase selected `MAX_GRAPH_NODES=200000`. The codec
 accepts only an exact integer in1..200000 from its installed adapter. Other
 adapters retain the100000 default. An archive cannot request a higher budget.
 Capture, direct graph restoration and normal archive loading enforce the same
@@ -41,6 +53,6 @@ cases deliberately deselected. The configured native OT-208 case separately
 passes in134.15seconds. These checks cover exact limits and types, ordinary
 adapter refusal of a100001-node archive, preserved distinct objects and aliases,
 untrusted archive budget metadata, and unchanged ZIP/member byte guards. The
-finite200000 bound can still be reached later; this evidence supplies no
+finite200000 bound was later reached by the cold Star route; this earlier evidence supplies no
 SIM-present Home, physical card, network registration or additional virtual
 hardware input claim.

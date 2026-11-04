@@ -79,9 +79,9 @@ idle input now qualifies a [fresh native start and Sleep2 call](cold-first-keyto
 Further [native receive callbacks](receive-active-first-tone.md) let Sleep2 return
 and consume its original single start reply. Further
 [post-reply receive callbacks](receive-first-tone-after-reply.md) now render the
-[native cold-key Star editor](persisted-cold-star-frame.md). The complete archive
-at that new frame reaches the current state-graph limit; earlier checkpoints
-remain resumable. Rebooting the exact later
+[native cold-key Star editor](persisted-cold-star-frame.md). Its
+[complete354133-object archive](persisted-cold-star-archive.md) now restores
+and continues identically. Rebooting the exact later
 [post-shutdown container](post-shutdown-cold-home.md) now has a confirmed native
 cold-reset lineage to Home through normal complete-state resumptions. An
 independent single-source reset→Home run confirms the same native result.
@@ -100,7 +100,9 @@ all139 native transfers. Its following
 real TDMA wake and original discarded-read instructions. The following
 [IDLE status context](sim-dma-native-status-scratch-registers.md) also succeeds:
 the original code overwrites incoming scratch registers before using them.
-Its next wake uses the other timer source and remains under investigation.
+Both [observed timer wake sources](sim-dma-observed-ctirq-causes.md) now pass
+native discard and complete-state checks. The pending SIM-present Star then
+reaches its next audio-request layout check, which remains under investigation.
 [Grouped validation](cold-home-validation.md)
 records these scopes.
 

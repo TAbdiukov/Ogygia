@@ -8,14 +8,14 @@ storage and power policies; it does not establish physical chip behavior.
 
 | Milestone | Current evidence | Acceptance still required |
 | --- | --- | --- |
-| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home and captured first cold `*`; warm Menu-opties/Settings/Display | Larger cold-Star archive, current-source reset-to-key lineage, shared physical keyboard acceptance and further menu leaves |
+| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home and first cold `*` with complete large state; warm Menu-opties/Settings/Display | Current-source reset-to-key lineage, shared physical keyboard acceptance and further menu leaves |
 | `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,139 transactions, Idle/Searching with Radio/Dir.; first key's allocated stop, cleaned DMA/IDLE, CTIRQ2 discard and second status/IDLE loop; complete large states | Following CTIRQ1 wake and first visible SIM-present key transition; RF/network registration unsupported |
+| Local test SIM | Native ATR/BCCH,139 transactions, Idle/Searching with Radio/Dir.; first key's allocated stop, cleaned DMA/IDLE, observed CTIRQ1/2 discard and second status/IDLE loop; complete large states | Pending Star's MED/audio layout and first visible SIM-present key transition; RF/network registration unsupported |
 | Audio | Reusable budgets, native key tones and Feeling_Off via host PCM; cold allocated stop/receive/programming, first0→native start1/poll1→Sleep2 return→2 and visible editor | SIM-present first key and further formats/routes; physical DSP unknown |
 | Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; single-source post-shutdown reset→Home; native English selection, changed-data export and English Home after fresh cold boot | Other settings and additional storage/reboot routes |
 | Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
 | Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state, durable commit and full persisted reboot to Home | Other shutdown sequences; physical PMIC behavior unknown |
-| Performance | Measured write-dispatch, RGB projection and bounded event traces; busy T0 trace bytes fall about89% with exact projected events/full-state matches | Further workload-specific measurements preserving clocks and diagnostics |
+| Performance | Measured write-dispatch, RGB projection and bounded event traces; busy T0 trace bytes fall about89%; private request lookup uses31.964% less process CPU in its measured native window, with exact states/events | Further workload-specific measurements preserving clocks and diagnostics |
 
 Each new WT stop has its own request and budget. Native software executes the
 eight-slot AM and four-slot register-queue wraps, same-word partial clears and

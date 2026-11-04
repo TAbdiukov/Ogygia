@@ -1032,3 +1032,14 @@ incoming scratch registers are overwritten before use. No new hardware reply
 or HLE caller restriction is added. Final common-source integration40 passes
 without skips. See [cold frame](../docs/devices/alcatel-ot208/persisted-cold-star-frame.md)
 and [native status liveness](../docs/devices/alcatel-ot208/sim-dma-native-status-scratch-registers.md).
+
+CONFIRMED: a normal native replay now saves the cold Star's entire354133-node
+graph and restores/continues identically under a trusted500000-node bound.
+Ordinary and byte/member bounds remain unchanged. The next actual SIM timer
+wake also passes using its real CTIRQ1 source, with old CTIRQ2 receipts intact;
+the pending native Star reaches its next MED/audio layout check. MEASURED:
+private read-only request lookup lowers median process CPU31.964% in its
+bounded native window with identical whole states/events and default-allow HLE.
+See [complete state](../docs/devices/alcatel-ot208/persisted-cold-star-archive.md),
+[timer proof](../docs/devices/alcatel-ot208/sim-dma-observed-ctirq-causes.md) and
+[performance](../docs/devices/alcatel-ot208/borrowed-request-performance.md).
