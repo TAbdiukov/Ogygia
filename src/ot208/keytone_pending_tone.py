@@ -17,6 +17,48 @@ def _matches(state,expected):
     return type(state)is dict and all(type(state.get(k))is type(v) and state[k]==v for k,v in expected.items())
 
 
+def analog_source(owner,analog,program):
+    """Join a captured native13 output to its unchanged, historical FF source."""
+    request=program.get('captured_native_request')if type(program)is dict else None
+    if type(request)is not dict or KEY not in request:return analog,None
+    fields={'mcu_voice_dac_route_requests','captured_voice_dac_route_request'}
+    if not any(k in analog for k in fields):return analog,None
+    from .voice_dac_route_requests import checked_analog_record
+    _guard(fields.issubset(analog) and _matches(analog,dict(mcu_voice_dac_route_requests=1,
+        authored_configuration_word=0x13)) and _matches(analog.get('partial_control_word'),
+        dict(representative=0x13,known_mask=0x1F,unknown_mask=0xFFE0)),
+        'the native13 authority lost its real publication or upper-bit uncertainty')
+    record=checked_analog_record(analog['captured_voice_dac_route_request']);p=record['proof']
+    request=program.get('captured_native_request');seal=request.get(KEY)if type(request)is dict else None
+    _guard(type(seal)is dict and owner._request is not None and owner._sleep_call is not None
+        and owner._accepted_request==owner._request and owner._request_commit is not None
+        and owner._invalidated is None and all(p.get(k)==v for k,v in(
+            ('tone_request_sha256',_digest(owner._request)),
+            ('native_sleep_call_sha256',_digest(owner._sleep_call)),
+            ('program_request_sha256',_digest(request)),
+            ('program_notification_sha256',_digest(program.get('captured_notification'))),
+            ('program_source_sha256',_digest(seal)),
+            ('stop_request_sha256',seal.get('stop_request_sha256')),
+            ('off_history_sha256',seal.get('completed_off_sha256')),
+            ('shutdown_history_sha256',seal.get('unissued_shutdown_sha256'))))
+        and owner._sleep_call['device_tick']<p['device_tick']<=owner._clock_state()[0],
+        'the native13 output belongs to another programming request or first native wait')
+    baseline=deepcopy(analog)
+    for k in fields:baseline.pop(k)
+    baseline.update(authored_configuration_word=0xFF,
+        partial_control_word=dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
+    _guard(_digest(baseline)==p['source_analog_history_sha256']==seal.get('source_analog_history_sha256'),
+        'the native13 output cannot rebase the sealed pre-output FF authority')
+    queue=program.get('native_queue_baseline',{}).get('register_queue_words')
+    _guard(type(queue)is list and len(queue)==10 and all(type(v)is int for v in queue),
+        'the real native13 output lost its original register queue')
+    expected=list(queue);expected[2+2*(queue[0]&3):4+2*(queue[0]&3)]=[0x80500208,0x13]
+    expected[0]=expected[1]=(queue[0]+1)&0xFFFFFFFF
+    _guard(p['register_queue']==tuple(expected),
+        'the native13 output is not the next actual wrapped queue item')
+    return baseline,record
+
+
 def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
     program=owner._program() if program is None else program
     request=program.get('captured_native_request') if type(program)is dict else None
@@ -36,6 +78,7 @@ def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
             for k in keys if k.endswith('_sha256')),
         'the first-FIR source seal has changed fields or identities')
     analog=owner._analog() if analog is None else analog
+    analog,_=analog_source(owner,analog,program)
     stop=owner._wt() if stop is None else stop
     shutdown=owner._shutdown() if shutdown is None else shutdown
     common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)

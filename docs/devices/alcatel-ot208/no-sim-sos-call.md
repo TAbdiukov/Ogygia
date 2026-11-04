@@ -79,3 +79,26 @@ the confirmation. Its AM queue contains a pending ordinary tone callback;
 that coexistence is the next investigation. Source hashes are unchanged and
 no extra contact or virtual hardware input is supplied by this continuation.
 Speakerphone, headset, outgoing-call and speech milestones remain open.
+
+## Pending Yes callback evidence
+
+**CONFIRMED:** the later clean pre-VAPDN archive, SHA256
+`68a2814deeaa341c30c03fdfcb3e977cc7c812929eb547e2ecd05dd973ff283e`,
+still holds screen36EE and the native NUL-terminated112 buffer. Its current
+Yes dispatch slots atA02FC contain08056475/down and08019421/up. The down
+target is a native `BX LR`; the up target starts the substantive action.
+The generic key handlers08080B9D/08080BCD call these slots after updating
+their own pressed-state flags. A later run must drain the actual release;
+invoking a callback directly would not establish native keypad acceptance.
+
+**STRONG INFERENCE:** unlocked08019420 matches family C `sub_19314`,
+lines47184–47226, by its two flag stores and complete branch/call sequence.
+The unlocked branches call0800AD14,08030270,0803211C,0801A710,08045AE0 and
+0801A768. The family has different function offsets, so its addresses must
+not be substituted. These are lookahead trace points, not completed calls.
+
+At this initial capture, the retained tone wait had not allowed the callback
+to execute. A later [native wait continuation](voice-dac-native-wait.md)
+reaches the actual Yes release and native L4/MMI messaging. An accepted
+outgoing-call screen, network connection and speakerphone controls remain
+**UNKNOWN**.

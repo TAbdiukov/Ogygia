@@ -33,6 +33,18 @@ class OpaqueThirdDSPAudioOffControl(OpaqueDSPAudioOffControl):
         return _matches(state, dict(issued_notifications=7, completed_native_tick_events=7,
             event_stage=7, sequence_pending=False)) and isinstance(state.get('captured_pending_vbi839'), dict)
 
+    def _object_address(self):
+        """Retain the actual third stop's player, never today's allocation."""
+        state = self._third()
+        request = state.get('request') if isinstance(state, dict) else None
+        address = request.get('address') if isinstance(request, dict) else None
+        _guard(_matches(request, dict(source='continuously-observed-third-native-store',
+            width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            and type(address) is int and 0 < address-1 < address-1+0x34 <= 0x100000
+            and not (address-1) & 3,
+            'third clear lacks its actual continuously observed aligned player request')
+        return address-1
+
     def _parents(self):
         first, second, third = self._first(), self._second(), self._third()
         completed = dict(enabled=True, firmware_sha256=UNLOCKED_SHA256, address=ADDRESS,
@@ -53,7 +65,8 @@ class OpaqueThirdDSPAudioOffControl(OpaqueDSPAudioOffControl):
             'the third seven-event shutdown must be complete and awaiting its native end handler')
         request = third.get('request')
         keys = {'first_stop', 'second_stop', 'first_keytone', 'second_keytone', 'initial_reply', 'afe', 'vbi', 'analog'}
-        _guard(_matches(request, dict(source='continuously-observed-third-native-store', address=0x12749,
+        stop_byte = self._object_address() + 1
+        _guard(_matches(request, dict(source='continuously-observed-third-native-store', address=stop_byte,
             width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
             and type(request.get('store_device_tick')) is int and type(request.get('commit_device_tick')) is int
             and 0 <= request['store_device_tick'] <= request['commit_device_tick']
@@ -62,7 +75,7 @@ class OpaqueThirdDSPAudioOffControl(OpaqueDSPAudioOffControl):
                 and all(c in '0123456789abcdef' for c in value) for value in request['parents'].values()),
             'third shutdown lacks its actual pre/store/commit token and preserved1/7/2/7/2 parents')
         for key, expected in (
-            ('captured_native_stop_clear', dict(address=0x12749, width=1, value=0, pc=0x0813D390)),
+            ('captured_native_stop_clear', dict(address=stop_byte, width=1, value=0, pc=0x0813D390)),
             ('captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             ('captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
             _guard(_matches(third.get(key), expected) and set(third[key]) == set(expected),
@@ -84,7 +97,7 @@ class OpaqueThirdDSPAudioOffControl(OpaqueDSPAudioOffControl):
             0, 0, 6, 6, 0x08184AF9, 0x20040, 0x080D97F5, 0,
             0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040, 0x080D97F5, 0)
             and self._word(FLAG_ADDRESS, 1) == self._word(OFF_FLAG_ADDRESS, 1) == 1
-            and self._ordinary(0x12748, 2) == b'\x05\0'
+            and self._ordinary(self._object_address(), 2) == b'\x05\0'
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 0, 1, 6, 0)
             and self._ordinary(0x6B63C, 2) == b'\x04\x04',
             'third native AM6/6 callback slot, request flags, state5 or ending ring changed')
@@ -136,3 +149,35 @@ class OpaqueThirdDSPAudioOffControl(OpaqueDSPAudioOffControl):
             predecessor_history_sha256=self._parents_hash,
             source_known_mask=KNOWN_MASK, source_unknown_mask=UNKNOWN_MASK)
         return state
+
+    def validate_state(self):
+        """Archives retain unissued or fully disposed proof, never a live echo.
+
+        The native frame and predecessor hashes are owned receipts. Do not
+        re-read expired stack bytes or recompute a later-mutated owner graph.
+        """
+        names = ('enabled', '_issued', '_completed', '_board_store', '_global_store',
+            '_step', '_last_pc', '_sp', '_entry', '_frame', '_known_hash', '_parents_hash')
+        _guard(all(hasattr(self, name) for name in names), 'archived third-clear receipt field is missing')
+        _guard(all(type(getattr(self, name)) is bool for name in
+            ('enabled', '_issued', '_completed', '_board_store', '_global_store')),
+            'archived third-clear stage flags must be typed booleans')
+        if not self._issued:
+            _guard(not (self._completed or self._board_store or self._global_store)
+                and all(getattr(self, name) is None for name in
+                    ('_step', '_last_pc', '_sp', '_entry', '_frame', '_known_hash', '_parents_hash')),
+                'unissued third clear cannot contain a store, prefix or invented source')
+            return
+        sha = lambda value: type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+        expected = (ADDRESS, 0x45B74, 0x80320000, 4, AM_BASE, 1, 0x580002A4, 0,
+            19, 1, 0x400054B0, 0x40007BD4, 0x080D9651, FRAME_SP, 0x080D9853)
+        _guard(self._completed and self._board_store and self._global_store
+            and self._step is None and type(self._last_pc) is int and self._last_pc == PATH[-1]
+            and type(self._sp) is int and self._sp == FRAME_SP
+            and type(self._entry) is tuple and self._entry == expected
+            and all(type(value) is int for value in self._entry)
+            and type(self._frame) is bytes and len(self._frame) == 40
+            and self._frame[:8] == struct.pack('<2I', AM_BASE, 0x080D977F)
+            and self._frame[36:] == struct.pack('<I', 0x40003255)
+            and sha(self._known_hash) and sha(self._parents_hash),
+            'completed third clear lacks its actual entry/source/store/clobber receipts')

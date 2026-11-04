@@ -99,6 +99,7 @@ class OT208Profile:
     adc_policy: str = 'strict'
     adc_voltage_raw: int | None = None
     adc_temperature_raw: int | None = None
+    headset_adc_policy: str = 'strict'
     analog_revision: int | None = None
     keypad_irq: bool = True
     poll_limit: int = 10000
@@ -305,6 +306,13 @@ class OT208Profile:
         if self.adc_policy == 'virtual-battery' and (self.frame_control_policy != 'virtual-input'
                 or not self.timers or self.adc_voltage_raw is None or self.adc_temperature_raw is None):
             raise ValueError('virtual-battery adc_policy requires the unlocked virtual-input profile, timers and both explicit raw inputs')
+        if self.headset_adc_policy not in ('strict', 'virtual-headset-raw400'):
+            raise ValueError('headset_adc_policy must be strict or explicitly selected virtual-headset-raw400')
+        if self.headset_adc_policy == 'virtual-headset-raw400' and (
+                self.variant != 'alnl1-unlocked' or self.mode != 'ui-first'
+                or not self.boot_inputs or not self.interrupts or not self.timers
+                or self.adc_policy != 'virtual-battery'):
+            raise ValueError('Virtual headset ADC requires the unlocked interactive virtual-battery board')
         if self.analog_revision is not None:
             if type(self.analog_revision) is not int or not 0 <= self.analog_revision <= 0xFFFF:
                 raise ValueError('analog_revision must be null or an explicit unsigned halfword')

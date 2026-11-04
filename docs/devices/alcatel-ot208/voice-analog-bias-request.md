@@ -147,7 +147,22 @@ with an identical complete109371-node graph. Source/import guards pass and
 source hashes remain unchanged. The test and independent actual replay both
 execute the original store; neither creates an ADC value or direct callback.
 
-Subsequent execution stops at another original queued analog FF output at
-`080D8EAA`, CPU208541268/device362989062. The spent older third-FF owner rejects
-it. That output has not been admitted and does not establish a new tone-start
-input or physical analog state. ADC2 request/classification remains unvisited.
+The subsequent original queued analog FF output has its own
+[route receipt](headset-route-analog-ff.md), followed by a separate
+[ADC2 request](headset-adc-input.md). Neither extends the Bias20 actor's input
+authority or establishes a physical analog state.
+
+## Shared control ownership
+
+The no-SIM native voice-DAC route writes24 to the same VAPDN port. Its
+unissued Bias20 observer still has no microphone-bias receipt. Save/load may
+retain that word only with the separate, validated
+[VoiceDAC route owner](voice-dac-route-requests.md), its captured24 output and
+the identical backing dictionary. No backing word is temporarily normalized,
+and no Bias20 history is constructed. Standalone validation still requires
+zero for an unissued Bias owner; fake owners, missing/invalid receipts, split
+aliases, disabled owners and other active words reject.
+
+The shared-owner gate passes9 new cases plus34 route cases,0 skip,4.90s.
+All64 existing Bias cases pass,0 skip,7.45s. Native route execution and its
+complete-state acceptance are recorded separately from these component checks.

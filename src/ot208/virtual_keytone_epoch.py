@@ -157,13 +157,14 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _analog_phase(self):
         analog = self._analog()
         _guard(isinstance(analog, dict), 'actual analog authority is unavailable')
-        pending_tone=keytone_pending_tone.closure(self,analog=analog)
+        source,voice_route=keytone_pending_tone.analog_source(self,analog,self._program())
+        pending_tone=keytone_pending_tone.closure(self,analog=source)
         if pending_tone is not None:
             for callback,count in((self._queued_zero,'mcu_zero_requests'),(self._queued_ff,'mcu_ff_requests')):
                 state=callback() if callable(callback) else None
                 _guard(state is None or _matches(state,{count:0,'captured_request':None}),
                     'a retained-tone start cannot import unobserved same-cycle zero/FF outputs')
-            return 'retained-tone-ff',analog
+            return ('voice-dac-route13' if voice_route is not None else 'retained-tone-ff'),source
         zero = self._queued_zero() if callable(self._queued_zero) else None
         ff = self._queued_ff() if callable(self._queued_ff) else None
         present = []
@@ -271,6 +272,13 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(isinstance(baseline, dict) and isinstance(baseline.get('register_queue_words'), list),
             'actual programming queue baseline is unavailable')
         words = list(baseline['register_queue_words'])
+        if current=='voice-dac-route13':
+            words[2+2*(words[0]&3):4+2*(words[0]&3)]=[0x80500208,0x13]
+            words[0]=words[1]=(words[0]+1)&0xFFFFFFFF
+            _guard(phase in ('sleep-return','reply') and self._ordinary(0x45B74,8)==bytes(8)
+                and self._ordinary(0x45B7C,40)==struct.pack('<10I',*words),
+                'first return requires the actual captured native13 queue and cleared producer flags')
+            return
         if current=='retained-tone-ff':
             _guard(self._ordinary(0x45B74,8)==bytes.fromhex('0001000000000000')
                 and self._ordinary(0x45B7C,40)==struct.pack('<10I',*words),

@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-retired-sim-ctirq2-wake-v50`. It retains complete
+`coherent-native-boundary-headset-adc-and-voice-dac-route-v56`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -25,6 +25,24 @@ blocking guest contacts, audio service and serial polling. Native persisted
 reboots and English-setting durability are confirmed by the
 [cold reboot](post-shutdown-cold-home.md) and
 [language evidence](native-menu-settings.md).
+
+Policies V51–V55 add the virtual wired-headset EINT/debounce/AUX transport,
+native voice request, confined limiter bit, microphone-bias outputs, initial
+tone descriptor and queued headset-route output. Each retains its own actual
+request evidence; later metadata does not reconstruct an earlier event.
+V56 separately owns the native voice-DAC route and accessory ADC conversion.
+Its new nullable analog receipt and new request owners may be added to an
+exact older archive only while unissued. Future fields injected into an old
+schema reject, even when their value is None.
+
+The accessory ADC owner is distinct from the existing battery/temperature
+inputs. A native selector must create its own fresh conversion epoch and
+timing baseline. Publication and sample-read history, when selected, belong
+to that request; loading an old archive cannot create them. Strict profiles
+retain unknown sensor data. Both model ownership and rebuilt host callback
+bindings are checked, including the ADC's exact accessory provider alias.
+See [headset ADC evidence](headset-adc-input.md) and
+[voice-DAC outputs](voice-dac-route-requests.md).
 
 The trusted graph limit is500000 nodes with the ordinary100000 ZIP-member
 and256MiB byte bounds unchanged. A
@@ -327,7 +345,7 @@ Both retain five actual callbacks and eight released contact edges. Old
 initial/stop/start budgets1/7/2/7/2/7/2 are spent; both new native power writes
 are retained. They are matching-profile development states, not a promise of
 unbounded subsequent audio/key cycles or physical DSP operation. Firmware and
-captures remain external, and the commit hold remains in force.
+captures remain external.
 
 ## Current-profile reset regression
 

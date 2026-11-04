@@ -69,6 +69,9 @@ keytone_cycle_policy = "virtual-cycle3-start"
 adc_policy = "virtual-battery"
 adc_voltage_raw = 684
 adc_temperature_raw = 294
+# Deliberate accessory test input: one fresh native channel2 conversion/getter.
+# It does not supply physical sensor accuracy, calibration or later requests.
+headset_adc_policy = "virtual-headset-raw400"
 
 # Fresh native request epochs retain prior histories; no physical DSP claim.
 audio_cycle_policy = "virtual-request-cycles"

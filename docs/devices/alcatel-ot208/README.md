@@ -370,6 +370,7 @@ the current virtual-board identity and deterministic seed inputs.
   [later shutdown SIM mask](shutdown-sim-off-probe.md)
 - [Debug/release packaging](packaging.md)
 - [SOS and both hands-free modes](sos-test-matrix.md),
+  [SIM Clear returning visibly to Idle](native-sim-clear-idle-transition.md),
   [native pending ToneOn](wt-stop-pending-native-tone.md),
   [voice request](voice-afe-requests.md), [headset transport](virtual-headset.md)
   and [observed GPT wake](retired-sim-gpt-irq-recovery.md)

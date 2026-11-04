@@ -3510,3 +3510,42 @@ The combined current V55 Clear-to-Idle regression passes2 configured cases,
 0 skip,64.47s with exact immutable source hashes: native pixels/key history
 and actual post-reply continuation/complete-state restore. The initial
 staging whitespace check ran no tests; only the corrected candidate passes.
+
+**CONFIRMED:** headset handling creates a native channel2/mask4 ADC request,
+fresh epoch15 after14, at device364431772. Its complete request archive
+restores exactly. The next actual AUXEV1 occurs at device364469600,
+counter4675/total-qbits11389675. Strict mode stops before sample, AUTOCLR,
+completion or IRQ publication. The installed request/ownership gate passes23
+cases,0 skip,71.66s. These timing facts do not establish a physical sensor
+reading. See [ADC request evidence](headset-adc-input.md).
+
+**CONFIRMED VIRTUAL INPUT:** a separately selected raw400 is published only
+at that actual AUXEV1. The original H16 getter at08108C44 consumes it once;
+CPU208573426/device364591620 has R7=400. Its complete109719-node archive
+restores exactly. Original conversion and callback code then reaches
+081B720C with1116400 microvolts in the native local parameter. This confirms
+firmware arithmetic for a deliberate test code; physical sensor accuracy
+and later accessory conversions remain UNKNOWN. The interactive profile
+selects this finite input; intrinsic and historical profiles remain strict.
+
+**STRONG INFERENCE:** the captured08019421 Yes callback matches family C's
+different-offset `sub_19314`. The
+[lookahead record](no-sim-sos-call.md#pending-yes-callback-evidence) retains
+the original live callback slots and raw unlocked trace points.
+
+**CONFIRMED:** the queued no-SIM Yes release later reaches08019420 at
+CPU207005687/device470900041 after actual queued13, a real Sleep2 return and
+the single already selected start2 input. Native L4/MMI messages follow.
+A separately checked same-word VAPDN24 control reassert preserves the first
+route/13 receipts and supplies no input. The next native stop-by-string request
+has its own diagnostic boundary; its dispatch source is under investigation.
+No extra contact is supplied, and an accepted outgoing call remains UNKNOWN.
+
+The coherent V56 integration gate validates45 distinct configured cases on
+immutable tree0eb17e3d: the first phase passes44 and reports one setup error
+from a post-clear checkpoint supplied to a pre-read test (346.28s). Correcting
+only that external path passes the remaining case (6.24s). No source hashes
+change, no checks skip, and the initial failed phase remains recorded. Scope
+includes native sensor conversion/classifier, strict unknown input, exact
+archives, NoSIM13/wait/Yes/reassert, dynamic third stop/clear, old B restore
+and source/publication rejection; later call/analog routes remain open.

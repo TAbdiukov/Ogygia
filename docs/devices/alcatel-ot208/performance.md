@@ -497,3 +497,18 @@ the first reference. This metadata-only result does not establish an emulator
 speed improvement. The smaller view was not implemented; existing complete
 snapshots and source bindings are preserved. Evidence is external at
 `research/sherif-control-view-benchmark-20261104/report.json`.
+
+## Bounded third-stop write observation
+
+The third WT request uses the same sparse observation strategy as the second:
+install no ordinary-RAM write callback until its actual native producer is
+captured, then follow only that sealed player's stop byte and the63 preceding
+addresses needed to detect overlapping writes. Loading a complete state
+rebuilds the hook from the captured identity. Repeated binding to the same byte
+does not replace the hook.
+
+The original fixed12749 observer missed the registered127D9 request. The
+bounded replacement captures the actual store and preserves the seven-event
+input history; see [third-stop evidence](third-wt-registered-initial-order.md).
+This avoids a broad RAM callback and unnecessary observation before a request.
+No overall speed percentage is claimed for this change.

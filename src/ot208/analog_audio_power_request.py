@@ -49,6 +49,7 @@ class AnalogAudioPowerRequest:
         self._second_shutdown_low2 = None
         self._second_keytone_zero = None
         self._second_keytone_ff = None
+        self._voice_dac_route = None
 
     @property
     def sequence_pending(self):
@@ -500,6 +501,16 @@ class AnalogAudioPowerRequest:
         self._shutdown_audio_final_zero=record
         self.backing[PORT]=0  # Authored low5 only; whole physical readback remains unknown.
 
+    def record_voice_dac_route_request(self, *, request):
+        """Retain the actual queued13 separately; all old ledgers stay intact."""
+        from .voice_dac_route_requests import checked_analog_publication
+        _guard(self.enabled is True and self._voice_dac_route is None,
+            'the separate voice-DAC route authority is disabled or already captured')
+        record=checked_analog_publication(self.snapshot(),self.backing.get(PORT),request)
+        self._voice_dac_route=record
+        self.backing[PORT]=0x13
+        return True
+
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED queued MCU power-control output; physical analog execution UNKNOWN',
@@ -573,6 +584,11 @@ class AnalogAudioPowerRequest:
         if final_zero is not None:
             state.update(mcu_shutdown_audio_final_zero_requests=1,captured_shutdown_audio_final_zero=deepcopy(final_zero),
                 partial_control_word=dict(representative=0,known_mask=31,unknown_mask=0xFFE0))
+        voice_route=getattr(self,'_voice_dac_route',None)
+        if voice_route is not None:
+            state.update(mcu_voice_dac_route_requests=1,captured_voice_dac_route_request=deepcopy(voice_route))
+            if type(state['authored_configuration_word'])is int and state['authored_configuration_word']==0x13:
+                state['partial_control_word']=dict(representative=0x13,known_mask=0x1F,unknown_mask=0xFFE0)
         return state
 
     def trace_snapshot(self):

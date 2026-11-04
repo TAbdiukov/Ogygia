@@ -250,7 +250,7 @@ class VoiceAnalogBiasRequest:
             authored_analog_word=0x20 if self._requests else None,
             effects='no physical bias readback, ADC measurement, IRQ, audio or completion supplied')
 
-    def validate_state(self):
+    def validate_state(self, *, shared_control_owner=None):
         if (type(self._image) is not bytes or len(self._image) != 0x400000
                 or sha256(self._image).hexdigest() != UNLOCKED_IMAGE_SHA256
                 or type(self.enabled) is not bool or type(self.backing) is not dict
@@ -259,7 +259,14 @@ class VoiceAnalogBiasRequest:
             raise ValueError('Invalid voice analog bias capability/history')
         if not self._requests:
             if ADDRESS in self.backing and (type(self.backing[ADDRESS]) is not int or self.backing[ADDRESS] != 0):
-                raise ValueError('Unissued voice analog bias owner cannot import an active control word')
+                from .voice_dac_route_requests import VoiceDACRouteRequests
+                foreign = shared_control_owner
+                if (type(self.backing[ADDRESS]) is not int or self.backing[ADDRESS] != 0x24
+                        or type(foreign) is not VoiceDACRouteRequests or not foreign.enabled
+                        or foreign.backing is not self.backing or foreign._route is None):
+                    raise ValueError('Unissued voice analog bias owner cannot import an active control word')
+                # A distinct native output owns24. It creates no Bias20 receipt.
+                foreign.validate_state()
             return
         record = self._requests[0]
         keys = {'address', 'width', 'value', 'pc', 'sp', 'device_tick', 'registers',

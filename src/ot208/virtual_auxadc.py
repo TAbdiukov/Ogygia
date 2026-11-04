@@ -34,6 +34,7 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
         self._completion_event = self._last_notification_qbit = None
         self._observed_event1 = 0
         self._epoch_id = 0
+        self._headset_inputs = None  # Optional host resource, never serialized.
         self.virtual_counts = dict(request_epochs=0, completed_epochs=0, verified_epochs=0,
                                    published_samples=0, sample_reads=0, unselected_event1_notifications=0)
         super().__init__(backing_dict, timing_snapshot=timing_snapshot)
@@ -41,6 +42,18 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
     @property
     def enabled(self):
         return self._virtual_enabled
+
+    def configure_headset_inputs(self, provider):
+        if provider is not None and any(not callable(getattr(provider, name, None)) for name in
+                ('prepare_request', 'accepted_request', 'owns_request', 'publish',
+                 'verify_publication', 'observe_sample_read', 'validate_adc_owner')):
+            raise ValueError('Headset ADC requires the complete explicit native-input provider API')
+        self._headset_inputs = provider
+
+    def _headset_request(self):
+        return (self._headset_inputs is not None and self._request is not None
+                and self._request.get('value') == 4
+                and self._headset_inputs.owns_request(self._epoch_id, self._request))
 
     def pending_poll_deadline(self, address, width):
         """Return the fixed pending AUXEV1 device deadline, never a result.
@@ -59,7 +72,8 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
                 or type(self._observed_event1) is not int or self._observed_event1 != 0):
             return None
         mask = self._request.get('value')
-        if (type(mask) is not int or not mask or mask & ~SUPPORTED_MASK
+        allowed = SUPPORTED_MASK | (4 if self._headset_request() else 0)
+        if (type(mask) is not int or not mask or mask & ~allowed
                 or self._request.get('address') != CON0 or self._request.get('width') != 2
                 or any(type(self.backing.get(control)) is not int or self.backing[control] != value
                        for control, value in ((CON0, mask), (CON1, 0), (CON2, 0), (CON3, NATIVE_CON3)))):
@@ -135,17 +149,24 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
             self._observed_event1 += 1
             self.virtual_counts['unselected_event1_notifications'] += 1
             return
+        headset = self._headset_request()
+        allowed = 4 if headset else SUPPORTED_MASK
         if (type(self.backing.get(CON0)) is not int or self.backing[CON0] != self._request['value']
-                or not self._request['value'] or self._request['value'] & ~SUPPORTED_MASK
+                or not self._request['value'] or self._request['value'] & ~allowed
                 or any(type(self.backing.get(address)) is not int or self.backing[address] != value
                        for address, value in ((CON1, 0), (CON2, 0), (CON3, NATIVE_CON3)))):
             self._timing_invalidated = True
             self._reject('virtual conversion lacks the exact selected channels and native AUTOCLR1 configuration')
+        if headset:
+            raw = self._headset_inputs.publish(record,request=self._request,
+                timing=self._request_timing,epoch=self._epoch_id)
+            if type(raw) is not int or raw != 400:
+                self._reject('headset provider did not publish its exact selected raw400')
         super().observe_tdma_event(record)
         self._last_notification_qbit = qbits
         self._observed_event1 += 1
-        self._samples = {channel: self._raw_samples[channel] for channel in SUPPORTED_CHANNELS
-                         if self._request['value'] & (1 << channel)}
+        self._samples = ({2:raw} if headset else {channel:self._raw_samples[channel]
+            for channel in SUPPORTED_CHANNELS if self._request['value'] & (1 << channel)})
         self._completion_event = dict(epoch_id=self._epoch_id, total_qbits=qbits,
             counter=counter, instruction=instruction, channel_mask=self._request['value'])
         self.backing[CON0] = 0  # Explicit atomic virtual completion; not physical SAR timing.
@@ -157,14 +178,18 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
     def _verify_completed(self):
         current = self._capture_timing()  # Never called recursively from a TDMA notification.
         baseline, event = self._request_timing, self._completion_event
+        headset = self._headset_request()
+        if headset:
+            self._headset_inputs.verify_publication(request=self._request,epoch=self._epoch_id,
+                event=event,samples=self._samples)
         if (not self._virtual_complete or baseline is None or event is None or self._timing_invalidated
                 or current['event1_count'] != baseline['event1_count'] + self._observed_event1
                 or current['total_qbits'] < self._last_notification_qbit
                 or current['last_instruction'] < event['instruction']
-                or self._request['value'] & ~SUPPORTED_MASK
-                or set(self._samples) != {channel for channel in SUPPORTED_CHANNELS
-                                         if self._request['value'] & (1 << channel)}
-                or any(self._samples[channel] != self._raw_samples[channel] for channel in self._samples)):
+                or self._request['value'] & ~(4 if headset else SUPPORTED_MASK)
+                or set(self._samples) != ({2} if headset else {channel for channel in SUPPORTED_CHANNELS
+                                         if self._request['value'] & (1 << channel)})
+                or not headset and any(self._samples[channel] != self._raw_samples[channel] for channel in self._samples)):
             self._timing_invalidated = True
             self._reject('virtual sample/control read lacks corroborated fresh-event provenance')
         for control in (CON0, CON1, CON2, CON3):
@@ -194,6 +219,8 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
             if channel not in self._samples:
                 self._reject('ADC channel has no selected explicit virtual input in the current epoch',
                              address=address, width=width)
+            if channel == 2 and self._headset_request():
+                self._headset_inputs.observe_sample_read(address,width,pc=pc,epoch=self._epoch_id)
             value = self._samples[channel]
             self.virtual_counts['sample_reads'] += 1
         elif address in (CON0, CON1, CON2, CON3):
@@ -207,6 +234,9 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
 
     def _new_epoch(self):
         self._verify_completed()
+        if self._headset_request():
+            self._headset_inputs.verify_publication(request=self._request,epoch=self._epoch_id,
+                event=self._completion_event,samples=self._samples,retiring=True)
         self._request = self._request_timing = self._trigger_record = None
         self._matching_notifications = self._observed_event1 = 0
         self._triggered = False
@@ -219,6 +249,20 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
             return super().write_override(address, width, value, pc=pc)
         if address == CON0:
             self._access(address, width)
+            if type(value) is int and value == 4 and self._headset_inputs is not None:
+                prepared = self._headset_inputs.prepare_request(address, width, value,
+                    pc=pc, previous_epoch=self._epoch_id)
+                if self._request is not None and not self._virtual_complete:
+                    self._reject('fresh headset selector cannot replace a pending native conversion', address=address, width=width)
+                if self._virtual_complete:
+                    self._new_epoch()
+                result = super().write_override(address, width, value, pc=pc)
+                if result:
+                    self._epoch_id += 1
+                    self.virtual_counts['request_epochs'] += 1
+                    self._headset_inputs.accepted_request(prepared, request=self._request,
+                        timing=self._request_timing, epoch=self._epoch_id)
+                return result
             if type(value) is not int or not 0 <= value <= SUPPORTED_MASK or value & ~SUPPORTED_MASK:
                 self._reject('virtual ADC board has explicit inputs only for channels0 and6', address=address, width=width)
             if self._virtual_complete:
@@ -248,4 +292,10 @@ class VirtualAuxiliaryADC(AuxiliaryADC):
             available_channels=sorted(self._samples), counts=dict(self.virtual_counts),
             unsupported='other ADC channels, physical battery/temperature/SAR/RF accuracy and IRQ generation',
             integration='explicit adc_policy=virtual-battery with both raw inputs; default strict')
+        if self._headset_request():
+            state['samples'] = 'base0/6 policy plus separately selected one-request virtual headset channel2; physical ADC UNKNOWN'
+            state['virtual_adc']['headset_input'] = dict(selected=self._headset_inputs.enabled,
+                configured_raw_code=400, request_epoch=self._epoch_id,
+                published=self._headset_inputs._publication is not None,
+                scope='fresh native channel2 request and actual AUXEV1 only; no IRQ')
         return state

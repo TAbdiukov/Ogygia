@@ -200,6 +200,8 @@ def _main(argv=None, *, retain_machine=None):
             print('Unlocked compatibility: explicit virtual frame-control input; real DSP completion remains unknown.')
         if profile.adc_policy == 'virtual-battery':
             print('Unlocked compatibility: virtual battery/temperature inputs; physical analog accuracy remains unknown.')
+        if profile.headset_adc_policy == 'virtual-headset-raw400':
+            print('Unlocked compatibility: one explicit virtual headset sensor input, raw400; physical accessory measurements remain unknown.')
         if profile.otp_marker_policy == 'virtual-unprovisioned':
             print('Unlocked compatibility: explicit virtual provisioning marker; the factory value remains unknown.')
         if profile.sim_policy == 'virtual-no-atr':

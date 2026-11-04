@@ -22,6 +22,8 @@ from .voice_afe_requests import VoiceAFERequests
 from .opaque_voice_limiter_bit0 import OpaqueVoiceLimiterBit0Set
 from .voice_analog_bias_request import VoiceAnalogBiasRequest
 from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
+from .voice_dac_route_requests import VoiceDACRouteRequests
+from .virtual_headset_adc_input import VirtualHeadsetADCInput
 from .keypad import Keypad
 from .uart import UARTController
 from .rtc import RTCRegisters
@@ -498,6 +500,11 @@ class OT208Board:
                 self.machine.arm_opaque_control_sequence(analog_read)
                 return value
         analog_power = getattr(self.machine, 'analog_audio_power_request', None)
+        voice_route = self.machine.voice_dac_route_requests
+        if voice_route is not None and address in (0x8050010C, 0x80500208):
+            value = voice_route.read_override(address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
         headset_ff = self.machine.headset_route_analog_ff_request
         if headset_ff is not None and address == 0x80500208:
             value = headset_ff.read_override(address, width, pc=reg(15), sp=reg(13))
@@ -966,6 +973,11 @@ class OT208Board:
             return
         if shutdown_zero is not None and shutdown_zero.write_override(address,width,value,pc=reg(15),sp=reg(13)):
             self.machine.trace('boot','native_shutdown_queued_zero_output',**shutdown_zero.trace_snapshot())
+            return
+        voice_route = self.machine.voice_dac_route_requests
+        if (voice_route is not None and address in (0x8050010C, 0x80500208)
+                and voice_route.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            self.machine.trace('boot', 'native_voice_dac_route_request', **voice_route.snapshot())
             return
         power_epoch = getattr(self.machine, 'keytone_power_output_epoch', None)
         if (power_epoch is not None and power_epoch.write_override(address, width, value,
@@ -1488,6 +1500,8 @@ class OT208Machine(CoreMachine):
         self.voice_afe_requests = None
         self.voice_analog_bias_request = None
         self.headset_route_analog_ff_request = None
+        self.voice_dac_route_requests = None
+        self.virtual_headset_adc_input = None
         self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
         self.vbi_second_audio_notification = None
@@ -2319,6 +2333,27 @@ class OT208Machine(CoreMachine):
                     headset_snapshot=self.virtual_headset.snapshot,
                     analog_power_snapshot=self.analog_audio_power_request.snapshot,
                     device_clock=self.device_clock, enabled=self.virtual_headset.enabled)
+        if (p.variant == UNLOCKED_VARIANT and self.board.afe is not None
+                and self.analog_audio_power_request is not None and self.audio_runtime_epochs is not None):
+            self.voice_dac_route_requests = VoiceDACRouteRequests(self.firmware.data,
+                self.board.config, memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                source_snapshot=self.voice_dac_route_source_snapshot,
+                analog_power_snapshot=self.analog_audio_power_request.snapshot,
+                record_analog_request=self.analog_audio_power_request.record_voice_dac_route_request,
+                device_clock=self.device_clock, enabled=p.mode == 'ui-first')
+        if (isinstance(self.board.auxadc, VirtualAuxiliaryADC)
+                and self.voice_analog_bias_request is not None and self.headset_route_analog_ff_request is not None):
+            self.virtual_headset_adc_input = VirtualHeadsetADCInput(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                headset_snapshot=self.virtual_headset.snapshot,
+                bias_snapshot=self.voice_analog_bias_request.snapshot,
+                route_ff_snapshot=self.headset_route_analog_ff_request.snapshot,
+                device_clock=self.device_clock, enabled=p.headset_adc_policy == 'virtual-headset-raw400')
+            self.board.auxadc.configure_headset_inputs(self.virtual_headset_adc_input)
+            if self.virtual_headset_adc_input.enabled:
+                self.trace('boot', 'virtual_headset_adc_policy', classification='EXPLICIT VIRTUAL TEST INPUT',
+                    raw_code=400, scope='one fresh native accessory conversion after its actual timing event',
+                    physical_sensor_accuracy='UNKNOWN')
         self.keypad = Keypad(on_change=self.keypad_changed)
         self._installing_boot_power = False
         self._pending_contact_irq = False
@@ -3131,13 +3166,35 @@ class OT208Machine(CoreMachine):
         self.virtual_third_wt_stop_service = service
         self._third_wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
             self.observe_third_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
-        self._third_wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
-            self.observe_third_wt_stop_store, begin=0x12749 - 63, end=0x12749)
+        self._third_wt_stop_write_hook = None
+
+    def rebind_third_wt_stop_write_hook(self):
+        """Observe only the third request's sealed stop byte and overlaps."""
+        previous = getattr(self, '_third_wt_stop_write_hook', None)
+        service = self.virtual_third_wt_stop_service
+        stop_byte = None
+        if service is not None and service._pre is None:
+            if service._request is not None:
+                service._object_address()  # A request cannot replace its source.
+        elif service is not None:
+            stop_byte = service._object_address() + 1
+        if previous is not None and previous[0] == stop_byte:
+            return
+        if previous is not None:
+            self.uc.hook_del(previous[1])
+            self._third_wt_stop_write_hook = None
+        if stop_byte is None:
+            return
+        hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_third_wt_stop_store, begin=max(0, stop_byte - 63), end=stop_byte)
+        self._third_wt_stop_write_hook = (stop_byte, hook)
 
     def observe_third_wt_stop_instruction(self, uc, address, width, user):
         service = self.virtual_third_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
+            if address == 0x080E90CE:
+                self.rebind_third_wt_stop_write_hook()
             if service.next_deadline() != before:
                 self.request_deadline_reschedule()
 
@@ -3900,6 +3957,27 @@ class OT208Machine(CoreMachine):
         self.virtual_headset.set_connected(connected)
         self.request_deadline_reschedule()
 
+    def voice_dac_route_source_snapshot(self):
+        """Keep the originally captured native tone as later audio rows append."""
+        from .virtual_wt_stop_service import _digest
+        owner = self.voice_dac_route_requests
+        route = owner._route if owner is not None else None
+        manager = self.audio_runtime_epochs
+        if route is None:
+            row = manager.active if manager is not None else None
+        else:
+            expected = route['proof']['tone_request_sha256']
+            matches = [] if manager is None else [candidate for candidate in manager.epochs
+                if candidate.tone._request is not None and _digest(candidate.tone._request) == expected]
+            if len(matches) != 1:
+                raise Trap('Voice DAC route lost the unique originally captured native tone request')
+            row = matches[0]
+        if row is None or self.voice_afe_requests is None or self.opaque_voice_limiter_bit0 is None:
+            raise Trap('Voice DAC route lacks its actual native tone and voice sources')
+        return dict(tone=row.tone.snapshot(), program=row.program.snapshot(), stop=row.stop.snapshot(),
+            off=row.off.snapshot(), shutdown=row.shutdown.snapshot(),
+            voice=self.voice_afe_requests.snapshot(), limiter=self.opaque_voice_limiter_bit0.snapshot())
+
     def publish_headset_irq(self, line, asserted):
         """The current accessory endpoint is the only active EINT source owner."""
         if not self.profile.interrupts or self.native_irq_line(11) != line:
@@ -4217,6 +4295,10 @@ class OT208Machine(CoreMachine):
                         if self.voice_analog_bias_request is not None else None),
                     headset_route_analog_ff_request=(self.headset_route_analog_ff_request.snapshot()
                         if self.headset_route_analog_ff_request is not None else None),
+                    voice_dac_route_requests=(self.voice_dac_route_requests.snapshot()
+                        if self.voice_dac_route_requests is not None else None),
+                    virtual_headset_adc_input=(self.virtual_headset_adc_input.snapshot()
+                        if self.virtual_headset_adc_input is not None else None),
                     opaque_voice_limiter_bit0=(self.opaque_voice_limiter_bit0.snapshot()
                         if self.opaque_voice_limiter_bit0 is not None else None),
                     opaque_dsp_bit0_clear=(self.opaque_dsp_bit0_clear.snapshot()
