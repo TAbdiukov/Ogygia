@@ -3205,3 +3205,41 @@ restore/256-step continuation, and the actual deferred first-tone callback with
 complete graph restoration. Source hashes remain unchanged. The original
 312-case programming/state/legacy gate and focused hardening/native gates are
 recorded separately; their counts overlap and no full-suite result is implied.
+
+## Fully cleaned SIM IDLE and first cold keytone wait — 2026-11-04
+
+**CONFIRMED:** after all139 native payload/STOP/ACK sequences, retained START
+is0 and the test card has no pending response, byte, deadline or IRQ. The real
+W32 read at40000E9A already returns0 from SIMDMA. The old last-SEND/pending-card
+receipt cannot qualify this state. A separate prospective observer captures
+that accepted read and its actual139-history/IDLE-frame/code source, preserving
+the reset owner's known_quietFalse/global_statusNone and188 prior reads.
+**DISPROVED:** inventing another response or projecting an earlier publication
+is needed for this IDLE branch.
+
+Fresh accepted status is CPU206885687/device334992119. Exactly27 native
+admissions later, the original discarded EMI read qualifies; its three native
+instructions reach40000ED6, CPU206885716/device334992148, with only the known
+SRAM store and unchanged card histories. Normal complete states preserve the
+receipt and finished discard. Loading an already-past read cannot supply its
+missing receipt. The following F7E interrupt-wake check remains diagnostic;
+no new status, card event, IRQ or physical data is supplied. See
+[retired DMA evidence](sim-dma-retired-emi-fence.md).
+
+**CONFIRMED:** the cold first-keytone guard joins the same sealed descriptor
+across FIR/MED/operation/838 and uses the actually captured handle/MED request.
+The existing idle0 input is issued once; unchanged firmware stores fresh MCU1,
+reads its own1, and calls Sleep2 at CPU85665368/device147315514. Reply2 and the
+sleep return remain unissued at the checked boundary. The following RF1132
+callback stays separate. No field, budget, input value or request is invented;
+see [first keytone evidence](cold-first-keytone-start.md).
+
+The retired-source leaf/prior gate passes167 cases0skip; installed actual
+read/discard/full-state cases8pass0skip226.68s. Four additional migration cases
+pass0skip31.31s using a normal V48 reset archive: its required cold field must
+remain present even when None, older identities cannot import future observer
+fields, and new resources are unissued. The keytone prefix passes22 new plus98
+legacy cases and a separate installed/full-state case0skip. Final combined
+source4db8268e passes four native integration cases0skip101.63s: existing IMEI3
+and the real cold idle→start→Sleep prefix with full-state restoration. Source
+hashes stay unchanged; component counts overlap these invocations.

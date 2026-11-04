@@ -57,7 +57,8 @@ COMPLETED_SIM_DMA_IRQ_FENCE_POLICY = 'coherent-native-boundary-completed-sim-dma
 VIRTUAL_RTC_POWER_OFF_POLICY = 'coherent-native-boundary-virtual-native-rtc-off-v45'
 PENDING_SIM_DMA_IRQ_FENCE_POLICY = 'coherent-native-boundary-pending-sim-dma-irq-fences-v46'
 PROSPECTIVE_SIM_T0_PUBLICATION_POLICY = 'coherent-native-boundary-prospective-sim-t0-publications-v47'
-POLICY = 'coherent-native-boundary-sealed-cold-first-tone-request-v48'
+COLD_FIRST_TONE_POLICY = 'coherent-native-boundary-sealed-cold-first-tone-request-v48'
+POLICY = 'coherent-native-boundary-prospective-retired-sim-dma-status-v49'
 
 
 def state_adapter():
@@ -123,6 +124,8 @@ CLASSES = tuple('ot208.' + name for name in (
     'opaque_idle_emi_fence.OpaqueIdleEMIFenceRead', 'opaque_idle_emi_recovery.OpaqueIdleEMIRecoveryRead',
     'completed_sim_dma_fence.NativeSIMDMAStatusReceipt',
     'completed_sim_dma_fence.OpaqueCompletedSIMDMAEMIFence',
+    'retired_sim_dma_fence.NativeRetiredSIMDMAStatusReceipt',
+    'retired_sim_dma_fence.OpaqueRetiredSIMDMAEMIFence',
     'completed_sim_dma_irq_fence.OpaqueCompletedSIMDMAIRQFence',
     'pending_sim_dma_irq_fence.OpaquePendingSIMDMAIRQFence',
     'sim_t0_publication.NativeSIMT0PublicationReceipt',
@@ -532,10 +535,18 @@ def _prior_schemas_with_prospective_sim_t0(machine):
           for config, omitted in _prior_schemas_with_pending_sim_irq(machine)))
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_cold_first_tone(machine):
     """Only an unissued or original legacy FIR may lack the cold receipt."""
     return ((dict(configuration(machine),state_policy=PROSPECTIVE_SIM_T0_PUBLICATION_POLICY),()),
         *_prior_schemas_with_prospective_sim_t0(machine))
+
+
+def _prior_schemas(machine):
+    """Add unissued retired-card observers, never a past accepted status read."""
+    added=('retired_sim_dma_status_receipt','opaque_retired_sim_dma_fence')
+    return ((dict(configuration(machine),state_policy=COLD_FIRST_TONE_POLICY),added),
+        *((config,tuple(dict.fromkeys((*omitted,*added))))
+          for config,omitted in _prior_schemas_with_cold_first_tone(machine)))
 
 
 def configuration_variants(machine):
@@ -618,6 +629,7 @@ def before_save(machine):
     if machine.opaque_sim_t0_diagnostics is not None:
         machine.opaque_sim_t0_diagnostics.validate_state()
     _validate_completed_sim_dma_fence(machine)
+    _validate_retired_sim_dma_fence(machine)
     _validate_completed_sim_dma_irq_fence(machine)
     _validate_pending_sim_dma_irq_fence(machine)
     _validate_sim_t0_publication(machine)
@@ -694,16 +706,19 @@ def validate_archive(machine, manifest, blobs):
     legacy_cold_followup = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            if any(field in nodes[root['ref']]['attrs'] for field in
+                    ('retired_sim_dma_status_receipt','opaque_retired_sim_dma_fence')):
+                raise ValueError('Legacy OT208 archive cannot supply future retired SIM DMA observers')
             additions.update(omitted)
-            legacy_cold_followup = True
-            if config['state_policy'] not in(RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY):
+            legacy_cold_followup = config['state_policy'] != COLD_FIRST_TONE_POLICY
+            if config['state_policy'] not in(RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY):
                 missing_analog_fields.add('_shutdown_audio_final_zero')
-            if config['state_policy'] not in(RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY):
+            if config['state_policy'] not in(RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY):
                 missing_analog_fields.add('_shutdown_audio_low2')
-            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
-            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY)
-            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY)
-            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY):
+            if config['state_policy'] not in(FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY):missing_analog_fields.add('_shutdown_audio_ff')
+            legacy_bpi_output = config['state_policy'] not in (BPI_OUTPUT_POLICY,COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY)
+            legacy_cold_receive = config['state_policy'] not in (COLD_RECEIVE_POLICY,DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY)
+            if config['state_policy'] not in (DELAYED_SHUTDOWN_ZERO_POLICY,COMMANDED_SHUTDOWN_POLICY,RECEIVE_CANCELLATION_POLICY,SHUTDOWN_PROGRAMMING_POLICY,REPLACEMENT_RECEIVE_OUTPUT_POLICY,FEELING_OFF_START_POLICY,JOB2_INPUT_POLICY,FEELING_OFF_FF_POLICY,FEELING_OFF_STOP_POLICY,CPU_CONFINEMENT_POLICY,RESOURCE99_LOW2_POLICY,FM_IRQ_SPILL_POLICY,RESOURCE99_FINAL_CLEANUP_POLICY,COMPLETED_SIM_DMA_FENCE_POLICY,SHUTDOWN_SIM_OFF_POLICY,COMPLETED_SIM_DMA_IRQ_FENCE_POLICY,VIRTUAL_RTC_POWER_OFF_POLICY,PENDING_SIM_DMA_IRQ_FENCE_POLICY,PROSPECTIVE_SIM_T0_PUBLICATION_POLICY,COLD_FIRST_TONE_POLICY):
                 missing_analog_fields.add('_shutdown_zero')
             prior_card_dma_field = config['state_policy'] in (LOCAL_TEST_SIM_POLICY,
                 FRESH_AUDIO_CLEAR_POLICY, SIM_DMA_PROGRAMMING_POLICY, NATIVE_AUDIO_EPOCH_POLICY,
@@ -936,6 +951,32 @@ def _validate_completed_sim_dma_fence(machine):
             if getattr(callback, '__self__', None) is not target:
                 raise ValueError('OT208 completed SIM fence lost its actual source or clock binding')
         owner.validate_state()
+
+
+def _validate_retired_sim_dma_fence(machine):
+    from .retired_sim_dma_fence import NativeRetiredSIMDMAStatusReceipt, OpaqueRetiredSIMDMAEMIFence
+    receipt, fence = machine.retired_sim_dma_status_receipt, machine.opaque_retired_sim_dma_fence
+    selected = machine.virtual_sim_card is not None and machine.opaque_idle_emi_fence is not None
+    if not selected:
+        if receipt is not None or fence is not None:
+            raise ValueError('OT208 retired SIM fence requires the selected local card and IDLE owners')
+        return
+    if (type(receipt) is not NativeRetiredSIMDMAStatusReceipt or type(fence) is not OpaqueRetiredSIMDMAEMIFence
+            or receipt.enabled is not True or fence.enabled is not True
+            or machine.sim_dma is None or machine.board.dma is None):
+        raise ValueError('OT208 retired SIM fence lost its separate prospective observer')
+    for owner in (receipt, fence):
+        for callback, target, method in ((owner._dma, machine.board.dma, 'snapshot'),
+                (owner._sim, machine.sim_dma, 'snapshot'), (owner._card, machine.virtual_sim_card, 'snapshot'),
+                (owner._instruction, machine, 'instruction_clock'), (owner._clock, machine, 'device_clock'),
+                (owner._read, machine, 'diagnostic_memory_read')):
+            if (getattr(callback, '__self__', None) is not target
+                    or getattr(callback, '__func__', None) is not getattr(getattr(target, method), '__func__', None)):
+                raise ValueError('OT208 retired SIM fence lost an actual source, memory or clock binding')
+        owner.validate_state()
+    if (getattr(fence._status, '__self__', None) is not receipt
+            or getattr(fence._status, '__func__', None) is not type(receipt).snapshot):
+        raise ValueError('OT208 retired SIM fence lost its actual accepted-read observer')
 
 
 def _validate_shutdown_sim_off_probe(machine):
@@ -1205,6 +1246,7 @@ def after_load(machine):
     if machine.opaque_sim_t0_diagnostics is not None:
         machine.opaque_sim_t0_diagnostics.validate_state()
     _validate_completed_sim_dma_fence(machine)
+    _validate_retired_sim_dma_fence(machine)
     _validate_completed_sim_dma_irq_fence(machine)
     _validate_pending_sim_dma_irq_fence(machine)
     _validate_fm_irq_spill(machine)

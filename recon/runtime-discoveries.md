@@ -999,3 +999,12 @@ existing3+9 words and preserves all pending commands. Independent V48 native
 IMEI/English restore/deferred-callback integration passes5 cases,0skip;
 physical DSP completion and cold-key visible Star remain separate.
 See [detailed evidence](../docs/devices/alcatel-ot208/cold-first-tone-programming.md).
+
+CONFIRMED: a separate prospective accepted-status receipt qualifies the native
+IDLE discard after all139 SIM transfers were really cleaned up. Reset-owner
+uncertainty and previous histories remain intact; the next IRQ wake stays strict.
+DISPROVED: a new response/publication must be invented to cover this card-idle
+branch. Cold first-keytone also reaches actual idle0→fresh MCU1/poll1→Sleep2
+without reply2 or a fake sleep return. Migration and full native/state checks
+pass for these separate sources. See [retired status](../docs/devices/alcatel-ot208/sim-dma-retired-emi-fence.md)
+and [first keytone](../docs/devices/alcatel-ot208/cold-first-keytone-start.md).

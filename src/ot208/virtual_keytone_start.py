@@ -11,6 +11,8 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_stop_object import followup_object
+from .cold_first_tone_request import from_fir,validate as validate_cold_descriptor
 
 
 ADDRESS, IDLE_PC, REQUEST_PC, POLL_PC = 0x5800041C, 0x081880E6, 0x08188108, 0x08188112
@@ -136,8 +138,26 @@ class VirtualKeytoneStart:
                'pendingFF proof is malformed, mixed or detached from the actual second838 request')
         return copy.deepcopy(proof)
 
+    def _programming_identity(self,vbi,operation,cycle,fir,wt):
+        """Reuse the actual first-FIR seal; no new allocation or input credit."""
+        handle=followup_object(wt)
+        med_request=from_fir(self,wt,fir)
+        descriptor=fir.get('cold_first_tone_request')
+        notification=vbi.get('captured_request')if isinstance(vbi,dict)else None
+        proof=notification.get('proof')if isinstance(notification,dict)else None
+        for state in(vbi,operation,cycle):
+            candidate=state.get('cold_first_tone_request')if isinstance(state,dict)else None
+            _guard(candidate==descriptor and _digest(candidate)==_digest(descriptor),
+                'first tone programming actors changed their one sealed native request')
+            if candidate is not None:validate_cold_descriptor(self,candidate,wt)
+        nested=proof.get('cold_first_tone_request')if isinstance(proof,dict)else None
+        _guard(nested==descriptor and _digest(nested)==_digest(descriptor),
+            'the actual second838 did not retain the same sealed first-tone request')
+        return handle,med_request
+
     def _predecessors(self, *, after_request=False):
         vbi, operation, cycle, fir, afe, initial, wt = self._vbi(), self._operation(), self._cycle(), self._fir(), self._afe(), self._initial(), self._wt()
+        handle,_=self._programming_identity(vbi,operation,cycle,fir,wt)
         pending_ff = self._pending_ff_proof(vbi, operation, cycle, fir)
         for state, expected, name in (
             (vbi, dict(mcu_notification_requests=1, pending_notification=True), 'second838'),
@@ -165,7 +185,7 @@ class VirtualKeytoneStart:
                                 pc=REQUEST_PC if after_request else 0x080DCCA8)
         _guard(initial.get('invalidating_native_write') == expected_invalid
                and all(type(initial['invalidating_native_write'].get(k)) is int for k in expected_invalid)
-               and wt.get('invalidating_stop_write') == dict(address=0x12749, width=1, value=0, pc=0x080E8F50)
+               and wt.get('invalidating_stop_write') == dict(address=handle+1, width=1, value=0, pc=0x080E8F50)
                and isinstance(initial.get('request'), dict) and isinstance(initial.get('latest_input'), dict),
                'old inputs were reset/reused or the genuine new control-write transition changed')
         # The old observer legitimately changes only its invalidation metadata
@@ -297,6 +317,8 @@ class VirtualKeytoneStart:
                'the zero output is not bound to this actual request and observed Sleep2 call')
 
     def _context(self, pc, sp, *, phase):
+        fir=self._fir()
+        handle,med_request=self._programming_identity(self._vbi(),self._operation(),self._cycle(),fir,self._wt())
         _guard(type(pc) is int and self._regs(15) == pc and type(sp) is int and sp == FRAME_SP
                and self._regs(13) == FRAME_SP and self._u32(0x40006594) == MED_TCB
                and self._ordinary(MED_TCB + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MED\0'
@@ -313,9 +335,14 @@ class VirtualKeytoneStart:
         _guard(all(self._u32(FRAME_SP + offset) == value for offset, value in SAVED_RETURNS)
                and self._ordinary(FRAME_SP + 0x6C, 0x24) == struct.pack('<9I',
                    0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-               and self._ordinary(0x127D8, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-               and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64',
+               and self._ordinary(med_request, 0x18) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+               and self._ordinary(handle, 4) == b'\x03\0\x01\x64',
                'the distinct Wood_mid asset/format/handle or saved MED parent chain changed')
+        if fir.get('cold_first_tone_request')is not None:
+            descriptor=fir['cold_first_tone_request']
+            _guard(self._u32(FRAME_SP+0x14)==handle and self._u32(FRAME_SP+0x94)==med_request
+                and self._ordinary(med_request,36)==struct.pack('<9I',*descriptor['request_words']),
+                'the native idle/request frame lost its actual sealed MED primitive')
         _guard(self._ordinary(0x45BAC, 40) == struct.pack('<10I',
                    0x10, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
                'current native audio callback/queue changed')
