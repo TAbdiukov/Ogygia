@@ -429,7 +429,9 @@ boundary down in 2-KiB steps as its reservation area grows. These are measured n
 software choices, not an emulator heap override or physical RAM capacity.
 `java-heap-provenance-audit.json` retains the binary spans, configuration and
 checkpoint hashes. The actual out-of-memory evidence and the separate native
-Memory-page check follow below.
+Memory-page check follow below. The [memory-size reference](memory.md)
+explicitly separates the native allocator pool, 512 KiB launch buffer,
+524,284-byte initial JVM arena and 466,940-byte observed managed heap.
 
 ### Confirmed baseline out-of-memory exit
 

@@ -183,7 +183,7 @@ output outside commits. Runtime does not compile the supplied reference C.
 | Sound | [Playback/format scope](sound.md), [sound evidence](sound-evidence.md), [logical-file recovery](sound-resource-boundaries.md), [host MIDI](host-midi.md) |
 | SIM, calls and Infrared | [Local card](sim-card.md), [SOS/Hands-Free](calls.md), [Infrared](infrared.md) |
 | Serial, battery and identity | [UART/AT](uart.md), [battery](battery.md), [equipment identity](equipment-identity.md) |
-| Reset, memory and resources | [Reset mapping](reset-evidence.md), [resources](resources.md), [ROM imports](rom-library.md), [protected NOR execution](flash-execute.md), [runtime overlay](runtime-overlay.md) |
+| Reset, memory and resources | [Buffer, pool and heap sizes](memory.md), [reset mapping](reset-evidence.md), [resources](resources.md), [ROM imports](rom-library.md), [protected NOR execution](flash-execute.md), [runtime overlay](runtime-overlay.md) |
 | IRQs, timers and tasks | [IRQ evidence](irq-evidence.md), [timer evidence](timer-evidence.md), [Source0](source0-timer.md), [frame clock](frame-clock.md), [native contexts](native-contexts.md) |
 | Performance | [Measurements and state equivalence](performance.md), [fresh identity-scan measurements](nor-class-identity-performance.md), [PyPy comparison](pypy-and-performance.md) |
 | Validation and packaging history | [Validation records](OT756_STATUS.md#validation-records), [bring-up archive](status-history.md) |

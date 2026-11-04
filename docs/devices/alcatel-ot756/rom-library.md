@@ -266,7 +266,11 @@ synthetic status zero from one; other independent callers establish zero success
 20-byte class descriptor with capacity at `+0x8` and profile owner at `+0x10`.
 The immutable profile at `0x03B83F1C` describes 28 classes, metadata base
 `0x03002324`, total extent `0x12CB84`, capacities at `0x03B83E90`, and block
-counts at `0x03B83F00`. Native initialization computes pool end `0x0312EEA8`.
+counts at `0x03B83F00`. The total pool extent is **1,231,748 bytes**
+(`0x12CB84`, about 1,202.879 KiB), including allocator metadata. Native
+initialization computes pool end `0x0312EEA8`. The
+[memory-size reference](memory.md#buffer-pool-and-heap-sizes) distinguishes
+this pool from its 512 KiB Java launch-buffer slot and the managed JVM heap.
 Class descriptors precede the blocks; each slot occupies `capacity+0x4` bytes.
 The payload's trailer at `payload+capacity` is the next block/class header,
 or terminal header with class index 28. Its allocation bit belongs to that
