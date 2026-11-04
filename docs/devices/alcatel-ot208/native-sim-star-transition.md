@@ -27,8 +27,10 @@ Two original callbacks are recorded literally: code18/kind0 to `08027E7D` at
 CPU206912924, then code18/kind0 to `08065C6D` at CPU207707508. The key's earlier
 matrix history is retained, including contact7 press/release. This continuation
 adds no contact. The matrix is released, cached banks are allFF and the contact
-IRQ is clear. The driver ring remains read1/write2; this milestone does not
-claim the remaining buffered release was drained.
+IRQ is clear. The accepted glyph's driver ring at `42E38/39` is read2/write2:
+the buffered release is already consumed. The earlier read1/write2 statement
+was a stale transcription from the partial154500 capture; the original
+captures remain unchanged.
 
 The path retained all139 native SIM/DMA payload/STOP/ACK histories and all2740
 pending DSP requests. Previously selected finite inputs remain spent as
@@ -68,6 +70,15 @@ and keeps the partial-frame rejection separate from the rendered glyph.
 All six focused capture/pixel/budget/normal-state checks passed with zero skips
 in46.22s against the exact immutable execution source. Compilation and whitespace
 checks passed; the independent enable-bit group passed120 checks with zero skips.
+
+The separate `native-sim-star-release-drain-20261104-160000` witness normally
+loads the accepted glyph on that same immutable source and executes100000 more
+native admissions without contacts, policy changes or errors. The ring stays2/2,
+the Star editor/frame56 and both native callbacks remain intact, and all139 SIM
+transfers are retained. Its normal `after-release-window.ppst` archive has SHA256
+`1f7f694eb9e36a01518ef9b26b894561fe92c27773665a467543cb3c17045f40`, at
+CPU208207642/device346828783. This bounded release/stability witness does not
+exercise another key route or establish physical keyboard behavior.
 
 Final immutable common source `d4673247`: 114 passed in 235.46s (0:03:55).
 The gate includes padding/semantic negatives, actual FIR16/MED4 and

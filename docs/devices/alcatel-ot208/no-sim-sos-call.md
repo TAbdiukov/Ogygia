@@ -1,0 +1,81 @@
+# Native no-SIM SOS confirmation and tone configuration
+
+The unlocked no-SIM Home's SOS softkey reaches the firmware's emergency-call
+confirmation. It fills the number112 itself; no number buffer or native message
+is written by the host. This confirms the native confirmation screen, not an
+outgoing, connected or audible call.
+
+## Native route and saved evidence
+
+The seed is `native-warm-menu-20261104-082600/native-warm-home.ppst`, SHA256
+`71fb0ddfcc44b21068e220e8dcbc23b48e0083be2f1a8440a4d910a43bbf8ffa`.
+Its existing selected profile uses virtual-no-ATR SIM failure/retry and reusable
+virtual audio epochs. The run imports immutable Git source
+`ed9770b9b8c4ff17e73f5d4489c24b6f1ee34506`, with the native helper copied and
+hashed separately. There is no desktop, cursor or OS-key input.
+
+In `native-nosim-sos-20261104-160200`, internal matrix contact24 down/up passes
+through the original keypad conversion to UI11. Its actual handlers are
+080B24B9/down and080B24E5/up. At CPU206884933/device470138160, frame56 shows
+Dutch “Alarmnummer bellen?” with “Ja” and “Nee”; screens712C6/8 are36EE and
+the native UTF16 buffer735C contains112. The matrix is released and both ring
+entries are consumed. The complete `native_sos_candidate.ppst` has SHA256
+`1c91ac535da3bdf0da2345a8a21dbb830f66f77f65829b61480a74f8c56643dc`.
+Native raw pixels have SHA256
+`4a82a43dba42ec3ef125f954c27af2401b7464c9fa1f241eb46ca432e65fca55`.
+The two native callbacks increase the existing count18 to20.
+
+The confirmation's Yes controls are LSK/UI10 and OK/UI20, both registering
+08080B9D/down and08080BCD/up. A later internal contact18 down/up is released
+normally, but remains pending while the firmware services audio. The complete
+`native-nosim-sos-confirm-20261104-160500/released-yes.ppst` is SHA256
+`e09b52fb00cc04d87e3709c54446f0bf6e3b896450a3034e546f58a1cc1c3811`.
+The Yes handler has not yet executed in the captured prefix. An independent
+continuation without a new contact reaches the same audio read, establishing
+that this comfort tone was already queued by the SOS confirmation.
+
+## Ordinary audio configuration, not engine status
+
+The first blocker is H16 read80400024 at0817CB3E. A read-only pre-instruction
+hook captured `native-nosim-sos-afe-pre-20261104-160700/pre-configuration.ppst`,
+SHA256`8b5c8d139c3287a8a2dffb7b551f259eb86dcb89cbf06a26bea9318123e9c772`,
+CPU206892785/device470146012. The ordinary configuration latch contains900;
+the separate audio-operation request80400020 remains1, with its physical
+engine state unknown.
+
+Raw0817CB20 selects a tone record, loads the configuration atCB3E, ORs3C and
+stores it atCB44, then calls0818466C. Supporting original C `sub_17CF14`,
+lines407503–407531, shows the same operation. The supplied family
+`l1audio/tone2.c`, `tonePlayOn`, calls this hardware mute during tone playback.
+The manufacturer MT6223C Rev2.10 printed pages249–250 identify CON1 fields
+AMUTEL/R[3:2] and ARAMPSP[5:4] as R/W mute/ramp configuration. They are not
+ready, completion or sample-status bits.
+
+The completed first AFE start receipt now delegates later ordinary CON1 accesses
+to the existing configuration latch. It does not authorize callers by PC or
+consume another first-start token. The original first read/reassert records
+remain unchanged. The passive latch accepts the observed93C word and retains
+it for exact-width reads. Other unseen words remain diagnostic. The original
+900 startup/off-state guard is unchanged; this is not an address-wide shadow.
+Operation20 reads, stop/restart requests, DSP results and interrupt generation
+retain their existing uncertainty and owners. Reserved-zero/passive retention
+remains emulator policy, not complete physical readback.
+
+The new installed test executes the real read900/OR3C/write93C and stops at
+0817CB46 after four native instructions, CPU206892789/device470146016. All
+first-start receipts and old input histories remain intact. Completed MED
+snapshots report the new current latch value, while their captured accesses
+stay unchanged. A normal save/reload compares the complete graph exactly.
+The configured related AFE suite passes218 checks without skips, including
+old native configuration tests and exhaustive discarded-read checks.
+
+The actual two-module overlay run
+`native-nosim-sos-tone-config-20261104-161000` retains a complete post-store
+archive `native_tone_con1_written.ppst`, SHA256
+`5f925477f1f965e58ff2edc880f67d70e54761f68269694632593f36d41b5f3e`.
+It then reaches a separate fresh-WT queue-context guard at080E90CE,
+CPU206898087/device470151314. Native callbacks remain20 and frame56 remains
+the confirmation. Its AM queue contains a pending ordinary tone callback;
+that coexistence is the next investigation. Source hashes are unchanged and
+no extra contact or virtual hardware input is supplied by this continuation.
+Speakerphone, headset, outgoing-call and speech milestones remain open.

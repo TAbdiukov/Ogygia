@@ -142,7 +142,7 @@ def test_committed_flag_or_future_poll_cannot_create_missing_second_history(seco
 
 @pytest.mark.parametrize('address,data', [(0x1C9EC, bytes.fromhex('e4af2808')),
     (0x1C9F0, (0x3A6).to_bytes(4, 'little')), (0x1C54C + 0x234, b'\1\0\0\0'),
-    (0x45BB4, b'\1\0\0\0'), (0x735C, b'1\0\0\0')])
+    (0x45BB4, b'\1\0\0\0')])
 def test_other_asset_channels_queue_or_editor_cannot_capture_second_request(second_fixture, address, data):
     f = second_fixture
     f.cpu.mem_write(address, data)  # Explicit negative fixture corruption.

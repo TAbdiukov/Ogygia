@@ -9,6 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .second_wt_stop_object import object_address as second_object_address,validate_registered
 from .virtual_wt_stop_service import (
     VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE, OBJECT,
     FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
@@ -45,11 +46,10 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             and keytone.get('issued_test_inputs') == 2 and keytone.get('start_reply') is not None)
 
     def _registered(self):
-        super()._registered()
-        _guard(self._u32(OBJECT + 0x14) == 0x1C54C and self._u32(OBJECT + 0x1C) == 0x1C9EC
-            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._ordinary(0x1C54C + 0x234, 64) == bytes(64),
-            'actual playing Wood_mid parameter/channel identity changed')
+        validate_registered(self,self._object_address())
+
+    def _object_address(self):
+        return second_object_address(self)
 
     def _parents(self):
         first, keytone, ack = self._first(), self._keytone(), self._ack()
@@ -64,8 +64,9 @@ class VirtualSecondWTStopService(VirtualWTStopService):
                 and state.get('sequence_pending') is False
                 and all(type(state.get(k)) is type(v) and state[k] == v for k, v in expected.items()),
                 name + ' history is absent, reset or changed')
+        stop_byte=self._object_address()+1
         expected_invalid = (self._native_clear if self._native_clear is not None else
-            dict(address=STOP_BYTE, width=1, value=1, pc=STOP_PC) if self._saw_store else
+            dict(address=stop_byte, width=1, value=1, pc=STOP_PC) if self._saw_store else
             dict(pc=STOP_PC, reason='repeated playing stop'))
         _guard(_exact(first.get('invalidating_stop_write'), expected_invalid)
             and len(first.get('virtual_inputs', ())) == 7
@@ -120,22 +121,21 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             afe=_digest(self._afe()), vbi=_digest(self._vbi()), analog=_digest(self._analog()))
 
     def _first_context(self, *, committed):
-        expected = {0: 1, 1: 1, 2: 0, 3: 6, 4: OBJECT, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
+        object_=self._object_address()
+        expected = {0: 1, 1: 1, 2: 0, 3: 6, 4: object_, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
             10: 0x274B0, 11: MED_TCB - 8, 13: FRAME_SP, 14: 0x081B5EA9,
             15: STOP_COMMIT_PC if committed else STOP_PC}
         _guard(all(type(self._regs(r)) is int and self._regs(r) == v for r, v in expected.items())
             and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MED\0',
             'second native playing-stop operands, current MED task or frame changed')
-        _guard(self._ordinary(OBJECT, 2) == (b'\x03\x01' if committed else b'\x03\0')
+        _guard(self._ordinary(object_, 2) == (b'\x03\x01' if committed else b'\x03\0')
             and self._ordinary(0x6B63C, 2) == b'\0\0'
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
             and all(self._u32(FRAME_SP + off) == value for off, value in
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x081B6761)))
-            and self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65
-            and self._ordinary(0x712C6, 4) == bytes.fromhex('ed36ed36')
-            and self._ordinary(0x735C, 4) == b'*\0\0\0',
-            'second stop byte, current editor/key parent or untouched ring changed')
+            and self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65,
+            'second stop byte, native key parent or untouched ring changed')
         _guard(self._ordinary(0x45BAC, 40) == struct.pack('<10I',
             0x10, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
             'actual second playing audio queue3/3 changed')
@@ -167,13 +167,13 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             _guard(self._saw_store and parents == self._pre['parents'], 'second native store observation was lost')
             tick = self._tick()
             _guard(tick >= self._pre['device_tick'], 'second native store chronology regressed')
-            self._request = dict(source='continuously-observed-second-native-store', address=STOP_BYTE,
+            self._request = dict(source='continuously-observed-second-native-store', address=self._object_address()+1,
                 width=1, value=1, pc=STOP_PC, frame_sp=FRAME_SP,
                 store_device_tick=self._pre['device_tick'], commit_device_tick=tick, parents=parents)
             self._deadline, self._last_tick = tick + 1, tick
             return True
         if pc == END_COMMIT and self._end_store and self._invalid is None:
-            _guard(self._ordinary(OBJECT, 2) == b'\x02\0' and self._u16(0x45BAC) == 0
+            _guard(self._ordinary(self._object_address(), 2) == b'\x02\0' and self._u16(0x45BAC) == 0
                 and self._u32(0x45BB4) == self._u32(0x45BB8) == 4 and self._vbi_stop is not None,
                 'second native state2 lacks the actual drained queue4/4 shutdown')
             self._native_state2 = True

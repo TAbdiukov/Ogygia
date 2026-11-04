@@ -19,7 +19,7 @@ WRITES = {
     0x80400014: (0,),                 # DAI/PCM/EDI interfaces disabled.
     0x80400018: (0,),                 # Native read/clear loopback modes.
     0x80400020: (0,),                 # Audio operation/IRQs disabled.
-    0x80400024: (0, 0x100, 0x900),    # Dither plus observed BYPASS10 configuration.
+    0x80400024: (0, 0x100, 0x900, 0x93C),  # Dither/BYPASS10 plus native tone mute/ramp.
     0x80500100: (0x777,),             # Analog voice gains.
     0x80500104: (0x40, 0x4F),         # Native revision-dependent bias branch.
     0x80500108: (0x84,),              # Voice analog configuration.

@@ -3377,5 +3377,30 @@ continuation. See [native SIM Star](native-sim-star-transition.md).
 The earlier154500 state had a Star text buffer but zero black body pixels.
 It is preserved as a partial editor, not rendered-glyph acceptance. Inspection
 of the actual PNG corrected the premature milestone label; original captures
-remain unchanged. Physical host-key acceptance and the buffered release remain
-separate work.
+remain unchanged. Physical host-key acceptance remains separate work. The
+accepted glyph archive already contains ring2/2; the older partial editor's1/2
+was mistakenly transcribed into its release description.
+
+**CONFIRMED:** a100000-admission no-contact continuation preserves ring2/2,
+the released matrix, the rendered Star and all139 SIM transfers. No additional
+release is needed. See [SIM key evidence](native-sim-star-transition.md).
+
+**CONFIRMED:** native no-SIM RSK handlers reach screen36EE, “Alarmnummer
+bellen?” with Ja/Nee and the firmware's112 buffer. Before the queued Yes
+callback, its native prompt tone sets CON1 from900 to93C. The original
+startup-only configuration receipt must retire so ordinary documented R/W
+mute/ramp configuration can continue; this supplies no audio-engine result.
+See [SOS route](no-sim-sos-call.md).
+
+**DISPROVED:** the second WT stop always belongs to player12748. The SIM
+lane's actual pre/store/commit belongs to the registered127D8 player, with
+the same native callbacks and Wood asset. Follow the sealed first-request
+identity and rebind only its bounded byte-write watch, including after load.
+All seven native notifications/42 inputs complete and the clean pre-VBI state
+normally restores with exact graph equality. The next audio-off control still
+assumes12749; it remains diagnostic here. See
+[registered second stop](second-wt-registered-stop.md).
+
+**UNKNOWN:** outgoing SOS acceptance, cancellation and the complete SIM,
+speakerphone and connected-headset matrix. Reaching a confirmation screen or
+completing tone cleanup does not establish a call or cellular service.

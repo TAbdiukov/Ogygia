@@ -1052,3 +1052,15 @@ the actual DTIRQ-disable store. All139 SIM histories and spent audio/RF budgets
 remain intact; HLE stays default-allow. The earlier blank partial editor with a
 Star text buffer is explicitly not glyph acceptance. See
 [SIM key evidence](../docs/devices/alcatel-ot208/native-sim-star-transition.md).
+
+CONFIRMED: the accepted SIM glyph already has ring2/2, preserved over100000
+native admissions without new contacts. The1/2 release description belonged to
+the older partial editor. Native no-SIM RSK reaches SOS confirmation36EE with
+the firmware's112 buffer; its queued tone performs ordinary CON1 OR3C after
+the original startup receipt retires. The SIM lane's second WT stop uses actual
+registered player127D8, not12748; its seven notifications/42 ordered inputs
+complete and its clean pre-VBI full state restores exactly. The next audio-off
+control still assumes the old stop-byte address and remains diagnostic.
+Outgoing SOS/cancel and all SIM/speakerphone/headset combinations are UNKNOWN.
+See [SOS confirmation](../docs/devices/alcatel-ot208/no-sim-sos-call.md) and
+[registered stop](../docs/devices/alcatel-ot208/second-wt-registered-stop.md).

@@ -197,7 +197,9 @@ def test_followup_order_and_uniqueness_are_required(context):
     with pytest.raises(Trap, match='single'): config_read(context)
     prepare(context, pending.CONFIG_WRITE_PC)
     assert reassert(context)
-    with pytest.raises(Trap, match='single'): reassert(context)
+    # Completed receipts do not own a normal configuration latch forever.
+    assert not reassert(context)
+    assert config_read(context) is None
     assert context['policy'].snapshot()['pending_engine_request']
 
 

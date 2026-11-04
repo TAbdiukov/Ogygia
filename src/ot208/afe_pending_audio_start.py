@@ -103,6 +103,11 @@ class AFEPendingAudioStart:
             _guard(False, 'physical operation readback/reset/engine completion remains UNKNOWN after the request')
         if address != CONFIGURATION:
             return None
+        if self._config_write is not None:
+            # The first helper's receipt is complete. CON1 remains an ordinary
+            # R/W configuration latch for other native users; it is not an
+            # operation-status reply owned forever by this request token.
+            return None
         _guard(self.enabled and type(address) is int and type(width) is int and width == 2 and type(pc) is int
                and pc == CONFIG_READ_PC and self._config_read is None and self._config_write is None,
                'only the single following native configuration read belongs to this request token')
@@ -116,6 +121,8 @@ class AFEPendingAudioStart:
         if self._start is not None:
             if address == OPERATION:
                 _guard(False, 'a future stop/restart/request overwrite is unsupported while the engine is pending')
+            if address == CONFIGURATION and self._config_write is not None:
+                return False  # Preserve the receipt; delegate later CON1 writes.
             if address != CONFIGURATION and pc != CONFIG_WRITE_PC:
                 return False
             _guard(self.enabled and type(address) is int and address == CONFIGURATION

@@ -24,10 +24,10 @@ def test_actual_dither_preserving_bypass_word_is_retained_without_starting_opera
         address: word for address, word in before.items() if address != ADDRESS}
     assert backing[0x80400000] == backing[0x80400020] == 0
     state = model.snapshot()['audio_path_configuration']
-    assert state['retained_word'] == 0x900 and state['accepted_words'] == [0, 0x100, 0x900]
+    assert state['retained_word'] == 0x900 and state['accepted_words'] == [0, 0x100, 0x900, 0x93C]
     assert 'no DAC operation' in state['effects']
     state['accepted_words'].clear()
-    assert model.snapshot()['audio_path_configuration']['accepted_words'] == [0, 0x100, 0x900]
+    assert model.snapshot()['audio_path_configuration']['accepted_words'] == [0, 0x100, 0x900, 0x93C]
     assert model.write_override(ADDRESS, 2, 0x100)  # Native field clear remains a passive write.
     assert model.read_override(ADDRESS, 2) == 0x100
 

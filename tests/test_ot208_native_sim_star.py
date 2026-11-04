@@ -56,10 +56,25 @@ def test_native_callbacks_and_released_matrix_precede_the_rendered_glyph(evidenc
     assert key['recent_edges']==[dict(contact=c,pressed=p,sequence=i)for i,(c,p)in enumerate(
         [(6,True),(6,False),(7,True),(7,False)],1)]
     assert d['pending_contact_irq'] is False and low[0x42DF0:0x42DF6]==b'\xFF'*6
+    assert low[0x42E38:0x42E3A]==b'\x02\x02'  # Accepted glyph already drained the buffered release.
     rows=[json.loads(line)for line in(e['root']/'trace.jsonl').read_text().splitlines()]
     assert not any(row.get('event')in('host_scancode','matrix_contact','headless_probe_contact_pressed')for row in rows)
     assert any(row.get('event')=='native_frame'and row.get('frame')==56
         and row.get('native_key_event_count')==2 and row.get('canvas_sha256')==RAW_SHA for row in rows)
+
+
+def test_actual_bounded_no_contact_continuation_keeps_release_drained(evidence):
+    root=evidence['root'].parent/'native-sim-star-release-drain-20261104-160000'
+    p=json.loads((root/'proof.json').read_text())
+    assert p['error'] is None and p['source_changes']==[] and p['native_admissions']==100000
+    assert p['seed_sha256']==ARCHIVE_SHA
+    assert p['ring_before']==p['ring_after']=='0202'
+    assert(p['cpu'],p['device'])==(208207642,346828783)
+    assert p['editor_utf16'].startswith('2a000000') and p['native_keys']==2 and p['frames']==56
+    assert p['sim_commands']==p['dma_starts']==139
+    assert p['keypad']['pressed']==[] and p['keypad']['edge_count']==4 and p['pending_contact_irq'] is False
+    assert p['new_contacts'] is p['guest_patches'] is p['new_policy_selection'] is p['history_reconstruction'] is False
+    assert sha256((root/'after-release-window.ppst').read_bytes()).hexdigest()==p['archive_sha256']=='1f7f694eb9e36a01518ef9b26b894561fe92c27773665a467543cb3c17045f40'
 
 
 def test_exported_star_pixels_are_actual_native_ram_not_only_utf16(evidence):

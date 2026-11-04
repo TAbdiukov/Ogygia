@@ -2999,13 +2999,35 @@ class OT208Machine(CoreMachine):
         self.virtual_second_wt_stop_service = service
         self._second_wt_stop_code_hooks = [self.uc.hook_add(UC_HOOK_CODE,
             self.observe_second_wt_stop_instruction, begin=pc, end=pc) for pc in service.hook_pcs]
-        self._second_wt_stop_write_hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
-            self.observe_second_wt_stop_store, begin=0x12749 - 63, end=0x12749)
+        self._second_wt_stop_write_hook = None
+
+    def rebind_second_wt_stop_write_hook(self):
+        """Follow the second request's sealed player without a broad RAM hook."""
+        previous = getattr(self, '_second_wt_stop_write_hook', None)
+        service = self.virtual_second_wt_stop_service
+        stop_byte = None
+        if service is not None and service._pre is None:
+            if service._request is not None:
+                service._object_address()  # Diagnose a request without its source.
+        elif service is not None:
+            stop_byte = service._object_address() + 1
+        if previous is not None and previous[0] == stop_byte:
+            return
+        if previous is not None:
+            self.uc.hook_del(previous[1])
+            self._second_wt_stop_write_hook = None
+        if stop_byte is None:
+            return
+        hook = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+            self.observe_second_wt_stop_store, begin=max(0, stop_byte - 63), end=stop_byte)
+        self._second_wt_stop_write_hook = (stop_byte, hook)
 
     def observe_second_wt_stop_instruction(self, uc, address, width, user):
         service = self.virtual_second_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
+            if address == 0x080E90CE:
+                self.rebind_second_wt_stop_write_hook()
             if service.next_deadline() != before:
                 self.request_deadline_reschedule()
 

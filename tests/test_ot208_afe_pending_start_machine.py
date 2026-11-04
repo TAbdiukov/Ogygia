@@ -74,6 +74,10 @@ def test_actual_start_and_native_configuration_tail_preserve_pending_engine_and_
     machine.dsp_upsample_fir_copy._writes = copy.deepcopy(
         diagnostic['dsp_upsample_fir_copy']['captured_writes'])
     afe, captured_afe = machine.board.afe, diagnostic['afe_configuration']
+    # Host capability metadata has gained the independently proved tone93C;
+    # the older captured guest latch and its operation request are unchanged.
+    expected_afe = copy.deepcopy(captured_afe)
+    expected_afe['audio_path_configuration']['accepted_words'] = [0, 0x100, 0x900, 0x93C]
     for address, value in captured_afe['registers'].items():
         afe.backing[int(address, 16)] = value
     iir = captured_afe['iir_request']
@@ -91,7 +95,7 @@ def test_actual_start_and_native_configuration_tail_preserve_pending_engine_and_
     before_requests = requests.snapshot()
     assert before_requests['pending_request_count'] == 2220
     before_fir, before_irq = machine.dsp_upsample_fir_copy.snapshot(), machine.interrupts.snapshot()
-    assert before_fir == diagnostic['dsp_upsample_fir_copy'] and afe.snapshot() == captured_afe
+    assert before_fir == diagnostic['dsp_upsample_fir_copy'] and afe.snapshot() == expected_afe
     registers = diagnostic['registers']['registers']
     assert registers[15] == START_PC and registers[13] == 0x40005C14
     machine.uc.reg_write(UC_ARM_REG_CPSR, diagnostic['registers']['cpsr'])
@@ -124,7 +128,6 @@ def test_actual_start_and_native_configuration_tail_preserve_pending_engine_and_
     assert requests.snapshot() == before_requests
     assert machine.dsp_upsample_fir_copy.snapshot() == before_fir
     assert machine.interrupts.snapshot() == before_irq
-    expected_afe = copy.deepcopy(captured_afe)
     expected_afe['registers']['80400020'] = 1
     assert afe.snapshot() == expected_afe
     assert machine.read(0, 0x100000) == low
@@ -139,7 +142,6 @@ def test_actual_start_and_native_configuration_tail_preserve_pending_engine_and_
     for value in (0, 1):
         with pytest.raises(Trap):
             machine.board.write(OPERATION, 2, value)
-    with pytest.raises(Trap):
-        machine.board.read(CONFIGURATION, 2)
+    assert machine.board.read(CONFIGURATION, 2) == 0x900
     assert machine.board.config[OPERATION] == 1
     assert owner.snapshot()['mcu_start_requests'] == 1

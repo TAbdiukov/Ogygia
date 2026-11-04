@@ -1319,6 +1319,7 @@ def after_load(machine):
             raise ValueError('OT208 authoritative configuration alias split')
     _validate_data(machine)
     machine.rebind_wt_stop_write_hook()
+    machine.rebind_second_wt_stop_write_hook()
     if machine.flash_bus is not None:
         if len(machine.flash_bus.baseline) != len(machine.firmware.data):
             raise ValueError('Invalid OT208 NOR array extent')
