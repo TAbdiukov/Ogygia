@@ -3243,3 +3243,25 @@ legacy cases and a separate installed/full-state case0skip. Final combined
 source4db8268e passes four native integration cases0skip101.63s: existing IMEI3
 and the real cold idle→start→Sleep prefix with full-state restoration. Source
 hashes stay unchanged; component counts overlap these invocations.
+
+## Cold first-key dispatch and retired SIM wake continuation
+
+**CONFIRMED:** the first cold tone's sealed native descriptor joins actual
+receive callbacks1132..1139, the original zero/FF outputs, Sleep2 return at
+CPU85682720/device147635391 and its existing reply2. Native Star handler
+08027EC1 executes at CPU85686985/device147639656. All1144 pending command
+records and the first stop7/42 budget remain intact. No additional contact,
+guest patch, request reconstruction or hardware reply is supplied. Visible
+cold Star remains open at receive1140. The active32, normal22, final component81
+and actual runtime2 groups pass with zero skips; their scopes overlap. See
+[receive/first-tone evidence](receive-active-first-tone.md).
+
+**CONFIRMED:** a separate retired139 SIM IRQ-discard proof joins the completed
+native status/IDLE history to actual Sleep1743, its CTIRQ2 wake and unchanged
+copied instructions. The original halfword read reaches F82 at
+CPU206885830/device335128232 with no new status, card response, IRQ or input.
+V50 archives preserve the complete observer graph. One unchanged immutable
+source passes233 component/prior cases,8 installed/native cases,5 V49 migration
+cases and4 earlier V48 migration cases, all with zero skips. The next IDLE read
+has different incoming scratch registers; its own liveness evidence remains
+separate. See [retired IRQ evidence](sim-dma-retired-irq-fence.md).

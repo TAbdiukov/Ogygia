@@ -114,4 +114,21 @@ def source_snapshot(machine):
         fir_parent,_=owners[0]._metadata(pending_ff)
         med_parent,_=owners[1]._metadata(0,pending_ff)
         result['pending_parent_validation']=dict(fir_parent_sha256=fir_parent,med_parent_sha256=med_parent)
+    if (result['operation'].get('completed') is True
+            and result['vbi'].get('mcu_notification_requests') == 1):
+        tone=machine.virtual_keytone_start
+        if tone is not None:
+            state=tone.snapshot()
+            if (state.get('request') is not None and state.get('native_sleep_return') is None
+                    and state.get('start_reply') is None):
+                # During the new pending wait, the real owner must still join
+                # its immutable parents and continuously observed authored1.
+                tone._predecessors(after_request=True)
+                tone._history(1)
+            result['keytone_start']=state
+            zero=getattr(machine,'analog_queued_zero_request',None)
+            if zero is not None and zero.snapshot().get('mcu_zero_requests')==1:
+                result['queued_zero']=zero.snapshot()
+                ff=getattr(machine,'analog_third_queued_ff_request',None)
+                result['queued_ff']=ff.snapshot()if ff is not None else None
     return result

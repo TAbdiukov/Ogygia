@@ -1008,3 +1008,11 @@ branch. Cold first-keytone also reaches actual idle0→fresh MCU1/poll1→Sleep2
 without reply2 or a fake sleep return. Migration and full native/state checks
 pass for these separate sources. See [retired status](../docs/devices/alcatel-ot208/sim-dma-retired-emi-fence.md)
 and [first keytone](../docs/devices/alcatel-ot208/cold-first-keytone-start.md).
+
+CONFIRMED: subsequent first-cold-tone receive callbacks allow the actual Sleep2
+return, its existing reply2 and native Star handler. Visible cold Star remains
+open at receive1140. A separate retired SIM139 IRQ proof also executes the
+original F7E discard after the real CTIRQ2 wake, without supplying a response
+or IRQ. Complete archives and both V48/V49 migration checks pass. See
+[receive/tone continuation](../docs/devices/alcatel-ot208/receive-active-first-tone.md)
+and [retired IRQ continuation](../docs/devices/alcatel-ot208/sim-dma-retired-irq-fence.md).

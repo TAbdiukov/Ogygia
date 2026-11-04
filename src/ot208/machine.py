@@ -130,6 +130,7 @@ from .sim_startup import SIMPassiveStartup
 from .opaque_idle_emi_fence import OpaqueIdleEMIFenceRead
 from .completed_sim_dma_fence import NativeSIMDMAStatusReceipt, OpaqueCompletedSIMDMAEMIFence
 from .retired_sim_dma_fence import NativeRetiredSIMDMAStatusReceipt, OpaqueRetiredSIMDMAEMIFence
+from .retired_sim_dma_irq_fence import OpaqueRetiredSIMDMAIRQFence
 from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead
 from .completed_sim_dma_irq_fence import OpaqueCompletedSIMDMAIRQFence
 from .pending_sim_dma_irq_fence import OpaquePendingSIMDMAIRQFence
@@ -635,6 +636,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_audio_off_control', None),
                         getattr(self.machine, 'opaque_second_audio_off_control', None),
                         getattr(self.machine, 'opaque_third_audio_off_control', None),
+                        getattr(self.machine, 'opaque_retired_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_retired_sim_dma_fence', None),
                         getattr(self.machine, 'opaque_published_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_pending_sim_dma_irq_fence', None),
@@ -856,6 +858,7 @@ class OT208Board:
                                         getattr(self.machine, 'opaque_sim_diagnostics', None),
                                         getattr(self.machine, 'opaque_sim_deactivation_probe', None),
                                         getattr(self.machine, 'opaque_sim_retry_status', None),
+                                        getattr(self.machine, 'opaque_retired_sim_dma_irq_fence', None),
                                         getattr(self.machine, 'opaque_retired_sim_dma_fence', None),
                                         getattr(self.machine, 'opaque_completed_sim_dma_fence', None),
                                         getattr(self.machine, 'opaque_completed_sim_dma_irq_fence', None),
@@ -1066,6 +1069,7 @@ class OT208Board:
                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
                         getattr(self.machine, 'opaque_third_afe_audio_operation_reassert', None),
+                        getattr(self.machine, 'opaque_retired_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_retired_sim_dma_fence', None),
                         getattr(self.machine, 'opaque_published_sim_dma_irq_fence', None),
                         getattr(self.machine, 'opaque_pending_sim_dma_irq_fence', None),
@@ -1508,6 +1512,7 @@ class OT208Machine(CoreMachine):
         self.opaque_completed_sim_dma_fence = None
         self.retired_sim_dma_status_receipt = None
         self.opaque_retired_sim_dma_fence = None
+        self.opaque_retired_sim_dma_irq_fence = None
         self.opaque_completed_sim_dma_irq_fence = None
         self.opaque_pending_sim_dma_irq_fence = None
         self.sim_t0_publication_receipt = None
@@ -2436,6 +2441,13 @@ class OT208Machine(CoreMachine):
                     clock=self.device_clock, enabled=True)
                 self.sleep_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self.sleep_boundary)
                 if self.sim_dma_status_receipt is not None and self.opaque_completed_sim_dma_fence is not None:
+                    if self.tdma_clock is not None:
+                        self.opaque_retired_sim_dma_irq_fence = OpaqueRetiredSIMDMAIRQFence(self.firmware.data,
+                            **completed_dma_callbacks, memory_read=self.diagnostic_memory_read,
+                            bus_snapshot=idle_bus_snapshot, status_snapshot=self.retired_sim_dma_status_receipt.snapshot,
+                            idle_fence_snapshot=self.opaque_retired_sim_dma_fence.snapshot,
+                            idle_sleep_snapshot=self.idle_sleep.snapshot, irq_snapshot=self.interrupts.snapshot,
+                            tdma_snapshot=self.tdma_clock.snapshot)
                     self.opaque_published_sim_dma_irq_fence = OpaquePublishedSIMDMAIRQFence(self.firmware.data,
                         **completed_dma_callbacks, memory_read=self.diagnostic_memory_read,
                         bus_snapshot=idle_bus_snapshot, status_snapshot=self.sim_dma_status_receipt.snapshot,
@@ -3183,6 +3195,7 @@ class OT208Machine(CoreMachine):
                  else 'nonessential_opaque_sim_diagnostics' if control is getattr(self, 'opaque_sim_diagnostics', None)
                  else 'nonessential_opaque_sim_t0_diagnostics' if control is getattr(self, 'opaque_sim_t0_diagnostics', None)
                  else 'opaque_retired_sim_dma_read' if control is getattr(self, 'opaque_retired_sim_dma_fence', None)
+                 else 'opaque_retired_sim_dma_irq_read' if control is getattr(self, 'opaque_retired_sim_dma_irq_fence', None)
                  else 'opaque_pending_sim_dma_irq_read' if control is getattr(self, 'opaque_pending_sim_dma_irq_fence', None)
                  else 'opaque_published_sim_dma_irq_read' if control is getattr(self, 'opaque_published_sim_dma_irq_fence', None)
                  else 'nonessential_opaque_sim_control_probe' if control in (
@@ -3191,6 +3204,7 @@ class OT208Machine(CoreMachine):
         state = (control.trace_snapshot() if control in (getattr(self, 'virtual_fm_no_ack', None),
                                                        getattr(self, 'virtual_fm_id_no_ack', None),
                                                        getattr(self, 'opaque_sim_t0_diagnostics', None),
+                                                       getattr(self, 'opaque_retired_sim_dma_irq_fence', None),
                                                        getattr(self, 'opaque_pending_sim_dma_irq_fence', None),
                                                        getattr(self, 'opaque_published_sim_dma_irq_fence', None))
                  else control.snapshot())
@@ -3285,6 +3299,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_sim_t0_diagnostics_discarded', **control.trace_snapshot())
             elif control is getattr(self, 'opaque_retired_sim_dma_fence', None):
                 self.trace('boot', 'opaque_retired_sim_dma_discarded', **control.trace_snapshot())
+            elif control is getattr(self, 'opaque_retired_sim_dma_irq_fence', None):
+                self.trace('boot', 'opaque_retired_sim_dma_irq_discarded', **control.trace_snapshot())
             elif control is getattr(self, 'opaque_sim_retry_status', None):
                 self.trace('boot', 'opaque_sim_retry_status_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_pending_sim_dma_irq_fence', None):
@@ -4009,6 +4025,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'retired_sim_dma_status_receipt', None) is not None else None),
                     opaque_retired_sim_dma_fence=(self.opaque_retired_sim_dma_fence.snapshot()
                         if getattr(self, 'opaque_retired_sim_dma_fence', None) is not None else None),
+                    opaque_retired_sim_dma_irq_fence=(self.opaque_retired_sim_dma_irq_fence.snapshot()
+                        if getattr(self, 'opaque_retired_sim_dma_irq_fence', None) is not None else None),
                     opaque_completed_sim_dma_irq_fence=(self.opaque_completed_sim_dma_irq_fence.snapshot()
                         if getattr(self, 'opaque_completed_sim_dma_irq_fence', None) is not None else None),
                     opaque_pending_sim_dma_irq_fence=(self.opaque_pending_sim_dma_irq_fence.snapshot()

@@ -75,8 +75,10 @@ Home. The first key after this cold boot uses a
 notifications and guarded receive overlaps execute. The
 [sealed first-tone request](cold-first-tone-programming.md) now qualifies the
 native FIR/MED programming, operation handshake and838 output. Its first tone
-idle input now qualifies a [fresh native start and Sleep2 call](cold-first-keytone-start.md);
-the start reply and visible cold-key Star remain separate guards. Rebooting the exact later
+idle input now qualifies a [fresh native start and Sleep2 call](cold-first-keytone-start.md).
+Further [native receive callbacks](receive-active-first-tone.md) let Sleep2 return
+and consume its original single start reply. The native Star handler executes;
+visible cold-key Star remains open at the following receive callback. Rebooting the exact later
 [post-shutdown container](post-shutdown-cold-home.md) now has a confirmed native
 cold-reset lineage to Home through normal complete-state resumptions. An
 independent single-source reset→Home run confirms the same native result.
@@ -90,7 +92,10 @@ new virtual inputs or network registration. Complete histories beyond100,000
 objects use the [trusted save-state capacity](save-state-graph-capacity.md).
 The first SIM-present key also passes the separate
 [fully cleaned DMA status/IDLE check](sim-dma-retired-emi-fence.md), retaining
-all139 native transfers and leaving its following interrupt-wake check strict.
+all139 native transfers. Its following
+[interrupt-wake check](sim-dma-retired-irq-fence.md) now qualifies through the
+real TDMA wake and original discarded-read instructions; the next IDLE status
+context remains under investigation.
 [Grouped validation](cold-home-validation.md)
 records these scopes.
 

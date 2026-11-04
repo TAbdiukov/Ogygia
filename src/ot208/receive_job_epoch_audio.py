@@ -53,10 +53,14 @@ def capture_active(owner,view,active,omitted):
     if not active:return None
     # The existing bound original owner supplies its actual shared CPU-output
     # callbacks; there is no new callback/root or reconstructed audio history.
-    view._audio_active_proof()
+    first_tone=view._audio_active_proof()
     afe,vbi=view._afe_start(),view._vbi_notification()
-    return dict(classification='CONFIRMED native AFE/VBI pending output and MCU state10; no DSP completion',
+    result=dict(classification='CONFIRMED native AFE/VBI pending output and MCU state10; no DSP completion',
         afe=afe,vbi=vbi,afe_sha256=digest(afe),vbi_sha256=digest(vbi))
+    if first_tone is not None:
+        result['first_tone_proof']=first_tone
+        validate_active(owner,result,True)
+    return result
 
 
 def validate_active(owner,proof,active):
@@ -79,6 +83,10 @@ def validate_active(owner,proof,active):
         and all(vbi.get('captured_request',{}).get(k)==v for k,v in dict(address=0x80320004,width=2,value=0x838,pc=0x08184B86).items())
         and vbi['captured_request'].get('proof',{}).get('afe_start_pending') is True,
         'stored active audio lost its actual native stores')
+    if 'first_tone_proof' in proof:
+        from .receive_active_first_tone import validate_active_first_tone
+        from .receive_job_epoch_deferred import _View
+        validate_active_first_tone(_View(owner),proof['first_tone_proof'])
 
 
 def transition(owner,active,omitted,epoch,observation):
@@ -154,6 +162,18 @@ def validate_transition(owner,history,triplet,latest,active):
         and history.get('first_active_marker',{}).get('marker_count')==prior['native_marker_observation']['marker_count']+1,
         'stored first active callback lost its actual pending predecessor/epoch')
     validate_pending(owner,prior.get('pending_audio_proof'),True)
+    if prior.get('pending_audio_proof',{}).get('tag')=='job2-pending-first-wood-tone-v1':
+        first_tone=triplet.get('active_audio_proof',{}).get('first_tone_proof')
+        _guard(type(first_tone)is dict and first_tone.get('first_serial')==history['first_active_serial']
+            and digest(first_tone.get('pending_triplet'))==digest(prior)
+            and digest(first_tone.get('pending_latest'))==digest(before),
+            'the new first-tone active transition cannot lose or replace its programming/wait receipt')
+        if 'normal_origin'in first_tone:
+            origin=first_tone['normal_origin'];normal=history.get('normal_after_omission')
+            _guard(type(normal)is dict
+                and digest(origin['completed_omitted_latest'])==digest(normal.get('completed_omitted_latest'))
+                and origin['completed_request_sha256']==normal.get('completed_omitted_request_sha256'),
+                'the normal first-tone receipt lost the actual native marker-transition join')
     record=owner._requests[serial-1];words=record['bsi_data_words'];port=0x80220068+0x10*((serial-1)%4)
     from .receive_job_epoch_pipeline import gain_for
     gain,table=gain_for(owner,serial,words.get(port,words.get(str(port))))

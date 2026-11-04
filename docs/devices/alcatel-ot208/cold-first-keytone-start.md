@@ -64,3 +64,10 @@ The native Sleep2 return and reply2 are still absent. The receive count remains
 3393 words, next logical1132, with1136 pending MCU commands. This later
 receive context is a separate frontier. Cold Star, physical keyboard input,
 physical DSP audio and engine completion remain unproved by this prefix.
+
+The subsequent [active receive proof](receive-active-first-tone.md) executes
+the actual receive/queued-power work without changing this input budget.
+The unchanged native wait returns at kernel740 after its observed738 call;
+the original reply2 is consumed once and the native Star handler18/kind1 is
+entered. That later evidence is separate from the prefix limit above. Its
+first new LCD transfer and physical keyboard acceptance remain open.

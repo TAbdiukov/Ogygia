@@ -30,6 +30,12 @@ class _View(_GuardView):
     _context=VirtualReceiveJobUnderflowInputs._context
 
     def _audio_active_proof(self):
+        if self._ordinary(0x45BAC,40)==struct.pack('<10I',
+                0x10,0,3,3,0x08184AF9,0x20040,0x080D97F5,0,0x08184AF9,0x20040):
+            from .receive_active_first_tone import capture_active_first_tone
+            callback=getattr(self.owner,'_audio_program',None)
+            _guard(callable(callback),'active first tone requires its actual programming/wait source')
+            return capture_active_first_tone(self,callback())
         return VirtualReceiveJobUnderflowInputs._audio_active_proof(self)
 
     def _audio_pending_off_proof(self):
