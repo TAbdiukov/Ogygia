@@ -3846,3 +3846,26 @@ restores24807nodes exactly atD8EF8, CPU215908250/device610989074. All30key edges
 remain released and26callbacks are retained. Following80400020 behavior is not
 supplied by this candidate. Speaker-on Home readiness and connected calls remain
 open. Firmware and artifacts stay external; no cursor automation occurred.
+
+Native SIM digit2 cleanup now preserves owned program5 through WT5 and Off5.
+Combined scope on3828a3b23880796177fb65662db5374287fd00f5 passes159cases but
+errors20 at one old fixture: it incorrectly loads its historical archive with
+the current active launch profile, which now selects a future virtual input.
+The production identity rejection is correct. Candidateb131425d2e01667abde008c9de8fa54cb90b8c6c
+changes only that test to use the checkpoint's recorded settings; its20cases
+pass0skip in8.34s. All production blobs are identical between candidates;
+there are179 distinct configured passes across the two scopes, no skips.
+The failed invocation/log remains preserved. Compile/import/hash checks match.
+The native seven WT notifications and42 status inputs, actual AM9to10 and839
+completion retain all prior rows. Owned program5 is captured before packet
+reuse; no freed packet/registry is consulted to reacquire the old UID. Off5's
+original nine-instruction mask3clear requires both independent CPU observers,
+exact request/frame/code/clobber and typed retained evidence. It supplies no
+new hardware input or publication format, and preserves old role4/B paths.
+Real native playback state2 follows the clear. Clean archive
+b298abad41b1cb55ec2e8be609545b3bc6241d62191550552c36d2a2bc617723
+is atCPU212441728/device397549261, PC080D8EE8, before Analog5. All139 SIM/DMA
+commands and12released contact edges persist; one UP is pending inring9/10,
+with native number buffer still11. The next analog guard remains diagnostic;
+this batch does not claim digit112, connected service or speech. Further
+AFE shutdown work remains outside this candidate. No cursor was used.

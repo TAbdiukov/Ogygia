@@ -71,7 +71,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         request_sp=request.get('frame_sp') if isinstance(request,dict) else None
         stop_byte=0x12749
         if isinstance(request,dict) and request.get('address')!=stop_byte:
-            _guard(self.cycle_serial==4,'a later epoch cannot adopt the original-order fourth player')
+            _guard(self.cycle_serial in (4,5),'an unvisited epoch cannot adopt an original-order player')
             stop_byte=captured_stop_byte(stop)
         feeling_off=(self.cycle_serial==13 and request_sp==0x27FF4
             and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=13,resource_id=0x99)))
@@ -199,3 +199,38 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
 
     def validate_state(self):
         audio_off_call_stop.validate(self)
+        if self.cycle_serial != 5:
+            return
+        if not self._issued:
+            _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,
+                    self._board_store, self._global_store))
+                and not any((self._completed, self._board_store, self._global_store))
+                and all(v is None for v in (self._step, self._last_pc, self._sp, self._entry,
+                    self._frame, self._known_hash, self._parents_hash, self._request_hash)),
+                'unissued fifth clear imported captured confinement history')
+            return
+        stop = self._stop()
+        request = stop.get('request') if type(stop) is dict else None
+        if type(request) is dict and type(request.get('address')) is int and request['address'] == 0x12749:
+            return  # The original B/NoSIM retained contract stays unchanged.
+        stop_byte = captured_stop_byte(stop)
+        _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,
+                self._board_store, self._global_store))
+            and self.enabled and self._completed and self._board_store and self._global_store
+            and self._step is None and self._last_pc == PATH[-1]
+            and type(self._last_pc) is int
+            and _matches(request, dict(source='continuously-observed-native-stop-cycle', cycle_serial=5,
+                address=stop_byte, width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
+            and self._request_hash == _digest(request)
+            and all(_sha(v) for v in (self._request_hash, self._parents_hash, self._known_hash))
+            and type(self._entry) is tuple and len(self._entry) == 15
+            and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in self._entry)
+            and self._entry[:3] == (ADDRESS, 0x45B74, 0x80320000)
+            and self._entry[4:6] == (AM_BASE, 1) and self._entry[13] == self._sp
+            and self._entry[14] == 0x080D9853
+            and type(self._sp) is int and not self._sp & 3
+            and 0x400054B0 <= self._sp < self._sp+40 <= 0x40005CB0
+            and type(self._frame) is bytes and len(self._frame) == 40
+            and self._frame[:8] == struct.pack('<2I', AM_BASE, 0x080D977F)
+            and self._frame[36:] == struct.pack('<I', 0x40003255),
+            'retained fifth clear lost its actual typed request/store/clobber/frame proof')

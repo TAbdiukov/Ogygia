@@ -1,4 +1,4 @@
-"""Retained native player identity for the original-order fourth WT stop.
+"""Retained native player identity for the original-order WT4/WT5 stops.
 
 The MED request allocation has already expired.  Its complete owned descriptor
 and the real previous stop/start records identify the player; today's registry
@@ -7,7 +7,7 @@ is used only before the new stop pre-instruction is observed.
 import struct
 
 from phoneemu.errors import Trap
-from . import programming_cycle_request
+from . import programming_cycle_request, programming_epoch_request
 from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
 
 
@@ -37,13 +37,20 @@ def stop_byte(snapshot):
 
 
 def descriptor(owner):
-    """Validate the owned program4 source without reading freed packet bytes."""
+    """Validate an owned native program without reading freed packet bytes."""
     from .virtual_wt_stop_cycle import VirtualWTStopCycle
     if type(owner) is not VirtualWTStopCycle:
         return None
     program = owner._programming()
     request = program.get('captured_native_request') if type(program) is dict else None
     proof = request.get('initial_followup_request') if type(request) is dict else None
+    followup = request.get(programming_epoch_request.KEY) if type(request) is dict else None
+    if followup is not None:
+        _guard(proof is None and type(owner.cycle_serial) is int and owner.cycle_serial == 5,
+            'a different epoch cannot adopt the owned fifth programming request')
+        proof, validator = followup, programming_epoch_request.validate_descriptor
+    else:
+        validator = programming_cycle_request.validate_descriptor
     if proof is None:
         # A cold/unissued owner has no descriptor yet.  A completed nonlegacy
         # third stop cannot silently become the legacy fixed-player branch.
@@ -52,31 +59,32 @@ def descriptor(owner):
         _guard(request is None or not _matches(previous, dict(issued_notifications=7, native_state2_observed=True))
             or type(prior_request) is dict and type(prior_request.get('address')) is int
                 and prior_request['address'] == LEGACY_OBJECT + 1,
-            'the completed original-order playback lost its owned program4 descriptor')
+            'the completed original-order playback lost its owned programming descriptor')
         return None
-    _guard(type(owner.cycle_serial) is int and owner.cycle_serial == 4
-        and _matches(program, dict(cycle_serial=4, phase='complete', completed=True))
-        and type(owner._previous_stops) is tuple and len(owner._previous_stops) == 3
-        and type(owner._previous_starts) is tuple and len(owner._previous_starts) == 3,
-        'a different epoch cannot adopt the original-order program4 identity')
+    serial = 5 if followup is not None else 4
+    _guard(type(owner.cycle_serial) is int and owner.cycle_serial == serial
+        and _matches(program, dict(cycle_serial=serial, phase='complete', completed=True))
+        and type(owner._previous_stops) is tuple and len(owner._previous_stops) == serial-1
+        and type(owner._previous_starts) is tuple and len(owner._previous_starts) == serial-1,
+        'a different epoch cannot adopt this original-order programming identity')
     previous = owner._previous_stops[-1]()
-    programming_cycle_request.validate_descriptor(owner._image, previous, proof)
+    validator(owner._image, previous, proof)
     _guard(proof['source_history_sha256'] == request.get('predecessor_history_sha256')
         and proof['source_history_sha256'] == program.get('predecessor_history_sha256'),
         'the owned player descriptor is detached from its actual programming source')
     start = owner._previous_starts[-1]()
-    _guard(_matches(start, dict(cycle_serial=3, issued_idle_inputs=1, issued_start_replies=1,
+    _guard(_matches(start, dict(cycle_serial=serial-1, issued_idle_inputs=1, issued_start_replies=1,
         issued_test_inputs=2, recorded_native_requests=1, initial_authored_polls=1))
         and type(start.get('request')) is dict and start.get('accepted_native_store') == start['request']
         and _matches(start['request'], dict(source='continuously-observed-keytone-cycle-store',
-            cycle_serial=3, address=0x5800041C, width=2, value=1, pc=0x08188108))
+            cycle_serial=serial-1, address=0x5800041C, width=2, value=1, pc=0x08188108))
         and all(type(start.get(k)) is dict for k in ('native_request_pre', 'native_request_commit',
             'native_sleep_call', 'native_sleep_return', 'start_reply'))
         and all(row.get('frame_sha256') == start['request'].get('frame_sha256') for row in
             (start['native_request_pre'], start['native_request_commit'],
              start['native_sleep_call'], start['native_sleep_return']))
         and start['start_reply'].get('request_write_ordinal') == start['request'].get('write_ordinal'),
-        'the registered player lacks its actual completed third start/first wait')
+        'the registered player lacks its actual preceding completed start/first wait')
     return proof
 
 
@@ -87,7 +95,7 @@ def object_address(owner):
         return LEGACY_OBJECT
     address = captured_object(owner)
     _guard(address == proof['handle_address'],
-        'the current or captured player differs from the owned program4 source')
+        'the current or captured player differs from its owned programming source')
     return address
 
 
@@ -150,7 +158,7 @@ def validate_retained(owner):
     if owner._request is not None:
         request = owner._request
         _guard(owner._saw_store is True and _matches(request, dict(
-            source='continuously-observed-native-stop-cycle', cycle_serial=4,
+            source='continuously-observed-native-stop-cycle', cycle_serial=owner.cycle_serial,
             address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
             frame_sp=0x27FE4, store_device_tick=pre['device_tick']))
             and type(request.get('commit_device_tick')) is int

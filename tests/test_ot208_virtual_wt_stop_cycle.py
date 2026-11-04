@@ -1,7 +1,8 @@
 """Genuine fourth pre-stop plus isolated original seven-event execution."""
 from copy import deepcopy
-from dataclasses import replace
+import json
 import os
+from pathlib import Path
 import struct
 from types import SimpleNamespace
 
@@ -10,7 +11,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRIT
 from unicorn import arm_const as arm
 
 from ot208.machine import OT208Machine
-from ot208.profile import load_profile
+from ot208.profile import OT208Profile
 from ot208.interrupts import InterruptController
 from ot208.sherif import DATA_SLICES
 from ot208.virtual_wt_stop_cycle import VirtualWTStopCycle, AM_BASE, PRODUCER, CONSUMER
@@ -28,8 +29,9 @@ def actual():
     firmware, state = os.environ.get('OT208_UNLOCKED_FIRMWARE'), os.environ.get('OT208_WT_STOP_CYCLE_STATE')
     if not firmware or not state:
         pytest.skip('external unlocked image and genuine fourth native pre-stop archive are required')
-    profile = load_profile('profiles/ot208-unlocked.toml')
-    if hasattr(profile, 'audio_cycle_policy'): profile = replace(profile, audio_cycle_policy='strict')
+    # A historical proof must not acquire policies added to the launch profile.
+    profile = OT208Profile(**json.loads(
+        (Path(state).parent / 'diagnostic.json').read_text(encoding='utf-8'))['settings'])
     m = load_state(OT208Machine(firmware, profile), state)
     assert m.cpu.reg(15) == STOP_PC and m.instruction_clock() == 200748024 and m.device_clock() == 435961146
     assert m.diagnostic_memory_read(OBJECT, 2) == b'\x03\0'
