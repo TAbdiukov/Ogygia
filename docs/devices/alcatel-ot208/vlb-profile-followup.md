@@ -54,3 +54,36 @@ type; the guard now reportsTrap before any representative. Both logs are
 retained. Tests use the external unlocked image with
 `-p no:cacheprovider -p no:faulthandler`. Genuine V61 native sequence,
 complete-state and continued cleanup acceptance is the next checkpoint.
+
+## Actual V61 native request
+
+All five original instructions execute through the normal return at
+`0819CD1E`, CPU215593943/device610674767. Copy ordinal3 is consumed once;
+both store observations are retained. AFE requests4/masked-sets3 is now owned
+by that native8 store, while knownFFF7/unknown8 and backing8 remain unchanged.
+The bootstrap and first profile copies, previous VLB receipts and finite
+ADC/SIM/audio/key histories remain intact.
+
+`runs/native-nosim-cancel-vlb61-20261104/after-followup-vlb.ppst`, SHA256
+`a09ff6f5eb0bdb17f1703e38033459adda4b0714c6aecb096267c150e4a95416`,
+restores all24693 graph nodes exactly. The immutable source combines checked
+V60, root V61 migration/bindings and the frozen followup proof/method delta.
+Source/import hashes stay unchanged. The prototype installed-test collection
+had a missing space in one assertion, so it executed no firmware cases. That
+log is retained; a new immutable source corrects only the test file, with
+identical production code. Its installed gate passes9cases with0skips in
+55.42s: four native/state/token cases and root's five migration/binding cases.
+Use `OT208_CANCEL_PRE_VLB0_RUN` for the clean d054 directory and the external
+unlocked image, with `test_ot208_vlb_profile_followup_machine.py` and
+`test_ot208_vlb_sequence_state_migration.py`. The source is
+`research/checked-vlb-followup61-v2-20261104/source`.
+
+No-contact cleanup subsequently reaches the separate H16 gain-register write
+`80500100=1677` at`08183EA0`. The clean pre-store archive is
+`runs/native-nosim-cancel-pre-gain61-20261104/pre-gain1677.ppst`, SHA256
+`03d7ce88fe4693de47e267a006b90624cc56d204925ae1f1b079c9e592dfa6ab`,
+CPU215750549/device610831373. Its complete24701-node graph restores exactly.
+The next failed attempt and raw evidence are retained separately; no state
+is reconstructed from them. This VLB slice does not admit that gain write.
+The last frame remains the native cancelled-call popup, so completed return
+to Home is not claimed at this boundary.

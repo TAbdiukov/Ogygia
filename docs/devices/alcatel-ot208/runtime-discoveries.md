@@ -3733,3 +3733,20 @@ open. Native Cancel transport separately records both08E7/08E8 pairs and
 all8native send returns, with23219nodes exact and no new contact/peer.
 Headset microphone configuration, standalone13 and registered Analog4 are
 excluded from this candidate.
+
+The combined headset/registered-player gate passes54 configured cases with
+0skips in396.61s onimmutable1969ce06e1b65b979861de5b0718c8aac5eb2853.
+It exercises actual8C0/C4/standalone13 stores and whole-state restoration,
+the native headset popup return, SIM Analog4/nonzero/low2 and proof tamper
+rejection, retired-player disjoint hook routing, real-image pristine epoch
+construction and V61 migration/source bindings. Compilation/import/selected
+hashes remain unchanged. Separate101/111/89 component/native gates overlap
+and are not summed. New host-hook dictionaries are excluded even empty.
+Actual headset13 archiveba8cab7723034126ef865dc9f3b101adb4231d93073c5b40fb99762d86810f81
+restores110030nodes; its natural popup return8cb558e77ad15e1860eb9196e862378c11204b6092e453a08be0c190a1cda828
+restores110052nodes, showing the existing Star/Save/Clear editor without a
+new contact or input. SIM's already released second1 remains pending ring7/8
+at genuinepreFIR5 9c7dedbf619f9d32b1d9676d528ab7d81bd148d7afdf75a5984865cc5d219c23;
+its139card/DMAcommands and all10releasededges are preserved. Visible11,
+connected audio and full SOS acceptance remain open. Gain1677 and the next
+voice shutdown consumer are excluded from this candidate.

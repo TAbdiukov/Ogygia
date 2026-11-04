@@ -215,6 +215,7 @@ EXCLUDED.update({
         '_audio_programming_code_hooks', '_audio_programming_write_hook',
         '_keytone_cycle_code_hooks',
          '_wt_stop_cycle_code_hooks', '_wt_stop_cycle_write_hooks', '_wt_stop_cycle_stop_hook',
+         '_wt_stop_cycle_retired_stop_hooks',
         '_receive_cancellation_code_hooks', '_receive_cancellation_write_hooks',
         '_receive_request_epoch_code_hooks',
         '_shutdown_lifecycle_code_hooks',
@@ -748,6 +749,7 @@ def before_save(machine):
         for row in machine.audio_runtime_epochs.epochs:
             row.stop.validate_state()
             row.off.validate_state()
+            row.shutdown.validate_state()
             validate_pending_tone_completion(row.stop, row.off)
             row.program.validate_state()
             row.tone.validate_state()

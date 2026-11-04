@@ -288,17 +288,21 @@ class AnalogAudioPowerRequest:
             def exact(record, expected):
                 return (isinstance(record, dict) and set(record) == set(expected)
                     and all(type(record.get(k)) is type(v) and record[k] == v for k, v in expected.items()))
+            pending_restart = (exact(getattr(self, '_pending_ff_restart', None), first)
+                and all(getattr(self, name, None) is None for name in
+                    ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
+            initial_cleanup = (cycle_serial == 4 and getattr(self, '_pending_ff_restart', None) is None
+                and exact(self._partial_low2_clear, partial)
+                and exact(self._second_queued_zero, zero) and exact(self._third_queued_ff, first))
             _guard(self.enabled is True and type(value) is int and value == 0x1C
                 and type(pc) is int and pc == 0x081842BC
                 and type(ledger) is tuple and len(ledger) == cycle_serial-3
                 and all(exact(row, dict(cycle_serial=n+3, **partial)) for n, row in enumerate(ledger))
                 and type(outputs) is tuple and len(outputs) == 2*(cycle_serial-3)
-                and exact(self._request, first) and exact(getattr(self, '_pending_ff_restart', None), first)
+                and exact(self._request, first) and (pending_restart or initial_cleanup)
                 and exact(self._second_shutdown_low2, partial)
                 and exact(getattr(self, '_second_keytone_zero', None), zero)
                 and exact(getattr(self, '_second_keytone_ff', None), first)
-                and all(getattr(self, name, None) is None for name in
-                    ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff'))
                 and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
                 'fresh shutdown clear lacks the complete separate prior shutdown/output ledger')
             for n in range(cycle_serial-3):

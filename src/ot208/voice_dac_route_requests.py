@@ -57,6 +57,8 @@ def checked_analog_record(request):
     _guard(type(request)is dict and set(request)=={'address','width','value','pc','proof'}
         and _matches(request,dict(address=PORT,width=2,value=0x13,pc=STORE_PC)),
         'only the actual queued H16 command13 output may be published')
+    if type(request.get('proof'))is dict and standalone.KEY in request['proof']:
+        return standalone.checked_analog_record(request)
     p=request.get('proof');keys=IDENTITY_KEYS|STAMP_KEYS|{'route_request_sha256','source_analog_history_sha256',
         'registers','native_frame','register_queue','am_queue','code_sha256'}
     _guard(type(p)is dict and set(p)==keys and all(_sha(p.get(k))for k in IDENTITY_KEYS|
@@ -229,9 +231,10 @@ class VoiceDACRouteRequests:
             'bus operands disagree with the actual native CPU')
         sources=self._source()
         if type(sources)is dict and set(sources)==standalone.SOURCE_KEYS:
-            _guard(route and self._route is None and self._analog_request is None,
-                'standalone queued13 requires its own observed native consumer before support')
-            return standalone.capture_route(self,sources,regs,self._stamp(),self._analog())
+            if route:
+                _guard(self._route is None and self._analog_request is None,'standalone route24 already has an actual owner')
+                return standalone.capture_route(self,sources,regs,self._stamp(),self._analog())
+            return standalone.capture_analog(self,sources,regs,self._stamp(),self._analog())
         ids,sources=self._identities(fresh=True,sources=sources);stamp=self._stamp();authority=self._analog()
         _guard(_matches(authority,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,authored_configuration_word=0xFF))
             and _matches(authority.get('partial_control_word'),dict(representative=0x1F,known_mask=0x1F,unknown_mask=0xFFE0))

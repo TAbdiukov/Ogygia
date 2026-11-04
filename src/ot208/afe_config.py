@@ -21,8 +21,8 @@ WRITES = {
     0x80400020: (0,),                 # Audio operation/IRQs disabled.
     0x80400024: (0, 0x100, 0x900, 0x93C),  # Dither/BYPASS10 plus native tone mute/ramp.
     0x80500100: (0x777,),             # Analog voice gains.
-    0x80500104: (0x40, 0x4F),         # Native revision-dependent bias branch.
-    0x80500108: (0x84,),              # Voice analog configuration.
+    0x80500104: (0x40, 0x4F, 0x8C0),  # Native bias setup and headset microphone routing.
+    0x80500108: (0x84, 0xC4),         # Native voice configuration / resistor-string routing.
     0x8050010C: (0,),                 # Analog voice power-up disabled.
     0x80500110: (0,),                 # AGC operation disabled.
     0x80500200: (0x77, 0x44),         # Startup gains and native mode4 gain update.

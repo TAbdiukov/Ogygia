@@ -117,7 +117,7 @@ def test_synthetic_changed_standalone_source_never_mutates_shared_word(f,kind):
 def test_standalone13_is_not_enabled_by_a_predicted_consumer(f):
     assert route(f);old=deepcopy(f.owner.snapshot()),deepcopy(f.backing)
     f.regs[15]=STORE_PC
-    with pytest.raises(Trap,match='observed native consumer'):
+    with pytest.raises(Trap):
         f.owner.write_override(PORT,2,0x13,pc=STORE_PC)
     assert (f.owner.snapshot(),f.backing)==old
 

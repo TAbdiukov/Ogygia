@@ -11,7 +11,7 @@ from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .opaque_audio_off_cycle import OpaqueDSPAudioOffCycle
 from .virtual_wt_stop_cycle import VirtualWTStopCycle
-from .virtual_wt_stop_service import STOP_PC, STOP_BYTE, _digest
+from .virtual_wt_stop_service import STOP_PC, _digest
 
 
 ALIASES = dict(stop='virtual_wt_stop_cycle',off='opaque_audio_off_cycle',
@@ -136,8 +136,14 @@ class AudioRuntimeEpochManager:
 
     def observe_native_store(self,address,width,value,*,pc,sp=None):
         accepted=False
-        if address<=STOP_BYTE<address+width:
-            for row in self.epochs[:-1]:
+        for row in self.epochs[:-1]:
+            # A retired request owns its captured byte even after the player
+            # allocation is reused. Do not consult today's registration/RAM,
+            # or assume that every epoch used the legacy player's address.
+            request=row.stop._request
+            stop_byte=request.get('address') if type(request) is dict else None
+            _guard(type(stop_byte) is int,'retired owner lost its captured stop byte')
+            if address<=stop_byte<address+width:
                 accepted=bool(row.stop.observe_native_store(address,width,value,pc=pc,sp=sp)) or accepted
         row=self.active
         for actor in (row.stop,row.program):

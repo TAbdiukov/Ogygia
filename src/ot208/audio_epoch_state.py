@@ -115,6 +115,7 @@ def validate_epochs(machine,ledger,power_ledger):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
         stop.validate_state()
         off.validate_state()
+        shutdown.validate_state()
         validate_pending_tone_completion(stop,off)
         program.validate_state()
         tone.validate_state()

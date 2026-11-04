@@ -122,6 +122,7 @@ def test_synthetic_each_epoch_retains_local_partial_publisher_not_future_alias(s
 
 def test_synthetic_past_cursor_observers_and_stop_retirements_are_not_reset(synthetic):
     f=synthetic;f.manager.observe_native_instruction(STOP_PC);active=f.manager.active
+    f.seed['stop']._request['address']=STOP_BYTE
     f.manager.observe_sherif_write(0x58000200,2,7,pc=0x080D0000,sp=0x27FE4)
     assert len(f.seed['program'].accepted)==len(f.seed['tone'].accepted)==1
     assert len(active.program.accepted)==len(active.tone.accepted)==1
@@ -131,6 +132,33 @@ def test_synthetic_past_cursor_observers_and_stop_retirements_are_not_reset(synt
     for actor in (f.seed['stop'],f.seed['program'],f.seed['tone']):actor.instructions.clear()
     f.manager.observe_native_instruction(STOP_COMMIT_PC)
     assert all(actor.instructions==[] for actor in (f.seed['stop'],f.seed['program'],f.seed['tone']))
+
+
+@pytest.mark.parametrize('address,width',[(0x127D9,1),(0x127D8,2),(0x127D8,4)])
+def test_synthetic_retired_registered_player_receives_exact_overlapping_stores(synthetic,address,width):
+    f=synthetic;f.seed['stop']._request['address']=0x127D9
+    f.manager.observe_native_instruction(STOP_PC);active=f.manager.active
+    f.manager.observe_native_store(address,width,0,pc=0x080E9158,sp=0x27FE4)
+    assert f.seed['stop'].stores==[((address,width,0),dict(pc=0x080E9158,sp=0x27FE4))]
+    assert len(active.stop.stores)==len(active.program.stores)==1
+    assert f.seed['program'].stores==[]
+
+
+@pytest.mark.parametrize('address,width',[(STOP_BYTE,1),(0x127D8,1),(0x127DA,2)])
+def test_synthetic_retired_registered_player_ignores_disjoint_stores(synthetic,address,width):
+    f=synthetic;f.seed['stop']._request['address']=0x127D9
+    f.manager.observe_native_instruction(STOP_PC)
+    f.manager.observe_native_store(address,width,0,pc=0x080E9158,sp=0x27FE4)
+    assert f.seed['stop'].stores==[]
+
+
+@pytest.mark.parametrize('bad',[None,True,'127D9'])
+def test_synthetic_retired_player_missing_typed_address_is_diagnostic(synthetic,bad):
+    f=synthetic;f.seed['stop']._request['address']=bad
+    f.manager.observe_native_instruction(STOP_PC)
+    with pytest.raises(Trap,match='captured stop byte'):
+        f.manager.observe_native_store(STOP_BYTE,1,0,pc=0x080E9158,sp=0x27FE4)
+    assert f.seed['stop'].stores==[]
 
 
 def test_synthetic_only_active_deadline_and_event_actor_are_advanced(synthetic):

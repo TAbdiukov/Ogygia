@@ -3244,6 +3244,7 @@ class OT208Machine(CoreMachine):
             self.observe_wt_stop_cycle_store, begin=lo, end=hi)
             for lo, hi in (service.ordinary_write_range,)]
         self._wt_stop_cycle_stop_hook = None
+        self._wt_stop_cycle_retired_stop_hooks = {}
 
     def rebind_wt_stop_cycle_write_hook(self):
         """Follow the active request's actual stop byte, including overlaps."""
@@ -3255,15 +3256,26 @@ class OT208Machine(CoreMachine):
                 service._object_address()  # A request cannot replace its pre-store source.
         elif service is not None:
             stop_byte = service._object_address() + 1
-        if previous is not None and previous[0] == stop_byte:
-            return
-        if previous is not None:
-            self.uc.hook_del(previous[1])
-            self._wt_stop_cycle_stop_hook = None
-        if stop_byte is not None:
-            hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_wt_stop_cycle_store,
-                begin=max(0, stop_byte - 63), end=stop_byte)
-            self._wt_stop_cycle_stop_hook = (stop_byte, hook)
+        if previous is None or previous[0] != stop_byte:
+            if previous is not None:
+                self.uc.hook_del(previous[1])
+                self._wt_stop_cycle_stop_hook = None
+            if stop_byte is not None:
+                hook = self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_wt_stop_cycle_store,
+                    begin=max(0, stop_byte - 63), end=stop_byte)
+                self._wt_stop_cycle_stop_hook = (stop_byte, hook)
+        from .wt_stop_hook_ranges import retired_ranges
+        manager = self.audio_runtime_epochs
+        ranges = retired_ranges(manager.epochs[:-1] if manager is not None else (), stop_byte)
+        retained = getattr(self, '_wt_stop_cycle_retired_stop_hooks', {})
+        for interval in tuple(retained):
+            if interval not in ranges:
+                self.uc.hook_del(retained.pop(interval))
+        for interval in ranges:
+            if interval not in retained:
+                retained[interval] = self.uc.hook_add(UC_HOOK_MEM_WRITE,
+                    self.observe_wt_stop_cycle_store, begin=interval[0], end=interval[1])
+        self._wt_stop_cycle_retired_stop_hooks = retained
 
     def observe_wt_stop_cycle_instruction(self, uc, address, width, user):
         manager = self.audio_runtime_epochs
