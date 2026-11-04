@@ -3497,3 +3497,16 @@ The combined V55 power-output gate passes2 actual native/full-state cases,
 gates pass93 and94 cases, and their installed suites pass3 cases each;
 these overlapping scopes are recorded separately. No new analog bits, card
 transaction, contact or virtual audio reply is supplied by these output actors.
+
+**CONFIRMED:** the SIM Clear release drains its native ring4/4, clears the
+number buffer and changes screen2AFA→2AF9. A later original frame visibly
+shows Searching with Radio/Dir.; the earlier unchanged Star frame was a
+rendering delay. All139 SIM transactions and the released contact history
+remain intact. See [native Clear to Idle](native-sim-clear-idle-transition.md).
+The first digit1 for112 reaches a fresh third-stop request; the outgoing SOS
+and hands-free matrix remain open.
+
+The combined current V55 Clear-to-Idle regression passes2 configured cases,
+0 skip,64.47s with exact immutable source hashes: native pixels/key history
+and actual post-reply continuation/complete-state restore. The initial
+staging whitespace check ran no tests; only the corrected candidate passes.

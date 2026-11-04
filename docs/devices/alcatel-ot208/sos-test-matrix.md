@@ -10,7 +10,7 @@ still require evidence.
 | --- | --- | --- | --- |
 | Absent | Disconnected | Open: native SOS confirmation reached | Open |
 | Absent | Connected | Open | Open |
-| Local TEST SIM | Disconnected | Open: native key/audio cleanup in progress | Open |
+| Local TEST SIM | Disconnected | Open: Clear returns visibly to Idle;112 entry started | Open |
 | Local TEST SIM | Connected | Open | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
@@ -29,6 +29,10 @@ not establish an accepted outgoing call.
 - The SIM lane's [second stop](second-wt-registered-stop.md) follows the actual
   player127D8 and completes seven notifications/42 inputs. Subsequent cleanup
   must retain that identity and the original native storage history.
+- Its later native Clear release now returns the original display to
+  [Searching/Radio/Dir.](native-sim-clear-idle-transition.md), with the ring
+  drained and card history preserved. The first1 for112 reaches a fresh third
+  stop; the remaining digits and outgoing call are not yet accepted.
 
 ## Accessory and audio evidence
 
