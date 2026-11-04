@@ -23,6 +23,7 @@ from .opaque_voice_limiter_bit0 import OpaqueVoiceLimiterBit0Set
 from .voice_analog_bias_request import VoiceAnalogBiasRequest
 from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
 from .voice_dac_route_requests import VoiceDACRouteRequests
+from .opaque_voice_analog_nonzero_read import OpaqueVoiceAnalogNonzeroRead
 from .virtual_headset_adc_input import VirtualHeadsetADCInput
 from .keypad import Keypad
 from .uart import UARTController
@@ -271,6 +272,15 @@ class OT208Board:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
         p = self.machine.profile
+        # Resolve the independently proved native13 read before older analog
+        # guards inspect the same port with their different saved operands.
+        voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
+        if voice_nonzero is not None and address == 0x80500208:
+            value = voice_nonzero.read_override(address, width,
+                pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                self.machine.arm_opaque_control_sequence(voice_nonzero)
+                return value
         final_off=getattr(self.machine,'virtual_shutdown_final_off',None)
         if final_off is not None:
             value=final_off.read_override(address,width,pc=reg(15),sp=reg(13),r2=reg(2))
@@ -917,6 +927,7 @@ class OT208Board:
                                         getattr(self.machine, 'native_audio_programming_cycle', None),
                                         getattr(self.machine, 'opaque_analog_audio_power_read', None),
                                         getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
+                                        getattr(self.machine, 'opaque_voice_analog_nonzero_read', None),
                                         getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
@@ -1109,6 +1120,7 @@ class OT208Board:
                         getattr(self.machine, 'native_audio_programming_cycle', None),
                         getattr(self.machine, 'opaque_analog_audio_power_read', None),
                         getattr(self.machine, 'opaque_second_analog_audio_power_read', None),
+                        getattr(self.machine, 'opaque_voice_analog_nonzero_read', None),
                         getattr(self.machine, 'opaque_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_second_analog_audio_power_low2_clear', None),
                         getattr(self.machine, 'opaque_afe_audio_operation_reassert', None),
@@ -1501,6 +1513,7 @@ class OT208Machine(CoreMachine):
         self.voice_analog_bias_request = None
         self.headset_route_analog_ff_request = None
         self.voice_dac_route_requests = None
+        self.opaque_voice_analog_nonzero_read = None
         self.virtual_headset_adc_input = None
         self.opaque_voice_limiter_bit0 = None
         self.vbi_pending_audio_notification = None
@@ -2340,6 +2353,11 @@ class OT208Machine(CoreMachine):
                 source_snapshot=self.voice_dac_route_source_snapshot,
                 analog_power_snapshot=self.analog_audio_power_request.snapshot,
                 record_analog_request=self.analog_audio_power_request.record_voice_dac_route_request,
+                device_clock=self.device_clock, enabled=p.mode == 'ui-first')
+            self.opaque_voice_analog_nonzero_read = OpaqueVoiceAnalogNonzeroRead(self.firmware.data,
+                memory_read=self.read, registers=lambda n: self.cpu.reg(n),
+                source_snapshot=self.voice_analog_nonzero_source_snapshot,
+                authored_word=self.voice_analog_authored_word,
                 device_clock=self.device_clock, enabled=p.mode == 'ui-first')
         if (isinstance(self.board.auxadc, VirtualAuxiliaryADC)
                 and self.voice_analog_bias_request is not None and self.headset_route_analog_ff_request is not None):
@@ -3344,6 +3362,7 @@ class OT208Machine(CoreMachine):
                  else 'native_audio_programming_sequence' if control is getattr(self, 'native_audio_programming_cycle', None)
                  else 'opaque_analog_power_read' if control is getattr(self, 'opaque_analog_audio_power_read', None)
                  else 'opaque_second_analog_power_read' if control is getattr(self, 'opaque_second_analog_audio_power_read', None)
+                 else 'opaque_voice_analog_nonzero_read' if control is self.opaque_voice_analog_nonzero_read
                  else 'opaque_analog_power_low2_clear' if control is getattr(self, 'opaque_analog_audio_power_low2_clear', None)
                  else 'opaque_second_analog_power_low2_clear' if control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None)
                  else 'opaque_afe_operation_reassert' if control is getattr(self, 'opaque_afe_audio_operation_reassert', None)
@@ -3440,6 +3459,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_analog_power_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_second_analog_audio_power_read', None):
                 self.trace('boot', 'opaque_second_analog_power_discarded', **control.snapshot())
+            elif control is self.opaque_voice_analog_nonzero_read:
+                self.trace('boot', 'opaque_voice_analog_nonzero_discarded', **control.snapshot())
             elif control is getattr(self, 'opaque_analog_audio_power_low2_clear', None):
                 self.trace('boot', 'opaque_analog_power_low2_clear_completed', **control.snapshot())
             elif control is getattr(self, 'opaque_second_analog_audio_power_low2_clear', None):
@@ -3978,6 +3999,31 @@ class OT208Machine(CoreMachine):
             off=row.off.snapshot(), shutdown=row.shutdown.snapshot(),
             voice=self.voice_afe_requests.snapshot(), limiter=self.opaque_voice_limiter_bit0.snapshot())
 
+    def voice_analog_authored_word(self):
+        """Current MCU-authored lanes; this does not read the analog device."""
+        analog = self.analog_audio_power_request
+        return (analog.backing.get(0x80500208), 0x1F)
+
+    def voice_analog_nonzero_source_snapshot(self):
+        """Resolve a captured stop by identity as subsequent audio rows append."""
+        from .virtual_wt_stop_service import _digest
+        owner = self.opaque_voice_analog_nonzero_read
+        receipt = owner._receipt if owner is not None else None
+        manager = self.audio_runtime_epochs
+        if receipt is None:
+            row = manager.active if manager is not None else None
+        else:
+            matches = [] if manager is None else [candidate for candidate in manager.epochs
+                if candidate.stop._request is not None
+                and _digest(candidate.stop._request) == receipt['stop_request_sha256']]
+            if len(matches) != 1:
+                raise Trap('Native13 read lost its unique originally captured stop request')
+            row = matches[0]
+        if row is None or self.analog_audio_power_request is None or self.voice_dac_route_requests is None:
+            raise Trap('Native13 read lacks its actual stop and analog-output owners')
+        return dict(stop=row.stop.snapshot(), off=row.off.snapshot(),
+            analog=self.analog_audio_power_request.snapshot(), voice=self.voice_dac_route_requests.snapshot())
+
     def publish_headset_irq(self, line, asserted):
         """The current accessory endpoint is the only active EINT source owner."""
         if not self.profile.interrupts or self.native_irq_line(11) != line:
@@ -4317,6 +4363,8 @@ class OT208Machine(CoreMachine):
                         if getattr(self, 'opaque_analog_audio_power_read', None) is not None else None),
                     opaque_second_analog_audio_power_read=(self.opaque_second_analog_audio_power_read.snapshot()
                         if getattr(self, 'opaque_second_analog_audio_power_read', None) is not None else None),
+                    opaque_voice_analog_nonzero_read=(self.opaque_voice_analog_nonzero_read.snapshot()
+                        if self.opaque_voice_analog_nonzero_read is not None else None),
                     opaque_analog_audio_power_low2_clear=(self.opaque_analog_audio_power_low2_clear.snapshot()
                         if getattr(self, 'opaque_analog_audio_power_low2_clear', None) is not None else None),
                     opaque_second_analog_audio_power_low2_clear=(self.opaque_second_analog_audio_power_low2_clear.snapshot()

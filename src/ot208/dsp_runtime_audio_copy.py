@@ -43,6 +43,7 @@ class DSPRuntimeAudioCopy:
         self._sources = self._sp = self._frame = self._bridge_proof = None
         self._history = deque(maxlen=16)
         self.registers = {}
+        self._profile_copy = None
 
     @staticmethod
     def _stage(address):
@@ -100,6 +101,10 @@ class DSPRuntimeAudioCopy:
             if ((stage == 0 and r1 == 0xEFCA)
                     or (stage == 1 and 0xEFCC <= r1 <= 0xF024 and not r1 & 1)):
                 return False
+        from . import dsp_audio_profile_copy as profile
+        if profile.candidate(self, stage, r0, r1):
+            return profile.write(self, address, width, value, pc=pc, sp=sp,
+                                 r0=r0, r1=r1, r2=r2, r3=r3)
         _guard(type(width) is int and width == 2 and not address & 1,
                'only aligned native halfword stores are supported')
         current = self._current_writes if self._current_writes < 2 * WORD_COUNT else 0
@@ -145,7 +150,7 @@ class DSPRuntimeAudioCopy:
         return True
 
     def snapshot(self):
-        return dict(policy='EMULATOR POLICY: ordered native MED MCU-authored audio coefficient output capture',
+        result = dict(policy='EMULATOR POLICY: ordered native MED MCU-authored audio coefficient output capture',
             enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256, sources=list(SOURCES),
             destinations=list(DESTINATIONS), words_per_stage=WORD_COUNT,
             writes=self._current_writes, expected_writes=2 * WORD_COUNT,
@@ -158,3 +163,19 @@ class DSPRuntimeAudioCopy:
             physical_dsp_execution='UNKNOWN; not implemented',
             reads_acknowledgements_and_results='unsupported',
             initial_bridge_proof='retained by its separate owner; never reset or overwritten here')
+        if self._profile_copy is not None:
+            from .dsp_audio_profile_copy import snapshot
+            result.update(profile_copy=snapshot(self), current_total_writes=self.total_writes+len(self._profile_copy['stores']))
+            result['source_scope'] = 'retained initial index0 copy; current observed index1 stores overlay authored words'
+        return result
+
+    def authored_word(self, address):
+        """Current observed MCU output only; never a physical DSP readback."""
+        return self.registers.get(address) if type(address) is int else None
+
+    def authored_words(self):
+        return dict(self.registers)
+
+    def validate_profile_copy(self):
+        from .dsp_audio_profile_copy import validate
+        validate(self)

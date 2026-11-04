@@ -3583,3 +3583,46 @@ V56-to-V57 migration/rejection. Module origins, compilation and selected
 source hashes are checked. The separate migration-only gate passes3 cases
 in74.67s on its unchanged candidate; counts overlap and are not summed.
 Later profile-copy/retired-source and Tone3/nonzero routes are excluded.
+
+**CONFIRMED:** after the headset popup, native audio configuration becomes
+93C while the completed second-MED access history remains unchanged.
+The old save validator mistakenly required that spent tone to own the live
+shared port. Retained request/wait/reply validation now permits the genuine
+pre-coefficient-copy archive without normalizing current metadata. All109779
+graph nodes restore exactly; the two-input budget remains spent. See
+[retired tone lifetime](retired-tone-shared-registers.md).
+
+The same completed-source path measures3.074ms→0.887ms median in an
+alternating read-only150-call comparison, with identical returned metadata
+and no guest/time/input changes. The3.47× result applies only to this source
+factory, not total emulation speed; raw samples and source hashes are retained
+with the [lifetime evidence](retired-tone-shared-registers.md).
+
+**CONFIRMED:** the no-SIM call cleanup reaches a13h analog-control read.
+All2048 possible upper-bit patterns converge through the native nonzero
+return and known-AM2 clobber. The installed path reaches D978A with the
+final branch still unexecuted, at CPU207174729/device471309275, and restores
+all21532 graph nodes exactly. It supplies no power result, unknown upper
+bits, IRQ, write or low2 publication. A later repeated read remains a
+separate blocker. See [native13 proof](voice-analog-native13-nonzero.md)
+and [installed evidence](voice-analog-native13-runtime.md).
+
+**CONFIRMED:** the post-popup MED request executes90 original CPU stores
+from native index1 coefficient sources, retaining the original90-word copy
+and overlaying only actually written current-map addresses. At CPU209606229 /
+device365624423, all109878 graph nodes restore exactly. The single headset
+ADC input, three bias outputs, two route FFs, SIM139 history and key contacts
+remain unchanged. The next VLB-control read is still diagnostic. See
+[coefficient-copy evidence](dsp-runtime-audio-copy.md). No call or physical
+audio-result acceptance follows from these CPU outputs.
+
+The coherent V58 integration gate passes36 configured cases with0skips
+in179.24s on immutable tree3c0401f1d063e6dbef6a3de08f600aecc6960d37.
+Scope is retired-tone lifetime/negatives, exact V57 migration/rejection,
+installed native13/read routing/source rejection, actual90 coefficient
+stores/full graph and missing-ledger rejection. Compilation, module origin
+and selected source hashes are checked. The earlier31-case migration gate
+on58382ba6 passes0skip241.34s; final36 includes the changed helper integrity
+and final port-filter dispatch. Separate105 coefficient and37 confinement
+component cases retain their own scopes and are not summed with integration.
+Future repeat-read, VLB and SIM Tone3 work is excluded from this candidate.

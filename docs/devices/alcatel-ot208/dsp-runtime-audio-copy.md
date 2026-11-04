@@ -98,3 +98,112 @@ exactly90 bridge stores and two native count requests, and stops before the
 separate SHERIF/AFE read-modify-write tail. It supplies no DSP read response.
 The focused configured run passed47 checks; firmware-dependent checks skip
 when `OT208_UNLOCKED_FIRMWARE` is absent.
+
+## Observed index1 profile output after earphone detection
+
+After the [native earphone popup](headset-route-analog-ff.md#native-earphone-popup-acceptance),
+ordinary no-input execution reaches the same helper with saved selection1/1/1.
+Input source is`624E8`, output source`62704`: one90-byte row after each old
+index0 source. Native code still copies45 halfwords per direction to the same
+two destinations. Matching-family `med_struct.h` and the NVRAM editor type
+declare six45-word arrays for each direction; no source bytes are substituted.
+The present extension is only the observed index1 request, not all six rows.
+
+The original MED frame at`28014` retains four inner return sites from the
+index0 path and a new outer return`081B5437`. First three words are1/1/1.
+The actual first store at`081854FC` would write H167FFF to`68107E94`, with
+R0=`624EA`, R1=`62704`, R2=0 and R3=`68107E94`. All words come from current
+ordinary guest RAM. This is MCU output, not a physical calibration result or
+DSP computation.
+
+The initial pre-store save exposed a retired first-tone lifetime check: the
+old completed MED receipt still records900→100→900, while the current shared
+CON1 word is93C after a native tone-control request. The original diagnostic
+and failed save are retained; no state is imported from them. The root-owned
+retained-tone fix then produces a normal clean pre-store archive at
+CPU209605597/device365623791:
+`research/retired-first-tone57-check-20261104/pre-profile-copy.ppst`, SHA256
+`ca0423340d5c9c5e20ba932dc3415b0626d9d688f11beeb287313d9f2c108512`.
+Its complete109779-node graph restores exactly. That fix preserves old MED
+data and validates the completed reply's sealed source instead of normalizing
+the current register.
+
+The runtime-copy owner adds only nullable `_profile_copy`, initiallyNone.
+Old state migration must retainNone, never infer an index1 request from RAM.
+The new closed record retains both current source blocks, its complete MED
+frame/task/entry, bridge proof, code hashes and every accepted store. The
+original90 words, frame, source bytes, bridge proof, history and counters stay
+owned separately. Before replacing the first current-map value, the new record
+detaches all90 original map entries. Each actual new store then overlays only
+that address in the current authored map; unwritten addresses retain the
+previously observed value. `authored_word`/`authored_words` report this current
+map, while functional DSP reads remain diagnostic. No stale index0 value is
+returned as a new physical result.
+
+Existing snapshots remain exact when the new field isNone. Once admitted,
+conditional profile metadata distinguishes the retained initial copy from
+the current index1 output. Native source/count/destination, current source
+word, saved frame, MED task bounds/entry, code and prior bridge-output checks
+apply to every store. Historical validation uses captured data and does not
+reread a reused MED stack or current parameter table. Later unvisited profile
+copies remain diagnostic; no ADC input, DSP result, acknowledgment, IRQ or
+audio sample is added.
+
+`tests/test_ot208_dsp_audio_profile_copy.py` checks the separate ledger,
+partial current-map overlays, full original provenance, source/frame/order
+changes, closed saved-state data and detached views. An isolated original
+native helper executes90 index1 stores and the two count45 requests, stopping
+before its unknown-read tail; its coefficients are explicit synthetic ordinary
+RAM test data. The original index0 tests are run unchanged alongside it. The
+first draft's negative cases exposed a missing exception import; that failed
+log is preserved, followed by the clean full99-case gate and the final typed
+history/bridge checks. Actual live90-store/state acceptance is the next gate.
+The final configured component gate passes102cases with0skips in6.60s,
+including the unchanged index0 suite and the isolated original index1 helper.
+
+## Live index1 acceptance and complete history
+
+The original native loops complete all90 additional stores at
+CPU209606229/device365624423, PC`0818551C`, before the separate control-read
+tail. The initial90 source bytes, frame, bridge proof, history and counters
+remain intact. The current map contains the actual new stores, and the new
+record still owns all90 initial map values. ADC1, the completed controlled
+plug, Bias3, FF2, SIM139 and released keypad histories are unchanged.
+
+Archive`runs/native-headset-profile-copy58-20261104/after-profile90.ppst`,
+SHA256`6e14e265e4c413c48c02e8d9d4bd6b41f6f2f23093a54ebb86dbae57c346db00`,
+restores all109878 graph nodes exactly. Both actual new source blocks have
+SHA256`c39e879136cc05c8430900082d8aa6282b88835563e831323c87fc85d87a732d`;
+the two different initial source digests remain stored separately. This pilot
+uses immutable `research/checked-headset-profile-copy58-20261104/source`,
+the isolated checked V58 core and frozen component files. Source/import hashes
+stay unchanged and no new input is supplied.
+
+A subsequent integrity check closes theNone case: a completed legacy copy's
+current map must match its retained index0 source bytes when no profile record
+exists. Dropping a real new ledger cannot relabel its changed map as initial
+output. Fresh and partial legacy states retain their behavior, and completed
+repeated index0 copies still validate. The final component gate passes105cases
+with0skips in8.37s, separately from the earlier102-case checkpoint.
+
+The final installed gate on that exact tightened helper passes3cases with0skips
+in92.74s. It reruns the actual90 stores, compares the complete restored graph,
+and rejects a normal save that drops the new ledger. Its unmodified emitted
+archive is retained as
+`runs/native-headset-profile-copy58-20261104/after-profile90-final105.ppst`,
+SHA256`ee10b4222689811c41572264d865936b6df92d96ce9d9e1e8c9520773ada2f06`.
+The source is `research/checked-headset-profile-copy58-final-20261104/source`.
+Use `OT208_DSP_PROFILE_COPY_RUN` for the clean ca042 pre-copy directory and
+`OT208_HEADSET_NATIVE_POPUP_RUN` for its recorded profile; the test is
+`tests/test_ot208_dsp_audio_profile_copy_machine.py`. No diagnostic RAM is
+imported and no request or clock is reconstructed.
+
+The next separate boundary is the VLB H16 read at`0818552A`, address`80400018`.
+Its physical bit3 remainsUNKNOWN after the older MCU request. A clean normal
+archive stops before that read at CPU209606236/device365624430:
+`runs/native-headset-pre-vlb58-20261104/pre-vlb-read.ppst`, SHA256
+`0cc3746c3a4bb29171cf3f2393bf9bc61d0d695b15a52894433ffbde4341ff77`.
+Its109878-node graph also restores exactly. The popup remains visible;
+normal timeout back to a stable connected editor/Idle seed remains pending
+this separately proven control path. No additional VLB representation is
+admitted by the coefficient-copy extension.

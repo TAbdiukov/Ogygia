@@ -41,8 +41,13 @@ interrupt starts software debounce, masks and acknowledges it. Its native
 50-tick timer callback later changes the debounce record and unmasks the source;
 this must qualify the still-held input before the native deferred AUX callback.
 The earlier one-pulse prototype acknowledged the first stage and never reached
-AUX. That hypothesis is disproved and its captures are preserved. No ADC channel2
-classification value is established by the interrupt mapping.
+AUX. That hypothesis is disproved and its captures are preserved. The explicit
+one-conversion raw400 accessory policy now reaches the native EARPHONE2
+classifier and the visible “Earphone plugged in!” popup. This is a virtual
+sensor input, established separately from interrupt mapping; headset audio
+and the connected-headset call cells remain open. See
+[accessory ADC](headset-adc-input.md) and
+[native route outputs](headset-route-analog-ff.md).
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

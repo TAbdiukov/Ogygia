@@ -144,11 +144,13 @@ def source_snapshot(machine):
         if tone is not None:
             state=tone.snapshot()
             if state.get('request') is not None and state.get('invalidating_native_write') is None:
-                # Before and after the one reply, the real owner must retain
-                # its parents and continuously observed authored1. Retired
-                # receipts remain readable after a later invalidating write.
-                tone._predecessors(after_request=True)
-                tone._history(1)
+                if state.get('start_reply') is None:
+                    # Pending input still requires current source ownership.
+                    tone._predecessors(after_request=True)
+                    tone._history(1)
+            # A completed reply retains sealed receipts, not ownership of
+            # later shared MED configuration or a new virtual input token.
+            tone.validate_retained_reply()
             result['keytone_start']=state
             zero=getattr(machine,'analog_queued_zero_request',None)
             if zero is not None and zero.snapshot().get('mcu_zero_requests')==1:

@@ -1,0 +1,182 @@
+"""One known13/nonzero read; upper11 are discarded by unchanged native code."""
+from copy import deepcopy
+from hashlib import sha256
+import struct
+
+from phoneemu.errors import Trap
+from .opaque_analog_audio_power_read import OpaqueAnalogAudioPowerRead,ADDRESS,READ_PC,FRAME_SP,PATH
+from .voice_dac_route_requests import checked_analog_record,_digest,_matches,_uint,_sha
+from .wt_call_stop_context import TAG as CALL_TAG,LINEAGE_KEYS
+from .variant import UNLOCKED_IMAGE_SHA256
+
+REPRESENTATIVE,KNOWN_MASK,UNKNOWN_MASK=0x13,0x1F,0xFFE0
+SOURCE_KEYS={'stop','off','analog','voice'}
+IDENTITIES={'stop_request_sha256','call_source_sha256','off_history_sha256',
+    'voice_route_sha256','voice_analog_request_sha256'}
+
+
+def _guard(ok,detail):
+    if not ok:raise Trap('Unsupported OT208 opaque native13 nonzero read: '+detail)
+
+
+class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
+    hook_pcs=PATH
+
+    def __init__(self,image,*,memory_read,registers,source_snapshot,authored_word,device_clock,enabled=False):
+        if type(image)is not bytes or len(image)!=0x400000 or sha256(image).hexdigest()!=UNLOCKED_IMAGE_SHA256:
+            raise ValueError('Native13 confinement requires the verified external unlocked image')
+        if type(enabled)is not bool or any(not callable(c)for c in
+            (memory_read,registers,source_snapshot,authored_word,device_clock)):
+            raise ValueError('Native13 confinement needs boolean capability and actual source callbacks')
+        self._image,self.enabled=image,enabled
+        self._read,self._regs,self._source,self._word,self._clock=memory_read,registers,source_snapshot,authored_word,device_clock
+        self._issued=self._completed=False
+        self._step=self._entry=self._frame=self._parents=self._last_pc=self._receipt=None
+
+    def _sources(self,*,fresh):
+        sources=self._source()
+        _guard(type(sources)is dict and set(sources)==SOURCE_KEYS and all(type(s)is dict for s in sources.values()),
+            'the getter lost its uniquely owned current stop/cleanup/voice source')
+        stop,off,analog,voice=(sources[k]for k in('stop','off','analog','voice'))
+        common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
+        serial=stop.get('cycle_serial');request=stop.get('request');call=stop.get('native_call_stop')
+        _guard(all(_matches(s,common)for s in sources.values())and type(serial)is int and serial>=4
+            and _matches(stop,dict(recorded_native_stop_requests=1,issued_notifications=7,
+                completed_native_tick_events=7,event_stage=7,native_state2_observed=True))
+            and type(request)is dict and _matches(request,dict(cycle_serial=serial,frame_sp=0x27FEC,
+                address=0x12749,width=1,value=1,pc=0x080E90CE,source='continuously-observed-native-stop-cycle'))
+            and _matches(call,dict(tag=CALL_TAG,frame_sp=0x27FEC,packet_address=0x28078))
+            and all(_sha(call.get(k))for k in LINEAGE_KEYS)
+            and request.get('native_call_stop_sha256')==_digest(call)
+            and call.get('evidence_sha256')==_digest({k:v for k,v in call.items()if k!='evidence_sha256'})
+            and stop.get('captured_pending_vbi839')is None,
+            'the actual native2 call-stop lineage is absent or changed')
+        for key,value in(('captured_native_stop_clear',dict(address=0x12749,width=1,value=0,pc=0x0813D390)),
+            ('captured_native_control3',dict(address=0x5800041C,width=2,value=3,pc=0x080DCCA8))):
+            _guard(_matches(stop.get(key),value),'the real stop clear/control3 output is missing')
+        _guard(_matches(off,dict(cycle_serial=serial,issued=True,completed=True,
+            board_store_validated=True,global_store_observed=True,known_mask=3,unknown_mask=0xFFFC,
+            stop_request_sha256=_digest(request))), 'the own closed opaque cleanup is missing')
+        record=checked_analog_record(analog.get('captured_voice_dac_route_request'))
+        _guard(_matches(analog,dict(documented_rw_control_mask=KNOWN_MASK,mcu_voice_dac_route_requests=1))
+            and _matches(analog.get('partial_control_word'),dict(known_mask=KNOWN_MASK,unknown_mask=UNKNOWN_MASK))
+            and _matches(voice,dict(mcu_vapdn_requests=1,mcu_analog_requests=1,known_mask=KNOWN_MASK,unknown_mask=UNKNOWN_MASK))
+            and voice.get('captured_analog_request')==record and type(voice.get('captured_route'))is dict
+            and call['voice_analog_request_sha256']==_digest(record)
+            and call['previous_start_request_sha256']==record['proof']['tone_request_sha256'],
+            'the original native13 authority/voice receipt or reserved uncertainty changed')
+        if fresh:
+            _guard(_matches(analog,dict(authored_configuration_word=REPRESENTATIVE))
+                and _matches(analog['partial_control_word'],dict(representative=REPRESENTATIVE))
+                and stop.get('invalidating_stop_write')is None,
+                'the first proof requires its actual current13 and unretired native stop')
+        ids=dict(stop_request_sha256=_digest(request),call_source_sha256=_digest(call),
+            off_history_sha256=_digest(off),voice_route_sha256=_digest(voice['captured_route']),
+            voice_analog_request_sha256=_digest(record))
+        return ids,sources
+
+    def _context(self,sources):
+        stop=sources['stop'];call=stop['native_call_stop'];cursor=stop.get('am_cursor_before')
+        slot=stop.get('shutdown_slot');dequeue=stop.get('native_shutdown_dequeue')
+        _guard(type(cursor)is int and type(slot)is int and slot==0x45BBC+8*(cursor&7)
+            and _matches(dequeue,dict(cycle_serial=stop['cycle_serial'],cursor=cursor+1)),
+            'the real current request lost its own consumed MIDI-off callback')
+        try:
+            am=list(struct.unpack('<20I',bytes.fromhex(call['am_before_hex'])))
+            queue=list(struct.unpack('<10I',bytes.fromhex(call['register_queue_before_hex'])))
+        except(ValueError,KeyError,struct.error)as exc:
+            raise Trap('Unsupported OT208 native13 nonzero: malformed captured queue')from exc
+        am[0]=2;am[2]=am[3]=cursor+1
+        index=(slot-0x45BAC)//4;am[index:index+2]=[0x080D97F5,0]
+        queue[1]=queue[0]
+        _guard(queue[0]>0 and queue[2+2*((queue[0]-1)&3):4+2*((queue[0]-1)&3)]==[ADDRESS,REPRESENTATIVE]
+            and self._ordinary(0x45BAC,80)==struct.pack('<20I',*am)
+            and self._ordinary(0x45B7C,40)==struct.pack('<10I',*queue)
+            and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000')
+            and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
+            'the actual AM2/native2/drained13 queue or flag bytes changed')
+        frame=self._ordinary(FRAME_SP,0x48)
+        _guard(frame[0x10:0x28]==struct.pack('<6I',ADDRESS,REPRESENTATIVE,0x45BAC,1,0x580002A4,0x080D9785)
+            and frame[0x44:]==struct.pack('<I',0x40003255),
+            'the real consumed13 item/manager/copied-frame chain changed')
+        return frame
+
+    def read_override(self,address,width,*,pc=None,sp=None,r2=None):
+        if not self.enabled or address!=ADDRESS or self._issued or pc!=READ_PC:return None
+        word=self._word()
+        if not(type(word)is tuple and len(word)==2 and all(type(v)is int for v in word)
+            and word==(REPRESENTATIVE,KNOWN_MASK)):return None
+        _guard(all(type(v)is int for v in(address,width,pc,sp))and width==2 and sp==FRAME_SP,
+            'only the actual halfword nonzero consumer has this confinement proof')
+        entry=tuple(self._regs(n)for n in range(15))
+        expected={0:0x80000300,1:0x80500200,4:0x45B74,5:0x45B64,6:0,13:FRAME_SP}
+        _guard(all(_uint(v)for v in entry)and self._regs(15)==pc
+            and all(entry[n]==value for n,value in expected.items())
+            and(r2 is None or type(r2)is int and r2==entry[2]),
+            'actual reader registers or retained native operands changed')
+        self._code();ids,sources=self._sources(fresh=True);frame=self._context(sources)
+        tick=self._clock();_guard(_uint(tick,0xFFFFFFFFFFFFFFFF),'device clock is unavailable')
+        self._entry,self._frame,self._parents=entry,frame,_digest(sources)
+        self._receipt=dict(**ids,cycle_serial=sources['stop']['cycle_serial'],device_tick=tick,
+            source_analog_history_sha256=_digest(sources['analog']),entry_cpsr=None)
+        self._issued,self._step=True,0
+        return REPRESENTATIVE
+
+    def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
+        if not self.sequence_pending:return
+        step=self._step;expected=list(self._entry)
+        expected[1]=REPRESENTATIVE if step<5 else 2
+        if step>=3:expected[13]=FRAME_SP+0x18
+        if step>=4:expected[4:7]=[0x45BAC,1,0x580002A4];expected[13]=FRAME_SP+0x28
+        if step>=6:expected[0]=1
+        _guard(all(type(v)is int for v in(pc,r0,r1,r2,cpsr,sp))and pc==PATH[step]
+            and self._regs(15)==pc and tuple(self._regs(n)for n in range(15))==tuple(expected)
+            and(r0,r1,r2,sp)==(expected[0],expected[1],expected[2],expected[13])
+            and((cpsr&0x0FFFFFFF)==0x33 if step==0 else cpsr==(0x33 if step==6 else 0x20000033)),
+            'unknown upper lanes escaped the native nonzero/known-AM2 clobber path')
+        self._code();ids,sources=self._sources(fresh=True)
+        _guard(ids=={k:self._receipt[k]for k in IDENTITIES}and self._context(sources)==self._frame
+            and _digest(sources)==self._parents and self._word()==(REPRESENTATIVE,KNOWN_MASK),
+            'the actual source changed while unknown bits were live')
+        if step==0:self._receipt['entry_cpsr']=cpsr
+        self._last_pc=pc
+        if step==len(PATH)-1:self._completed,self._step=True,None
+        else:self._step+=1
+
+    def observe_guest_write(self,address,size,value,*,pc):
+        if self.sequence_pending:_guard(False,'this read/clobber proof permits no guest store')
+
+    def write_override(self,address,width,value,*,pc,sp=None):
+        if self.sequence_pending:_guard(False,'this read/clobber proof permits no device store')
+        return False
+
+    def snapshot(self):
+        return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,address=ADDRESS,read_pc=READ_PC,
+            clobber_gate=PATH[-1],issued=self._issued,completed=self._completed,sequence_pending=self.sequence_pending,
+            representative=REPRESENTATIVE if self._issued else None,known_mask=KNOWN_MASK if self._issued else 0,
+            unknown_mask=UNKNOWN_MASK if self._issued else 0xFFFF,captured_source=deepcopy(self._receipt),
+            effects='known13 nonzero branch only; upper11 discarded before knownAM2 branch; no power result/IRQ/write')
+
+    def validate_state(self):
+        def valid(ok):
+            if not ok:raise ValueError('Invalid OT208 native13 nonzero confinement history')
+        valid(type(self.enabled)is bool and type(self._issued)is bool and type(self._completed)is bool)
+        if not self._issued:
+            valid(not self._completed and all(v is None for v in
+                (self._step,self._entry,self._frame,self._parents,self._last_pc,self._receipt)));return
+        keys=IDENTITIES|{'cycle_serial','device_tick','source_analog_history_sha256','entry_cpsr'}
+        valid(self.enabled and self._completed and self._step is None and self._last_pc==PATH[-1]
+            and type(self._receipt)is dict and set(self._receipt)==keys
+            and all(_sha(self._receipt.get(k))for k in IDENTITIES|{'source_analog_history_sha256'})
+            and type(self._receipt.get('cycle_serial'))is int and self._receipt['cycle_serial']>=4
+            and _uint(self._receipt.get('device_tick'),0xFFFFFFFFFFFFFFFF)and self._receipt['device_tick']<=self._clock()
+            and _uint(self._receipt.get('entry_cpsr'))and self._receipt['entry_cpsr']&0x0FFFFFFF==0x33
+            and _sha(self._parents)and type(self._entry)is tuple and len(self._entry)==15 and all(_uint(v)for v in self._entry)
+            and self._entry[0:2]==(0x80000300,0x80500200)and self._entry[4:7]==(0x45B74,0x45B64,0)
+            and self._entry[13]==FRAME_SP and type(self._frame)is bytes and len(self._frame)==0x48
+            and self._frame[0x10:0x28]==struct.pack('<6I',ADDRESS,REPRESENTATIVE,0x45BAC,1,0x580002A4,0x080D9785)
+            and self._frame[0x44:]==struct.pack('<I',0x40003255))
+        try:ids,sources=self._sources(fresh=False)
+        except Trap as exc:raise ValueError('Native13 confinement lost its original source')from exc
+        valid(ids=={k:self._receipt[k]for k in IDENTITIES}
+            and self._receipt['cycle_serial']==sources['stop']['cycle_serial'])

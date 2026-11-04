@@ -522,6 +522,68 @@ class VirtualKeytoneStart:
     def write_override(self, address, width, value, *, pc, sp=None):
         return False  # Real request1 is authored by KnownMCUSherif before observation.
 
+    def validate_retained_reply(self):
+        """Validate spent input receipts without claiming ownership of live ports.
+
+        Later native audio configuration may change shared backing while this
+        actor retains its original request and finite input history. A spent
+        reply cannot acquire fresh credit by revalidating that later state.
+        """
+        if self._reply is None:
+            return
+        stages = (self._idle, self._request, self._initial_poll,
+                  self._sleep_call, self._sleep_return, self._reply)
+        _guard(self.enabled is True and all(type(row) is dict for row in stages),
+               'a spent reply lost its original idle/request/poll/wait receipts')
+        idle, request, poll, call, returned, reply = stages
+        def fields(row, expected):
+            return all(type(row.get(k)) is type(v) and row[k] == v
+                       for k, v in expected.items())
+        def integer(value):
+            return type(value) is int and value >= 0
+        def sealed(value):
+            return (type(value) is str and len(value) == 64
+                    and all(c in '0123456789abcdef' for c in value))
+        _guard(fields(idle, dict(address=ADDRESS, width=2, value=0, pc=IDLE_PC))
+               and fields(request, dict(source='continuously-observed-new-native-store',
+                   address=ADDRESS, width=2, value=1, pc=REQUEST_PC))
+               and fields(poll, dict(pc=POLL_PC, value=1))
+               and fields(call, dict(pc=SLEEP_CALL))
+               and fields(returned, dict(pc=SLEEP_RETURN))
+               and fields(reply, dict(address=ADDRESS, width=2, value=2,
+                   pc=POLL_PC, iteration=1)), 'spent input/request identities changed')
+        _guard(integer(idle.get('write_baseline'))
+               and fields(request, dict(write_ordinal=idle['write_baseline'] + 1))
+               and fields(reply, dict(request_write_ordinal=request['write_ordinal']))
+               and integer(self._observed_total)
+               and self._observed_total >= request['write_ordinal'],
+               'spent request lost its original accepted-store ordinal')
+        _guard(sealed(self._parents) and sealed(self._frame_hash)
+               and request.get('predecessor_history_sha256') == self._parents
+               and all(row.get('frame_sha256') == self._frame_hash
+                       for row in (request, call, returned)),
+               'spent request/frame seals changed')
+        previous = None
+        for row in stages:
+            _guard(integer(row.get('device_tick')) and integer(row.get('kernel_clock'))
+                   and row['kernel_clock'] <= 0xFFFFFFFF,
+                   'spent receipt has invalid device/kernel chronology')
+            if previous is not None:
+                self._chronology(row['device_tick'], row['kernel_clock'], previous)
+            previous = row
+        _guard(returned['device_tick'] > call['device_tick']
+               and 2 <= ((returned['kernel_clock'] - call['kernel_clock']) & 0xFFFFFFFF) < 0x80000000
+               and reply['device_tick'] > returned['device_tick']
+               and reply['kernel_clock'] == returned['kernel_clock'],
+               'spent reply lacks its original expired Sleep2 return')
+        for row in (call, returned):
+            registers = row.get('registers')
+            _guard(type(registers) in (tuple, list) and len(registers) == 15
+                   and all(type(n) is int and 0 <= n <= 0xFFFFFFFF for n in registers)
+                   and registers[13] == FRAME_SP,
+                   'spent native wait lost its actual saved-register receipt')
+        _guard(call['registers'][0] == 2, 'spent native wait is not the requested Sleep2')
+
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='PROPOSED EMULATOR POLICY: one Wood_mid idle0 and one post-native-Sleep2 start2',

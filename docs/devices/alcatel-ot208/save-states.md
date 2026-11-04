@@ -6,7 +6,7 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-second-headset-route-output-v57`. It retains complete
+`coherent-native-boundary-voice-nonzero-and-audio-profile-copy-v58`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
@@ -34,6 +34,13 @@ V56 separately owns the native voice-DAC route and accessory ADC conversion.
 Its new nullable analog receipt and new request owners may be added to an
 exact older archive only while unissued. Future fields injected into an old
 schema reject, even when their value is None.
+
+V58 adds an independently unissued native13 nonzero-read observer and one
+nullable native index1 coefficient-output ledger. Exact older states add
+only pristine history. A current state must retain both fields, and old
+archives cannot inject either future field, even as None. Completed tone
+receipts retain their original seals without claiming ownership of later
+shared audio-register values; see [retired tone lifetime](retired-tone-shared-registers.md).
 
 The accessory ADC owner is distinct from the existing battery/temperature
 inputs. A native selector must create its own fresh conversion epoch and
