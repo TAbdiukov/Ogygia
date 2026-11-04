@@ -50,6 +50,7 @@ class AnalogAudioPowerRequest:
         self._second_keytone_zero = None
         self._second_keytone_ff = None
         self._voice_dac_route = None
+        self._voice_dac_shutdown = None
 
     @property
     def sequence_pending(self):
@@ -529,6 +530,16 @@ class AnalogAudioPowerRequest:
         self.backing[PORT]=0x13
         return True
 
+    def record_voice_dac_shutdown_zero(self, *, request):
+        """Append the actual no-output CPU zero; retain all previous13 records."""
+        from .opaque_voice_dac_shutdown import checked_zero_publication
+        _guard(self.enabled is True and self._voice_dac_shutdown is None,
+            'the separate voice-DAC shutdown authority is disabled or already captured')
+        record=checked_zero_publication(self.snapshot(),self.backing.get(PORT),request)
+        self._voice_dac_shutdown=record
+        self.backing[PORT]=0  # Known low5 only; upper11 physical lanes stay unknown.
+        return True
+
     def snapshot(self):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED queued MCU power-control output; physical analog execution UNKNOWN',
@@ -607,6 +618,12 @@ class AnalogAudioPowerRequest:
             state.update(mcu_voice_dac_route_requests=1,captured_voice_dac_route_request=deepcopy(voice_route))
             if type(state['authored_configuration_word'])is int and state['authored_configuration_word']==0x13:
                 state['partial_control_word']=dict(representative=0x13,known_mask=0x1F,unknown_mask=0xFFE0)
+        voice_shutdown=getattr(self,'_voice_dac_shutdown',None)
+        if voice_shutdown is not None:
+            state.update(mcu_voice_dac_shutdown_zero_requests=1,
+                captured_voice_dac_shutdown_zero_request=deepcopy(voice_shutdown))
+            if type(state['authored_configuration_word'])is int and state['authored_configuration_word']==0:
+                state['partial_control_word']=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0)
         return state
 
     def trace_snapshot(self):

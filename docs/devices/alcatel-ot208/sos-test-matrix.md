@@ -8,7 +8,7 @@ still require evidence.
 
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
-| Absent | Disconnected | Partial: native outgoing screen; complete route/return checks pending | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
+| Absent | Disconnected | Verified native UI/control/cancel-return cycle; connected call/speech open | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
 | Absent | Connected | Open | Open |
 | Local TEST SIM | Disconnected | Partial: first `1` visible/released; `112` and call pending | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
@@ -21,6 +21,11 @@ not establish an accepted outgoing call.
 
 ## Confirmed starting points
 
+- The [speakerphone-off NoSIM cycle](no-sim-speaker-off-cancel.md) now has
+  native outgoing/Cancel UI, route0 and exact NoSIM Home reentry with all
+  contacts released and ring26/26. The predicted new profile0 copy did not
+  occur, so no model extension was made for it. Connection/speech remain
+  separate from this local UI/control result.
 - The accepted [SIM Star](native-sim-star-transition.md) already has its key
   release drained. A100000-admission no-contact continuation preserves it.
 - Native no-SIM RSK reaches “Alarmnummer bellen?” with Ja/Nee, screen36EE.

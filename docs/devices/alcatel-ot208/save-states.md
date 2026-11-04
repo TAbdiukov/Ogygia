@@ -6,11 +6,16 @@ OT-208 policy configuration. Firmware/reference inputs remain external. A
 diagnostic JSON, RAM dump or framebuffer is not a resumable archive.
 
 The current policy identity is
-`coherent-native-boundary-observed-vlb-request-sequences-v61`. It retains complete
+`coherent-native-boundary-native-voice-dac-shutdown-v62`. It retains complete
 cold-tone descriptors, fresh SIM status/IDLE/wake records and earlier native
 final analog-zero output, bounded input and AFE clear, together with the FM
 interrupt and receive-credit histories. Legacy archives may add only unissued
 prospective owners; required historical fields remain mandatory even when None.
+V62 separately retains the [native voice shutdown zero](voice-dac-no-output-zero.md),
+including its source, confined read, both CPU-store observations and register
+clobber. Exact older states add an unissued observer and a None publication;
+they cannot import a future shutdown receipt. This supplies no physical
+analog readback, power result, DSP reply or interrupt.
 The local-card profile also retains a passive receipt of the actual DMA status
 read and a separate completed-transfer IDLE fence. The boot-only fence keeps
 its original history. Loading an old pre-fence state cannot reconstruct the
@@ -26,7 +31,7 @@ reboots and English-setting durability are confirmed by the
 [cold reboot](post-shutdown-cold-home.md) and
 [language evidence](native-menu-settings.md).
 
-Policies V51â€“V55 add the virtual wired-headset EINT/debounce/AUX transport,
+Policies V51–V55 add the virtual wired-headset EINT/debounce/AUX transport,
 native voice request, confined limiter bit, microphone-bias outputs, initial
 tone descriptor and queued headset-route output. Each retains its own actual
 request evidence; later metadata does not reconstruct an earlier event.

@@ -140,9 +140,12 @@ remains unimplemented. See [active unlocked progress](unlocked-progress.md).
 
 The [virtual SOS test matrix](sos-test-matrix.md) covers SIM present/absent,
 speakerphone off/on and a wired headset disconnected/connected. Native no-SIM
-SOS confirmation is reached; outgoing call/cancel and the full matrix remain
-open. The headset input follows the native EINT, debounce timer and AUX path;
-microphone power, classification and call audio are separate evidence stages.
+SOS confirmation, outgoing UI and Cancel are reached. The
+[speakerphone-off UI cycle returns to native Home](no-sim-speaker-off-cancel.md)
+with all keys released. Connected calls, speech and the remaining matrix
+cells stay open. The headset input follows native EINT, debounce and AUX;
+its virtual sensor input reaches classification, microphone configuration
+and a natural return to the existing editor. Call audio remains separate.
 
 ## Run and configuration
 
@@ -383,6 +386,7 @@ the current virtual-board identity and deterministic seed inputs.
   [later shutdown SIM mask](shutdown-sim-off-probe.md)
 - [Debug/release packaging](packaging.md)
 - [SOS and both hands-free modes](sos-test-matrix.md),
+  [no-SIM outgoing/Cancel/Home UI cycle](no-sim-speaker-off-cancel.md),
   [SIM Clear returning visibly to Idle](native-sim-clear-idle-transition.md),
   [native pending ToneOn](wt-stop-pending-native-tone.md),
   [voice request](voice-afe-requests.md), [headset transport](virtual-headset.md)

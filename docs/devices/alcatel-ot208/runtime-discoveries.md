@@ -3750,3 +3750,26 @@ at genuinepreFIR5 9c7dedbf619f9d32b1d9676d528ab7d81bd148d7afdf75a5984865cc5d219c
 its139card/DMAcommands and all10releasededges are preserved. Visible11,
 connected audio and full SOS acceptance remain open. Gain1677 and the next
 voice shutdown consumer are excluded from this candidate.
+
+The coherent V62 cleanup/UI gate passes53 configured cases with0skips in
+194.03s onimmutablee3d27cc961a5d742b4966c8a9f0de13eb044ba4a. It combines
+28new read/store/clobber cases,9installed native/history cases,12 exact
+V61 migration/binding cases,2native speaker-off Cancel/Home acceptance
+cases and actual gain1677/headset13 stores with whole-state restoration.
+The80500208 proof checks all2048 upper11 patterns, both store
+orders and complete register/flag convergence. Compilation, imports and
+selected hashes stay unchanged. Separate40/9/98/2 gates overlap.
+Actual f4e0714a4bdea5d0d50dd7b1b824e35d33e15c5545dfdfaa158e105c37d106c0
+retains24780nodes exactly at215750605/device610831429, after11native
+admissions, actual CPUzero and R0clobber. No input/IRQ/DSP result is supplied.
+The original post-gate observer-left-installed harness stop is preserved;
+a clean no-hook continuation reaches a distinct010C read at081AD6AA.
+Screen36E5 there does not establish Home-handler readiness.
+The separate speaker-OFF cycle does establish outgoing/Cancel/nativeHome:
+43af978710bee1d941991a109aa377aa6ae402b1139937b65da5573a491a6707
+at0801C642 retains22918nodes,24callbacks/28releasededges and ring26/26.
+It remains stable with no new input. The predicted firstprofile0 output
+was DISPROVED in that lane: both profile ledgers stayNone and bootstrap90
+is unchanged, so no copy model is widened. Connection/speech and other
+SOS cells remain open. SIM program5, wiredNoSIM FF and010C read proof
+work are excluded from this candidate.
