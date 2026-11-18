@@ -3,7 +3,7 @@ from copy import deepcopy
 import struct
 
 from phoneemu.errors import Trap
-from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, _source_record
+from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, shutdown_count, _source_record
 from .virtual_wt_stop_service import _digest
 from .variant import UNLOCKED_IMAGE_SHA256
 
@@ -101,8 +101,9 @@ def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
             board_store_validated=False,global_store_observed=False))
         and proof['unissued_shutdown_sha256']==_digest(shutdown),
         'an unexecuted analog shutdown cannot be substituted for the active tone')
+    earlier = shutdown_count(owner.cycle_serial, standalone=voice)
     _guard(_matches(analog,common|dict(authored_configuration_word=word,documented_rw_control_mask=0x1F,
-        mcu_shutdown_cycle_low2_clears=owner.cycle_serial-3,mcu_keytone_cycle_outputs=2*(owner.cycle_serial-3)))
+        mcu_shutdown_cycle_low2_clears=earlier,mcu_keytone_cycle_outputs=2*earlier))
         and _matches(analog.get('partial_control_word'),dict(representative=word&0x1F,known_mask=0x1F,unknown_mask=0xFFE0))
         and proof['source_analog_history_sha256']==_digest(analog)==program.get('source_analog_history_sha256')
         ==request.get('source_analog_history_sha256')==stop.get('request',{}).get('parents',{}).get('analog'),

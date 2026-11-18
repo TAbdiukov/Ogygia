@@ -80,16 +80,19 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 and row.get('source_sha256') == hashlib.sha256(self._fir._source).hexdigest(),
                 'earlier native FIR outputs were reset, reordered or changed')
         for n, row in enumerate(previous['med']):
+            earlier_program = previous['vbi'][n+1].get('captured_native_request')
+            retained = type(earlier_program) is dict and program_pending_tone.KEY in earlier_program
+            high, low = (0x93C, 0x13C) if retained else (0x900, 0x100)
             accesses = [dict(direction=d, address=CONFIGURATION, width=2, value=v, pc=p) for d, p, v in
-                (('read', 0x080D8FDE, 0x900), ('write', 0x080D8FE6, 0x100),
-                    ('read', 0x080D8FE8, 0x100), ('write', 0x080D8FF0, 0x900))]
+                (('read', 0x080D8FDE, high), ('write', 0x080D8FE6, low),
+                    ('read', 0x080D8FE8, low), ('write', 0x080D8FF0, high))]
             _guard(_matches(row, common | dict(completed=True, mcu_configuration_reads=2,
                 mcu_configuration_writes=2, shared_configuration_word=self._known_configuration(), shared_pending_operation_word=1))
                 and row.get('captured_accesses') == accesses
                 and all(all(type(item.get(key)) is type(value) for key, value in expected.items())
                     for item, expected in zip(row['captured_accesses'], accesses)),
                 'earlier MED records or live shared configuration changed')
-            fixed['med'][n] = dict(row, shared_configuration_word=0x900)
+            fixed['med'][n] = dict(row, shared_configuration_word=high)
         for row in previous['operation']:
             _guard(_matches(row, common | dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
                 operation_board_store_validated=True, operation_global_store_observed=True,
@@ -101,7 +104,10 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 _guard(_matches(row, common | dict(completed=True, phase='complete', invalidating_native_observation=None))
                     and _matches(row.get('captured_notification'), dict(address=VBI_PORT, width=2, value=0x838, pc=VBI_PC)),
                     'an earlier aggregate notification/causal history is incomplete')
-                normalized = dict(row, med=dict(row['med'], shared_configuration_word=0x900))
+                _guard(n > 0 and n-1 < len(fixed['med']) and type(row.get('med')) is dict,
+                    'earlier notification lost its own MED programming record')
+                normalized = dict(row, med=dict(row['med'],
+                    shared_configuration_word=fixed['med'][n-1]['shared_configuration_word']))
                 normalized.pop('observed_absolute_writes', None)
                 fixed['vbi'][n] = normalized
                 proof = row['captured_notification'].get('proof')

@@ -129,11 +129,11 @@ def registered(owner):
     return True
 
 
-def _string_packet_shape(packet, parameter, frame):
+def _string_packet_shape(packet, parameter, frame, *, last_parameter_byte=0):
     local = int.from_bytes(packet[8:12], 'little')
     return (0 < local and local + 6 <= 0x100000 and not local & 3
         and len(packet) == 16 and packet[:8] == bytes.fromhex('252441007c150000')
-        and packet[12:] == bytes(4) and parameter == bytes.fromhex('010006000000')
+        and packet[12:] == bytes(4) and parameter == b'\x01\0\x06\0\0' + bytes([last_parameter_byte])
         and len(frame) == 0x90 and frame[0x8C:] == packet[:4]
         and all(struct.unpack_from('<I', frame, offset)[0] == word for offset, word in
             ((8, ILM), (0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x0810BE55),

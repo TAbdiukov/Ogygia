@@ -25,12 +25,19 @@ def retained_audio(stop):
     return stop.get('pending_native_tone_on') is not None or standalone_voice(stop)
 
 
+def shutdown_count(serial, *, standalone):
+    # The original wired setup follows the first published shutdown and its
+    # two register outputs. Retained VoiceOn leaves that ledger untouched.
+    return 1 if standalone else serial - 3
+
+
 def _source_record(stop, image, voice):
     if not voice:
         return stop.get('pending_native_tone_on') if completed(stop, image) else None
-    receipt = stop['native_call_stop']
+    receipt = stop.get('native_call_stop')
     request = stop.get('request')
-    if (_matches(stop, dict(cycle_serial=4, captured_pending_vbi839=None))
+    if (standalone_voice(stop) and _matches(stop, dict(captured_pending_vbi839=None))
+            and type(stop.get('cycle_serial')) is int and stop['cycle_serial'] >= 4
             and type(request) is dict and request.get('native_call_stop_sha256') == _digest(receipt)
             and receipt.get('evidence_sha256') == _digest({k: v for k, v in receipt.items() if k != 'evidence_sha256'})):
         return receipt
@@ -122,13 +129,14 @@ def source(owner):
         and _digest(analog) == stop['request'].get('parents', {}).get('analog'),
         'the retained source control or its eleven unknown upper bits changed')
     ledger, outputs = analog.get('captured_shutdown_cycle_low2'), analog.get('captured_keytone_cycle_outputs')
-    _guard(type(ledger) is list and len(ledger) == serial-3
+    earlier = shutdown_count(serial, standalone=voice)
+    _guard(type(ledger) is list and len(ledger) == earlier
         and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
         and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger)
         and all(_matches(row, dict(cycle_serial=n, address=0x80500208, width=2, value=0x1C,
             pc=0x081842BC, source_known_value=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
             for n, row in enumerate(ledger, 3))
-        and type(outputs) is list and len(outputs) == 2*(serial-3)
+        and type(outputs) is list and len(outputs) == 2*earlier
         and type(analog.get('mcu_keytone_cycle_outputs')) is int
         and analog['mcu_keytone_cycle_outputs'] == len(outputs)
         and all(_matches(row, dict(address=0x80500208, width=2, value=0 if n%2 == 0 else 0xFF, pc=0x080D8EAA))

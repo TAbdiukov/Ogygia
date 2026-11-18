@@ -9,7 +9,7 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
-| Absent | Connected | Native SOS confirmation with headset icon and drained key ring. Yes reaches a separate audio stop. | Open |
+| Absent | Connected | Native outgoing SOS screen with headset icon and released Yes. Cancel and connection open. | Open |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
@@ -76,7 +76,8 @@ See [wired NoSIM Home and VoiceOn ancestry](headset-voice-dac-context.md).
 The [wired NoSIM SOS replay](no-sim-wired-sos-midi-stop.md) finishes the
 MIDI stop and fresh keypad tone with VoiceOn active. The native confirmation
 contains `112`, and both SOS key edges have drained. The subsequent Yes
-release is queued behind a separate native stop.
+release runs through a separate audio request and reaches the native
+outgoing call screen with the headset icon.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

@@ -210,8 +210,11 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         program, shutdown, stop, initial, afe = self._program(), self._shutdown(), self._wt(), self._initial(), self._afe()
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
         analog_word = 0x1C
+        clears = self.cycle_serial - 2
         if pending_tone is not None:
-            analog_word = 0x13 if pending_tone['tag'] == keytone_pending_tone.VOICE_TAG else 0xFF
+            standalone = pending_tone['tag'] == keytone_pending_tone.VOICE_TAG
+            analog_word = 0x13 if standalone else 0xFF
+            clears = keytone_pending_tone.shutdown_count(self.cycle_serial, standalone=standalone)
         prior_stops, prior_starts = tuple(fn() for fn in self._prior_stops), tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         owned_request = keytone_epoch_request.descriptor(self, program, stop)
@@ -261,7 +264,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
                 board_store_validated=True, global_store_observed=True)))
             and _matches(analog, common | dict(authored_configuration_word=analog_word,
-                mcu_shutdown_cycle_low2_clears=self.cycle_serial-(3 if pending_tone else 2)))
+                mcu_shutdown_cycle_low2_clears=clears))
             and _matches(analog.get('partial_control_word'), dict(representative=analog_word & 0x1F,
                 known_mask=0x1F, unknown_mask=0xFFE0)),
             'fresh current shutdown/retained initial input/AFE/analog source changed')

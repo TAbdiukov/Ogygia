@@ -3944,3 +3944,20 @@ See no-sim-wired-sos-midi-stop.md for native replay, timings and measured
 detached history normalization.
 
 The immutable configured scope passed 73 tests with zero skips in 165.13s.
+
+From the wired confirmation, Yes now drains both native edges, finishes
+the new keypad tone and then runs the actual stop-by-string parameter with
+last byte 01. Same-word microphone-bias proof preserves unknown VAPDN lanes
+through the real timer overwrite. The new owner chain retains each
+occupied stop's separate budget and prevents a later native13 read from
+adopting an earlier stop. Frame 41 visibly displays Alarmnummer / Handsf.
+ / Annul. and the native headset icon with speakerphone zero. The full
+archive restores 19,916 nodes. Connection and wired control cleanup remain
+separate. See no-sim-wired-sos-midi-stop.md.
+
+The immutable larger test run passed 153 cases. One test paused at a
+pre-instruction hook after the opaque observer had already advanced. The
+test now checks rejection of a live proof at that hook and continues without
+pausing the guest there. Its corrected run passed in 48.79s. Production was
+byte-identical across both scopes, with 154 distinct configured passes and
+zero skips.

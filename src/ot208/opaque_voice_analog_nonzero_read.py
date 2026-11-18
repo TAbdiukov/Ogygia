@@ -36,14 +36,14 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         self._issued=self._completed=False
         self._step=self._entry=self._frame=self._parents=self._last_pc=self._receipt=None
 
-    def _sources(self,*,fresh):
-        sources=self._source()
+    def _sources(self,*,fresh,sources=None):
+        sources=self._source() if sources is None else sources
         _guard(type(sources)is dict and set(sources)==SOURCE_KEYS and all(type(s)is dict for s in sources.values()),
             'the getter lost its uniquely owned current stop/cleanup/voice source')
         stop,off,analog,voice=(sources[k]for k in('stop','off','analog','voice'))
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         serial=stop.get('cycle_serial');request=stop.get('request');call=stop.get('native_call_stop')
-        wired = _matches(call, dict(tag=WIRED_TAG, frame_sp=0x27FE4))
+        wired = _matches(call, dict(tag=WIRED_TAG)) and call.get('frame_sp') in (0x27FE4, 0x27FEC)
         string_stop = (_matches(call, dict(tag=CALL_TAG, frame_sp=0x27FEC, packet_address=0x28078))
             and all(_sha(call.get(key)) for key in LINEAGE_KEYS))
         _guard(all(_matches(s,common)for s in sources.values())and type(serial)is int and serial>=4
@@ -65,12 +65,15 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         record=checked_analog_record(analog.get('captured_voice_dac_route_request'))
         proof = record['proof']
         if wired:
-            _guard(serial == 4 and STANDALONE_VOICE in proof
-                and type(call) is dict and set(call) == {'tag', 'frame_sp', 'voice_analog_request_sha256',
-                    'playback_dequeue_sha256', 'am_before_hex', 'register_queue_before_hex', 'evidence_sha256'}
+            keys = {'tag', 'frame_sp', 'voice_analog_request_sha256', 'playback_dequeue_sha256',
+                'am_before_hex', 'register_queue_before_hex', 'evidence_sha256'}
+            if call['frame_sp'] == 0x27FEC:
+                keys.add('native_packet')
+            _guard(STANDALONE_VOICE in proof
+                and set(call) == keys
                 and _sha(call.get('playback_dequeue_sha256'))
-                and call['am_before_hex'] == struct.pack('<20I', *proof['am_queue']).hex()
-                and call['register_queue_before_hex'] == struct.pack('<10I', *proof['register_queue']).hex(),
+                and (serial > 4 or call['am_before_hex'] == struct.pack('<20I', *proof['am_queue']).hex()
+                    and call['register_queue_before_hex'] == struct.pack('<10I', *proof['register_queue']).hex()),
                 'the native MIDI stop lost its independent VoiceOn queue baseline')
         else:
             _guard(call['previous_start_request_sha256'] == proof.get('tone_request_sha256'),
@@ -156,11 +159,25 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             and all(entry[n]==value for n,value in expected.items())
             and(r2 is None or type(r2)is int and r2==entry[2]),
             'actual reader registers or retained native operands changed')
-        self._code();ids,sources=self._sources(fresh=True);frame,queue=self._context(sources,repeat=self._issued)
+        previous = self._receipt.get('repeated_reads', []) if self._issued else []
+        sources = self._source()
+        stop = sources.get('stop') if type(sources) is dict else None
+        wired = type(stop) is dict and _matches(stop.get('native_call_stop'), dict(tag=WIRED_TAG))
+        if self._issued and wired:
+            sources = self._source(active=True)
+        self._code();ids,sources=self._sources(fresh=True,sources=sources)
+        serial = sources['stop']['cycle_serial']
+        lineage = dict(cycle_serial=serial, **ids)
+        previous_source = previous[-1].get('source', self._receipt) if previous else self._receipt
+        fresh_stop = self._issued and serial != previous_source['cycle_serial']
+        _guard(not fresh_stop or wired and serial == previous_source['cycle_serial'] + 1
+            and _matches(sources['stop'].get('native_call_stop'), dict(tag=WIRED_TAG))
+            and ids['voice_analog_request_sha256'] == previous_source['voice_analog_request_sha256'],
+            'a fresh stop requires its own previously unconsumed standalone-voice source')
+        frame,queue=self._context(sources,repeat=self._issued and not fresh_stop)
         tick=self._clock();_guard(_uint(tick,0xFFFFFFFFFFFFFFFF),'device clock is unavailable')
         if self._issued:
-            previous=self._receipt.get('repeated_reads',[])
-            _guard(ids=={k:self._receipt[k]for k in IDENTITIES}
+            _guard((fresh_stop or ids=={k:previous_source[k]for k in IDENTITIES})
                 and tick>(previous[-1]['device_tick']if previous else self._receipt['device_tick'])
                 and(not previous or queue[0]>=previous[-1]['register_queue'][0]),
                 'a fresh repeated read lost its original owner or clock chronology')
@@ -169,6 +186,8 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             self._step=dict(entry_registers=list(entry),frame_hex=frame.hex(),
                 source_history_sha256=_digest(sources),source_analog_history_sha256=_digest(sources['analog']),
                 register_queue=queue,device_tick=tick,entry_cpsr=None,last_pc=None,completed=False,path_index=0)
+            if serial != self._receipt['cycle_serial']:
+                self._step['source'] = lineage
             return REPRESENTATIVE
         self._entry,self._frame,self._parents=entry,frame,_digest(sources)
         self._receipt=dict(**ids,cycle_serial=sources['stop']['cycle_serial'],device_tick=tick,
@@ -191,9 +210,12 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             and(r0,r1,r2,sp)==(expected[0],expected[1],expected[2],expected[13])
             and((cpsr&0x0FFFFFFF)==0x33 if step==0 else cpsr==(0x33 if step==6 else 0x20000033)),
             'unknown upper lanes escaped the native nonzero/known-AM2 clobber path')
-        self._code();ids,sources=self._sources(fresh=True)
+        source = proposed.get('source') if repeated else None
+        supplied = self._source(stop_request_sha256=source['stop_request_sha256']) if source is not None else None
+        self._code();ids,sources=self._sources(fresh=True,sources=supplied)
         frame,queue=self._context(sources,repeat=repeated)
-        _guard(ids=={k:self._receipt[k]for k in IDENTITIES}
+        actual = self._receipt if source is None else source
+        _guard(ids=={k:actual[k]for k in IDENTITIES}
             and frame==(bytes.fromhex(proposed['frame_hex'])if repeated else self._frame)
             and(not repeated or queue==proposed['register_queue'])
             and _digest(sources)==(proposed['source_history_sha256']if repeated else self._parents)
@@ -256,13 +278,37 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
                 require_item=sources['stop']['native_call_stop']['tag'] != WIRED_TAG))
         if repeated is not None:
             valid(type(repeated)is list and len(repeated)>0)
-            try:baseline=list(struct.unpack('<10I',bytes.fromhex(sources['stop']['native_call_stop']['register_queue_before_hex'])))
+            first_stop = sources['stop']['native_call_stop']
+            try:baseline=list(struct.unpack('<10I',bytes.fromhex(first_stop['register_queue_before_hex'])))
             except(ValueError,KeyError,struct.error)as exc:raise ValueError('Repeated read lost its native queue baseline')from exc
             last=self._receipt['device_tick'];last_cursor=baseline[0]
+            last_serial = self._receipt['cycle_serial']
             # The execution path checks only its latest closed read. The full
             # append-only history is checked at explicit archive boundaries.
             for row in repeated if full_history else repeated[-1:]:
-                valid(type(row)is dict and set(row)==REPEAT_KEYS)
+                valid(type(row)is dict and set(row) in (REPEAT_KEYS, REPEAT_KEYS | {'source'}))
+                if 'source' in row:
+                    source = row['source']
+                    valid(first_stop['tag'] == WIRED_TAG and type(source) is dict
+                        and set(source) == IDENTITIES | {'cycle_serial'}
+                        and all(_sha(source.get(key)) for key in IDENTITIES)
+                        and type(source.get('cycle_serial')) is int
+                        and source['cycle_serial'] > self._receipt['cycle_serial']
+                        and (not full_history or last_serial <= source['cycle_serial'] <= last_serial + 1)
+                        and source['voice_analog_request_sha256'] == self._receipt['voice_analog_request_sha256'])
+                    try:
+                        current = self._source(stop_request_sha256=source['stop_request_sha256'])
+                        identities, current = self._sources(fresh=False, sources=current)
+                        current_stop = current['stop']
+                        valid(current_stop['native_call_stop']['tag'] == WIRED_TAG
+                            and source == dict(cycle_serial=current_stop['cycle_serial'], **identities))
+                        baseline = list(struct.unpack('<10I', bytes.fromhex(
+                            current_stop['native_call_stop']['register_queue_before_hex'])))
+                    except (Trap, ValueError, KeyError, struct.error) as exc:
+                        raise ValueError('Repeated read lost its own native stop source') from exc
+                    last_serial = source['cycle_serial']
+                else:
+                    valid(last_serial == self._receipt['cycle_serial'])
                 entry=row['entry_registers'];frame=row['frame_hex']
                 valid(type(entry)is list and len(entry)==15 and all(_uint(v)for v in entry)
                     and entry[:2]==[0x80000300,0x80500200]and entry[4:7]==[0x45B74,0x45B64,0]

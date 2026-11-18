@@ -72,3 +72,43 @@ On the replay's actual predecessor records, five alternating sets of 4,000
 normalizations reduced the median from 844 to 3.70 microseconds. The
 normalized values and original records compare exactly. This measurement
 covers normalization alone.
+
+## Wired outgoing screen
+
+**CONFIRMED.** From the saved confirmation, one Yes press and release now
+runs a fresh stop and a full programming and keypad-tone sequence. The
+second stop inherits the same standalone VoiceOn route through the actual
+previous program, drained AM ring and native register queue. Each stop has
+its own seven notifications and each new keypad tone has its own bound
+request and native wait. The `13h` nonzero read records the specific stop
+that led to it, including each of the eight later reads in the final span.
+The first read and its saved source remain in the archive.
+
+At `0818462E`, the native microphone-bias helper reads the active `24h`
+VAPDN request and ORs `20h`. It returns the same halfword to the same register.
+The copied code at `40001B80` overwrites R1 with the native timer halfword.
+All 1,024 possible upper-ten-bit values reached the same registers, flags,
+instruction path and ordinary stores after that read in an isolated binary
+test of the captured CPU and copied code. The original timer path is used by
+the emulator. Its partial VAPDN authority stays at known `003F` and unknown
+`FFC0`. The transient proof checks the exact MMIO echo and four native timer
+stack stores. Save-state export refuses the live interval before the overwrite.
+
+The Yes callbacks run at `08080B9D` and `08080BCD` and drain the key ring at
+10/10. The original `157C` stop-by-string then carries `010006000001` on the
+wired path. The corresponding local TEST SIM packet ends in `00`. The
+original frame and separate parameter receipts identify the two cases. Any
+physical meaning of the differing last byte is **UNKNOWN**.
+
+Frame 41 of the wired run displays **Alarmnummer / Handsf. / Annul.** with
+the headset icon and speakerphone flag zero. It retains the native wired
+route bytes `01/01` and the original `112`. At CPU 206,311,585 and device
+tick 493,486,592, the full external archive
+`wired-nosim-sos-native-call-stop-v2-20261119/native-outgoing.ppst` restores
+19,916 model nodes. Its SHA256 is
+`77ce9c83aaf711a3f17ffd75f6f91dbf506597e23e4e7a9fc21fd61de4d38cf5`.
+The visibly checked native RGB565 frame has SHA256
+`f5b2c4e0670cdad3d98b6b2dfce3ad75b01b26d782090f2191496a20467819a3`.
+The headless regression starts from external `OT208_WIRED_SOS_CONFIRM_RUN`
+and exercises the key, both native stop producers, reset-safe archive
+validation and the bias read's exact retirement boundary.

@@ -24,6 +24,7 @@ from .voice_analog_bias_request import VoiceAnalogBiasRequest
 from .headset_route_analog_ff_request import HeadsetRouteAnalogFFRequest
 from .voice_dac_route_requests import VoiceDACRouteRequests
 from .opaque_voice_analog_nonzero_read import OpaqueVoiceAnalogNonzeroRead
+from .opaque_voice_bias_reassert import OpaqueVoiceBiasReassert, READ_PC as VOICE_BIAS_READ
 from .opaque_voice_dac_shutdown import OpaqueVoiceDACShutdown
 from .opaque_vapdn_route_update import OpaqueVAPDNRouteUpdate
 from .virtual_voice_audio_off_zero import VirtualVoiceAudioOffZero
@@ -276,6 +277,14 @@ class OT208Board:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
         p = self.machine.profile
+        pending = self.machine._active_opaque_control
+        if isinstance(pending, OpaqueVoiceBiasReassert):
+            pending.preflight_read(address, width, reg(15))
+        if address == 0x8050010C and reg(15) == VOICE_BIAS_READ and p.mode == 'ui-first':
+            control = OpaqueVoiceBiasReassert.admit(self.machine, width)
+            if control is not None:
+                self.machine.arm_opaque_control_sequence(control)
+                return control.representative
         # Resolve the independently proved native13 read before older analog
         # guards inspect the same port with their different saved operands.
         voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
@@ -921,6 +930,9 @@ class OT208Board:
         self.access(address, width, 'write', value)
         self.last_poll, self.poll_count = None, 0
         pending_control = getattr(self.machine, '_active_opaque_control', None)
+        if isinstance(pending_control, OpaqueVoiceBiasReassert):
+            pending_control.write_override(address, width, value, pc=reg(15), sp=reg(13))
+            return
         irq_spill = getattr(self.machine, 'fm_irq_spill', None)
         suspended_fm = (irq_spill is not None and irq_spill.irq_active
             and pending_control is self.machine.virtual_fm_no_ack
@@ -3482,6 +3494,7 @@ class OT208Machine(CoreMachine):
                  else 'opaque_analog_power_read' if control is getattr(self, 'opaque_analog_audio_power_read', None)
                  else 'opaque_second_analog_power_read' if control is getattr(self, 'opaque_second_analog_audio_power_read', None)
                  else 'opaque_voice_analog_nonzero_read' if control is self.opaque_voice_analog_nonzero_read
+                 else 'opaque_voice_bias_reassert' if isinstance(control, OpaqueVoiceBiasReassert)
                  else 'opaque_voice_dac_shutdown' if control is self.opaque_voice_dac_shutdown
                  else 'opaque_vapdn_route_update' if control is self.opaque_vapdn_route_update
                  else 'opaque_voice_afe_off_clear' if control is self.opaque_voice_afe_off_clear
@@ -3583,6 +3596,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'opaque_second_analog_power_discarded', **control.snapshot())
             elif control is self.opaque_voice_analog_nonzero_read:
                 self.trace('boot', 'opaque_voice_analog_nonzero_discarded', **control.snapshot())
+            elif isinstance(control, OpaqueVoiceBiasReassert):
+                self.trace('boot', 'opaque_voice_bias_reassert_completed', **control.snapshot())
             elif control is self.opaque_voice_dac_shutdown:
                 self.trace('boot', 'native_voice_dac_shutdown_completed', **control.snapshot())
             elif control is self.opaque_vapdn_route_update:
@@ -4215,23 +4230,26 @@ class OT208Machine(CoreMachine):
         return dict(route=self.voice_dac_route_requests.snapshot(),
             analog=self.analog_audio_power_request.snapshot())
 
-    def voice_analog_nonzero_source_snapshot(self):
+    def voice_analog_nonzero_source_snapshot(self, *, active=False, stop_request_sha256=None):
         """Resolve a captured stop by identity as subsequent audio rows append."""
         from .virtual_wt_stop_service import _digest
         owner = self.opaque_voice_analog_nonzero_read
         receipt = owner._receipt if owner is not None else None
         manager = self.audio_runtime_epochs
-        if receipt is None:
+        if active or receipt is None and stop_request_sha256 is None:
             row = manager.active if manager is not None else None
         else:
+            requested = stop_request_sha256 if stop_request_sha256 is not None else receipt['stop_request_sha256']
             matches = [] if manager is None else [candidate for candidate in manager.epochs
                 if candidate.stop._request is not None
-                and _digest(candidate.stop._request) == receipt['stop_request_sha256']]
+                and _digest(candidate.stop._request) == requested]
             if len(matches) != 1:
                 raise Trap('Native13 read lost its unique originally captured stop request')
             row = matches[0]
         if row is None or self.analog_audio_power_request is None or self.voice_dac_route_requests is None:
             raise Trap('Native13 read lacks its actual stop and analog-output owners')
+        if active or stop_request_sha256 is not None:
+            row.stop.validate_state()
         return dict(stop=row.stop.snapshot(), off=row.off.snapshot(),
             analog=self.analog_audio_power_request.snapshot(), voice=self.voice_dac_route_requests.snapshot())
 

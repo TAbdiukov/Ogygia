@@ -10,6 +10,7 @@ import pytest
 from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine
+from ot208.opaque_voice_bias_reassert import GATE_PC, OpaqueVoiceBiasReassert
 from ot208.program_pending_tone import KEY as PROGRAM_SOURCE, VOICE_TAG
 from ot208.profile import OT208Profile
 from ot208.virtual_wt_stop_service import READ_SEQUENCE
@@ -131,6 +132,107 @@ def test_wired_home_rsk_opens_native_sos_confirmation_with_voice_held(tmp_path):
     assert tone['native_sleep_call']['kernel_clock'] + 2 == tone['native_sleep_return']['kernel_clock']
     assert clone.voice_dac_route_requests.snapshot() == voice
     target = tmp_path / 'wired-native-confirm.ppst'
+    save_state(clone, target)
+    assert compare(clone, load_state(OT208Machine(firmware, profile), target))['equal']
+
+
+def test_wired_yes_opens_native_sos_setup_through_fresh_audio_requests(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_WIRED_SOS_CONFIRM_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked firmware and wired NoSIM SOS confirmation archive required')
+    run = Path(directory)
+    seed = run / 'native-confirm.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == '74f88ba8c0759421b2196674d6a45849b35f25367ab83788d5fc3bac6c8e17ca'
+    profile = OT208Profile(**json.loads((run / 'diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, profile), seed)
+    read = machine.diagnostic_memory_read
+    assert read(0x42E38, 2) == b'\x08\x08' and not machine.keypad.pressed
+    assert read(0x712C6, 4) == bytes.fromhex('ee36ee36')
+    source = machine.virtual_wt_stop_cycle.snapshot()['request']
+    voice = machine.voice_dac_route_requests.snapshot()
+    machine.set_contact(18, True)
+    try:
+        for _ in range(400):
+            assert machine.run(1, quantum=512) == 'budget_exhausted'
+            if read(0x42E38, 2) != b'\x08\x08':
+                break
+        else:
+            pytest.fail('wired NoSIM Yes press never entered the native ring')
+    finally:
+        machine.set_contact(18, False)
+
+    assert run_to(machine, 0x0818462E, 'native_microphone_bias_read') == 'native_microphone_bias_read'
+    stops = machine.audio_runtime_epochs.epochs
+    assert [row.serial for row in stops] == [4, 5]
+    assert stops[0].stop.snapshot()['request'] == source
+    stop = stops[1].stop.snapshot()
+    assert stop[FIELD]['tag'] == WIRED_TAG and stop['request'] != source
+    assert stop['issued_notifications'] == stop['completed_native_tick_events'] == 7
+    assert stop['native_state2_observed'] and stops[1].off.snapshot()['completed']
+    assert [row.tone.snapshot()['issued_test_inputs'] for row in stops] == [2, 2]
+    assert stops[1].program.snapshot()['phase'] == 'complete'
+    proof = machine.opaque_voice_analog_nonzero_read.snapshot()['captured_source']
+    assert proof['cycle_serial'] == 4
+    assert [row['source']['cycle_serial'] for row in proof['repeated_reads']] == [5]
+    assert proof['stop_request_sha256'] != proof['repeated_reads'][0]['source']['stop_request_sha256']
+    assert machine.voice_dac_route_requests.snapshot() == voice
+    assert not machine.keypad.pressed and read(0x42E38, 2) == b'\x0A\x0A'
+    release = machine.native_key_events[-1]
+    assert (release['code'], release['kind'], release['handler']) == (10, 1, 0x08080BCD)
+
+    from tests.ot208_state_comparison import compare
+    target = tmp_path / 'wired-pre-bias-read.ppst'
+    save_state(machine, target)
+    clone = load_state(OT208Machine(firmware, profile), target)
+    assert compare(machine, clone)['equal']
+    repeated = clone.opaque_voice_analog_nonzero_read._receipt['repeated_reads'][0]
+    recorded = repeated['source']['stop_request_sha256']
+    repeated['source']['stop_request_sha256'] = proof['stop_request_sha256']
+    try:
+        with pytest.raises(ValueError, match='lost its own native stop source'):
+            clone.opaque_voice_analog_nonzero_read.validate_state()
+    finally:
+        repeated['source']['stop_request_sha256'] = recorded
+
+    observed = []
+
+    def during_echo(cpu, address, width, data):
+        control = clone._active_opaque_control
+        assert isinstance(control, OpaqueVoiceBiasReassert) and control.sequence_pending
+        with pytest.raises(ValueError, match='opaque'):
+            save_state(clone, tmp_path / 'invalid-live-bias.ppst')
+        observed.append(control)
+
+    hook = clone.uc.hook_add(UC_HOOK_CODE, during_echo, begin=0x08184630, end=0x08184630)
+    try:
+        assert run_to(clone, GATE_PC, 'bias_r1_overwritten') == 'bias_r1_overwritten'
+    finally:
+        clone.uc.hook_del(hook)
+    control, = observed
+    assert clone._active_opaque_control is None
+    assert control.board_store and control.global_store and control.timer_read
+    assert clone.vapdn_authored_word() == (0x24, 0x3F)
+    assert clone.voice_dac_route_requests.snapshot() == voice
+
+    for _ in range(1200):
+        assert clone.run(1, quantum=2048) == 'budget_exhausted'
+        if clone.display.frame_count >= 41:
+            break
+    else:
+        pytest.fail('wired outgoing SOS did not produce its native LCD frame')
+    read = clone.diagnostic_memory_read
+    assert read(0x712C6, 4) == bytes.fromhex('22272227')
+    assert read(0x42E38, 2) == b'\x0A\x0A' and not clone.keypad.pressed
+    assert read(0x9807A, 2) == b'\x01\x01' and read(0x96012, 2) == bytes(2)
+    assert sha256(clone.display.last_frame.raw).hexdigest() == 'f5b2c4e0670cdad3d98b6b2dfce3ad75b01b26d782090f2191496a20467819a3'
+    stops = clone.audio_runtime_epochs.epochs
+    assert [row.serial for row in stops] == [4, 5, 6]
+    assert all(row.stop.snapshot()['issued_notifications'] == 7 for row in stops)
+    assert stops[-1].stop.snapshot()[FIELD]['native_packet']['parameter'] == '010006000001'
+    proof = clone.opaque_voice_analog_nonzero_read.snapshot()['captured_source']
+    assert [row['source']['cycle_serial'] for row in proof['repeated_reads']] == [5] + [6] * 8
+    target = tmp_path / 'wired-native-outgoing.ppst'
     save_state(clone, target)
     assert compare(clone, load_state(OT208Machine(firmware, profile), target))['equal']
 
