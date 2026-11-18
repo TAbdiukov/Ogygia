@@ -10,7 +10,7 @@ still require evidence.
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
 | Absent | Connected | Recognized stable native Home with headset icon; call pending | Open |
-| Local TEST SIM | Disconnected | Partial: native `11` visible/released; `112` and call pending | Open |
+| Local TEST SIM | Disconnected | Native `112` visible with the key ring drained. Send and call pending. | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
@@ -49,7 +49,8 @@ not establish an accepted outgoing call.
   now displays its native glyph with DOWN/UP handled and the ring drained6/6.
   Its [second1](native-sim-second-one-transition.md) now renders native`11`,
   with ring8/8 drained, all10 edges released,9 callbacks and139 card/DMA
-  commands preserved. The remaining digit and outgoing call are not accepted.
+  commands preserved. The next saved release now drains and the
+  [native editor displays `112`](native-sim-112-release.md).
 
 ## Accessory and audio evidence
 

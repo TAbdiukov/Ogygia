@@ -3886,3 +3886,19 @@ fixture selected the active playback row instead of the historical row that
 owned the voice route. The sole changed file in the corrected candidate is
 that test. It passes when selecting by the saved request identity, giving
 147 distinct configured passes and zero skips across both frozen scopes.
+
+The genuine virtual SIM checkpoint resumes with contact 4 released and ring
+9/10. Fifth analog shutdown retains known low5 = 1C and unknown upper11.
+The native sixth programming request owns packet identifier 6 in the reused
+MED allocation. The fifth start maintains separate observed zero/FF stores
+and its own bounded input budget. The passive UpdateVAPDN request delegates
+to the existing Board dispatcher. The active 24 proof still rejects altered
+sources. Both digit-2 callbacks execute and the original LCD renders 112,
+frame 85, with ring 10/10, 12 released edges and 139 SIM/DMA transfers.
+The visible native archive restores 110,581 nodes. This result covers digit
+entry and release. Further Send and call transitions have separate evidence.
+
+33 configured cases pass without skips on the final frozen candidate. An
+earlier prerequisite suite passed 94 cases but found the passive route read
+before native redraw. That read is covered in the final replay and route
+regression. See native-sim-112-release.md for the external checkpoint.

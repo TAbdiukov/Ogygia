@@ -156,6 +156,15 @@ def test_disabled_unrelated_and_pending_paths_have_no_generic_read_authority(f):
     with pytest.raises(ValueError):f.owner.validate_state()
 
 
+def test_device_zero_passive_word_delegates_without_starting_active_route_proof(f):
+    f.word = (0, 0x3F)
+    f.regs[0] = f.regs[1] = 0
+    f.owner._sources = lambda: pytest.fail('passive read queried prior route history')
+    before = f.owner.snapshot()
+    assert admit(f) is None
+    assert f.owner.snapshot() == before
+
+
 @pytest.mark.parametrize('kind',['store','order','board','source','frame','header','clock','analog-hash','AM-bool','task-float'])
 def test_retained_producer_rejects_changed_owned_history_without_dead_frame_reads(f,kind):
     execute(f);f.owner._read=lambda *a:pytest.fail('retained producer reread an expired frame')

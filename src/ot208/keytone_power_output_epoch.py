@@ -33,19 +33,21 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             stop=self._stop(), analog=self._analog(), afe=self._afe())
 
     def _initial_descriptor(self, program, stop):
-        if type(self) is not KeytonePowerOutputEpoch or self.cycle_serial != 4:
+        if type(self) is not KeytonePowerOutputEpoch or self.cycle_serial+1 not in native_request.TAGS:
             return None
+        serial = self.cycle_serial+1
         request = program.get('captured_native_request') if type(program) is dict else None
         proof = request.get(native_request.KEY) if type(request) is dict else None
         stopped = stop.get('request') if type(stop) is dict else None
         address = stopped.get('address') if type(stopped) is dict else None
         if proof is None:
             _guard(address is None or type(address) is int and address == 0x12749,
-                'original-order output lost its owned fifth programming request')
+                'original-order output lost its owned programming request')
             return None
         native_request.validate_descriptor(self._image, stop, proof)
-        _guard(type(program.get('cycle_serial')) is int and program['cycle_serial'] == 5
-            and type(request.get('cycle_serial')) is int and request['cycle_serial'] == 5
+        _guard(type(program.get('cycle_serial')) is int and program['cycle_serial'] == serial
+            and type(request.get('cycle_serial')) is int and request['cycle_serial'] == serial
+            and proof['cycle_serial'] == serial
             and proof['source_history_sha256'] == request.get('predecessor_history_sha256')
             == program.get('predecessor_history_sha256'),
             'original-order output changed its actual programming source')

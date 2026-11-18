@@ -73,9 +73,9 @@ class OpaqueVAPDNRouteUpdate:
             result.append(sha256(data).hexdigest())
         return result
 
-    def _word(self):
+    def _word(self, expected=0x24):
         value=self._authored()
-        return type(value)is tuple and len(value)==2 and all(type(v)is int for v in value)and value==(0x24,0x3F)
+        return type(value)is tuple and len(value)==2 and all(type(v)is int for v in value)and value==(expected,0x3F)
 
     def _records(self):
         s=self._sources()
@@ -150,6 +150,10 @@ class OpaqueVAPDNRouteUpdate:
     def read_override(self,address,width,*,pc=None,sp=None,r2=None):
         if self.sequence_pending:_guard(False,'no additional device read belongs to this live unknown-lane proof')
         if not self.enabled or address!=ADDRESS or pc!=READ_PC or self._issued:return None
+        # The update helper also checks the passive startup word. Leave that
+        # case to the existing Board owners, which check prior active requests.
+        if self._word(0) and self._regs(0)==0 and self._regs(1)==0:
+            return None
         _guard(type(width)is int and width==2 and type(pc)is int and self._word(),'only the actual H16 known24 source has this proof')
         s,p,ids=self._records();entry=tuple(self._regs(n)for n in range(15));tick=self._clock();flags=self._cpsr()
         parent=p['entry_registers']

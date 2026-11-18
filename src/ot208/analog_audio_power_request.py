@@ -292,7 +292,7 @@ class AnalogAudioPowerRequest:
             pending_restart = (exact(getattr(self, '_pending_ff_restart', None), first)
                 and all(getattr(self, name, None) is None for name in
                     ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
-            initial_cleanup = (cycle_serial == 4 and getattr(self, '_pending_ff_restart', None) is None
+            initial_cleanup = (cycle_serial in (4,5) and getattr(self, '_pending_ff_restart', None) is None
                 and exact(self._partial_low2_clear, partial)
                 and exact(self._second_queued_zero, zero) and exact(self._third_queued_ff, first))
             _guard(self.enabled is True and type(value) is int and value == 0x1C
@@ -369,7 +369,7 @@ class AnalogAudioPowerRequest:
         pending_restart=(exact(getattr(self,'_pending_ff_restart',None),first)
             and all(getattr(self,name,None) is None for name in
                 ('_partial_low2_clear','_second_queued_zero','_third_queued_ff')))
-        initial_cleanup=(type(cycle_serial) is int and cycle_serial in (3,4) and type(kind) is str and kind in ('zero','ff')
+        initial_cleanup=(type(cycle_serial) is int and cycle_serial in (3,4,5) and type(kind) is str and kind in ('zero','ff')
             and getattr(self,'_pending_ff_restart',None) is None
             and exact(self._partial_low2_clear,partial) and exact(self._second_queued_zero,zero)
             and exact(self._third_queued_ff,first))

@@ -74,7 +74,7 @@ class AnalogShutdownCycle(AnalogShutdownOutputCycle):
         request=stop.get('request') if isinstance(stop,dict) else None
         if isinstance(request,dict) and request.get('address')==0x12749:
             return 0x12749
-        _guard(self.cycle_serial==4,'a later shutdown cannot adopt the original-order fourth player')
+        _guard(self.cycle_serial in (4,5),'an unvisited shutdown cannot adopt an original-order player')
         return captured_stop_byte(stop)
 
     def _publication(self):

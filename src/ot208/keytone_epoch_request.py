@@ -1,4 +1,4 @@
-"""Original-order fourth start bound to its already owned fifth MED request.
+"""Original-order tone starts bound to their already owned MED requests.
 
 The request allocation is inspected only while its native MED call is live.
 Retained validation uses the sealed bytes and producer identity instead.
@@ -12,7 +12,7 @@ from .virtual_wt_stop_service import _digest
 
 def _guard(ok, detail):
     if not ok:
-        raise Trap('Unsupported OT208 original-order fourth keytone: ' + detail)
+        raise Trap('Unsupported OT208 original-order keytone: ' + detail)
 
 
 def _pristine(owner, program):
@@ -28,7 +28,7 @@ def _pristine(owner, program):
         return False
     def fields(row, values):
         return type(row) is dict and all(type(row.get(k)) is type(v) and row[k] == v for k, v in values.items())
-    return (fields(program, dict(cycle_serial=5, phase='unissued', completed=False,
+    return (fields(program, dict(cycle_serial=owner.cycle_serial+1, phase='unissued', completed=False,
         sequence_pending=False, captured_native_request=None, captured_am_enqueue=None,
         captured_am_dequeue=None, captured_am_dequeue_store=None, captured_notification=None,
         predecessor_history_sha256=None, source_analog_history_sha256=None, third_stop_history_sha256=None,
@@ -44,8 +44,9 @@ def _pristine(owner, program):
 
 def descriptor(owner, program=None, stop=None):
     from .virtual_keytone_epoch import VirtualKeytoneEpoch
-    if type(owner) is not VirtualKeytoneEpoch or owner.cycle_serial != 4:
+    if type(owner) is not VirtualKeytoneEpoch or owner.cycle_serial+1 not in native_request.TAGS:
         return None
+    serial = owner.cycle_serial+1
     program = owner._program() if program is None else program
     stop = owner._wt() if stop is None else stop
     request = program.get('captured_native_request') if type(program) is dict else None
@@ -55,14 +56,15 @@ def descriptor(owner, program=None, stop=None):
     if proof is None:
         _guard(address is None or type(address) is int and address == 0x12749
             or request is None and _pristine(owner, program),
-            'the nonlegacy player lost its owned fifth programming request')
+            'the nonlegacy player lost its owned programming request')
         return None
     native_request.validate_descriptor(owner._image, stop, proof)
-    _guard(type(request) is dict and request.get('cycle_serial') == 5
+    _guard(type(request) is dict and request.get('cycle_serial') == serial
+        and proof['cycle_serial'] == serial
         and type(request.get('cycle_serial')) is int
         and proof['source_history_sha256'] == request.get('predecessor_history_sha256')
         == program.get('predecessor_history_sha256')
-        and program.get('cycle_serial') == 5 and type(program.get('cycle_serial')) is int,
+        and program.get('cycle_serial') == serial and type(program.get('cycle_serial')) is int,
         'the owned MED request is detached from this actual programming owner')
     return proof
 
