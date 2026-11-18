@@ -309,7 +309,10 @@ class OT208Board:
         if voice_off is not None and address == 0x80500208:
             value = voice_off.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
-                self.machine.trace('boot', 'virtual_post_voice_full_zero', **voice_off.snapshot())
+                from .sim_call_audio_idle import POLICY
+                event = ('virtual_sim_call_audio_idle' if p.voice_audio_off_policy == POLICY
+                         else 'virtual_post_voice_full_zero')
+                self.machine.trace('boot', event, **voice_off.snapshot())
                 return value
         final_off=getattr(self.machine,'virtual_shutdown_final_off',None)
         if final_off is not None:
@@ -2433,7 +2436,7 @@ class OT208Machine(CoreMachine):
                 source_snapshot=self.voice_audio_off_source_snapshot,
                 authored_word=self.voice_analog_authored_word,
                 device_clock=self.device_clock,
-                enabled=p.voice_audio_off_policy == 'virtual-post-voice-zero')
+                enabled=p.voice_audio_off_policy != 'strict')
             self.opaque_voice_afe_off_clear = OpaqueVoiceAFEOffClear(self.firmware.data,
                 memory_read=self.read, registers=self.cpu.reg, cpsr=self.voice_audio_off_cpsr,
                 source_snapshot=self.voice_afe_off_source_snapshot,
@@ -4159,6 +4162,14 @@ class OT208Machine(CoreMachine):
 
     def voice_audio_off_source_snapshot(self):
         owner=self.opaque_vapdn_route_update
+        from .sim_call_audio_idle import POLICY
+        if self.profile.voice_audio_off_policy == POLICY:
+            zero = self.analog_shutdown_queued_zero
+            receipt = zero._request
+            if self.virtual_sim_card is not None and receipt is not None and receipt['proof'].get('cycle_serial') == 7:
+                zero.validate_state()
+                return dict(call_idle=receipt, analog=self.analog_audio_power_request.snapshot())
+            return dict(call_idle=None, analog=None)
         queued=type(owner._source) is dict and 'queued_output' in owner._source
         return dict(queued_output=owner.validate_queued_output() if queued else None,
             post_analog_sha256=owner._source.get('analog_history_sha256') if queued else None,
@@ -4169,6 +4180,10 @@ class OT208Machine(CoreMachine):
         owner=self.virtual_voice_audio_off_zero
         owner.validate_state()
         issued=owner._request is not None
+        from .sim_call_audio_idle import TAG
+        if issued and owner._request.get('tag') == TAG:
+            return dict(input=owner._request, queued_output=self.analog_shutdown_queued_zero._request,
+                        afe_start_request=self.afe_pending_audio_start._start)
         return dict(input=owner._request,
             queued_output=self.opaque_vapdn_route_update.validate_queued_output() if issued else None,
             afe_start_request=self.afe_pending_audio_start._start)

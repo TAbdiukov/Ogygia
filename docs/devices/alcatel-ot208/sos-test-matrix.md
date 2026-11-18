@@ -10,7 +10,7 @@ still require evidence.
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
 | Absent | Connected | Recognized stable native Home with headset icon; call pending | Open |
-| Local TEST SIM | Disconnected | Native `112` visible with the key ring drained. Send and call pending. | Open |
+| Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
@@ -50,7 +50,8 @@ not establish an accepted outgoing call.
   Its [second1](native-sim-second-one-transition.md) now renders native`11`,
   with ring8/8 drained, all10 edges released,9 callbacks and139 card/DMA
   commands preserved. The next saved release now drains and the
-  [native editor displays `112`](native-sim-112-release.md).
+  [native editor displays `112`](native-sim-112-release.md). Native Send now
+  opens the [outgoing emergency screen](native-sim-sos-outgoing.md).
 
 ## Accessory and audio evidence
 

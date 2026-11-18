@@ -3902,3 +3902,20 @@ entry and release. Further Send and call transitions have separate evidence.
 earlier prerequisite suite passed 94 cases but found the passive route read
 before native redraw. That read is covered in the final replay and route
 regression. See native-sim-112-release.md for the external checkpoint.
+
+The virtual local TEST SIM Send path now reaches native screen 2722 and LCD
+frame 86. It completes its owned MED stop-by-string, audio-off, confined
+low-bit update and delayed native zero. The selected SIM call idle input
+supplies one virtual full value for the native branch and retains the
+physical upper eleven bits as unknown. The real AFE bit0 clear completes.
+The frame exposes Handsf. and Cancel with ring 12/12 and 14 released edges.
+Send adds four native SIM transfers after the earlier 139. The full archive
+restores 115,692 nodes. A no-contact replay then displays the native failure
+popup. Outgoing or failure frames do not establish a working local peer.
+The no-SIM call paths and default-allow HLE checks remain covered.
+
+The first gate passed 76 configured tests and one assertion incorrectly
+expected the pre-Send 139 APDUs after Send. The corrected test asserts 139
+at the editor and 143 after Send and passes. Only the test and its evidence
+document changed. Across both scopes 77 distinct configured tests passed
+with zero skips. See native-sim-sos-outgoing.md for proof and timing.

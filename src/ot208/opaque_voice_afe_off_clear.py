@@ -9,6 +9,7 @@ from .voice_dac_route_requests import _digest,_matches,_uint,_sha
 from .opaque_analog_audio_power_read import WINDOWS,COPIES
 from .virtual_voice_audio_off_zero import TAG as INPUT_TAG,REQUEST_KEYS as INPUT_KEYS
 from .opaque_vapdn_route_update import QUEUED_TAG
+from . import sim_call_audio_idle
 
 ADDRESS,READ_PC,STORE_PC,FLAG_PC,GATE_PC=0x80400020,0x080D8EF8,0x080D8EFE,0x080D8F00,0x080D978A
 FRAME_SP,FLAG_ADDRESS=0x40005C14,0x45B78
@@ -46,7 +47,8 @@ def checked_clear_record(request):
         and p['entry_registers'][13:15]==(FRAME_SP,0x080D9785)
         and type(p.get('entry_cpsr'))is int and p['entry_cpsr']==0x80000033
         and type(p.get('native_frame'))is tuple and len(p['native_frame'])==18 and all(_uint(v)for v in p['native_frame'])
-        and p['native_frame'][4]==0x8050010C and p['native_frame'][5]&0xFFFF==0x25
+        and (p['native_frame'][4]==0x8050010C and p['native_frame'][5]&0xFFFF==0x25
+             or p['native_frame'][4:6]==(0x80500208,0))
         and p['native_frame'][6:10]==(0x45BAC,1,0x580002A4,0x080D9785)and p['native_frame'][17]==0x40003255
         and type(p.get('native_code_sha256'))is list and len(p['native_code_sha256'])==len(WINDOWS)+len(COPIES)
         and all(_sha(v)for v in p['native_code_sha256']),
@@ -112,6 +114,14 @@ class OpaqueVoiceAFEOffClear:
         _guard(type(s)is dict and set(s)=={'input','queued_output','afe_start_request'},'compact actual input/queued25/AFE source is absent')
         if s['input']is None:return s,None
         inp,q,start=s['input'],s['queued_output'],s['afe_start_request']
+        _guard(type(start) is dict and set(start)=={'address','width','value','pc'}
+            and _matches(start,dict(address=ADDRESS,width=2,value=1,pc=0x081845A2)),
+            'the original native AAFEON1 request changed')
+        if type(inp) is dict and inp.get('tag') == sim_call_audio_idle.TAG:
+            queue = sim_call_audio_idle.retained(inp, q)
+            return s, dict(input_sha256=_digest(inp), queued_output_sha256=_digest(q),
+                afe_start_request_sha256=_digest(start), register_queue=queue, am_queue=inp['am_queue'],
+                flags_hex=sim_call_audio_idle.FLAG_BYTES, task=dict(sim_call_audio_idle.TASK))
         _guard(type(inp)is dict and set(inp)==INPUT_KEYS and _matches(inp,dict(tag=INPUT_TAG,address=0x80500208,width=2,value=0,pc=0x080D8EE8))
             and _uint(inp.get('device_tick'),0xFFFFFFFFFFFFFFFF)and _sha(inp.get('queued_output_sha256'))
             and type(inp.get('registers'))is tuple and len(inp['registers'])==16 and all(_uint(v)for v in inp['registers'])
@@ -124,9 +134,7 @@ class OpaqueVoiceAFEOffClear:
             and type(q['proof'].get('am_queue'))is tuple and len(q['proof']['am_queue'])==20
             and all(_uint(v)for v in q['proof']['am_queue'])and q['proof']['am_queue'][:2]==(2,0)
             and inp['native_frame']==q['proof'].get('native_frame')and type(q['proof'].get('task'))is dict
-            and q['proof'].get('flags_hex')=='0000000001000000'
-            and type(start)is dict and set(start)=={'address','width','value','pc'}
-            and _matches(start,dict(address=ADDRESS,width=2,value=1,pc=0x081845A2)),
+            and q['proof'].get('flags_hex')=='0000000001000000',
             'the real supplied virtual0/consumed queued25/original native AAFEON1 identity changed')
         parents=dict(input_sha256=_digest(inp),queued_output_sha256=_digest(q),afe_start_request_sha256=_digest(start),
             register_queue=q['proof']['register_queue'],am_queue=q['proof']['am_queue'],flags_hex=q['proof']['flags_hex'],task=deepcopy(q['proof']['task']))
@@ -190,7 +198,7 @@ class OpaqueVoiceAFEOffClear:
             regs[4:7]=struct.unpack_from('<3I',self._frame,0x18);regs[13]=FRAME_SP+0x28
         if step>=7:regs[1]=self._parents['am_queue'][0]
         if step>=8:regs[0]=1;flags=0x33
-        if step>=9:flags=0x20000033
+        if step>=9:flags=0x60000033 if regs[1]==0 else 0x20000033
         return pc,tuple(regs),flags
 
     def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):

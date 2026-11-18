@@ -1,4 +1,4 @@
-"""Retained native player identity for the original-order WT4/WT5 stops.
+"""Retained native player identity for the original-order WT stops.
 
 The MED request allocation has already expired.  Its complete owned descriptor
 and the real previous stop/start records identify the player; today's registry
@@ -9,6 +9,11 @@ import struct
 from phoneemu.errors import Trap
 from . import programming_cycle_request, programming_epoch_request
 from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
+from .virtual_wt_stop_service import _digest
+from .wt_call_stop_context import ILM, SP as STRING_SP, _code as string_code
+
+
+STRING_STOP = 'owned_stop_by_string'
 
 
 def _guard(ok, detail):
@@ -29,9 +34,11 @@ def stop_byte(snapshot):
     """Return the byte from an actual historical native request, never RAM."""
     request = snapshot.get('request') if type(snapshot) is dict else None
     address = request.get('address') if type(request) is dict else None
+    string_stop = (_matches(request, dict(cycle_serial=7, frame_sp=STRING_SP))
+        and _sha(request.get('owned_stop_by_string_sha256')))
     _guard(type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000
         and not (address - 1) & 3 and _matches(request,
-            dict(width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4)),
+            dict(width=1, value=1, pc=0x080E90CE, frame_sp=STRING_SP if string_stop else 0x27FE4)),
         'a previous stop lost its actual bounded native request address')
     return address
 
@@ -46,8 +53,10 @@ def descriptor(owner):
     proof = request.get('initial_followup_request') if type(request) is dict else None
     followup = request.get(programming_epoch_request.KEY) if type(request) is dict else None
     if followup is not None:
-        _guard(proof is None and type(owner.cycle_serial) is int and owner.cycle_serial == 5,
-            'a different epoch cannot adopt the owned fifth programming request')
+        _guard(proof is None and type(owner.cycle_serial) is int
+            and owner.cycle_serial in programming_epoch_request.TAGS
+            and _matches(followup, dict(cycle_serial=owner.cycle_serial)),
+            'a different epoch cannot adopt this owned programming request')
         proof, validator = followup, programming_epoch_request.validate_descriptor
     else:
         validator = programming_cycle_request.validate_descriptor
@@ -61,7 +70,7 @@ def descriptor(owner):
                 and prior_request['address'] == LEGACY_OBJECT + 1,
             'the completed original-order playback lost its owned programming descriptor')
         return None
-    serial = 5 if followup is not None else 4
+    serial = followup['cycle_serial'] if followup is not None else 4
     _guard(type(owner.cycle_serial) is int and owner.cycle_serial == serial
         and _matches(program, dict(cycle_serial=serial, phase='complete', completed=True))
         and type(owner._previous_stops) is tuple and len(owner._previous_stops) == serial-1
@@ -120,6 +129,35 @@ def registered(owner):
     return True
 
 
+def _string_packet_shape(packet, parameter, frame):
+    local = int.from_bytes(packet[8:12], 'little')
+    return (0 < local and local + 6 <= 0x100000 and not local & 3
+        and len(packet) == 16 and packet[:8] == bytes.fromhex('252441007c150000')
+        and packet[12:] == bytes(4) and parameter == bytes.fromhex('010006000000')
+        and len(frame) == 0x90 and frame[0x8C:] == packet[:4]
+        and all(struct.unpack_from('<I', frame, offset)[0] == word for offset, word in
+            ((8, ILM), (0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x0810BE55),
+             (0x7C, 0x081ED1B7), (0x84, 0x081ED385))))
+
+
+def admit_stop_by_string(owner):
+    """Check the actual MED stop packet while the producer still owns it."""
+    if owner.cycle_serial != 7 or owner._regs(13) != STRING_SP:
+        return None
+    source = descriptor(owner)
+    _guard(source is not None, 'stop-by-string requires the owned preceding MED playback')
+    packet = owner._ordinary(ILM, 16)
+    local = int.from_bytes(packet[8:12], 'little')
+    _guard(0 < local and local + 6 <= 0x100000 and not local & 3,
+        'stop-by-string parameter must be aligned ordinary RAM')
+    parameter = owner._ordinary(local, 6)
+    frame = owner._ordinary(STRING_SP, 0x90)
+    _guard(_string_packet_shape(packet, parameter, frame),
+        'the actual MED stop-by-string packet or its native frame changed')
+    return dict(packet_hex=packet.hex(), parameter_hex=parameter.hex(), frame_hex=frame.hex(),
+        program_sha256=source['evidence_sha256'], code_sha256=string_code(owner, True))
+
+
 def validate_retained(owner):
     """Join owned records at saves without rereading an expired MED frame."""
     proof = descriptor(owner)
@@ -133,9 +171,21 @@ def validate_retained(owner):
         return
     pre = owner._pre
     registers = pre.get('registers') if type(pre) is dict else None
+    string = pre.get(STRING_STOP) if type(pre) is dict else None
+    frame_sp = STRING_SP if string is not None else 0x27FE4
+    if string is not None:
+        fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
+        keys = set(fields) | {'program_sha256', 'code_sha256'}
+        _guard(owner.cycle_serial == 7 and type(string) is dict and set(string) == keys
+            and all(type(string[k]) is str and len(string[k]) == length
+                    and all(c in '0123456789abcdef' for c in string[k]) for k, length in fields.items())
+            and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields))
+            and string['program_sha256'] == proof['evidence_sha256']
+            and string['code_sha256'] == string_code(owner, False),
+            'retained stop-by-string lost the owned native packet or program source')
     _guard(type(registers) is tuple and len(registers) == 16
         and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in registers)
-        and registers[4] == proof['handle_address'] and registers[13] == 0x27FE4
+        and registers[4] == proof['handle_address'] and registers[13] == frame_sp
         and registers[15] == 0x080E90CE
         and type(pre.get('device_tick')) is int and pre['device_tick'] >= 0
         and type(pre.get('kernel_tick')) is int and 0 <= pre['kernel_tick'] <= 0xFFFFFFFF
@@ -160,7 +210,8 @@ def validate_retained(owner):
         _guard(owner._saw_store is True and _matches(request, dict(
             source='continuously-observed-native-stop-cycle', cycle_serial=owner.cycle_serial,
             address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
-            frame_sp=0x27FE4, store_device_tick=pre['device_tick']))
+            frame_sp=frame_sp, store_device_tick=pre['device_tick']))
+            and (string is None or request.get('owned_stop_by_string_sha256') == _digest(string))
             and type(request.get('commit_device_tick')) is int
             and request['commit_device_tick'] >= pre['device_tick']
             and request.get('parents') == pre['parents']

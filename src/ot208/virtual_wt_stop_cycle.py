@@ -170,10 +170,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
         frame_sp=self._regs(13)
         object_=self._object_address()
         call_stop=wt_call_stop_context.admission(self)
+        string_stop=wt_cycle_object.admit_stop_by_string(self)
         callers={FRAME_SP:0x081B6761,FRAME_SP+8:0x0810BE55}
         _guard(type(frame_sp) is int and frame_sp in callers,
             'native MED stop frame is not a proved keytone or shutdown caller')
-        if frame_sp==FRAME_SP+8 and call_stop is None:
+        if frame_sp==FRAME_SP+8 and call_stop is None and string_stop is None:
             _guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')
                 and self._ordinary(0x712C6,4)==bytes(4),
                 'distinct native shutdown caller lacks its actual shutdown flag and cleared screen route')
@@ -188,7 +189,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
             and all(self._u32(frame_sp+o) == v for o, v in
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, callers[frame_sp])))
-            and (call_stop is not None or self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65),
+            and (call_stop is not None or string_stop is not None
+                or self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65),
             'actual MED native stop/caller/untouched ring differs; no GUI key supplies credit')
         self._registered(); self._code(); self._known_control(1)
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
@@ -198,7 +200,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         pending_tone=wt_pending_tone.admission(self,am,flags,dequeue) if producer!=consumer else None
         _guard((call_stop is not None or (pending_tone is not None or producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
             callback=0x08184AF9, argument=0x20040, commit_pc=DEQUEUE_COMMIT))
-            and flags == bytes(8)) and self._u16(AM_BASE) == 0x10),
+            and flags == (bytes.fromhex('0001000000000000') if string_stop is not None else bytes(8)))
+            and self._u16(AM_BASE) == 0x10),
             'the actual currently consumed playback callback/cursor or cleared analog flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         q = struct.unpack('<10I', queue)
@@ -236,6 +239,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if pc==STOP_PC and accepted:
             wt_pending_tone.seal(self)
             wt_call_stop_context.seal(self)
+            string_stop = wt_cycle_object.admit_stop_by_string(self)
+            if string_stop is not None:
+                self._pre[wt_cycle_object.STRING_STOP] = string_stop
         if pc == STOP_COMMIT_PC and accepted and self._request is not None:
             self._request.update(source='continuously-observed-native-stop-cycle', cycle_serial=self.cycle_serial,
                 frame_sp=self._pre['registers'][13],am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot)
@@ -243,9 +249,19 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 self._request['pending_tone_on_admission_sha256']=_digest(wt_pending_tone.proof(self)['admission'])
             if wt_call_stop_context.proof(self)is not None:
                 self._request['native_call_stop_sha256']=_digest(wt_call_stop_context.proof(self))
+            if wt_cycle_object.STRING_STOP in self._pre:
+                self._request['owned_stop_by_string_sha256'] = _digest(self._pre[wt_cycle_object.STRING_STOP])
         return accepted
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):
+        if self._native_state2:
+            # A completed stop retains its player byte for a later native reopen.
+            # Its AM enqueue and dequeue are closed, so subsequent AM work belongs
+            # to its own producer, even when the player is never reopened.
+            stop_byte = self._request['address']
+            if address <= stop_byte < address + width:
+                return super().observe_native_store(address, width, value, pc=pc, sp=sp)
+            return False
         if wt_pending_tone.observe_store(self,address,width,value,pc,sp):return True
         if self._pre is None and self._request is None:return False
         stop_byte=self._object_address()+1
@@ -297,7 +313,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         return True
 
     def _observe_am_instruction(self, pc):
-        if self._request is None or self._invalid is not None: return False
+        if self._request is None or self._invalid is not None or self._native_state2: return False
         if wt_pending_tone.observe_instruction(self,pc):return True
         _guard(self._regs(15) == pc, 'native AM observer is not at the actual instruction')
         if pc in (*ENQUEUE_PCS, DEQUEUE_PC): return False

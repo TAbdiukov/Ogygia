@@ -9,6 +9,7 @@ from .voice_dac_route_requests import checked_analog_record,_digest,_matches,_ui
 from .opaque_voice_dac_shutdown import checked_zero_record,KEY as ZERO_KEY
 from .opaque_vapdn_route_update import QUEUED_TAG
 from .opaque_analog_audio_power_read import WINDOWS,COPIES
+from . import sim_call_audio_idle
 
 ADDRESS,READ_PC,FRAME_SP=0x80500208,0x080D8EE8,0x40005C14
 NEXT_AFE_READ_PC=0x080D8EF8
@@ -56,9 +57,12 @@ class VirtualVoiceAudioOffZero:
             hashes.append(sha256(raw).hexdigest())
         return hashes
 
-    def _records(self):
-        try:s=self._source()
+    def _get_source(self):
+        try:return self._source()
         except ValueError as exc:raise Trap('Virtual post-voice input lost its validated primary output owner')from exc
+
+    def _records(self, s=None):
+        if s is None:s=self._get_source()
         _guard(type(s)is dict and set(s)=={'queued_output','post_analog_sha256','vapdn_word','analog'},
             'the compact actual queued25/zero source is absent')
         row=s['queued_output']
@@ -97,7 +101,12 @@ class VirtualVoiceAudioOffZero:
     def read_override(self,address,width,*,pc=None,sp=None,r2=None):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:return None
         _guard(self._request is None,'this one virtual full-zero input is already spent')
-        s,parent,zero,voice=self._records()
+        source=self._get_source()
+        if type(source) is dict and 'call_idle' in source:
+            if source['call_idle'] is None:return None
+            self._request=sim_call_audio_idle.capture(self,address,width,pc,sp,r2,source)
+            return 0
+        s,parent,zero,voice=self._records(source)
         if parent is None:return None  # Earlier requests keep their existing strict/known owners.
         word=self._word();vapdn=s['vapdn_word'];regs=tuple(self._regs(n)for n in range(16));flags=self._cpsr();tick=self._clock()
         _guard(type(width)is int and width==2 and type(address)is int and type(pc)is int
@@ -129,8 +138,11 @@ class VirtualVoiceAudioOffZero:
         return 0  # Explicit virtual all-zero sample; physical upper11/readback remain UNKNOWN.
 
     def snapshot(self):
+        classification='DELIBERATE VIRTUAL single post-voice full-zero sample; physical readback UNKNOWN'
+        if self._request is not None and self._request.get('tag') == sim_call_audio_idle.TAG:
+            classification='DELIBERATE VIRTUAL single SIM call idle sample; physical readback UNKNOWN'
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
-            classification='DELIBERATE VIRTUAL single post-voice full-zero sample; physical readback UNKNOWN',
+            classification=classification,
             supplied_virtual_inputs=int(self._request is not None),captured_input=deepcopy(self._request),sequence_pending=False,
             authority_known_mask=31,authority_unknown_mask=65504,
             effects='one selected input only; no authority mutation, IRQ, acknowledgement, engine completion or sound')
@@ -141,6 +153,15 @@ class VirtualVoiceAudioOffZero:
         valid(type(self.enabled)is bool)
         if self._request is None:return
         row=self._request
+        if type(row) is dict and row.get('tag') == sim_call_audio_idle.TAG:
+            try:
+                source=self._get_source()
+                sim_call_audio_idle.guard(type(source) is dict, 'retained source must be a record')
+                sim_call_audio_idle.retained(row,source.get('call_idle'))
+            except Trap as exc:
+                raise ValueError('Invalid SIM call audio idle input history') from exc
+            valid(self.enabled and row['device_tick'] <= self._clock() and row['code_sha256'] == self._code(False))
+            return
         valid(self.enabled and type(row)is dict and set(row)==REQUEST_KEYS
             and _matches(row,dict(tag=TAG,address=ADDRESS,width=2,value=0,pc=READ_PC))
             and _uint(row['device_tick'],0xFFFFFFFFFFFFFFFF)and row['device_tick']<=self._clock()

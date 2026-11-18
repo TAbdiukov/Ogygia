@@ -1774,7 +1774,7 @@ def _validate_voice_audio_off_zero(machine, *, pristine=False):
         if owner is not None:
             raise ValueError('OT208 virtual post-voice input lacks its native producer')
         return
-    selected=machine.profile.voice_audio_off_policy=='virtual-post-voice-zero'
+    selected=machine.profile.voice_audio_off_policy!='strict'
     if type(owner) is not VirtualVoiceAudioOffZero or owner.enabled is not selected:
         raise ValueError('OT208 post-voice input differs from its explicit profile')
     for callback,target,method in ((owner._read,machine,'read'),
@@ -1789,10 +1789,10 @@ def _validate_voice_audio_off_zero(machine, *, pristine=False):
     owner.validate_state()
     if selected and owner._request is None:
         pc=machine.cpu.reg(15)
-        if (pc in range(0x080D8EEA,0x080D8EFA,2)
-                and machine.voice_analog_authored_word()==(0,0x1F)
-                and machine.voice_audio_off_source_snapshot()['queued_output'] is not None):
-            raise ValueError('OT208 post-read cleanup cannot omit its supplied virtual input receipt')
+        if pc in range(0x080D8EEA,0x080D8EFA,2) and machine.voice_analog_authored_word()==(0,0x1F):
+            source=machine.voice_audio_off_source_snapshot()
+            if source.get('queued_output') is not None or source.get('call_idle') is not None:
+                raise ValueError('OT208 post-read cleanup cannot omit its supplied virtual input receipt')
     if pristine and owner._request is not None:
         raise ValueError('Legacy OT208 state cannot reconstruct a supplied post-voice input')
 
@@ -1833,6 +1833,8 @@ def _validate_voice_afe_off_clear(machine, *, pristine=False):
         raise ValueError('OT208 AFE clear lost its independent CPU store publication')
     producer=machine.opaque_vapdn_route_update
     queued=type(producer._source) is dict and 'queued_output' in producer._source
+    if machine.profile.voice_audio_off_policy == 'virtual-sim-call-idle':
+        queued=queued or machine.voice_audio_off_source_snapshot()['call_idle'] is not None
     if (queued and machine.board.config.get(0x80400020)==0
             and (publication is None or machine.virtual_voice_audio_off_zero._request is None)):
         raise ValueError('OT208 post-input AFE zero lacks its actual native clear receipt')

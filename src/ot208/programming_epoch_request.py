@@ -1,8 +1,8 @@
 """Owned MED packets for the evidenced original-order programming jobs.
 
-The previous program4 snapshot is sealed by the real stop4 request.  The new
-allocation is read only during FIR/MED ownership; later consumers use owned
-bytes and immutable request identities, never a reconstructed previous stop.
+Each previous programming snapshot is sealed by its actual stop request.
+Only a live FIR/MED owner reads the new allocation. Later consumers use the
+owned bytes and the retained request identities.
 """
 from copy import deepcopy
 from hashlib import sha256
@@ -17,7 +17,7 @@ from . import programming_cycle_request as previous_request
 
 KEY = 'initial_order_epoch_request'
 TAG = 'native-initial-order-programming5-request-v1'
-TAGS = {5: TAG, 6: 'native-initial-order-programming6-request-v1'}
+TAGS = {serial: f'native-initial-order-programming{serial}-request-v1' for serial in (5, 6, 7)}
 EXPECTED = (*COLD_WORDS[:7], 0x00000002, COLD_WORDS[8])
 KEYS = {'tag', 'cycle_serial', 'handle_address', 'med_request_address', 'request_words',
     'frame_sp', 'frame_words', 'ilm_address', 'ilm_words', 'source_stop_request_sha256',
@@ -93,14 +93,14 @@ def _previous(owner):
         and proof.get('source_history_sha256') == request.get('predecessor_history_sha256')
         and proof.get('source_history_sha256') == old.get('predecessor_history_sha256'),
         'the previous programming owner lost its complete owned request')
-    view = deepcopy(old)
-    _guard(type(view.get('observed_absolute_writes')) is int and type(view.get('med')) is dict
-        and type(view['med'].get('shared_configuration_word')) is int,
+    med = old.get('med')
+    _guard(type(old.get('observed_absolute_writes')) is int and type(med) is dict
+        and type(med.get('shared_configuration_word')) is int,
         'the previous programming snapshot lost its actual live derived fields')
-    # Only already derived current data is projected for this historical hash.
-    # Neither the real cursor, source records nor current backing is modified.
+    # The getter already returns detached snapshots. Only copy the two maps
+    # whose derived fields need normalization for the historical hash.
+    view = dict(old, med=dict(med, shared_configuration_word=0x900))
     del view['observed_absolute_writes']
-    view['med']['shared_configuration_word'] = 0x900
     parents = owner._wt()['request'].get('parents')
     _guard(type(parents) is dict and parents.get('programming') == _digest(view),
         'the actual preceding stop does not seal this programming history')

@@ -6,6 +6,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_cycle_object import stop_byte
 
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
 
@@ -68,11 +69,18 @@ class AnalogShutdownQueuedZero:
         for destination,source,size in ((0x40003200,0x0827F790,0xE4),(0x40004A2C,0x08280FBC,0xC)):
             guard(self._ordinary(destination,size)==self._image[source-0x08000000:source-0x08000000+size],
                 'copied native dispatch/IRQ caller changed')
-        guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')
-            and self._ordinary(0x712C6,4)==bytes(4) and self._ordinary(0x12748,2)==b'\x02\0'
-            and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000'),
-            'actual native shutdown flags, cleared UI or stopped object changed')
         serial=stop.get('cycle_serial');request=stop.get('request');off=self._off();analog=self._analog();afe=self._afe()
+        if serial == 7 and type(request) is dict and 'owned_stop_by_string_sha256' in request:
+            player = stop_byte(stop) - 1
+            output_context = (self._ordinary(0x96A38,8) == bytes(8)
+                and self._ordinary(0x712C6,4) == bytes.fromhex('22272227'))
+        else:
+            player = 0x12748
+            output_context = (self._ordinary(0x96A38,8) == bytes.fromhex('0000000000010000')
+                and self._ordinary(0x712C6,4) == bytes(4))
+        guard(output_context and self._ordinary(player,2)==b'\x02\0'
+            and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000'),
+            'actual audio-off flags, native context or stopped object changed')
         guard(type(serial) is int and serial>=4 and stop.get('issued_notifications')==7
             and stop.get('completed_native_tick_events')==7 and stop.get('invalidating_stop_write') is None
             and type(request) is dict and request.get('frame_sp')==0x27FEC
