@@ -8,12 +8,21 @@ import sys
 from types import MappingProxyType
 
 from .device_definition import definition_directory
+from .errors import MissingSaveStateError
 
 
 HELP_LINKS = MappingProxyType({
     'wiki': ('Legacy Computing Wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
     'support': ('ROMphonix Club Discord server', 'https://discord.gg/83qJNqt48c'),
 })
+
+
+def show_action_error(window, message, error):
+    """An empty save slot uses the same notice interval as a successful load."""
+    if isinstance(error, MissingSaveStateError):
+        window.set_notice(message)
+    else:
+        window.set_notice(message, timeout=None)
 
 
 def open_help_link(action):

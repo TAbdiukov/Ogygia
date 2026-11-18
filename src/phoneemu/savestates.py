@@ -22,6 +22,7 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR, UC_ARM_REG_PC, UC_ARM_REG_CP_REG
 from unicorn.unicorn_py3.unicorn import UcContext
 from .cpu import REGS
+from .errors import MissingSaveStateError
 from .timing import HostTickClock
 
 FORMAT = 'phoneemu-savestate'
@@ -466,6 +467,8 @@ def load_state(machine, path):
     adapter = adapter_for(machine)
     try:
         manifest, blobs = _read_archive(machine, path, adapter)
+    except FileNotFoundError as error:
+        raise MissingSaveStateError(error.errno, error.strerror, error.filename) from error
     except (zipfile.BadZipFile, KeyError, TypeError, IndexError, UnicodeDecodeError,
             json.JSONDecodeError, RecursionError) as error:
         raise ValueError(f'Invalid save-state archive: {error}') from error

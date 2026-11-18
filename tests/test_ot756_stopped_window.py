@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from ot756 import session
-from phoneemu.errors import Trap
+from phoneemu.errors import MissingSaveStateError, Trap
 from test_ot756_cli_defaults import window_fixture
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -258,13 +258,20 @@ def test_successful_load_closes_only_the_old_output_before_replacement_work(monk
     assert host['loads'] == 1
 
 
-def test_rejected_load_keeps_source_audio_alive_until_the_host_window_closes(monkeypatch, tmp_path):
+@pytest.mark.parametrize('error, timeout', [
+    (ValueError('rejected archive'), None),
+    (FileNotFoundError('required input missing'), None),
+    (MissingSaveStateError('save-state archive missing'), 7.0),
+])
+def test_rejected_load_keeps_source_audio_alive_until_the_host_window_closes(
+        monkeypatch, tmp_path, error, timeout):
     from ot756 import sound
     m, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, ['load_state_requested', None])
     m.board = SimpleNamespace(sound=object())
     closed = []
+    ui.set_notice = lambda text, *, timeout=7.0: ui.notices.append((text, timeout))
     monkeypatch.setattr(sound, 'close_host', closed.append)
-    def rejected(): raise ValueError('rejected archive')
+    def rejected(): raise error
     monkeypatch.setattr(session, 'SlotStore', lambda *a, **k: SimpleNamespace(machine=m, load=rejected, slot=1))
     original = m.run
     def run(count):
@@ -274,7 +281,7 @@ def test_rejected_load_keeps_source_audio_alive_until_the_host_window_closes(mon
     adopted, result, status, host = session.run_windowed(m, settings, max_quanta=0)
     assert adopted is m and result == 'window_closed' and status == 0 and host['loads'] == 0
     assert calls == [('old', 1), ('old', 1)] and closed == [m]
-    assert 'rejected archive' in ui.notices
+    assert ui.notices == [(str(error), timeout)]
 
 
 def test_load_rebind_cleanup_failure_keeps_replacement_and_closes_old_audio_once(monkeypatch, tmp_path):

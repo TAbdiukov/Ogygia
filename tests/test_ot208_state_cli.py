@@ -8,6 +8,7 @@ import pytest
 
 from ot208 import cli
 from ot208.profile import FIRMWARE_SHA256
+from phoneemu.errors import MissingSaveStateError
 from tests.test_ot208_launch_policy import arguments, stub_machine
 from tests.test_ot208_shared_cli import install_window
 
@@ -81,7 +82,11 @@ def test_shared_save_releases_host_inputs_before_capturing_the_phone(tmp_path, m
     assert ('Saved state slot 1', 7.0) in windows[0].notices
 
 
-def test_failed_shared_load_keeps_the_old_phone_and_native_capture(tmp_path, monkeypatch):
+@pytest.mark.parametrize('failure, timeout', [
+    (ValueError('labelled corrupt archive'), None),
+    (MissingSaveStateError('missing save-state slot'), 7.0),
+])
+def test_failed_shared_load_keeps_the_old_phone_and_native_capture(tmp_path, monkeypatch, failure, timeout):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     windows = install_window(monkeypatch, [None, 'load_state_requested', 'close'])
     # A real SlotStore path needs a model identity; this routing double declares
@@ -89,13 +94,13 @@ def test_failed_shared_load_keeps_the_old_phone_and_native_capture(tmp_path, mon
     from phoneemu.savestates import SlotStore
     monkeypatch.setattr(SlotStore, 'path', property(lambda self: tmp_path / 'slot1.ppst'))
     def refuse(*args):
-        raise ValueError('labelled corrupt archive')
+        raise failure
     monkeypatch.setattr(cli, 'load_state', refuse)
     assert cli.main(arguments(tmp_path, window=True)) == 0
     window, = windows
     assert not window.rebindings and window.savestates.machine is machines[0]
     assert machines[0].executed == 1 and window.gates == [False]
-    assert any('corrupt archive' in text for text, _ in window.notices)
+    assert (f'Save state failed: {failure}', timeout) in window.notices
     assert len(list((tmp_path / 'frames').glob('*/frames.jsonl'))) == 1
 
 

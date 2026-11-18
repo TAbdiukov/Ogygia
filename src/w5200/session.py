@@ -4,6 +4,7 @@ import gc
 import json
 from pathlib import Path
 import weakref
+from phoneemu.host_actions import show_action_error
 from .models.lg_w5200.machine import LGW5200Machine as Machine
 from .trace import Trace, Trap
 
@@ -271,7 +272,8 @@ class RuntimeSession:
                 raise ValueError('Unknown save-state action')
         except (ValueError, OSError) as error:
             message = f'Save state failed: {error}'
-            if ui is not None: ui.set_notice(message, timeout=None)
+            if ui is not None:
+                show_action_error(ui, message, error)
             print('[emulator] '+message, flush=True)
             return False
         if ui is not None:

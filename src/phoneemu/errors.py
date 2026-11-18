@@ -3,3 +3,7 @@
 
 class Trap(RuntimeError):
     """Execution stopped at an unsupported or invalid emulation boundary."""
+
+
+class MissingSaveStateError(FileNotFoundError):
+    """The requested save-state archive could not be found."""

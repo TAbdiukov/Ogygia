@@ -10,6 +10,7 @@ import time
 
 from phoneemu.errors import Trap
 from phoneemu.device_definition import load_host_settings
+from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from .machine import OT208Machine
@@ -422,9 +423,9 @@ def _main(argv=None, *, retain_machine=None):
                                     window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Resumed saved phone state')
                                 operation = 'Loaded'
                             window.set_savestates(states)
-                            window.set_notice(f'{operation} state slot {states.slot}', timeout=7.0)
+                            window.set_notice(f'{operation} state slot {states.slot}')
                         except (ValueError, OSError, Trap) as error:
-                            window.set_notice(f'Save state failed: {error}', timeout=None)
+                            show_action_error(window, f'Save state failed: {error}', error)
                             print(f'Save state failed: {error}')
                         continue
                     if action == 'reset_requested':

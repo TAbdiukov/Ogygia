@@ -10,6 +10,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 from phoneemu.errors import Trap
+from phoneemu.host_actions import show_action_error
 from phoneemu.trace import Trace
 from phoneemu.artifacts import device_artifact_root
 from .machine import OT715Machine
@@ -290,7 +291,8 @@ def _main(argv=None):
                         ui.set_notice(f'{operation} state slot {states.slot}')
                 except (ValueError, OSError) as error:
                     message = f'Save state failed: {error}'
-                    if ui is not None: ui.set_notice(message, timeout=None)
+                    if ui is not None:
+                        show_action_error(ui, message, error)
                     print('[emulator] ' + message, flush=True)
                 continue
             if result == 'export_nvram_requested':

@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from phoneemu.errors import Trap
+from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore
 
 from .window import OT756Window, report_error
@@ -303,7 +304,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             machine.trace('host', 'window_action_failed', action=action, reason=str(error))
                         except Exception:
                             pass
-                        ui.set_notice(str(error), timeout=None)
+                        show_action_error(ui, str(error), error)
                         if action == 'send_file_requested':
                             reject_transfer_request(selected_file, str(error))
                     else:

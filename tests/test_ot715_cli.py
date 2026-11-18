@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from ot715 import cli
-from phoneemu.errors import Trap
+from phoneemu.errors import MissingSaveStateError, Trap
 from w5200 import cli as lg_cli
 from w5200.config import load_config
 from ot715.profile import OT715Profile
@@ -365,7 +365,13 @@ def test_state_load_turns_endpoints_off_and_discards_host_staging(lifecycle, mon
     assert lifecycle.events.index('serial_close') < lifecycle.events.index('dispose')
 
 
-def test_failed_state_load_keeps_current_at_connection_and_machine(lifecycle, monkeypatch):
+@pytest.mark.parametrize('error, timeout', [
+    (ValueError('invalid UART state'), None),
+    (FileNotFoundError('required input missing'), None),
+    (MissingSaveStateError('save-state archive missing'), 7.0),
+])
+def test_failed_state_load_keeps_current_at_connection_and_machine(
+        lifecycle, monkeypatch, error, timeout):
     import phoneemu.savestates
     import ot715.state
 
@@ -374,7 +380,7 @@ def test_failed_state_load_keeps_current_at_connection_and_machine(lifecycle, mo
             self.machine, self.slot = machine, 1
 
         def load(self):
-            raise ValueError('invalid UART state')
+            raise error
 
     def on_run(machine):
         bridge = lifecycle.serial_bridge
@@ -393,8 +399,8 @@ def test_failed_state_load_keeps_current_at_connection_and_machine(lifecycle, mo
     lifecycle.on_run = on_run
     lifecycle.run_results = ['load_state_requested', 'window_closed']
     assert lifecycle.invoke('--at-socket', 'wired=127.0.0.1:0') == 0
-    assert lifecycle.ui.notice == 'Save state failed: invalid UART state'
-    assert lifecycle.ui.notice_timeout is None
+    assert lifecycle.ui.notice == f'Save state failed: {error}'
+    assert lifecycle.ui.notice_timeout == timeout
     assert len(lifecycle.machines) == 1
     assert lifecycle.serial_bridge.close_calls == 1
     assert lifecycle.serial_bridge.close_client_calls == 1

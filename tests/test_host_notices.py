@@ -63,6 +63,33 @@ def test_routine_notice_expires_to_preserved_status_even_without_new_frames(phon
     assert window.poll() == [(held[0], 0, held[2])]
 
 
+@pytest.mark.parametrize('phone', ['lg-w5200'], indirect=True)
+def test_empty_slot_load_expires_and_reveals_phone_status(phone, tmp_path, monkeypatch):
+    from phoneemu import savestates
+    from w5200.session import RuntimeSession
+
+    window, clock = phone
+    machine = SimpleNamespace(firmware=SimpleNamespace(sha256='fixture'))
+    adapter = SimpleNamespace(MODEL=window.spec.device_id)
+    monkeypatch.setattr(savestates, 'adapter_for', lambda machine: adapter)
+    session = RuntimeSession.__new__(RuntimeSession)
+    session.machine = machine
+    slot_store = session.savestates = savestates.SlotStore(machine, tmp_path)
+    window.set_savestates(slot_store)
+    window.set_status('Original idle status')
+
+    assert not session.state_action('load_state_requested', window)
+    assert session.machine is slot_store.machine is machine
+    assert 'slot1.ppst' in window.notice
+    assert window._notice_deadline == 107.0
+    clock.now = 106.999
+    window.present()
+    assert 'slot1.ppst' in window.notice
+    clock.now = 107.0
+    window.present()
+    assert window.notice == '' and window.status == 'Original idle status'
+
+
 def test_same_notice_restarts_its_interval_and_newest_notice_replaces_old_deadline(phone, monkeypatch):
     window, clock = phone
     flips = []

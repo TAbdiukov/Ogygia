@@ -57,7 +57,7 @@ def install_window(monkeypatch, actions):
         def set_status(self, text):
             self.statuses.append(text)
 
-        def set_notice(self, text, *, timeout):
+        def set_notice(self, text, *, timeout=7.0):
             self.notices.append((text, timeout))
 
         def present(self):

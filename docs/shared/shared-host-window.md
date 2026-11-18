@@ -43,14 +43,14 @@ button follows screen-relative intent. Host menus themselves always use the
 ordinary screen directions.
 
 The shared status row remains visible for every phone. Routine orange notices,
-such as saving/loading a slot or typing outside a supported text field, clear
-after **seven host seconds** and reveal the retained idle/progress status. A
-new notice restarts that interval, including repeated identical text. Expiry
-does not depend on guest timers, new LCD frames or emulation speed, and causes
-only one redraw. Actionable failures—stopped emulation, unsuccessful save/load
-or restart, browser/file-dialog errors—remain visible until replaced, cleared
-or the phone is rebound. Callers use `set_notice(message, timeout=None)` for
-those persistent errors; the ordinary default is seven seconds.
+such as saving or loading a slot, trying to load an empty slot, or typing
+outside a supported text field, clear after **seven host seconds** and reveal
+the retained idle/progress status. A new notice restarts that interval,
+including repeated identical text. Expiry uses host time, works without new
+LCD frames, and causes one redraw. Stopped emulation, other save/load errors,
+restart failures and browser/file-dialog errors remain visible until replaced,
+cleared or the phone is rebound. Callers use `set_notice(message, timeout=None)`
+for these persistent errors.
 The LCD layout reserves the status/footer area even when a phone supplies no
 help line, preventing notices from overlapping LG's secondary display.
 
