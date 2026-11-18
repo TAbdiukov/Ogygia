@@ -9,7 +9,7 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI/control/cancel-return cycle; connected call/speech open | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
-| Absent | Connected | Open: native wired-headset popup; call pending | Open |
+| Absent | Connected | Recognized stable native Home with headset icon; call pending | Open |
 | Local TEST SIM | Disconnected | Partial: native `11` visible/released; `112` and call pending | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
@@ -66,8 +66,11 @@ and the connected-headset call cells remain open. See
 [native route outputs](headset-route-analog-ff.md).
 An independent no-SIM branch now renders native **“Headset aangesloten!”**
 after one plug action, real Bias20/20/0, one ADC400 conversion/getter and
-the two captured native FF outputs. It adds no key contact. Stable wired
-Home and its call cells remain separate from this recognition milestone.
+the two captured native FF outputs. It adds no key contact. Its subsequent
+native VoiceOn callback,24h/13h outputs and popup timeout now return to stable
+NoSIM Home with the headset icon, native Home/SOS handlers and released ring6/6.
+See [wired NoSIM Home and VoiceOn ancestry](headset-voice-dac-context.md).
+The connected-headset call cells remain pending.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

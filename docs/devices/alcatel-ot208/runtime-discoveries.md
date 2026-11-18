@@ -3869,3 +3869,5 @@ commands and12released contact edges persist; one UP is pending inring9/10,
 with native number buffer still11. The next analog guard remains diagnostic;
 this batch does not claim digit112, connected service or speech. Further
 AFE shutdown work remains outside this candidate. No cursor was used.
+
+The wired no-SIM phone returns to native Home after one accessory connection. The confirmed native callback saves the advanced AM consumer 8 and inherited R3 4 in separate frame slots. Its observed limiter receipt seals that same frame. The existing consumer-4 path retains identical records. The firmware executes the VAPDN24 and queued analog13 stores and restores 19,540 model nodes at frame 34. The LCD shows Plaats SIM, Opties, SOS and the headset icon. No key contact was added in this transition. The wired call remains open. The configured regression gate passed 120 cases with zero skips.

@@ -62,10 +62,17 @@ def identities(image,sources):
         and source['native_code_sha256']==[sha256(image[a-0x08000000:a-0x08000000+n]).hexdigest()
             for a,n in((0x080D918C,0x34),(0x08184E04,0x58))],
         'limiter lost its distinct standalone source or acquired a MIDI parent')
-    expected=(0,0x08184E05,4,4,0x45BAC,0x080D977F)
+    voice_limiter_standalone.validate(image,request,source[KEY])
+    am=source[KEY]['am_queue_words'];consumer=am[3]
+    slot=4+2*((consumer-1)&7)
+    # The pinned dispatcher loads the callback/argument, increments R2, then
+    # BLXes the callback. VoiceOn pushes R0..R4/LR; D918C preserves R3/R4.
+    # Rebuild only this already sealed frame, never a missing request/history.
+    _guard(request['registers'][4]==0x45BAC,'VoiceOn lost its native AM queue register')
+    expected=(am[slot+1],am[slot],consumer,request['registers'][3],request['registers'][4],
+              (voice_limiter_standalone.WINDOW[0]+0x3E)|1)
     _guard(source['frame_sha256']==sha256(struct.pack('<6I',*expected)).hexdigest(),
         'standalone VoiceOn saved callback frame changed')
-    voice_limiter_standalone.validate(image,request,source[KEY])
     proof=dict(tag=TAG,voice_request_sha256=_digest(request),limiter_source_sha256=_digest(source),
         limiter_ancestry_sha256=_digest(source[KEY]))
     proof['evidence_sha256']=_digest(proof)
