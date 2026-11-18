@@ -112,8 +112,9 @@ def read_post_verification(h):
 def test_progress_reports_accepted_bytes_cleanup_and_eof_without_guest_reads(host, monkeypatch):
     h = host
     start(h, bytes(1100))
-    assert h.s.progress['stage'] == 'sending' and h.s.progress['accepted'] == 0
+    assert h.s.progress['stage'] == 'waiting' and h.s.progress['accepted'] == 0
     returned(h, handle=3, identity=FID)
+    assert h.s.progress['stage'] == 'sending' and h.s.progress['accepted'] == 0
     returned(h, count=512)
     assert h.s.progress['accepted'] == 512 and h.s.progress['verified'] == 0
     returned(h, count=512)

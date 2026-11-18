@@ -74,6 +74,8 @@ class TransferView:
             return 'Waiting for installation on the phone'
         if self.stage == 'done':
             return 'Saved and verified' if self.durable else 'File sent to the phone'
+        if self.stage == 'waiting' and self.storage_commits is not None:
+            return 'Waiting for phone storage'
         return {'waiting': 'Preparing the transfer', 'sending': 'Sending to the phone',
                 'cleanup': 'Processing phone storage', 'verifying': 'Verifying the file',
                 'installing': 'Requesting installation'}[self.stage]
@@ -152,7 +154,7 @@ class TransferView:
 
     @property
     def storage_status(self):
-        if self.stage != 'cleanup' or self.storage_commits is None:
+        if self.stage not in ('waiting', 'cleanup') or self.storage_commits is None:
             return None
         count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
         return f'{count} storage commits'

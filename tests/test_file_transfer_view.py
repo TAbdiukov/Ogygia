@@ -99,6 +99,15 @@ def test_cleanup_shows_storage_commits_in_open_and_compact_views(ui):
     assert panel.progress.storage_status is None
 
 
+def test_storage_wait_before_file_open_keeps_send_pending(ui):
+    panel = update(ui, stage='waiting', storage_commits=128, accepted=0)
+    view = panel.progress
+    assert view.title == 'Waiting for phone storage'
+    assert view.fraction is None
+    assert view.compact_status == '128+ storage commits'
+    assert view.steps[0] == ('sending', 'Send', 'pending')
+
+
 def test_dismiss_and_reopen_controls_never_press_phone_keys_or_cancel(ui):
     panel = update(ui)
     click(ui, panel.dismiss_rect.center)

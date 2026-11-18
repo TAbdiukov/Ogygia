@@ -627,6 +627,91 @@ def test_active_call_budget_requires_reset_and_retains_incomplete_history(host):
     assert module.borrowed(h.m) and h.m.halted
 
 
+@pytest.fixture
+def creator_wait(host):
+    h = host
+    scratch = start(h)
+    sp = scratch-module.CREATE_WAIT_FRAME_SIZE
+    lock = module.FILESYSTEM_LOCK
+    h.put(h.tcb+0x14, sp)
+    h.put(h.tcb+0x24, lock+4)
+    h.put(h.tcb+0x29, 4, 1)
+    h.put(module.TCB_CURRENT, 0x1FFC)
+    h.put(lock+4, sp+0x44)
+    for offset, value in {
+        **module.CREATE_WAIT_RETURNS, 0: h.tcb, 4: lock, 0x30: lock+4, 0x48: h.tcb,
+    }.items():
+        h.put(sp+offset, value)
+    h.m.flash.completed_operations = 0
+    h.m.rom_library = SimpleNamespace(_original=lambda *args: None)
+    h.s.MAX_CALL, h.s.MAX_CREATE = 100, 250
+    h.wait_sp = sp
+    return h
+
+
+def test_creator_progress_reports_prior_storage_without_crediting_payload(creator_wait, monkeypatch):
+    h = creator_wait
+    assert h.s.progress['detail'] == 'The phone is opening the file.'
+    assert h.s.progress['stage'] == 'waiting'
+    h.s.after_run('budget_exhausted')
+    h.m.quanta += 99
+    h.m.flash.completed_operations = 97
+    h.s.after_run('budget_exhausted')
+    monkeypatch.setattr(h.m, 'read', lambda *args: pytest.fail('Presentation read guest memory'))
+    row = h.s.progress
+    assert row['stage'] == 'waiting' and row['storage_commits'] == 64
+    assert row['accepted'] == row['verified'] == 0 and not row['durable']
+
+
+def test_creators_storage_progress_allows_native_return_after_original_budget(creator_wait):
+    h = creator_wait
+    h.s.after_run('budget_exhausted')
+    for _ in range(2):
+        h.m.quanta += 75
+        h.m.flash.completed_operations += 64
+        h.s.after_run('budget_exhausted')
+    h.put(h.tcb+0x29, 1, 1)  # The real task resumes after native mutex release.
+    h.m.quanta += 40
+    h.s.after_run('budget_exhausted')
+    h.put(module.TCB_CURRENT, h.tcb)
+    returned(h, handle=3, identity=0x80012345)
+    assert h.s.active['phase'] == 'write'
+    assert h.s.progress['stage'] == 'sending' and h.s.progress['accepted'] == 0
+
+
+@pytest.mark.parametrize('changed', ('wait-object', 'return-address', 'backlink', 'current-task', 'no-commits'))
+def test_creator_still_times_out_without_owned_wait_and_fresh_commits(creator_wait, changed):
+    h = creator_wait
+    h.s.after_run('budget_exhausted')
+    if changed == 'wait-object':
+        h.put(h.tcb+0x24, 0)
+    elif changed == 'return-address':
+        h.put(h.wait_sp+0x84, 0)
+    elif changed == 'backlink':
+        h.put(module.FILESYSTEM_LOCK+4, 0)
+    elif changed == 'current-task':
+        h.put(module.TCB_CURRENT, h.tcb)
+    h.m.quanta += h.s.MAX_CALL
+    if changed != 'no-commits':
+        h.m.flash.completed_operations += 90
+    with pytest.raises(Trap, match='exceeded its bounded work allowance'):
+        h.s.after_run('budget_exhausted')
+    assert module.borrowed(h.m) and h.s.last_result is None
+
+
+def test_creators_storage_wait_keeps_an_absolute_limit(creator_wait):
+    h = creator_wait
+    h.s.after_run('budget_exhausted')
+    for _ in range(4):
+        h.m.quanta += 50
+        h.m.flash.completed_operations += 40
+        h.s.after_run('budget_exhausted')
+    h.m.quanta += 50
+    h.m.flash.completed_operations += 40
+    with pytest.raises(Trap, match='total storage wait allowance'):
+        h.s.after_run('budget_exhausted')
+
+
 def irq_exit(h):
     """Declare the root save frame and exact outer epilogue prerequisites."""
     s = start(h)

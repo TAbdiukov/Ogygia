@@ -33,6 +33,10 @@ PREVIOUS_POLICY = 'ot756-status-volume-v1'
 PROGRAM_TICKS, ERASE_TICKS = 3, 20
 
 
+def _compact_json(value):
+    return json.dumps(value, separators=(',', ':')).encode('ascii')
+
+
 class NorFlash:
     def __init__(self, raw_image, path=None, *, read_only=False, fresh=False, factory_overlay=()):
         raw_image = bytes(raw_image)
@@ -330,14 +334,18 @@ class NorFlash:
         for index, data in sorted(sectors.items()):
             eligible = self.valid_sector(index,data)
             cached = previous.get(index) if eligible and type(previous) is dict else None
-            if (type(cached) is tuple and len(cached) == 2
-                    and cached[0] is data and type(cached[1]) is str):
-                encoded = cached[1]
+            if (type(cached) is tuple and len(cached) == 3 and cached[0] is data
+                    and type(cached[1]) is str and type(cached[2]) is bytes):
+                _, encoded, serialised = cached
             else:
                 encoded = base64.b64encode(zlib.compress(data)).decode('ascii')
-            records.append(dict(index=index, zlib=encoded))
+                serialised = None
+            record = dict(index=index, zlib=encoded)
+            records.append(record)
             if eligible and compressed is not None:
-                compressed[index] = (data, encoded)
+                if serialised is None:
+                    serialised = _compact_json(record)
+                compressed[index] = (data, encoded, serialised)
         return dict(format='ot756.nor-deltas', version=2, policy=POLICY,
                     firmware_sha256=self.firmware_sha256, base=BASE,
                     sector_size=SECTOR_SIZE, sector_count=SECTOR_COUNT,
@@ -353,10 +361,18 @@ class NorFlash:
         temporary = None
         compressed = {}
         try:
-            with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=self.path.parent,
+            with tempfile.NamedTemporaryFile('wb', dir=self.path.parent,
                                              prefix=self.path.name + '.', suffix='.tmp', delete=False) as stream:
                 temporary = Path(stream.name)
-                json.dump(self._document(sectors, compressed=compressed), stream, separators=(',', ':'))
+                document = self._document(sectors, compressed=compressed)
+                records = document['sectors']
+                document['sectors'] = []
+                # The header ends with the empty sectors array. Reuse the
+                # exact compact JSON of unchanged immutable sector records.
+                stream.write(_compact_json(document)[:-2])
+                stream.write(b','.join(compressed[rec['index']][2] if rec['index'] in compressed
+                                       else _compact_json(rec) for rec in records))
+                stream.write(b']}')
                 stream.flush()
                 os.fsync(stream.fileno())
             # Windows scanners/readers can briefly deny replacement of the

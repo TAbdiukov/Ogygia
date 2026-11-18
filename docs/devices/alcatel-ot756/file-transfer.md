@@ -7,11 +7,13 @@ are handed to the original JBlend installer after storage verification. Leave
 and reopen an album that was already open when the file was sent.
 
 The transfer window shows accepted bytes, storage processing, byte verification
-and Java installation. Byte bars use actual native write/read results. During
-Storage, both the open and compact views show completed flash commits in steps
-of 64. The count includes work already queued by the phone and provides no
-completion percentage. **Hide** leaves the transfer running and the compact
-view reopens the panel. Native phone controls remain available for installation
+and Java installation. Byte bars use actual native write/read results. The
+window shows that the phone is opening the file until the native creator
+returns. If the creator has to wait for earlier storage work, both the open
+and compact views show completed flash commits, just as they do during the
+final storage drains. The count updates in steps of 64 and includes work
+already queued by the phone. **Hide** leaves the transfer running and the
+compact view reopens the panel. Native phone controls remain available for installation
 questions. Rejection shows the failed operation or original installer reason
 and leaves the emulator open. A rejected or interrupted write may leave a
 partial file; it is never reported as saved.
@@ -121,6 +123,13 @@ queue must also have no unfinished flash command. A finite aggregate work limit
 covers both waits; a new poll cannot reset that limit. A cached read alone never
 establishes durable completion.
 
+The creator can wait before opening the destination if closing the previous
+cached handle needs the filesystem mutex. A witnessed wait in that original
+creator frame, with fresh durable NOR completions, gives the creator up to
+32,768 more opportunities from its last observed storage progress. The same
+call retains an absolute limit of 262,144 opportunities from entry. The
+normal limit applies to all other native call phases.
+
 The queued jobs own their inputs: original `03B71CD8` allocates a bounded native
 record and copies its complete header and payload before publication. Its
 receive at `00014C6C` peeks the head without removing it. Worker `03B6EFBC`
@@ -160,6 +169,43 @@ exclusive borrowers, save refusal and reset ownership. Separate JPEG tests
 exercise actual native source-refill callbacks, nonzero rows, cleanup and
 external-source archive compatibility. Their declared host-return fixtures are
 separate from executable file-import and cold-reboot evidence.
+
+### Storage contention before the first byte, 19 November 2026
+
+A headless replay of the reported local slot uses the original 2,000
+instructions/four ticks profile and the selected external 64,985-byte
+`SCell.jar`. It starts at Q56254 with 43 native storage jobs. On both
+versions, the timer wake reaches the GUI at Q56784 and enters the original
+file creator, with 50 jobs and storage reclamation state 3.
+
+The captured creator frame joins `03C43648 → 03C41120 → 03B2DD5C`. The
+cache close calls the original lock wait for `0316084C`. The blocked task is
+linked through `03160850` to the waiter node on the owned stack. The NOR
+worker runs while this task is suspended. The old panel says it is accepting
+file data while the accepted count stays at zero. The new panel shows the
+storage wait and its completed flash operations with the same accepted count.
+
+At Q59654 both runs have completed 26,997 NOR operations, including 2,761
+since entering the creator. Both have identical persistent NVRAM bytes,
+SHA-256 `2afec15f4dd39ab0e20260d94163ecf4ec5a003d2539eee92e6ee081b4c75884`.
+The candidate remains live beyond a reduced 256-opportunity test watchdog.
+This bounded replay ends during creation and does not establish installation.
+The default watchdog was not exhausted in the control.
+
+A separate replay of the same JAR from the queue-empty Home archive at
+Q124062 observes the native creator return and the first native write accept
+512 bytes at Q124131. The check stops there. Byte verification and Java
+installation require their own native completion evidence.
+
+NOR writes reuse the exact compact JSON record for each unchanged immutable
+sector. Each native completion still waits for its fsync and atomic replace
+before the emulator publishes the new sector. In an alternating four-leg
+host comparison, 150 commits to the same approximately 887 kB image take on
+average 3.88 s before and 2.62 s after, with byte-identical readable output.
+This is a persistence measurement. The native replay runs also finish their
+identical 3,400-opportunity sample in 177.0 s and 132.4 s, respectively, with
+other workloads running. Reports are under `transfer-stall-20261119/` in
+the device artefacts.
 
 ### Idle wake and storage progress, 18 November 2026
 

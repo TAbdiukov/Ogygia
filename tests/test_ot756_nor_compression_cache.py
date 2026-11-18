@@ -18,7 +18,8 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 
 from ot756 import flash as module
-from ot756.flash import BASE,SECTOR_SIZE,SECTOR_COUNT,PROGRAM_TICKS,ERASE_TICKS,POLICY
+from ot756.flash import (BASE, SECTOR_SIZE, SECTOR_COUNT, FACTORY_START, FACTORY_SLOT_SIZE,
+                         FACTORY_SLOTS, PROGRAM_TICKS, ERASE_TICKS, POLICY)
 from phoneemu.errors import Trap
 from phoneemu.savestates import CP15,export_context,load_state,save_state
 from test_ot756_flash import synthetic_flash,unlock,program  # noqa:F401
@@ -37,9 +38,10 @@ def architecture(machine):
 
 def canonical_bytes(flash,sectors=None):
     sectors=flash.sectors if sectors is None else sectors
-    document=dict(format='ot756.nor-deltas',version=1,policy=POLICY,
+    document=dict(format='ot756.nor-deltas',version=2,policy=POLICY,
         firmware_sha256=flash.firmware_sha256,base=BASE,sector_size=SECTOR_SIZE,
-        sector_count=SECTOR_COUNT,sectors=[dict(index=i,
+        sector_count=SECTOR_COUNT,factory_slots=dict(base=FACTORY_START,size=FACTORY_SLOT_SIZE,
+        count=FACTORY_SLOTS),sectors=[dict(index=i,
         zlib=base64.b64encode(COMPRESS(data)).decode('ascii')) for i,data in sorted(sectors.items())])
     return json.dumps(document,separators=(',',':')).encode('utf-8')
 
@@ -76,8 +78,10 @@ def test_only_changed_sector_recompresses_but_every_completion_syncs_and_replace
         assert len(calls)==i+1  # Previously 1+2+3 compressions for these commits.
         assert f.path.read_bytes()==canonical_bytes(f)
     kept={i:f.sectors[i] for i in (1,2)}
+    saved_records={i:f._compressed_sectors[i][2] for i in kept}
     commit(f,0,2,0x0033)
     assert len(calls)==4 and all(f.sectors[i] is data for i,data in kept.items())
+    assert all(f._compressed_sectors[i][2] is record for i,record in saved_records.items())
     assert durable==['fsync','replace']*4 and f.completed_operations==4
     assert f.path.read_bytes()==canonical_bytes(f)
     assert set(f._compressed_sectors)==set(f.sectors)
@@ -129,7 +133,7 @@ def test_document_preview_is_pure_and_mutable_sources_never_use_immutable_cache(
     assert f.path.read_bytes()==old and f.sectors[0] is current
 
 
-@pytest.mark.parametrize('stage',('compress','dump','fsync','replace'))
+@pytest.mark.parametrize('stage',('compress','serialise','fsync','replace'))
 def test_failed_persistence_keeps_cache_disk_and_completion_unpublished(
         synthetic_flash,tmp_path,monkeypatch,stage):
     f=synthetic_flash(tmp_path/'failure.nv');commit(f,0);commit(f,1)
@@ -140,7 +144,7 @@ def test_failed_persistence_keeps_cache_disk_and_completion_unpublished(
         raise OSError('controlled persistence failure')
     with monkeypatch.context() as patch:
         if stage=='compress':patch.setattr(module.zlib,'compress',fail)
-        elif stage=='dump':patch.setattr(module.json,'dump',fail)
+        elif stage=='serialise':patch.setattr(module,'_compact_json',fail)
         else:patch.setattr(module.os,stage,fail)
         with pytest.raises(zlib.error if stage=='compress' else Trap):
             f.advance(PROGRAM_TICKS)

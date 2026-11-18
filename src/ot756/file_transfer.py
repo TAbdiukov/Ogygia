@@ -24,6 +24,15 @@ RECEIVE_RETURN, GUI_POLL_RETURN = 0x03E3D6A3, 0x03DF5CBB
 CREATE, WRITE, CLOSE = 0x03C43648, 0x03B2E80C, 0x03B2DD5C
 OPEN, READ = 0x03B2DCC8, 0x03B2E53E
 LOOKUP, FLUSH_QUERY, SLEEP = 0x03B31578, 0x03B35174, 0x03B7C0E8
+FILESYSTEM_LOCK = 0x0316084C
+# CREATE calls C41120, which closes the previous cached handle through CLOSE
+# and may wait for the filesystem mutex held by the original NOR worker.
+CREATE_WAIT_FRAME_SIZE = 0xE0
+CREATE_WAIT_RETURNS = {
+    0x24: 0x03B80F27, 0x2C: 0x03B81297, 0x34: 0x03B8126D,
+    0x3C: 0x03B7FA87, 0x40: 0x03B7FA2D, 0x5C: 0x03B7BF37,
+    0x64: 0x03B2DD77, 0x84: 0x03C41145, 0x94: 0x03C436CB, 0xDC: BOUNDARY | 1,
+}
 JAVA_INSTALL, JAVA_GLOBAL, JAVA_CONTEXT = 0x03B025BC, 0x033BE1AC, 0x033BE2F0
 JAVA_MODULE, JAVA_MESSAGE = 0x5002, 0x5318
 JAVA_CODE = ((JAVA_INSTALL, 0x36), (0x03CEEF5A, 0x28), (0x03CEEE96, 0x66),
@@ -39,6 +48,9 @@ CODE = ((0x254, 0x14), (0x03C417DA, 0x568), (CREATE, 0x2EE),
         # Receive peeks; only post-write acknowledgement removes a job. These
         # original paths make native queue-empty a durability fence.
         (0x14C6C, 0xCC), (0x03B6EFBC, 0x280), (0x03B71F14, 0xD8))
+CREATE_WAIT_CODE = ((0x03C41120, 0x40), (0x03C414CC, 8), (0x03B2E148, 4), (0x03B7BF28, 0x22),
+                    (0x03B6A048, 0x20), (0x03B7FA2C, 0x8C),
+                    (0x03B81240, 0x68), (0x03B80F0C, 0x24))
 SCRATCH, RESERVE, CHUNK = 0x400, 0x1000, 512
 WAKE_SCRATCH, WAKE_RESERVE = 8, 0x200
 TCB_CURRENT, IRQ_EPILOGUE = 0x2D30, (0x254, 0x258, 0x25C, 0x260, 0x264)
@@ -109,6 +121,7 @@ class NativeFileTransfer:
     """One bounded asynchronous native import, with full CPU restoration."""
     MAX_WAIT = 32768
     MAX_CALL = 32768
+    MAX_CREATE = 262144  # Absolute host bound, even if storage is making progress.
     MAX_FLUSH = 262144  # Host work limit across both native drain loops.
 
     def __init__(self, machine):
@@ -180,6 +193,12 @@ class NativeFileTransfer:
                 row.update(stage='cleanup', detail=detail, storage_commits=commits//64*64)
             elif phase == 'gui_wake':
                 row.update(stage='waiting', detail='Waking the phone’s file service with a native timer.')
+            elif phase == 'create':
+                row.update(stage='waiting', detail='The phone is opening the file.')
+                if w['create_storage_wait']:
+                    commits = w['create_nor_count']-w['storage_start']
+                    row.update(detail='The phone is finishing earlier storage work before opening the file.',
+                               storage_commits=commits//64*64)
             elif phase in ('verify_lookup', 'verify_open', 'read', 'verify_close'):
                 row.update(stage='verifying', completed=['sending', 'cleanup'],
                            detail='Reading back the original bytes and checking the end of the file.')
@@ -497,6 +516,9 @@ class NativeFileTransfer:
         work, m = self.active, self.machine
         self._code()
         work['phase'], work['call_started'] = phase, m.quanta
+        if phase == 'create':
+            work.update(create_storage_wait=False, create_progress=m.quanta,
+                        create_nor_count=getattr(m.flash, 'completed_operations', 0))
         for i, value in enumerate(stacked):
             self._put(i*4, value)
         for i, value in enumerate(args):
@@ -504,6 +526,38 @@ class NativeFileTransfer:
         m.cpu.set_reg(13, work['owner']['scratch'])
         m.cpu.set_reg(14, BOUNDARY | 1)
         m.cpu.branch(address | 1)
+
+    def _creator_waits_for_storage(self, owner):
+        """Identify the original storage mutex wait within this create call."""
+        try:
+            task = self._read(owner['tcb']+0x14, 0x16)
+            sp = int.from_bytes(task[:4], 'little')
+            if (task[0x15] != 4 or sp != owner['scratch']-CREATE_WAIT_FRAME_SIZE
+                    or int.from_bytes(task[0x10:0x14], 'little') != FILESYSTEM_LOCK+4
+                    or self._word(TCB_CURRENT) == owner['tcb']):
+                return False
+            frame = self._read(sp, CREATE_WAIT_FRAME_SIZE)
+            words = {offset: int.from_bytes(frame[offset:offset+4], 'little')
+                     for offset in (*CREATE_WAIT_RETURNS, 0, 4, 0x30, 0x48)}
+            return (all(words[offset] == address for offset, address in CREATE_WAIT_RETURNS.items())
+                    and words[0] == words[0x48] == owner['tcb']
+                    and words[4] == FILESYSTEM_LOCK and words[0x30] == FILESYSTEM_LOCK+4
+                    and self._word(FILESYSTEM_LOCK+4) == sp+0x44)
+        except ValueError:
+            return False
+
+    def _observe_creator(self, work):
+        m = self.machine
+        waiting = self._creator_waits_for_storage(work['owner'])
+        if waiting and not work['create_storage_wait']:
+            for address, count in CREATE_WAIT_CODE:
+                m.rom_library._original(address, count)
+            m.trace('host', 'file_transfer_creator_wait', path=work['request']['path'],
+                    quanta=m.quanta, nor=m.flash.completed_operations)
+        commits = getattr(m.flash, 'completed_operations', 0)
+        if waiting and work['create_storage_wait'] and commits > work['create_nor_count']:
+            work['create_progress'] = m.quanta
+        work.update(create_storage_wait=waiting, create_nor_count=commits)
 
     def _next_write(self):
         w = self.active
@@ -835,8 +889,16 @@ class NativeFileTransfer:
             self._handoff = None
             self._returned()
             return 'budget_exhausted'
-        if self.active is not None and m.quanta-self.active['call_started'] >= self.MAX_CALL:
-            self._fail('Native file operation exceeded its bounded work allowance; reset required')
+        if self.active is not None:
+            work = self.active
+            started = progress = work['call_started']
+            if work['phase'] == 'create':
+                self._observe_creator(work)
+                progress = work['create_progress']
+                if m.quanta-started >= self.MAX_CREATE:
+                    self._fail('Opening the file exceeded the total storage wait allowance; reset required')
+            if m.quanta-progress >= self.MAX_CALL:
+                self._fail('Native file operation exceeded its bounded work allowance; reset required')
         if self.requested is not None and self.active is None and m.quanta-self.requested['queued'] >= self.MAX_WAIT:
             row = dict(status='FAIL', error='Open the phone Home screen before sending a file',
                        path=self.requested['path'], size=len(self.requested['payload']),
