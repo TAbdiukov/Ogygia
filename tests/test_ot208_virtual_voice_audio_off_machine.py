@@ -56,10 +56,13 @@ def test_single_native_virtual_read_and_clock_gate_preserve_authority_and_old_hi
     assert compare(m,load_state(OT208Machine(firmware,profile),after))['equal']
 
 
-def test_loaded_budget_cannot_repeat_input_or_grant_the_following_afe_read(native):
+def test_loaded_budget_stays_spent_when_next_native_afe_confinement_starts(native):
     firmware,profile,_,_,after,*_=native;m=load_state(OT208Machine(firmware,profile),after);old=m.virtual_voice_audio_off_zero.snapshot()
     with pytest.raises(Trap):m.virtual_voice_audio_off_zero.read_override(0x80500208,2,pc=0x080D8EE8)
-    with pytest.raises(Trap):m.run(1,quantum=1)
+    assert m.run(1,quantum=1)=='budget_exhausted'
+    assert m.cpu.reg(15)==0x080D8EFA
+    assert m.opaque_voice_afe_off_clear._issued and m.opaque_voice_afe_off_clear.sequence_pending
+    assert m.board.afe._voice_audio_off_clear is None
     assert m.virtual_voice_audio_off_zero.snapshot()==old and m.board.config[0x80400020]==1
 
 

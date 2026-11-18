@@ -279,12 +279,40 @@ class NativeAudioProgrammingCycle:
         return self._fir.snapshot()
 
     def _med_snapshot(self):
-        return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             completed=len(self._med_records) == 4, captured_accesses=copy.deepcopy(self._med_records),
             mcu_configuration_reads=sum(r['direction'] == 'read' for r in self._med_records),
             mcu_configuration_writes=sum(r['direction'] == 'write' for r in self._med_records),
             shared_configuration_word=self.backing.get(CONFIGURATION), shared_pending_operation_word=self.backing.get(OPERATION),
             sequence_pending=False)
+        if self._notification is not None and (type(state['shared_pending_operation_word']) is not int
+                or state['shared_pending_operation_word'] != 1):
+            # A closed job retains the source hashed by its actual838 output.
+            # A later CPU stop changes the shared latch, not that past source.
+            operation = self._operation.snapshot()
+            notification = self._notification
+            last = self._med_records[-1] if self._med_records else None
+            _guard(type(state['shared_pending_operation_word']) is int
+                and state['shared_pending_operation_word'] == 0
+                and _matches(operation, dict(issued=True, completed=True,
+                    operation_board_store_validated=True, operation_global_store_observed=True,
+                    configuration_read_verified=True, configuration_board_store_validated=True,
+                    configuration_global_store_observed=True))
+                and _matches(operation.get('operation_partial_word'), dict(
+                    representative=1, known_mask=1, unknown_mask=0xFFFE))
+                and len(self._med_records) == 4
+                and _matches(last, dict(direction='write', address=CONFIGURATION,
+                    width=2, pc=0x080D8FF0))
+                and type(last.get('value')) is int and last['value'] in (0x900, 0x93C)
+                and _matches(notification, dict(address=VBI_PORT, width=2, value=0x838, pc=VBI_PC))
+                and type(notification.get('proof')) is dict,
+                'closed MED history requires its actual completed operation and notification')
+            historical = dict(state, shared_configuration_word=last['value'],
+                shared_pending_operation_word=1)
+            _guard(_digest(historical) == notification['proof'].get('med_sha256'),
+                'closed MED source differs from the digest captured by its original838 output')
+            state['shared_pending_operation_word'] = 1
+        return state
 
     def _admit_med(self, direction, address, width, value, pc, sp):
         index = len(self._med_records)

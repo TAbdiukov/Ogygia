@@ -3871,3 +3871,18 @@ this batch does not claim digit112, connected service or speech. Further
 AFE shutdown work remains outside this candidate. No cursor was used.
 
 The wired no-SIM phone returns to native Home after one accessory connection. The confirmed native callback saves the advanced AM consumer 8 and inherited R3 4 in separate frame slots. Its observed limiter receipt seals that same frame. The existing consumer-4 path retains identical records. The firmware executes the VAPDN24 and queued analog13 stores and restores 19,540 model nodes at frame 34. The LCD shows Plaats SIM, Opties, SOS and the headset icon. No key contact was added in this transition. The wired call remains open. The configured regression gate passed 120 cases with zero skips.
+
+The no-SIM speakerphone path now completes native Cancel and returns to Home.
+The original AFE halfword read, dual-observed bit0 clear and ordinary flag
+write converge at 080D978A. All 32,768 counterfactual upper-bit assignments
+establish confinement. Closed MED history validates against its own original
+838 receipt after the live latch clears. The full state then resumes to frame
+69 with the native Home handlers, ring28/28, released contacts, and zero route
+and speakerphone selectors. See no-sim-speaker-on-cancel.md. A connected call
+and speech remain open.
+
+The first frozen gate had 146 passes and one test fixture failure. That
+fixture selected the active playback row instead of the historical row that
+owned the voice route. The sole changed file in the corrected candidate is
+that test. It passes when selecting by the saved request identity, giving
+147 distinct configured passes and zero skips across both frozen scopes.

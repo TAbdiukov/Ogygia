@@ -73,7 +73,8 @@ OBSERVED_COPY_SEQUENCES_POLICY = 'coherent-native-boundary-observed-audio-copy-s
 OBSERVED_VLB_SEQUENCES_POLICY = 'coherent-native-boundary-observed-vlb-request-sequences-v61'
 VOICE_DAC_SHUTDOWN_POLICY = 'coherent-native-boundary-native-voice-dac-shutdown-v62'
 VAPDN_ROUTE_UPDATE_POLICY = 'coherent-native-boundary-native-vapdn-route-update-v63'
-POLICY = 'coherent-native-boundary-virtual-post-voice-zero-v64'
+VIRTUAL_POST_VOICE_ZERO_POLICY = 'coherent-native-boundary-virtual-post-voice-zero-v64'
+POLICY = 'coherent-native-boundary-native-voice-afe-off-clear-v65'
 
 
 def state_adapter():
@@ -94,6 +95,7 @@ CLASSES = tuple('ot208.' + name for name in (
     'opaque_voice_dac_shutdown.OpaqueVoiceDACShutdown',
     'opaque_vapdn_route_update.OpaqueVAPDNRouteUpdate',
     'virtual_voice_audio_off_zero.VirtualVoiceAudioOffZero',
+    'opaque_voice_afe_off_clear.OpaqueVoiceAFEOffClear',
     'virtual_headset_adc_input.VirtualHeadsetADCInput',
     'keypad.Keypad', 'uart.UARTController', 'uart.UARTChannel', 'rtc.RTCRegisters',
     'gpio.GPIO', 'download.DownloadPorts', 'lcd.LCDController',
@@ -213,6 +215,7 @@ EXCLUDED.update({
     'OpaqueVoiceDACShutdown': ('_image', '_read', '_regs', '_cpsr', '_sources', '_authored', '_record', '_clock'),
     'OpaqueVAPDNRouteUpdate': ('_image', '_read', '_regs', '_cpsr', '_sources', '_authored', '_clock'),
     'VirtualVoiceAudioOffZero': ('_image', '_read', '_regs', '_cpsr', '_source', '_word', '_clock'),
+    'OpaqueVoiceAFEOffClear': ('_image', '_read', '_regs', '_cpsr', '_source', '_word', '_record', '_clock'),
     'OT208Machine': ('instruction_meter', 'regions', 'variant_metadata', 'frame_events', 'at_interfaces',
         'remap_gate', 'frame_gate', 'deadline_gate', 'irq_unmask_gate', 'sleep_gate',
         'opaque_sequence_gate', 'opaque_debug_gate', '_bfe_setup_memory_hooks',
@@ -703,7 +706,7 @@ def _prior_schemas_with_vapdn_route_update(machine):
         for config,omitted in prior)
 
 
-def _prior_schemas(machine):
+def _prior_schemas_with_voice_audio_off_zero(machine):
     """Old profiles have no post-voice input capability or historical receipt."""
     if machine.profile.voice_audio_off_policy!='strict':
         return ()
@@ -715,6 +718,14 @@ def _prior_schemas(machine):
         result.append((dict(config,profile=profile),
             tuple(dict.fromkeys((*omitted,'virtual_voice_audio_off_zero')))))
     return tuple(result)
+
+
+def _prior_schemas(machine):
+    """An actual earlier virtual input never synthesizes its later CPU clear."""
+    prior=((dict(configuration(machine),state_policy=VIRTUAL_POST_VOICE_ZERO_POLICY),()),
+        *_prior_schemas_with_voice_audio_off_zero(machine))
+    return tuple((config,tuple(dict.fromkeys((*omitted,'opaque_voice_afe_off_clear'))))
+        for config,omitted in prior)
 
 
 def configuration_variants(machine):
@@ -824,6 +835,7 @@ def before_save(machine):
     _validate_voice_dac_shutdown(machine)
     _validate_vapdn_route_update(machine)
     _validate_voice_audio_off_zero(machine)
+    _validate_voice_afe_off_clear(machine)
     _validate_runtime_audio_profile(machine)
     _validate_vlb_profile_set(machine)
     _validate_headset_adc(machine)
@@ -895,6 +907,7 @@ def validate_archive(machine, manifest, blobs):
     _prepare_retry_scaffolds(machine, nodes)
     additions = set()
     missing_analog_fields = set()
+    legacy_voice_afe_clear = False
     legacy_bpi_output = False
     legacy_cold_receive = False
     prior_card_dma_field = False
@@ -907,6 +920,12 @@ def validate_archive(machine, manifest, blobs):
     legacy_vlb_sequence = False
     for config, omitted in _prior_schemas(machine):
         if manifest['identity']['configuration_sha256'] == sha256(_json(config)).hexdigest():
+            legacy_voice_afe_clear = True
+            if 'opaque_voice_afe_off_clear' in nodes[root['ref']]['attrs']:
+                raise ValueError('Legacy OT208 archive cannot supply a future AFE bit0 clear')
+            if config['state_policy'] == VIRTUAL_POST_VOICE_ZERO_POLICY:
+                additions.update(omitted)
+                break
             if 'virtual_voice_audio_off_zero' in nodes[root['ref']]['attrs']:
                 raise ValueError('Legacy OT208 archive cannot supply a future virtual post-voice input')
             if config['state_policy'] == VAPDN_ROUTE_UPDATE_POLICY:
@@ -1024,6 +1043,7 @@ def validate_archive(machine, manifest, blobs):
     machine._state_restore_contract['legacy_vlb_profile_set'] = legacy_vlb_profile_set
     machine._state_restore_contract['legacy_audio_copy_sequence'] = legacy_audio_copy_sequence
     machine._state_restore_contract['legacy_vlb_sequence'] = legacy_vlb_sequence
+    machine._state_restore_contract['legacy_voice_afe_clear'] = legacy_voice_afe_clear
     from .audio_epoch_state import prepare_scaffolds
     prepare_scaffolds(machine, manifest, additions)
     for node in nodes:
@@ -1081,6 +1101,10 @@ def validate_archive(machine, manifest, blobs):
                 if '_shutdown_zero' in missing_analog_fields and '_shutdown_zero' in node.get('attrs',{}):
                     raise ValueError('Legacy OT208 archive cannot supply future shutdown-zero history')
                 required.difference_update(missing_analog_fields)
+            elif cls.__name__ == 'AFEConfiguration' and legacy_voice_afe_clear:
+                if '_voice_audio_off_clear' in node.get('attrs', {}):
+                    raise ValueError('Legacy OT208 archive cannot supply future AFE clear authority')
+                required.discard('_voice_audio_off_clear')
             elif cls.__name__ == 'BPIRegisters' and legacy_bpi_output:
                 if 'output' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archives cannot supply the previously omitted BPI output')
@@ -1773,6 +1797,52 @@ def _validate_voice_audio_off_zero(machine, *, pristine=False):
         raise ValueError('Legacy OT208 state cannot reconstruct a supplied post-voice input')
 
 
+def _validate_voice_afe_off_clear(machine, *, pristine=False):
+    from .opaque_voice_afe_off_clear import OpaqueVoiceAFEOffClear, checked_clear_record
+    from phoneemu.errors import Trap
+    owner=machine.opaque_voice_afe_off_clear
+    afe=machine.board.afe
+    publication=afe._voice_audio_off_clear if afe is not None else None
+    if machine.virtual_voice_audio_off_zero is None:
+        if owner is not None or publication is not None:
+            raise ValueError('OT208 AFE clear lacks its actual post-voice input owner')
+        return
+    if (type(owner) is not OpaqueVoiceAFEOffClear or afe is None
+            or owner.enabled is not(machine.profile.mode=='ui-first')):
+        raise ValueError('OT208 AFE clear differs from its selected board')
+    for callback,target,method in ((owner._read,machine,'read'),
+            (owner._regs,machine.cpu,'reg'),
+            (owner._cpsr,machine,'voice_audio_off_cpsr'),
+            (owner._source,machine,'voice_afe_off_source_snapshot'),
+            (owner._word,machine,'voice_afe_off_authored_word'),
+            (owner._record,afe,'record_voice_audio_off_clear'),
+            (owner._clock,machine,'device_clock')):
+        if (getattr(callback,'__self__',None) is not target
+                or getattr(callback,'__func__',None) is not getattr(type(target),method)):
+            raise ValueError('OT208 AFE clear lost its native source binding')
+    owner.validate_state()
+    if publication is not None:
+        try:
+            checked_clear_record(publication)
+        except Trap as error:
+            raise ValueError('OT208 AFE publication lost its typed clear receipt') from error
+    if owner._published is not(publication is not None) or (publication is not None
+            and (owner._receipt!=publication or not(owner._board_store and owner._global_store)
+                or type(machine.board.config.get(0x80400020)) is not int
+                or machine.voice_afe_off_authored_word()!=(0,1))):
+        raise ValueError('OT208 AFE clear lost its independent CPU store publication')
+    producer=machine.opaque_vapdn_route_update
+    queued=type(producer._source) is dict and 'queued_output' in producer._source
+    if (queued and machine.board.config.get(0x80400020)==0
+            and (publication is None or machine.virtual_voice_audio_off_zero._request is None)):
+        raise ValueError('OT208 post-input AFE zero lacks its actual native clear receipt')
+    if any(tick is not None and tick>machine.device_clock()
+            for tick in (owner._read_tick,owner._store_tick,owner._flag_tick)):
+        raise ValueError('OT208 AFE clear is ahead of its native clock')
+    if pristine and (owner._issued or publication is not None or owner._parents is not None):
+        raise ValueError('Legacy OT208 state cannot reconstruct a native AFE clear')
+
+
 def _validate_runtime_audio_profile(machine, *, pristine=False, pristine_sequence=False):
     from .dsp_runtime_audio_copy import DSPRuntimeAudioCopy
     owner = machine.board.dsp_runtime_audio_copy
@@ -2067,6 +2137,8 @@ def after_load(machine):
         pristine=('opaque_vapdn_route_update' in contract.get('added_components', ())))
     _validate_voice_audio_off_zero(machine,
         pristine=('virtual_voice_audio_off_zero' in contract.get('added_components', ())))
+    _validate_voice_afe_off_clear(machine,
+        pristine=('opaque_voice_afe_off_clear' in contract.get('added_components', ())))
     _validate_runtime_audio_profile(machine,
         pristine=contract.get('legacy_audio_profile_copy', False),
         pristine_sequence=contract.get('legacy_audio_copy_sequence', False))

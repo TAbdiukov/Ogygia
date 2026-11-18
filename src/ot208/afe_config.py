@@ -47,6 +47,7 @@ class AFEConfiguration:
         self.retain_iir_request = retain_iir_request
         self.iir_request_count = 0
         self.iir_request_clears = 0
+        self._voice_audio_off_clear = None
         for address in ZERO_RESETS:
             self.backing.setdefault(address, 0)
         self.initialize_vlb_knowledge()
@@ -124,6 +125,15 @@ class AFEConfiguration:
         self.iir_request_count += 1
         self.vlb_masked_sets += 1
 
+    def record_voice_audio_off_clear(self, *, request):
+        """Publish the actual CPU bit0 clear; upper15 remain unknown."""
+        from .opaque_voice_afe_off_clear import checked_clear_publication
+        if self._voice_audio_off_clear is not None:
+            raise Trap('Unsupported OT208 repeated voice AFE-off publication')
+        record = checked_clear_publication(self.backing.get(0x80400020), request)
+        self._voice_audio_off_clear = record
+        self.backing[0x80400020] = 0
+        return True
 
     @staticmethod
     def _known(address):
@@ -140,6 +150,8 @@ class AFEConfiguration:
         self._width(address, width)
         if address in COEFFICIENTS:
             raise Trap(f'OT208 AFE coefficient is write-only: {address:#010x}')
+        if address == 0x80400020 and self._voice_audio_off_clear is not None:
+            raise Trap('OT208 AFE operation upper15 readback remains UNKNOWN after native bit0 clear')
         if address not in self.backing:
             raise Trap(f'OT208 AFE configuration has no established reset/native value: {address:#010x}')
         value = self.backing[address]
@@ -154,6 +166,8 @@ class AFEConfiguration:
         if not self._known(address):
             return False
         self._width(address, width)
+        if address == 0x80400020 and self._voice_audio_off_clear is not None:
+            raise Trap('Unsupported OT208 later AFE operation after native bit0 clear')
         if address == 0x80400020 and self.backing.get(address) == 1:
             # The separate bounded owner captured an MCU start request. This
             # does not establish a quiescent engine or permit a passive stop.
@@ -186,7 +200,7 @@ class AFEConfiguration:
         return True
 
     def snapshot(self):
-        return dict(policy='passive exact halfword configuration; optional write-only request retention; active AFE unsupported',
+        result = dict(policy='passive exact halfword configuration; optional write-only request retention; active AFE unsupported',
                     registers={f'{address:08x}': self.backing[address]
                                for address in sorted(WRITES) if address in self.backing},
                     coefficient_registers=45, coefficient_readback='write-only; diagnostic',
@@ -208,6 +222,13 @@ class AFEConfiguration:
                         observed_0900='ADITHON1 plus BYPASS10; known operation controls off',
                         effects='retained R/W configuration only; no DAC operation, samples, status or IRQ'),
                     audio_output_and_interrupt_generation='unsupported')
+        if self._voice_audio_off_clear is not None:
+            from copy import deepcopy
+            result['voice_audio_off_clear'] = dict(count=1,
+                captured_request=deepcopy(self._voice_audio_off_clear),
+                representative=0, known_mask=1, unknown_mask=0xFFFE,
+                effects='CPU bit0 clear only; no engine completion, samples or IRQ')
+        return result
 
 
 EQ_READ_PC = 0x080DA5D6

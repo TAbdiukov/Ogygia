@@ -8,7 +8,7 @@ still require evidence.
 
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
-| Absent | Disconnected | Verified native UI/control/cancel-return cycle; connected call/speech open | Partial: native speaker-on and Cancel confirmations/transport; routing/return pending |
+| Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
 | Absent | Connected | Recognized stable native Home with headset icon; call pending | Open |
 | Local TEST SIM | Disconnected | Partial: native `11` visible/released; `112` and call pending | Open |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
@@ -36,9 +36,10 @@ not establish an accepted outgoing call.
   and release then displays “Luidspreker is aan” (screen272F, frame63).
   Native RSK then displays “Oproep geannuleerd” (screen272E, frame68), with
   both08E7 cancellation messages and native08E8 replies captured. These
-  confirm outgoing, speaker-on and cancellation UI, while full route/return,
-  speech and connection checks remain separate. See
-  [repeated native control reads](voice-analog-native13-repeated.md).
+  confirm outgoing, speakerphone and cancellation UI. Native cleanup then
+  restores the Home frame, softkey handlers and drained key ring with route
+  and speakerphone selectors at zero. See
+  [speakerphone cancellation and Home return](no-sim-speaker-on-cancel.md).
 - The SIM lane's [second stop](second-wt-registered-stop.md) follows the actual
   player127D8 and completes seven notifications/42 inputs. Subsequent cleanup
   must retain that identity and the original native storage history.
