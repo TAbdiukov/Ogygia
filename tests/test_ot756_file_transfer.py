@@ -468,6 +468,102 @@ def test_save_refuses_a_stop_handoff_before_the_scratch_borrow(host):
     assert h.s.requested is not None and not h.writes
 
 
+@pytest.fixture
+def sleeping_gui(host, monkeypatch):
+    h = host
+    saved = h.sp-0x50
+    for offset, value in ((0, h.tcb), (8, h.tcb), (0x24, 0x03B80F27),
+            (0x2C, 0x03B81297), (0x30, h.channel+12), (0x34, 0x03B8126D),
+            (0x38, h.sp+32), (0x3C, 0x03B7FCEB), (0x40, h.channel),
+            (0x4C, 0x1B94B), (0x50, h.sp+32), (0x58, h.channel+12),
+            (0x6C, module.RECEIVE_RETURN)):
+        h.put(saved+offset, value)
+    h.put(h.tcb+0x14, saved)
+    h.put(h.tcb+0x20, h.channel+12)
+    h.put(h.tcb+0x29, 4, 1)
+    h.put(h.channel+12, 0x10001)
+    h.put(h.channel+16, h.tcb)
+    from ot756.gui_wake import GUI_TIMER_RECEIPTS
+    for address in GUI_TIMER_RECEIPTS:
+        h.put(address, 0xFFFF, 2)
+
+    worker, base, sp, channel = 0x1EBC, 0x0314B0D4, 0x0314B334, 0x031496A8
+    for address, value in ((worker+0x18, base), (worker+0x1C, 0x2BC),
+                           (base, 0x03B8074D), (0x2D30, worker), (sp, sp+32),
+                           (sp+8, channel+12), (sp+28, 0x03B80781)):
+        h.put(address, value)
+    h.put(sp-8, b'WAKE-OLD')
+    for register, value in ((4, channel), (7, sp+32), (13, sp)):
+        h.m.cpu.set_reg(register, value)
+    monkeypatch.setattr(h.s, '_wake_code', lambda: None)
+    source = h.root/'Test.jpg'
+    source.write_bytes(b'payload')
+    h.s.request(source)
+    h.worker_sp, h.gui_saved = sp, saved
+    return h
+
+
+def test_sleeping_gui_wakes_once_through_original_timer_before_import(sleeping_gui):
+    h = sleeping_gui
+    origin, memory = h.m.cpu.save(), dict(h.memory)
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending == ('stop', h.s._begin_token)
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    assert h.s.active['phase'] == 'gui_wake' and h.s.progress['stage'] == 'waiting'
+    assert h.m.cpu.reg(15) == module.GUI_TIMER
+    assert tuple(h.m.cpu.reg(i) for i in range(4)) == (1, 3, 0, 1)
+    assert h.m.read(h.worker_sp-8, 4) == b'\3\0\0\0'
+    assert module.borrowed(h.m)
+    with pytest.raises(ValueError, match='Finish sending'):
+        module.before_save(h.m)
+
+    returned(h, result=0x31)
+    assert h.s.busy and not module.borrowed(h.m) and h.s.active is None
+    assert vars(h.m.cpu) == origin and h.memory == memory
+    assert h.s.requested['wake_timer_id'] == 0x31
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending is None  # A later worker receive cannot book another timer.
+
+    h.put(0x2D30, h.tcb)
+    for register, value in ((4, h.channel), (7, h.sp+32), (13, h.sp)):
+        h.m.cpu.set_reg(register, value)
+    packet = bytearray(24)
+    packet[12:16] = (0x6000).to_bytes(4, 'little')
+    packet[16:18] = b'\x31\0'
+    packet[20:22] = b'\x01\x03'
+    h.put(h.sp+36, 0x03002000)
+    h.put(0x03002000, bytes(packet))
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending == ('stop', h.s._begin_token)
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    assert h.s.active['phase'] == 'create'
+    h.put(0x03002000+20, 2, 1)
+    with pytest.raises(Trap, match='GUI timer packet changed'):
+        returned(h, result=5)
+
+
+@pytest.mark.parametrize('alteration', ('unproven-wait', 'bad-timer-id', 'gui-ran'))
+def test_wake_refuses_unproved_wait_and_unsafe_return(sleeping_gui, alteration):
+    h = sleeping_gui
+    if alteration == 'unproven-wait':
+        h.put(h.gui_saved+0x24, 0, 4)
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    if alteration == 'unproven-wait':
+        assert h.m.pending is None and not h.writes and not module.borrowed(h.m)
+        return
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    with pytest.raises(Trap, match='reset required'):
+        if alteration == 'bad-timer-id':
+            returned(h, result=0xFFFF)
+        else:
+            h.put(0x2D30, h.tcb)
+            h.s._guard(h.m.uc, 0x12340, 2, None)
+    assert module.borrowed(h.m) and not h.s.requested['wake_timer_id']
+
+
 @pytest.mark.parametrize('owner', ('at', 'typing'))
 def test_another_active_native_borrow_prevents_file_admission(host, owner):
     from ot756 import native_at, text_input
@@ -594,5 +690,18 @@ def test_native_import_rejects_changed_original_code(controlled_library, address
         m.memory.write_code(address, bytes(2))
         with pytest.raises((ValueError, Trap)):
             s._code()
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize('address', (module.GUI_TIMER, 0x03DF5590, 0x1BC14))
+def test_file_wake_rejects_changed_timer_code(controlled_library, address):
+    m = controlled_library
+    s = module.NativeFileTransfer(m)
+    try:
+        s._wake_code()
+        m.memory.write_code(address, bytes(2))
+        with pytest.raises((ValueError, Trap)):
+            s._wake_code()
     finally:
         s.close()

@@ -15,9 +15,12 @@ from unicorn import UC_HOOK_CODE
 from phoneemu.errors import Trap
 from .native_at import architecture
 from .firmware import IMAGE_SHA256
+from .gui_wake import (COPIED_TIMER_CODE, GUI_CHANNEL, GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS,
+                       WAKE_CODE, blocked_gui, timer_packet, timer_receipt_in_use,
+                       timer_receipts_idle)
 
-BOUNDARY, GUI_ENTRY = 0x1B930, 0x03E3D585
-RECEIVE_RETURN, GUI_POLL_RETURN, GUI_CHANNEL = 0x03E3D6A3, 0x03DF5CBB, 0x032A69E4
+BOUNDARY = 0x1B930
+RECEIVE_RETURN, GUI_POLL_RETURN = 0x03E3D6A3, 0x03DF5CBB
 CREATE, WRITE, CLOSE = 0x03C43648, 0x03B2E80C, 0x03B2DD5C
 OPEN, READ = 0x03B2DCC8, 0x03B2E53E
 LOOKUP, FLUSH_QUERY, SLEEP = 0x03B31578, 0x03B35174, 0x03B7C0E8
@@ -37,6 +40,8 @@ CODE = ((0x254, 0x14), (0x03C417DA, 0x568), (CREATE, 0x2EE),
         # original paths make native queue-empty a durability fence.
         (0x14C6C, 0xCC), (0x03B6EFBC, 0x280), (0x03B71F14, 0xD8))
 SCRATCH, RESERVE, CHUNK = 0x400, 0x1000, 512
+WAKE_SCRATCH, WAKE_RESERVE = 8, 0x200
+TCB_CURRENT, IRQ_EPILOGUE = 0x2D30, (0x254, 0x258, 0x25C, 0x260, 0x264)
 MAX_BYTES = 1024 * 1024 - 1
 # Native media types from C417DA/C41D42. Unsupported types stay explicit.
 FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
@@ -169,7 +174,12 @@ class NativeFileTransfer:
                           'The phone is reclaiming flash space.' if busy == 1 else
                           'The phone is saving queued changes.' if busy == 2 else
                           'Waiting for the phone to finish its storage work.')
-                row.update(stage='cleanup', detail=detail)
+                # Use the actual durable NOR counter. Report a lower bound to
+                # avoid redrawing the panel for every individual word.
+                commits = getattr(self.machine.flash, 'completed_operations', 0)-w['storage_start']
+                row.update(stage='cleanup', detail=detail, storage_commits=commits//64*64)
+            elif phase == 'gui_wake':
+                row.update(stage='waiting', detail='Waking the phone’s file service with a native timer.')
             elif phase in ('verify_lookup', 'verify_open', 'read', 'verify_close'):
                 row.update(stage='verifying', completed=['sending', 'cleanup'],
                            detail='Reading back the original bytes and checking the end of the file.')
@@ -188,6 +198,8 @@ class NativeFileTransfer:
                                if receipt['status'] != 'PASS' else
                                "Open JBlend's All view to run the installed app." if receipt.get('installed') else
                                'The file was saved and its original bytes were verified.'))
+        elif self.requested is not None and self.requested['wake_timer_id'] is not None:
+            row['detail'] = 'Waiting for the phone to receive its wake timer.'
         if self.machine.halted is not None and self.busy:
             row.update(stage='error', active=False, error=str(self.machine.halted),
                        detail='Reset or load the phone before trying again.')
@@ -234,7 +246,7 @@ class NativeFileTransfer:
         """Queue a fresh request, retaining the originally selected immutable bytes."""
         m = self.machine
         self.requested = dict(request, queued=m.quanta, verify_only=verify_only,
-                              post_install=post_install)
+                              post_install=post_install, wake_timer_id=None)
         if self.hook is None:
             self.hook = m.uc.hook_add(UC_HOOK_CODE, self._boundary, begin=BOUNDARY, end=BOUNDARY)
         m.trace('host', 'file_transfer_queued', path=request['path'], size=len(request['payload']),
@@ -307,6 +319,14 @@ class NativeFileTransfer:
             raise ValueError('Native JBlend installation channel is unavailable')
         return channels[0]
 
+    def _wake_code(self):
+        m = self.machine
+        for start, end in WAKE_CODE:
+            m.rom_library._original(start, end-start)
+        address, offset, size = COPIED_TIMER_CODE
+        if m.read(address, size) != m.firmware.data[offset:offset+size]:
+            raise ValueError('Native file-transfer timer booking code differs')
+
     def _owner(self):
         m, c = self.machine, self.machine.cpu
         from .native_at import borrowed as at_borrowed
@@ -317,18 +337,28 @@ class NativeFileTransfer:
                 or self._read(0x2D34, 2) != b'\0\0' or m.board.interrupts.depth):
             return None
         pool, count, stride = (self._word(a) for a in (0x660, 0x664, 0x668))
-        tcb, sp = self._word(0x2D30), c.reg(13)
+        tcb, sp = self._word(TCB_CURRENT), c.reg(13)
         if ((pool, count, stride) != (0x1A3C, 50, 0x40)
-                or not pool <= tcb < pool + count * stride or (tcb-pool) % stride or sp & 7):
+                or not pool <= tcb < pool + count * stride or (tcb-pool) % stride or sp & 3):
             return None
         base, size = self._word(tcb+0x18), self._word(tcb+0x1C)
-        if not base + RESERVE + SCRATCH <= sp < sp+32 <= base+size:
+        if not 0 < size <= 0x100000 or base & 3:
+            return None
+        entry = self._word(base)
+        is_gui = entry == GUI_ENTRY
+        scratch = SCRATCH if is_gui else WAKE_SCRATCH
+        reserve = RESERVE if is_gui else WAKE_RESERVE
+        low = sp-scratch-reserve
+        if not base <= low < sp < sp+32 <= base+size:
             return None
         self._read(base, size)
-        if self._word(base) != GUI_ENTRY or self._word(base+size-12) != 0x03B80EF3:
+        if is_gui and (sp & 7 or self._word(base+size-12) != 0x03B80EF3):
+            return None
+        if not is_gui and (self.requested['wake_timer_id'] is not None
+                           or not timer_receipts_idle(self._read)):
             return None
         from .machine import COPY_RANGES
-        if any(sp-RESERVE-SCRATCH < a+n and a < sp+32 for a, _, n in COPY_RANGES):
+        if any(low < a+n and a < sp+32 for a, _, n in COPY_RANGES):
             return None
         output, channel = c.reg(7), c.reg(4)
         descriptor = m.read(0x03B848A8, 16)
@@ -337,18 +367,34 @@ class NativeFileTransfer:
         if (channel < first or (channel-first) % 0x28 or (channel-first)//0x28 > limit
                 or int.from_bytes(frame[:4], 'little') != output
                 or int.from_bytes(frame[8:12], 'little') != channel+12
-                or int.from_bytes(frame[28:32], 'little') != RECEIVE_RETURN
-                or output != sp+32 or self._word(output+12) != GUI_POLL_RETURN
-                or (channel-first)//0x28 != int.from_bytes(self._read(GUI_CHANNEL, 2), 'little')
-                or not (output+12 <= sp-RESERVE-SCRATCH or output >= sp+32)):
+                or not (output+12 <= low or output >= sp+32)):
             return None
         self._read(channel, 0x28)
         original_output = self._read(output, 12)
         if original_output[0] not in (0, 1, 2):
             return None
+        channel_index = (channel-first)//0x28
+        packet, gui = None, None
+        wrapper_size = 12
+        if is_gui:
+            if (int.from_bytes(frame[28:32], 'little') != RECEIVE_RETURN
+                    or output != sp+32 or self._word(output+12) != GUI_POLL_RETURN
+                    or channel_index != int.from_bytes(self._read(GUI_CHANNEL, 2), 'little')):
+                return None
+            packet = timer_packet(self._read, original_output, low, sp+32)
+            if packet is not None and packet['matched']:
+                return None  # An original animation timer keeps its native handler.
+            wrapper_size = 16
+        else:
+            gui = blocked_gui(self._read, descriptor, pool, count, stride)
+            if gui is None:
+                return None
+        self._read(TCB_CURRENT, 6)
         return dict(tcb=tcb, sp=sp, base=base, size=size, frame=frame,
-                    output=output, original_output=original_output, scratch=sp-SCRATCH,
-                    wrapper=self._read(output, 16), channel_index=(channel-first)//0x28)
+                    entry=entry, output=output, scratch=sp-scratch, scratch_size=scratch,
+                    reserve=reserve, wrapper=self._read(output, wrapper_size),
+                    channel_index=channel_index, gui=gui, timer_packet=packet,
+                    tcb_bytes=tcb.to_bytes(4, 'little'))
 
     def _boundary(self, uc, address, width, data):
         m, c = self.machine, self.machine.cpu
@@ -383,11 +429,19 @@ class NativeFileTransfer:
         if work is None:
             return
         owner, m = work['owner'], self.machine
-        switching = 0x03B80F14 <= address < 0x03B80F26 or 0x03B69FC0 <= address < 0x03B69FD0
-        irq_return = self._irq_stack_return(address, width)
-        if (self._word(0x2D30) == owner['tcb'] and m.cpu.cpsr & 31 == 0x13
-                and self._read(0x2D35, 1) == b'\0' and not switching and not irq_return
-                and not owner['scratch']-RESERVE <= m.cpu.reg(13) <= owner['scratch']):
+        # These fixed, prevalidated low-RAM bytes are live. Most storage work
+        # runs on other tasks and needs no host CPU register access.
+        gate = m.read(TCB_CURRENT, 6)
+        gui = owner['gui']
+        if gui is not None and int.from_bytes(gate[:4], 'little') == gui['tcb']:
+            self._fail('Native GUI scheduled before file-transfer wake restored; reset required')
+        if self._irq_exit is not None or address in IRQ_EPILOGUE:
+            if self._irq_stack_return(address, width):
+                return
+        if (gate[5] == 0 and gate[:4] == owner['tcb_bytes']
+                and not (0x03B80F14 <= address < 0x03B80F26 or 0x03B69FC0 <= address < 0x03B69FD0)
+                and m.cpu.cpsr & 31 == 0x13
+                and not owner['scratch']-owner['reserve'] <= m.cpu.reg(13) <= owner['scratch']):
             self._fail('Native file API exceeded its owned task stack reserve')
 
     def _irq_stack_return(self, address, width):
@@ -398,7 +452,7 @@ class NativeFileTransfer:
         therefore retain IRQ-workspace SP while the ordinary depth is zero.
         The complete root save frame must still belong to this borrowed call.
         """
-        sequence = (0x254, 0x258, 0x25C, 0x260, 0x264)
+        sequence = IRQ_EPILOGUE
         m, c, o = self.machine, self.machine.cpu, self.active['owner']
         if (address not in sequence or width != 4 or c.cpsr & 0xBF != 0x93
                 or self._word(0x2D30) != o['tcb'] or c.reg(4) != 0x2D35
@@ -408,7 +462,7 @@ class NativeFileTransfer:
             return False
         m.rom_library._original(0x254, 0x14)
         root = self._word(0x3C3F8)
-        if not o['scratch']-RESERVE <= root < root+0x34 <= o['scratch']:
+        if not o['scratch']-o['reserve'] <= root < root+0x34 <= o['scratch']:
             self._irq_exit = None
             return False
         frame = self._read(root, 0x34)
@@ -435,7 +489,7 @@ class NativeFileTransfer:
     def _put(self, offset, value):
         if type(value) is int:
             value = value.to_bytes(4, 'little')
-        if offset < 0 or offset+len(value) > SCRATCH:
+        if offset < 0 or offset+len(value) > self.active['owner']['scratch_size']:
             self._fail('File-transfer argument exceeds its owned scratch extent')
         self.machine.write(self.active['owner']['scratch']+offset, value)
 
@@ -469,6 +523,7 @@ class NativeFileTransfer:
         if w['flush_started'] is None:
             w['flush_started'] = self.machine.quanta
         w['flush_following'] = following
+        w['last_flush_busy'] = None
         w['flush_history'].append(dict(started=self.machine.quanta, following=following,
                                       queries=0, sleeps=0, busy={0: 0, 1: 0, 2: 0, 3: 0}))
         self._query_flush()
@@ -493,18 +548,48 @@ class NativeFileTransfer:
         w, m = self.active, self.machine
         o = w['owner']
         if (self._word(o['tcb']+0x18) != o['base'] or self._word(o['tcb']+0x1C) != o['size']
-                or self._word(o['base']) != GUI_ENTRY or self._word(o['base']+o['size']-12) != 0x03B80EF3
-                or self._read(o['sp'], 32) != o['frame'] or self._read(o['output'], 16) != o['wrapper']
-                or int.from_bytes(self._read(GUI_CHANNEL, 2), 'little') != o['channel_index']):
+                or self._word(o['base']) != o['entry']
+                or self._read(o['sp'], 32) != o['frame']
+                or self._read(o['output'], len(o['wrapper'])) != o['wrapper']
+                or (o['gui'] is None and (self._word(o['base']+o['size']-12) != 0x03B80EF3
+                    or int.from_bytes(self._read(GUI_CHANNEL, 2), 'little') != o['channel_index']))):
             self._fail('Native file-transfer retained receive frame/output changed')
+        packet = o['timer_packet']
+        if packet is not None and (self._read(packet['address'], 24) != packet['signature']
+                                   or timer_receipt_in_use(self._read, packet['timer_id'])):
+            self._fail('Native file-transfer GUI timer packet changed or matched an animation receipt')
 
-    def _finish(self, error=None):
+    def _restore_call(self):
         w, m = self.active, self.machine
         self._retained()
         self.machine.write(w['owner']['scratch'], w['scratch_before'])
         m.cpu.restore(w['saved'])
         if architecture(m.cpu) != w['architecture']:
             self._fail('Native file-transfer CPU/banks/CP15 restoration differs')
+        del _borrowed[m]
+        m.uc.hook_del(self.guard_hook)
+        self.guard_hook = None
+        self.active = None
+
+    def _wake_returned(self, timer_id):
+        w, m = self.active, self.machine
+        gui = w['owner']['gui']
+        self._wake_code()
+        if (not 0 <= timer_id < 0xFFFF
+                or not timer_receipts_idle(self._read)
+                or self._word(gui['tcb']+0x14) != gui['saved']
+                or self._word(gui['tcb']+0x18) != gui['base']
+                or self._word(gui['tcb']+0x1C) != gui['size']
+                or self._read(gui['saved'], len(gui['chain'])) != gui['chain']):
+            self._fail('Native file-transfer wake timer or blocked GUI frame changed; reset required')
+        self._restore_call()
+        self.requested['wake_timer_id'] = timer_id
+        m.trace('host', 'file_transfer_gui_wake', timer_id=timer_id,
+                full_cpu_restored=True, path=self.requested['path'])
+
+    def _finish(self, error=None):
+        w, m = self.active, self.machine
+        self._restore_call()
         row = dict(status='FAIL' if error else 'PASS', path=w['request']['path'],
                    size=len(w['request']['payload']), sha256=w['request']['sha256'],
                    file_id=w.get('file_id'), verified=w['verified'], error=error,
@@ -543,10 +628,7 @@ class NativeFileTransfer:
             self._java_observer = None
         self.last_result = row
         self.recent.append(row)
-        self.active = self.requested = None
-        del _borrowed[m]
-        m.uc.hook_del(self.guard_hook)
-        self.guard_hook = None
+        self.requested = None
         m.trace('host', 'file_transfer_finished', **row)
 
     def _poll_java(self):
@@ -580,8 +662,11 @@ class NativeFileTransfer:
     def _returned(self):
         w, m = self.active, self.machine
         self._code()
-        self._retained()
         result, phase = m.cpu.reg(0), w['phase']
+        if phase == 'gui_wake':
+            self._wake_returned(result)
+            return
+        self._retained()
         s = w['owner']['scratch']
         if result != 0 and phase not in ('flush_sleep', 'java_install'):
             error = f'Phone file {phase} failed ({result:#x})'
@@ -717,15 +802,22 @@ class NativeFileTransfer:
             owner = self._owner()
             if owner is None:
                 return 'budget_exhausted'
+            if owner['gui'] is not None:
+                self._wake_code()
             saved = m.cpu.save()
             self.active = dict(owner=owner, saved=saved, architecture=architecture(m.cpu, saved),
-                               scratch_before=self._read(owner['scratch'], SCRATCH), request=self.requested,
+                               scratch_before=self._read(owner['scratch'], owner['scratch_size']),
+                               request=self.requested,
                                started=m.quanta, irqs=m.irq_entries, offset=0, verified=0, handle=None,
+                               storage_start=getattr(m.flash, 'completed_operations', 0),
                                flush_started=None, flush_history=[])
             _borrowed[m] = True
             self.guard_hook = m.uc.hook_add(UC_HOOK_CODE, self._guard)
             s = owner['scratch']
-            if self.requested['verify_only']:
+            packet = owner['timer_packet']
+            if owner['gui'] is not None:
+                self._call('gui_wake', GUI_TIMER, GUI_TIMER_ARGS[:4], GUI_TIMER_ARGS[4:])
+            elif self.requested['verify_only']:
                 self._begin_flush('verify_open')
             else:
                 self._put(64, self.requested['stem'].encode('ascii')+b'\0')
@@ -733,6 +825,9 @@ class NativeFileTransfer:
                 self._put(132, 0xFFFFFFFF)
                 self._call('create', CREATE, (s+64, self.requested['category'], 0, self.requested['media']),
                            (0, s+128, s+132))
+            if packet is not None and packet['timer_id'] == self.requested['wake_timer_id']:
+                m.trace('host', 'file_transfer_gui_wake_received', timer_id=packet['timer_id'],
+                        path=self.requested['path'])
             return 'budget_exhausted'
         if result is self._return_token:
             if self._handoff != 'return' or m.pending is not None or self.active is None:

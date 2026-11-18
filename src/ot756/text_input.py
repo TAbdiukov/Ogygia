@@ -21,6 +21,8 @@ from unicorn.arm_const import UC_ARM_REG_CP_REG
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from phoneemu.savestates import CP15, export_context
+from .gui_wake import (GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS, GUI_TIMER_RECEIPTS, WAKE_CODE,
+                       COPIED_TIMER_CODE, blocked_gui, timer_packet)
 from .text_targets import (_ram, focused_text_target, BROWSER_PRIORITY_QUEUE,
                            BROWSER_DISPATCH_BUSY)
 
@@ -28,9 +30,7 @@ POLICY = 'ot756-host-original-editor-and-browser-input-v2'
 BROWSER_POST = 0x03EC2710
 IMAGE_SHA256 = 'fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880'
 COMMIT, INSERT, REFRESH = 0x03E60E76, 0x03E62D4E, 0x03DF4A24
-GUI_TIMER = 0x03E38BD8
-GUI_TIMER_RECEIPTS = (0x033C9EF0, 0x033C9EEC, 0x033C9EEE)
-BOUNDARY, GUI_ENTRY = 0x0001B930, 0x03E3D585
+BOUNDARY = 0x0001B930
 TCB_CURRENT, NATIVE_DEPTH = 0x2D30, 0x2D35
 # Half-open original spans include literal pools and complete primary paths.
 # Selected descriptor, editor, receive, and timer paths are checked again before
@@ -54,16 +54,8 @@ BROWSER_CODE = ((0x03E6E424,0x03E6E4D4),(0x03EC2630,0x03EC2980),
     (0x03FBF238,0x03FBF260),(0x03F7D0B8,0x03F7D0DC),
     (0x03DFD7C8,0x03DFD808),(0x03E3ECDA,0x03E3ECEC),
     (0x03D5FB58,0x03D5FC0E))
-# Original GUI timer allocation/expiry and ignored timer-receipt consumer.
-WAKE_CODE = ((0x03E38BD8, 0x03E38C04), (0x03E3D5B4, 0x03E3D7DC),
-             (0x03DF4EDC, 0x03DF4F02), (0x03DF5590, 0x03DF55D6),
-             (0x03DF5A66, 0x03DF5D22), (0x03B7D944, 0x03B7D9E0),
-             (0x03B6A0A8, 0x03B6A0D4), (0x03B7FCB8, 0x03B7FD44),
-             (0x03B81240, 0x03B812A8), (0x03B80F0C, 0x03B80F30),
-             (0x03B69FC0, 0x03B69FD8), (0x03B6B6D4, 0x03B6B728),
-             (0x03B7F504, 0x03B7F524))
-# Complete copied receive implementation, including its literal pool.
-COPIED_CODE = ((0x1B838, 0xFDAD94, 0x128), (0x1BC14, 0xFDB170, 0xB4))
+# Complete copied receive and timer implementations, including literal pools.
+COPIED_CODE = ((0x1B838, 0xFDAD94, 0x128), COPIED_TIMER_CODE)
 _owners = WeakKeyDictionary()  # Weak values too: no Machine/adapter retention cycle.
 _borrowed = WeakKeyDictionary()  # Present from actual borrow until full native restoration.
 _unfinished = WeakKeyDictionary()  # A discarded borrowed CPU can never be saved.
@@ -196,46 +188,8 @@ class NativeTextInput:
         return int.from_bytes(self._read(address, size), 'little')
 
     def _blocked_gui(self, pool, count, stride):
-        """Prove the GUI is suspended in its original indefinite receive.
-
-        The saved ARM/context-switch and four native wait frames are joined
-        to the channel and task allocation. No captured task memory is changed.
-        """
-        matches = []
-        for tcb in range(pool, pool + count * stride, stride):
-            base, size = self._integer(tcb+0x18, 4), self._integer(tcb+0x1C, 4)
-            if (not 0 < size <= 0x100000 or base & 3
-                    or self._integer(base, 4) != GUI_ENTRY):
-                continue
-            saved = self._integer(tcb+0x14, 4)
-            if (self._integer(tcb+0x29, 1) != 4 or saved & 3
-                    or not base <= saved < saved+0x7C <= base+size):
-                return None
-            chain = self._read(saved, 0x7C, 4)
-            word = lambda offset: int.from_bytes(chain[offset:offset+4], 'little')
-            receive, output, channel = saved+0x50, saved+0x70, word(0x40)
-            if (self._integer(tcb+0x20, 4) != channel+0x0C
-                    or word(0) != tcb or word(8) != tcb
-                    or word(0x24) != 0x03B80F27 or word(0x2C) != 0x03B81297
-                    or word(0x30) != channel+0x0C or word(0x34) != 0x03B8126D
-                    or word(0x38) != output or word(0x3C) != 0x03B7FCEB
-                    or word(0x4C) != 0x0001B94B
-                    or word(0x50) != output or word(0x58) != channel+0x0C
-                    or word(0x6C) != 0x03E3D6A3
-                    or self._integer(channel+0x0C, 4) != 0x00010001
-                    or self._integer(channel+0x10, 4) != tcb):
-                return None
-            descriptor = self.machine.read(0x03B848A8, 0x10)
-            bound, channel_base = int.from_bytes(descriptor[:2], 'little'), int.from_bytes(descriptor[8:12], 'little')
-            delta = channel-channel_base
-            if (delta < 0 or delta % 0x28 or delta//0x28 > bound
-                    or delta//0x28 != self._integer(0x032A69E4, 2)):
-                return None
-            self._read(base, size, 4)
-            matches.append(dict(tcb=tcb, base=base, size=size, saved=saved,
-                                receive=receive, output=output, channel=channel,
-                                chain=chain))
-        return matches[0] if len(matches) == 1 else None
+        return blocked_gui(lambda a, n: self._read(a, n, n if n < 4 else 4),
+                           self.machine.read(0x03B848A8, 0x10), pool, count, stride)
 
     def _safe_boundary(self):
         m, cpu = self.machine, self.cpu
@@ -291,23 +245,12 @@ class NativeTextInput:
         if (native_output[0] not in (0, 1, 2)
                 or not (output+12 <= sp-reserve or output >= sp+32)):
             return None
-        timer_packet = None
-        if gui_task and native_output[0] == 1:
-            packet_address = int.from_bytes(native_output[4:8], 'little')
-            header = self._read(packet_address, 16, 4)
-            if int.from_bytes(header[12:16], 'little') == 0x6000:
-                if packet_address < sp+32 and sp-reserve < packet_address+24:
-                    return None
-                packet = self._read(packet_address, 24, 4)
-                if packet[20:22] == b'\x01\x03':
-                    timer_id = int.from_bytes(packet[16:18], 'little')
-                    matched = any(self._integer(a, 2) == timer_id for a in GUI_TIMER_RECEIPTS)
-                    timer_packet = dict(address=packet_address, signature=packet,
-                                        timer_id=timer_id, matched=matched)
+        packet = (timer_packet(lambda a, n: self._read(a, n, min(n, 4)), native_output,
+                               sp-reserve, sp+32) if gui_task else None)
         return dict(tcb=tcb, sp=sp, base=base, size=size, frame=frame,
                     output=output, native_output=native_output, reserve=reserve,
                     kind='editor' if gui_task else 'gui_wake', gui=gui,
-                    timer_packet=timer_packet)
+                    timer_packet=packet)
 
     def _retained_owner(self, owner):
         """Reprove captured receive data without treating live API registers as it."""
@@ -393,7 +336,7 @@ class NativeTextInput:
         old = self.machine.read(frame, self.FRAME_SIZE)
         encoded = ((self.encode_browser(chr(work['codepoint'])) if browser else
                     self.encode(chr(work['codepoint']), target['encoding_is_numeric']))
-                   if owner['kind'] == 'editor' else (3).to_bytes(4, 'little'))
+                   if owner['kind'] == 'editor' else GUI_TIMER_ARGS[4].to_bytes(4, 'little'))
         saved = self.cpu.save()
         origin = _architecture(self.cpu, saved)
         self.return_hook = self.machine.uc.hook_add(UC_HOOK_CODE, self._returned,
@@ -417,10 +360,9 @@ class NativeTextInput:
     def _call_phase(self):
         work = self.active
         if work['kind'] == 'gui_wake':
-            # Original GUI-addressed timer: mode3 converts delay1 to one native
-            # timer tick. Subtype1/code3 has no app callback when its fresh ID
+            # Subtype1/code3 has no app callback when its fresh timer ID
             # matches none of the three native GUI animation receipts.
-            for register, value in enumerate((1, 3, 0, 1)):
+            for register, value in enumerate(GUI_TIMER_ARGS[:4]):
                 self.cpu.set_reg(register, value)
             pc = GUI_TIMER
         elif work['target'].get('kind') == 'native_browser':

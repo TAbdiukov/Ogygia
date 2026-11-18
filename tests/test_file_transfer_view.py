@@ -87,6 +87,18 @@ def test_progress_snapshot_is_copied_and_irrelevant_tick_updates_do_not_redraw(u
     assert not ui.dirty
 
 
+def test_cleanup_shows_storage_commits_in_open_and_compact_views(ui):
+    panel = update(ui, stage='cleanup', storage_commits=0)
+    assert panel.progress.storage_status == '0 storage commits'
+    ui.dismiss_file_transfer()
+    update(ui, stage='cleanup', storage_commits=1280)
+    assert not panel.visible
+    assert panel.progress.compact_status == '1,280+ storage commits'
+    assert not panel.progress.durable and panel.progress.verified == 0
+    update(ui, stage='verifying', storage_commits=1280)
+    assert panel.progress.storage_status is None
+
+
 def test_dismiss_and_reopen_controls_never_press_phone_keys_or_cancel(ui):
     panel = update(ui)
     click(ui, panel.dismiss_rect.center)

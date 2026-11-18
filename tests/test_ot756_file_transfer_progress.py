@@ -124,6 +124,10 @@ def test_progress_reports_accepted_bytes_cleanup_and_eof_without_guest_reads(hos
     assert progress['stage'] == 'cleanup' and progress['accepted'] == 1100
     assert progress['verified'] == 0 and not progress['verification_complete']
     assert 'reclaiming' in progress['detail'] and 'queued' in progress['detail']
+    h.m.flash.completed_operations = 1299
+    progress = h.s.progress
+    assert progress['storage_commits'] == 1280
+    assert not progress['durable'] and progress['verified'] == 0
     # Drawing progress must not read guest RAM, poll native status, or change
     # the existing call/CPU/device histories.
     before = deepcopy(vars(h.m.cpu)), dict(h.memory), deepcopy(h.s.active)

@@ -23,6 +23,7 @@ class TransferView:
     stage: str
     accepted: int
     verified: int
+    storage_commits: int | None
     durable: bool
     java: bool
     java_install_requested: bool
@@ -44,11 +45,13 @@ class TransferView:
         if stage not in STAGES:
             stage = 'waiting'
         size = _count(progress.get('size', progress.get('total_bytes', 0)))
+        commits = progress.get('storage_commits')
         done = progress.get('completed', ())
         completed = tuple(ALIASES.get(item, item) for item in done if isinstance(item, str)) if isinstance(done, (list, tuple)) else ()
         return cls(filename, size, stage,
             _count(progress.get('accepted', progress.get('accepted_bytes', 0))),
             _count(progress.get('verified', progress.get('verified_bytes', 0))),
+            _count(commits) if type(commits) is int else None,
             progress.get('durable') is True,
             progress.get('java') is True or filename.lower().endswith('.jar'),
             progress.get('java_install_requested') is True, progress.get('installation_accepted') is True,
@@ -132,6 +135,8 @@ class TransferView:
     def compact_status(self):
         if self.stage == 'error':
             return 'Transfer issue'
+        if self.storage_status is not None:
+            return self.storage_status
         if self.installed:
             return 'Installed'
         if self.installation_accepted:
@@ -144,6 +149,13 @@ class TransferView:
             return ('Sending' if self.stage == 'sending' else 'Verifying') + f' {self.fraction:.0%}'
         return {'waiting': 'Waiting for phone', 'cleanup': 'Storage cleanup',
                 'installing': 'Requesting install'}.get(self.stage, 'Transfer progress')
+
+    @property
+    def storage_status(self):
+        if self.stage != 'cleanup' or self.storage_commits is None:
+            return None
+        count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
+        return f'{count} storage commits'
 
 
 class FileTransferPanel:
@@ -255,6 +267,8 @@ class FileTransferPanel:
                 pg.draw.rect(screen, color, slot, 1 if status in ('active', 'error') else 0, border_radius=4)
             if view.stage == 'error':
                 label = 'Rejected by the phone' if view.rejected else 'Transfer stopped'
+            elif view.storage_status is not None:
+                label = view.storage_status
             elif view.installed:
                 label = 'Installed on the phone'
             elif view.installation_accepted:

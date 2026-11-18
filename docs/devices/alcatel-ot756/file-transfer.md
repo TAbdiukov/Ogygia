@@ -7,10 +7,11 @@ are handed to the original JBlend installer after storage verification. Leave
 and reopen an album that was already open when the file was sent.
 
 The transfer window shows accepted bytes, storage processing, byte verification
-and Java installation. Byte bars use actual native write/read results. Cleanup
-shows the phone's queue/reclamation stage without guessing a completion
-percentage. **Hide** leaves the transfer running; **View transfer progress**
-reopens its window. Native phone controls remain available for installation
+and Java installation. Byte bars use actual native write/read results. During
+Storage, both the open and compact views show completed flash commits in steps
+of 64. The count includes work already queued by the phone and provides no
+completion percentage. **Hide** leaves the transfer running and the compact
+view reopens the panel. Native phone controls remain available for installation
 questions. Rejection shows the failed operation or original installer reason
 and leaves the emulator open. A rejected or interrupted write may leave a
 partial file; it is never reported as saved.
@@ -97,10 +98,15 @@ or replacement game renderer is used.
 The service waits for a verified GUI-task receive at Thumb `0001B930`, with the
 original task, stack, frame, receive output and zero native interrupt nesting.
 It requires the original main GUI poll return `03DF5CBB`, wrapper return
-`03E3D6A3`, selected GUI channel and intact outer return frame. A quiet phone
-wakes through its ordinary firmware timer; no synthetic contact or callback
-opens the receive.
-It reserves 1,024 bytes for bounded argument/input/output buffers and up to 4,096 bytes for
+`03E3D6A3`, selected GUI channel and intact outer return frame. When the GUI is
+asleep in its original indefinite receive, the importer can request one native
+one-shot timer from another task's verified completed receive. It uses the
+same original timer producer and blocked-task proof as [direct typing](direct-typing.md#idle-gui-availability-and-native-timer-assisted-wake).
+The producer must return and its CPU and workspace must be restored before the
+GUI runs. A natural GUI receive is also eligible. A key press is unnecessary.
+
+For the file calls on the GUI task, it reserves 1,024 bytes for bounded
+argument/input/output buffers and up to 4,096 bytes for
 native calls below that workspace. It calls original `03C43648`, streams at most
 512 bytes per `03B2E80C` call, closes with `03B2DD5C`, then reopens through
 `03B2DCC8` and checks `03B2E53E` reads including EOF. The firmware owns file IDs,
@@ -154,6 +160,34 @@ exclusive borrowers, save refusal and reset ownership. Separate JPEG tests
 exercise actual native source-refill callbacks, nonzero rows, cleanup and
 external-source archive compatibility. Their declared host-return fixtures are
 separate from executable file-import and cold-reboot evidence.
+
+### Idle wake and storage progress, 18 November 2026
+
+Both idle runs restore the same original-firmware idle number editor archive
+`native-editor-api-171-input/progress-0001.ppst` at Q152178. Its SHA-256 is
+`1462059a94611891cf67e9bc80185f311f7dad5b1feaaf005d1e41a93dc96b23`.
+Each run uses separate writable NOR and selects the same generated 633-byte
+JPEG through the headless transfer adapter, with no handset input. The old
+adapter is still waiting after 600 opportunities. The updated adapter calls
+the native timer producer at +52, observes its return and complete CPU
+restoration at +53, then sees the actual GUI packet for timer ID
+`071E` and starts file creation at +181. It is still in creation at its
+9,000-opportunity stop while the existing storage queue drops from 63 to 57,
+so this archive establishes the wake and admission, with transfer completion
+covered by the separate Home run.
+
+The Home run uses the same archive, profile and 3,282-byte JPEG as the
+4 November native menu import, with its own backing file and headless adapter.
+The candidate completes 11,358 NOR operations, observes both native drains,
+and verifies all 3,282 bytes and EOF at Q124099. It restores the full CPU and
+produces the same NVRAM SHA-256 as the unmodified control at Q124062. The
+two runs overlap other workloads, so they provide no host-speed comparison.
+Reports are under `transfer-followup-20261118/` in the device artefacts.
+
+The host panel uses only the NOR model's completed-operation counter. Tests
+check both views, coarse updates, and the distinction between commits and
+successful native readback. The drain allowance, native sleeps and durable
+success checks retain their previous values.
 
 ### Native menu import, 4 November 2026
 
