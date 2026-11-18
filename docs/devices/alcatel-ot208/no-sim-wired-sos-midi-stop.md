@@ -36,3 +36,39 @@ The headless regression uses `OT208_UNLOCKED_FIRMWARE` and
 `OT208_WIRED_NOSIM_HOME_RUN`. It replays the native key and checks the held
 voice route, closed stop, exact halfword mask, released matrix, full archive
 round trip and rejection of a missing native stop receipt.
+
+## Native SOS confirmation
+
+**CONFIRMED.** The wired continuation captures all 16 halfword FIR outputs,
+the four native `93C/13C` configuration accesses, and wrapped AM enqueue and
+dequeue at 9 to 10 under the original VoiceOn route. Native code reasserts
+the known AFE operation bit and discards the unknown upper lanes. It then
+produces `838h` after the nine verified parameter stores. No new hardware
+sample or voice output is supplied by programming.
+
+The next fresh keytone request uses the selected request-cycle policy.
+Its own idle sample and start reply follow the native read, MCU store of 1,
+authored poll and actual Sleep2 call and return at ticks 2668 and 2670. During
+that wait, the firmware outputs `13h` at `080D8EAA` twice and the native
+register ring drains at 11/11. The early prediction of one pending item and
+a 10/10 return was disproved. The authority retains the original VoiceOn
+receipt and known mask `001F` during those same-word native reassertions.
+
+The actual SOS release, logical key 11 and native handler `080B24E5`, drains
+the keypad ring at 8/8. Frame 38 displays **Alarmnummer bellen? / Ja / Nee**,
+with the headset icon and the firmware's own `112` number. The PNG was
+visually checked. The source archive `wired-nosim-sos-confirm-20261119/native-confirm.ppst`
+has SHA256 `74f88ba8c0759421b2196674d6a45849b35f25367ab83788d5fc3bac6c8e17ca`
+and restores all 19,690 model nodes. Its native raw frame SHA256 is
+`ce07fedb13cbafb1a3a12c3db34e53715c27bd6f856080f58e68c59b240503b0`.
+
+A headless Yes press and release reaches a separate native WT stop at
+`080E90CE`. The release is queued at 9/10, AM remains `12h` and the register
+queue is already drained at 11/11. This next stop needs its own producer
+proof. Outgoing and connected wired calls remain open.
+
+The history normalization now copies only the detached maps it edits.
+On the replay's actual predecessor records, five alternating sets of 4,000
+normalizations reduced the median from 844 to 3.70 microseconds. The
+normalized values and original records compare exactly. This measurement
+covers normalization alone.

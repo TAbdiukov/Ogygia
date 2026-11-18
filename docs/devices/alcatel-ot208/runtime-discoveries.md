@@ -3932,3 +3932,15 @@ read-only SIM call trace locates the native 087Eh release below L4.
 See no-sim-wired-sos-midi-stop.md and native-sim-sos-outgoing.md.
 
 The immutable configured scope passed 105 tests with zero skips in 201.31s.
+
+The wired NoSIM replay now completes the owned fifth programming request
+and its finite first-wait keypad-tone exchange. Native AM remains active
+with the wired voice route. During Sleep2 the actual writer reasserts 13h
+twice, consuming both native queue items at 11/11. The keypad release
+invokes 080B24E5 and drains at 8/8. Frame 38 visibly displays the native
+112 emergency confirmation with headset icon. The full archive restores
+19,690 nodes. A fresh Yes release reaches the next distinct audio stop.
+See no-sim-wired-sos-midi-stop.md for native replay, timings and measured
+detached history normalization.
+
+The immutable configured scope passed 73 tests with zero skips in 165.13s.

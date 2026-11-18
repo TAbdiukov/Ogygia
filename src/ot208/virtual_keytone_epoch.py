@@ -165,6 +165,8 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
                 state=callback() if callable(callback) else None
                 _guard(state is None or _matches(state,{count:0,'captured_request':None}),
                     'a retained-tone start cannot import unobserved same-cycle zero/FF outputs')
+            if pending_tone['tag'] == keytone_pending_tone.VOICE_TAG:
+                return 'standalone-voice-13', source
             return ('voice-dac-route13' if voice_route is not None else 'retained-tone-ff'),source
         zero = self._queued_zero() if callable(self._queued_zero) else None
         ff = self._queued_ff() if callable(self._queued_ff) else None
@@ -207,6 +209,9 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _, analog = self._analog_phase()
         program, shutdown, stop, initial, afe = self._program(), self._shutdown(), self._wt(), self._initial(), self._afe()
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
+        analog_word = 0x1C
+        if pending_tone is not None:
+            analog_word = 0x13 if pending_tone['tag'] == keytone_pending_tone.VOICE_TAG else 0xFF
         prior_stops, prior_starts = tuple(fn() for fn in self._prior_stops), tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         owned_request = keytone_epoch_request.descriptor(self, program, stop)
@@ -255,9 +260,9 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
                 board_store_validated=True, global_store_observed=True)))
-            and _matches(analog, common | dict(authored_configuration_word=0xFF if pending_tone else 0x1C,
+            and _matches(analog, common | dict(authored_configuration_word=analog_word,
                 mcu_shutdown_cycle_low2_clears=self.cycle_serial-(3 if pending_tone else 2)))
-            and _matches(analog.get('partial_control_word'), dict(representative=0x1F if pending_tone else 0x1C,
+            and _matches(analog.get('partial_control_word'), dict(representative=analog_word & 0x1F,
                 known_mask=0x1F, unknown_mask=0xFFE0)),
             'fresh current shutdown/retained initial input/AFE/analog source changed')
         self._program_proof(program, analog, stop)
@@ -274,6 +279,17 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(isinstance(baseline, dict) and isinstance(baseline.get('register_queue_words'), list),
             'actual programming queue baseline is unavailable')
         words = list(baseline['register_queue_words'])
+        if current == 'standalone-voice-13':
+            returned = phase in ('sleep-return', 'reply')
+            if returned:
+                slot = 2 + 2 * (words[0] & 3)
+                words[slot:slot+2] = [0x80500208, 0x13]
+                words[0] = words[1] = words[0] + 1
+            flags = bytes(8) if returned else bytes.fromhex('0001000000000000')
+            _guard(self._ordinary(0x45B74, 8) == flags
+                and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *words),
+                'the first native wait lost the owned pending or consumed standalone13 item')
+            return
         if current=='voice-dac-route13':
             words[2+2*(words[0]&3):4+2*(words[0]&3)]=[0x80500208,0x13]
             words[0]=words[1]=(words[0]+1)&0xFFFFFFFF

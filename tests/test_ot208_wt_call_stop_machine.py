@@ -10,6 +10,7 @@ import pytest
 from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine
+from ot208.program_pending_tone import KEY as PROGRAM_SOURCE, VOICE_TAG
 from ot208.profile import OT208Profile
 from ot208.virtual_wt_stop_service import READ_SEQUENCE
 from ot208.wt_call_stop_context import FIELD, WIRED_TAG
@@ -45,7 +46,7 @@ def run_to(m,pc,name):
     finally:m.uc.hook_del(hook)
 
 
-def test_wired_home_rsk_stops_midi_without_clearing_standalone_voice(tmp_path):
+def test_wired_home_rsk_opens_native_sos_confirmation_with_voice_held(tmp_path):
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     directory = os.environ.get('OT208_WIRED_NOSIM_HOME_RUN')
     if not firmware or not directory:
@@ -100,6 +101,38 @@ def test_wired_home_rsk_stops_midi_without_clearing_standalone_voice(tmp_path):
             clone.virtual_wt_stop_cycle.validate_state()
     finally:
         clone.virtual_wt_stop_cycle._pre[FIELD] = receipt
+
+    assert run_to(clone, 0x081880E6, 'next_native_tone_idle') == 'next_native_tone_idle'
+    row = clone.audio_runtime_epochs.active
+    program = row.program.snapshot()
+    assert program['cycle_serial'] == 5 and program['phase'] == 'complete'
+    assert program['captured_native_request'][PROGRAM_SOURCE]['tag'] == VOICE_TAG
+    assert program['fir']['captured_halfwords'] == 16 and len(program['med']['captured_accesses']) == 4
+    assert program['operation']['completed'] and program['captured_am_dequeue']['consumer_after'] == 10
+    assert program['captured_notification']['value'] == 0x838
+    assert row.tone._idle is None
+
+    for _ in range(1500):
+        assert clone.run(1, quantum=2048) == 'budget_exhausted'
+        if clone.display.frame_count >= 38:
+            break
+    else:
+        pytest.fail('wired SOS confirmation did not produce its native LCD frame')
+    read = clone.diagnostic_memory_read
+    assert read(0x712C6, 4) == bytes.fromhex('ee36ee36')
+    assert read(0x735C, 8) == '112\0'.encode('utf-16le')
+    assert sha256(clone.display.last_frame.raw).hexdigest() == 'ce07fedb13cbafb1a3a12c3db34e53715c27bd6f856080f58e68c59b240503b0'
+    assert read(0x9807A, 2) == b'\x01\x01' and read(0x96012, 2) == bytes(2)
+    assert not clone.keypad.pressed and read(0x42E38, 2) == b'\x08\x08'
+    assert clone.native_key_events[-1]['code'] == 11 and clone.native_key_events[-1]['kind'] == 1
+    assert clone.native_key_events[-1]['handler'] == 0x080B24E5
+    tone = row.tone.snapshot()
+    assert tone['issued_test_inputs'] == 2 and tone['recorded_native_requests'] == 1
+    assert tone['native_sleep_call']['kernel_clock'] + 2 == tone['native_sleep_return']['kernel_clock']
+    assert clone.voice_dac_route_requests.snapshot() == voice
+    target = tmp_path / 'wired-native-confirm.ppst'
+    save_state(clone, target)
+    assert compare(clone, load_state(OT208Machine(firmware, profile), target))['equal']
 
 
 def budgets(m):

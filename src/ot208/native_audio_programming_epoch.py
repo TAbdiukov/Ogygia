@@ -43,10 +43,10 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return (_matches(stop, dict(cycle_serial=self.cycle_serial-1, issued_notifications=7, native_state2_observed=True))
             and ((_matches(shutdown, dict(cycle_serial=self.cycle_serial-1, representative=0x1C, sequence_pending=False))
                 and _matches(shutdown.get('low2_clear'), dict(completed=True)))
-                or stop.get('pending_native_tone_on') is not None))
+                or program_pending_tone.retained_audio(stop)))
 
     def _known_configuration(self):
-        if self._wt().get('pending_native_tone_on') is not None:
+        if program_pending_tone.retained_audio(self._wt()):
             return 0x13C if len(self._med_records) in (2,3) else 0x93C
         return super()._known_configuration()
 
@@ -54,6 +54,9 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
         pending_tone=program_pending_tone.source(self)
+        analog_word = 0x1C
+        if pending_tone is not None:
+            analog_word = 0x13 if pending_tone['tag'] == program_pending_tone.VOICE_TAG else 0xFF
         initial_order=programming_epoch_request.initial_order(self)
         if initial_order:
             if self._request is None:programming_epoch_request._previous(self)
@@ -64,7 +67,9 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         _guard(isinstance(previous, dict) and set(previous) == set(counts)
             and all(isinstance(previous[k], (tuple, list)) and len(previous[k]) == count for k, count in counts.items()),
             'every earlier independent programming history must remain present in order')
-        fixed = deepcopy(previous)
+        # The provider returns detached snapshots. Copy only the containers
+        # whose live configuration and write cursor need historical values.
+        fixed = dict(previous, med=list(previous['med']), vbi=list(previous['vbi']))
         fir_rows = [dict(index=n, address=DESTINATION+2*n, width=2,
             value=int.from_bytes(self._fir._source[2*n:2*n+2], 'little'), pc=FIR_PC) for n in range(16)]
         for row in previous['fir']:
@@ -84,7 +89,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 and all(all(type(item.get(key)) is type(value) for key, value in expected.items())
                     for item, expected in zip(row['captured_accesses'], accesses)),
                 'earlier MED records or live shared configuration changed')
-            fixed['med'][n]['shared_configuration_word'] = 0x900
+            fixed['med'][n] = dict(row, shared_configuration_word=0x900)
         for row in previous['operation']:
             _guard(_matches(row, common | dict(issued=True, completed=True, known_mask=1, unknown_mask=0xFFFE,
                 operation_board_store_validated=True, operation_global_store_observed=True,
@@ -96,9 +101,9 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 _guard(_matches(row, common | dict(completed=True, phase='complete', invalidating_native_observation=None))
                     and _matches(row.get('captured_notification'), dict(address=VBI_PORT, width=2, value=0x838, pc=VBI_PC)),
                     'an earlier aggregate notification/causal history is incomplete')
-                normalized = fixed['vbi'][n]
-                normalized['med']['shared_configuration_word'] = 0x900
+                normalized = dict(row, med=dict(row['med'], shared_configuration_word=0x900))
                 normalized.pop('observed_absolute_writes', None)
+                fixed['vbi'][n] = normalized
                 proof = row['captured_notification'].get('proof')
                 _guard(isinstance(proof, dict) and all(proof.get(key) == _digest(normalized[source])
                     for key, source in (('request_sha256', 'captured_native_request'),
@@ -122,8 +127,8 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
             and _matches(shutdown.get('low2_clear'), dict(issued=True, completed=True,
                 board_store_validated=True, global_store_observed=True)))
-            and _matches(analog, common | dict(authored_configuration_word=0xFF if pending_tone else 0x1C, documented_rw_control_mask=0x1F))
-            and _matches(analog.get('partial_control_word'), dict(representative=0x1F if pending_tone else 0x1C, known_mask=0x1F, unknown_mask=0xFFE0))
+            and _matches(analog, common | dict(authored_configuration_word=analog_word, documented_rw_control_mask=0x1F))
+            and _matches(analog.get('partial_control_word'), dict(representative=analog_word & 0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
                 mcu_configuration_reads=1, mcu_configuration_reasserts=1, shared_operation_bus_word=1)),
             'fresh native stop/off/shutdown source or original AFE ownership is incomplete')
@@ -142,7 +147,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger))
             and all(type(self.backing.get(a)) is int and self.backing[a] == v for a, v in
                 {0x80400000: 1 if pending_tone else 0, OPERATION: 1, CONFIGURATION: self._known_configuration(),
-                    0x80500208: 0xFF if pending_tone else 0x1C}.items()),
+                    0x80500208: analog_word}.items()),
             'fresh append-only shutdown ledger or current authored/opaque AFE knowledge changed')
         result = _digest((fixed, stop, off, shutdown, analog, afe))
         if pending_tone is not None:result=_digest((fixed,stop,off,shutdown,analog,afe,pending_tone))
@@ -177,10 +182,14 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             'fresh consumed native shutdown token or pending-start flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         words = struct.unpack('<10I', queue)
-        _guard(((words[0]-words[1])&0xFFFFFFFF) == (0 if pending_tone else 1)
-            and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
-            and words[3+2*((words[0]-1)&3)] == (0xFF if pending_tone else 0),
-            'new actual wrapped queued-zero producer/source is absent')
+        if pending_tone is not None and pending_tone['tag'] == program_pending_tone.VOICE_TAG:
+            _guard(queue.hex() == pending_tone['register_queue_before_hex'],
+                'the native pending standalone13 producer changed')
+        else:
+            _guard(((words[0]-words[1])&0xFFFFFFFF) == (0 if pending_tone else 1)
+                and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
+                and words[3+2*((words[0]-1)&3)] == (0xFF if pending_tone else 0),
+                'new actual wrapped queued-zero producer/source is absent')
         slot = AM_BASE+16+8*(producer&7)
         if self._native_am_before is None:
             self._native_am_before, self._native_register_queue_before = am, queue
@@ -213,7 +222,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         programming_epoch_request.validate_retained(self)
 
     def _admit_med(self,direction,address,width,value,pc,sp):
-        if self._wt().get('pending_native_tone_on') is None:
+        if not program_pending_tone.retained_audio(self._wt()):
             return super()._admit_med(direction,address,width,value,pc,sp)
         index=len(self._med_records)
         steps=(('read',0x080D8FDE,0x93C),('write',0x080D8FE6,0x13C),
@@ -233,7 +242,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         self._phase='await-enqueue' if len(self._med_records)==4 else 'med'
 
     def read_override(self,address,width,*,pc,sp=None,r2=None):
-        if self.enabled and self._request is not None and self._wt().get('pending_native_tone_on') is not None:
+        if self.enabled and self._request is not None and program_pending_tone.retained_audio(self._wt()):
             if address==CONFIGURATION and len(self._med_records)<4:
                 value=(0x93C,0x13C,0x13C,0x93C)[len(self._med_records)]
                 _guard(r2 is None or type(r2)is int and r2==self._regs(2),'configuration read operands changed')

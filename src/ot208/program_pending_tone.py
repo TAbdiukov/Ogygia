@@ -1,4 +1,4 @@
-"""First-store provenance for programming while an independent tone remains."""
+"""First-store provenance while an independent tone or voice route remains."""
 import struct
 
 from phoneemu.errors import Trap
@@ -8,11 +8,33 @@ from .variant import UNLOCKED_IMAGE_SHA256
 
 KEY = 'pending_native_tone_source'
 TAG = 'native-programming-with-pending-tone-v1'
+VOICE_TAG = 'native-programming-with-standalone-voice-v1'
 
 
 def _guard(ok, detail):
     if not ok:
         raise Trap('Unsupported OT208 pending-tone programming: ' + detail)
+
+
+def standalone_voice(stop):
+    from .wt_call_stop_context import WIRED_TAG
+    return _matches(stop.get('native_call_stop'), dict(tag=WIRED_TAG))
+
+
+def retained_audio(stop):
+    return stop.get('pending_native_tone_on') is not None or standalone_voice(stop)
+
+
+def _source_record(stop, image, voice):
+    if not voice:
+        return stop.get('pending_native_tone_on') if completed(stop, image) else None
+    receipt = stop['native_call_stop']
+    request = stop.get('request')
+    if (_matches(stop, dict(cycle_serial=4, captured_pending_vbi839=None))
+            and type(request) is dict and request.get('native_call_stop_sha256') == _digest(receipt)
+            and receipt.get('evidence_sha256') == _digest({k: v for k, v in receipt.items() if k != 'evidence_sha256'})):
+        return receipt
+    return None
 
 
 def captured_prefix(owner):
@@ -70,14 +92,17 @@ def captured_prefix(owner):
 
 def source(owner):
     stop = owner._wt()
-    if stop.get('pending_native_tone_on') is None:
+    if not retained_audio(stop):
         _guard(owner._request is None or KEY not in owner._request,
             'ordinary programming imported a pending-tone receipt')
         return None
     serial = owner.cycle_serial - 1
+    voice = standalone_voice(stop)
+    live_source = _source_record(stop, owner._fir._image, voice)
+    word = 0x13 if voice else 0xFF
     off, shutdown, analog = owner._off(), owner._shutdown(), owner._analog()
     common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
-    _guard(completed(stop, owner._fir._image)
+    _guard(live_source is not None
         and _matches(stop, common | dict(cycle_serial=serial, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
         and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
@@ -92,10 +117,10 @@ def source(owner):
         and _matches(shutdown.get('low2_clear'), dict(issued=False, completed=False,
             board_store_validated=False, global_store_observed=False)),
         'the skipped analog shutdown cannot acquire fabricated read/clear history')
-    _guard(_matches(analog, common | dict(authored_configuration_word=0xFF, documented_rw_control_mask=0x1F))
-        and _matches(analog.get('partial_control_word'), dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
+    _guard(_matches(analog, common | dict(authored_configuration_word=word, documented_rw_control_mask=0x1F))
+        and _matches(analog.get('partial_control_word'), dict(representative=word & 0x1F, known_mask=0x1F, unknown_mask=0xFFE0))
         and _digest(analog) == stop['request'].get('parents', {}).get('analog'),
-        'the actual retained FF source or its eleven unknown upper bits changed')
+        'the retained source control or its eleven unknown upper bits changed')
     ledger, outputs = analog.get('captured_shutdown_cycle_low2'), analog.get('captured_keytone_cycle_outputs')
     _guard(type(ledger) is list and len(ledger) == serial-3
         and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
@@ -120,12 +145,21 @@ def source(owner):
         and _matches(stop.get('native_shutdown_dequeue'), dict(cycle_serial=serial, cursor=cursor+1)),
         'the independently active tone or real consumed MIDI-off token changed')
     words = struct.unpack('<10I', queue)
-    _guard(words[0] == words[1] and 0 < words[0] < 0xFFFFFFFF
-        and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
-        and words[3+2*((words[1]-1)&3)] == 0xFF,
-        'this new program requires the genuine drained analog queue ending in FF')
-    proof = dict(tag=TAG, cycle_serial=owner.cycle_serial, stop_request_sha256=_digest(stop['request']),
-        native_tone_sha256=_digest(stop['pending_native_tone_on']), completed_off_sha256=_digest(off),
+    if voice:
+        expected = list(struct.unpack('<10I', bytes.fromhex(live_source['register_queue_before_hex'])))
+        slot = 2 + 2 * (expected[0] & 3)
+        expected[slot:slot+2] = [0x80500208, 0x13]
+        expected[0] += 1
+        _guard(words == tuple(expected) and live_source['voice_analog_request_sha256']
+            == _digest(analog.get('captured_voice_dac_route_request')),
+            'the queued13 belongs to the unchanged standalone voice route')
+    else:
+        _guard(words[0] == words[1] and 0 < words[0] < 0xFFFFFFFF
+            and all(words[2+2*n] == 0x80500208 and words[3+2*n] in (0, 0xFF) for n in range(4))
+            and words[3+2*((words[1]-1)&3)] == 0xFF,
+            'this new program requires the genuine drained analog queue ending in FF')
+    proof = dict(tag=VOICE_TAG if voice else TAG, cycle_serial=owner.cycle_serial, stop_request_sha256=_digest(stop['request']),
+        native_tone_sha256=_digest(live_source), completed_off_sha256=_digest(off),
         unissued_shutdown_sha256=_digest(shutdown), source_analog_history_sha256=_digest(analog),
         am_before_hex=am.hex(), register_queue_before_hex=queue.hex())
     if owner._request is not None:
@@ -145,13 +179,15 @@ def validate(owner):
     if not branch and KEY not in owner._request:
         return
     proof=owner._request.get(KEY);stop,off,shutdown=owner._wt(),owner._off(),owner._shutdown()
+    voice = standalone_voice(stop)
+    live_source = _source_record(stop, owner._fir._image, voice)
     keys={'tag','cycle_serial','stop_request_sha256','native_tone_sha256','completed_off_sha256',
         'unissued_shutdown_sha256','source_analog_history_sha256','am_before_hex','register_queue_before_hex'}
     _guard(branch and type(proof)is dict and set(proof)==keys
-        and _matches(proof,dict(tag=TAG,cycle_serial=owner.cycle_serial))
-        and completed(stop,owner._fir._image)
+        and _matches(proof,dict(tag=VOICE_TAG if voice else TAG,cycle_serial=owner.cycle_serial))
+        and live_source is not None
         and proof['stop_request_sha256']==_digest(stop.get('request'))
-        and proof['native_tone_sha256']==_digest(stop.get('pending_native_tone_on'))
+        and proof['native_tone_sha256']==_digest(live_source)
         and proof['completed_off_sha256']==_digest(off)
         and proof['unissued_shutdown_sha256']==_digest(shutdown)
         and proof['source_analog_history_sha256']==owner._source_analog_hash
