@@ -21,16 +21,16 @@ def test_real_bulk_run_reports_during_epoch_loop_without_instruction_or_state_fi
     # Declared host scheduling fixture: no CPU instructions execute in this test.
     monkeypatch.setattr(m.cpu,'run',lambda count:None)
     assert m.run(5001,quantum=1)=='budget_exhausted'
-    assert messages==['[OT756] Boot progress: 5000/~70000 quanta']
+    assert messages==['[OT756] Boot progress: 5000/~55000 quanta']
     assert cpu(m)==before and set(vars(m))==fields and m.instruction_entries==0
     progress.detach(m)
 
 
-def test_exact_steps_stop_at70k_and_messages_do_not_repeat(controlled_library):
+def test_exact_steps_stop_at55k_and_messages_do_not_repeat(controlled_library):
     m=controlled_library;messages=[];o=progress.attach(m,messages.append)
     for q in range(5000,105001,5000):
         m.quanta=q;o.after_epoch();o.after_epoch()
-    assert messages==[f'[OT756] Boot progress: {q}/~70000 quanta'for q in range(5000,70001,5000)]
+    assert messages==[f'[OT756] Boot progress: {q}/~55000 quanta'for q in range(5000,55001,5000)]
     progress.detach(m)
 
 
@@ -73,7 +73,9 @@ def hook(o,m,pc,width=2):
     m.cpu.branch(pc|1);before=cpu(m);o._capture(m.uc,pc,width,None);assert cpu(m)==before
 
 
-def test_controlled_home_requires_actual_entry_return_and_committed_owner_without_lcd(controlled_library,monkeypatch):
+@pytest.mark.parametrize('home_quantum',[50000,50001,130500])
+def test_controlled_home_requires_actual_entry_return_and_committed_owner_without_lcd(
+        controlled_library,monkeypatch,home_quantum):
     m=controlled_library;messages=[];o=progress.attach(m,messages.append);p=owner(m)
     get=type(m.board).__getattribute__
     monkeypatch.setattr(type(m.board),'__getattribute__',lambda self,name:
@@ -81,10 +83,11 @@ def test_controlled_home_requires_actual_entry_return_and_committed_owner_withou
     monkeypatch.setattr(progress,'sha256',lambda *a:pytest.fail('Repeated code hash'))
     hook(o,m,progress.ENTRY);assert o.entry is not None
     hook(o,m,progress.RETURN);assert o.returned is not None
-    m.quanta=130000;o.after_epoch();assert not any('Home'in s for s in messages)
-    m.write(p[1],b'\x1c\0\x0b\x1c');m.quanta=130500;o.after_epoch()
-    assert messages==['[OT756] Native Home initialization stage reached']and not o.hooks
-    m.quanta=132000;o.after_epoch();assert len(messages)==1
+    m.quanta=home_quantum-500;o.after_epoch();assert not messages
+    m.write(p[1],b'\x1c\0\x0b\x1c');m.quanta=home_quantum;o.after_epoch()
+    assert messages==['[OT756] Native Home initialization stage reached']
+    assert o.closed and not o.hooks and progress.reporter(m)is None
+    m.quanta=(home_quantum//5000+1)*5000;o.after_epoch();assert len(messages)==1
     progress.detach(m)
 
 

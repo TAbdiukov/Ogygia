@@ -1,15 +1,16 @@
 # OT-756 console boot progress
 
 Ordinary OT-756 launches print the phone's actual work counter at 5,000-quanta
-steps through 70,000, formatted as `Boot progress: 5000/~70000 quanta`.
-The approximate total reflects the user's reported startup near 70,000 quanta;
-it is an estimate, not a completion guarantee. This works during a single bulk
-headless run and in the windowed launcher. The counter is neither elapsed seconds
-nor completed ARM instructions. Clock defaults and device timing are unchanged.
+steps up to 55,000, formatted as `Boot progress: 5000/~55000 quanta`.
+The approximate total reflects a reported startup near 55,000 quanta.
+The Home notice ends reporting, including when Home is reached on a counter
+step. This works during a single bulk headless run and in the windowed launcher.
+The counter is neither elapsed seconds nor completed ARM instructions. Clock
+defaults and device timing are unchanged.
 
-Two additional convenience notices identify native startup stages, including
-after the approximate 70,000-quanta total. They do not inspect the display or
-establish that a screen has been drawn:
+Two additional convenience notices identify native startup stages. They can
+appear after the estimate while Home is still pending. They do not inspect the
+display or establish that a screen has been drawn:
 
 - `Camera startup animation stage reached` observes the original native
   property/hash consumer at `03B5FC16`, under a valid native task/mode/stack.
@@ -24,8 +25,9 @@ establish that a screen has been drawn:
 Each milestone prints once per phone. Successful reset/load retires the old
 hooks and starts a new observer; failed replacement retains the current one.
 The three sparse instruction hooks, counters and message flags live only in
-host memory. Each stage retires its hooks after observation. Supported image
-and original live-code bytes are checked once on installation; the counter
+host memory. The camera stage retires its own hook, and Home retires the
+observer and all remaining hooks. Supported image and original live-code bytes
+are checked once on installation; the counter
 path performs arithmetic only. Home owner checks start after the actual return
 and run at most once per 500 quanta. There are no LCD reads, pixel checks,
 projection calls or global instruction hooks. They add no save-state fields
@@ -41,6 +43,11 @@ The camera-stage correlation is recorded in the native098
 was observed in [native144](home-acceptance.md). These prior native results
 provide the detector criteria; the new tests exercise controlled marker and
 host lifecycle cases, not a new complete boot.
+
+The 55,000-quanta estimate and immediate retirement at Home passed 32 focused
+checks using the supported external `OT756_FIRMWARE`. The tests cover all 11
+counter steps with Home pending, then verify retirement with Home detected at
+50,000, at 50,001 and after the estimate.
 
 Historical focused run 136 selected the earlier display-checking draft and retained CLI defaults,
 stopped-window, window-state, run-clock and host-MIDI tests in an isolated
@@ -72,7 +79,7 @@ Reports and exact source/helper pins remain in ignored
 it does not extend the historical native144 boot acceptance or validate a new
 firmware boot.
 
-### Approximate 70,000-quanta total — 2026-10-29
+### Historical 70,000-quanta estimate - 2026-10-29
 
 The user's reported startup near 70,000 quanta replaces the previous 100,000
 counter cutoff. All 14 messages now include `/~70000`; numeric progress ends at
