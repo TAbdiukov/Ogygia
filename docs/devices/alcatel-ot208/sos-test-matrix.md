@@ -9,7 +9,7 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
-| Absent | Connected | Recognized stable native Home with headset icon; call pending | Open |
+| Absent | Connected | Native SOS key reaches MIDI stop with headset route held. Release awaits the next playback request. | Open |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 
@@ -73,7 +73,9 @@ the two captured native FF outputs. It adds no key contact. Its subsequent
 native VoiceOn callback,24h/13h outputs and popup timeout now return to stable
 NoSIM Home with the headset icon, native Home/SOS handlers and released ring6/6.
 See [wired NoSIM Home and VoiceOn ancestry](headset-voice-dac-context.md).
-The connected-headset call cells remain pending.
+The [wired NoSIM SOS replay](no-sim-wired-sos-midi-stop.md) now finishes the
+MIDI stop with independent VoiceOn still active. A fresh playback request
+precedes the pending release and call prompt.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

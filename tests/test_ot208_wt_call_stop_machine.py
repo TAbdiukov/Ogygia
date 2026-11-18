@@ -1,5 +1,6 @@
 """Installed actual native call-origin stop; no contacts or injected history."""
 from copy import deepcopy
+from dataclasses import replace
 from hashlib import sha256
 import json
 import os
@@ -11,6 +12,7 @@ from unicorn import UC_HOOK_CODE
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from ot208.virtual_wt_stop_service import READ_SEQUENCE
+from ot208.wt_call_stop_context import FIELD, WIRED_TAG
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state,save_state
 from phoneemu.trace import Trace
@@ -41,6 +43,63 @@ def run_to(m,pc,name):
             if result!='budget_exhausted':return result
         pytest.fail('actual native continuation exhausted its bounded budget')
     finally:m.uc.hook_del(hook)
+
+
+def test_wired_home_rsk_stops_midi_without_clearing_standalone_voice(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_WIRED_NOSIM_HOME_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked firmware and wired NoSIM Home archive required')
+    run = Path(directory)
+    seed = run / 'next-boundary.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == '9f5beaaae8b040701c2123be81b297ed2d9cf049338ebd4043a6531e5ba5a5df'
+    profile = OT208Profile(**json.loads((run / 'next-frontier-diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, profile), seed)
+    row = machine.audio_runtime_epochs.active
+    assert not row.stop.enabled and row.stop._pre is None
+    assert row.stop._request is None and row.stop._event == 0
+    profile = replace(profile, audio_cycle_policy='virtual-request-cycles')
+    machine.profile = profile
+    machine.audio_runtime_epochs.enabled = row.stop.enabled = row.tone.enabled = True
+    read = machine.diagnostic_memory_read
+    assert read(0x9807A, 2) == b'\x01\x01'
+    assert read(0x42E38, 2) == b'\x06\x06'
+    voice = machine.voice_dac_route_requests.snapshot()
+    machine.set_contact(24, True)
+    try:
+        for _ in range(500):
+            assert machine.run(1, quantum=512) == 'budget_exhausted'
+            if read(0x42E38, 2) != b'\x06\x06':
+                break
+        else:
+            pytest.fail('wired NoSIM RSK press never entered the native ring')
+    finally:
+        machine.set_contact(24, False)
+
+    assert run_to(machine, 0x080D97C4, 'next_native_programming') == 'next_native_programming'
+    stop = row.stop.snapshot()
+    assert stop[FIELD]['tag'] == WIRED_TAG
+    assert stop['native_state2_observed'] and stop['issued_notifications'] == 7
+    assert stop['completed_native_tick_events'] == 7 and stop['captured_pending_vbi839'] is None
+    assert row.off.snapshot()['completed']
+    assert read(0x45BAC, 16) == bytes.fromhex('02000000000000000900000009000000')
+    assert read(0x42E38, 2) == b'\x07\x08' and not machine.keypad.pressed
+    assert machine.voice_dac_route_requests.snapshot() == voice
+    opaque = machine.opaque_voice_analog_nonzero_read.snapshot()
+    assert opaque['completed'] and not opaque['sequence_pending']
+    assert (opaque['representative'], opaque['known_mask'], opaque['unknown_mask']) == (0x13, 0x1F, 0xFFE0)
+
+    from tests.ot208_state_comparison import compare
+    target = tmp_path / 'wired-before-programming.ppst'
+    save_state(machine, target)
+    clone = load_state(OT208Machine(firmware, profile), target)
+    assert compare(machine, clone)['equal']
+    receipt = clone.virtual_wt_stop_cycle._pre.pop(FIELD)
+    try:
+        with pytest.raises(Trap, match='lost its actual call-origin admission'):
+            clone.virtual_wt_stop_cycle.validate_state()
+    finally:
+        clone.virtual_wt_stop_cycle._pre[FIELD] = receipt
 
 
 def budgets(m):

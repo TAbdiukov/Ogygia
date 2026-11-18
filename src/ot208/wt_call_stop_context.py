@@ -1,4 +1,4 @@
-"""Actual MED stop-by-string request after the retained-tone voice route.
+"""Actual MED stops with an independently active native voice route.
 
 This qualifies one fresh virtual WT convention, not HLE caller authorization.
 The previous Wood packet has been freed; only its sealed history is retained.
@@ -8,14 +8,16 @@ from hashlib import sha256
 import struct
 
 from phoneemu.errors import Trap
-from .virtual_wt_stop_service import _digest
+from .virtual_wt_stop_service import FRAME_SP,_digest
 from .program_pending_tone import KEY
 from .audio_off_pending_tone import completed
 from .voice_dac_route_requests import checked_analog_record
+from .voice_dac_standalone import KEY as STANDALONE_VOICE
 from .variant import UNLOCKED_IMAGE_SHA256
 
 TAG='native-med-stop-string-after-voice-route-v1'
 FIELD='native_call_stop'
+WIRED_TAG='native-med-stop-with-standalone-voice-v1'
 SP,ILM=0x27FEC,0x28078
 WINDOWS=((0x081ED158,0x60),(0x081B5238,0x310),(0x0810BE30,0xD0),(0x081B5E24,0xA0))
 LINEAGE_KEYS={'previous_stop_request_sha256','previous_start_request_sha256','previous_start_wait_sha256',
@@ -135,10 +137,48 @@ def proof(owner):
     return owner._pre.get(FIELD)if type(owner._pre)is dict else None
 
 
+def _wired_receipt(owner, am, queue, *, live):
+    analog = owner._analog()
+    record = checked_analog_record(analog.get('captured_voice_dac_route_request'))
+    source = record['proof']
+    a = source['am_queue']
+    dequeue = owner._programming().get('captured_am_dequeue')
+    guard(owner.cycle_serial == 4 and STANDALONE_VOICE in source
+        and a[:4] == (0x12, 0, 8, 8) and a[-2:] == (0x08184E05, 0)
+        and matches(dequeue, dict(producer=7, consumer_after=7,
+            callback=0x08184AF9, argument=0x20040, commit_pc=0x080D977C))
+        and a[16:18] == (dequeue['callback'], dequeue['argument'])
+        and matches(analog, dict(mcu_voice_dac_route_requests=1, documented_rw_control_mask=0x1F))
+        and matches(analog.get('partial_control_word'), dict(known_mask=0x1F, unknown_mask=0xFFE0))
+        and am == struct.pack('<20I', *a)
+        and queue == struct.pack('<10I', *source['register_queue']),
+        'the consumed standalone VoiceOn and preceding MIDI slot changed')
+    if live:
+        guard(matches(analog, dict(authored_configuration_word=0x13))
+            and matches(analog['partial_control_word'], dict(representative=0x13))
+            and owner._ordinary(0x45B74, 8) == bytes(8)
+            and owner._ordinary(0x127D8, 24) == struct.pack('<6I',
+                0x240001, 0, 0x082929AC, 0x84, 0x11, 0),
+            'the fresh MIDI stop lacks its active VoiceOn and authored queued13')
+    receipt = dict(tag=WIRED_TAG, frame_sp=FRAME_SP,
+        voice_analog_request_sha256=_digest(record),
+        playback_dequeue_sha256=_digest(dequeue),
+        am_before_hex=am.hex(), register_queue_before_hex=queue.hex())
+    receipt['evidence_sha256'] = _digest(receipt)
+    return receipt
+
+
 def admission(owner,*,prospective=False):
     """Read live producer data only before the actual STRB/commit pair."""
     if owner._pre is not None and FIELD not in owner._pre and not prospective:return None
-    if owner._regs(13)!=SP or _program_source(owner._programming())is None:return None
+    frame_sp = owner._regs(13)
+    if (frame_sp == FRAME_SP and owner.cycle_serial == 4
+            and owner._ordinary(0x45BAC, 4) == b'\x12\0\0\0'):
+        analog = owner._analog().get('captured_voice_dac_route_request')
+        if type(analog) is dict and STANDALONE_VOICE in analog.get('proof', {}):
+            return _wired_receipt(owner, owner._ordinary(0x45BAC, 80),
+                owner._ordinary(0x45B7C, 40), live=True)
+    if frame_sp!=SP or _program_source(owner._programming())is None:return None
     # The original shutdown branch and its receipt shape stay unchanged.
     if owner._ordinary(0x96A38,8)==bytes.fromhex('0000000000010000')and owner._ordinary(0x712C6,4)==bytes(4):return None
     lineage=_lineage(owner,fresh=True)
@@ -182,6 +222,14 @@ def validate(owner):
         guard(not(type(owner._pre)is dict and type(owner._am_before)is bytes
             and owner._am_before[:4]==struct.pack('<I',0x12)),
             'the retained-tone stop lost its actual call-origin admission')
+        return
+    if matches(row, dict(tag=WIRED_TAG)):
+        registers = owner._pre.get('registers')
+        guard(type(registers) is tuple and len(registers) == 16
+            and registers[4] == 0x12748 and registers[13] == FRAME_SP
+            and row == _wired_receipt(owner, owner._am_before, owner._register_queue_before, live=False)
+            and (owner._request is None or owner._request.get('native_call_stop_sha256') == _digest(row)),
+            'the retained native MIDI stop lost its independent VoiceOn receipt')
         return
     keys=LINEAGE_KEYS|{'tag','packet_address','packet_hex','local_parameter_address','local_parameter_hex',
         'frame_sp','native_frame_hex','am_before_hex','register_queue_before_hex','native_code_sha256','evidence_sha256'}

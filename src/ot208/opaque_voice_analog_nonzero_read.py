@@ -6,7 +6,8 @@ import struct
 from phoneemu.errors import Trap
 from .opaque_analog_audio_power_read import OpaqueAnalogAudioPowerRead,ADDRESS,READ_PC,FRAME_SP,PATH
 from .voice_dac_route_requests import checked_analog_record,_digest,_matches,_uint,_sha
-from .wt_call_stop_context import TAG as CALL_TAG,LINEAGE_KEYS
+from .wt_call_stop_context import TAG as CALL_TAG,LINEAGE_KEYS,WIRED_TAG
+from .voice_dac_standalone import KEY as STANDALONE_VOICE
 from .variant import UNLOCKED_IMAGE_SHA256
 
 REPRESENTATIVE,KNOWN_MASK,UNKNOWN_MASK=0x13,0x1F,0xFFE0
@@ -42,13 +43,15 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         stop,off,analog,voice=(sources[k]for k in('stop','off','analog','voice'))
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         serial=stop.get('cycle_serial');request=stop.get('request');call=stop.get('native_call_stop')
+        wired = _matches(call, dict(tag=WIRED_TAG, frame_sp=0x27FE4))
+        string_stop = (_matches(call, dict(tag=CALL_TAG, frame_sp=0x27FEC, packet_address=0x28078))
+            and all(_sha(call.get(key)) for key in LINEAGE_KEYS))
         _guard(all(_matches(s,common)for s in sources.values())and type(serial)is int and serial>=4
             and _matches(stop,dict(recorded_native_stop_requests=1,issued_notifications=7,
                 completed_native_tick_events=7,event_stage=7,native_state2_observed=True))
-            and type(request)is dict and _matches(request,dict(cycle_serial=serial,frame_sp=0x27FEC,
+            and (wired or string_stop)
+            and _matches(request,dict(cycle_serial=serial,frame_sp=call['frame_sp'],
                 address=0x12749,width=1,value=1,pc=0x080E90CE,source='continuously-observed-native-stop-cycle'))
-            and _matches(call,dict(tag=CALL_TAG,frame_sp=0x27FEC,packet_address=0x28078))
-            and all(_sha(call.get(k))for k in LINEAGE_KEYS)
             and request.get('native_call_stop_sha256')==_digest(call)
             and call.get('evidence_sha256')==_digest({k:v for k,v in call.items()if k!='evidence_sha256'})
             and stop.get('captured_pending_vbi839')is None,
@@ -60,12 +63,23 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             board_store_validated=True,global_store_observed=True,known_mask=3,unknown_mask=0xFFFC,
             stop_request_sha256=_digest(request))), 'the own closed opaque cleanup is missing')
         record=checked_analog_record(analog.get('captured_voice_dac_route_request'))
+        proof = record['proof']
+        if wired:
+            _guard(serial == 4 and STANDALONE_VOICE in proof
+                and type(call) is dict and set(call) == {'tag', 'frame_sp', 'voice_analog_request_sha256',
+                    'playback_dequeue_sha256', 'am_before_hex', 'register_queue_before_hex', 'evidence_sha256'}
+                and _sha(call.get('playback_dequeue_sha256'))
+                and call['am_before_hex'] == struct.pack('<20I', *proof['am_queue']).hex()
+                and call['register_queue_before_hex'] == struct.pack('<10I', *proof['register_queue']).hex(),
+                'the native MIDI stop lost its independent VoiceOn queue baseline')
+        else:
+            _guard(call['previous_start_request_sha256'] == proof.get('tone_request_sha256'),
+                'the native stop lost its earlier keypad tone startup')
         _guard(_matches(analog,dict(documented_rw_control_mask=KNOWN_MASK,mcu_voice_dac_route_requests=1))
             and _matches(analog.get('partial_control_word'),dict(known_mask=KNOWN_MASK,unknown_mask=UNKNOWN_MASK))
             and _matches(voice,dict(mcu_vapdn_requests=1,mcu_analog_requests=1,known_mask=KNOWN_MASK,unknown_mask=UNKNOWN_MASK))
             and voice.get('captured_analog_request')==record and type(voice.get('captured_route'))is dict
-            and call['voice_analog_request_sha256']==_digest(record)
-            and call['previous_start_request_sha256']==record['proof']['tone_request_sha256'],
+            and call['voice_analog_request_sha256']==_digest(record),
             'the original native13 authority/voice receipt or reserved uncertainty changed')
         if fresh:
             _guard(_matches(analog,dict(authored_configuration_word=REPRESENTATIVE))
@@ -120,7 +134,10 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
             'the actual AM2/native2/drained13 queue or flag bytes changed')
         frame=self._ordinary(FRAME_SP,0x48)
-        _guard(self._frame_valid(frame,require_item=not repeat),
+        # The standalone writer completed before this stop. Its consumed item
+        # survives in the owned queue receipt, with no live item on this stack.
+        require_item = not repeat and call['tag'] != WIRED_TAG
+        _guard(self._frame_valid(frame, require_item=require_item),
             'the real consumed13 item/manager/copied-frame chain changed')
         return frame,observed
 
@@ -230,11 +247,13 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
             and _uint(self._receipt.get('entry_cpsr'))and self._receipt['entry_cpsr']&0x0FFFFFFF==0x33
             and _sha(self._parents)and type(self._entry)is tuple and len(self._entry)==15 and all(_uint(v)for v in self._entry)
             and self._entry[0:2]==(0x80000300,0x80500200)and self._entry[4:7]==(0x45B74,0x45B64,0)
-            and self._entry[13]==FRAME_SP and self._frame_valid(self._frame))
+            and self._entry[13]==FRAME_SP)
         try:ids,sources=self._sources(fresh=False)
         except Trap as exc:raise ValueError('Native13 confinement lost its original source')from exc
         valid(ids=={k:self._receipt[k]for k in IDENTITIES}
-            and self._receipt['cycle_serial']==sources['stop']['cycle_serial'])
+            and self._receipt['cycle_serial']==sources['stop']['cycle_serial']
+            and self._frame_valid(self._frame,
+                require_item=sources['stop']['native_call_stop']['tag'] != WIRED_TAG))
         if repeated is not None:
             valid(type(repeated)is list and len(repeated)>0)
             try:baseline=list(struct.unpack('<10I',bytes.fromhex(sources['stop']['native_call_stop']['register_queue_before_hex'])))

@@ -34,6 +34,24 @@ before their callbacks execute. The frame and message sequence establish the
 firmware's failure path. The physical cause and a working local call peer
 remain open.
 
+**CONFIRMED native transport.** A read-only replay at the native ILM send
+veneers captured the cause before the L4-to-MMI release. Module 6 sends
+`01F8` to module 5 with local parameter `0100080000050900`. Module 5 returns
+`0270` with `0100080000007E08`. The `05B8` message from module 6 to 17
+retains `087E` at offset 10. Module 17 sends `0430` to L4 with an 18-byte
+local parameter. L4 consumes it at `081E0C94`, and its original code sends
+the observed `08FE` to MMI. **STRONG INFERENCE.** The directions and related
+family definitions identify the first pair as mobility management and radio
+resource control. The family cause enumeration identifies `087E` as
+`CM_MM_NO_SERVICE`. This locates the reported failure below L4.
+
+**CONFIRMED in the executable.** The L4 connection producer at `0807CD28`
+selects `08FD` and calls its own 50-byte local-parameter builder `0805E0D0`.
+MMI registers the corresponding `08001845` consumer at `0800171C`. Its
+normalization passes through `080324EC`. The native replay never visits the
+connection producer or consumer. Connection requires a separately verified
+peer and native state progression.
+
 The finished stop gives up its queue observer at native state 2. That keeps
 independent later AM producers from invoking retired stop checks. The original
 stop byte remains observed for its native reopen write. Normalizing the

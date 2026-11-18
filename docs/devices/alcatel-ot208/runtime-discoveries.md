@@ -3919,3 +3919,16 @@ expected the pre-Send 139 APDUs after Send. The corrected test asserts 139
 at the editor and 143 after Send and passes. Only the test and its evidence
 document changed. Across both scopes 77 distinct configured tests passed
 with zero skips. See native-sim-sos-outgoing.md for proof and timing.
+
+The wired NoSIM Home checkpoint now replays its SOS key through an actual
+MED MIDI stop while native VoiceOn remains active. Its drained AM8/8 and
+authored 13h replace the prior MIDI-only assumptions for this one native
+context. Seven guarded notifications finish the stop and preserve AM2,
+with no 839h. An opaque read at 080D8EE8 retains the upper eleven bits as
+unknown. The genuine key release is still queued 7/8 before the next native
+configuration copy at 080D97C4. The wired acceptance fixture restores its
+complete state and rejects removal of the VoiceOn receipt. A separate
+read-only SIM call trace locates the native 087Eh release below L4.
+See no-sim-wired-sos-midi-stop.md and native-sim-sos-outgoing.md.
+
+The immutable configured scope passed 105 tests with zero skips in 201.31s.
