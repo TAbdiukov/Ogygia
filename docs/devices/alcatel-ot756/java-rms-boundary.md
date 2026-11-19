@@ -46,25 +46,36 @@ space reported to a MIDlet remain unverified.
 
 ## Internal-volume path lookup
 
-The ordinary internal-volume open and metadata lookup paths go through
-the phone's own directory catalog. The reviewed path splitters scan for
-the final slash and retain the directory and final name as text. The
-directory lookup compares against stored names, and file lookup compares
-the final name against entries in the selected directory.
+The traced native internal-volume open and metadata lookup paths have
+no parent-directory rewrite that turns `/a/b/c/d/..` into `/a/b/c`.
+The directory resolver can trim a final slash and substitute a prefix
+using a stored alias. The file lookup splits at the final slash and
+compares the remaining name with the selected directory's entries.
 
-The copied native directory resolver strips a trailing slash and has a
-bounded rewrite for aliases defined in its catalog. The reviewed path
-split and lookup code has no POSIX-style step that interprets a `..`
-component by moving to the parent directory. The alias rewrite takes
-its replacement from a catalog record. This finding is specific to the
-reviewed internal-volume lookup path. Other routes and transformations
-before lookup remain outside the finding, so it does not establish RMS
-suite containment or an end-to-end result for a MIDlet-supplied name.
+| Stage | Original functions | Effect on the path |
+| --- | --- | --- |
+| Open argument preparation | `0x03B2DCC8` → `0x03B2D6B0` → `0x03B730BC` | Prepares a working string for the internal-volume path. The string branch selects by volume prefix and passes a scratch buffer to the copied directory resolver before continuing. |
+| Directory matching and rewriting | `0x03B72E80` → veneer `0x03B6B4E4` → `0x0001612C` | Makes a working copy, removes one trailing slash beyond the root, and compares directory names against the catalog. Its bounded prefix replacement reads the replacement text from a catalog record. |
+| File matching | `0x03B72F48`, with splitters `0x03B73604` and `0x03B73668` | Tries the complete path as a directory first. On the file lookup branch it splits at the final slash, resolves the directory text and compares the final name as text in that directory. |
+| Metadata lookup | `0x03B31578` → `0x03B3144C` | Checks a complete directory name and uses the same file lookup on the internal-volume branch. It has no independent parent-directory reduction before the shared lookup. |
+| Resolved-entry handling | `0x03B2F08E` and `0x03B2EF52` | Some opens follow a link or recover a name using metadata from an entry that has already matched. Those operations depend on the stored entry. |
 
-The static check used the raw Thumb instructions at `0x03B73604`,
-`0x03B73668` and the copied resolver at `0x0001612C`. The resolver comes
-from the ordinary low-RAM scatter copy, backed by raw offset `0x00FD5688`
-in the inspected image. This follow-up did not run the firmware.
+On the file lookup branch, the final component in the example is the
+literal name `..` within the directory text `/a/b/c/d`. The split leaves
+`d` in that directory string. Earlier catalog matching and any configured
+aliases can affect the outcome, so the static trace alone does not assign a
+return code for the example. It also leaves other volume backends and
+entry points outside its scope. RMS ordinarily supplies a suite-derived
+filename to this layer, as described in
+[the JBlend name trace](#how-jblend-uses-the-recordstore-name).
+
+The original Thumb call at `0x03B2D73E` joins open to argument
+preparation. Calls at `0x03B2D75C` and `0x03B314F6` join open and
+metadata lookup to the same file resolver. The veneer literal selects
+the Thumb entry of the copied directory resolver. Its 332-byte body at
+raw offset `0x00FD5688` has SHA-256
+`5709520c8513e805a70e72654c1909fb857b6c646ff1939a85d1d553bb6fb6fb`.
+The instructions, literals and call targets were checked statically.
 See the [native copy and clear tables](reset-evidence.md#native-copy-and-clear-tables).
 
 ## Which boundary owns the name
