@@ -20,6 +20,9 @@ selects `.JAR`. Category **29** selects `/UD/JAVA/RMS`. Java files do not use
 the picture/sound `/LINK` sidecar mechanism. The extension classifier
 `03C422CA` recognizes both Java extensions.
 
+The [RMS storage evidence](java-rms-boundary.md) covers the separate runtime
+root and filename boundary.
+
 A JAR without an external JAD has an explicit original installer branch.
 `03B012AC` accepts message media36, binds the incoming file ID as source1,
 sets the JAD size to zero, and parses the ZIP and its manifest through

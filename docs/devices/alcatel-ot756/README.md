@@ -178,7 +178,7 @@ output outside commits. Runtime does not compile the supplied reference C.
 | Input and host window | [Keypad window](host-window.md), [native keypad](native-keypad.md), [direct typing](direct-typing.md) |
 | Settings and storage | [Language instructions](language-instructions.md), [persistence evidence](settings-evidence.md), [NOR](storage-evidence.md), [factory slots](factory-policy-slots.md) |
 | File import and nonblank JPEG | [Menu transfer, native storage and viewer evidence](file-transfer.md) |
-| Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md) |
+| Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md), [RMS storage and suite isolation evidence](java-rms-boundary.md) |
 | Photo and Video | [Photo](camera.md), [Video](video-camera.md), [encoder](video-encoder-frame.md), [shared image layout](shared-image-widget-layout.md) |
 | Sound | [Playback/format scope](sound.md), [sound evidence](sound-evidence.md), [logical-file recovery](sound-resource-boundaries.md), [host MIDI](host-midi.md) |
 | SIM, calls and Infrared | [Local card](sim-card.md), [SOS/Hands-Free](calls.md), [Infrared](infrared.md) |
