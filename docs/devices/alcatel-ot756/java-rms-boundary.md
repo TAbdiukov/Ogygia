@@ -5,9 +5,10 @@ Management System (RMS) storage. Original code constructs `/UD/JAVA/RMS/`,
 and the runtime initializes that root when starting a built-in Java title.
 The native open wrapper checks the input and converts its text before joining
 it to the root. That check establishes conversion and size constraints.
-Whether the running Java library or the filesystem also enforces containment
-within the authorized suite directory remains unresolved. The evidence does
-not establish a path traversal vulnerability or demonstrate containment.
+In the verified indexed JBlend implementation, the public RecordStore name
+stays a logical lookup key. JBlend derives the backing filename separately
+from suite metadata. Authorization across all suite operations and other
+native callers remains outside the verified route.
 
 ## Image and address conventions
 
@@ -33,9 +34,9 @@ The native instructions at `0x03B121B4` check the result of
 for destination capacity and the wrapper requires consumption of the
 supplied 16-bit code units. The check is about representability and complete
 conversion. It does not compare the resolved destination against the
-authorized suite directory at this point. The static review did not establish
-the interpretation of every native caller's filename or the lower filesystem's
-containment contract.
+authorized suite directory at this point. See the
+[indexed lookup trace](#how-jblend-uses-the-recordstore-name) for the
+provenance of the filename in the ordinary JBlend RMS route.
 
 Both results of the property `0xE101` lookup write the same 32-bit field at
 `0x033C0AF8`. Success stores the configured value. Failure stores 51,200
@@ -73,17 +74,59 @@ See the [native copy and clear tables](reset-evidence.md#native-copy-and-clear-t
   behavior. They do not specify how this firmware encodes identifiers as
   native filenames. See the [MIDP 1.0 RMS specification](https://docs.oracle.com/javame/config/cldc/ref-impl/midp1.0/jsr037/javax/microedition/rms/package-summary.html)
   and [MIDP 2.0 RMS specification](https://docs.oracle.com/javame/config/cldc/ref-impl/midp2.0/jsr118/javax/microedition/rms/package-summary.html).
-- Native JAR installation computes suite identity and provisions a suite
-  RMS path. This is evidence that suite context exists during install.
-  Whether the Java open, delete and list paths consistently carry an
-  authorized suite identity and encode a logical name as a safe native
-  filename is unverified. See [native JAR installation](jar-transfer-evidence.md#native-registration-completion-and-replacement).
+- Native JAR installation computes suite identity and provisions suite
+  RMS storage. The indexed runtime also selects storage by suite. The
+  installation record alone cannot establish authorization when an
+  application requests access. See [native JAR installation](jar-transfer-evidence.md#native-registration-completion-and-replacement).
 - Host import separately constrains the selected file's basename, builds a
   path from a known media category and inspects JAR members in memory. These
   checks run at transfer time. A RecordStore identifier passed later at
   runtime is outside their scope. The RMS path is in the guest volume.
   The emulator persists guest NOR changes in an image-bound host container.
   See [file transfer](file-transfer.md) and [NOR storage](storage-evidence.md#native-volume-and-protection-boundary).
+
+## How JBlend uses the RecordStore name
+
+The ordinary `openRecordStore(String, boolean)` route does not shorten a
+path-like name by interpreting a parent directory component. It delegates to
+another overload that invokes `checkNameValidity`. For a non-null name, that
+method reads the same field as JBlend's `String.length()` and requires 1–32
+UTF-16 code units. Its success path reads only the length and returns void.
+The opener uses the same String in its cache key with the suite vendor and
+name, and passes it to the indexed record store manager as the logical name.
+The manager checks the name in a string-keyed table of stores.
+
+File lookup uses a different input. The indexed manager stores the vendor
+and suite names in its constructor. Its `openRecordStoreFile` method loads
+those two fields and asks `nativeGetFileNameBySuite` for a backing filename
+using a file-kind selector. The native helper uses the suite identity hash
+in hexadecimal and a file-kind suffix. The per-store logical name does not
+enter that filename construction. The resulting filename goes to the RMS
+`RandomAccessFile` constructor, whose native open binding reaches the
+wrapper in the first table. This distinguishes name validation, name lookup
+within RMS, and the separate lookup of the suite's backing files.
+
+| Evidence | Location in the pinned image or archived class metadata |
+| --- | --- |
+| Public two-argument opener and the delegated overload | JBlend bytecode `0x02F66F50` and `0x02F66F58` |
+| Length check | JBlend bytecode `0x02F6705C`, 42 bytes, SHA-256 `0fe5f988aba837639ad32a097a72c35f579266ed7c537315a93a68fc7a90568b` |
+| Indexed manager's name lookup | `isExistRecordStore` bytecode `0x02F6FFB4`, forwarding the name to `StringKeyHashtable.containsKey` |
+| Suite filename request | `openRecordStoreFile` bytecode `0x02F6FC2C`, 75 bytes, SHA-256 `f155068fb8e17d50c142a1a99a0385f45289a26ae2389922d4ef09737351e920` |
+| Native filename and open bindings | `nativeGetFileNameBySuite` at `0x02F0FCE8` reaches suite filename helper `0x03B12664`. `RandomAccessFile.nativeOpen` at `0x02F0FF3C` reaches `0x03B121B4`. |
+
+The ROM method records and references were located using class descriptors
+in the existing `native-gulos-initializer-resume-143/progress-0005.ppst`,
+SHA-256 `bff6f0684c242905bcc72c861f7af4000debe8dba83c7bf1ee2253fda4709b92`.
+The archive RAM blob matched its manifest digest. The implementation was
+then read from the original image, and the compact bytecode operations
+were checked against the original interpreter. The firmware and Java
+code were not executed for this review.
+
+The shipped Gulo's Tale class provides two ordinary inputs for this API.
+Its four open calls load `GulosTale` or `Sound` directly as a String
+constant and pass a Boolean create flag. Those call sites perform no
+application-side name transformation. See
+[the built-in package identity](games-evidence.md#original-resource-and-package-identity).
 
 ## Java development on this image
 
@@ -155,10 +198,9 @@ name to the filesystem.
 
 ## Remaining assurance
 
-For suite isolation, evidence needs to join an ordinary RecordStore
-operation to its authenticated suite identity and resulting native name.
-The resolved filesystem object needs to remain under the authorized
-suite directory, and the same rule must cover lookup, create, delete and
-enumeration. A size check, a path prefix and an installer-created directory
-each establish different facts. None alone proves the containment invariant.
-No traversal reproduction was performed in these checks.
+The indexed open trace establishes where the logical name is used and
+where a suite-derived filename reaches the native wrapper. A complete
+suite-isolation claim would also need to verify authorization of the
+selected identity, the resolved filesystem object, and the other RMS
+operations and native callers. The static checks above cover the pinned
+firmware and the traced ordinary open route.
