@@ -9,9 +9,9 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
-| Absent | Connected | Verified native outgoing UI, Cancel and return to wired Home. Connection and speech open. | Verified native speakerphone confirmation with wired accessory present. Cleanup and connection open. |
+| Absent | Connected | Verified native outgoing UI, Cancel and return to wired Home. Connection and speech open. | Verified native speakerphone confirmation, Cancel and wired Home return. Connection and speech open. |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
-| Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
+| Local TEST SIM | Connected | Native wired-headset recognition with `112` retained. Popup continuation and call pending. | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
 route/control, released key and native cancellation/return have been captured.
@@ -63,8 +63,8 @@ The earlier one-pulse prototype acknowledged the first stage and never reached
 AUX. That hypothesis is disproved and its captures are preserved. The explicit
 one-conversion raw400 accessory policy now reaches the native EARPHONE2
 classifier and the visible “Earphone plugged in!” popup. This is a virtual
-sensor input, established separately from interrupt mapping; headset audio
-and the connected-headset call cells remain open. See
+sensor input established separately from interrupt mapping. Headset audio
+remains open. See
 [accessory ADC](headset-adc-input.md) and
 [native route outputs](headset-route-analog-ff.md).
 An independent no-SIM branch now renders native **“Headset aangesloten!”**
@@ -78,6 +78,10 @@ MIDI stop and fresh keypad tone with VoiceOn active. The native confirmation
 contains `112`, and both SOS key edges have drained. The subsequent Yes
 release runs through a separate audio request and reaches the native
 outgoing call screen with the headset icon.
+Cancel returns to wired Home from both the speakerphone-off and
+speakerphone-on variants. The second path runs the native profile 2 copy and
+restores profile 1. The [TEST SIM editor replay](native-sim-sos-outgoing.md)
+also recognizes one wired plug, preserving `112` and all card transfers.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

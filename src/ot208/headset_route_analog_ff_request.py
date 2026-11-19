@@ -108,7 +108,7 @@ class HeadsetRouteAnalogFFRequest:
         from . import headset_route_ff_context as context
         followup = self._request is not None
         if followup and not (type(self._request) is dict and type(self._request.get('proof')) is dict
-                and self._request['proof'].get('native_queue_protocol') == context.TAG):
+                and self._request['proof'].get('native_queue_protocol') in (context.TAG, context.SIM_EDITOR_TAG)):
             return False  # The original SIM owner retains its original dispatch.
         bias = self._bias()
         count = 3 if followup else 2
@@ -152,10 +152,12 @@ class HeadsetRouteAnalogFFRequest:
                'native store operands/copied queue writer frame changed')
         from . import headset_route_ff_context as context
         reg_queue = struct.unpack('<10I', self._ordinary(0x45B7C, 40))
-        extended = reg_queue == context.REG_QUEUE
+        sim_editor = reg_queue == context.SIM_EDITOR_REGISTER_QUEUE
+        extended = sim_editor or reg_queue == context.REG_QUEUE
         am_queue = struct.unpack('<20I' if extended else '<10I', self._ordinary(0x45BAC, 80 if extended else 40))
+        expected_am = context.SIM_EDITOR_AM_QUEUE if sim_editor else context.AM_QUEUE
         _guard(self._ordinary(0x45B74, 8) == bytes(8)
-               and (extended and am_queue == context.AM_QUEUE or reg_queue == REG_QUEUE and am_queue == AM_QUEUE),
+               and (extended and am_queue == expected_am or reg_queue == REG_QUEUE and am_queue == AM_QUEUE),
                'actual retained register/AM queue or flags changed')
         frame = self._ordinary(FRAME_SP, 0x48)
         _guard(frame[0x10:0x28] == struct.pack('<6I', PORT, 0xFF, 0x45BAC, 1, 0x580002A4, 0x080D9785)
@@ -173,7 +175,8 @@ class HeadsetRouteAnalogFFRequest:
             _guard(self._ordinary(a, n) == code, 'native queued writer/AFE producer code changed')
             code_hashes.append(sha256(code).hexdigest())
         headset, analog, tick = self._headset(), self._analog(), self._clock()
-        _guard(self._valid_sources(bias, headset) and (context.analog_source(analog) if extended else self._analog_source(analog))
+        _guard(self._valid_sources(bias, headset) and (context.analog_source(analog, sim_editor=sim_editor)
+                if extended else self._analog_source(analog))
                and (not extended or context.before_headset(analog,bias,headset,tick))
                and _uint(tick, 0xFFFFFFFFFFFFFFFF) and tick > bias['captured_requests'][1]['device_tick'],
                'actual Bias2/completed plug/previous authored FF and low5 knowledge are required')
@@ -185,7 +188,7 @@ class HeadsetRouteAnalogFFRequest:
             predecessor_history_sha256=_digest((bias, headset, analog)),
             known_mask=0x1F, unknown_mask=0xFFE0)
         if extended:
-            proof['native_queue_protocol'] = context.TAG
+            proof['native_queue_protocol'] = context.SIM_EDITOR_TAG if sim_editor else context.TAG
         proof['native_context_sha256'] = _digest(tuple(proof[k] for k in ('device_tick', 'registers',
             'current_tcb', 'native_task_header', 'native_register_queue', 'native_am_queue',
             'native_frame', 'native_code_sha256')))
@@ -232,8 +235,13 @@ class HeadsetRouteAnalogFFRequest:
                and (sp is None or type(sp) is int and sp == FRAME_SP),
                'second output lost its actual copied queue-writer operands/frame')
         from . import headset_route_ff_context as context
-        extended = 'native_queue_protocol' in self._request['proof']
-        queue,am_queue = (context.FOLLOWUP_QUEUE,context.AM_QUEUE) if extended else (FOLLOWUP_QUEUE,AM_QUEUE)
+        tag = self._request['proof'].get('native_queue_protocol')
+        extended = tag is not None
+        sim_editor = tag == context.SIM_EDITOR_TAG
+        if sim_editor:
+            queue, am_queue = context.SIM_EDITOR_FOLLOWUP_QUEUE, context.SIM_EDITOR_AM_QUEUE
+        else:
+            queue, am_queue = (context.FOLLOWUP_QUEUE, context.AM_QUEUE) if extended else (FOLLOWUP_QUEUE, AM_QUEUE)
         _guard(self._ordinary(0x45B74, 8) == bytes(8)
                and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *queue)
                and self._ordinary(0x45BAC, len(am_queue)*4) == struct.pack('<'+'I'*len(am_queue), *am_queue),
@@ -242,7 +250,7 @@ class HeadsetRouteAnalogFFRequest:
             a,n=context.ACCESSORY_WINDOW;accessory_code=self._image[a-0x08000000:a-0x08000000+n]
             _guard(self._ordinary(context.ACCESSORY_STATE,1) == b'\x02'
                    and self._ordinary(a,n) == accessory_code,
-                   'NoSIM second output requires the actual native accessory ID2 and classifier code')
+                   'second output requires the actual native accessory ID2 and classifier code')
         frame = self._ordinary(FRAME_SP, 0x48)
         _guard(frame[0x10:0x28] == struct.pack('<6I', PORT, 0xFF, 0x45BAC, 1, 0x580002A4, 0x080D9785)
                and frame[0x44:0x48] == (0x40003255).to_bytes(4, 'little'),
@@ -263,7 +271,7 @@ class HeadsetRouteAnalogFFRequest:
         _guard(self._valid_clear_prefix(bias, headset, live=True)
                and _digest(headset) == _digest(first['headset'])
                and headset['requested_connected'] is True and headset['virtual_connected'] is True
-               and (context.analog_source(analog) if extended else self._analog_source(analog))
+               and (context.analog_source(analog, sim_editor=sim_editor) if extended else self._analog_source(analog))
                and self._analog_retained(analog, first['analog'])
                and _uint(tick, 0xFFFFFFFFFFFFFFFF)
                and tick > bias['captured_requests'][2]['device_tick'] > first['device_tick'],
@@ -279,7 +287,7 @@ class HeadsetRouteAnalogFFRequest:
             predecessor_history_sha256=_digest((self._request, bias['captured_requests'][:3], first['headset'], analog)),
             known_mask=0x1F, unknown_mask=0xFFE0)
         if extended:
-            proof.update(native_queue_protocol=context.TAG,native_accessory_id=2,
+            proof.update(native_queue_protocol=tag,native_accessory_id=2,
                          native_accessory_code_sha256=sha256(accessory_code).hexdigest())
         proof['native_context_sha256'] = _digest(tuple(proof[k] for k in ('device_tick', 'registers',
             'current_tcb', 'native_task_header', 'native_register_queue', 'native_am_queue',
@@ -348,7 +356,8 @@ class HeadsetRouteAnalogFFRequest:
                 'current_tcb', 'native_task_header', 'native_register_queue', 'native_am_queue',
                 'native_frame', 'native_code_sha256')))
               and self._valid_sources(p['bias'], p['headset'])
-              and (context.analog_source(p['analog']) if extended else self._analog_source(p['analog']))
+              and (context.analog_source(p['analog'], sim_editor=p['native_queue_protocol'] == context.SIM_EDITOR_TAG)
+                  if extended else self._analog_source(p['analog']))
               and (not extended or context.before_headset(p['analog'],p['bias'],p['headset'],p['device_tick']))
               and p['device_tick'] > p['bias']['captured_requests'][1]['device_tick']
               and p['predecessor_history_sha256'] == _digest((p['bias'], p['headset'], p['analog'])))
@@ -385,7 +394,7 @@ class HeadsetRouteAnalogFFRequest:
         extended = type(p) is dict and 'native_queue_protocol' in p
         extra = {'native_queue_protocol','native_accessory_id','native_accessory_code_sha256'} if extended else set()
         valid(type(p) is dict and set(p) == keys | extra and _uint(p['device_tick'], self._clock())
-              and extended == ('native_queue_protocol' in self._request['proof']))
+              and p.get('native_queue_protocol') == self._request['proof'].get('native_queue_protocol'))
         regs, frame = p['registers'], p['native_frame']
         valid(type(regs) is tuple and len(regs) == 16 and all(_uint(v) for v in regs)
               and regs[0:2] == (0xFF,PORT) and regs[3:8] == (FRAME_SP,0x45B24,0x45B64,0,0)
@@ -415,6 +424,7 @@ class HeadsetRouteAnalogFFRequest:
               and p['bias_prefix_sha256'] == _digest(bias['captured_requests'][:3])
               and p['headset_prefix_sha256'] == _digest(headset)
               and p['device_tick'] > bias['captured_requests'][2]['device_tick'] > self._request['proof']['device_tick']
-              and (context.analog_source(p['analog']) if extended else self._analog_source(p['analog']))
+              and (context.analog_source(p['analog'], sim_editor=p['native_queue_protocol'] == context.SIM_EDITOR_TAG)
+                  if extended else self._analog_source(p['analog']))
               and self._analog_retained(analog,p['analog'])
               and p['predecessor_history_sha256'] == _digest((self._request,bias['captured_requests'][:3],headset,p['analog'])))

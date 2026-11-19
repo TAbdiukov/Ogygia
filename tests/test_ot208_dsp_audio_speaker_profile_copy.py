@@ -90,8 +90,8 @@ def test_index2_retained_history_cannot_be_relabelled_as_index1(ready,bad):
 
 def test_one_profile_receipt_cannot_be_replaced_or_reset_for_later_copy(ready):
     m=ready['model'];finish(ready);original=deepcopy(m._profile_copy)
-    with pytest.raises(Trap,match='later profile'):store(ready)
-    assert m._profile_copy==original
+    with pytest.raises(Trap,match='later profile'):store(ready,index=1)
+    assert m._profile_copy==original and m._profile_copies is None
 
 
 def test_index1_snapshot_contract_is_unchanged(fixture):

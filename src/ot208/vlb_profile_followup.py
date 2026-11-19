@@ -1,11 +1,11 @@
-"""One opaque OR8 proof per actually completed later profile0 copy."""
+"""One opaque OR8 proof per actually completed later profile copy."""
 from copy import deepcopy
 from hashlib import sha256
 
 from . import vlb_profile_set as base
-from .dsp_audio_copy_ledger import receipt_sha256, _frame
-from .dsp_audio_profile_copy import _row, _task, PROFILE_WINDOWS, ROW_KEYS
-from .dsp_runtime_audio_copy import SOURCES, DESTINATIONS
+from .dsp_audio_copy_ledger import receipt_sha256, _selection
+from .dsp_audio_profile_copy import _row, _sources, _task, PROFILE_WINDOWS, ROW_KEYS
+from .dsp_runtime_audio_copy import DESTINATIONS
 from .opaque_vlb_set import ADDRESS, READ_PC, STORE_PC, FOLLOWING_PCS, KNOWN_MASK, _guard
 
 KEYS = (base.KEYS-{'legacy_sha256'}) | {'predecessor_sha256','copy_ordinal','copy_receipt_sha256'}
@@ -20,12 +20,13 @@ def _sha(value):
 
 def _metadata(p,ordinal):
     try:
+        selection = p['native_selection']
         if not(type(p)is dict and set(p)==COPY_KEYS and type(p['ordinal'])is int and p['ordinal']==ordinal
             and _sha(p['predecessor_sha256']) and _sha(p['receipt_sha256'])
-            and type(p['classification'])is str and type(p['native_selection'])is int and p['native_selection']==0
-            and type(p['source_indices'])is list and p['source_indices']==[0,0]
+            and type(p['classification'])is str and type(selection) is int and selection in (0, 1, 2)
+            and type(p['source_indices'])is list and p['source_indices']==[selection, selection]
             and all(type(v)is int for v in p['source_indices'])
-            and type(p['sources'])is list and p['sources']==list(SOURCES)
+            and type(p['sources'])is list and p['sources']==list(_sources(selection))
             and all(type(v)is int for v in p['sources'])
             and type(p['destinations'])is list and p['destinations']==list(DESTINATIONS)
             and all(type(v)is int for v in p['destinations'])
@@ -40,7 +41,7 @@ def _metadata(p,ordinal):
         for n,row in enumerate(p['accepted_stores']):
             stage,index=divmod(n,45);value=row.get('value')if type(row)is dict else None
             if not(base._uint(value,0xFFFF) and set(row)==ROW_KEYS and all(type(v)is int for v in row.values())
-                and row==_row(stage,index,value,p['frame_sp'],0)):return False
+                and row==_row(stage,index,value,p['frame_sp'],selection)):return False
             buffers[stage].extend(value.to_bytes(2,'little'))
         return all(len(b)!=90 or sha256(b).hexdigest()==p['captured_sha256_le16'][n]
                    for n,b in enumerate(buffers))
@@ -87,11 +88,12 @@ def read(owner,address,width,*,pc,sp,r2):
         and not sp&3 and 0<sp<sp+0x50<=0x100000,'followup OR8 read/frame operands changed')
     regs=tuple(owner._registers(i)for i in range(16));frame=owner._ordinary(sp,0x50);copy=records[-1]
     _guard(all(base._uint(v)for v in regs)and regs[2]==ADDRESS and regs[13]==sp and regs[15]==READ_PC
-        and _frame(frame)and copy['frame_sp']==sp and copy['native_frame_sha256']==sha256(frame).hexdigest()
+        and _selection(frame)==copy['native_selection'] and copy['frame_sp']==sp
+        and copy['native_frame_sha256']==sha256(frame).hexdigest()
         and owner._ordinary(0x8330,4)==(0x62374).to_bytes(4,'little')
         and owner._ordinary(0x45BA8,1)==b'\1'and owner._ordinary(0x45C00,1)==b'\0'
-        and copy['captured_sha256_le16']==[sha256(owner._ordinary(a,90)).hexdigest()for a in SOURCES],
-        'followup OR8 actual profile0 source/frame differs from its owned copy')
+        and copy['captured_sha256_le16']==[sha256(owner._ordinary(a,90)).hexdigest()for a in copy['sources']],
+        'followup OR8 actual profile source/frame differs from its owned copy')
     afe=owner._afe()
     _guard(base._iir(afe,3+n,2+n)and owner._known(ADDRESS)==KNOWN_MASK,
         'followup OR8 exact prior AFE requests/sets/unknown bit3 changed')
@@ -154,7 +156,7 @@ def validate(owner):
             and p['copy_receipt_sha256']==copies[index]['receipt_sha256']and p['copy']==copies[index]
             and p['copy']['complete'] and type(p['registers'])is tuple and len(p['registers'])==16
             and all(base._uint(v)for v in p['registers']) and p['registers'][2]==ADDRESS
-            and p['registers'][15]==READ_PC and _frame(p['frame'])
+            and p['registers'][15]==READ_PC and _selection(p['frame'])==p['copy']['native_selection']
             and p['copy']['frame_sp']==p['registers'][13]
             and p['copy']['native_frame_sha256']==sha256(p['frame']).hexdigest()
             and _task(p['native_task'],p['registers'][13])and base._iir(p['afe_before'],3+index,2+index)

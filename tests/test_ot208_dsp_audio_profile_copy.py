@@ -73,7 +73,7 @@ def test_complete_profile_keeps_both_payloads_and_old_frame_history(ready):
     assert m.completed_copies==1 and m.total_writes==90 and len(m._history)==1
     for stage,destination in enumerate(audio.DESTINATIONS):
         for index,value in enumerate(f['profile_values'][stage]):assert m.authored_word(destination+2*index)==value
-    with pytest.raises(Trap,match='later profile'):store(f)
+    with pytest.raises(Trap,match='later profile'):store(f, index=1)
     with pytest.raises(Trap,match='read outputs are UNKNOWN'):m.read_override(audio.DESTINATIONS[0],2)
 
 

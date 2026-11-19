@@ -1,6 +1,9 @@
 """Fresh accepted MCU stores append; no prior coefficient receipt is reused."""
 from copy import deepcopy
+from hashlib import sha256
+import json
 import os
+from pathlib import Path
 import struct
 
 import pytest
@@ -12,6 +15,83 @@ from ot208 import dsp_runtime_audio_copy as audio
 from tests.test_ot208_dsp_runtime_audio_copy import fixture, build_fixture
 from tests.test_ot208_dsp_audio_profile_copy import retained, SP
 from tests.test_ot208_dsp_audio_speaker_profile_copy import speaker, finish as first_finish
+
+
+def test_wired_speaker_copy_and_iir_request_follow_the_original_native_frame(tmp_path):
+    from unicorn import UC_HOOK_CODE
+    from ot208.machine import OT208Machine
+    from ot208.profile import OT208Profile
+    from phoneemu.savestates import load_state, save_state
+    from tests.ot208_state_comparison import compare
+
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_WIRED_SPEAKER_COPY_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked firmware and genuine wired speaker coefficient archive required')
+    run = Path(directory)
+    seed = run / 'pre-profile2.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == 'd27c39fb9dbb9c62ed6ed30f1cb898733b8fd22a65b5f37c19569b027c6b7c83'
+    selected = OT208Profile(**json.loads((run / 'diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, selected), seed)
+    copy = machine.board.dsp_runtime_audio_copy
+    first = deepcopy(copy.retained_profile_snapshot())
+    assert machine.cpu.reg(15) == 0x081854FC and copy._profile_copies is None
+
+    def boundary(cpu, address, width, data):
+        if machine.pending is None:
+            machine.pending = ('stop', 'wired_iir_echo_closed')
+            cpu.emu_stop()
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, boundary, begin=0x08185532, end=0x08185532)
+    try:
+        assert machine.run(1, quantum=2000) == 'wired_iir_echo_closed'
+    finally:
+        machine.uc.hook_del(hook)
+
+    new = copy.snapshot()['current_profile_copy']
+    assert new['native_selection'] == 2 and new['writes'] == 90
+    assert new['sources'] == list(profile._sources(2))
+    assert copy.retained_profile_snapshot() == first
+    iir, = machine.opaque_afe_vlb_set._profile_sets
+    assert iir['step'] is None and iir['board_store'] and iir['global_store']
+    assert iir['copy_receipt_sha256'] == new['receipt_sha256']
+    assert machine.board.afe.snapshot()['iir_request']['known_mask'] == 0xFFF7
+    assert machine.diagnostic_memory_read(0x9807A, 2) == b'\x02\x01'
+    path = tmp_path / 'wired-post-coefficients.ppst'
+    save_state(machine, path)
+    assert compare(machine, load_state(OT208Machine(firmware, selected), path))['equal']
+
+
+def test_wired_cancel_restores_profile_and_home_after_speakerphone():
+    from ot208.machine import OT208Machine
+    from ot208.profile import OT208Profile
+    from phoneemu.savestates import load_state
+
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_WIRED_SPEAKER_CANCEL_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked firmware and genuine wired cancellation archive required')
+    run = Path(directory)
+    seed = run / 'native-cancel.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == '97e122670283b9e52f23a3417cd97ebf662b7ef30eb737484c7f3744d1f16e5d'
+    selected = OT208Profile(**json.loads((run / 'diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, selected), seed)
+    read = machine.diagnostic_memory_read
+    assert read(0x9807A, 2) == b'\x02\x01'
+    for _ in range(4200):
+        if machine.display.frame_count >= 51 and read(0x712C6, 4) == bytes.fromhex('e536e536'):
+            break
+        assert machine.run(1, quantum=6000) == 'budget_exhausted'
+    else:
+        pytest.fail('wired Home did not render after native cancellation')
+
+    assert sha256(machine.display.last_frame.raw).hexdigest() == '68e4367c78d4919b2f142f32391de543c7e1a123bfeffc2fe750cac30008daf0'
+    assert read(0x9807A, 2) == b'\x01\x01' and read(0x96012, 1) == b'\0'
+    assert read(0x42E38, 2) == b'\x0E\x0E' and not machine.keypad.pressed
+    receipts = ledger.snapshots(machine.board.dsp_runtime_audio_copy)
+    assert [(item['native_selection'], item['writes']) for item in receipts] == [(2, 90), (1, 90)]
+    assert [item['copy_receipt_sha256'] for item in machine.opaque_afe_vlb_set._profile_sets] == [
+        item['receipt_sha256'] for item in receipts]
 
 
 def configure(f):

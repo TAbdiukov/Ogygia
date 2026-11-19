@@ -62,3 +62,22 @@ source acquisition and digest computation. For replays, set
 `OT208_UNLOCKED_FIRMWARE`, `OT208_SIM_CALL_EDITOR_RUN` to the visible `112`
 capture directory, and `OT208_SIM_CALL_PRE_IDLE_RUN` to the pre-read capture
 directory. Both captures remain external.
+
+## Wired accessory at the TEST SIM editor
+
+**CONFIRMED.** From the released `112` state, one wired plug input reaches the
+native debounce, bias and ADC consumers. The first native FF request follows
+Bias2 in IDLE with register queue 12/12. The second follows raw400 classification
+and the native bias clear in MMI with register queue 13/13. Both keep the earlier
+zero/FF histories. The virtual ADC lease still owns one measured request and
+getter, with physical voltage **UNKNOWN**.
+
+Native frame 87 displays **Earphone plugged in!** with route `01/01`. The
+editor retains `112`, its released ring 10/10, and all 139 card and DMA
+transfers. The full capture
+`native-sim-wired-editor-ff-v3-20261119/native-sim-editor-wired.ppst` restores
+111,159 model nodes and hashes to
+`bb96b17efb519e84b4f326a8f99c485beb235baf2574519fe11d99de7403650a`.
+The popup continuation reaches a native VoiceOn request before new host keys.
+Its limiter consumer at `080D91A6` needs proof of its queue ancestry in the
+presence of the already completed editor stop.

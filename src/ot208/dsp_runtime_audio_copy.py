@@ -181,7 +181,8 @@ class DSPRuntimeAudioCopy:
             result['subsequent_profile_copies'] = records
             result['current_profile_copy'] = deepcopy(records[-1])
             result['current_total_writes'] += sum(len(record['stores']) for record in self._profile_copies)
-            result['source_scope'] = ('retained bootstrap and first profile; current observed profile0 '
+            selection = records[-1]['native_selection']
+            result['source_scope'] = (f'retained bootstrap and first profile; current observed profile{selection} '
                 'stores overlay the complete append-only native output ledger')
         return result
 

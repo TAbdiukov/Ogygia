@@ -144,3 +144,27 @@ speaker archive `wired-nosim-sos-speaker-after-control-20261119/native-speaker-r
 restores 20,239 nodes and hashes to
 `26583359e8ff83f3e96670f6c8d3fa51171c8ba70d50926e8483a8f0a889e908`.
 Its next native step requests coefficient profile 2 at `081854FC`.
+
+## Speakerphone cancellation and wired Home return
+
+**CONFIRMED.** The original MED copy loop publishes both 45-halfword tables
+selected by its copied caller frame. The speakerphone path selects profile 2.
+After Cancel, the same loop selects profile 1 to restore the wired route. Each
+copy has its own ordered stores, predecessor receipt and native IIR OR8 echo.
+Bit 3 is authored by the echo. The other bits retain their original authority
+and physical DSP output remains **UNKNOWN**.
+
+After the speakerphone confirmation timed out to the outgoing screen, Cancel
+consumed both native key edges. Frame 50 displays **Oproep geannuleerd**.
+Frame 51 shows wired **Plaats SIM** Home with route `01/01`, speakerphone flag
+zero, ring 14/14 and no held contacts. The external archive
+`wired-nosim-sos-speaker-home-v2-20261119/native-home.ppst` restores 24,166
+model nodes. Its SHA256 is
+`67c490d22851003427353a3dc3d9da72ae0bda8eaae34a98c8ba8f6048142ae7`.
+The first unconsumed profile 2 store and the drained Cancel states are replay
+seeds for the coefficient and Home regressions.
+
+The profile dispatcher already validates retained history before each store.
+Removing the duplicate validation from the later store handler reduced the
+median saved profile 2 copy interval from about 994 to 845 ms over five
+alternating pairs. Guest clocks and the coefficient receipt were identical.

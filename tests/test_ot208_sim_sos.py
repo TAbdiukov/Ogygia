@@ -10,6 +10,7 @@ from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
+from ot208.headset_route_ff_context import SIM_EDITOR_TAG
 from ot208.sim_call_audio_idle import POLICY, TAG
 from ot208.wt_cycle_object import STRING_STOP
 from phoneemu.errors import Trap
@@ -36,6 +37,36 @@ def run_until(machine, predicate, *, quanta, quantum):
             return
         assert machine.run(1, quantum=quantum) == 'budget_exhausted'
     pytest.fail('native milestone did not occur within the bounded run')
+
+
+def test_test_sim_112_accepts_wired_headset_through_native_route_and_adc(tmp_path):
+    firmware, profile, machine = replay_seed('OT208_SIM_CALL_EDITOR_RUN', 'visible-112.ppst',
+        '466eb77595be6a90af921db48a9a40e176bba9acbcfbed4bf8f85840178e9bb8')
+    assert profile.headset_adc_policy == 'strict'
+    profile = replace(profile, headset_adc_policy='virtual-headset-raw400')
+    machine.profile = profile
+    machine.virtual_headset_adc_input.enabled = True
+    read = machine.diagnostic_memory_read
+    number = '112\0'.encode('utf-16le')
+    card, dma = machine.virtual_sim_card.snapshot(), machine.sim_dma.snapshot()
+    assert read(0x735C, 8) == number and read(0x42E38, 2) == b'\x0A\x0A'
+    machine.set_headset_connected(True)
+    run_until(machine, lambda: machine.display.frame_count >= 87 and read(0x9807A, 2) == b'\x01\x01',
+        quanta=1800, quantum=5000)
+
+    assert read(0x712C6, 4) == bytes.fromhex('fe2afe2a')
+    assert sha256(machine.display.last_frame.raw).hexdigest() == '2ee540dfb4a8d2dcca7302ecc29aab12a3f1641cb84e1b884ac9e364f2e7e5df'
+    assert read(0x735C, 8) == number and read(0x42E38, 2) == b'\x0A\x0A' and not machine.keypad.pressed
+    assert machine.virtual_sim_card.snapshot() == card and machine.sim_dma.snapshot() == dma
+    routed = machine.headset_route_analog_ff_request.snapshot()
+    first, second = (routed[name]['proof'] for name in ('captured_request', 'captured_followup_request'))
+    assert first['native_queue_protocol'] == second['native_queue_protocol'] == SIM_EDITOR_TAG
+    assert first['native_register_queue'][:2] == (12, 12) and second['native_register_queue'][:2] == (13, 13)
+    assert len(machine.virtual_headset_adc_input._sample_reads) == 1
+    assert machine.virtual_headset_adc_input._sample_reads[0]['value'] == 400
+    target = tmp_path / 'native-112-wired.ppst'
+    save_state(machine, target)
+    assert compare(machine, load_state(OT208Machine(firmware, profile), target))['equal']
 
 
 def test_send_release_completes_owned_native_stop_and_stores_zero():

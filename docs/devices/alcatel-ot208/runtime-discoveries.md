@@ -3974,3 +3974,20 @@ preserves the established duplicate-selector diagnostic and updates
 the older v55 identity test for already existing voice-audio fields.
 The three focused cases passed. Across both scopes, 113 distinct
 configured cases passed with zero skips.
+
+## 2026-11-19 Wired SOS route changes and TEST SIM attachment
+
+CONFIRMED. The no-SIM speakerphone replay authored all 90 profile 2
+coefficient halfwords and its IIR request. Native Cancel displayed
+Oproep geannuleerd in frame 50. The original profile 1 copy restored the
+wired route and Plaats SIM Home in frame 51 with the ring drained at 14/14.
+The TEST SIM wired plug displayed Earphone plugged in! in frame 87 and
+retained the native 112 editor and all 139 card transfers. See
+[the wired SOS replay](no-sim-wired-sos-midi-stop.md) and
+[TEST SIM attachment](native-sim-sos-outgoing.md).
+
+Both checked runs used source tree cb2a5f6a8cdcf2c87c26adbbcf57ef07c2e1f2ff.
+The broader run passed 279 cases and used an incorrect path for the
+older NoSIM popup fixture. The corrected run passed 273 cases including
+that fixture, for 280 distinct passing cases with zero skips. Native
+connection and speech are open.
