@@ -43,6 +43,29 @@ bytes. A native getter reads the field and later size accounting consults it.
 The configured value on other boots, per-suite accounting and the available
 space reported to a MIDlet remain unverified.
 
+## Internal-volume path lookup
+
+The ordinary internal-volume open and metadata lookup paths go through
+the phone's own directory catalog. The reviewed path splitters scan for
+the final slash and retain the directory and final name as text. The
+directory lookup compares against stored names, and file lookup compares
+the final name against entries in the selected directory.
+
+The copied native directory resolver strips a trailing slash and has a
+bounded rewrite for aliases defined in its catalog. The reviewed path
+split and lookup code has no POSIX-style step that interprets a `..`
+component by moving to the parent directory. The alias rewrite takes
+its replacement from a catalog record. This finding is specific to the
+reviewed internal-volume lookup path. Other routes and transformations
+before lookup remain outside the finding, so it does not establish RMS
+suite containment or an end-to-end result for a MIDlet-supplied name.
+
+The static check used the raw Thumb instructions at `0x03B73604`,
+`0x03B73668` and the copied resolver at `0x0001612C`. The resolver comes
+from the ordinary low-RAM scatter copy, backed by raw offset `0x00FD5688`
+in the inspected image. This follow-up did not run the firmware.
+See the [native copy and clear tables](reset-evidence.md#native-copy-and-clear-tables).
+
 ## Which boundary owns the name
 
 - The MIDP API defines the RecordStore name as a logical identifier scoped
@@ -61,6 +84,26 @@ space reported to a MIDlet remain unverified.
   runtime is outside their scope. The RMS path is in the guest volume.
   The emulator persists guest NOR changes in an image-bound host container.
   See [file transfer](file-transfer.md) and [NOR storage](storage-evidence.md#native-volume-and-protection-boundary).
+
+## Java development on this image
+
+The pinned built-in Gulo's Tale JAR declares CLDC 1.0 and MIDP 2.0. Its
+classfiles reference `Class.getResourceAsStream` and RMS open, read,
+add, update and close operations. This makes bundled resources and per-suite
+save data practical API targets for new MIDlets. The existing host transfer
+workflow can install development JARs through the native installer.
+See [built-in package evidence](games-evidence.md#original-resource-and-package-identity)
+and [the file transfer guide](file-transfer.md).
+
+Shared-file access through `FileConnection` is optional under JSR 75.
+The inspected image contains no literal `FileConnection`,
+`FileSystemRegistry` or `microedition.io.file.FileConnection.version`
+markers in ASCII or UTF-16. A literal scan can miss packed or indirect
+metadata. Treat the API as unverified on this build. On devices that
+implement it, the version property is the standard capability check and
+file access remains subject to the phone's permissions.
+See the [JSR 75 specification](https://jcp.org/aboutJava/communityprocess/final/jsr075/index.html)
+and [Oracle's FileConnection API guide](https://www.oracle.com/technical-resources/articles/javame/fileconnection-apis.html).
 
 ## Dynamic checks on 2026-11-19
 
