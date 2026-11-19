@@ -36,7 +36,10 @@ def test_v55_identity_is_retained_but_both_new_owners_start_pristine(policy):
     old, additions = next((config, omitted) for config, omitted in _prior_schemas(machine)
                           if config['state_policy'] == HEADSET_ROUTE_POLICY)
     expected = dict(current, state_policy=HEADSET_ROUTE_POLICY, profile=dict(current['profile']))
-    expected['profile'].pop('headset_adc_policy')
+    for field in ('headset_adc_policy', 'voice_audio_off_policy'):
+        expected['profile'].pop(field)
     assert old == expected and current['state_policy'] == POLICY
-    assert additions == ('voice_dac_route_requests', 'virtual_headset_adc_input')
+    assert additions == ('voice_dac_route_requests', 'virtual_headset_adc_input',
+        'opaque_voice_analog_nonzero_read', 'opaque_voice_dac_shutdown', 'opaque_vapdn_route_update',
+        'virtual_voice_audio_off_zero', 'opaque_voice_afe_off_clear')
     assert current['profile']['headset_adc_policy'] == policy

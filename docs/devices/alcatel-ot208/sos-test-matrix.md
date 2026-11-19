@@ -9,7 +9,7 @@ still require evidence.
 | SIM | Wired headset | Speakerphone off | Speakerphone on |
 | --- | --- | --- | --- |
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
-| Absent | Connected | Native outgoing SOS screen with headset icon and released Yes. Cancel and connection open. | Open |
+| Absent | Connected | Verified native outgoing UI, Cancel and return to wired Home. Connection and speech open. | Verified native speakerphone confirmation with wired accessory present. Cleanup and connection open. |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
 | Local TEST SIM | Connected | Open: native wired-headset recognition; call pending | Open |
 

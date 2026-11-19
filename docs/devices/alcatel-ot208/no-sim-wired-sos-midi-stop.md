@@ -112,3 +112,35 @@ The visibly checked native RGB565 frame has SHA256
 The headless regression starts from external `OT208_WIRED_SOS_CONFIRM_RUN`
 and exercises the key, both native stop producers, reset-safe archive
 validation and the bias read's exact retirement boundary.
+
+## Wired SOS controls and held-headset conversion
+
+Both controls initially wait behind the next native channel-2 selector
+at `08108B70`. It reuses the same descriptor and selector frame as the
+original headset measurement. The native AUX state has changed from the
+initial plug sequence to stable connected `01 01 00 01`. The native battery
+conversion at epoch 16 follows the original headset result at epoch 15.
+
+The selected virtual headset input now follows a verified fresh start
+at the stable descriptor. Each request still needs its own native AUXEV1
+and exact halfword getter. The original sample and its source are retained
+in the archive. No new sample follows from a held key or elapsed host time.
+The first fresh instance is epoch 17 at tick 493,551,797. The native getter
+reads virtual raw 400 at tick 493,711,625. Physical voltage, ADC accuracy and
+headset audio remain **UNKNOWN**.
+
+From the outgoing archive, native Cancel renders **Oproep geannuleerd** in
+frame 45 and returns to **Plaats SIM** with the headset icon in frame 46.
+The ring remains drained at 12/12 and the wired route stays `01/01`.
+The Home archive `wired-nosim-sos-cancel-after-control-20261119/native-home.ppst`
+restores all 21,936 nodes and hashes to
+`99ef140a728c6d33bc57a8a9ad675f2e9ee49c2858743337a6546afbef6d9428`.
+
+On a separate replay, the native Handsf. release renders **Luidspreker is aan**
+in frame 45. The speakerphone flag is 1, the wired selector remains present
+and the route bytes become `02/01`. The ring is drained at 12/12. The rendered
+frame and its cancellation counterpart were visually checked. The complete
+speaker archive `wired-nosim-sos-speaker-after-control-20261119/native-speaker-rendered.ppst`
+restores 20,239 nodes and hashes to
+`26583359e8ff83f3e96670f6c8d3fa51171c8ba70d50926e8483a8f0a889e908`.
+Its next native step requests coefficient profile 2 at `081854FC`.

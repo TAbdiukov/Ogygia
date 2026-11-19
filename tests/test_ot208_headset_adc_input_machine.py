@@ -1,4 +1,4 @@
-"""One source-bound native headset getter; external complete-state evidence only."""
+"""Source-bound native headset getters from external complete-state evidence."""
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -12,6 +12,96 @@ from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
+
+
+def wired_sos_phone():
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    value = os.environ.get('OT208_WIRED_SOS_OUTGOING_RUN')
+    if not firmware or not value:
+        pytest.skip('external unlocked image and genuine wired outgoing state required')
+    root = Path(value)
+    seed = root / 'native-outgoing.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == '77ce9c83aaf711a3f17ffd75f6f91dbf506597e23e4e7a9fc21fd61de4d38cf5'
+    profile = OT208Profile(**json.loads((root / 'diagnostic.json').read_text())['settings'])
+    return firmware, profile, load_state(OT208Machine(firmware, profile), seed)
+
+
+def test_held_headset_resamples_with_a_fresh_native_epoch_during_sos(tmp_path):
+    firmware, profile, machine = wired_sos_phone()
+    provider = machine.virtual_headset_adc_input
+    before = provider.snapshot()
+    clock = machine.device_clock()
+    assert before['captured_request']['adc_epoch'] == 15 and len(before['sample_reads']) == 1
+    for _ in range(320):
+        assert machine.run(1, quantum=2048) == 'budget_exhausted'
+        if provider._request['adc_epoch'] == 17 and provider._sample_reads:
+            break
+    else:
+        pytest.fail('native held-headset resample did not reach its fresh getter')
+
+    current = provider.snapshot()
+    request = current['captured_request']
+    assert request['previous_adc_epoch'] == 16 and request['adc_epoch'] == 17
+    assert request['prior_conversions'] == [dict(request=before['captured_request'],
+        publication=before['publication'], sample_reads=before['sample_reads'])]
+    assert current['publication']['value'] == current['sample_reads'][0]['value'] == 400
+    assert clock < request['device_tick'] < current['publication']['device_tick']
+    assert machine.diagnostic_memory_read(0x9807A, 2) == b'\x01\x01'
+    assert machine.keypad.edge_count == 12 and not machine.keypad.pressed
+    path = tmp_path / 'wired-after-resample.ppst'
+    save_state(machine, path)
+    clone = load_state(OT208Machine(firmware, profile), path)
+    assert compare(machine, clone)['equal']
+    history = clone.virtual_headset_adc_input._request.pop('prior_conversions')
+    try:
+        with pytest.raises(ValueError, match='conversion history is missing'):
+            clone.virtual_headset_adc_input.validate_state()
+    finally:
+        clone.virtual_headset_adc_input._request['prior_conversions'] = history
+
+
+@pytest.mark.parametrize('speaker', [False, True])
+def test_wired_sos_controls_are_native_after_the_headset_resample(speaker):
+    _, _, machine = wired_sos_phone()
+    read = machine.diagnostic_memory_read
+    contact, handler_address, handler = ((18, 0xA0300, 0x08031129)
+        if speaker else (24, 0xA030C, 0x0800E319))
+    assert int.from_bytes(read(handler_address, 4), 'little') == handler
+    assert read(0x42E38, 2) == b'\x0A\x0A'
+    machine.set_contact(contact, True)
+    try:
+        for _ in range(400):
+            assert machine.run(1, quantum=512) == 'budget_exhausted'
+            if read(0x42E38, 2) != b'\x0A\x0A':
+                break
+        else:
+            pytest.fail('SOS softkey press did not reach the native ring')
+    finally:
+        machine.set_contact(contact, False)
+
+    screen, pixels = ((b'\x2F\x27', '9d70226d517915f461a229b29c794a8ad714ed89bb0f0b347027c37a566f8353')
+        if speaker else (b'\x2E\x27', 'ad4b4104c59af0a49a550753d2dffa51163df864f64ffe291c569f621bd8f6b2'))
+    for _ in range(1800):
+        assert machine.run(1, quantum=2048) == 'budget_exhausted'
+        if read(0x712C6, 2) == screen and sha256(machine.display.last_frame.raw).hexdigest() == pixels:
+            break
+    else:
+        pytest.fail('native SOS softkey did not produce its expected visible frame')
+    assert read(0x42E38, 2) == b'\x0C\x0C' and not machine.keypad.pressed
+    assert read(0x96012, 2) == int(speaker).to_bytes(2, 'little')
+    assert read(0x9807A, 2) == bytes([2 if speaker else 1, 1])
+    assert machine.virtual_headset_adc_input._request['adc_epoch'] == 17
+    if speaker:
+        return
+
+    for _ in range(4200):
+        assert machine.run(1, quantum=6000) == 'budget_exhausted'
+        if read(0x712C6, 4) == bytes.fromhex('e536e536') and machine.display.frame_count >= 46:
+            break
+    else:
+        pytest.fail('native wired SOS cancel did not return to Home')
+    assert read(0x42E38, 2) == b'\x0C\x0C' and read(0x9807A, 2) == b'\x01\x01'
+    assert sha256(machine.display.last_frame.raw).hexdigest() == '68e4367c78d4919b2f142f32391de543c7e1a123bfeffc2fe750cac30008daf0'
 
 
 @pytest.fixture(scope='module')

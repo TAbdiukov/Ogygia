@@ -1,5 +1,5 @@
-"""One fresh virtual headset ADC sample through the verified native getter."""
-from copy import deepcopy
+"""Virtual headset ADC samples through fresh verified native conversions."""
+from copy import copy, deepcopy
 from hashlib import sha256
 import json
 import struct
@@ -12,6 +12,7 @@ CON0, SAMPLE, REQUEST_PC, READ_PC = 0x80270000, 0x80270018, 0x08108B70, 0x08108C
 RAW_CODE = 400
 WINDOWS = ((0x08108AA4, 0x80), (0x08108B20, 0x80), (0x08108C30, 0x48),
            (0x08108E64, 0xC0), (0x0810C390, 0x40), (0x0810C540, 0x28), (0x081B720C, 0xF8))
+HISTORY, PREVIOUS = 'prior_conversions', 'preceding_conversion_sha256'
 
 
 def _guard(ok, detail):
@@ -71,7 +72,14 @@ class VirtualHeadsetADCInput:
 
     def prepare_request(self, address, width, value, *, pc, previous_epoch):
         """Qualify known CPU output even in strict mode; never provide input."""
-        _guard(self._request is None, 'the first controlled headset conversion is already owned')
+        prior = self._request
+        if prior is not None:
+            _guard(self.enabled and self._publication is not None and len(self._sample_reads) == 1,
+                'the previous headset ADC conversion is already owned')
+            _guard(type(previous_epoch) is int and previous_epoch >= prior['adc_epoch']
+                and self._ordinary(0x10684, 4) == b'\x01\x01\0\x01',
+                'a new headset conversion requires the native stable plugged state and a spent sample')
+            self._validate_current()
         _guard(all(type(v) is int for v in (address, width, value, pc, previous_epoch))
                and (address, width, value, pc) == (CON0, 2, 4, REQUEST_PC) and previous_epoch >= 0,
                'only the actual fresh H16 channel2 selector request is supported')
@@ -88,20 +96,37 @@ class VirtualHeadsetADCInput:
                and descriptor[12:16] == struct.pack('<I', 1)
                and descriptor[20:24] == struct.pack('<I', 0x08108E65),
                'actual AUX object/channel/period/evaluation/callback changed')
-        _guard(self._ordinary(0x10684, 4) == b'\1\1\0\0', 'the native plug/classifier state is not active')
+        if prior is None:
+            _guard(self._ordinary(0x10684, 4) == b'\1\1\0\0', 'the native plug/classifier state is not active')
+        else:
+            _guard(pointer == prior['descriptor_address'] and regs == prior['registers']
+                and struct.unpack('<6I', descriptor) == prior['descriptor_words'],
+                'stable headset conversion changed its native descriptor or selector frame')
         hashes = []
         for a, n in WINDOWS:
             code = self._image[a - 0x08000000:a - 0x08000000 + n]
             _guard(self._ordinary(a, n) == code, 'native ADC request/getter/AUX classifier code changed')
             hashes.append(sha256(code).hexdigest())
         headset, bias, route, tick = self._headset(), self._bias(), self._route(), self._clock()
+        if prior is not None:
+            # Current ownership already checked the live append-only owners.
+            # Join the stable plug to the original captured activation prefix.
+            bias, route = prior['bias'], prior['route']
         _guard(self._parents(headset, bias, route) and _uint(tick, 0xFFFFFFFFFFFFFFFF)
                and tick > route['captured_request']['proof']['device_tick'], 'completed headset/Bias2/routeFF source is missing')
-        return dict(address=address, width=width, value=value, pc=pc, device_tick=tick,
+        prepared = dict(address=address, width=width, value=value, pc=pc, device_tick=tick,
             registers=regs, descriptor_address=pointer, descriptor_words=struct.unpack('<6I', descriptor),
             allocated_descriptor_count=count, previous_adc_epoch=previous_epoch, native_code_sha256=hashes,
             headset=deepcopy(headset), bias=deepcopy(bias), route=deepcopy(route),
             predecessor_history_sha256=_digest((headset, bias, route)))
+        if prior is not None:
+            _guard(tick > self._sample_reads[0]['device_tick'], 'headset conversion predates the prior native getter')
+            prepared[PREVIOUS] = _digest(self._closed_conversion())
+        return prepared
+
+    def _closed_conversion(self):
+        return dict(request={k: v for k, v in self._request.items() if k != HISTORY},
+            publication=self._publication, sample_reads=self._sample_reads)
 
     @staticmethod
     def _timing(timing):
@@ -118,15 +143,25 @@ class VirtualHeadsetADCInput:
             and type(positions) is dict and _uint(positions.get(0x80200404), 4999) and timing['enabled'] & 2)
 
     def accepted_request(self, prepared, *, request, timing, epoch):
-        _guard(self._request is None and type(prepared) is dict and type(epoch) is int
+        _guard(type(prepared) is dict and type(epoch) is int
                and epoch == prepared['previous_adc_epoch'] + 1 and self._timing(timing)
                and timing['last_instruction'] == prepared['device_tick']
                and type(request) is dict and all(request.get(k) == v for k, v in
                    dict(address=CON0, width=2, value=4, initial_value=4, pc=REQUEST_PC,
                         last_configuration_pc=REQUEST_PC, selected_channels=[2], trigger='TDMA_AUXEV1').items()),
                'accepted native selector lacks its own new epoch and exact fresh timing baseline')
-        self._request = deepcopy(prepared) | dict(adc_epoch=epoch, adc_request=deepcopy(request),
+        prior = self._request
+        saved = deepcopy(prepared) | dict(adc_epoch=epoch, adc_request=deepcopy(request),
             timing=deepcopy(timing), observed_matching_event=None)
+        if prior is not None:
+            closed = self._closed_conversion()
+            _guard(saved.get(PREVIOUS) == _digest(closed) and prior['adc_epoch'] < epoch
+                and self._publication is not None and len(self._sample_reads) == 1,
+                'the verified earlier headset result was replaced before retirement')
+            saved[HISTORY] = [*prior.get(HISTORY, []), closed]
+        else:
+            _guard(PREVIOUS not in saved, 'first headset conversion acquired an earlier result')
+        self._request, self._publication, self._sample_reads = saved, None, []
 
     def owns_request(self, epoch, request):
         return (self._request is not None and type(epoch) is int and epoch == self._request['adc_epoch']
@@ -145,8 +180,10 @@ class VirtualHeadsetADCInput:
                and instruction == t['epoch_instruction'] + q * t['instructions_per_qbit']
                and instruction > self._request['device_tick'] and instruction <= self._clock(),
                'publication requires a fresh actual native timing event, not elapsed host time')
-        self.validate_state()
-        _guard(self._parents(self._headset(), self._bias(), self._route()),
+        self._validate_current()
+        bias, route = ((self._request['bias'], self._request['route']) if PREVIOUS in self._request
+            else (self._bias(), self._route()))
+        _guard(self._parents(self._headset(), bias, route),
                'the controlled plug/source changed before the requested conversion')
         self._request['observed_matching_event'] = deepcopy(record)
         _guard(self.enabled, 'request-only slice: actual AUXEV1 reached; raw400/status publication remains disabled')
@@ -157,7 +194,7 @@ class VirtualHeadsetADCInput:
         return RAW_CODE
 
     def _request_digest(self):
-        return _digest({k:v for k,v in self._request.items() if k != 'observed_matching_event'})
+        return _digest({k:v for k,v in self._request.items() if k not in ('observed_matching_event', HISTORY)})
 
     def _completion_event(self):
         event = self._publication['timing_event']
@@ -165,7 +202,7 @@ class VirtualHeadsetADCInput:
             counter=event['counter'],instruction=event['instruction'],channel_mask=4)
 
     def verify_publication(self, *, request, epoch, event, samples, retiring=False):
-        self.validate_state()
+        self._validate_current()
         _guard(self.enabled and self.owns_request(epoch,request) and self._publication is not None
                and event == self._completion_event() and type(samples) is dict
                and set(samples) == {2} and type(samples[2]) is int and samples[2] == RAW_CODE
@@ -198,9 +235,35 @@ class VirtualHeadsetADCInput:
             classification='CONFIRMED native headset request; separately selected virtual ADC input',
             requested_virtual_raw_code=RAW_CODE, captured_request=deepcopy(self._request),
             publication=deepcopy(self._publication), sample_reads=deepcopy(self._sample_reads),
-            input_policy='strict by default; one selected400 at actual AUXEV1 and one source-bound H16 getter; no physical SAR/IRQ')
+            input_policy='strict by default; selected raw400 per actual AUXEV1 and source-bound H16 getter; no physical SAR/IRQ')
 
     def validate_state(self):
+        self._validate_current()
+        if self._request is None or HISTORY not in self._request and PREVIOUS not in self._request:
+            return
+        history = self._request.get(HISTORY)
+        if type(history) is not list or not history:
+            raise ValueError('Retained headset ADC conversion history is missing')
+        previous, last_request, last_read = None, None, -1
+        for index, closed in enumerate([*history, self._closed_conversion()]):
+            if (type(closed) is not dict or set(closed) != {'request', 'publication', 'sample_reads'}
+                    or type(closed['request']) is not dict or HISTORY in closed['request']):
+                raise ValueError('Malformed retained headset ADC conversion')
+            checker = copy(self)
+            checker._request, checker._publication, checker._sample_reads = (
+                closed['request'], closed['publication'], closed['sample_reads'])
+            checker._validate_current()
+            r = checker._request
+            if (r.get(PREVIOUS) != previous or r['device_tick'] <= last_read
+                    or last_request is not None and (r['previous_adc_epoch'] < last_request['adc_epoch']
+                        or any(r[key] != last_request[key] for key in ('descriptor_address', 'descriptor_words', 'registers')))):
+                raise ValueError('Retained headset ADC conversion history was reordered')
+            if index < len(history) and len(checker._sample_reads) != 1:
+                raise ValueError('Retained headset ADC conversion lost its native getter')
+            previous, last_request = _digest(closed), r
+            last_read = checker._sample_reads[0]['device_tick'] if checker._sample_reads else -1
+
+    def _validate_current(self):
         def valid(ok):
             if not ok: raise ValueError('Invalid native headset ADC request/input history')
         valid(type(self.enabled) is bool and type(self._sample_reads) is list and len(self._sample_reads)<=1)
@@ -212,7 +275,9 @@ class VirtualHeadsetADCInput:
         keys = {'address', 'width', 'value', 'pc', 'device_tick', 'registers', 'descriptor_address', 'descriptor_words',
                 'allocated_descriptor_count', 'previous_adc_epoch', 'native_code_sha256', 'headset', 'bias', 'route', 'predecessor_history_sha256',
                 'adc_epoch', 'adc_request', 'timing', 'observed_matching_event'}
-        valid(type(r) is dict and set(r) == keys and all(type(r[k]) is int and r[k] == v for k, v in
+        valid(type(r) is dict and set(r) - {HISTORY, PREVIOUS} == keys
+            and (PREVIOUS not in r or type(r[PREVIOUS]) is str and len(r[PREVIOUS]) == 64)
+            and all(type(r[k]) is int and r[k] == v for k, v in
               dict(address=CON0, width=2, value=4, pc=REQUEST_PC).items()) and _uint(r['device_tick'], 0xFFFFFFFFFFFFFFFF))
         valid(_uint(self._clock(), 0xFFFFFFFFFFFFFFFF) and self._clock() >= r['device_tick'])
         regs, words = r['registers'], r['descriptor_words']

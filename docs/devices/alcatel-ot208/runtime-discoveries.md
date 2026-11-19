@@ -3961,3 +3961,16 @@ test now checks rejection of a live proof at that hook and continues without
 pausing the guest there. Its corrected run passed in 48.79s. Production was
 byte-identical across both scopes, with 154 distinct configured passes and
 zero skips.
+
+The native NoSIM wired SOS controls now run through a second native
+headset ADC request. The selected raw400 is a separate virtual sample
+per verified native epoch with its own AUXEV1 and H16 getter. Earlier
+conversion history survives a fresh accepted request. Native Cancel
+renders the popup and returns to wired Home with ring 12/12. Native
+Handsf. renders its confirmation while preserving accessory selection.
+
+The first validation scope passed 110 cases. The focused scope
+preserves the established duplicate-selector diagnostic and updates
+the older v55 identity test for already existing voice-audio fields.
+The three focused cases passed. Across both scopes, 113 distinct
+configured cases passed with zero skips.
