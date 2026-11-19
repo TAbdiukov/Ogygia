@@ -18,7 +18,6 @@ from . import programming_cycle_request as previous_request
 
 KEY = 'initial_order_epoch_request'
 TAG = 'native-initial-order-programming5-request-v1'
-TAGS = {serial: f'native-initial-order-programming{serial}-request-v1' for serial in (5, 6, 7)}
 EXPECTED = (*COLD_WORDS[:7], 0x00000002, COLD_WORDS[8])
 KEYS = {'tag', 'cycle_serial', 'handle_address', 'med_request_address', 'request_words',
     'frame_sp', 'frame_words', 'ilm_address', 'ilm_words', 'source_stop_request_sha256',
@@ -43,6 +42,10 @@ def _exact(row, expected):
     return _matches(row, expected) and set(row) == set(expected)
 
 
+def _tag(serial):
+    return f'native-initial-order-programming{serial}-request-v1'
+
+
 def initial_order(owner):
     from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
     if type(owner) is not NativeAudioProgrammingEpoch:
@@ -52,8 +55,6 @@ def initial_order(owner):
     address = request.get('address') if type(request) is dict else None
     if request is None or type(address) is int and address == 0x12749:
         return False
-    _guard(type(owner.cycle_serial) is int and owner.cycle_serial in TAGS,
-        'this epoch has no observed owned request layout')
     player(owner)
     return True
 
@@ -65,7 +66,7 @@ def player(owner):
 def _player(stop, serial):
     request = stop.get('request') if type(stop) is dict else None
     address = request.get('address') if type(request) is dict else None
-    _guard(type(serial) is int and serial in TAGS
+    _guard(type(serial) is int and serial >= 5
         and _matches(request, dict(source='continuously-observed-native-stop-cycle', cycle_serial=serial - 1,
         width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
         and type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000 and not (address - 1) & 3,
@@ -83,7 +84,7 @@ def _previous(owner):
     keys = previous_request.KEYS if first_followup else KEYS
     validate_words = previous_request._words if first_followup else _words
     proof_key = 'initial_followup_request' if first_followup else KEY
-    prior_tag = previous_request.TAG if first_followup else TAGS[serial]
+    prior_tag = previous_request.TAG if first_followup else _tag(serial)
     proof = request.get(proof_key) if type(request) is dict else None
     _guard(_matches(old, dict(cycle_serial=serial, phase='complete', completed=True, sequence_pending=False))
         and type(proof) is dict and set(proof) == keys
@@ -118,7 +119,8 @@ def _code(owner, live):
             'native MED allocation/parser/open code changed')
         result.append(sha256(data).hexdigest())
     if live:
-        for address,size in ((0x0810B7E0,0x50),(0x081B6814,4)):
+        for address,size in ((0x0810B7E0,0x50),(0x081B6814,4),
+                             (0x0810B710,0x24),(0x081B5238,0x30)):
             _guard(owner._ordinary(address,size)==owner._fir._image[address-0x08000000:address-0x08000000+size],
                 'native identifier producer or MED context literal changed')
     return result
@@ -142,6 +144,15 @@ def _request_words(words, stop):
     return (type(words) is list and len(words) == 9
         and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
         and type(retained) is dict and struct.pack('<9I', *words).hex() == retained.get('parameter'))
+
+
+def _play_ilm(words, packet):
+    # 0810B726 writes the U16 message ID. The dispatch at 081B523A reads
+    # that same halfword. Preserve the following two padding bytes verbatim.
+    return (type(words) is list and len(words) == 4
+        and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
+        and words[0] == 0x00412425 and words[1] & 0xFFFF == 0x157A
+        and words[2:] == [packet, 0])
 
 
 def _live_identifier(owner, packet):
@@ -170,14 +181,13 @@ def validate_descriptor(image, stop, proof):
     expected = {0: 15, 1: SOURCE + 2, 2: DESTINATION, 3: value, 4: 64, 5: 2,
         13: FRAME, 14: CALLER_RETURN, 15: STORE_PC}
     _guard(type(proof) is dict and set(proof) == KEYS
-        and _matches(proof, dict(tag=TAGS[serial], cycle_serial=serial, handle_address=handle, frame_sp=FRAME))
+        and _matches(proof, dict(tag=_tag(serial), cycle_serial=serial, handle_address=handle, frame_sp=FRAME))
         and type(packet) is int and not packet & 3 and 0 < packet < packet + 36 <= 0x100000 and packet != handle
         and type(ilm) is int and not ilm & 3 and 0 < ilm < ilm + 16 <= 0x100000
         and _request_words(proof.get('request_words'), stop)
         and type(proof.get('frame_words')) is list and proof['frame_words'] == _frame(handle, packet, ilm)
         and all(type(v) is int for v in proof['frame_words'])
-        and type(proof.get('ilm_words')) is list and proof['ilm_words'] == [0x00412425, 0x0001157A, packet, 0]
-        and all(type(v) is int for v in proof['ilm_words'])
+        and _play_ilm(proof.get('ilm_words'), packet)
         and proof.get('source_stop_request_sha256') == _digest(stop['request'])
         and type(stop['request'].get('parents')) is dict
         and _sha(proof.get('previous_programming_sha256'))
@@ -246,32 +256,34 @@ def live_context(owner):
         packet, proof = from_request(owner)
         ilm = proof['ilm_address']
         valid = owner._ordinary(packet, 36) == struct.pack('<9I', *proof['request_words'])
+    ilm_words = list(struct.unpack('<4I', owner._ordinary(ilm, 16)))
     words = _frame(handle, packet, ilm)
     _guard(valid and owner._ordinary(FRAME + 0x14, 28) == struct.pack('<7I', *words[:7])
         and owner._ordinary(FRAME + 0x8C, 20) == struct.pack('<5I', *words[7:12])
         and owner._u32(FRAME + 0xA4) == packet and owner._u32(FRAME + 0xAC) == ilm
         and owner._u32(FRAME + 0xB4) == 0x081B67BB
-        and owner._ordinary(ilm, 16) == struct.pack('<4I', 0x00412425, 0x0001157A, packet, 0),
-        'native MED no longer owns the full fifth request and saved caller')
+        and _play_ilm(ilm_words, packet)
+        and (owner._request is None or ilm_words == proof['ilm_words']),
+        'native MED no longer owns the full play request and saved caller')
     _live_identifier(owner, packet)
-    _code(owner, True)
+    return ilm_words, _code(owner, True)
 
 
 def capture(owner, *, address, width, value, pc, sp, predecessor_history_sha256):
     _guard(initial_order(owner) and owner._request is None and not owner._fir._writes
         and owner._parents_hash is None and owner._regs(15) == STORE_PC and owner._regs(13) == FRAME,
         'only the actual first fifth-FIR store can seal this request')
-    live_context(owner)
+    ilm_words, code_hashes = live_context(owner)
     packet, ilm = owner._u32(FRAME + 0xA4), owner._u32(FRAME + 0xAC)
     old, view = _previous(owner)
     serial = owner.cycle_serial
-    proof = dict(tag=TAGS[serial], cycle_serial=serial, handle_address=player(owner), med_request_address=packet,
+    proof = dict(tag=_tag(serial), cycle_serial=serial, handle_address=player(owner), med_request_address=packet,
         request_words=list(struct.unpack('<9I', owner._ordinary(packet, 36))), frame_sp=FRAME,
-        frame_words=_frame(player(owner), packet, ilm), ilm_address=ilm, ilm_words=[0x00412425, 0x0001157A, packet, 0],
+        frame_words=_frame(player(owner), packet, ilm), ilm_address=ilm, ilm_words=ilm_words,
         source_stop_request_sha256=_digest(owner._wt()['request']), previous_programming_sha256=_digest(view),
         previous_program_request_sha256=_digest(old['captured_native_request']),
         native_open_write=deepcopy(owner._wt().get('invalidating_stop_write')),
-        source_history_sha256=predecessor_history_sha256, native_code_sha256=_code(owner, True),
+        source_history_sha256=predecessor_history_sha256, native_code_sha256=code_hashes,
         first_fir_store=dict(address=address, width=width, value=value, pc=pc, sp=sp),
         entry_registers=[owner._regs(n) for n in range(16)])
     proof['evidence_sha256'] = _digest(proof)

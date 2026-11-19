@@ -74,6 +74,21 @@ def test_actual_retired139_status1_idle1_sleep1743_with_real_ctirq2(f):
     assert f.sources['card']['pending_kind'] is None and not f.sources['card']['irq_asserted']
 
 
+def test_only_a_recorded_keypad_pulse_can_join_the_withdrawn_ctirq(f):
+    irq = f.sources['irq']
+    irq['pending'] |= 1 << 7
+    irq['requests'] |= 1 << 7
+    with pytest.raises(Trap, match='new IDLE sleep'):
+        retired_irq_source(**f.sources, device_tick=f.tick)
+    irq['recent'].extend([dict(operation='level', line=1, asserted=False), dict(operation='request', line=7)])
+    before = deepcopy(f.sources)
+    assert _source_valid(retired_irq_source(**f.sources, device_tick=f.tick))
+    assert f.sources == before
+    irq['recent'][-1]['line'] = 6
+    with pytest.raises(Trap, match='new IDLE sleep'):
+        retired_irq_source(**f.sources, device_tick=f.tick)
+
+
 @pytest.mark.parametrize('bad',['status','status-count','idle-count','idle-receipt','new-dma','active-dma',
     'card-response','card-deadline','card-history','sleep','sleep-frame','wake-source','wake-time',
     'wake-sequence','wake-elapsed','irq-pending','irq-asserted','irq-active','irq-mask',

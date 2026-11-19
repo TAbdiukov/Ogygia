@@ -19,11 +19,82 @@ The C's `sub_1547C` also passes `138A` to its original list builder.
 | `native-sim-menu-messages-b/1-ok.ppst` | `08/08` | `19dc61d372886c4d6cb0dede812031a9c583eaeee18806c1c4c223cf0211983e` |
 | `native-sim-menu-games-b/1-ok.ppst` | `0C/0C` | `bcdd60e1c203839298b0ffad7058b89d0c2d1772066daa6562bd6c9719dabc07` |
 
-OK on the Games row reaches another native FIR programming request at
-`080D97C4`. The observer stops with `this epoch has no observed owned request
-layout`, before the Games list opens. The current frame repeats the Games &
-Tools pixels with one release queued at `0D/0E`. Game launch and gameplay
-remain unverified.
+OK on Games renders the native list **F1 Race**, **Copter**, **Game settings**
+at screen `B05E`, frame 91. The released ring is `0E/0E` and the 139 SIM
+transactions remain intact. The full save `native-sim-games-list-d/1-ok.ppst`
+has SHA256 `eaff1a3e2754939206ac2629ad89dfdf25144773ee7f7fceac050327742dcdf9`.
+
+The initial Games replay stopped at program 8's first FIR halfword store
+at `080D97C4`. The actual MED allocation uses parameter `12820`, ILM `28078`,
+registered player `127D8`, and the existing 36-byte play layout. The native
+program executes FIR, MED configuration, AM enqueue and dequeue, and the
+pending VBI request. At `080D8EAA` the firmware writes its own queued zero
+and FF during the fresh Sleep2 request. The analog observer retains separate
+per-request receipts for both halfword writes.
+
+One Games save initially failed because the archive validator assumed stop 7
+always came from the stop-by-string frame. The live Game request recorded
+`27FE4`. The validator now uses the captured stop ABI and the retained
+request digest. `OT208_SIM_GAMES_TOOLS_STATE` points to the external
+Games & Tools archive for the regression.
+
+At the next FIR store, the original MED transport owns the same type `157A`
+with zero bytes at offsets `6..7`. The earlier request held `01 00` there.
+The producer at `0810B726` stores its message ID as a halfword at offset 4.
+The dispatcher at `081B523A` reads that same halfword. The supplied C's
+`sub_1B7518` corroborates the write width and field offsets. The new proof
+retains the complete 16-byte header and checks that it stays byte-identical
+while the allocation remains owned. Routing and pointer checks still use
+the declared fields.
+
+## Native gameplay frames with the TEST SIM
+
+**CONFIRMED.** The firmware renders the F1 Race and Copter menus with Start,
+Best record and Help. Game settings opens the native Audio page with On and
+Off. Starting either game switches to screen `B0C3` and executes an owned
+MED `157C` stop through native state 2, the audio-off callback and its delayed
+H16 zero store. The obsolete assumptions that `157C` belongs only to call
+setup and that its parameter's final byte identifies a wired route are
+**DISPROVED**. The six-byte local parameter ends in untouched padding, as
+shown by the binary's sole payload store at `0810B8B4`. Copter observes `91`
+in that byte. Its full value remains sealed as part of the packet receipt.
+
+The selected `voice_audio_off_policy=virtual-game-start-idle` supplies one
+virtual H16 zero at `080D8EE8`, after the saved game-start stop, the actual
+queued write, the copied native frame and registered MMI task agree. The
+firmware's comparison uses the whole word. The real write establishes only
+`001F`, and physical readback of `FFE0` remains **UNKNOWN**. The following
+AAFEON clear confines its own opaque upper 15 bits to the native clobber.
+The strict profile stops at the full-word read. The selected policy supplies
+no audio samples, physical DSP reply or further game input.
+
+For an interactive launch with the local card, select `sim_policy=virtual-card`,
+`sim_shutdown_policy=strict`, `sim_retry_policy=strict` and
+`voice_audio_off_policy=virtual-game-start-idle`. The first game-start cleanup
+is the scope of the idle input. Its receipt stays spent in a saved session.
+
+| External archive | Native frame / ring | SHA256 |
+| --- | --- | --- |
+| `native-sim-f1-start-e/1-ok.ppst` | `97 / 12:12` | `a0081fc55e9100ac68b700a79a0a33354a21fb10ccd576c54b3b82a6ae172604` |
+| `native-sim-copter-start-f/1-ok.ppst` | `100 / 14:14` | `e677b9ddb3344ae1cbd4d841f9d366018d83d9b586c192c72082dde29ecc63c8` |
+
+Both captures retain all 139 local SIM transactions and DMA starts.
+The full-state regressions use `OT208_SIM_F1_PLAY_STATE` and
+`OT208_SIM_COPTER_PLAY_STATE` with the external unlocked image.
+
+One held Left contact in F1 Race invokes `08022661`. The native code sets
+the steering byte at `B7AF5`, then transfers frame 99 with the car moved
+left. Release invokes `08022681`, clears the byte, and drains the ring at
+`14/14`. The complete `native-sim-game-input-f1-b/released.ppst` save is
+`b72382bffd206a075de5064d19986dc781cfaeaa70238471d3b4b41df84c5f4c`.
+Set `OT208_SIM_F1_STEERING_STATE` to that archive for the callback regression.
+From that save, RSK release invokes `08026B75` and returns to the native F1
+Race menu. Frame 100 adds **Contin.** above Start, with ring `16/16`.
+
+Copter with Audio On reaches the native DSP halfword read at `58000414`
+even without an additional key. The control replay reaches the same read
+before the native 5-down handler runs. The executable uses the whole value
+to decide whether to assert. This waveform-start path remains diagnostic.
 
 The first grid key submits a fresh MED `157A` play while Wood_mid is already
 active. The unlocked binary dispatch at `081B6760` enters the old-player stop

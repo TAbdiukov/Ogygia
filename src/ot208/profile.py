@@ -314,13 +314,16 @@ class OT208Profile:
                 or not self.boot_inputs or not self.interrupts or not self.timers
                 or self.adc_policy != 'virtual-battery'):
             raise ValueError('Virtual headset ADC requires the unlocked interactive virtual-battery board')
-        if self.voice_audio_off_policy not in ('strict','virtual-post-voice-zero','virtual-sim-call-idle'):
+        from .sim_call_audio_idle import IDLE_POLICIES, GAME_POLICY
+        if self.voice_audio_off_policy not in ('strict', 'virtual-post-voice-zero', *IDLE_POLICIES):
             raise ValueError('Unsupported voice_audio_off_policy')
         if self.voice_audio_off_policy != 'strict' and (
                 self.variant!='alnl1-unlocked' or self.mode!='ui-first'):
             raise ValueError('Virtual audio idle inputs require the unlocked interactive board')
-        if self.voice_audio_off_policy == 'virtual-sim-call-idle' and self.sim_policy != 'virtual-card':
-            raise ValueError('Virtual SIM call idle requires the local TEST SIM')
+        if self.voice_audio_off_policy in IDLE_POLICIES and self.sim_policy != 'virtual-card':
+            raise ValueError('Virtual SIM call and game-start idle inputs require the local TEST SIM')
+        if self.voice_audio_off_policy == GAME_POLICY and self.audio_cycle_policy != 'virtual-request-cycles':
+            raise ValueError('Virtual game-start idle requires the interactive audio cycle policy')
         if self.analog_revision is not None:
             if type(self.analog_revision) is not int or not 0 <= self.analog_revision <= 0xFFFF:
                 raise ValueError('analog_revision must be null or an explicit unsigned halfword')

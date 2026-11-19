@@ -38,7 +38,7 @@ def stop_byte(snapshot):
     """Return the byte from an actual historical native request, never RAM."""
     request = snapshot.get('request') if type(snapshot) is dict else None
     address = request.get('address') if type(request) is dict else None
-    string_stop = (_matches(request, dict(cycle_serial=7, frame_sp=STRING_SP))
+    string_stop = (_matches(request, dict(frame_sp=STRING_SP))
         and _sha(request.get('owned_stop_by_string_sha256')))
     _guard(type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000
         and not (address - 1) & 3 and _matches(request,
@@ -58,7 +58,7 @@ def descriptor(owner):
     followup = request.get(programming_epoch_request.KEY) if type(request) is dict else None
     if followup is not None:
         _guard(proof is None and type(owner.cycle_serial) is int
-            and owner.cycle_serial in programming_epoch_request.TAGS
+            and owner.cycle_serial >= 5
             and _matches(followup, dict(cycle_serial=owner.cycle_serial)),
             'a different epoch cannot adopt this owned programming request')
         proof, validator = followup, programming_epoch_request.validate_descriptor
@@ -133,11 +133,11 @@ def registered(owner):
     return True
 
 
-def _string_packet_shape(packet, parameter, frame, *, last_parameter_byte=0):
+def _string_packet_shape(packet, parameter, frame):
     local = int.from_bytes(packet[8:12], 'little')
     return (0 < local and local + 6 <= 0x100000 and not local & 3
         and len(packet) == 16 and packet[:8] == bytes.fromhex('252441007c150000')
-        and packet[12:] == bytes(4) and parameter == b'\x01\0\x06\0\0' + bytes([last_parameter_byte])
+        and packet[12:] == bytes(4) and len(parameter) == 6 and parameter[:5] == b'\x01\0\x06\0\0'
         and len(frame) == 0x90 and frame[0x8C:] == packet[:4]
         and all(struct.unpack_from('<I', frame, offset)[0] == word for offset, word in
             ((8, ILM), (0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x0810BE55),
@@ -146,19 +146,25 @@ def _string_packet_shape(packet, parameter, frame, *, last_parameter_byte=0):
 
 def admit_stop_by_string(owner):
     """Check the actual MED stop packet while the producer still owns it."""
-    if owner.cycle_serial != 7 or owner._regs(13) != STRING_SP:
+    if owner._regs(13) != STRING_SP:
+        return None
+    packet = owner._ordinary(ILM, 16)
+    if packet[:8] != bytes.fromhex('252441007c150000'):
         return None
     source = descriptor(owner)
     _guard(source is not None, 'stop-by-string requires the owned preceding MED playback')
-    packet = owner._ordinary(ILM, 16)
     local = int.from_bytes(packet[8:12], 'little')
     _guard(0 < local and local + 6 <= 0x100000 and not local & 3,
         'stop-by-string parameter must be aligned ordinary RAM')
     parameter = owner._ordinary(local, 6)
     frame = owner._ordinary(STRING_SP, 0x90)
-    wired = wired_replacement(owner._previous_stops[-1]())
-    _guard(_string_packet_shape(packet, parameter, frame, last_parameter_byte=int(wired)),
+    _guard(_string_packet_shape(packet, parameter, frame),
         'the actual MED stop-by-string packet or its native frame changed')
+    # The producer stores its one U8 parameter at +4, leaving +5 untouched.
+    start, size = 0x0810B8A0, 0x22
+    offset = start - 0x08000000
+    _guard(owner._ordinary(start, size) == owner._image[offset:offset+size],
+        'native stop-by-string parameter producer changed')
     return dict(packet_hex=packet.hex(), parameter_hex=parameter.hex(), frame_hex=frame.hex(),
         program_sha256=source['evidence_sha256'], code_sha256=string_code(owner, True))
 
@@ -230,10 +236,10 @@ def validate_retained(owner):
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
         keys = set(fields) | {'program_sha256', 'code_sha256'}
-        _guard(owner.cycle_serial == 7 and type(string) is dict and set(string) == keys
+        _guard(type(string) is dict and set(string) == keys
             and all(type(string[k]) is str and len(string[k]) == length
                     and all(c in '0123456789abcdef' for c in string[k]) for k, length in fields.items())
-            and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields), last_parameter_byte=int(wired_string))
+            and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields))
             and string['program_sha256'] == proof['evidence_sha256']
             and string['code_sha256'] == string_code(owner, False),
             'retained stop-by-string lost the owned native packet or program source')
@@ -267,7 +273,8 @@ def validate_retained(owner):
             source='continuously-observed-native-stop-cycle', cycle_serial=owner.cycle_serial,
             address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
             frame_sp=frame_sp, store_device_tick=pre['device_tick']))
-            and (string is None or request.get('owned_stop_by_string_sha256') == _digest(string))
+            and (string is None and 'owned_stop_by_string_sha256' not in request
+                 or string is not None and request.get('owned_stop_by_string_sha256') == _digest(string))
             and (replacement is None and 'owned_replacement_play_sha256' not in request
                  or replacement is not None and request.get('owned_replacement_play_sha256') == _digest(replacement))
             and type(request.get('commit_device_tick')) is int

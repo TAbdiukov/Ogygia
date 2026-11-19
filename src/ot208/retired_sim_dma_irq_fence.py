@@ -178,6 +178,14 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         'a single actual observed CTIRQ1/2 wake line is required')
     logical=lines[0]+1;mask=1<<lines[0]
     tdma_enable=1<<logical  # EVTENA0 bit0 is DTIRQ; controller hardware lines start at0.
+    pending_mask = mask
+    recent_irq = irq.get('recent')
+    if (type(recent_irq) is list and len(recent_irq) >= 2
+            and _same(recent_irq[-2], dict(operation='level', line=lines[0], asserted=False))
+            and _same(recent_irq[-1], dict(operation='request', line=7))):
+        # The controller recorded the native keypad pulse after CTIRQ withdrew.
+        # The copied fence still runs with IRQ masked. Leave both requests pending.
+        pending_mask |= 1 << 7
     _guard(_int(sequence,1) and _same(idle_sleep,dict(enabled=True,sleeping=False,
         sequence_pending=False,wakes=sequence,wake_checks=sequence,pending_request=None))
         and _same(request,dict(value=3,store_pc=0x40000F10,poststore_pc=0x40000F12,
@@ -192,7 +200,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         and wake['elapsed_device_ticks']==wake['time']-request['commit_time']
         and _same(observation,dict(pending=mask,asserted=mask,requests=mask,active=None,
             can_deliver=True,eligible_mask=mask,time=wake['time']))
-        and _same(irq,dict(pending=mask,asserted=0,requests=mask,active=None,can_deliver=True))
+        and _same(irq,dict(pending=pending_mask,asserted=0,requests=pending_mask,active=None,can_deliver=True))
         and type(irq.get('mask'))is int and irq['mask']==observation.get('mask')
         and type(irq.get('mode'))is int and irq['mode']==observation.get('mode'),
         'an actual new IDLE sleep and selected CTIRQ pulse must explain this recovery')

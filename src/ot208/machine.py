@@ -318,9 +318,9 @@ class OT208Board:
         if voice_off is not None and address == 0x80500208:
             value = voice_off.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
-                from .sim_call_audio_idle import POLICY
-                event = ('virtual_sim_call_audio_idle' if p.voice_audio_off_policy == POLICY
-                         else 'virtual_post_voice_full_zero')
+                from .sim_call_audio_idle import GAME_POLICY, POLICY
+                event = {POLICY: 'virtual_sim_call_audio_idle', GAME_POLICY: 'virtual_game_start_audio_idle'}.get(
+                    p.voice_audio_off_policy, 'virtual_post_voice_full_zero')
                 self.machine.trace('boot', event, **voice_off.snapshot())
                 return value
         final_off=getattr(self.machine,'virtual_shutdown_final_off',None)
@@ -4179,7 +4179,16 @@ class OT208Machine(CoreMachine):
 
     def voice_audio_off_source_snapshot(self):
         owner=self.opaque_vapdn_route_update
-        from .sim_call_audio_idle import POLICY
+        from .sim_call_audio_idle import GAME_START, GAME_TAG, GAME_POLICY, POLICY
+        if self.profile.voice_audio_off_policy == GAME_POLICY:
+            zero = self.analog_shutdown_queued_zero
+            receipt = zero._request if zero is not None else None
+            proof = receipt.get('proof') if type(receipt) is dict else None
+            if (self.virtual_sim_card is not None and type(proof) is dict
+                    and proof.get('purpose') == GAME_START):
+                zero.validate_state()
+                return dict(call_idle=receipt, analog=self.analog_audio_power_request.snapshot(), idle_tag=GAME_TAG)
+            return dict(call_idle=None, analog=None, idle_tag=GAME_TAG)
         if self.profile.voice_audio_off_policy == POLICY:
             zero = self.analog_shutdown_queued_zero
             receipt = zero._request
@@ -4197,8 +4206,8 @@ class OT208Machine(CoreMachine):
         owner=self.virtual_voice_audio_off_zero
         owner.validate_state()
         issued=owner._request is not None
-        from .sim_call_audio_idle import TAG
-        if issued and owner._request.get('tag') == TAG:
+        from .sim_call_audio_idle import IDLE_TAGS
+        if issued and owner._request.get('tag') in IDLE_TAGS:
             return dict(input=owner._request, queued_output=self.analog_shutdown_queued_zero._request,
                         afe_start_request=self.afe_pending_audio_start._start)
         return dict(input=owner._request,

@@ -1833,7 +1833,8 @@ def _validate_voice_afe_off_clear(machine, *, pristine=False):
         raise ValueError('OT208 AFE clear lost its independent CPU store publication')
     producer=machine.opaque_vapdn_route_update
     queued=type(producer._source) is dict and 'queued_output' in producer._source
-    if machine.profile.voice_audio_off_policy == 'virtual-sim-call-idle':
+    from .sim_call_audio_idle import IDLE_POLICIES
+    if machine.profile.voice_audio_off_policy in IDLE_POLICIES:
         queued=queued or machine.voice_audio_off_source_snapshot()['call_idle'] is not None
     if (queued and machine.board.config.get(0x80400020)==0
             and (publication is None or machine.virtual_voice_audio_off_zero._request is None)):

@@ -37,6 +37,15 @@ def fixture(actual):
     return legacy.native_fixture.__wrapped__(actual)
 
 
+@pytest.mark.parametrize('transport_word', [0x0000157A, 0x0001157A])
+def test_med_play_id_is_the_declared_halfword(transport_word):
+    header = [0x00412425, transport_word, 0x12820, 0]
+    assert owned._play_ilm(header, 0x12820)
+    assert not owned._play_ilm(header, 0x12824)
+    header[1] ^= 1
+    assert not owned._play_ilm(header, 0x12820)
+
+
 def test_actual_first_native_store_owns_full36_without_changing_source_histories(fixture):
     f = fixture
     before = deepcopy((f.previous, f.wt, f.off, f.shutdown, f.analog, f.afe, f.backing))

@@ -9,6 +9,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_cycle_object import stop_byte
 
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
+GAME_START = 'native-game-start'
 
 
 def digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
@@ -70,10 +71,13 @@ class AnalogShutdownQueuedZero:
             guard(self._ordinary(destination,size)==self._image[source-0x08000000:source-0x08000000+size],
                 'copied native dispatch/IRQ caller changed')
         serial=stop.get('cycle_serial');request=stop.get('request');off=self._off();analog=self._analog();afe=self._afe()
-        if serial == 7 and type(request) is dict and 'owned_stop_by_string_sha256' in request:
+        game_start = False
+        if type(request) is dict and 'owned_stop_by_string_sha256' in request:
             player = stop_byte(stop) - 1
+            screen = self._ordinary(0x712C6, 4)
+            game_start = screen == b'\xc3\xb0\xc3\xb0'
             output_context = (self._ordinary(0x96A38,8) == bytes(8)
-                and self._ordinary(0x712C6,4) == bytes.fromhex('22272227'))
+                and (game_start or screen == b'\x22\x27\x22\x27' and serial == 7))
         else:
             player = 0x12748
             output_context = (self._ordinary(0x96A38,8) == bytes.fromhex('0000000000010000')
@@ -106,6 +110,8 @@ class AnalogShutdownQueuedZero:
             shutdown_history_sha256=digest(shutdown),source_analog_history_sha256=digest(analog),
             predecessor_history_sha256=digest(sources),native_register_queue_before=before,native_register_queue_after=current,
             device_tick=tick)
+        if game_start:
+            proof.update(purpose=GAME_START, native_am_cursor_after=cursor+1)
         record=dict(address=address,width=width,value=value,pc=pc,proof=proof)
         self._record(request=deepcopy(record))
         expected_analog=deepcopy(analog);expected_analog.update(authored_configuration_word=0,
@@ -155,6 +161,13 @@ class AnalogShutdownQueuedZero:
             and sources['shutdown'].get('low2_clear',{}).get('completed') is True
             and sources['program'].get('phase')=='unissued' and sources['tone'].get('issued_test_inputs')==0,
             'shutdown output borrowed an unproved stop or keypad-start context')
+        if 'purpose' in proof:
+            stop = sources['stop']
+            cursor = stop.get('am_cursor_before')
+            check(proof['purpose'] == GAME_START and 'owned_stop_by_string_sha256' in stop['request']
+                and type(cursor) is int and type(proof.get('native_am_cursor_after')) is int
+                and proof['native_am_cursor_after'] == cursor+1,
+                'game-start zero lost its actual MED stop and AM consumer')
         expected=deepcopy(sources['analog']);expected.update(authored_configuration_word=0,mcu_shutdown_zero_requests=1,
             captured_shutdown_zero=request,partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
         check(analog==expected and self._word()==physical_word,'zero authority changed beyond its one actual authored store')

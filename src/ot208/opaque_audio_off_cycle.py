@@ -71,7 +71,6 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         request_sp=request.get('frame_sp') if isinstance(request,dict) else None
         stop_byte=0x12749
         if isinstance(request,dict) and request.get('address')!=stop_byte:
-            _guard(self.cycle_serial in (4,5,6,7),'an unvisited epoch cannot adopt an original-order player')
             stop_byte=captured_stop_byte(stop)
         feeling_off=(self.cycle_serial==13 and request_sp==0x27FF4
             and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=13,resource_id=0x99)))
@@ -198,7 +197,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         return state
 
     def validate_state(self):
-        if audio_off_call_stop.validate(self) or self.cycle_serial not in (5,6,7):
+        if audio_off_call_stop.validate(self) or self.cycle_serial == 4:
             return
         if not self._issued:
             _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,
@@ -212,15 +211,16 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         request = stop.get('request') if type(stop) is dict else None
         if type(request) is dict and type(request.get('address')) is int and request['address'] == 0x12749:
             return  # The original B/NoSIM retained contract stays unchanged.
+        # The retained request determines the native frame. Cycle 7 can be a
+        # regular replacement play or a separately owned stop-by-string.
         stop_byte = captured_stop_byte(stop)
-        frame_sp = 0x27FEC if self.cycle_serial == 7 else 0x27FE4
         _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,
                 self._board_store, self._global_store))
             and self.enabled and self._completed and self._board_store and self._global_store
             and self._step is None and self._last_pc == PATH[-1]
             and type(self._last_pc) is int
             and _matches(request, dict(source='continuously-observed-native-stop-cycle', cycle_serial=self.cycle_serial,
-                address=stop_byte, width=1, value=1, pc=0x080E90CE, frame_sp=frame_sp))
+                address=stop_byte, width=1, value=1, pc=0x080E90CE))
             and self._request_hash == _digest(request)
             and all(_sha(v) for v in (self._request_hash, self._parents_hash, self._known_hash))
             and type(self._entry) is tuple and len(self._entry) == 15

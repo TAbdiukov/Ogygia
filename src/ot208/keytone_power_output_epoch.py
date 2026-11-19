@@ -33,7 +33,7 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             stop=self._stop(), analog=self._analog(), afe=self._afe())
 
     def _initial_descriptor(self, program, stop):
-        if type(self) is not KeytonePowerOutputEpoch or self.cycle_serial+1 not in native_request.TAGS:
+        if type(self) is not KeytonePowerOutputEpoch:
             return None
         serial = self.cycle_serial+1
         request = program.get('captured_native_request') if type(program) is dict else None

@@ -175,6 +175,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if self._pre is not None:
             _guard(replacement == self._pre.get(wt_cycle_object.REPLACEMENT_PLAY),
                 'replacement MED packet changed between actual pre/store/commit')
+            _guard(string_stop == self._pre.get(wt_cycle_object.STRING_STOP),
+                'stop-by-string MED packet changed between actual pre/store/commit')
         callers={FRAME_SP:0x081B6761,FRAME_SP+8:0x0810BE55}
         _guard(type(frame_sp) is int and frame_sp in callers,
             'native MED stop frame is not a proved keytone or shutdown caller')
@@ -204,7 +206,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         pending_tone=wt_pending_tone.admission(self,am,flags,dequeue) if producer!=consumer else None
         _guard((call_stop is not None or (pending_tone is not None or producer == consumer and _matches(dequeue, dict(producer=producer, consumer_after=consumer,
             callback=0x08184AF9, argument=0x20040, commit_pc=DEQUEUE_COMMIT))
-            and flags == (bytes.fromhex('0001000000000000') if string_stop is not None else bytes(8)))
+            and (flags == bytes(8) or string_stop is not None and flags == bytes.fromhex('0001000000000000')))
             and self._u16(AM_BASE) == 0x10),
             'the actual currently consumed playback callback/cursor or cleared analog flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)

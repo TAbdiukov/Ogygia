@@ -44,7 +44,7 @@ def _pristine(owner, program):
 
 def descriptor(owner, program=None, stop=None):
     from .virtual_keytone_epoch import VirtualKeytoneEpoch
-    if type(owner) is not VirtualKeytoneEpoch or owner.cycle_serial+1 not in native_request.TAGS:
+    if type(owner) is not VirtualKeytoneEpoch:
         return None
     serial = owner.cycle_serial+1
     program = owner._program() if program is None else program

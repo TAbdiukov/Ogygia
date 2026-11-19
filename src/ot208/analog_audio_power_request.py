@@ -292,7 +292,7 @@ class AnalogAudioPowerRequest:
             pending_restart = (exact(getattr(self, '_pending_ff_restart', None), first)
                 and all(getattr(self, name, None) is None for name in
                     ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
-            initial_cleanup = (cycle_serial in (4,5,6,7) and getattr(self, '_pending_ff_restart', None) is None
+            initial_cleanup = (getattr(self, '_pending_ff_restart', None) is None
                 and exact(self._partial_low2_clear, partial)
                 and exact(self._second_queued_zero, zero) and exact(self._third_queued_ff, first))
             _guard(self.enabled is True and type(value) is int and value == 0x1C
@@ -369,8 +369,7 @@ class AnalogAudioPowerRequest:
         pending_restart=(exact(getattr(self,'_pending_ff_restart',None),first)
             and all(getattr(self,name,None) is None for name in
                 ('_partial_low2_clear','_second_queued_zero','_third_queued_ff')))
-        initial_cleanup=(type(cycle_serial) is int and cycle_serial in (3,4,5,6) and type(kind) is str and kind in ('zero','ff')
-            and getattr(self,'_pending_ff_restart',None) is None
+        initial_cleanup=(getattr(self,'_pending_ff_restart',None) is None
             and exact(self._partial_low2_clear,partial) and exact(self._second_queued_zero,zero)
             and exact(self._third_queued_ff,first))
         _guard(self.enabled is True and type(cycle_serial) is int and cycle_serial >= 3
@@ -466,8 +465,12 @@ class AnalogAudioPowerRequest:
         proof=request['proof']
         hashes=('stop_request_sha256','stop_history_sha256','shutdown_history_sha256',
                 'source_analog_history_sha256','predecessor_history_sha256')
-        _guard(type(proof) is dict and set(proof)==set(hashes)|{'cycle_serial',
-            'native_register_queue_before','native_register_queue_after','device_tick'}
+        from .analog_shutdown_queued_zero import GAME_START
+        fields = set(hashes) | {'cycle_serial', 'native_register_queue_before', 'native_register_queue_after', 'device_tick'}
+        game_fields = {'purpose', 'native_am_cursor_after'}
+        _guard(type(proof) is dict and (set(proof) == fields
+            or set(proof) == fields | game_fields and proof['purpose'] == GAME_START
+            and type(proof['native_am_cursor_after']) is int and 0 < proof['native_am_cursor_after'] <= 0xFFFFFFFF)
             and all(type(proof.get(k)) is str and len(proof[k])==64
                 and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)
             and type(proof.get('cycle_serial')) is int and proof['cycle_serial']>=4

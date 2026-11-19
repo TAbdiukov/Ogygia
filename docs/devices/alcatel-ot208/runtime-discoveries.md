@@ -4103,3 +4103,41 @@ shows Games & Tools after the attempted key and its release is queued.
 The same profiled SIM-menu idle replay now takes 36.4 seconds, down
 from 46.0, with matching guest clocks and frame count. See the
 [performance record](performance.md) and [menu evidence](native-menu-settings.md).
+
+## 2026-11-20 TEST SIM native game startup
+
+CONFIRMED. Games & Tools opens the native Games list at B05E. F1 Race and
+Copter each open their own Start/Best record/Help page. Game settings
+opens the Audio On/Off page. The main menu, Messages, Games & Tools and
+Games list retain all 139 local SIM transfers and consume both key edges.
+
+DISPROVED. Successive MED jobs require special handling by ordinal. Games
+reuses the original FIR16/MED/AM/VBI programming contract and native
+zero/FF stores with new request identities. A native 157A ILM varies in the
+two bytes after the declared halfword. The binary's STRH at 0810B726 and
+LDRH at 081B523A establish the ID's width. The full observed 16 bytes
+still stay owned through the request. The native 157C local parameter
+similarly has an unwritten sixth byte, observed as 91 in Copter.
+
+CONFIRMED. The Start action for either game issues a fresh 157C request
+and native analog cleanup. The explicit `virtual-game-start-idle` policy
+provides a single H16 zero for its exact post-store comparison. Upper
+physical analog bits remain UNKNOWN. Native instructions then clear
+AAFEON and draw F1 Race frame 97 and Copter frame 100. Both gameplay
+archives contain the one spent input and all 139 local SIM transactions.
+The game-start output receipt joins the independently observed analog
+queue and AM callback cursor. Intrinsic profiles retain the diagnostic.
+
+The first F1 control attempt arrived between the captured CTIRQ2 withdrawal
+and the copied EMI read at 40000F7E. The IRQ controller recorded the keypad
+pulse on line 7, leaving mask 82h pending while delivery was masked. The
+guard now checks both exact recent observations and keeps both interrupts
+pending. Copter with Audio On reaches the H16 read 58000414 at 081F7F76.
+The next instruction compares the full value and asserts on nonzero. The
+native waveform/DSP owner for this request remains UNKNOWN.
+
+CONFIRMED. F1 Left sets B7AF5 through the original 08022661 callback and
+moves the rendered car left in frame 99. The original 08022681 release
+clears B7AF5 and drains the ring at 14/14 with all 139 transfers retained.
+A separate no-key Copter replay reaches the same 58000414 read. This
+disproves the hypothesis that its waveform request is caused by the 5 key.

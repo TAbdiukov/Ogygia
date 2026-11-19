@@ -117,8 +117,8 @@ class OpaqueVoiceAFEOffClear:
         _guard(type(start) is dict and set(start)=={'address','width','value','pc'}
             and _matches(start,dict(address=ADDRESS,width=2,value=1,pc=0x081845A2)),
             'the original native AAFEON1 request changed')
-        if type(inp) is dict and inp.get('tag') == sim_call_audio_idle.TAG:
-            queue = sim_call_audio_idle.retained(inp, q)
+        if type(inp) is dict and inp.get('tag') in sim_call_audio_idle.IDLE_TAGS:
+            queue = sim_call_audio_idle.retained(inp, q, tag=inp['tag'])
             return s, dict(input_sha256=_digest(inp), queued_output_sha256=_digest(q),
                 afe_start_request_sha256=_digest(start), register_queue=queue, am_queue=inp['am_queue'],
                 flags_hex=sim_call_audio_idle.FLAG_BYTES, task=dict(sim_call_audio_idle.TASK))

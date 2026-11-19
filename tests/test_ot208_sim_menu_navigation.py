@@ -9,6 +9,8 @@ import pytest
 
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
+from ot208.programming_epoch_request import KEY as OWNED_PROGRAM
+from ot208.sim_call_audio_idle import GAME_POLICY, GAME_TAG
 from ot208.wt_cycle_object import REPLACEMENT_PLAY, _replacement_shape
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
@@ -16,21 +18,27 @@ from tests.ot208_state_comparison import compare
 
 MENU_FRAME = '9e214749b17508f852d46171eb71d2b6e0c3a9e3f4393410b1d0bb693ec34d80'
 FM_SELECTION_FRAME = 'bb545fd157b22a9117ffb6a4e1b42830f2b8c1088d73a9eef89c040ed1c38f16'
+GAMES_TOOLS_FRAME = '5c6523cc6032b5720cc7b74bfb9f651882ef8cc1e8db134cf42c4143bc5cfb7a'
+GAMES_LIST_FRAME = '63b1bf4c2baca31c3b1bdce4a2e49e16843088846395b66c2995e3ebded666f6'
 
 
 def frame_hash(machine):
     return sha256(machine.display.last_frame.raw).hexdigest()
 
 
-@pytest.fixture(scope='module')
-def menu():
+def load_checkpoint(variable):
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
-    saved = os.environ.get('OT208_SIM_MENU_GRID_STATE')
+    saved = os.environ.get(variable)
     if not firmware or not saved:
-        pytest.skip('external unlocked firmware and genuine TEST SIM main-menu save required')
+        pytest.skip(f'external unlocked firmware and genuine TEST SIM save in {variable} required')
     archive = Path(saved)
     settings = json.loads((archive.parent / 'diagnostic.json').read_bytes())['settings']
-    machine = load_state(OT208Machine(firmware, OT208Profile(**settings)), archive)
+    return firmware, load_state(OT208Machine(firmware, OT208Profile(**settings)), archive)
+
+
+@pytest.fixture(scope='module')
+def menu():
+    firmware, machine = load_checkpoint('OT208_SIM_MENU_GRID_STATE')
     assert frame_hash(machine) == MENU_FRAME
     assert machine.read(0x42E38, 2) == b'\x06\x06'
     assert not machine.keypad.pressed
@@ -44,26 +52,30 @@ def menu():
     return firmware, machine
 
 
+def released_key_to_frame(machine, contact, target_ring, target_frame):
+    edge = machine.read(0x42E39, 1)
+    machine.set_contact(contact, True)
+    try:
+        for _ in range(200):
+            assert machine.run(1, quantum=512) == 'budget_exhausted'
+            if machine.read(0x42E39, 1) != edge:
+                break
+        else:
+            pytest.fail(f'native contact {contact} press did not enter the key ring')
+    finally:
+        machine.set_contact(contact, False)
+    for _ in range(300):
+        assert machine.run(1, quantum=4096) == 'budget_exhausted'
+        if machine.read(0x42E38, 2) == target_ring and frame_hash(machine) == target_frame:
+            return
+    pytest.fail(f'expected native frame did not follow released contact {contact}')
+
+
 def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path):
     firmware, machine = menu
     card_before = machine.virtual_sim_card.snapshot()
     assert card_before['t0_commands'] == 139
-    machine.set_contact(16, True)
-    try:
-        for _ in range(200):
-            assert machine.run(1, quantum=512) == 'budget_exhausted'
-            if machine.read(0x42E39, 1) != b'\x06':
-                break
-        else:
-            pytest.fail('native menu Up press did not enter the key ring')
-    finally:
-        machine.set_contact(16, False)
-    for _ in range(300):
-        assert machine.run(1, quantum=4096) == 'budget_exhausted'
-        if machine.read(0x42E38, 2) == b'\x08\x08' and frame_hash(machine) == FM_SELECTION_FRAME:
-            break
-    else:
-        pytest.fail('native FM selection frame did not follow the released Up contact')
+    released_key_to_frame(machine, 16, b'\x08\x08', FM_SELECTION_FRAME)
     assert machine.read(0x712C6, 4) == b'\x02\0\x02\0'
     assert [(e['contact'], e['pressed']) for e in list(machine.keypad.recent_edges)[-2:]] == [
         (16, True), (16, False)]
@@ -82,3 +94,60 @@ def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path)
     save_state(machine, path)
     restored = load_state(OT208Machine(firmware, machine.profile), path)
     assert compare(machine, restored)['equal']
+
+
+def test_games_list_preserves_native_program8_and_restores(tmp_path):
+    firmware, machine = load_checkpoint('OT208_SIM_GAMES_TOOLS_STATE')
+    assert frame_hash(machine) == GAMES_TOOLS_FRAME
+    assert machine.read(0x42E38, 2) == b'\x0c\x0c' and not machine.keypad.pressed
+    card_before = machine.virtual_sim_card.snapshot()
+    assert card_before['t0_commands'] == 139
+    released_key_to_frame(machine, 15, b'\x0e\x0e', GAMES_LIST_FRAME)
+    assert machine.read(0x712C6, 4) == b'\x5e\xb0\x5e\xb0'
+    assert machine.virtual_sim_card.snapshot() == card_before
+    assert not machine.keypad.pressed
+    row = machine.audio_runtime_epochs.active
+    assert row.serial == 7 and row.program.cycle_serial == 8
+    prior = row.stop.snapshot()['request']
+    assert prior['frame_sp'] == 0x27FE4 and prior['address'] == 0x127D9
+    program = row.program.snapshot()
+    assert program['completed'] and program['captured_native_request'][OWNED_PROGRAM]['cycle_serial'] == 8
+    assert row.tone.snapshot()['issued_test_inputs'] == 2
+    path = tmp_path / 'sim-games-list.ppst'
+    save_state(machine, path)
+    restored = load_state(OT208Machine(firmware, machine.profile), path)
+    assert compare(machine, restored)['equal']
+
+
+@pytest.mark.parametrize(('variable', 'pixels', 'ring'), [
+    ('OT208_SIM_F1_PLAY_STATE', 'f5a494c32dfa303b7ce0fa0aee0faddd0ebbb7d39dec91c5632f24129c45547d', 18),
+    ('OT208_SIM_COPTER_PLAY_STATE', 'fecb668c26dc2645528f0b3bf0610c66f07d9caea49a2d14fc768dab382074f6', 20),
+])
+def test_native_first_gameplay_frame_and_idle_receipt_restore(variable, pixels, ring, tmp_path):
+    firmware, machine = load_checkpoint(variable)
+    assert machine.profile.voice_audio_off_policy == GAME_POLICY
+    assert frame_hash(machine) == pixels and machine.read(0x712C6, 4) == b'\xc3\xb0\xc3\xb0'
+    assert machine.read(0x42E38, 2) == bytes([ring]) * 2 and not machine.keypad.pressed
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139
+    assert machine.sim_dma.snapshot()['accepted_starts'] == 139
+    idle = machine.virtual_voice_audio_off_zero.snapshot()
+    receipt = idle['captured_input']
+    assert idle['supplied_virtual_inputs'] == 1 and receipt['tag'] == GAME_TAG
+    assert (receipt['pc'], receipt['width'], receipt['value']) == (0x080D8EE8, 2, 0)
+    analog = machine.analog_audio_power_request.snapshot()
+    assert analog['partial_control_word'] == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
+    assert machine.opaque_voice_afe_off_clear.snapshot()['completed']
+    path = tmp_path / 'gameplay.ppst'
+    save_state(machine, path)
+    restored = load_state(OT208Machine(firmware, machine.profile), path)
+    assert compare(machine, restored)['equal']
+
+
+def test_f1_steering_drained_both_native_callbacks():
+    _, machine = load_checkpoint('OT208_SIM_F1_STEERING_STATE')
+    assert frame_hash(machine) == '3074a1408ef3e03e7bc6161287901589a41103bb01fc50113a6ad437dec03f21'
+    assert machine.read(0xB7AF5, 1) == b'\0'
+    assert machine.read(0x42E38, 2) == b'\x14\x14' and not machine.keypad.pressed
+    assert [(e['code'], e['kind'], e['handler']) for e in list(machine.native_key_events)[-2:]] == [
+        (14, 0, 0x08022661), (14, 1, 0x08022681)]
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139

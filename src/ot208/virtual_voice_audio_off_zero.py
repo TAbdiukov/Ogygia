@@ -141,6 +141,8 @@ class VirtualVoiceAudioOffZero:
         classification='DELIBERATE VIRTUAL single post-voice full-zero sample; physical readback UNKNOWN'
         if self._request is not None and self._request.get('tag') == sim_call_audio_idle.TAG:
             classification='DELIBERATE VIRTUAL single SIM call idle sample; physical readback UNKNOWN'
+        if self._request is not None and self._request.get('tag') == sim_call_audio_idle.GAME_TAG:
+            classification='DELIBERATE VIRTUAL single game-start idle sample; physical readback UNKNOWN'
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification=classification,
             supplied_virtual_inputs=int(self._request is not None),captured_input=deepcopy(self._request),sequence_pending=False,
@@ -153,11 +155,12 @@ class VirtualVoiceAudioOffZero:
         valid(type(self.enabled)is bool)
         if self._request is None:return
         row=self._request
-        if type(row) is dict and row.get('tag') == sim_call_audio_idle.TAG:
+        if type(row) is dict and row.get('tag') in sim_call_audio_idle.IDLE_TAGS:
             try:
                 source=self._get_source()
                 sim_call_audio_idle.guard(type(source) is dict, 'retained source must be a record')
-                sim_call_audio_idle.retained(row,source.get('call_idle'))
+                sim_call_audio_idle.retained(row,source.get('call_idle'),
+                    tag=source.get('idle_tag', sim_call_audio_idle.TAG))
             except Trap as exc:
                 raise ValueError('Invalid SIM call audio idle input history') from exc
             valid(self.enabled and row['device_tick'] <= self._clock() and row['code_sha256'] == self._code(False))
