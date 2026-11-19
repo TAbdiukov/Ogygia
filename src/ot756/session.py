@@ -6,7 +6,7 @@ from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore
 
-from . import boot_progress, java_exceptions
+from . import boot_progress, java_exceptions, startup_settings
 from .window import OT756Window, report_error
 
 
@@ -64,7 +64,8 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
 
 
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
-                 interfaces=None, interface_requests=()):
+                 interfaces=None, interface_requests=(), startup_preferences=None,
+                 startup_mode=startup_settings.DEFAULT_MODE):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -76,6 +77,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     states = SlotStore(machine, settings['save_state_directory'],
                        protected_inputs=protected_inputs)
     ui = OT756Window(machine, host_settings=settings)
+    if startup_preferences is not None:
+        ui.set_optimization_mode(startup_mode)
     used = total = resets = loads = 0
     paused = None
     last_error = None
@@ -213,6 +216,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 adopted = False
                 selected_file = None
                 try:
+                    selection = (startup_settings.validate_mode(ui.take_optimization_request())
+                                 if action == 'optimization_apply_requested' else None)
+                    optimization_restart = startup_settings.restarts_now(selection)
                     if action == 'export_nvram_requested':
                         from phoneemu.nvram import export_nvram
                         path = export_nvram(machine, ui.take_nvram_path(),
@@ -231,9 +237,25 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         transfer_display_error = last_transfer_receipt = None
                         present_transfer()
                         ui.set_notice('Sending file to phone…', timeout=None)
-                    elif action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
-                                    'import_nvram_requested', 'delete_nvram_requested'):
-                        reset_options = ({} if action == 'reset_requested' else
+                    elif selection is not None and not optimization_restart:
+                        if startup_preferences is not None:
+                            startup_settings.save_preferences(startup_preferences, selection)
+                        startup_mode = selection
+                        ui.set_optimization_mode(selection)
+                        ui.set_notice('Saved optimization mode for future startups.')
+                    elif (action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
+                                     'import_nvram_requested', 'delete_nvram_requested')
+                          or optimization_restart):
+                        audio_settings = None
+                        if optimization_restart:
+                            if machine.flash.read_only:
+                                raise ValueError('Startup settings require writable NVRAM')
+                            if file_transfer is not None and file_transfer.busy:
+                                raise ValueError('Wait for the file transfer to finish before restarting')
+                            if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+                                from .sound import host_settings
+                                audio_settings = host_settings(machine)
+                        reset_options = ({} if optimization_restart or action == 'reset_requested' else
                                          {'sim_inserted': action == 'insert_sim_requested'})
                         if action in ('import_nvram_requested', 'delete_nvram_requested'):
                             from phoneemu.nvram import read_nvram
@@ -245,8 +267,27 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                                             protected_inputs=(*protected_inputs, path))
                         else:
                             replacement = machine.reset(**reset_options)
+                        try:
+                            if startup_preferences is not None or optimization_restart:
+                                startup_settings.arm(replacement, selection or startup_mode)
+                            if optimization_restart:
+                                if startup_preferences is not None:
+                                    startup_settings.save_preferences(startup_preferences, selection)
+                                startup_mode = selection
+                        except BaseException:
+                            from .state import dispose
+                            try:
+                                dispose(replacement)
+                            finally:
+                                if audio_settings is not None:
+                                    from .sound import configure_host
+                                    configure_host(machine, audio_settings)
+                            raise
                         boot_progress.rebind(machine, replacement)
                         java_exceptions.rebind(machine, replacement)
+                        previous_settings = getattr(machine, '_startup_settings', None)
+                        if previous_settings is not None:
+                            previous_settings.close()
                         if file_transfer is not None:
                             file_transfer.close()
                             file_transfer = None
@@ -258,6 +299,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         used = 0
                         resets += 1
                         ui.set_file_transfer(None)
+                        if optimization_restart:
+                            ui.set_optimization_mode(startup_mode)
                         ui.rebind(machine)
                         if interfaces is not None: interfaces.rebind(machine)
                         ui.set_status('Restarting original firmware')
@@ -287,6 +330,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             ui.set_status('Resuming original firmware')
                             ui.set_notice(f'Loaded state slot {states.slot}')
                         finally:
+                            previous_settings = getattr(previous, '_startup_settings', None)
+                            if previous_settings is not None:
+                                previous_settings.close()
                             retire_audio(previous)
                     elif action == 'save_state_requested':
                         ui.release_state_inputs()

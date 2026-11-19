@@ -10,7 +10,7 @@ import time
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
-from . import boot_progress, java_exceptions
+from . import boot_progress, java_exceptions, startup_settings
 from .machine import MILESTONES, OT756Machine
 from .profile import load_profile, load_runtime_profile
 
@@ -96,8 +96,9 @@ def tree_identity():
                 code_fingerprint=digest.hexdigest())
 
 
-def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False, validation=False):
-    inputs = [Path(path) for path in (firmware, nvram, config, host_config) if path is not None]
+def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False, validation=False,
+                   preferences=None):
+    inputs = [Path(path) for path in (firmware, nvram, config, host_config, preferences) if path is not None]
     generated = [output / name for name in ('trace.jsonl', 'summary.json', 'run-manifest.json', 'audio.wav')]
     if capture:
         generated.append(output / 'lcd.png')
@@ -163,8 +164,10 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             raise ValueError('OT756 milestone validation requires a positive --max-quanta budget')
         output = Path(args.output)
         nvram = Path(args.nvram) if args.nvram else output / 'ot756.nv'
+        preferences = None if diagnostic_profile or observer_factory is not None else startup_settings.preference_path()
         validate_paths(args.firmware, output, nvram, args.config, args.host_config,
-                       capture=args.lcd_capture, validation=observer_factory is not None)
+                       capture=args.lcd_capture, validation=observer_factory is not None,
+                       preferences=preferences)
         # Validate image and profile before creating output or touching storage.
         from .firmware import load_ot756
         image = load_ot756(args.firmware)
@@ -177,6 +180,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         if args.quantum is not None:
             profile_overrides['quantum'] = args.quantum
         profile = profile_loader(args.config, **profile_overrides)
+        startup_mode = (startup_settings.load_preferences(preferences) if preferences is not None
+                        else startup_settings.DEFAULT_MODE)
         identity = tree_identity()
         start_storage = dict(path=str(nvram), fresh_baseline=args.fresh_nvram,
             firmware_baseline=image.sha256, read_only=args.read_only_nvram,
@@ -190,6 +195,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             stop_at=args.stop_at, sim_inserted=args.sim,
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
+        if preferences is not None:
+            startup_settings.arm(machine, startup_mode)
         if observer_factory is None and not diagnostic_profile:
             boot_progress.attach(machine)
             java_exceptions.attach(machine)
@@ -201,7 +208,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 from .session import run_windowed
                 machine, result, status, host_window = run_windowed(machine, settings,
                     max_quanta=max_quanta,
-                    protected_inputs=(args.config, args.host_config),
+                    protected_inputs=(args.config, args.host_config, preferences),
+                    startup_preferences=preferences, startup_mode=startup_mode,
                     interfaces=interfaces, interface_requests=requests)
             else:
                 interfaces.start_requests(requests)
@@ -331,6 +339,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         if machine is not None:
             boot_progress.detach(machine)
             java_exceptions.detach(machine)
+            active_settings = getattr(machine, '_startup_settings', None)
+            if active_settings is not None:
+                active_settings.close()
         if observer is not None and not observer_close_attempted:
             try:
                 observer.close()

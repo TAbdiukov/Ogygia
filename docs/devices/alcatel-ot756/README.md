@@ -97,6 +97,12 @@ A short End contact follows a separate Home route.
   [native language route](language-instructions.md); it does not change settings.
 - **Emulation → Direct typing** enables original editor APIs for supported
   number, SMS and browser URL fields. Sending messages is outside that scope.
+- **Emulation → Optimizations…** selects original defaults each startup,
+  no action, optimized defaults on new or reset NVRAM (the default), or
+  optimized defaults each startup. Choose **Apply** to save the selection.
+  The two every-startup modes ask **Yes** or **No** before rebooting the phone.
+  Optimized startup selects English, Latin, the factory Urban Bridge background,
+  Electric Blue and screen saver Off. See [startup optimizations](startup-optimizations.md).
 - **Interfacing → Wired AT / UART 0 / UART 1** selects console, command-line or
   TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share one
   peripheral and have exclusive ownership; UART 1 needs native initialization.

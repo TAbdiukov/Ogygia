@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ot756 import cli, session
+from ot756 import cli, session, startup_settings
 from ot756.profile import OT756Profile, load_runtime_profile
 
 
@@ -13,7 +13,7 @@ from ot756.profile import OT756Profile, load_runtime_profile
 def launch(monkeypatch, tmp_path):
     import ot756.firmware as firmware_module
 
-    record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[],
+    record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[], startup=[],
                              results=['budget_exhausted'], window_result='window_closed')
     firmware = tmp_path / 'routing-only.bin'
     firmware.write_bytes(b'host fixture; image validation mocked, never executed')
@@ -45,7 +45,8 @@ def launch(monkeypatch, tmp_path):
             return dict({field: {} for field in fields}, startup_contact_phase='held',
                         requested_instructions=0, instruction_entries=0, completed_instructions=0)
 
-    def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None, interface_requests=()):
+    def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
+               interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE):
         record.window_budgets.append(max_quanta)
         return machine, record.window_result, 0, {'open_firmware_path': None}
 
@@ -55,6 +56,9 @@ def launch(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, 'Trace', Trace)
     monkeypatch.setattr(cli, 'OT756Machine', Machine)
     monkeypatch.setattr(session, 'run_windowed', window)
+    record.preferences = tmp_path / 'startup.json'
+    monkeypatch.setattr(startup_settings, 'preference_path', lambda: record.preferences)
+    monkeypatch.setattr(startup_settings, 'arm', lambda machine, options: record.startup.append(options))
     record.arguments = [str(firmware), '--output', str(output)]
     record.output = output
     return record
@@ -93,6 +97,12 @@ def test_positive_headless_budget_retains_single_native_run_and_exit2(launch, bu
     assert cli.main(launch.arguments + ['--headless', '--max-quanta', str(budget)]) == 2
     assert launch.calls == [budget]
     assert json.loads((launch.output / 'run-manifest.json').read_text())['status'] == 'BUDGET_EXHAUSTED'
+
+
+def test_headless_loads_selected_optimization_mode(launch):
+    startup_settings.save_preferences(launch.preferences, 'optimized-always')
+    assert cli.main(launch.arguments + ['--headless']) == 2
+    assert launch.startup == ['optimized-always']
 
 
 @pytest.mark.parametrize('result,status', [('POWER_OFF', 0), (KeyboardInterrupt(), 130)],

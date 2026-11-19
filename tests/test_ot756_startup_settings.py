@@ -1,0 +1,178 @@
+"""Optimization policy, factory data and host confirmation contracts."""
+from io import BytesIO
+from struct import unpack_from
+from types import SimpleNamespace
+
+from PIL import Image
+import pytest
+
+from ot756 import session, startup_settings as settings
+from ot756.sound_inspection import _Volume
+from phoneemu.savestates import load_state, save_state
+from test_ot756_cli_defaults import window_fixture
+from test_ot756_machine import firmware  # noqa: F401
+from test_ot756_rom_library import controlled_library  # noqa: F401
+from test_ot756_sim_host import window  # noqa: F401
+
+
+@pytest.mark.parametrize('fresh', [False, True])
+@pytest.mark.parametrize('mode', settings.MODES)
+def test_startup_mode_resolves_against_committed_nvram(monkeypatch, fresh, mode):
+    machine = SimpleNamespace(flash=SimpleNamespace(read_only=False, sectors={} if fresh else {1: b'delta'}))
+    monkeypatch.setattr(settings, 'attach', lambda machine: None)
+    settings.arm(machine, mode)
+    expected = {'original-always': 'original', 'optimized-always': 'optimized',
+                'optimized-first': 'optimized' if fresh else None}.get(mode)
+    assert machine.startup_settings_mode == expected
+
+
+def test_preference_round_trip_and_default(tmp_path):
+    path = tmp_path / 'settings.json'
+    assert settings.load_preferences(path) == 'optimized-first'
+    for mode in settings.MODES:
+        settings.save_preferences(path, mode)
+        assert settings.load_preferences(path) == mode
+    path.write_text('{"english": true, "light_grey": false}', encoding='utf8')
+    assert settings.load_preferences(path) == settings.DEFAULT_MODE
+    path.write_text('{"mode": true}', encoding='utf8')
+    with pytest.raises(ValueError, match='optimization mode'):
+        settings.load_preferences(path)
+
+
+def test_optimization_slider_requires_apply_then_yes(window):
+    ui = window
+    ui.menu_open, ui.menu_group = True, 'emulation'
+    ui._activate_menu_row(ui.MENU_NAMES.index('optimizations'))
+    assert ui.optimization_draft == 2
+    ui._menu_click((ui.optimization_stops[3], ui.optimization_slider.centery))
+    assert ui.optimization_draft == 3 and not ui.host_commands
+    ui._menu_click(ui.optimization_buttons[1].center)
+    assert ui.optimization_confirmation is True and not ui.host_commands
+    ui._menu_click(ui.optimization_buttons[0].center)
+    assert ui.optimization_confirmation is False and not ui.host_commands
+    assert ui.optimization_mode == 'optimized-first'
+    ui._menu_click(ui.optimization_buttons[1].center)
+    ui._menu_click(ui.optimization_buttons[1].center)
+    assert not ui.menu_open
+    assert ui.pump() and ui.take_action() == 'optimization_apply_requested'
+    assert ui.take_optimization_request() == 'optimized-always'
+
+
+@pytest.mark.parametrize('mode,reboots', [('original-always', True), ('no-action', False),
+                                         ('optimized-first', False), ('optimized-always', True)])
+def test_applied_slider_mode_persists_and_restarts_only_when_required(monkeypatch, tmp_path, mode, reboots):
+    machine, replacement, ui, _, host = window_fixture(monkeypatch, tmp_path,
+                                                        ['optimization_apply_requested'])
+    machine.flash = SimpleNamespace(read_only=False)
+    ui.take_optimization_request = lambda: mode
+    modes, armed = [], []
+    ui.set_optimization_mode = modes.append
+    monkeypatch.setattr(settings, 'arm', lambda machine, mode: armed.append((machine, mode)))
+    path = tmp_path / 'optimization.json'
+    adopted, _, status, report = session.run_windowed(machine, host, max_quanta=1,
+                                                      startup_preferences=path)
+    assert status == 0 and report['resets'] == int(reboots)
+    assert adopted is (replacement if reboots else machine)
+    assert armed == ([(replacement, mode)] if reboots else [])
+    assert modes == [settings.DEFAULT_MODE, mode]
+    assert settings.load_preferences(path) == mode
+
+
+def simulate_native_calls(mode, original):
+    records, writes, traces = dict(original), {}, []
+    scratch = bytearray(520)
+    machine = SimpleNamespace(startup_settings_mode=mode,
+        read=lambda address, size: scratch[address:address + size],
+        write=lambda address, data: scratch.__setitem__(slice(address, address + len(data)), data),
+        u32=lambda address: int.from_bytes(scratch[address:address + 4], 'little'),
+        trace=lambda *args, **kwargs: traces.append(kwargs))
+    bridge = object.__new__(settings.StartupSettings)
+    bridge.machine, bridge.scratch = machine, 0
+    application = bridge.apply(mode)
+    status = None
+    contents = {0x1234: b'\x00\x00\x00\x18ftyp3gp5', 0x5678: b'\xff\xd8\xff\xe0'}
+    while True:
+        try:
+            operation, args = application.send(status)
+        except StopIteration:
+            return records, writes, traces
+        if operation == settings.READ:
+            selector, _, width = args
+            machine.write(0, records[selector].to_bytes(width, 'little'))
+        elif operation == settings.WRITE:
+            selector, _, width = args
+            assert width == settings.SETTINGS[selector][1]
+            records[selector] = writes[selector] = int.from_bytes(scratch[:width], 'little')
+        elif operation == settings.OPEN_IMAGE:
+            current = contents[args[0]]
+            machine.write(0, b'\0')
+        elif operation == settings.READ_IMAGE:
+            machine.write(0, current)
+            machine.write(args[3], len(current).to_bytes(4, 'little'))
+        else:
+            assert operation == settings.CLOSE_IMAGE
+        status = 0
+
+
+def test_optimized_only_replaces_animated_power_media_and_original_restores_exact_values(capsys):
+    factory = {selector: original for selector, (_, _, original) in settings.SETTINGS.items()}
+    inputs = factory | {0x603A: 0x1234, 0x603B: 0x5678, 0x4444: 99}
+    applied, writes, traces = simulate_native_calls('optimized', inputs)
+    assert writes == {0x6073: 5, 0x607E: 1, 0x607F: 0, 0x603D: settings.STATIC_IMAGE,
+                      0x603A: settings.STATIC_IMAGE, 0x608E: settings.ELECTRIC_BLUE,
+                      0x6115: settings.STATIC_IMAGE, 0x6114: 2}
+    assert applied[0x603B] == 0x5678 and applied[0x4444] == 99
+    assert {t['selector']: t['previous'] for t in traces} == {key: inputs[key] for key in writes}
+    assert 'Russian (0x99) -> English (0x05)' in capsys.readouterr().out
+    assert not simulate_native_calls('optimized', applied)[1]
+    restored, restore_writes, _ = simulate_native_calls('original', applied)
+    assert restored == factory | {0x4444: 99}
+    assert set(restore_writes) == set(writes) | {0x603B}
+
+
+def test_factory_settings_and_assets_match_supported_original_journals(firmware):
+    raw = firmware.read_bytes()
+    volume = _Volume(raw)
+    for selector, (_, width, original) in settings.SETTINGS.items():
+        logical = (0xE7 if selector < 0x6100 else 0x1CE) + (selector & 255)
+        row, = volume.headers[logical]
+        assert row['kind'] == 14
+        p = row['payload']
+        size, count = unpack_from('<HH', raw, p)
+        active, = (i for i in range(count) if (raw[p + 4 + i // 2] >> (4 if i % 2 == 0 else 0)) & 15 == 1)
+        offset = p + 4 + (count + 1) // 2 + active * size
+        assert width <= size and int.from_bytes(raw[offset:offset + width], 'little') == original
+
+    def asset(base, resource_id, name):
+        group, count = unpack_from('<II', raw, base)
+        assert group & 255 == (resource_id >> 8) & 255
+        offsets = unpack_from(f'<{count + 1}I', raw, base + 8)
+        index = (resource_id & 255) - 1
+        row = base + offsets[0] + 64 * index
+        size, key = unpack_from('<II', raw, row + 4)
+        assert key == resource_id & 0xFFFF
+        assert raw[row + 16:row + 64].split(b'\0', 1)[0] == name
+        start = base + offsets[index + 1]
+        return raw[start:start + size]
+
+    wallpaper = asset(0x8B1370, settings.STATIC_IMAGE, b'Urban_Bridge.GIF')
+    with Image.open(BytesIO(wallpaper)) as image:
+        assert image.size == (128, 160) and image.n_frames == 1
+    assert settings._gif_animated(wallpaper) is False
+    animation = asset(0x8B1370, 0x90A2A201, b'Color_Stripes_ani.GIF')
+    assert settings._gif_animated(animation) is True
+    assert settings._gif_animated(animation[:512]) is None
+    assert len(asset(0x8C24CC, settings.ELECTRIC_BLUE, b'Electric Blue.SKI')) == 76
+    assert asset(0x9A5450, 0x90AFAF01, b'Blind.3GP')[4:8] == b'ftyp'
+
+
+def test_save_restores_pending_native_startup_policy_with_fresh_hook(controlled_library, tmp_path):
+    machine = controlled_library
+    machine.flash.read_only = False
+    settings.arm(machine, 'optimized-always')
+    path = tmp_path / 'before-startup.ppst'
+    save_state(machine, path)
+    restored = load_state(machine, path)
+    assert restored.startup_settings_mode == 'optimized'
+    assert restored._startup_settings.machine is restored
+    assert restored._startup_settings.work is None

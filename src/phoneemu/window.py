@@ -82,6 +82,7 @@ class PhoneWindowSpec:
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
+    EMULATION_SUBSECTIONS = ()
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
@@ -89,7 +90,8 @@ class SharedPhoneWindow:
         import pygame
         self.spec = spec
         self.MENU_NAMES = (spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
-                           + tuple('hack:' + option.name for option in spec.hack_options))
+                           + tuple('hack:' + option.name for option in spec.hack_options)
+                           + tuple(name for name, _ in self.EMULATION_SUBSECTIONS))
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
@@ -958,6 +960,12 @@ class SharedPhoneWindow:
                     break
         self.dirty = True
 
+    def _menu_is_modal(self):
+        return self.delete_confirmation
+
+    def _menu_drag(self, pos):
+        pass
+
     def _host_menu_items(self):
         return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items,
                 'nvram': self.nvram_items, 'help': self.help_items}[self.menu_group]
@@ -1294,7 +1302,7 @@ class SharedPhoneWindow:
                 if self._mouse_button_held:
                     continue
                 self._mouse_button_held = True
-                if self.delete_confirmation:
+                if self._menu_is_modal():
                     self._menu_click(event.pos)
                     continue
                 group = next((name for name, rect in self.menu_tabs.items() if rect.collidepoint(event.pos)), None)
@@ -1345,6 +1353,8 @@ class SharedPhoneWindow:
                     events.append((self.mouse_key[0], 0, self.mouse_key[1]))
                     self.mouse_key = None
                     self.dirty = True
+            elif event.type == pg.MOUSEMOTION and self.menu_open and self._mouse_button_held:
+                self._menu_drag(event.pos)
             elif event.type == pg.MOUSEMOTION and self.mouse_key is not None:
                 held_rect = next((rect for rect, key, _ in self.buttons
                                   if self.mouse_key[1] == 'Virtual:' + key), None)
@@ -1392,6 +1402,8 @@ class SharedPhoneWindow:
         if self.about_open:
             self._draw_about()
             return
+        if self.menu_group == 'emulation' and self._draw_emulation_subsection():
+            return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
                                'nvram': self.nvram_menu_rect,
@@ -1438,6 +1450,7 @@ class SharedPhoneWindow:
                        'load_state': ("Load state (F4)", None)}
         menu_labels.update({'hack:' + option.name: (option.label, self.hack_enabled[option.name])
                             for option in self.spec.hack_options})
+        menu_labels.update((name, (label, None)) for name, label in self.EMULATION_SUBSECTIONS)
         if self.hack_heading_rect is not None:
             heading = self.small.render('Hack', True, (178, 192, 209))
             self.screen.blit(heading, (self.hack_heading_rect.left + 8,
@@ -1477,6 +1490,9 @@ class SharedPhoneWindow:
                                       (255, 183, 143) if self.scale_error else (178, 192, 209))
             self.screen.blit(rendered, (self.menu_rect.left + 16,
                                         self.menu_rect.bottom - 26 - (len(lines) - index - 1) * 19))
+
+    def _draw_emulation_subsection(self):
+        return False
 
     def _fit_text(self, text, width, color):
         text = str(text)

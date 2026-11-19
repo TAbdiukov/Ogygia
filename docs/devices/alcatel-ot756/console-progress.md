@@ -1,8 +1,9 @@
 # OT-756 console boot progress
 
 Ordinary OT-756 launches print the phone's actual work counter at 5,000-quanta
-steps up to 55,000, formatted as `Boot progress: 5000/~55000 quanta`.
-The approximate total reflects a reported startup near 55,000 quanta.
+steps up to about 70,000, formatted as `Boot progress: 5000/~70000 quanta`.
+The estimate sets the reporting range. The selected work budget controls when
+the emulator stops.
 The Home notice ends reporting, including when Home is reached on a counter
 step. This works during a single bulk headless run and in the windowed launcher.
 The counter is neither elapsed seconds nor completed ARM instructions. Clock
@@ -44,10 +45,8 @@ was observed in [native144](home-acceptance.md). These prior native results
 provide the detector criteria; the new tests exercise controlled marker and
 host lifecycle cases, not a new complete boot.
 
-The 55,000-quanta estimate and immediate retirement at Home passed 32 focused
-checks using the supported external `OT756_FIRMWARE`. The tests cover all 11
-counter steps with Home pending, then verify retirement with Home detected at
-50,000, at 50,001 and after the estimate.
+The tests cover all 14 counter steps with Home pending and verify that a
+confirmed Home retires the observer immediately.
 
 Historical focused run 136 selected the earlier display-checking draft and retained CLI defaults,
 stopped-window, window-state, run-clock and host-MIDI tests in an isolated

@@ -37,6 +37,18 @@ def _compact_json(value):
     return json.dumps(value, separators=(',', ':')).encode('ascii')
 
 
+def replace_storage_file(temporary, destination):
+    """Replace a closed file, retrying transient Windows sharing failures."""
+    for delay in (0.01, 0.025, 0.05, 0.1, 0.2, None):
+        try:
+            os.replace(temporary, destination)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32, 33) or delay is None:
+                raise
+            time.sleep(delay)
+
+
 class NorFlash:
     def __init__(self, raw_image, path=None, *, read_only=False, fresh=False, factory_overlay=()):
         raw_image = bytes(raw_image)
@@ -375,18 +387,7 @@ class NorFlash:
                 stream.write(b']}')
                 stream.flush()
                 os.fsync(stream.fileno())
-            # Windows scanners/readers can briefly deny replacement of the
-            # closed destination. Retry only those host sharing/access errors,
-            # keeping the same fsynced candidate and unfinished NOR operation.
-            # Host waiting supplies no guest ticks or flash completion credit.
-            for delay in (0.01, 0.025, 0.05, 0.1, 0.2, None):
-                try:
-                    os.replace(temporary, self.path)
-                    break
-                except PermissionError as error:
-                    if getattr(error, 'winerror', None) not in (5, 32, 33) or delay is None:
-                        raise
-                    time.sleep(delay)
+            replace_storage_file(temporary, self.path)
         except OSError as error:
             raise Trap(f'OT756 NOR durable commit failed: {error}') from error
         finally:

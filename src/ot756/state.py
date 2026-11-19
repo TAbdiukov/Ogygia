@@ -41,7 +41,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
+            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_startup_settings', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay', '_commit_observer', '_commit_owner')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -152,6 +152,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if machine._startup_settings is not None and machine._startup_settings.work is not None:
+        raise ValueError('Wait for the phone to finish applying startup settings before saving')
     from .file_transfer import before_save as file_before_save
     file_before_save(machine)
     from .native_at import before_save as at_before_save
@@ -3444,6 +3446,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    from .startup_settings import attach as attach_startup_settings
+    attach_startup_settings(machine)
     # Consume the replacement-local scalar before any peer validator can join it.
     _complete_legacy_camera_video_restore(machine)
     _complete_legacy_window_restore(machine)
@@ -3681,5 +3685,7 @@ def dispose(machine):
     from . import boot_progress, java_exceptions
     boot_progress.detach(machine)
     java_exceptions.detach(machine)
+    if machine._startup_settings is not None:
+        machine._startup_settings.close()
     from .sound import close_host
     close_host(machine)

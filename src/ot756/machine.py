@@ -60,6 +60,8 @@ class OT756Machine(CoreMachine):
         self.recent_instructions = deque(maxlen=32)
         self._last_cpu_before = None
         self._frame_poll_run = None  # Excluded host-only native budget witness.
+        self.startup_settings_mode = None
+        self._startup_settings = None
         super().__init__(CPUModel('TI925T', clock_hz=None),
             reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
             trace=trace, native_hooks='auto', stop_at=stop_at, sparse_code_hooks=sparse_code_hooks)

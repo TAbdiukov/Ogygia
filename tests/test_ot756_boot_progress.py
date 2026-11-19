@@ -21,16 +21,16 @@ def test_real_bulk_run_reports_during_epoch_loop_without_instruction_or_state_fi
     # Declared host scheduling fixture: no CPU instructions execute in this test.
     monkeypatch.setattr(m.cpu,'run',lambda count:None)
     assert m.run(5001,quantum=1)=='budget_exhausted'
-    assert messages==['[OT756] Boot progress: 5000/~55000 quanta']
+    assert messages==['[OT756] Boot progress: 5000/~70000 quanta']
     assert cpu(m)==before and set(vars(m))==fields and m.instruction_entries==0
     progress.detach(m)
 
 
-def test_exact_steps_stop_at55k_and_messages_do_not_repeat(controlled_library):
+def test_exact_steps_stop_at70k_and_messages_do_not_repeat(controlled_library):
     m=controlled_library;messages=[];o=progress.attach(m,messages.append)
     for q in range(5000,105001,5000):
         m.quanta=q;o.after_epoch();o.after_epoch()
-    assert messages==[f'[OT756] Boot progress: {q}/~55000 quanta'for q in range(5000,55001,5000)]
+    assert messages==[f'[OT756] Boot progress: {q}/~70000 quanta'for q in range(5000,70001,5000)]
     progress.detach(m)
 
 
