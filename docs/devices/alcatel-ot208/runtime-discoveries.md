@@ -4046,3 +4046,26 @@ the wired icon. Ring 12/12 remains drained and the SIM and DMA counts
 agree at 143. The full external archive restores 116277 model nodes.
 The frozen source passed 119 tests with zero skips, including a
 genuine replay from pre-SELECT through the rendered frame and restore.
+
+## 2026-11-19 TEST SIM wired native no-service result
+
+CONFIRMED. The held headset reuses its channel 2 descriptor and fresh
+AUXEV1/getter while the copied timer helper accounts for the changing
+high half of R6. The native 91st frame displays Unable to connect! with
+the existing wired route, ring 12/12, and 143 card and DMA transfers.
+Independent headless LSK and RSK attempts also display that frame before
+either corresponding outgoing handler runs.
+
+A read-only wired replay matches the no-headset radio state 10h and
+native 0270/087E payload 0100080000007E08. The native radio state selects
+the failure directly. A local connected-call peer remains open.
+
+The later attempted LSK replay consumes one queued edge before the
+native error tone. Its new registered player at 12820 is installed by
+08187EE6 and opened at 080E8F50. This is a new handle, not a reopen of the
+previously stopped 127D8. The true pre-FIR archive
+native-sim-wired-outgoing-speaker-error-tone-20261119/pre-error-tone.ppst
+restores at 080D97C4 with ring 13/14 and no held contact. Its SHA256 is
+2663cabfe262f9ba5503b9f0245fc435a8810b53a433421ae7119b94f85fa4fc.
+The checked wired, no-SIM accessory and HLE suites passed 114 cases
+without skips.

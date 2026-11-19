@@ -109,6 +109,19 @@ and DMA counters agree at 143. The external
 `native-sim-wired-call-stop-after-select-v3-20261119/native-outgoing.ppst`
 has SHA256 `3d8c692ead7c6f252b538e2443884493d6d6354d4ccdb9f583c0213c0b8b9a6a`.
 
+The wired continuation enters screen `2732` before either outgoing softkey
+callback. A fresh channel 2 selector uses the same descriptor and the same
+critical-section mask, with the firmware's separate timer snapshot in R6
+changed from `0DA3` to `0DA2`. The copied helpers at `40001B50` and `40001B74`
+pack, restore and account for the timer independently of the ADC selector.
+The held-headset input now preserves the full native R6 in each receipt and
+compares only its mask across requests. Each sample still needs the current
+selector, fresh AUXEV1 and actual H16 getter.
+
+With the headset route still active, unchanged firmware draws **Unable to
+connect!** in frame 91. The no-input run keeps ring 12/12 and all 143 card
+and DMA transfers. This is the native no-service result of the test image.
+
 ## Native radio state at the no-service branch
 
 **CONFIRMED.** A replay from the released `112` state reads the native radio

@@ -11,7 +11,7 @@ still require evidence.
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
 | Absent | Connected | Verified native outgoing UI, Cancel and return to wired Home. Connection and speech open. | Verified native speakerphone confirmation, Cancel and wired Home return. Connection and speech open. |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
-| Local TEST SIM | Connected | Native outgoing SOS with the wired icon and released keys. Connection and return open. | Speakerphone softkey present. Toggle and connection open. |
+| Local TEST SIM | Connected | Native outgoing SOS with the wired icon and released keys. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
 route/control, released key and native cancellation/return have been captured.

@@ -163,6 +163,31 @@ def test_wired_sim_stop_by_string_renders_native_sos_with_released_keys(tmp_path
     assert compare(machine, load_state(OT208Machine(firmware, profile), archive))['equal']
 
 
+def test_wired_sim_failure_can_render_after_fresh_headset_timer_sample(tmp_path):
+    firmware, profile, machine = replay_seed('OT208_WIRED_SIM_HELD_ADC_RUN', 'before-selector.ppst',
+        'd9e2fac075fbf83bea1613fdeea6a1c52858f24c0d6aa02c24fa8f8b00d16d3d')
+    read = machine.diagnostic_memory_read
+    owner = machine.virtual_headset_adc_input
+    previous = owner.snapshot()['captured_request']
+    assert previous['registers'][6] == 0x0DA30000 and machine.cpu.reg(6) == 0x0DA20000
+    assert read(0x9807A, 2) == b'\x01\x01' and read(0x42E38, 2) == b'\x0C\x0C'
+    run_until(machine, lambda: machine.display.frame_count >= 91 and len(owner._sample_reads) == 1,
+        quanta=320, quantum=4000)
+
+    assert read(0x712C6, 4) == bytes.fromhex('32273227')
+    assert sha256(machine.display.last_frame.raw).hexdigest() == '5d3b65b0a91599cdbcf01b435cae42e28edcbeb0aec6fddd89734de237192e48'
+    current = owner.snapshot()
+    restored_prior, = current['captured_request']['prior_conversions']
+    assert restored_prior['request'] == previous
+    assert current['captured_request']['descriptor_words'] == previous['descriptor_words']
+    assert current['sample_reads'][0]['value'] == 400
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 143
+    assert read(0x42E38, 2) == b'\x0C\x0C' and not machine.keypad.pressed
+    archive = tmp_path / 'wired-sim-no-service.ppst'
+    save_state(machine, archive)
+    assert compare(machine, load_state(OT208Machine(firmware, profile), archive))['equal']
+
+
 def test_send_release_completes_owned_native_stop_and_stores_zero():
     _, _, machine = replay_seed('OT208_SIM_CALL_EDITOR_RUN', 'visible-112.ppst',
         '466eb77595be6a90af921db48a9a40e176bba9acbcfbed4bf8f85840178e9bb8')

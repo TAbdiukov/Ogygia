@@ -13,6 +13,8 @@ RAW_CODE = 400
 WINDOWS = ((0x08108AA4, 0x80), (0x08108B20, 0x80), (0x08108C30, 0x48),
            (0x08108E64, 0xC0), (0x0810C390, 0x40), (0x0810C540, 0x28), (0x081B720C, 0xF8))
 HISTORY, PREVIOUS = 'prior_conversions', 'preceding_conversion_sha256'
+SELECTOR_TIMER_HELPERS = ((0x40001B50, 0x0827E0E0, 0x24), (0x40001B74, 0x0827E104, 0x64),
+                          (0x40000E08, 0x0827D398, 0x1C))
 
 
 def _guard(ok, detail):
@@ -26,6 +28,12 @@ def _uint(value, maximum=0xFFFFFFFF):
 
 def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+
+
+def _same_selector(registers, previous):
+    # R6 packs the timer snapshot in its upper half and the saved IRQ mask below.
+    return (registers[:6] == previous[:6] and registers[7:] == previous[7:]
+        and (registers[6] & 0xFFFF) == (previous[6] & 0xFFFF))
 
 
 class VirtualHeadsetADCInput:
@@ -99,9 +107,12 @@ class VirtualHeadsetADCInput:
         if prior is None:
             _guard(self._ordinary(0x10684, 4) == b'\1\1\0\0', 'the native plug/classifier state is not active')
         else:
-            _guard(pointer == prior['descriptor_address'] and regs == prior['registers']
+            _guard(pointer == prior['descriptor_address'] and _same_selector(regs, prior['registers'])
                 and struct.unpack('<6I', descriptor) == prior['descriptor_words'],
                 'stable headset conversion changed its native descriptor or selector frame')
+            if regs[6] != prior['registers'][6]:
+                _guard(all(self._ordinary(address, size) == self._image[rom-0x08000000:rom-0x08000000+size]
+                    for address, rom, size in SELECTOR_TIMER_HELPERS), 'native selector timer helpers changed')
         hashes = []
         for a, n in WINDOWS:
             code = self._image[a - 0x08000000:a - 0x08000000 + n]
@@ -256,7 +267,8 @@ class VirtualHeadsetADCInput:
             r = checker._request
             if (r.get(PREVIOUS) != previous or r['device_tick'] <= last_read
                     or last_request is not None and (r['previous_adc_epoch'] < last_request['adc_epoch']
-                        or any(r[key] != last_request[key] for key in ('descriptor_address', 'descriptor_words', 'registers')))):
+                        or not _same_selector(r['registers'], last_request['registers'])
+                        or any(r[key] != last_request[key] for key in ('descriptor_address', 'descriptor_words')))):
                 raise ValueError('Retained headset ADC conversion history was reordered')
             if index < len(history) and len(checker._sample_reads) != 1:
                 raise ValueError('Retained headset ADC conversion lost its native getter')
