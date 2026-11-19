@@ -96,6 +96,19 @@ actual scratch register R12 preserved. The pinned logger path does not touch
 R12. Its old flash return value and the observed SRAM value `40001D81` yield
 the same access and overwrite constraints. No physical SIM status is provided.
 
+The subsequent `157C` stop-by-string is a separate request with the same
+registered player. Its native parameter is `010006000001`. The register queue
+has already consumed the new `13h` output at 16/16 by the time the producer
+stops. Seven further native notifications and a separately bound analog read
+complete the stop. The original earlier stop and analog-read receipts remain
+in the archive.
+
+Frame 90 shows **Emergency number**, **Handsf.** and **Cancel** with the wired
+headset icon. The route is `01/01`, the key ring remains 12/12 and the card
+and DMA counters agree at 143. The external
+`native-sim-wired-call-stop-after-select-v3-20261119/native-outgoing.ppst`
+has SHA256 `3d8c692ead7c6f252b538e2443884493d6d6354d4ccdb9f583c0213c0b8b9a6a`.
+
 ## Native radio state at the no-service branch
 
 **CONFIRMED.** A replay from the released `112` state reads the native radio

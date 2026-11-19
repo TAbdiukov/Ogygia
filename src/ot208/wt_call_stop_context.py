@@ -9,7 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .virtual_wt_stop_service import FRAME_SP,_digest
-from .program_pending_tone import KEY
+from .program_pending_tone import KEY, wired_replacement
 from .audio_off_pending_tone import completed
 from .voice_dac_route_requests import checked_analog_record
 from .voice_dac_standalone import KEY as STANDALONE_VOICE
@@ -261,13 +261,16 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         a, q = _wired_play_queues(owner, source, program, dequeue)
     else:
         a, q = _wired_queues(owner, source, program, dequeue)
+    drained = False
     if frame_sp == SP and not play:
         guard(owner.cycle_serial >= 6, 'no earlier standalone voice stop-by-string was established')
         packet = _wired_packet(owner, live=live)
-        q = list(q)
-        slot = 2 + 2 * (q[0] & 3)
-        q[slot:slot+2] = [0x80500208, 0x13]
-        q[0] += 1
+        drained = wired_replacement(owner._previous_stops[-1]())
+        if not drained:
+            q = list(q)
+            slot = 2 + 2 * (q[0] & 3)
+            q[slot:slot+2] = [0x80500208, 0x13]
+            q[0] += 1
     guard(STANDALONE_VOICE in source
         and matches(analog, dict(mcu_voice_dac_route_requests=1, documented_rw_control_mask=0x1F))
         and matches(analog.get('partial_control_word'), dict(known_mask=0x1F, unknown_mask=0xFFE0))
@@ -277,7 +280,7 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
     if live:
         guard(matches(analog, dict(authored_configuration_word=0x13))
             and matches(analog['partial_control_word'], dict(representative=0x13))
-            and owner._ordinary(0x45B74, 8) == bytes(8)
+            and owner._ordinary(0x45B74, 8) == (bytes.fromhex('0001000000000000') if drained else bytes(8))
             and (packet is not None or play or owner._ordinary(0x127D8, 24) == struct.pack('<6I',
                 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)),
             'the fresh MIDI stop lacks its active VoiceOn and authored queued13')

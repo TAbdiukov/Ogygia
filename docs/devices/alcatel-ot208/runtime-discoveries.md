@@ -4033,3 +4033,16 @@ The frozen source passed 89 firmware and component checks without skips
 after correcting the older fixture paths. The native test loads the real
 pre-SELECT archive and observes both H16 reads, 26 stores, and ten
 still-unknown stack bytes.
+
+## 2026-11-19 TEST SIM wired outgoing SOS frame
+
+CONFIRMED. After Send-up and the native SELECT logger, the next genuine
+157C packet stops the same registered player. The actual register queue
+has already consumed its second 13h output at 16/16. The stop retains
+its own seven notifications and native state 2 receipt. Its analog
+read remains independent of the preceding 157A stop and prior read.
+The original LCD displays Emergency number, Handsf. and Cancel with
+the wired icon. Ring 12/12 remains drained and the SIM and DMA counts
+agree at 143. The full external archive restores 116277 model nodes.
+The frozen source passed 119 tests with zero skips, including a
+genuine replay from pre-SELECT through the rendered frame and restore.

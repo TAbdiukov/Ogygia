@@ -139,6 +139,30 @@ def test_wired_sim_send_release_and_select_logger_keep_native_histories():
     assert machine.virtual_sim_card.snapshot() == card and machine.sim_dma.snapshot() == dma
 
 
+def test_wired_sim_stop_by_string_renders_native_sos_with_released_keys(tmp_path):
+    firmware, profile, machine = replay_seed('OT208_WIRED_SIM_PRE_SELECT_RUN', 'pre-select.ppst',
+        '9f8bee137a77a05a0b46b87982453575378ff9bdf9f604ba8227cb067a6d1795')
+    read = machine.diagnostic_memory_read
+    original_events = tuple(machine.native_key_events)
+    run_until(machine, lambda: machine.display.frame_count >= 90 and read(0x712C6, 4) == b'\x22\x27\x22\x27',
+        quanta=660, quantum=6000)
+
+    frame = machine.display.last_frame
+    assert sha256(frame.raw).hexdigest() == '5bea7a2e8c00153365851c3828d00500a2a81242a242ec5349e111f432e9c5e2'
+    assert read(0x42E38, 2) == b'\x0C\x0C' and not machine.keypad.pressed
+    assert read(0x9807A, 2) == b'\x01\x01' and read(0x96012, 1) == b'\0'
+    assert tuple(machine.native_key_events) == original_events
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == machine.sim_dma.snapshot()['accepted_starts'] == 143
+    stop = machine.virtual_wt_stop_cycle.snapshot()
+    assert stop['cycle_serial'] == 7 and stop['native_state2_observed'] and stop['issued_notifications'] == 7
+    assert stop['native_call_stop']['native_packet']['parameter'] == '010006000001'
+    reads = machine.opaque_voice_analog_nonzero_read.snapshot()['captured_source']
+    assert reads['cycle_serial'] == 6 and reads['repeated_reads'][-1]['source']['cycle_serial'] == 7
+    archive = tmp_path / 'wired-sim-outgoing.ppst'
+    save_state(machine, archive)
+    assert compare(machine, load_state(OT208Machine(firmware, profile), archive))['equal']
+
+
 def test_send_release_completes_owned_native_stop_and_stores_zero():
     _, _, machine = replay_seed('OT208_SIM_CALL_EDITOR_RUN', 'visible-112.ppst',
         '466eb77595be6a90af921db48a9a40e176bba9acbcfbed4bf8f85840178e9bb8')
