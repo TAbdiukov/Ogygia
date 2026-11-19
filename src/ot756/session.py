@@ -6,6 +6,7 @@ from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore
 
+from . import boot_progress, java_exceptions
 from .window import OT756Window, report_error
 
 
@@ -244,8 +245,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                                             protected_inputs=(*protected_inputs, path))
                         else:
                             replacement = machine.reset(**reset_options)
-                        from .boot_progress import rebind
-                        rebind(machine, replacement)
+                        boot_progress.rebind(machine, replacement)
+                        java_exceptions.rebind(machine, replacement)
                         if file_transfer is not None:
                             file_transfer.close()
                             file_transfer = None
@@ -269,8 +270,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         # A failed load leaves the old machine and keys intact.
                         previous = machine
                         machine = states.load()
-                        from .boot_progress import rebind
-                        rebind(previous, machine)
+                        boot_progress.rebind(previous, machine)
+                        java_exceptions.rebind(previous, machine)
                         if file_transfer is not None:
                             file_transfer.close()
                             file_transfer = None

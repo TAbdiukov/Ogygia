@@ -10,6 +10,7 @@ import time
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
+from . import boot_progress, java_exceptions
 from .machine import MILESTONES, OT756Machine
 from .profile import load_profile, load_runtime_profile
 
@@ -190,8 +191,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
         if observer_factory is None and not diagnostic_profile:
-            from .boot_progress import attach
-            attach(machine)
+            boot_progress.attach(machine)
+            java_exceptions.attach(machine)
         interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
             observer = observer_factory(machine)
@@ -328,8 +329,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         return 1
     finally:
         if machine is not None:
-            from .boot_progress import detach
-            detach(machine)
+            boot_progress.detach(machine)
+            java_exceptions.detach(machine)
         if observer is not None and not observer_close_attempted:
             try:
                 observer.close()

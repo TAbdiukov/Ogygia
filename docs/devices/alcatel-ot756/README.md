@@ -63,6 +63,8 @@ This captures a bounded run; it does not automatically classify Home acceptance.
 `--max-quanta 0` removes the limit. Console progress reports work and native stage
 notices, without inspecting the display. Exit 0 means the requested stop or
 completion, 1 a diagnostic, 2 budget exhaustion, and 130 interruption.
+When an uncaught Java exception stops JBlend, the terminal reports the
+exception and available VM context. See [JBlend console reporting](runtime-errors-and-power.md#jblend-exception-exits-in-the-console).
 
 The runtime defaults use `counter32768`, `instruction-budget`, `quantum=2000`
 and four raw ticks per device epoch. These are virtual units, without a known

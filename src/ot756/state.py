@@ -3678,7 +3678,8 @@ def after_load(machine):
 
 
 def dispose(machine):
-    from .boot_progress import detach
-    detach(machine)
+    from . import boot_progress, java_exceptions
+    boot_progress.detach(machine)
+    java_exceptions.detach(machine)
     from .sound import close_host
     close_host(machine)

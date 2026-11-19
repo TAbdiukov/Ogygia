@@ -50,6 +50,42 @@ events, values, stop flags or saved fields. Its hooks and bounded records belong
 to the window; rebind/close removes them, including during failed input cleanup.
 No OT-715 logger or shutdown ABI is reused.
 
+## JBlend exception exits in the console
+
+Ordinary headless and windowed launches report when a verified native
+exception exit stops JBlend. The line goes to stderr, so terminal AT
+traffic retains stdout. It includes the exception class when readable,
+the VM exit status, the native exit call address, and the work quantum.
+When the published Java instruction position belongs to the current
+published method, it includes that frame and the bytecode offset:
+
+```text
+[OT756] JBlend stopped: java.lang.OutOfMemoryError (uncaught exception, VM status 127, native PC 0x02F37950, quantum 57550, published Java frame javax/microedition/lcdui/Image.<init>+0x15)
+```
+
+The frame is the VM's published context at exit. A normal MIDlet exit or
+a caught exception is silent. The observer also recognizes the pinned
+native fatal heap allocation path and identifies it as a VM allocation
+failure. Missing class or frame metadata leaves a shorter diagnostic.
+JBlend's native termination and the phone's return to its menus still run.
+
+One exact-address hook observes the original VM exit jump at
+`0x02F05744`. The original caller, saved status, and jump buffer must
+agree before the observer reads any Java metadata. Code is checked
+at attachment. The observer performs no work in the phone's step loop.
+At a qualified exit it reads at most one published frame and a bounded
+method-name bucket, using only ordinary RAM and protected firmware
+metadata. Reset and state load reattach the hook to the adopted phone.
+The hook and its console output stay outside save states.
+
+Paired replays using the external OT-756 firmware compared the reporter
+enabled and disabled over quanta 55926–56016 and 57549–57569. The window
+containing the recorded caught `NullPointerException` stayed quiet. The
+uncaught `OutOfMemoryError` produced the single line above. Each pair
+ended with matching guest CPU, memory, device state, instruction count,
+and ticks. See the
+[native out-of-memory evidence](jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit).
+
 ## Validation and limits
 
 The results below preserve the source, profile and starting-state scope of each
