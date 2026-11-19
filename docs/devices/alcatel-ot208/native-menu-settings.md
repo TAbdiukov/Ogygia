@@ -58,6 +58,10 @@ setup and that its parameter's final byte identifies a wired route are
 **DISPROVED**. The six-byte local parameter ends in untouched padding, as
 shown by the binary's sole payload store at `0810B8B4`. Copter observes `91`
 in that byte. Its full value remains sealed as part of the packet receipt.
+Another complete Copter entry, after using Game settings, reaches a native
+`157C` ILM with `02 00` after the ID. The shared producer writes only the
+message halfword, as with `157A`. The later play renders the same Copter
+pixels in frame 127 and drains the ring at `02/02` after wrapping.
 
 The selected `voice_audio_off_policy=virtual-game-start-idle` supplies one
 virtual H16 zero at `080D8EE8`, after the saved game-start stop, the actual
@@ -95,6 +99,20 @@ Copter with Audio On reaches the native DSP halfword read at `58000414`
 even without an additional key. The control replay reaches the same read
 before the native 5-down handler runs. The executable uses the whole value
 to decide whether to assert. This waveform-start path remains diagnostic.
+
+With **Audio Off**, Copter handles the native 5 control. From Game settings,
+OK on the Audio field opens the radio selector, Up highlights Off, OK selects
+it, and Done saves it. The native Done popup returns to Games. The firmware
+stores `00` at `B2A71` and keeps that value after launching Copter. Compare the
+C settings handler `sub_832BC` and its `loc_B2A70 + 1` assignment. Simply moving
+Down from the original Audio field changes focus to Vibration.
+
+The held 5 input runs `0808B5F9` and writes `01` at `D786`. The helicopter rises
+by one pixel between the captured first and held frames. Release runs
+`0808B651`, clears the control byte, and drains the wrapped ring at `04/04`.
+The complete `native-sim-game-input-copter-off-a/released.ppst` save is
+`7867a4580195ccd429bfa169542988f1264102e22220417d9279908c74b4fabc`.
+Set `OT208_SIM_COPTER_CONTROL_STATE` to that archive for the callback regression.
 
 The first grid key submits a fresh MED `157A` play while Wood_mid is already
 active. The unlocked binary dispatch at `081B6760` enters the old-player stop

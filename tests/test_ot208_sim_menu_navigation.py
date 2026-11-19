@@ -11,7 +11,7 @@ from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from ot208.programming_epoch_request import KEY as OWNED_PROGRAM
 from ot208.sim_call_audio_idle import GAME_POLICY, GAME_TAG
-from ot208.wt_cycle_object import REPLACEMENT_PLAY, _replacement_shape
+from ot208.wt_cycle_object import REPLACEMENT_PLAY, STRING_STOP, _replacement_shape, _string_packet_shape
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
 
@@ -137,6 +137,10 @@ def test_native_first_gameplay_frame_and_idle_receipt_restore(variable, pixels, 
     analog = machine.analog_audio_power_request.snapshot()
     assert analog['partial_control_word'] == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
     assert machine.opaque_voice_afe_off_clear.snapshot()['completed']
+    stop = machine.audio_runtime_epochs.active.stop._pre[STRING_STOP]
+    packet, parameter, frame = (bytes.fromhex(stop[k]) for k in ('packet_hex', 'parameter_hex', 'frame_hex'))
+    assert _string_packet_shape(packet[:6] + b'\x02\0' + packet[8:], parameter, frame)
+    assert not _string_packet_shape(packet[:4] + b'\x7d' + packet[5:], parameter, frame)
     path = tmp_path / 'gameplay.ppst'
     save_state(machine, path)
     restored = load_state(OT208Machine(firmware, machine.profile), path)
@@ -150,4 +154,14 @@ def test_f1_steering_drained_both_native_callbacks():
     assert machine.read(0x42E38, 2) == b'\x14\x14' and not machine.keypad.pressed
     assert [(e['code'], e['kind'], e['handler']) for e in list(machine.native_key_events)[-2:]] == [
         (14, 0, 0x08022661), (14, 1, 0x08022681)]
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139
+
+
+def test_copter_audio_off_controls_drained_both_native_callbacks():
+    _, machine = load_checkpoint('OT208_SIM_COPTER_CONTROL_STATE')
+    assert frame_hash(machine) == '91a0ebf0c793439af4b3a2b00eaf00fe921cc3436c5b91180a7d4ed4cc5585ee'
+    assert machine.read(0xB2A71, 1) == machine.read(0xD786, 1) == b'\0'
+    assert machine.read(0x42E38, 2) == b'\x04\x04' and not machine.keypad.pressed
+    assert [(e['code'], e['kind'], e['handler']) for e in list(machine.native_key_events)[-2:]] == [
+        (5, 0, 0x0808B5F9), (5, 1, 0x0808B651)]
     assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139

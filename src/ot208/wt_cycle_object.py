@@ -135,8 +135,9 @@ def registered(owner):
 
 def _string_packet_shape(packet, parameter, frame):
     local = int.from_bytes(packet[8:12], 'little')
+    # The shared ILM producer writes a U16 ID at +4 and leaves +6..7 alone.
     return (0 < local and local + 6 <= 0x100000 and not local & 3
-        and len(packet) == 16 and packet[:8] == bytes.fromhex('252441007c150000')
+        and len(packet) == 16 and packet[:6] == bytes.fromhex('252441007c15')
         and packet[12:] == bytes(4) and len(parameter) == 6 and parameter[:5] == b'\x01\0\x06\0\0'
         and len(frame) == 0x90 and frame[0x8C:] == packet[:4]
         and all(struct.unpack_from('<I', frame, offset)[0] == word for offset, word in
@@ -149,7 +150,7 @@ def admit_stop_by_string(owner):
     if owner._regs(13) != STRING_SP:
         return None
     packet = owner._ordinary(ILM, 16)
-    if packet[:8] != bytes.fromhex('252441007c150000'):
+    if packet[:6] != bytes.fromhex('252441007c15'):
         return None
     source = descriptor(owner)
     _guard(source is not None, 'stop-by-string requires the owned preceding MED playback')
@@ -172,7 +173,7 @@ def admit_stop_by_string(owner):
 def _replacement_shape(packet, parameter, frame):
     local = int.from_bytes(packet[8:12], 'little')
     return (len(packet) == 16 and len(parameter) == 36 and len(frame) == 0x98
-        and packet[:8] == bytes.fromhex('252441007a150100') and packet[12:] == bytes(4)
+        and packet[:6] == bytes.fromhex('252441007a15') and packet[12:] == bytes(4)
         and 0 < local <= 0x100000 - 36 and not local & 3
         and programming_epoch_request._words(list(struct.unpack('<9I', parameter)))
         and frame[0x94:] == packet[:4]

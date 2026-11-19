@@ -4141,3 +4141,10 @@ moves the rendered car left in frame 99. The original 08022681 release
 clears B7AF5 and drains the ring at 14/14 with all 139 transfers retained.
 A separate no-key Copter replay reaches the same 58000414 read. This
 disproves the hypothesis that its waveform request is caused by the 5 key.
+
+CONFIRMED. Choosing Off in the native Audio selector and finishing with Done
+stores 00 at B2A71. Copter with this real option reaches frame 126 and
+handles the original 5-down and 5-up callbacks. Their byte stores at D786
+are 1 and 0. The helicopter rises in frame 128, the wrapped key ring drains
+at 04/04, and the local card retains 139 transfers. Audio On still reaches
+the separate unsupported startup waveform request.
