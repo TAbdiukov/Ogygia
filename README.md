@@ -127,6 +127,10 @@ by model. `--stop-at` selects a model milestone and `--trace` selects diagnostic
 categories. Timing options and instruction budgets are model-specific, not
 physical clock calibration.
 
+Console diagnostics display addresses, register values and task identifiers
+such as `pc`, `entry` and `task` in hexadecimal. Tick counts and sizes stay
+decimal. Structured JSONL traces retain numeric values for analysis tools.
+
 ```powershell
 # Repeatable LG key/AT run with isolated storage and captures
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram C:\captures\key-test\phone.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output C:\captures\key-test

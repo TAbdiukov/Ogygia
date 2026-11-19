@@ -4,6 +4,28 @@ import json
 from phoneemu.trace import Trace, _counter_field
 
 
+def test_console_formats_addresses_and_registers_without_changing_trace_data(tmp_path, capsys):
+    fields = dict(name='MILESTONE_FIRST_TASK_CREATED', passed=True, pc=0x03C008A4,
+                  task=0x15A0, entry=0x03C42511, mode=19, emulated_time=233,
+                  context={'return_pc': 0x03C4311F, 'sp': 0x41520, 'lr': None},
+                  registers=[0, 0x1234], width=4)
+    trace = Trace(tmp_path)
+    try:
+        trace('assertion', 'milestone', **fields)
+        row = dict(seq=1, category='assertion', event='milestone', **fields)
+        assert trace.recent[-1] == row
+    finally:
+        trace.close()
+    assert json.loads((tmp_path / 'trace.jsonl').read_text()) == row
+
+    line = capsys.readouterr().out
+    assert line.startswith('[assertion] milestone ')
+    assert json.loads(line.removeprefix('[assertion] milestone ')) == dict(
+        fields, pc='0x03c008a4', task='0x000015a0', entry='0x03c42511', mode='0x13',
+        context={'return_pc': '0x03c4311f', 'sp': '0x00041520', 'lr': None},
+        registers=['0x00000000', '0x00001234'])
+
+
 def test_real_ot208_queue_task_metadata_can_be_logged_and_rate_limited(tmp_path):
     trace = Trace(tmp_path)
     try:

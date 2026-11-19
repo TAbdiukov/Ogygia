@@ -13,6 +13,7 @@ from phoneemu.device_definition import load_host_settings
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
+from phoneemu.trace import print_trace_event
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
 
@@ -220,6 +221,8 @@ def _main(argv=None, *, retain_machine=None):
             def trace(category, event, **fields):
                 if not stream.closed and (category in categories or 'all' in categories):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
+                    if category == 'assertion':
+                        print_trace_event(category, event, fields)
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if frame_stop else None)
             locked_logo_cap = (profile.variant == 'original' and

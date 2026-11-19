@@ -6,6 +6,33 @@ from dataclasses import dataclass
 from .errors import Trap
 
 
+_HEX_FIELDS = {
+    'addr', 'address', 'base', 'cpsr', 'entry', 'handler', 'lr', 'payload_offset',
+    'pc', 'pointer', 'ptr', 'raw_source', 'registers', 'sp', 'spsr', 'target',
+    'task', 'tcb',
+}
+_HEX_SUFFIXES = ('_addr', '_address', '_base', '_cpsr', '_entry', '_lr',
+                 '_pc', '_pointer', '_ptr', '_sp', '_spsr', '_tcb')
+
+
+def _console_value(field, value):
+    if isinstance(value, dict):
+        return {name: _console_value(name, item) for name, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_console_value(field, item) for item in value]
+    if type(value) is int and value >= 0 and isinstance(field, str):
+        if field == 'mode':
+            return f'{value:#04x}'
+        if field in _HEX_FIELDS or field.endswith(_HEX_SUFFIXES):
+            return f'{value:#010x}'
+    return value
+
+
+def print_trace_event(category, event, fields):
+    """Format a console event without changing its structured trace fields."""
+    print(f"[{category}] {event} {json.dumps(_console_value(None, fields))}", flush=True)
+
+
 @dataclass(frozen=True)
 class _StructuredCounterField:
     kind: str
@@ -49,7 +76,7 @@ class Trace:
         if allowed and (self.categories is None or category in self.categories or category in {"assertion", "bootstrap", "poll"}):
             self.file.write(json.dumps(row, sort_keys=True) + "\n")
         if category in {"assertion", "bootstrap", "poll"} or event in {"trap", "milestone", "create_task"}:
-            print(f"[{category}] {event} {json.dumps(fields)}", flush=True)
+            print_trace_event(category, event, fields)
 
     def close(self):
         self.file.close()
