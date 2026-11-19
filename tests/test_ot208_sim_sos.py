@@ -69,6 +69,38 @@ def test_test_sim_112_accepts_wired_headset_through_native_route_and_adc(tmp_pat
     assert compare(machine, load_state(OT208Machine(firmware, profile), target))['equal']
 
 
+def test_wired_sim_send_replaces_the_native_editor_tone_and_keeps_voice(tmp_path):
+    firmware, profile, machine = replay_seed('OT208_WIRED_SIM_STOP_RUN', 'pre-stop157a.ppst',
+        'd0a9f23e4ac0a9e905f382c2ef01314623046392be230c9a44267befd5e113ac')
+    read = machine.diagnostic_memory_read
+    assert read(0x42E38, 2) == b'\x0B\x0C' and not machine.keypad.pressed
+    previous = machine.virtual_wt_stop_cycle
+    prior_request = previous.snapshot()['request']
+
+    run_until(machine, lambda: machine.virtual_wt_stop_cycle is not previous
+        and machine.virtual_wt_stop_cycle._native_state2, quanta=80, quantum=4096)
+
+    stop = machine.virtual_wt_stop_cycle.snapshot()
+    assert stop['cycle_serial'] == 6 and stop['native_state2_observed']
+    assert stop['request']['address'] == 0x127D9 and stop['request']['frame_sp'] == 0x27FE4
+    assert stop['native_call_stop']['native_play_packet']['ilm'][8:16] == '7a150100'
+    assert stop['issued_notifications'] == stop['completed_native_tick_events'] == 7
+    assert stop['captured_pending_vbi839'] is None
+    assert previous.snapshot()['request'] == prior_request and previous.snapshot()['issued_notifications'] == 7
+    assert read(0x45BAC, 2) == b'\x02\0' and read(0x9807A, 2) == b'\x01\x01'
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139
+    audio_off = machine.audio_runtime_epochs.active.off.snapshot()
+    assert audio_off['completed'] and audio_off['known_mask'] == 3 and audio_off['unknown_mask'] == 0xFFFC
+    archive = tmp_path / 'wired-sim-send-editor-stop.ppst'
+    save_state(machine, archive)
+    replay = load_state(OT208Machine(firmware, profile), archive)
+    assert compare(machine, replay)['equal']
+    reader = replay.opaque_voice_analog_nonzero_read
+    run_until(replay, lambda: reader.snapshot()['completed'], quanta=40, quantum=128)
+    assert reader.snapshot()['known_mask'] == 0x1F and reader.snapshot()['unknown_mask'] == 0xFFE0
+    assert replay.virtual_wt_stop_cycle.snapshot()['request'] == stop['request']
+
+
 def test_send_release_completes_owned_native_stop_and_stores_zero():
     _, _, machine = replay_seed('OT208_SIM_CALL_EDITOR_RUN', 'visible-112.ppst',
         '466eb77595be6a90af921db48a9a40e176bba9acbcfbed4bf8f85840178e9bb8')

@@ -28,10 +28,11 @@ def qualifies(owner,stop=None):
 
 
 def validate(owner):
-    if not owner._issued or not qualifies(owner):return
+    if not owner._issued or not qualifies(owner):return False
     source=owner._stop.__self__
     cursor=source._am_cursor
-    guard(type(cursor)is int and source._event==source._completed==source._stage==7
+    guard(owner.enabled is True and owner._issued is True
+        and type(cursor)is int and source._event==source._completed==source._stage==7
         and source._tick_done is True and source._hisr_done is True
         and source._shutdown_dequeue is not None and source._vbi_stop is None
         and owner._completed is True and owner._board_store is True and owner._global_store is True
@@ -50,3 +51,4 @@ def validate(owner):
         and owner._frame[:8]==struct.pack('<2I',0x45BAC,0x080D977F)
         and owner._frame[36:]==struct.pack('<I',0x40003255),
         'the retained cleanup lost its own closed read/store/clobber/request proof')
+    return True

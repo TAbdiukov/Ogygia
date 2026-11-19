@@ -4003,3 +4003,17 @@ editor with the wired route, no held contacts and 139 card transfers.
 The native Send continuation reaches MED play packet 157A. The previously
 observed 157C stop-by-string packet does not describe this predecessor.
 The firmware and fixture suite passed 122 cases with zero skips.
+
+## 2026-11-19 TEST SIM wired Send audio replacement
+
+CONFIRMED. The original MED 157A request replaces the native editor tone
+in registered player 127D8 while VoiceOn is active. The native stop at
+080E90CE consumes its own seven selected notifications. Its native off
+and state 2 receipts close while AM bit 1 stays set. The following analog
+read at 080D8EE8 discards the unknown FFE0 lanes before returning to AM.
+CPU writes and callbacks remain native. The archived stop and unknown
+masks restore with the older VoiceOn and card histories.
+
+The frozen source passed 44 cases with zero skips and an isolated pytest
+temporary directory. The preceding larger run reached 100 percent of
+cases, then Windows denied access during pytest's shared temp cleanup.

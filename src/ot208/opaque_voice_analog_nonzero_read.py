@@ -44,6 +44,8 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         serial=stop.get('cycle_serial');request=stop.get('request');call=stop.get('native_call_stop')
         wired = _matches(call, dict(tag=WIRED_TAG)) and call.get('frame_sp') in (0x27FE4, 0x27FEC)
+        play_stop = wired and 'native_play_packet' in call
+        stop_byte = 0x127D9 if play_stop else 0x12749
         string_stop = (_matches(call, dict(tag=CALL_TAG, frame_sp=0x27FEC, packet_address=0x28078))
             and all(_sha(call.get(key)) for key in LINEAGE_KEYS))
         _guard(all(_matches(s,common)for s in sources.values())and type(serial)is int and serial>=4
@@ -51,12 +53,12 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
                 completed_native_tick_events=7,event_stage=7,native_state2_observed=True))
             and (wired or string_stop)
             and _matches(request,dict(cycle_serial=serial,frame_sp=call['frame_sp'],
-                address=0x12749,width=1,value=1,pc=0x080E90CE,source='continuously-observed-native-stop-cycle'))
+                address=stop_byte,width=1,value=1,pc=0x080E90CE,source='continuously-observed-native-stop-cycle'))
             and request.get('native_call_stop_sha256')==_digest(call)
             and call.get('evidence_sha256')==_digest({k:v for k,v in call.items()if k!='evidence_sha256'})
             and stop.get('captured_pending_vbi839')is None,
             'the actual native2 call-stop lineage is absent or changed')
-        for key,value in(('captured_native_stop_clear',dict(address=0x12749,width=1,value=0,pc=0x0813D390)),
+        for key,value in(('captured_native_stop_clear',dict(address=stop_byte,width=1,value=0,pc=0x0813D390)),
             ('captured_native_control3',dict(address=0x5800041C,width=2,value=3,pc=0x080DCCA8))):
             _guard(_matches(stop.get(key),value),'the real stop clear/control3 output is missing')
         _guard(_matches(off,dict(cycle_serial=serial,issued=True,completed=True,
@@ -69,6 +71,8 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
                 'am_before_hex', 'register_queue_before_hex', 'evidence_sha256'}
             if call['frame_sp'] == 0x27FEC:
                 keys.add('native_packet')
+            if play_stop:
+                keys.add('native_play_packet')
             _guard(STANDALONE_VOICE in proof
                 and set(call) == keys
                 and _sha(call.get('playback_dequeue_sha256'))
@@ -131,10 +135,11 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         index=(slot-0x45BAC)//4;am[index:index+2]=[0x080D97F5,0]
         queue[1]=queue[0]
         observed=list(struct.unpack('<10I',self._ordinary(0x45B7C,40)))
+        player = stop['request']['address'] - 1
         _guard(self._observed_queue(observed,queue)and(repeat or observed==queue)
             and self._ordinary(0x45BAC,80)==struct.pack('<20I',*am)
             and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000')
-            and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
+            and self._ordinary(player,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
             'the actual AM2/native2/drained13 queue or flag bytes changed')
         frame=self._ordinary(FRAME_SP,0x48)
         # The standalone writer completed before this stop. Its consumed item

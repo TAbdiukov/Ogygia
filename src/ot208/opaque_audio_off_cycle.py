@@ -198,8 +198,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         return state
 
     def validate_state(self):
-        audio_off_call_stop.validate(self)
-        if self.cycle_serial not in (5,6,7):
+        if audio_off_call_stop.validate(self) or self.cycle_serial not in (5,6,7):
             return
         if not self._issued:
             _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,

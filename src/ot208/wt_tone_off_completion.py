@@ -19,6 +19,7 @@ def native_completion(owner):
     elif not completed(state, owner._image):
         return False
     cursor = owner._am_cursor + 1
+    player = owner._object_address()
     authority = owner._sherif()
     publication = dict(operation='cycle_partial_audio_ctrl2_clear', cycle_serial=owner.cycle_serial,
         request_sha256=_digest(owner._request), address=ADDRESS, width=2, pc=0x080D985C,
@@ -27,11 +28,11 @@ def native_completion(owner):
     if not (owner._event == owner._completed == 7 and owner._stage == 7
             and len(owner._inputs) == 7 and owner._tick_done and owner._hisr_done
             and owner._shutdown_dequeue is not None and owner._vbi_stop is None
-            and owner._ordinary(0x12748, 2) == b'\x02\0'
+            and owner._ordinary(player, 2) == b'\x02\0'
             and owner._ordinary(0x45BAC, 16) == struct.pack('<4I', 2, 0, cursor, cursor)
             and owner._ordinary(0x45B77, 2) == b'\0\1'
             and owner._ordinary(owner._am_slot, 8) == struct.pack('<2I', 0x080D97F5, 0)
-            and owner._regs(4) == 0x12748 and owner._regs(6) == 2 and owner._regs(14) == 0x081CA423
+            and owner._regs(4) == player and owner._regs(6) == 2 and owner._regs(14) == 0x081CA423
             and _matches(partial, dict(representative=0, known_mask=3, unknown_mask=0xFFFC))
             and type(authority.get('counts', {}).get('audio_ctrl2_cycle_clears')) is int
             and authority['counts']['audio_ctrl2_cycle_clears'] == owner.cycle_serial - 3

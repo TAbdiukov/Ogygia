@@ -202,15 +202,66 @@ def _wired_packet(owner, *, live):
     return dict(ilm=ilm.hex(), parameter=para.hex(), frame=frame.hex())
 
 
+def _wired_play_packet(owner, *, live):
+    """Check the MED play message that replaces an already playing editor tone."""
+    if live:
+        ilm = owner._ordinary(ILM, 16)
+        local = int.from_bytes(ilm[8:12], 'little')
+        guard(0 < local <= 0x100000-36 and not local & 3, 'invalid native play parameter allocation')
+        para, frame = owner._ordinary(local, 36), owner._ordinary(FRAME_SP, 0x98)
+    else:
+        retained = proof(owner).get('native_play_packet')
+        guard(type(retained) is dict and set(retained) == {'ilm', 'parameter', 'frame'},
+            'retained play packet is missing')
+        try:
+            ilm, para, frame = (bytes.fromhex(retained[key]) for key in ('ilm', 'parameter', 'frame'))
+        except (ValueError, TypeError) as exc:
+            raise Trap('Unsupported OT208 wired play packet encoding') from exc
+        local = int.from_bytes(ilm[8:12], 'little')
+    guard(len(ilm) == 16 and len(para) == 36 and len(frame) == 0x98
+        and ilm[:8] == bytes.fromhex('252441007a150100') and ilm[12:] == bytes(4)
+        and 0 < local <= 0x100000-36 and not local & 3
+        and para == struct.pack('<9I', 0x240001, 0xBD00, 0x082929AC, 0x84, 0x11, 0, 0, 0x7FF02, 0xFF2C0400)
+        and frame[0x94:] == ilm[:4]
+        and all(struct.unpack_from('<I', frame, offset)[0] == word for offset, word in
+            ((0x10, ILM), (0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x54, local),
+             (0x5C, ILM), (0x64, 0x081B6761), (0x7C, 0x081B54A7), (0x84, 0x081ED1B7), (0x8C, 0x081ED385))),
+        'the native wired play packet or its dispatch frame changed')
+    return dict(ilm=ilm.hex(), parameter=para.hex(), frame=frame.hex())
+
+
+def _wired_play_queues(owner, source, program, dequeue):
+    from .wt_cycle_object import descriptor
+
+    player = descriptor(owner)
+    a, q = source['am_queue'], source['register_queue']
+    guard(type(player) is dict and owner.cycle_serial == 6
+        and matches(program, dict(cycle_serial=6, phase='complete', completed=True))
+        and matches(dequeue, dict(cycle_serial=6, producer=11, consumer_before=10, consumer_after=11,
+            callback=0x08184AF9, argument=0x20040, commit_pc=0x080D977C))
+        and a[:4] == (0x12, 0, 12, 12) and a[8:12] == (0x08184AF9, 0x20040, 0x08184E05, 0)
+        and q[:2] == (14, 14) and q[4:6] == (0x80500208, 0x13)
+        and type(source.get('device_tick')) is int and type(dequeue.get('device_tick')) is int
+        and source['device_tick'] > dequeue['device_tick'],
+        'the replacing play lost its independently completed VoiceOn or registered editor tone')
+    return a, q
+
+
 def _wired_receipt(owner, am, queue, *, live, frame_sp):
     analog = owner._analog()
     record = checked_analog_record(analog.get('captured_voice_dac_route_request'))
     source = record['proof']
     program = owner._programming()
     dequeue = program.get('captured_am_dequeue')
-    a, q = _wired_queues(owner, source, program, dequeue)
-    packet = None
-    if frame_sp == SP:
+    play = frame_sp == FRAME_SP and owner.cycle_serial == 6 and (owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live
+        else 'native_play_packet' in proof(owner))
+    packet = play_packet = None
+    if play:
+        play_packet = _wired_play_packet(owner, live=live)
+        a, q = _wired_play_queues(owner, source, program, dequeue)
+    else:
+        a, q = _wired_queues(owner, source, program, dequeue)
+    if frame_sp == SP and not play:
         guard(owner.cycle_serial >= 6, 'no earlier standalone voice stop-by-string was established')
         packet = _wired_packet(owner, live=live)
         q = list(q)
@@ -227,7 +278,7 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         guard(matches(analog, dict(authored_configuration_word=0x13))
             and matches(analog['partial_control_word'], dict(representative=0x13))
             and owner._ordinary(0x45B74, 8) == bytes(8)
-            and (packet is not None or owner._ordinary(0x127D8, 24) == struct.pack('<6I',
+            and (packet is not None or play or owner._ordinary(0x127D8, 24) == struct.pack('<6I',
                 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)),
             'the fresh MIDI stop lacks its active VoiceOn and authored queued13')
     receipt = dict(tag=WIRED_TAG, frame_sp=frame_sp,
@@ -236,6 +287,8 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         am_before_hex=am.hex(), register_queue_before_hex=queue.hex())
     if packet is not None:
         receipt['native_packet'] = packet
+    if play_packet is not None:
+        receipt['native_play_packet'] = play_packet
     receipt['evidence_sha256'] = _digest(receipt)
     return receipt
 
@@ -297,8 +350,9 @@ def validate(owner):
         return
     if matches(row, dict(tag=WIRED_TAG)):
         registers = owner._pre.get('registers')
+        from .wt_cycle_object import object_address
         guard(type(registers) is tuple and len(registers) == 16
-            and registers[4] == 0x12748 and registers[13] in (FRAME_SP, SP)
+            and registers[4] == object_address(owner) and registers[13] in (FRAME_SP, SP)
             and row == _wired_receipt(owner, owner._am_before, owner._register_queue_before,
                 live=False, frame_sp=registers[13])
             and (owner._request is None or owner._request.get('native_call_stop_sha256') == _digest(row)),

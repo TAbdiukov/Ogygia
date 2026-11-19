@@ -10,7 +10,7 @@ from phoneemu.errors import Trap
 from . import programming_cycle_request, programming_epoch_request
 from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
 from .virtual_wt_stop_service import _digest
-from .wt_call_stop_context import ILM, SP as STRING_SP, _code as string_code
+from .wt_call_stop_context import ILM, SP as STRING_SP, FIELD as CALL_STOP, _code as string_code
 
 
 STRING_STOP = 'owned_stop_by_string'
@@ -172,6 +172,8 @@ def validate_retained(owner):
     pre = owner._pre
     registers = pre.get('registers') if type(pre) is dict else None
     string = pre.get(STRING_STOP) if type(pre) is dict else None
+    call = pre.get(CALL_STOP) if type(pre) is dict else None
+    play_stop = type(call) is dict and 'native_play_packet' in call
     frame_sp = STRING_SP if string is not None else 0x27FE4
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
@@ -198,10 +200,10 @@ def validate_retained(owner):
         and type(owner._am_slot) is int and owner._am_slot == 0x45BAC + 16 + 8 * (owner._am_cursor & 7)
         and type(owner._am_before) is bytes and len(owner._am_before) == 80
         and type(owner._register_queue_before) is bytes and len(owner._register_queue_before) == 40
-        and owner._am_before[:16] == struct.pack('<4I', 0x10, 0, owner._am_cursor, owner._am_cursor),
+        and owner._am_before[:16] == struct.pack('<4I', 0x12 if play_stop else 0x10, 0, owner._am_cursor, owner._am_cursor),
         'the retained actual AM baseline, cursor or shutdown slot changed')
     queue = struct.unpack('<10I', owner._register_queue_before)
-    _guard(queue[0] == queue[1]
+    _guard(play_stop or queue[0] == queue[1]
         and all(queue[2 + 2 * n] == 0x80500208 and queue[3 + 2 * n] in (0, 0xFF) for n in range(4))
         and queue[3 + 2 * ((queue[1] - 1) & 3)] == 0xFF,
         'the retained analog baseline lost its actual drained FF output')

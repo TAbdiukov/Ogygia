@@ -109,3 +109,10 @@ state `12h` and the original queued analog output `13h`. The popup returns
 control to the `112` editor, with the coded Send handler and key ring 10/10.
 On Send, the next native MED packet is `157A`. The old wired NoSIM `157C`
 receipt does not describe that request.
+
+The 36-byte packet names the Wood MIDI asset while the previous editor tone
+still owns registered player `127D8`. Its dispatch frame selects the native
+replacement path through `081B6761`. The new stop runs seven notifications
+and the native state 2 commit while the independent VoiceOn bit stays active.
+The retained audio-off archive validates the wired callback frame and stop
+identity even after the player byte is written by a later request.
