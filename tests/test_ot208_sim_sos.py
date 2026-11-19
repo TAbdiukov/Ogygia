@@ -11,6 +11,7 @@ from unicorn import UC_HOOK_CODE
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from ot208.headset_route_ff_context import SIM_EDITOR_TAG
+from ot208.opaque_sim_t0_diagnostics import GATE_PC as SIM_DIAGNOSTIC_GATE, STATUS_PC as SIM_STATUS_PC
 from ot208.sim_call_audio_idle import POLICY, TAG
 from ot208.wt_cycle_object import STRING_STOP
 from phoneemu.errors import Trap
@@ -99,6 +100,43 @@ def test_wired_sim_send_replaces_the_native_editor_tone_and_keeps_voice(tmp_path
     run_until(replay, lambda: reader.snapshot()['completed'], quanta=40, quantum=128)
     assert reader.snapshot()['known_mask'] == 0x1F and reader.snapshot()['unknown_mask'] == 0xFFE0
     assert replay.virtual_wt_stop_cycle.snapshot()['request'] == stop['request']
+
+
+def test_wired_sim_send_release_and_select_logger_keep_native_histories():
+    _, _, machine = replay_seed('OT208_WIRED_SIM_PRE_SELECT_RUN', 'pre-select.ppst',
+        '9f8bee137a77a05a0b46b87982453575378ff9bdf9f604ba8227cb067a6d1795')
+    read = machine.diagnostic_memory_read
+    assert machine.cpu.reg(15) == SIM_STATUS_PC and machine.cpu.reg(12) == 0x40001D81
+    assert read(0x42E38, 2) == b'\x0C\x0C' and not machine.keypad.pressed
+    assert read(0x9807A, 2) == b'\x01\x01'
+    release = machine.native_key_events[-1]
+    assert (release['code'], release['kind'], release['handler']) == (16, 1, 0x0802CC81)
+    program = machine.audio_runtime_epochs.active.program.snapshot()
+    assert program['cycle_serial'] == 7 and program['completed']
+    assert program['native_queue_baseline']['am_words'][:4] == [2, 0, 13, 13]
+    card, dma = machine.virtual_sim_card.snapshot(), machine.sim_dma.snapshot()
+    assert card['t0_commands'] == dma['accepted_starts'] == 139
+    assert card['tx'] == [0xA0, 0xA4, 0, 0, 2]
+    logger = machine.opaque_sim_t0_diagnostics
+    before = logger.trace_snapshot()
+
+    def after_logger(cpu, pc, size, data):
+        if logger._epoch_id == 139 and logger._completed:
+            machine.pending = ('stop', 'wired_sim_select_logger_retired')
+            cpu.emu_stop()
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, after_logger, begin=SIM_DIAGNOSTIC_GATE, end=SIM_DIAGNOSTIC_GATE)
+    try:
+        assert machine.run(1, quantum=200) == 'wired_sim_select_logger_retired'
+    finally:
+        machine.uc.hook_del(hook)
+
+    after = logger.trace_snapshot()
+    assert after['current_command_epoch'] == 139 and after['completed']
+    assert after['admitted_opaque_reads'] == before['admitted_opaque_reads'] + 2
+    assert after['stack_writes_observed'] == before['stack_writes_observed'] + 26
+    assert len(after['unknown_bytes']) == 10 and machine.cpu.reg(12) == 0x40001D81
+    assert machine.virtual_sim_card.snapshot() == card and machine.sim_dma.snapshot() == dma
 
 
 def test_send_release_completes_owned_native_stop_and_stores_zero():

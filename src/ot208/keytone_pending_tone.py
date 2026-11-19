@@ -3,7 +3,7 @@ from copy import deepcopy
 import struct
 
 from phoneemu.errors import Trap
-from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, shutdown_count, _source_record
+from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, shutdown_count, _source_record, wired_replacement
 from .virtual_wt_stop_service import _digest
 from .variant import UNLOCKED_IMAGE_SHA256
 
@@ -87,10 +87,11 @@ def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
     shutdown=owner._shutdown() if shutdown is None else shutdown
     common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
     live_source = _source_record(stop, owner._image, voice)
+    stop_byte = 0x127D9 if wired_replacement(stop) else 0x12749
     _guard(live_source is not None
         and _matches(stop,common|dict(cycle_serial=owner.cycle_serial,recorded_native_stop_requests=1,
             issued_notifications=7,completed_native_tick_events=7,event_stage=7,native_state2_observed=True))
-        and _matches(stop.get('invalidating_stop_write'),dict(address=0x12749,width=1,value=0,pc=0x080E8F50))
+        and _matches(stop.get('invalidating_stop_write'),dict(address=stop_byte,width=1,value=0,pc=0x080E8F50))
         and proof['stop_request_sha256']==_digest(stop.get('request'))
         and proof['native_tone_sha256']==_digest(live_source),
         'the real stopped-player/ToneOn/own-off completion history changed')
@@ -101,7 +102,7 @@ def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
             board_store_validated=False,global_store_observed=False))
         and proof['unissued_shutdown_sha256']==_digest(shutdown),
         'an unexecuted analog shutdown cannot be substituted for the active tone')
-    earlier = shutdown_count(owner.cycle_serial, standalone=voice)
+    earlier = shutdown_count(owner.cycle_serial, standalone=voice, stop=stop)
     _guard(_matches(analog,common|dict(authored_configuration_word=word,documented_rw_control_mask=0x1F,
         mcu_shutdown_cycle_low2_clears=earlier,mcu_keytone_cycle_outputs=2*earlier))
         and _matches(analog.get('partial_control_word'),dict(representative=word&0x1F,known_mask=0x1F,unknown_mask=0xFFE0))

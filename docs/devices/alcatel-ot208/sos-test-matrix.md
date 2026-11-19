@@ -11,7 +11,7 @@ still require evidence.
 | Absent | Disconnected | Verified native UI, Cancel and return to Home. Connection and speech open. | Verified native speakerphone toggle, Cancel and return to Home. Connection and speech open. |
 | Absent | Connected | Verified native outgoing UI, Cancel and return to wired Home. Connection and speech open. | Verified native speakerphone confirmation, Cancel and wired Home return. Connection and speech open. |
 | Local TEST SIM | Disconnected | Native Send and outgoing SOS screen. Firmware reports “Unable to connect!” | Speakerphone softkey present. The connection failure precedes its callback. |
-| Local TEST SIM | Connected | Native wired-headset recognition with `112` retained. Popup continuation and call pending. | Open |
+| Local TEST SIM | Connected | Native wired headset and `112` editor. Send-up drained and next SIM SELECT reached. Outgoing UI and connection open. | Open |
 
 Accept each cell only after the native outgoing SOS screen, applicable audio
 route/control, released key and native cancellation/return have been captured.
@@ -82,6 +82,8 @@ Cancel returns to wired Home from both the speakerphone-off and
 speakerphone-on variants. The second path runs the native profile 2 copy and
 restores profile 1. The [TEST SIM editor replay](native-sim-sos-outgoing.md)
 also recognizes one wired plug, preserving `112` and all card transfers.
+The wired replay consumes Send-up, preserves the active route and reaches the
+ordinary SIM driver for the call.
 
 The no-SIM prompt's queued ToneOn can overlap a MIDI stop. Preserve the native
 queue consumer, flags and AM state updates. The first VAFEON store is an actual

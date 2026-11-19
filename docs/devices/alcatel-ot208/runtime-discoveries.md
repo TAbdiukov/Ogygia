@@ -4017,3 +4017,19 @@ masks restore with the older VoiceOn and card histories.
 The frozen source passed 44 cases with zero skips and an isolated pytest
 temporary directory. The preceding larger run reached 100 percent of
 cases, then Windows denied access during pytest's shared temp cleanup.
+
+## 2026-11-19 TEST SIM wired Send release and native SELECT
+
+CONFIRMED. The original registered MED player reopens and replaces its
+editor tone under the same observed 157A payload. Its native 16 FIR
+halfwords, AM enqueue/dequeue, configuration stores and recorded native
+wait preserve the independent VoiceOn route. Native Send-up at 0802CC81
+drains the ring to 12/12 before SELECT, with all original 139 card and DMA
+transfers retained. The later logger preserves the actual R12, confined
+debug halfwords and every prior command epoch. The 139th previously
+completed transfer and the new diagnostic handoff are distinct.
+
+The frozen source passed 89 firmware and component checks without skips
+after correcting the older fixture paths. The native test loads the real
+pre-SELECT archive and observes both H16 reads, 26 stores, and ten
+still-unknown stack bytes.

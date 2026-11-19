@@ -173,8 +173,11 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
             pointer,receive,header_length=(0x2468C,22,5) if epoch else (0x24768,0,7)
         ins=command if receive else command|0x100
         entry = tuple(self._regs(n) for n in range(15))
+        # The pinned logger path never accesses IP. Preserve the actual caller
+        # scratch register through the gate for registered later command frames.
+        ip = entry[12] if epoch >= 4 and type(entry[12]) is int and 0 <= entry[12] <= 0xFFFFFFFF else 0x08192AC5
         expected = (BASE + 0x60, header_length, length,
-                    0x081CA385, 0x42EEC, pointer,receive, 0, 0, 0, SIM_STACK, 0x2485C, 0x08192AC5, sp, 0x081CA385)
+                    0x081CA385, 0x42EEC, pointer,receive, 0, 0, 0, SIM_STACK, 0x2485C, ip, sp, 0x081CA385)
         _guard(_same(entry, expected) and type(self._regs(15)) is int
             and self._regs(15) == STATUS_PC, 'first SELECT native registers changed')
         task = self._ordinary(self._word(0x40006594), 0x60)

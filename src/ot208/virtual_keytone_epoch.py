@@ -214,7 +214,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         if pending_tone is not None:
             standalone = pending_tone['tag'] == keytone_pending_tone.VOICE_TAG
             analog_word = 0x13 if standalone else 0xFF
-            clears = keytone_pending_tone.shutdown_count(self.cycle_serial, standalone=standalone)
+            clears = keytone_pending_tone.shutdown_count(self.cycle_serial, standalone=standalone, stop=stop)
         prior_stops, prior_starts = tuple(fn() for fn in self._prior_stops), tuple(fn() for fn in self._prior_starts)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         owned_request = keytone_epoch_request.descriptor(self, program, stop)

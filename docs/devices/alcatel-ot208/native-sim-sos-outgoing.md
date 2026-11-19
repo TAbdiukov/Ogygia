@@ -79,5 +79,36 @@ transfers. The full capture
 111,159 model nodes and hashes to
 `bb96b17efb519e84b4f326a8f99c485beb235baf2574519fe11d99de7403650a`.
 The popup continuation reaches a native VoiceOn request before new host keys.
-Its limiter consumer at `080D91A6` needs proof of its queue ancestry in the
-presence of the already completed editor stop.
+Its limiter consumer at `080D91A6` uses the consumed callback alongside the
+already completed editor stop. See [the retained VoiceOn evidence](headset-voice-dac-context.md).
+
+**CONFIRMED.** The native replacement play and stop lifecycle proceeds through
+the recorded MED `157A` packet and the existing wired analog output. The
+firmware completes its new 16-halfword FIR programming and AM callback with
+its own VoiceOn route still active. Its Send-up callback `0802CC81` executes
+and drains the ring to 12/12. The external
+`native-sim-wired-send-pre-select-v2-20261119/pre-select.ppst` captures the
+next SELECT with SHA256
+`9f8bee137a77a05a0b46b87982453575378ff9bdf9f604ba8227cb067a6d1795`.
+
+The next native SIM logger admits its usual two discarded halfwords with the
+actual scratch register R12 preserved. The pinned logger path does not touch
+R12. Its old flash return value and the observed SRAM value `40001D81` yield
+the same access and overwrite constraints. No physical SIM status is provided.
+
+## Native radio state at the no-service branch
+
+**CONFIRMED.** A replay from the released `112` state reads the native radio
+context pointer at `00062B14` as `00062B20`. On `01F8`, the byte at that context
+is `10h`. The original jump table at `081F0B9C` selects `081F0BD6`, which
+passes cause `087E` to the original response builder at `081F01D0`. The
+external `native-sim-rr-state16-20261119/pre-no-service.ppst` captures this
+branch before the response is sent. Its SHA256 is
+`d0461253cb4b224be89a5ee82ffe5a379bb913feda8fd6f1c280079a43a579ab`.
+
+The connected-state path remains **UNKNOWN** on real execution. The native
+table has alternate routes for other radio states. One queues the original
+message before further processing. The observed local TEST SIM transactions
+do not transition this radio state. The virtual peer must establish a native
+call-control transition and preserve the matching network-side state for
+subsequent release. Changing the displayed result would leave both unverified.

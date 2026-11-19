@@ -25,10 +25,16 @@ def retained_audio(stop):
     return stop.get('pending_native_tone_on') is not None or standalone_voice(stop)
 
 
-def shutdown_count(serial, *, standalone):
+def wired_replacement(stop):
+    return standalone_voice(stop) and 'native_play_packet' in stop['native_call_stop']
+
+
+def shutdown_count(serial, *, standalone, stop):
     # The original wired setup follows the first published shutdown and its
     # two register outputs. Retained VoiceOn leaves that ledger untouched.
-    return 1 if standalone else serial - 3
+    if standalone:
+        return 3 if wired_replacement(stop) else 1
+    return serial - 3
 
 
 def _source_record(stop, image, voice):
@@ -106,13 +112,14 @@ def source(owner):
     serial = owner.cycle_serial - 1
     voice = standalone_voice(stop)
     live_source = _source_record(stop, owner._fir._image, voice)
+    stop_byte = 0x127D9 if wired_replacement(stop) else 0x12749
     word = 0x13 if voice else 0xFF
     off, shutdown, analog = owner._off(), owner._shutdown(), owner._analog()
     common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
     _guard(live_source is not None
         and _matches(stop, common | dict(cycle_serial=serial, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-        and _matches(stop.get('invalidating_stop_write'), dict(address=0x12749, width=1, value=0, pc=0x080E8F50))
+        and _matches(stop.get('invalidating_stop_write'), dict(address=stop_byte, width=1, value=0, pc=0x080E8F50))
         and _matches(off, common | dict(cycle_serial=serial, issued=True, completed=True,
             known_mask=3, unknown_mask=0xFFFC, board_store_validated=True, global_store_observed=True,
             stop_request_sha256=_digest(stop['request']))),
@@ -129,7 +136,7 @@ def source(owner):
         and _digest(analog) == stop['request'].get('parents', {}).get('analog'),
         'the retained source control or its eleven unknown upper bits changed')
     ledger, outputs = analog.get('captured_shutdown_cycle_low2'), analog.get('captured_keytone_cycle_outputs')
-    earlier = shutdown_count(serial, standalone=voice)
+    earlier = shutdown_count(serial, standalone=voice, stop=stop)
     _guard(type(ledger) is list and len(ledger) == earlier
         and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
         and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger)

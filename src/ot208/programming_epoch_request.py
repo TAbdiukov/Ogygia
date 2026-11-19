@@ -11,6 +11,7 @@ import struct
 from phoneemu.errors import Trap
 from .cold_first_tone_request import FRAME, COLD_WORDS, REQUEST_MASKS, WINDOWS, _frame
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC, CALLER_RETURN
+from .program_pending_tone import wired_replacement
 from .virtual_wt_stop_service import _digest
 from . import programming_cycle_request as previous_request
 
@@ -99,9 +100,11 @@ def _previous(owner):
         'the previous programming snapshot lost its actual live derived fields')
     # The getter already returns detached snapshots. Only copy the two maps
     # whose derived fields need normalization for the historical hash.
-    view = dict(old, med=dict(med, shared_configuration_word=0x900))
+    stop = owner._wt()
+    shared_configuration_at_stop = 0x93C if wired_replacement(stop) else 0x900
+    view = dict(old, med=dict(med, shared_configuration_word=shared_configuration_at_stop))
     del view['observed_absolute_writes']
-    parents = owner._wt()['request'].get('parents')
+    parents = stop['request'].get('parents')
     _guard(type(parents) is dict and parents.get('programming') == _digest(view),
         'the actual preceding stop does not seal this programming history')
     return old, view
@@ -130,6 +133,15 @@ def _words(words):
     expected=list(EXPECTED)
     expected[7]|=words[7]&0xFFFF0000
     return all(v&mask==wanted&mask for v,mask,wanted in zip(words,REQUEST_MASKS,expected))
+
+
+def _request_words(words, stop):
+    if not wired_replacement(stop):
+        return _words(words)
+    retained = stop['native_call_stop']['native_play_packet']
+    return (type(words) is list and len(words) == 9
+        and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
+        and type(retained) is dict and struct.pack('<9I', *words).hex() == retained.get('parameter'))
 
 
 def _live_identifier(owner, packet):
@@ -161,7 +173,7 @@ def validate_descriptor(image, stop, proof):
         and _matches(proof, dict(tag=TAGS[serial], cycle_serial=serial, handle_address=handle, frame_sp=FRAME))
         and type(packet) is int and not packet & 3 and 0 < packet < packet + 36 <= 0x100000 and packet != handle
         and type(ilm) is int and not ilm & 3 and 0 < ilm < ilm + 16 <= 0x100000
-        and _words(proof.get('request_words'))
+        and _request_words(proof.get('request_words'), stop)
         and type(proof.get('frame_words')) is list and proof['frame_words'] == _frame(handle, packet, ilm)
         and all(type(v) is int for v in proof['frame_words'])
         and type(proof.get('ilm_words')) is list and proof['ilm_words'] == [0x00412425, 0x0001157A, packet, 0]
@@ -229,7 +241,7 @@ def live_context(owner):
         _guard(type(packet) is int and not packet & 3 and 0 < packet < packet + 36 <= 0x100000 and packet != handle
             and type(ilm) is int and not ilm & 3 and 0 < ilm < ilm + 16 <= 0x100000,
             'native MED packet/ILM ownership is outside bounded aligned RAM')
-        valid = _words(list(struct.unpack('<9I', owner._ordinary(packet, 36))))
+        valid = _request_words(list(struct.unpack('<9I', owner._ordinary(packet, 36))), owner._wt())
     else:
         packet, proof = from_request(owner)
         ilm = proof['ilm_address']
@@ -294,18 +306,21 @@ def validate_retained(owner):
         and owner._request['sherif_write_count']>0,
         'the owned fifth producer lost its original clock, cursor or source hashes')
     cursor,slot=owner._native_am_cursor,owner._native_am_slot
+    stop = owner._wt()
+    retained_voice = wired_replacement(stop)
     _guard(type(cursor) is int and 0<=cursor<0xFFFFFFFF and type(slot) is int
         and slot==0x45BAC+16+8*(cursor&7)
-        and _matches(owner._wt().get('native_shutdown_dequeue'),dict(cycle_serial=owner.cycle_serial-1,cursor=cursor))
+        and _matches(stop.get('native_shutdown_dequeue'),dict(cycle_serial=owner.cycle_serial-1,cursor=cursor))
         and type(owner._native_am_before) is bytes and len(owner._native_am_before)==80
-        and owner._native_am_before[:16]==struct.pack('<4I',0,0,cursor,cursor)
+        and owner._native_am_before[:16]==struct.pack('<4I',2 if retained_voice else 0,0,cursor,cursor)
         and type(owner._native_register_queue_before) is bytes and len(owner._native_register_queue_before)==40,
         'the fifth request lost its actual captured queue baseline or consumed stop token')
     queue=struct.unpack('<10I',owner._native_register_queue_before)
+    allowed_outputs = (0, 0xFF, 0x13) if retained_voice else (0, 0xFF)
     _guard((queue[0]-queue[1])&0xFFFFFFFF==1
-        and all(queue[2+2*n]==0x80500208 and queue[3+2*n] in (0,0xFF) for n in range(4))
-        and queue[3+2*((queue[0]-1)&3)]==0,
-        'the fifth producer baseline no longer retains its one actual queued zero')
+        and all(queue[2+2*n]==0x80500208 and queue[3+2*n] in allowed_outputs for n in range(4))
+        and queue[3+2*((queue[0]-1)&3)]==(0x13 if retained_voice else 0),
+        'the recorded producer baseline lost its actual queued analog output')
     if owner._enqueue is not None:
         _guard(owner._enqueue.get('request_sha256')==_digest(owner._request),
             'the real programming enqueue lost the complete owned request')
