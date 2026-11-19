@@ -74,10 +74,14 @@ class OpaqueVoiceLimiterBit0Set:
             'VAFEON source record changed')
         if type(self._source)is dict and 'standalone_voice_source'in self._source:
             proof=self._source['standalone_voice_source'];standalone.validate(self._image,request,proof)
+            if proof['tag']==standalone.CLOSED_TAG:
+                guard(standalone.closed_stop_reference(self._wt(),request,require_reopen=False)==proof['closed_stop_reference'],
+                    'independent VoiceOn lost its earlier closed stop/dequeue history')
             return request,dict(voice_request_sha256=_digest(request),standalone_voice_source=deepcopy(proof))
         wt=self._wt()
-        if type(wt)is dict and wt.get('request')is None:
-            proof=standalone.capture(self,request,wt)
+        closed=standalone.closed_stop_reference(wt,request)
+        if type(wt)is dict and (wt.get('request')is None or closed is not None):
+            proof=standalone.capture(self,request,wt,closed=closed)
             return request,dict(voice_request_sha256=_digest(request),standalone_voice_source=proof)
         p=wt.get('pending_native_tone_on')if type(wt)is dict else None
         guard(type(p)is dict and type(p.get('admission'))is dict

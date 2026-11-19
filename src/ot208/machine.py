@@ -4113,16 +4113,18 @@ class OT208Machine(CoreMachine):
                 from .limiter_stop_source import genuinely_unissued
                 state['native_stop_unissued'] = genuinely_unissued(stop)
             return state
-        if type(source) is dict and 'standalone_voice_source' in source:
-            # This path owns a real VAFE request and native callback proof;
-            # it does not turn an unissued MIDI stop into an invented parent.
-            return None
         expected = source.get('stop_request_sha256')
+        if 'standalone_voice_source' in source:
+            proof = source['standalone_voice_source']
+            closed = proof.get('closed_stop_reference') if type(proof) is dict else None
+            if type(closed) is not dict:
+                return None
+            expected = closed.get('request_sha256')
         manager = self.audio_runtime_epochs
         matches = [] if manager is None else [row.stop for row in manager.epochs
             if row.stop._request is not None and _digest(row.stop._request) == expected]
         if len(matches) != 1:
-            raise Trap('Voice limiter lost the unique originally captured native stop request')
+            raise Trap('Voice limiter lost the unique captured native stop history')
         return matches[0].snapshot()
 
     def set_headset_connected(self, connected):

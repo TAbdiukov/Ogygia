@@ -91,3 +91,21 @@ driver/matrix state, full normal archive restore and matched256-instruction
 no-input continuations. The production helper is byte-identical across all
 these immutable test sources; no validation comparator or retained history is
 relaxed.
+
+## TEST SIM editor continuation
+
+**CONFIRMED.** The accessory popup on the TEST SIM path queues an independent
+VoiceOn after the previous editor sound has already reached native state 2.
+The older shutdown consumed AM cursor 10. At `080D977A`, the actual dispatcher
+advances from cursor 11 to 12 with callback `08184E05` and argument zero. It
+invokes the callback and writes H16 `VAFEON` bit 0 before reading `580003B6`
+at `080D91A6`. The same native OR1 echo and clobber prove that its upper 15
+bits stay unknown. A later retired stop cannot substitute for the recorded
+original dequeue. No request or hardware reply is created from elapsed time.
+
+The preserved external `native-sim-wired-voice-gate-20261119/voice-echo-closed.ppst`
+restores the exact machine graph. The subsequent native route reaches AM
+state `12h` and the original queued analog output `13h`. The popup returns
+control to the `112` editor, with the coded Send handler and key ring 10/10.
+On Send, the next native MED packet is `157A`. The old wired NoSIM `157C`
+receipt does not describe that request.

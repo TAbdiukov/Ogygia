@@ -3991,3 +3991,15 @@ The broader run passed 279 cases and used an incorrect path for the
 older NoSIM popup fixture. The corrected run passed 273 cases including
 that fixture, for 280 distinct passing cases with zero skips. Native
 connection and speech are open.
+
+## 2026-11-19 Independent wired VoiceOn after the TEST SIM editor stop
+
+CONFIRMED. The original popup path consumed the native AM VoiceOn callback
+at cursor 12 after the already closed editor stop at cursor 10. Its H16
+limiter echo at 580003B6 authored bit 0 and preserved unknown mask FFFE.
+The earlier stop and its seven inputs remain in the archive. After the
+original analog route outputs the firmware returns control to the 112
+editor with the wired route, no held contacts and 139 card transfers.
+The native Send continuation reaches MED play packet 157A. The previously
+observed 157C stop-by-string packet does not describe this predecessor.
+The firmware and fixture suite passed 122 cases with zero skips.
