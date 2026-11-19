@@ -9,6 +9,7 @@ from collections import Counter, deque
 import pytest
 
 from ot756 import text_input as native, session, window as window_module
+from ot756.profile import load_runtime_profile
 from ot756.window import OT756Window
 
 
@@ -22,8 +23,9 @@ def host_machine():
             held.pop(name, None)
     keys = SimpleNamespace(set_host_key=contact,
         release_host_contacts=lambda: held.clear(), _host_contacts=held, contacts=set())
-    return SimpleNamespace(sim_card=SimpleNamespace(inserted=False, operator_name='OT756 Lab'),
-        board=SimpleNamespace(keypad=keys, timers=SimpleNamespace(epochs=0),
+    return SimpleNamespace(profile=load_runtime_profile(),
+        sim_card=SimpleNamespace(inserted=False, operator_name='OT756 Lab'),
+        board=SimpleNamespace(keypad=keys, timers=SimpleNamespace(epochs=0, elapsed_ticks=0),
             lcd=SimpleNamespace(projection=lambda: {'available': False})),
         trace=lambda *args, **kwargs: None, contact_calls=calls)
 

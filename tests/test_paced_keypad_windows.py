@@ -87,6 +87,53 @@ def advance(phone):
     assert phone.window.pump()
 
 
+def queue_keyboard_taps(window, sequence):
+    pg = window.pg
+    for symbol in sequence:
+        key = {'*': '8', '#': '3', 'up': 'UP'}.get(symbol, symbol)
+        fields = dict(key=getattr(pg, f'K_{key}'), scancode=getattr(pg, f'KSCAN_{key}'))
+        pg.event.post(pg.event.Event(pg.KEYDOWN, unicode=symbol, **fields))
+        pg.event.post(pg.event.Event(pg.KEYUP, **fields))
+
+
+@pytest.mark.parametrize('phone', ('ot756',), indirect=True)
+def test_ot756_interleaves_keyboard_and_on_screen_taps_in_arrival_order(phone):
+    ui = phone.window
+    queue_keyboard_taps(ui, '*#')
+    queue_clicks(ui, '0')
+    queue_keyboard_taps(ui, '6#')
+    assert ui.pump() and phone.held == {'*'}
+    for _ in range(9):
+        advance(phone)
+    assert phone.history == [(key, pressed) for key in '*#06#'
+                             for pressed in (True, False)]
+    assert not phone.held
+
+
+@pytest.mark.parametrize('phone', ('ot756',), indirect=True)
+@pytest.mark.parametrize('boundary', ('focus', 'rotation', 'rebind'))
+def test_ot756_cancels_paced_keyboard_contacts_at_host_boundaries(phone, boundary):
+    ui, pg = phone.window, phone.window.pg
+    queue_keyboard_taps(ui, ('up', 'up', '1'))
+    assert ui.pump() and phone.held == {'up'}
+    if boundary == 'focus':
+        queue_keyboard_taps(ui, '2')
+        pg.event.post(pg.event.Event(pg.WINDOWFOCUSLOST))
+    elif boundary == 'rotation':
+        ui.rotate_image(1)
+    else:
+        phone.now[0] = 0.0
+        phone.rebind()
+    assert ui.pump() and not phone.held
+    for _ in range(10):
+        advance(phone)
+    expected = [('up', True), ('up', False)]
+    if boundary == 'rotation':
+        expected += [('1', True), ('1', False)]
+    assert phone.history == expected
+    assert not phone.held
+
+
 @pytest.mark.parametrize('sequence', ('*#06#', '111'))
 def test_one_sdl_batch_preserves_every_click_and_released_interval(phone, sequence):
     queue_clicks(phone.window, sequence)

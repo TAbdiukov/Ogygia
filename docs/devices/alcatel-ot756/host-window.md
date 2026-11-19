@@ -70,6 +70,40 @@ the host Deny key can independently own contact(4,2): either release preserves
 the other owner. The host-only fixture validates independent ownership,
 focus/close release, layout and numpad behavior. Native admission and menu navigation are documented separately.
 
+## Rapid keypad entry
+
+OT-756 queues keyboard and on-screen taps together in arrival order. Each tap
+gets the same minimum 100 ms held interval and 100 ms released interval in
+guest time as the OT-715 on-screen keypad.
+A held key stays down until the host releases it. The original firmware scans
+the matrix and owns repeat and key translation.
+[OT-715 keypad validation](../../shared/rapid-keypad-clicks.md)
+
+Focus loss, menus, save, load and reset discard queued host taps. Rotation
+discards old direction mappings and keeps queued digits. If several keys
+overlap, each tap waits for the previous contact's release.
+
+### Firmware check, 2026-11-19
+
+With the supported external image and a restored, released Home state, the
+control sent Star down on its own, then sent Star up and all four `#06#` taps
+in the same dummy SDL poll. With immediate keyboard transitions, the original
+GUI saw only Star. With buffering it saw all five presses and releases in
+order. The original getter ran at tick 116,096 and the native LCD rendered
+the synthetic IMEI `990756000000017`. On-screen taps sent in a single poll
+produced the same native input and LCD. All runs used the same state and a
+diagnostic budget of 4,000 instructions and 128 raw device ticks per
+opportunity. [Virtual equipment identity](equipment-identity.md)
+
+The keyboard and mouse captures had identical PNG SHA-256
+`0913e07e8bfd69ab8544daba0e8ddc567a38cfd11c5198f4ac7f4f38fdc0556c`.
+The control stayed in the dial editor through 196,608 ticks.
+The comparison used `advanced-home-after-keyup.ppst` from
+`clock-validation-20261027/stage3-menu-exit-advanced-home-second-end-q2000-ticks4-009`.
+Ignored traces and captures are in `rapid-keypad-20261119` under the OT-756
+artifact directory. The focused keypad, window and equipment-identity suites
+passed 455 tests with both external Alcatel images configured.
+
 ## Provisional physical bindings
 
 The supported external image and matrix table remain those in

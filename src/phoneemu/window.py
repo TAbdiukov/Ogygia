@@ -41,6 +41,7 @@ class PhoneWindowSpec:
     rotation_controls: bool = False
     device_id: str | None = None
     text_input_supported: bool = False
+    pace_keyboard: bool = False
     # Native logical names in clockwise order. A phone without a D-pad can
     # leave this empty; firmware key numbers belong to its own keymap.
     direction_keys: tuple[str, ...] = ()
@@ -427,7 +428,8 @@ class SharedPhoneWindow:
         self._immediate_click_releases.clear()
         if self._keypad_clicks is not None:
             from .keypad_clicks import KeypadClicks
-            self._keypad_clicks = KeypadClicks(self._keypad_clicks.clock)
+            self._keypad_clicks = KeypadClicks(self._keypad_clicks.clock,
+                                              pace_keyboard=self.spec.pace_keyboard)
         if preserve_input_latches:
             self.sim_key_held, self.sim_mouse_held, self._mouse_button_held = sim_latches
         else:
@@ -485,8 +487,8 @@ class SharedPhoneWindow:
         if self.mouse_key and self.mouse_key[1].removeprefix('Virtual:') in self.spec.direction_keys:
             self.pending_key_events.append((self.mouse_key[0], 0, self.mouse_key[1]))
             self.mouse_key = None
-        self._cancel_keypad_clicks(lambda code, owner:
-            owner.removeprefix('Virtual:') in self.spec.direction_keys)
+        direction_codes = self._direction_codes()
+        self._cancel_keypad_clicks(lambda code, owner: code in direction_codes)
         self.rotation = rotation
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
@@ -554,7 +556,7 @@ class SharedPhoneWindow:
         return list(dict.fromkeys(events))
 
     def set_keypad_clock(self, clock, *, owner=None):
-        """Pace on-screen matrix contacts with the running phone's guest clock.
+        """Pace host matrix contacts with the running phone's guest clock.
 
         LG already serializes native key callbacks and leaves this disabled.
         Matrix phones bind once per machine; repeated bounded run calls must
@@ -565,7 +567,7 @@ class SharedPhoneWindow:
             return
         from .keypad_clicks import KeypadClicks
         self._cancel_keypad_clicks()
-        self._keypad_clicks = KeypadClicks(clock)
+        self._keypad_clicks = KeypadClicks(clock, pace_keyboard=self.spec.pace_keyboard)
         self._keypad_clock_owner = owner
 
     def _cancel_keypad_clicks(self, predicate=None):
@@ -1356,7 +1358,7 @@ class SharedPhoneWindow:
             if cancel_filters:
                 # A click collected before a menu/focus/state boundary in
                 # this very SDL batch must not be replayed after cancellation.
-                events = [event for event in events if not event[2].startswith('Virtual:')
+                events = [event for event in events if not self._keypad_clicks.paces(event[2])
                     or not any(predicate is None or predicate(event[0], event[2])
                                for predicate in cancel_filters)]
             events = self._immediate_click_releases + self._keypad_clicks.feed(events)
