@@ -62,6 +62,12 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
     rows,writes=sim_dma.get('completed_transfers'),sim_dma.get('captured_writes')
     guard(type(rows) is list and len(rows) == n and type(writes) is list and len(writes) == 3*n,
         'every payload and three native programming stores must remain present')
+    last=rows[-1]
+    guard(same(last,dict(command_serial=n,transfer_kind='receive',control=0x40018,byte_count=176))
+        and 'next_command_setup' not in last
+        and same(sim_dma.get('registers'),{'0x80030518':0,'0x80030514':0x40018,
+            '0x80030510':176,'0x8003052c':last.get('destination_address')}),
+        'the final received payload must retain its actual native STOP0 and exact descriptor')
     previous_completion=0
     for index,row in enumerate(rows):
         serial=index+1
@@ -84,18 +90,12 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
             and same(writes[3*index+2],dict(address=0x80030510,width=4,value=row['byte_count'],pc=0x080DC3C0)),
             'native source/destination/control/count programming changed')
         if 2 <= serial < n:
-            setup=row.get('next_command_setup');before=deepcopy(row);before.pop('next_command_setup',None)
+            setup=row.get('next_command_setup');before=dict(row);before.pop('next_command_setup',None)
             guard(same(setup,dict(command_serial=serial+1,previous_transfer_sha256=digest(before),
                 setup_stop_pc=STOP_PC,setup_ack_pc=ACK_PC,configure_stop_pc=STOP_PC,
                 configure_ack_pc=ACK_PC,run_stop_pc=STOP_PC,run_ack_pc=ACK_PC))
                 and setup.get('run_request_sha256') == rows[index+1]['card_request_sha256'],
                 'a later command lost its continuous previous-transfer/setup/run cleanup join')
-    last=rows[-1]
-    guard(same(last,dict(command_serial=n,transfer_kind='receive',control=0x40018,byte_count=176))
-        and 'next_command_setup' not in last
-        and same(sim_dma.get('registers'),{'0x80030518':0,'0x80030514':0x40018,
-            '0x80030510':176,'0x8003052c':last['destination_address']}),
-        'the final received payload must retain its actual native STOP0 and exact descriptor')
     guard(same(card,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False,
         powered=True,atr_events=2,deactivations=1,t0_commands=n,pending_kind=None,
         next_deadline=None,irq_asserted=False,wire_remaining=0))
@@ -106,7 +106,7 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
         and backend.get('rx') == [], 'all139 local backend responses must already be consumed')
     request=card.get('dma_request');later=request.get('later_requests') if type(request) is dict else None
     guard(type(later) is list and len(later) == n-2, 'continuous native INS history is missing')
-    first=deepcopy(request)
+    first=dict(request)
     for key in ('receive_request','legacy_activation','later_requests'):
         first.pop(key,None)
     first.update(phase='awaiting-payload',transferred_payload=None)
@@ -126,7 +126,7 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
     for index,token in enumerate(later):
         row=rows[index+2]
         guard(type(token) is dict, 'a native INS token is not a mapping')
-        before=deepcopy(token)
+        before=dict(token)
         if row['control'] == 0x40018:
             guard(same(token,dict(phase='data-transferred',transferred_bytes=row['byte_count']))
                 and token.get('transferred_payload') == row['payload'], 'received bytes lost their actual native token')

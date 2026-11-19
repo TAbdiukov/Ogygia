@@ -70,6 +70,11 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
     rows, writes = sim_dma.get('completed_transfers'), sim_dma.get('captured_writes')
     _guard(type(rows) is list and len(rows) == n and type(writes) is list and len(writes) == 3*n,
            'complete native transfer and three-store programming histories are required')
+    # Standby keeps polling after the final payload has been cleaned up. Reject
+    # this other owner's phase before rewalking the whole transfer ledger.
+    last = rows[-1]
+    _guard(type(last) is dict and 'stop_pc' not in last and 'ack_pc' not in last,
+           'this contract is only the completed last send before its native cleanup')
     previous_completion = 0
     for index, row in enumerate(rows):
         serial = index + 1
@@ -85,9 +90,6 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
         if serial < n:
             _guard(_same(row, dict(stop_pc=STOP_PC, ack_pc=ACK_PC)),
                    'each earlier transfer requires its real native cleanup STOP/ACK')
-        else:
-            _guard('stop_pc' not in row and 'ack_pc' not in row,
-                   'this contract is only the completed last send before its native cleanup')
         receive = row['control'] == 0x40018
         address = row.get('destination_address') if receive else row.get('source_address')
         _guard(_int(address, 1, 0xFFFFF)
@@ -100,14 +102,13 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
             'a completed transfer lost its actual native address/control/count stores')
         if serial < n and serial >= 2:
             setup = row.get('next_command_setup')
-            previous = deepcopy(row); previous.pop('next_command_setup', None)
+            previous = dict(row); previous.pop('next_command_setup', None)
             _guard(_same(setup, dict(command_serial=serial+1,
                 previous_transfer_sha256=_digest(previous), setup_stop_pc=STOP_PC,
                 setup_ack_pc=ACK_PC, configure_stop_pc=STOP_PC, configure_ack_pc=ACK_PC,
                 run_stop_pc=STOP_PC, run_ack_pc=ACK_PC))
                 and setup.get('run_request_sha256') == rows[index+1].get('card_request_sha256'),
                 'next command lost its exact previous transfer and native setup/configure/run pairs')
-    last = rows[-1]
     _guard(_same(last, dict(control=0x14, byte_count=2))
         and 'transfer_kind' not in last and 'next_command_setup' not in last
         and _same(sim_dma.get('registers'), {'0x80030518': 0x8000,
@@ -123,7 +124,7 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
     later = request.get('later_requests') if type(request) is dict else None
     _guard(type(later) is list and len(later) == n-2,
            'every later transfer needs its continuously observed INS token')
-    first = deepcopy(request)
+    first = dict(request)
     for key in ('receive_request', 'legacy_activation', 'later_requests'):
         first.pop(key, None)
     first.update(phase='awaiting-payload', transferred_payload=None)
@@ -146,7 +147,7 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
     for index, token in enumerate(later):
         row = rows[index+2]
         _guard(type(token) is dict, 'native INS token is not a mapping')
-        original = deepcopy(token)
+        original = dict(token)
         receive = row['control'] == 0x40018
         if receive:
             _guard(token.get('phase') == 'data-transferred'

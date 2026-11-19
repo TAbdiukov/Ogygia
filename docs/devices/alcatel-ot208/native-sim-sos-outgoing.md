@@ -121,6 +121,12 @@ selector, fresh AUXEV1 and actual H16 getter.
 With the headset route still active, unchanged firmware draws **Unable to
 connect!** in frame 91. The no-input run keeps ring 12/12 and all 143 card
 and DMA transfers. This is the native no-service result of the test image.
+The first wired replays labelled Handsf. and Cancel used contacts 7 and 21,
+which are Star and Hash. The unlocked matrix places the softkeys at 18 and 24.
+Independent corrected replays with Handsf. on contact 18 and Cancel on
+contact 24 both reach the same failure frame before either outgoing
+handler runs. In each replay the ring is 12/14 and the speakerphone
+field remains zero.
 
 ## Native radio state at the no-service branch
 

@@ -512,3 +512,13 @@ bounded replacement captures the actual store and preserves the seven-event
 input history; see [third-stop evidence](third-wt-registered-initial-order.md).
 This avoids a broad RAM callback and unnecessary observation before a request.
 No overall speed percentage is claimed for this change.
+
+## TEST SIM menu idle polling
+
+An unchanged TEST SIM main-menu save ran 220 quanta of 4096 admissions under
+`cProfile` with the same native helper. Profiled runtime fell from 46.0 to
+36.4 seconds (21%). Both runs ended at CPU 213140393, device 408108224 and
+frame 75. The completed-send observer now classifies a final cleaned DMA
+row before rewalking the 139-entry ledger. The retired observer still walks
+the complete history. Digest construction copies only maps whose outer keys
+are changed. Neither observer supplies a new status value or advances a clock.

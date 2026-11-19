@@ -8,13 +8,16 @@ import struct
 
 from phoneemu.errors import Trap
 from . import programming_cycle_request, programming_epoch_request
+from .cold_first_tone_request import WINDOWS
 from .program_pending_tone import wired_replacement
 from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
-from .virtual_wt_stop_service import _digest
+from .virtual_wt_stop_service import FRAME_SP, _digest
 from .wt_call_stop_context import ILM, SP as STRING_SP, FIELD as CALL_STOP, _code as string_code
 
 
 STRING_STOP = 'owned_stop_by_string'
+REPLACEMENT_PLAY = 'owned_replacement_play'
+REPLACEMENT_QUEUE = (7, 7, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF, 0x80500208, 0)
 
 
 def _guard(ok, detail):
@@ -160,6 +163,42 @@ def admit_stop_by_string(owner):
         program_sha256=source['evidence_sha256'], code_sha256=string_code(owner, True))
 
 
+def _replacement_shape(packet, parameter, frame):
+    local = int.from_bytes(packet[8:12], 'little')
+    return (len(packet) == 16 and len(parameter) == 36 and len(frame) == 0x98
+        and packet[:8] == bytes.fromhex('252441007a150100') and packet[12:] == bytes(4)
+        and 0 < local <= 0x100000 - 36 and not local & 3
+        and programming_epoch_request._words(list(struct.unpack('<9I', parameter)))
+        and frame[0x94:] == packet[:4]
+        and all(struct.unpack_from('<I', frame, offset)[0] == value for offset, value in
+            ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x54, local), (0x5C, ILM),
+             (0x64, 0x081B6761), (0x7C, 0x081B54A7), (0x84, 0x081ED1B7),
+             (0x8C, 0x081ED385), (0x90, 0x10))))
+
+
+def admit_replacement_play(owner):
+    """An owned MED play can stop its old player without an editor callback."""
+    if (owner.cycle_serial != 4 or owner._regs(13) != FRAME_SP
+            or owner._u32(0x293E8) != 0 or owner._u32(0x46510) != 0x080E9195):
+        return None
+    source = descriptor(owner)
+    _guard(source is not None, 'replacement play needs the preceding owned MED player')
+    packet = owner._ordinary(ILM, 16)
+    local = int.from_bytes(packet[8:12], 'little')
+    _guard(0 < local <= 0x100000 - 36 and not local & 3,
+        'replacement play parameter must be aligned ordinary RAM')
+    parameter = owner._ordinary(local, 36)
+    frame = owner._ordinary(owner._regs(13), 0x98)
+    _guard(_replacement_shape(packet, parameter, frame),
+        'replacement play lost its actual MED packet or native dispatch frame')
+    for address, size in WINDOWS:
+        offset = address - 0x08000000
+        _guard(owner._ordinary(address, size) == owner._image[offset:offset+size],
+            'replacement play MED source code changed')
+    return dict(packet=packet.hex(), parameter=parameter.hex(), frame=frame.hex(),
+        program_sha256=source['evidence_sha256'])
+
+
 def validate_retained(owner):
     """Join owned records at saves without rereading an expired MED frame."""
     proof = descriptor(owner)
@@ -175,9 +214,19 @@ def validate_retained(owner):
     registers = pre.get('registers') if type(pre) is dict else None
     string = pre.get(STRING_STOP) if type(pre) is dict else None
     call = pre.get(CALL_STOP) if type(pre) is dict else None
+    replacement = pre.get(REPLACEMENT_PLAY) if type(pre) is dict else None
     play_stop = type(call) is dict and 'native_play_packet' in call
     wired_string = string is not None and wired_replacement(owner._previous_stops[-1]())
     frame_sp = STRING_SP if string is not None else 0x27FE4
+    if replacement is not None:
+        fields = {'packet': 32, 'parameter': 72, 'frame': 0x130}
+        _guard(owner.cycle_serial == 4 and string is None and call is None
+            and type(replacement) is dict and set(replacement) == set(fields) | {'program_sha256'}
+            and all(type(replacement[k]) is str and len(replacement[k]) == length
+                    and all(c in '0123456789abcdef' for c in replacement[k]) for k, length in fields.items())
+            and _replacement_shape(*(bytes.fromhex(replacement[k]) for k in fields))
+            and replacement['program_sha256'] == proof['evidence_sha256'],
+            'retained replacement play lost the owned packet or program source')
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
         keys = set(fields) | {'program_sha256', 'code_sha256'}
@@ -209,8 +258,9 @@ def validate_retained(owner):
     queue = struct.unpack('<10I', owner._register_queue_before)
     _guard(play_stop or wired_string or queue[0] == queue[1]
         and all(queue[2 + 2 * n] == 0x80500208 and queue[3 + 2 * n] in (0, 0xFF) for n in range(4))
-        and queue[3 + 2 * ((queue[1] - 1) & 3)] == 0xFF,
-        'the retained analog baseline lost its actual drained FF output')
+        and (queue[3 + 2 * ((queue[1] - 1) & 3)] == 0xFF
+             or replacement is not None and queue == REPLACEMENT_QUEUE),
+        'the retained analog baseline lost its actual drained queue')
     if owner._request is not None:
         request = owner._request
         _guard(owner._saw_store is True and _matches(request, dict(
@@ -218,6 +268,8 @@ def validate_retained(owner):
             address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
             frame_sp=frame_sp, store_device_tick=pre['device_tick']))
             and (string is None or request.get('owned_stop_by_string_sha256') == _digest(string))
+            and (replacement is None and 'owned_replacement_play_sha256' not in request
+                 or replacement is not None and request.get('owned_replacement_play_sha256') == _digest(replacement))
             and type(request.get('commit_device_tick')) is int
             and request['commit_device_tick'] >= pre['device_tick']
             and request.get('parents') == pre['parents']

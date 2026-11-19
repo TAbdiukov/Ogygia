@@ -1,5 +1,51 @@
 # Native warm Home, menu and Settings
 
+## Local TEST SIM main menu
+
+**CONFIRMED.** From released TEST SIM standby, contact 15 (OK) opens the
+firmware's main grid, initially highlighting **Messages**. Contact 16 (Up)
+highlights **FM Radio** and contact 17 (Right) highlights **Games & Tools**.
+The grid is native screen `0002`. The key ring drains after each action,
+and all 139 local TEST SIM transfers and cleanups remain in the machine.
+
+OK from Messages opens screen `1740`, frame 77, with Create SMS, Inbox,
+Sent, Drafts and Templates. OK from Games & Tools opens screen `138A`,
+frame 87, with Games, Organizer, Stopwatch, Calculator and Converter.
+Both captures have changed LCD pixels and a released, drained key ring.
+The C's `sub_1547C` also passes `138A` to its original list builder.
+
+| External archive | Ring | SHA256 |
+| --- | --- | --- |
+| `native-sim-menu-messages-b/1-ok.ppst` | `08/08` | `19dc61d372886c4d6cb0dede812031a9c583eaeee18806c1c4c223cf0211983e` |
+| `native-sim-menu-games-b/1-ok.ppst` | `0C/0C` | `bcdd60e1c203839298b0ffad7058b89d0c2d1772066daa6562bd6c9719dabc07` |
+
+OK on the Games row reaches another native FIR programming request at
+`080D97C4`. The observer stops with `this epoch has no observed owned request
+layout`, before the Games list opens. The current frame repeats the Games &
+Tools pixels with one release queued at `0D/0E`. Game launch and gameplay
+remain unverified.
+
+The first grid key submits a fresh MED `157A` play while Wood_mid is already
+active. The unlocked binary dispatch at `081B6760` enters the old-player stop
+at `080E90CE`. The reference C's `sub_1B67A0` gives supporting dispatch
+structure. The owned local parameters, original dispatch frame and preceding
+program establish the stop's identity. The number-editor callback at `293E8`
+is clear. Requiring it for every replacement play was a disproved hypothesis.
+The drained analog queue is at `7/7` and its last retired slot contains zero.
+The separate current analog receipt still establishes authored `FF` with mask
+`001F`. The old slot grants no register read or hardware result.
+
+The replay selects the existing interactive audio profile before the new
+request. It then observes the original one-byte store and commit, and supplies
+the existing finite seven-notification stop sequence. With the strict profile,
+the same native request receives no notifications and reaches the original
+state-2 timeout. Native event processing and LCD output remain guest work.
+
+`OT208_SIM_MENU_GRID_STATE` points to the external
+`native-sim-menu-ok-a/1-ok.ppst` for the fresh Up regression, alongside
+`OT208_UNLOCKED_FIRMWARE`. Its SHA256 is
+`8e6f41b57848851f24e7c91266630f3dd38f20f8526e95a307853db63595974d`.
+
 ## Confirmed runtime route, 2026-11-04
 
 The external unlocked firmware renders its original **Menu-opties** list and

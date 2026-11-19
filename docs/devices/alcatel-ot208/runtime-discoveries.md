@@ -4053,14 +4053,20 @@ CONFIRMED. The held headset reuses its channel 2 descriptor and fresh
 AUXEV1/getter while the copied timer helper accounts for the changing
 high half of R6. The native 91st frame displays Unable to connect! with
 the existing wired route, ring 12/12, and 143 card and DMA transfers.
-Independent headless LSK and RSK attempts also display that frame before
-either corresponding outgoing handler runs.
+The independent replays labelled LSK and RSK also display that frame.
+**DISPROVED** as a softkey test. Those wired replays used contacts 7 and
+21, which are Star and Hash. The unlocked firmware uses 18 and 24 for
+LSK and RSK. The separate no-input result and native no-service trace
+still establish the failure path.
+Corrected independent replays of contacts 18 and 24 reach the same
+failure frame with both edges queued at ring 12/14. Neither outgoing
+callback has run at that boundary.
 
 A read-only wired replay matches the no-headset radio state 10h and
 native 0270/087E payload 0100080000007E08. The native radio state selects
 the failure directly. A local connected-call peer remains open.
 
-The later attempted LSK replay consumes one queued edge before the
+The later replay with contact 7 consumes one queued edge before the
 native error tone. Its new registered player at 12820 is installed by
 08187EE6 and opened at 080E8F50. This is a new handle, not a reopen of the
 previously stopped 127D8. The true pre-FIR archive
@@ -4069,3 +4075,31 @@ restores at 080D97C4 with ring 13/14 and no held contact. Its SHA256 is
 2663cabfe262f9ba5503b9f0245fc435a8810b53a433421ae7119b94f85fa4fc.
 The checked wired, no-SIM accessory and HLE suites passed 114 cases
 without skips.
+
+## 2026-11-19 TEST SIM menus and first Games blocker
+
+CONFIRMED. From the complete released TEST SIM standby save, OK renders
+the native main grid with Messages selected. Up highlights FM Radio.
+Right then highlights Games & Tools, and OK opens its list with Games
+at the top. An independent branch from the main grid opens Messages and
+shows Create SMS, Inbox, Sent, Drafts and Templates. The real key ring
+drains at each captured page, with all 139 local card transfers intact.
+
+DISPROVED. The number-editor callback and an FF in the last drained
+analog queue slot are both necessary for replacement MED play. A new
+`157A` packet stopped the same registered Wood_mid player with a clear
+editor callback and a last queue slot of zero. The analog owner's
+separate current FF/001F receipt stayed intact. The interactive profile
+uses the original bounded seven-event WT sequence after owning the
+actual packet and store. The strict replay instead reaches the native
+state-2 timeout.
+
+CONFIRMED. OK on Games reaches the next FIR programming request, serial 8,
+at `080D97C4`. The unvisited request layout remains diagnostic and the
+native Games list has yet to render. The external pre-key archive is
+`native-sim-menu-games-b/1-ok.ppst`. The firmware's current frame still
+shows Games & Tools after the attempted key and its release is queued.
+
+The same profiled SIM-menu idle replay now takes 36.4 seconds, down
+from 46.0, with matching guest clocks and frame count. See the
+[performance record](performance.md) and [menu evidence](native-menu-settings.md).
