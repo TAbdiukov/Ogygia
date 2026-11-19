@@ -48,47 +48,15 @@ space reported to a MIDlet remain unverified.
 
 The traced native internal-volume open and metadata lookup paths have
 no parent-directory rewrite that turns `/a/b/c/d/..` or `/a/b/c/d/../`
-into `/a/b/c`.
-The directory resolver can trim a final slash and substitute a prefix
-using a stored alias. The file lookup splits at the final slash and
-compares the remaining name with the selected directory's entries.
-
-| Stage | Original functions | Effect on the path |
-| --- | --- | --- |
-| Open argument preparation | `0x03B2DCC8` → `0x03B2D6B0` → `0x03B730BC` | Prepares a working string for the internal-volume path. The string branch selects by volume prefix and passes a scratch buffer to the copied directory resolver before continuing. |
-| Directory matching and rewriting | `0x03B72E80` → veneer `0x03B6B4E4` → `0x0001612C` | Makes a working copy, removes one trailing slash beyond the root, and compares directory names against the catalog. Its bounded prefix replacement reads the replacement text from a catalog record. |
-| File matching | `0x03B72F48`, with splitters `0x03B73604` and `0x03B73668` | Tries the complete path as a directory first. On the file lookup branch it splits at the final slash, resolves the directory text and compares the final name as text in that directory. |
-| Metadata lookup | `0x03B31578` → `0x03B3144C` | Checks a complete directory name and uses the same file lookup on the internal-volume branch. It has no independent parent-directory reduction before the shared lookup. |
-| Resolved-entry handling | `0x03B2F08E` and `0x03B2EF52` | Some opens follow a link or recover a name using metadata from an entry that has already matched. Those operations depend on the stored entry. |
+into `/a/b/c`. On the file lookup branch, the firmware splits at the final
+slash. See the [native filesystem path audit](native-filesystem-path-audit.md)
+for the call chain, catalog aliases, stored links, and verification scope.
 
 ### A final slash after `..`
 
-The slash matters because open and metadata lookup carry the resolver's
-working copy forward differently:
-
-| Entry path | What happens to `/a/b/c/d/../` without a catalog alias |
-| --- | --- |
-| Open with a path string | Argument preparation copies the path to scratch. The directory resolver replaces only the final slash with a NUL terminator, leaving `/a/b/c/d/..`. The caller checks the scratch string's length and copies it forward even if the directory probe missed. If lookup proceeds to the file split, the directory is `/a/b/c/d` and the final name is the literal `..`. |
-| Metadata lookup | The first catalog comparison receives the original string. The shared resolver's whole-directory probe trims only its temporary copy. On a directory miss, the split routines work from the original path with its final slash. That split produces directory text `/a/b/c/d/..` and an empty final name if lookup reaches that step. |
-
-Neither branch removes the `d/..` components. Catalog matches and stored
-aliases can affect which branch completes, and the directory lookup can stop
-before a final name is extracted. The static trace does not assign a return
-code for the example. Other volume backends and entry points remain outside
-scope. RMS ordinarily supplies a suite-derived filename here. See
-[the JBlend name trace](#how-jblend-uses-the-recordstore-name).
-
-The original Thumb call at `0x03B2D73E` joins open to argument
-preparation. Calls at `0x03B2D75C` and `0x03B314F6` join open and
-metadata lookup to the same file resolver. The trailing-slash store is
-at `0x00016158`. Open copies the scratch string forward at
-`0x03B731E0`. The whole-directory probe frees its copy at
-`0x03B72EC2`, so the fallback still splits the original string.
-The veneer literal selects the Thumb entry of the copied directory
-resolver. Its 332-byte body at raw offset `0x00FD5688` has SHA-256
-`5709520c8513e805a70e72654c1909fb857b6c646ff1939a85d1d553bb6fb6fb`.
-The instructions, literals and call targets were checked statically.
-See the [native copy and clear tables](reset-evidence.md#native-copy-and-clear-tables).
+Open carries the trimmed slash forward in its working path. Metadata lookup
+uses the original string for the file split after a directory miss. See the
+[trailing-slash comparison](native-filesystem-path-audit.md#a-final-slash-after-).
 
 ## Which boundary owns the name
 
@@ -162,12 +130,17 @@ See [built-in package evidence](games-evidence.md#original-resource-and-package-
 and [the file transfer guide](file-transfer.md).
 
 Shared-file access through `FileConnection` is optional under JSR 75.
-The inspected image contains no literal `FileConnection`,
+The supplied emulator run reported `ClassNotFoundException` for
+`FileConnection` and `ConnectionNotFoundException` for `file:///`. See
+the [JSR-75 FileConnection audit](jsr75-fileconnection-audit.md) for the
+tested MIDlet, guest screenshots, and runtime limits.
+
+Separately, the inspected image contains no literal `FileConnection`,
 `FileSystemRegistry` or `microedition.io.file.FileConnection.version`
 markers in ASCII or UTF-16. A literal scan can miss packed or indirect
-metadata. Treat the API as unverified on this build. On devices that
-implement it, the version property is the standard capability check and
-file access remains subject to the phone's permissions.
+metadata. On devices that implement FileConnection, the version property
+is the standard capability check and file access remains subject to the
+phone's permissions.
 See the [JSR 75 specification](https://jcp.org/aboutJava/communityprocess/final/jsr075/index.html)
 and [Oracle's FileConnection API guide](https://www.oracle.com/technical-resources/articles/javame/fileconnection-apis.html).
 
