@@ -134,12 +134,16 @@ def test_state_input_or_output_cannot_alias_a_capture_before_any_truncation(tmp_
     assert not machines
 
 
-def test_hardlinked_state_input_is_not_truncated_as_trace_output(tmp_path, monkeypatch):
+def test_hardlinked_state_input_is_not_truncated_as_trace_output(tmp_path, monkeypatch, capsys):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     state = tmp_path / 'checkpoint.ppst'
     state.write_bytes(b'protected archive fixture')
-    os.link(state, tmp_path / 'trace.jsonl')
+    try:
+        os.link(state, tmp_path / 'trace.jsonl')
+    except PermissionError as error:
+        pytest.skip(f'Test filesystem denied hardlink creation: {error}')
     assert cli.main(arguments(tmp_path) + ['--load-state', str(state)]) == 1
+    assert 'A firmware, configuration or state path aliases a capture output' in capsys.readouterr().err
     assert state.read_bytes() == b'protected archive fixture' and not machines
 
 

@@ -115,8 +115,8 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
 
     class Window:
         def __init__(self, machine, *, scale, host_settings, on_key_event):
-            self.statuses, self.frames = [], []
-            self.variant = machine.profile.variant
+            self.machine = machine
+            self.statuses = []
             self.poll_count = 0
             self.closed = False
             windows.append(self)
@@ -137,6 +137,10 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
         def set_at_interfaces(self, manager):
             self.at_interfaces = manager
 
+        def set_keypad_clock(self, clock, *, owner):
+            assert owner is self
+            self.keypad_clock = clock
+
         def present(self):
             pass
 
@@ -152,7 +156,10 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
     assert window.statuses == [cli.LOCKED_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS]
     assert window.input_enabled is False
     assert window.closed and machines[0].executed == 1
-    assert window.variant == 'original'
+    assert window.machine is machines[0] and window.machine.profile.variant == 'original'
+    assert callable(window.keypad_clock)
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    assert (Path(diagnostic['frames_directory']) / 'last-frame.rgb565').read_bytes() == b'\x34\x12'
 
 
 def test_long_locked_status_is_fully_visible_outside_native_pixels(monkeypatch):
