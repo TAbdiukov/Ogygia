@@ -114,15 +114,25 @@ and [allocator ownership checks](rom-library.md#native-allocator-ownership-for-t
 
 ## Free space at the Actraiser failure
 
+The 466,940-byte managed heap describes the entire region. On the title screen
+before **New Game** (Q53348), it already held **313,736 bytes of allocated
+payload**. The same span also held 5,272 bytes of block headers and 147,932
+bytes of free payload. By Q57549, allocated payload had grown by **142,280
+bytes**. The level-loading trace captures native image-loader calls for tiles
+and sprites during this interval. The heap walk measures allocation status and
+size. Individual object ownership and reachability remain unverified.
+[Native level-loading trace](jar-transfer-evidence.md#native-title-and-level-loading-limit)
+
 At the immediate post-allocation-failure checkpoint **Q57549**, all 1,432
 managed blocks walk to the exact heap end and all 25 free blocks match the
-acyclic native free chain. Sizes are:
+acyclic native free chain.
 
 | Measurement | Exact bytes (hex) |
 | --- | ---: |
 | Managed region, including block headers | 466,940 (`0x71FFC`) |
 | Four-byte headers for 1,432 blocks | 5,728 (`0x1660`) |
 | Total block payload | 461,212 (`0x7099C`) |
+| Payload in 1,407 allocated blocks | 456,016 (`0x6F550`) |
 | Free payload across 25 blocks | 5,196 (`0x144C`) |
 | Largest free payload block | 1,972 (`0x7B4`) |
 | Failed image-allocation request | 32,640 (`0x7F80`) |
@@ -130,13 +140,21 @@ acyclic native free chain. Sizes are:
 These are snapshot values. The capture is the next ordinary boundary after
 the native allocator returned zero, and intervening cleanup may have freed
 memory. The JAR's 2,819-byte PNG decodes to a 320×48 image that needs 30,720
-RGB565 bytes plus a 1,920-byte packed transparency mask. Even a single block
-containing all 5,196 free payload bytes at that checkpoint would have been too
-small for the 32,640-byte request. This establishes managed heap exhaustion
-in the recorded run. The cause of failures in other titles remains unverified.
+RGB565 bytes plus a 1,920-byte packed transparency mask in one contiguous
+allocation. Earlier allocations already occupied about 445.33 KiB of payload.
+Even a single block containing all 5,196 free payload bytes at that checkpoint
+would have been too small for the 32,640-byte request. This establishes managed
+heap exhaustion in the recorded run. The cause of failures in other titles
+remains unverified.
 The original `OutOfMemoryError`, source identity, checkpoint hashes and
 read-only audits are recorded in the
 [native JBlend evidence](jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit).
+
+The read-only occupancy check walked the RAM in both archives, verified their
+memory blob hashes and matched every free block to the native free chain.
+The Q53348 archive in the ignored evidence is
+`cold-native-new-game-002/00-source-native-lcd.ppst`, SHA-256
+`c8317f1831df5e60543194df06136e62353d5e42ad06ac0456db3391c2242a21`.
 
 The far-right JBlend **Memory** page reports filesystem usage and file counts.
 Its displayed 235 KiB free is storage, distinct from the 5,196 free heap bytes
