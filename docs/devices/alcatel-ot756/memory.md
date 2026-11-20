@@ -68,13 +68,21 @@ offset plus `0x03000000`. The bytes are listed in file order.
 | Allocator maximum request | `0x03B83F20` | `0x00B83F20` | `00 00 08 00` | `0x80000` bytes, profile `+0x04` |
 | Allocator pool extent | `0x03B83F34` | `0x00B83F34` | `84 CB 12 00` | `0x12CB84` bytes, profile `+0x18` |
 
+In the application launch routine, an optional descriptor check requests the
+50,000-byte mode-0 buffer at `0x03B0775A`. The call at `0x03B0777A` passes
+it to parser `0x03B0102A`, and the call at `0x03B07780` releases it through
+`0x03B19554`. The path to VM launch then requests the mode-1 buffer at
+`0x03B077E4`.
+
 `0x03B19570` allocates through `0x03B17672` or reuses the buffer cached
 at `0x033C0F78` (base) and `0x033C0F7C` (size). The original launch job
 carries both fields to `0x02F2F514`. The configuration callback at
 `0x02F2F0B4` supplies the aligned size and base from offsets `+0x14` and
-`+0x18`. The Q56026 Actraiser checkpoint recorded a launch buffer of
-`0x80000` at `0x030AEEA4` and an aligned JVM arena of `0x7FFFC` at
-`0x030AEEA8`. The VM then adjusts its managed boundary as described above.
+`+0x18`. The launch request, allocator maximum and class 27 capacity all
+agree at `0x80000`. Both Actraiser checkpoints, Q56026 and Q57549, show that
+full launch buffer at `0x030AEEA4` and the aligned `0x7FFFC`-byte JVM arena
+at `0x030AEEA8`. At both checkpoints the VM's upper reservation accounts for
+the 56 KiB difference between the aligned arena and the managed heap.
 See the [native launch and out-of-memory trace](jar-transfer-evidence.md#native-title-and-level-loading-limit).
 
 ### What a larger arena requires
@@ -120,10 +128,14 @@ acyclic native free chain. Sizes are:
 | Failed image-allocation request | 32,640 (`0x7F80`) |
 
 These are snapshot values. The capture is the next ordinary boundary after
-the native allocator returned zero; intervening cleanup may have freed memory.
-The valid 320×48 image requires 30,720 RGB565 bytes plus a 1,920-byte packed
-transparency mask. The resulting original `OutOfMemoryError`, source identity,
-checkpoint hashes and read-only audits are recorded in the
+the native allocator returned zero, and intervening cleanup may have freed
+memory. The JAR's 2,819-byte PNG decodes to a 320×48 image that needs 30,720
+RGB565 bytes plus a 1,920-byte packed transparency mask. Even a single block
+containing all 5,196 free payload bytes at that checkpoint would have been too
+small for the 32,640-byte request. This establishes managed heap exhaustion
+in the recorded run. The cause of failures in other titles remains unverified.
+The original `OutOfMemoryError`, source identity, checkpoint hashes and
+read-only audits are recorded in the
 [native JBlend evidence](jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit).
 
 The far-right JBlend **Memory** page reports filesystem usage and file counts.
