@@ -24,7 +24,7 @@ def validate(firmware, output, operator=DEFAULT_OPERATOR_NAME, *, reinsert=False
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = load_config()
-    config['nvram'].update(path=str(output / 'phone.nv'), fresh=True)
+    config['nvram'].update(path=str(output / 'w5200.nv'), fresh=True)
     config['sim'].update(inserted=True, operator_name=operator)
     config['audio']['enabled'] = False
     config['timer']['quanta_per_tick'] = 1

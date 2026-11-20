@@ -19,7 +19,7 @@ For example:
 
 ```powershell
 .\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --sim --output artifacts/devices/alcatel-ot715/startup-check
-.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --max-quanta 400 --output artifacts/devices/lg-w5200/boot-check
+.\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif --headless --max-quanta 400 --output artifacts/devices/lg-w5200/boot-check
 ```
 
 Reports can include summaries, traces, framebuffer captures, synthesized

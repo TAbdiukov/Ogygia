@@ -17,16 +17,17 @@ recorded checks are listed below; discovery notes preserve earlier evidence.
 
 ## Run and configuration
 
-Keep a packaged directory together and provide your own firmware:
+Keep a packaged directory together and provide your own firmware. The examples
+use `w5200.bif` as the filename. You can pass the image under its original name.
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\phone.bif --machine lg-w5200 --sim
+.\w5200emu-release.exe C:\firmware\w5200.bif --machine lg-w5200 --sim
 ```
 
 From an installed source environment:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --machine lg-w5200 --sim
+.\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif --machine lg-w5200 --sim
 ```
 
 Omit `--sim` to start without a card. Windowed runs continue until closed and
@@ -37,8 +38,9 @@ delay conversion rather than measured on a handset.
 LG JSON/TOML model settings use `--config` and repeated
 `--set section.field=value`; [configuration](configuration.md) lists the complete
 schema. Shared host preferences use `--host-config` and `--host-set` separately;
-see [device contracts](../../shared/device-contracts.md). Use a separate
-`--nvram` file for each firmware image. Reset retains phone storage;
+see [device contracts](../../shared/device-contracts.md). Storage defaults to
+`w5200.nv` in the working directory. Use a separate `--nvram` file for each
+firmware image. Reset retains phone storage;
 `--fresh-nvram` starts it erased. [Session lifecycle](runtime-session.md) explains
 persistence, deletion and per-boot captures. Firmware and runtime output stay
 outside commits and packages.
@@ -100,7 +102,7 @@ recorded revisions; they are not a claim that the current suite or binaries
 were just tested. To run image-dependent checks:
 
 ```powershell
-$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
 ```
 

@@ -81,8 +81,8 @@ measurements, not guarantees for every image, menu, storage device or computer.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/build_native_hooks.py
-.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/my-benchmark
-.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --profile --output artifacts/devices/lg-w5200/my-profile
+.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\w5200.bif --output artifacts/devices/lg-w5200/my-benchmark
+.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\w5200.bif --profile --output artifacts/devices/lg-w5200/my-profile
 ```
 
 ## Interactive validation
@@ -105,8 +105,8 @@ The firmware's startup dialog duration should not be confused with frame latency
 Evidence is in `artifacts/devices/lg-w5200/perf-sim-realtime`.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/benchmark_window.py C:\path\to\firmware.bif
-.\.venv\Scripts\python.exe scripts/benchmark_sim_realtime.py C:\path\to\firmware.bif
+.\.venv\Scripts\python.exe scripts/benchmark_window.py C:\path\to\w5200.bif
+.\.venv\Scripts\python.exe scripts/benchmark_sim_realtime.py C:\path\to\w5200.bif
 ```
 
 The window benchmark and headless comparison exercise different timing policies;
@@ -116,7 +116,7 @@ a fixed FPS target: the original firmware decides when to flush its display.
 ## Normal launch and diagnostics
 
 ```powershell
-.\dist\w5200emu-release\w5200emu-release.exe C:\path\to\firmware.bif --sim --operator-name "Kaleidoscope"
+.\dist\w5200emu-release\w5200emu-release.exe C:\path\to\w5200.bif --sim --operator-name "Kaleidoscope"
 ```
 
 Keep the package directory intact. The native helper is included and selected

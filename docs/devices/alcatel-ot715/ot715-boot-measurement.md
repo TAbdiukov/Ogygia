@@ -364,9 +364,10 @@ whole-inventory check and their sampled hashes were retained separately.
 The six original smoke commands used their package working-directory default
 NVRAM path; captures were isolated and each run explicitly reset initial NOR.
 Installed storage matched its pre-build hashes afterward. The newly generated
-release-stage `phone.nv` was retained under its LG smoke artifacts, leaving the
-portable package clean. The ignored smoke helper now gives future runs an
-explicit output-owned NVRAM path. No user storage file was relocated.
+LG W5200 NVRAM, named `phone.nv` by that release, was retained under its
+smoke artifacts, leaving the portable package clean. The ignored smoke helper
+now gives future runs an explicit output-owned NVRAM path. No user storage
+file was relocated.
 
 | New executable | SHA-256 |
 | --- | --- |

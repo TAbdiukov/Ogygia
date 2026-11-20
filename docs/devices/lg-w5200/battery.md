@@ -65,7 +65,7 @@ Run the scope, architectural preservation and original-firmware checks with an
 external image:
 
 ```powershell
-$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+$env:W5200_FIRMWARE='C:\path\to\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_battery.py
 ```
 

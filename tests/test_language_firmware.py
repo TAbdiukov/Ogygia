@@ -43,10 +43,10 @@ def test_original_language_confirmation_and_saved_english_reboot(tmp_path):
     assert any(row['accepted']['score_tracks']==[1] for row in changed['audio_cleanup']['transactions'])
     before=(saved/'ram-before-confirm.bin').read_bytes()
     assert before[0x1325BA]==0
-    original=(saved/'phone.nv').read_bytes()
-    restored,reboot=run('reboot',('--nvram',saved/'phone.nv','--check-saved'))
+    original=(saved/'w5200.nv').read_bytes()
+    restored,reboot=run('reboot',('--nvram',saved/'w5200.nv','--check-saved'))
     assert reboot['callbacks']['completed_key_callbacks']==4
-    assert (saved/'phone.nv').read_bytes()==original
+    assert (saved/'w5200.nv').read_bytes()==original
 
 
 @pytest.fixture

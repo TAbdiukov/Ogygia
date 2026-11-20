@@ -11,9 +11,9 @@ interactive terminal, command-line stdin/stdout and single-client TCP socket sha
 the same firmware byte adapter, with one endpoint owner. Endpoints start Off. Use **Interfacing** or:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\phone.bif --at-console native
-.\w5200emu-release.exe C:\firmware\phone.bif --at-stdio native
-.\w5200emu-release.exe C:\firmware\phone.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
+.\w5200emu-release.exe C:\firmware\w5200.bif --at-console native
+.\w5200emu-release.exe C:\firmware\w5200.bif --at-stdio native
+.\w5200emu-release.exe C:\firmware\w5200.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
 ```
 
 Enter sends CR from the editor; raw transport preserves supplied bytes and
@@ -30,7 +30,7 @@ text lines and lines beginning with `#` after whitespace are ignored; commands
 allow 250 printable ASCII characters.
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\phone.bif --headless --fresh-nvram --at-script examples/at-basic.txt --max-quanta 400
+.\w5200emu-release.exe C:\firmware\w5200.bif --headless --fresh-nvram --at-script examples/at-basic.txt --max-quanta 400
 ```
 
 Every run retains `at-transcript.jsonl`: host, firmware and emulator origins are

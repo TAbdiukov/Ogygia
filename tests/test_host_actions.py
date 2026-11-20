@@ -71,6 +71,24 @@ def test_new_rom_launch_uses_detection_without_old_phone_specific_arguments(tmp_
         host_actions.firmware_command(tmp_path / 'missing')
 
 
+@pytest.mark.parametrize('device_id,filename', [
+    ('lg-w5200', 'lg-w5200.ppnv'), ('alcatel-ot715', 'alcatel-ot715.ppnv'),
+])
+def test_export_nvram_suggests_the_current_device_filename(monkeypatch, device_id, filename):
+    import sys
+    from unittest.mock import Mock
+
+    root = Mock()
+    save = Mock(return_value='user choice.ppnv')
+    monkeypatch.setitem(sys.modules, 'tkinter', SimpleNamespace(
+        Tk=lambda: root, filedialog=SimpleNamespace(asksaveasfilename=save),
+    ))
+    assert host_actions.choose_nvram(export=True, device_id=device_id) == 'user choice.ppnv'
+    assert save.call_args.kwargs['initialfile'] == filename
+    assert save.call_args.kwargs['defaultextension'] == '.ppnv'
+    root.destroy.assert_called_once_with()
+
+
 @pytest.fixture
 def ui(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')

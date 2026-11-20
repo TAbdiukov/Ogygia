@@ -67,7 +67,7 @@ standalone `UnicornCPU` constructor instead accepts runtime addresses and
 remains strict by default. To reproduce the unsupported path diagnostically:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py C:\path\to\firmware.bif --set cpu.thumb_bx_pc_policy=strict
+.\.venv\Scripts\python.exe run.py C:\path\to\w5200.bif --set cpu.thumb_bx_pc_policy=strict
 ```
 
 The structured `scoped_thumb_bx_pc` trace and `thumb_bx_pc_branches` counter
@@ -79,8 +79,8 @@ and latest compatibility event.
 Run the automated navigation check against an external image:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_converter_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/converter
-$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+.\.venv\Scripts\python.exe scripts/validate_converter_ui.py C:\path\to\w5200.bif --output artifacts/devices/lg-w5200/converter
+$env:W5200_FIRMWARE='C:\path\to\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_cpu.py tests/test_converter_numeric.py tests/test_converter_firmware.py
 ```
 
@@ -102,8 +102,8 @@ It uses fresh isolated NVRAM and does not modify existing phone data.
 To exercise the reported path in either rebuilt standalone executable:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_converter_package.py C:\path\to\firmware.bif --mode debug
-.\.venv\Scripts\python.exe scripts/validate_converter_package.py C:\path\to\firmware.bif --mode release
+.\.venv\Scripts\python.exe scripts/validate_converter_package.py C:\path\to\w5200.bif --mode debug
+.\.venv\Scripts\python.exe scripts/validate_converter_package.py C:\path\to\w5200.bif --mode release
 ```
 
 At the Converter correction checkpoint, the full external-firmware suite passed 821 checks with no

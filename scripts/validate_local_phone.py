@@ -23,7 +23,7 @@ def main():
     config = load_config()
     config['sim'].update(inserted=True, operator_name=args.operator_name)
     config['audio']['playback'] = False
-    state = args.output / 'phone.nv'
+    state = args.output / 'w5200.nv'
     if args.nvram: shutil.copy2(args.nvram, state)
     config['nvram'].update(path=str(state), fresh=not bool(args.nvram))
     trace = Trace(args.output, 'network,battery,lcd,key,at,sim')

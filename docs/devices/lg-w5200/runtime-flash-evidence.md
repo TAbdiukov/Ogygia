@@ -59,7 +59,7 @@ Only NVRAM permits programming/erase. Executable image bytes remain immutable, i
 ## Test invocation on Windows
 
 ```powershell
-$env:W5200_FIRMWARE = 'C:/firmware/phone.bif'
+$env:W5200_FIRMWARE = 'C:/firmware/w5200.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_flash.py tests/test_flash_firmware.py -q
 Remove-Item Env:W5200_FIRMWARE
 ```

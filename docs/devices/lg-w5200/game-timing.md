@@ -169,8 +169,8 @@ is committed or modified. Omit `--nvram` for fresh initialization. Output
 contains captures and local test state and should remain ignored.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --tick-hz 100 --output artifacts\devices\lg-w5200\corsair-100
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --output artifacts\devices\lg-w5200\corsair-corrected
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\w5200.bif --game corsair --nvram C:\states\w5200.nv --tick-hz 100 --output artifacts\devices\lg-w5200\corsair-100
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\w5200.bif --game corsair --nvram C:\states\w5200.nv --output artifacts\devices\lg-w5200\corsair-corrected
 # Repeat with --game stone-axe.
 ```
 
@@ -212,8 +212,8 @@ phase 2 with 14 callbacks and 28 distinct frames. These bounded functional runs
 are not FPS benchmarks.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode debug --game corsair --window-loop --timeout 240 --output artifacts\devices\lg-w5200\game-package-corsair-debug-window
-.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode release --game stone-axe --timeout 240 --output artifacts\devices\lg-w5200\game-package-stone-release-quanta
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\w5200.bif --mode debug --game corsair --window-loop --timeout 240 --output artifacts\devices\lg-w5200\game-package-corsair-debug-window
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\w5200.bif --mode release --game stone-axe --timeout 240 --output artifacts\devices\lg-w5200\game-package-stone-release-quanta
 ```
 
 The validator uses normal mapped keys, minimum host ticks and guest quanta,

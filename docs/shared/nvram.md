@@ -8,7 +8,8 @@ storage. They are separate from the complete CPU/RAM continuations in
 ## Import and export
 
 **Export NVRAM…** opens a platform save dialog for a `.ppnv` file at a location
-you choose. It captures the running phone's committed storage, including
+you choose. The suggested filename uses the model ID, such as `lg-w5200.ppnv`.
+The bundle captures the running phone's committed storage, including
 changes not yet saved to its local `.nv` file. A pending program or erase
 operation is not completed early and is not exported as a completed change.
 Export is also available when local NVRAM is read-only.

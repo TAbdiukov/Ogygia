@@ -84,7 +84,7 @@ Two independent executions supported the correction:
 Observed result with the supplied runtime file: `8 passed in 1.49s`.
 
 ```powershell
-$env:W5200_FIRMWARE = 'C:/firmware/phone.bif'
+$env:W5200_FIRMWARE = 'C:/firmware/w5200.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_loader_bootstrap.py -q
 Remove-Item Env:W5200_FIRMWARE
 ```

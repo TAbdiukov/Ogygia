@@ -43,8 +43,8 @@ No firmware instructions, GUI buffers, SIM records, or CPU/MMIO rules change.
 Use an external firmware image and isolated runtime data:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_names_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/names
-$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+.\.venv\Scripts\python.exe scripts/validate_names_ui.py C:\path\to\w5200.bif --output artifacts/devices/lg-w5200/names
+$env:W5200_FIRMWARE='C:\path\to\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_names_firmware.py tests/test_display_input.py
 ```
 
@@ -68,8 +68,8 @@ matching original phonebook frames. The package validator below now uses F11,
 which preserves the same native right-softkey code 21. Run:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\firmware.bif --mode debug
-.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\firmware.bif --mode release
+.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\w5200.bif --mode debug
+.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\w5200.bif --mode release
 ```
 
 These package checks use deterministic test timing. Normal window runs retain

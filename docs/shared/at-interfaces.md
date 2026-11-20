@@ -64,12 +64,12 @@ listener. Supply an external image to detect its device or select a model:
 .\w5200emu-release.exe --machine lg-w5200 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot756 --at-list-channels
-.\w5200emu-release.exe C:\firmware\phone.bif --at-console native
+.\w5200emu-release.exe C:\firmware\w5200.bif --at-console native
 .\w5200emu-release.exe C:\firmware\ot715.dat --at-console wired
-.\w5200emu-release.exe C:\firmware\phone.bif --at-stdio native
+.\w5200emu-release.exe C:\firmware\w5200.bif --at-stdio native
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
 .\w5200emu-release.exe C:\firmware\ot756.bin --sim --at-stdio wired
-.\w5200emu-release.exe C:\firmware\phone.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
+.\w5200emu-release.exe C:\firmware\w5200.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
 .\w5200emu-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
 ```
 

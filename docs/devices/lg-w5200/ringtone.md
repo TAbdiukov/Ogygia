@@ -54,7 +54,7 @@ writes. It is independent of `mmio.null_text_store`; disabling both leaves the
 low page unmapped. To reproduce the original diagnostic, set:
 
 ```powershell
-.venv/Scripts/python.exe run.py C:\path\firmware.bif --sim --set mmio.null_ringtone_store=false
+.venv/Scripts/python.exe run.py C:\path\w5200.bif --sim --set mmio.null_ringtone_store=false
 ```
 
 ## Validation
@@ -64,7 +64,7 @@ changed instructions/context, independent disable controls and rejected reads
 and instruction fetches. Run with an external runtime image:
 
 ```powershell
-$env:W5200_FIRMWARE='C:\path\firmware.bif'
+$env:W5200_FIRMWARE='C:\path\w5200.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_ringtone_policy.py tests/test_ringtone_firmware.py
 .venv/Scripts/python.exe scripts/validate_ringtone_ui.py $env:W5200_FIRMWARE --output artifacts/devices/lg-w5200/ringtone-ui
 .venv/Scripts/python.exe scripts/validate_ringtone_package.py $env:W5200_FIRMWARE --mode release

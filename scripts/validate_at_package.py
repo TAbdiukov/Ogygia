@@ -226,7 +226,7 @@ def launch(args, device, firmware, endpoint, directory):
     channel = DEVICES[device][0]
     directory.mkdir(parents=True, exist_ok=False)
     command = [str(args.exe), '--machine', device, str(firmware), '--deterministic', '--mute',
-               '--fresh-nvram', '--nvram', str(directory / 'phone.nv'), '--output', str(directory),
+               '--fresh-nvram', '--nvram', str(directory / f'{device}.nv'), '--output', str(directory),
                '--trace', '']  # Complete original peripheral evidence; no injected probes.
     if endpoint == 'socket':
         command += ['--headless', '--at-socket', f'{channel}=127.0.0.1:0', '--max-quanta',

@@ -1073,7 +1073,7 @@ class SharedPhoneWindow:
             from .host_actions import choose_nvram
             self._close_menu()
             try:
-                selected = choose_nvram(export=action == 'export_nvram')
+                selected = choose_nvram(export=action == 'export_nvram', device_id=self.spec.device_id)
                 if selected:
                     self._nvram_path = selected
                     self.host_commands.append((action, selected))

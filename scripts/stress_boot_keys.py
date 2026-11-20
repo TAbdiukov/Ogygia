@@ -119,7 +119,7 @@ def run_case(firmware, output, *, seed, phase='mapped', sim=True,
     config['input']['allow_any'] = allow_any
     config['display'].update(dump_frames=False, scale=1)
     config['audio'].update(playback=False, wav_dump=False)
-    config['nvram'].update(path=str(output / 'phone.nv'), fresh=True)
+    config['nvram'].update(path=str(output / 'w5200.nv'), fresh=True)
     trace = StressTrace(output)
     machine = Machine(firmware, config, trace)
     if policy == 'legacy':

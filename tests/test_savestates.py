@@ -373,17 +373,18 @@ def _fingerprint(machine):
 def test_external_firmware_restore_and_identical_native_continuation(tmp_path, model, env, budget):
     firmware = os.environ.get(env)
     if not firmware: pytest.skip(f'Set {env} to an external firmware image')
+    nvram = tmp_path / f'{model}.nv'
     if model == 'alcatel-ot715':
         from ot715.machine import OT715Machine
         original = OT715Machine(firmware, output_dir=tmp_path/'original', fresh_nvram=True,
-                               nvram=tmp_path/'phone.nv', read_only_nvram=True)
+                               nvram=nvram, read_only_nvram=True)
     else:
         from w5200.config import load_config
         from w5200.trace import Trace
         from w5200.models.lg_w5200.machine import LGW5200Machine
         config = load_config()
         config['audio'].update(playback=False, wav_dump=False)
-        config['nvram'].update(fresh=True, path=str(tmp_path/'phone.nv'), read_only=True)
+        config['nvram'].update(fresh=True, path=str(nvram), read_only=True)
         original = LGW5200Machine(firmware, config, Trace(tmp_path/'original','none'))
     original.run(budget)
     states.save_state(original, tmp_path/'slot.ppst')
@@ -393,7 +394,7 @@ def test_external_firmware_restore_and_identical_native_continuation(tmp_path, m
     assert clone.flash.read_only
     assert states.export_context(clone.cpu.save()) == states.export_context(original.cpu.save())
     assert bytes(clone.flash.data) == bytes(original.flash.data)
-    assert not (tmp_path/'phone.nv').exists()
+    assert not nvram.exists()
     if model == 'alcatel-ot715':
         assert clone.irq.snapshot() == original.irq.snapshot()
         assert clone.timers.snapshot() == original.timers.snapshot()
@@ -412,17 +413,18 @@ from pathlib import Path
 from phoneemu import savestates as states
 firmware, path, model, directory = sys.argv[1:]
 directory = Path(directory)
+nvram = directory / f'{model}.nv'
 if model == 'alcatel-ot715':
     from ot715.machine import OT715Machine
     machine = OT715Machine(firmware, output_dir=directory, fresh_nvram=True,
-                          nvram=directory/'phone.nv', read_only_nvram=True)
+                          nvram=nvram, read_only_nvram=True)
 else:
     from w5200.config import load_config
     from w5200.trace import Trace
     from w5200.models.lg_w5200.machine import LGW5200Machine
     config = load_config()
     config['audio'].update(playback=False, wav_dump=False)
-    config['nvram'].update(fresh=True, path=str(directory/'phone.nv'), read_only=True)
+    config['nvram'].update(fresh=True, path=str(nvram), read_only=True)
     machine = LGW5200Machine(firmware, config, Trace(directory,'none'))
 restored = states.load_state(machine, path)
 restored.run(5)

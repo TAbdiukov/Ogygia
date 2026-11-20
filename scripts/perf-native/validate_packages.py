@@ -20,7 +20,7 @@ def main():
             output = ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'{mode}-{task}'
             output.mkdir(parents=True, exist_ok=True)
             command = [str(executable), str(args.firmware), '--headless', '--deterministic',
-                       '--fresh-nvram', '--nvram', str(output / 'phone.nv'),
+                       '--fresh-nvram', '--nvram', str(output / 'w5200.nv'),
                        '--max-quanta', '400', '--output', str(output)]
             if task == 'interactive':
                 command += ['--input-script', str(ROOT / 'examples' / 'dial-1.json')]

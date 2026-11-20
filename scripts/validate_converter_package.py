@@ -25,7 +25,7 @@ def main():
     script = output / 'converter-input.json'
     script.write_text(json.dumps(events, indent=2) + '\n', encoding='utf8')
     command = [str(executable), str(args.firmware.resolve()), '--headless', '--realtime',
-               '--sim', '--fresh-nvram', '--nvram', str(output / 'phone.nv'),
+               '--sim', '--fresh-nvram', '--nvram', str(output / 'w5200.nv'),
                '--input-script', str(script), '--max-quanta', '5000', '--output', str(output)]
     started = time.monotonic()
     with (output / 'process-output.txt').open('w', encoding='utf8') as log:

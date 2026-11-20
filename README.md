@@ -20,10 +20,11 @@ board inputs provide no cellular service or claim of physical accuracy.
 
 ## Quick start
 
-Keep the packaged directory together, then launch with an external image:
+Keep the packaged directory together, then launch with an external image.
+This example uses LG W5200 firmware:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\phone.bif
+.\w5200emu-release.exe C:\firmware\w5200.bif
 ```
 
 For source runs, use 64-bit CPython 3.11+:
@@ -31,7 +32,7 @@ For source runs, use 64-bit CPython 3.11+:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif
+.\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif
 ```
 
 The launcher detects supported images by their contents, not filenames or
@@ -133,7 +134,7 @@ decimal. Structured JSONL traces retain numeric values for analysis tools.
 
 ```powershell
 # Repeatable LG key/AT run with isolated storage and captures
-.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram C:\captures\key-test\phone.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output C:\captures\key-test
+.\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif --headless --deterministic --nvram C:\captures\key-test\w5200.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output C:\captures\key-test
 ```
 
 Exit codes: **0** requested completion, **1** diagnostic, **2** budget exhausted,
@@ -147,7 +148,7 @@ save states, captures, builds and credentials outside commits.
 ```powershell
 .\scripts\build.ps1 debug
 .\scripts\build.ps1 release
-$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
 $env:OT715_FIRMWARE='C:\firmware\ot715.dat'
 $env:OT756_FIRMWARE='C:\firmware\ot756.bin'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler

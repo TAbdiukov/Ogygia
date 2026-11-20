@@ -240,7 +240,7 @@ $evidence='artifacts/devices/alcatel-ot715/vox-implementation-20261007'
   --timeout 900 --output "$evidence/shared-runner-final-v3"
 
 $env:OT715_FIRMWARE=$firmware
-$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
 $audioTests=@(rg --files tests | Where-Object {
   $_ -match 'test_ot715_.*(sound|vox|dsp|melody|sequence|seq_factory|activation_clock|factory_resources|state_code_guards)' `
     -and $_ -notmatch 'dsp_boot'

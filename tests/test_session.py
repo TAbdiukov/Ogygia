@@ -9,7 +9,7 @@ from w5200.session import RuntimeSession, nvram_target
 from w5200.config import load_config
 
 
-def fake_machine(tmp_path, *, read_only=False, name='phone.nv'):
+def fake_machine(tmp_path, *, read_only=False, name='w5200.nv'):
     firmware = tmp_path/'external.bif'
     firmware.write_bytes(b'firmware')
     path = tmp_path/name
@@ -216,7 +216,7 @@ def test_phone_reset_and_delete_preserve_durable_sim_but_reset_transaction(tmp_p
     image.write_bytes(data)
     config=load_config();config['boot']['assertions']=False
     config['timer']['enabled']=False;config['audio']['playback']=False
-    config['nvram'].update(path=str(tmp_path/'phone.nv'),fresh=True)
+    config['nvram'].update(path=str(tmp_path/'w5200.nv'),fresh=True)
     config['sim']['inserted']=True
     runtime=RuntimeSession(image,config,tmp_path/'runtime',categories='assertion')
     runtime.machine.flash.save()

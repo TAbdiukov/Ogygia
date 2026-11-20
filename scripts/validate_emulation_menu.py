@@ -20,7 +20,7 @@ def main():
     a.output.mkdir(parents=True,exist_ok=True)
     cfg=load_config()
     cfg['audio']['playback']=False
-    cfg['nvram'].update(path=str(a.output/'phone.nv'),fresh=True)
+    cfg['nvram'].update(path=str(a.output/'w5200.nv'),fresh=True)
     trace=Trace(a.output)
     m=Machine(a.firmware,cfg,trace)
     interfaces=ATInterfaceManager(m)

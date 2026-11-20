@@ -33,7 +33,7 @@ def test_invalid_raw_at_preserves_native_timer_and_later_physical_digits(tmp_pat
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to an external runtime firmware image')
     config = load_config()
-    config['nvram'].update(path=str(tmp_path / 'phone.nv'), fresh=True)
+    config['nvram'].update(path=str(tmp_path / 'w5200.nv'), fresh=True)
     config['sim']['inserted'] = True
     config['input']['allow_any'] = False
     config['display']['dump_frames'] = False

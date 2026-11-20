@@ -223,7 +223,7 @@ def main():
                             tick_hz=config['timer']['tick_hz'], max_quanta=args.max_quanta,
                             wall_seconds=args.watchdog_seconds if args.deterministic else args.seconds)
     args.output.mkdir(parents=True, exist_ok=True)
-    state = args.output / 'phone.nv'
+    state = args.output / 'w5200.nv'
     source_hash = None
     if args.nvram:
         if args.nvram.resolve() == state.resolve():

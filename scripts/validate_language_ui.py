@@ -87,7 +87,7 @@ def main():
  a=p.parse_args();c=load_config(overrides=a.set)
  c['sim']['inserted']=True;c['audio']['playback']=False
  a.output.mkdir(parents=True,exist_ok=True)
- state=a.output/'phone.nv'
+ state=a.output/'w5200.nv'
  if a.nvram:shutil.copy2(a.nvram,state)
  c['nvram'].update(path=str(state),fresh=not bool(a.nvram))
  trace=Trace(a.output);m=Machine(a.firmware,c,trace);cleanup=AudioCleanupProbe(m);menu=NativeMenuProbe(m);idle=NativeIdleProbe(m);ui=PygameUI(m.display,c['input'])

@@ -73,7 +73,7 @@ def test_audio_verification_matches_wav_and_both_origins(tmp_path):
 
 def test_runtime_diagnostics_are_distinct_from_bundled_assets(tmp_path):
     for relative in ['at-transcript.jsonl', 'audio.wav', 'audio-summary.json',
-                     'audio-startup.wav', 'artifacts/a/frame.png', 'phone.nv']:
+                     'audio-startup.wav', 'artifacts/a/frame.png', 'w5200.nv']:
         assert verifier.is_runtime_diagnostic(tmp_path / relative, tmp_path)
     assert not verifier.is_runtime_diagnostic(tmp_path / '_internal/pygame/examples/data/car_door.wav', tmp_path)
     assert not verifier.is_runtime_diagnostic(tmp_path / 'examples/at-basic.txt', tmp_path)

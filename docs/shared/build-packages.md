@@ -34,7 +34,7 @@ To audit the actual clean deliverable separately from those user-added files:
 
 ```powershell
 $taskBuild = Get-Content build/package-staging/latest-release.json | ConvertFrom-Json
-.\.venv\Scripts\python.exe scripts/verify_packages.py release --package-dir $taskBuild.package_dir --build-dir $taskBuild.build_dir --input C:\firmware\phone.bif --require-runtime-pass
+.\.venv\Scripts\python.exe scripts/verify_packages.py release --package-dir $taskBuild.package_dir --build-dir $taskBuild.build_dir --input C:\firmware\w5200.bif --require-runtime-pass
 ```
 
 The verifier's runtime audit is LG-specific and reads captures from

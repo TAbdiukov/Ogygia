@@ -98,8 +98,8 @@ Read-only captures are retained locally in `artifacts/devices/lg-w5200/composer-
 PCM and device ownership/lifecycle contracts without embedded firmware assets.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_composer_ui.py C:\firmware\phone.bif --output artifacts/devices/lg-w5200/composer-check
-$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+.\.venv\Scripts\python.exe scripts/validate_composer_ui.py C:\firmware\w5200.bif --output artifacts/devices/lg-w5200/composer-check
+$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
 ```
 

@@ -71,7 +71,7 @@ def main():
     config["sim"]["inserted"] = True
     config["audio"]["playback"] = False
     args.output.mkdir(parents=True, exist_ok=True)
-    config["nvram"].update(path=str(args.output / "phone.nv"), fresh=True)
+    config["nvram"].update(path=str(args.output / "w5200.nv"), fresh=True)
     trace = Trace(args.output)
     machine = Machine(args.firmware, config, trace)
     idle = NativeIdleProbe(machine)

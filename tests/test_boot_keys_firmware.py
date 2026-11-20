@@ -31,7 +31,7 @@ def test_boot_chord_preserves_native_selection_and_accepts_a_later_digit(tmp_pat
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to an external runtime firmware image')
     config = load_config()
-    config['nvram'].update(path=str(tmp_path / 'phone.nv'), fresh=True)
+    config['nvram'].update(path=str(tmp_path / 'w5200.nv'), fresh=True)
     config['sim']['inserted'] = phase == 'welcome'
     config['display']['dump_frames'] = False
     config['audio'].update(playback=False, wav_dump=False)
@@ -134,7 +134,7 @@ def test_boot_chord_preserves_native_selection_and_accepts_a_later_digit(tmp_pat
         assert machine.callbacks.matrix_selected is None
         assert not physical.pressed
         machine.flash.save()
-        assert (tmp_path / 'phone.nv').is_file()
+        assert (tmp_path / 'w5200.nv').is_file()
     finally:
         machine.audio.close()
         trace.close()

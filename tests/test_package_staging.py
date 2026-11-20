@@ -70,7 +70,7 @@ def test_clean_stage_audits_independently_of_user_files_in_installed_directory(s
     installed = verifier.ROOT / 'dist' / 'w5200emu-release'
     shutil.copytree(package, installed)
     shutil.copy2(reference, installed / reference.name)
-    (installed / 'phone.nv').write_bytes(b'User persistent state')
+    (installed / 'w5200.nv').write_bytes(b'User persistent state')
     (installed / 'trace.jsonl').write_text('User runtime capture', encoding='utf8')
     before = {path.name: path.read_bytes() for path in installed.iterdir() if path.is_file()}
     report = audit(staged_package)
@@ -84,7 +84,7 @@ def test_clean_stage_audits_independently_of_user_files_in_installed_directory(s
                                        package_dir=installed, build_dir=work)
     assert not installed_report['package_checks_passed']
     assert reference.name in installed_report['firmware_or_reference_filenames']
-    assert {'phone.nv', 'trace.jsonl'} <= set(installed_report['firmware_derived_artifacts_in_distribution'])
+    assert {'w5200.nv', 'trace.jsonl'} <= set(installed_report['firmware_derived_artifacts_in_distribution'])
 
 
 @pytest.mark.parametrize('offense', ['input-name', 'renamed-input', 'nvram', 'capture', 'build-input'])
@@ -95,7 +95,7 @@ def test_staging_does_not_hide_forbidden_files_or_build_references(staged_packag
     elif offense == 'renamed-input':
         shutil.copy2(reference, package / 'innocent.bin')
     elif offense == 'nvram':
-        (package / 'phone.nv').write_bytes(b'Persistent state')
+        (package / 'w5200.nv').write_bytes(b'Persistent state')
     elif offense == 'capture':
         (package / 'trace.jsonl').write_text('Runtime data', encoding='utf8')
     else:
@@ -231,7 +231,8 @@ def test_only_obsolete_generated_native_dll_is_moved_to_backup(tmp_path, new_nat
         (package / relative).write_bytes(b'New generated DLL fixture')
     if old_native:
         (installed / relative).write_bytes(b'Old generated DLL fixture')
-    user_files = {'phone.dat': b'User firmware fixture', 'phone.nv': b'User settings',
+    user_files = {'w5200.bif': b'User firmware fixture', 'w5200.nv': b'User settings',
+                  'phone.nv': b'Legacy LG settings',
                   'trace.jsonl': b'User capture'}
     for name, contents in user_files.items():
         (installed / name).write_bytes(contents)

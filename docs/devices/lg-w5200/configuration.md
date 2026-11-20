@@ -9,8 +9,8 @@ Settings apply in this order: built-in defaults, one `--config` file, each `--se
 From a packaged executable directory:
 
 ```powershell
-./w5200emu-debug.exe C:/firmware/phone.bif --config profiles/lg-w5200.json --fresh-nvram --output artifacts/devices/lg-w5200/my-run
-./w5200emu-debug.exe C:/firmware/phone.bif --headless --set timer.enabled=false --max-quanta 200 --output artifacts/devices/lg-w5200/no-ticks
+./w5200emu-debug.exe C:/firmware/w5200.bif --config profiles/lg-w5200.json --fresh-nvram --output artifacts/devices/lg-w5200/my-run
+./w5200emu-debug.exe C:/firmware/w5200.bif --headless --set timer.enabled=false --max-quanta 200 --output artifacts/devices/lg-w5200/no-ticks
 ```
 
 A `.toml` configuration uses TOML syntax; all other extensions use JSON. A partial file merges into existing sections. Arrays replace the entire previous array. `hle.services` and `mmio.defaults` are open dictionaries and replace their previous dictionary as a unit. Other unknown fields or sections are errors. A `--set` path must already exist; use a configuration file to introduce a new service/default dictionary entry.

@@ -58,7 +58,7 @@ def main():
     if min(args.seconds, args.startup_budget, args.quantum) <= 0:
         parser.error("Durations, clock frequency, and quantum must be positive")
     args.output.mkdir(parents=True, exist_ok=True)
-    state_path = args.output / "phone.nv"
+    state_path = args.output / "w5200.nv"
     if args.nvram:
         if args.nvram.resolve() == state_path.resolve():
             parser.error("--nvram must be separate from the output state file")

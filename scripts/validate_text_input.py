@@ -81,7 +81,7 @@ def main():
     host_settings = load_host_settings('lg-w5200', overrides=[
         f'allow_any_input={str(not args.start_disabled).lower()}'])
     config['input']['allow_any'] = host_settings['allow_any_input']
-    config['nvram'].update(path=str(args.output / 'phone.nv'), fresh=True)
+    config['nvram'].update(path=str(args.output / 'w5200.nv'), fresh=True)
     trace = Trace(args.output)
     machine = Machine(args.firmware, config, trace)
     ui = PygameUI(machine.display, config['input'], config, host_settings=host_settings)

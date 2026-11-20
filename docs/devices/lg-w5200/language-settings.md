@@ -85,9 +85,9 @@ cleanup. The latter boots a separate copy of an earlier English test's saved set
 the user's NVRAM remains untouched.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/my-language
-.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --nvram artifacts/devices/lg-w5200/my-language/phone.nv --check-saved --output artifacts/devices/lg-w5200/my-language-reboot
-$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\w5200.bif --output artifacts/devices/lg-w5200/my-language
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\w5200.bif --nvram artifacts/devices/lg-w5200/my-language/w5200.nv --check-saved --output artifacts/devices/lg-w5200/my-language-reboot
+$env:W5200_FIRMWARE='C:\path\to\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_language_firmware.py tests/test_audio_policy.py tests/test_cpu.py
 ```
 

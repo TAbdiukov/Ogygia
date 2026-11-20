@@ -312,7 +312,7 @@ def test_portable_nvram_actions_choose_path_at_host_boundary_without_guest_input
     open_nvram(ui)
     assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1,
                 pos=ui.nvram_items[operation].center) == []
-    assert choices == [{'export': operation == 'export_nvram'}]
+    assert choices == [{'export': operation == 'export_nvram', 'device_id': ui.spec.device_id}]
     assert list(ui.host_commands) == [(operation, 'user choice.ppnv')]
     assert ui.take_nvram_path() == 'user choice.ppnv' and ui.take_nvram_path() is None
     assert not ui.menu_open and not ui.keymap.pressed

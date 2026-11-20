@@ -65,7 +65,7 @@ def main():
     script = output / 'game-input.json'
     script.write_text(json.dumps(events, indent=2) + '\n', encoding='utf8')
     command = [str(executable), str(args.firmware.resolve()), '--realtime',
-               '--sim', '--fresh-nvram', '--nvram', str(output / 'phone.nv'),
+               '--sim', '--fresh-nvram', '--nvram', str(output / 'w5200.nv'),
                '--input-script', str(script), '--max-quanta', str(args.max_quanta),
                '--output', str(output)]
     environment = None

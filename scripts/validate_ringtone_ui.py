@@ -106,7 +106,7 @@ def main():
     config['input']['numpad_arrangement'] = 'phone'
     if args.strict: config['mmio']['null_ringtone_store'] = False
     args.output.mkdir(parents=True, exist_ok=True)
-    state = args.output / 'phone.nv'
+    state = args.output / 'w5200.nv'
     if args.nvram:
         if args.nvram.resolve() == state.resolve():
             parser.error('--nvram must be a separate input file; choose another output directory')

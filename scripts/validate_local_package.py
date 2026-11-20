@@ -33,7 +33,7 @@ def main():
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('package-local-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
-    state = output / 'phone.nv'
+    state = output / 'w5200.nv'
     source_hash = None
     if args.nvram:
         source = args.nvram.resolve()

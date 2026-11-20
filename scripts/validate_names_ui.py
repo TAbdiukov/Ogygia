@@ -46,7 +46,7 @@ def main():
     config = load_config()
     config["sim"]["inserted"] = not args.hot_insert
     config["audio"]["playback"] = False
-    state = args.output / "phone.nv"
+    state = args.output / "w5200.nv"
     source_hash = None
     if args.nvram:
         if args.nvram.resolve() == state.resolve():

@@ -107,7 +107,7 @@ def main():
 
     cli.Machine, cli.Trace, cli.PygameUI = create_machine, TimedTrace, MeasuredUI
     # Deliberately omit --headless and --realtime: verify the real window default.
-    arguments = [str(args.firmware), "--fresh-nvram", "--nvram", str(args.output / "phone.nv"),
+    arguments = [str(args.firmware), "--fresh-nvram", "--nvram", str(args.output / "w5200.nv"),
                  "--max-quanta", "5000", "--output", str(args.output)]
     if args.deterministic:
         arguments.append("--deterministic")

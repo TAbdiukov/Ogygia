@@ -34,7 +34,7 @@ def main():
     command = [str(executable), str(args.firmware.resolve()), '--deterministic',
                '--set', 'timer.quanta_per_tick=1', '--set', 'audio.keyclick_fallback=false',
                '--set', 'audio.playback=false', '--sim', '--fresh-nvram',
-               '--nvram', str(output / 'phone.nv'), '--input-script', str(script),
+               '--nvram', str(output / 'w5200.nv'), '--input-script', str(script),
                '--max-quanta', str(args.max_quanta), '--output', str(output)]
     report = dict(mode=args.mode, command=command, checks={}, errors=[], passed=False)
     started_ns, started = time.time_ns(), time.monotonic()

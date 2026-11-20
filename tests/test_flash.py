@@ -77,7 +77,7 @@ def test_f0_in_program_phase_is_data():
     assert f.read(NV, 1) == 0xf0
 
 def test_persistence_fresh_read_only_and_size_validation(tmp_path):
-    path = tmp_path / 'phone.nv'
+    path = tmp_path / 'w5200.nv'
     f = flash(path=path, busy_reads=0)
     program(f, NV, 1, 0x12)
     assert f.save()

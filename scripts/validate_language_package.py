@@ -39,7 +39,7 @@ def main():
     script = output / 'physical-language-input.json'
     script.write_text(json.dumps(events, indent=2) + '\n', encoding='utf-8')
     command = [str(executable), str(args.firmware.resolve()), '--headless', '--realtime',
-               '--sim', '--fresh-nvram', '--nvram', str(output / 'phone.nv'),
+               '--sim', '--fresh-nvram', '--nvram', str(output / 'w5200.nv'),
                '--input-script', str(script), '--max-quanta', str(args.max_quanta),
                '--output', str(output)]
     for override in args.set:
