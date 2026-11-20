@@ -102,15 +102,39 @@ Candidate bytes were applied only to the fixture's ROM mapping.
 | Shift and slot capacity raised | Pool initialization returns `0x10003C00` because the larger slot exceeds the original extent. |
 | Shift, maximum request, capacity and extent raised | The isolated initializer accepts extent `0x1ACB84` and places the new sentinel at `0x031AEEA4`. The lookup selects the 1 MiB slot. |
 
-The last fixture's proposed payload `[0x030AEEA4,0x031AEEA4)` covers
-the native task `0x1007` stack `[0x0314BC28,0x0314C268)`. The allocator's
-successful initialization only establishes internal pool geometry. An emulator
-override needs backing that avoids other guest memory owners, including task
-stacks, and must account for the emulator's original-image and pool-ownership
-guards. It must also identify the selected layout in save states. A full
-enlarged-heap launch, allocation and GC under load, and native exit and relaunch
-remain to be validated. See the [native task stack evidence](aux-serial-config.md)
-and [allocator ownership checks](rom-library.md#native-allocator-ownership-for-table-copy-exceptions).
+The current pool ends at `0x0312EEA8`, where a separate allocator places its
+first header. In an isolated TI925T run of the unmodified firmware routine
+`0x03B5E828`, the code published that address at `0x03169E64` and initialized
+the header with three words, `0`, `0x19000`, and `0`. The middle word comes
+from `0x03B83F38`. In a second fixture, increasing the class 27 capacity and
+pool extent by four bytes moved the sentinel from `0x0312EEA4` to `0x0312EEA8`.
+The adjacent allocator's initializer then overwrote the sentinel. The 1 MiB
+fixture's proposed payload `[0x030AEEA4,0x031AEEA4)` also covers the native task
+`0x1007` stack `[0x0314BC28,0x0314C268)`.
+[Native task stack evidence](aux-serial-config.md)
+
+### Proposed opt-in emulator trial
+
+Start with a **576 KiB launch buffer** (`0x90000` bytes), 64 KiB above the
+original 512 KiB. At the Actraiser failure checkpoint, the 32,640-byte request
+exceeded the 5,196 bytes of total free payload by 27,444 bytes. A 64 KiB
+increase gives a first trial some margin for that request. The usable increase
+depends on the VM's reservations and heap layout, and later level loading can
+require more memory. [Actraiser heap accounting](#free-space-at-the-actraiser-failure)
+
+The proposed option would map a dedicated guest-RAM region for the full
+576 KiB buffer. The emulator would supply its base and size at the mode-1
+launch-buffer boundary and handle release of that allocation. JBlend would
+continue to manage objects and garbage collection. The option would preserve
+the external firmware image, existing RAM layout, native allocator pool,
+50,000-byte parser path and original default. The selected layout and buffer
+ownership would need to be represented in save states.
+[Allocator ownership checks](rom-library.md#native-allocator-ownership-for-table-copy-exceptions)
+
+The larger arena is a development proposal. Validation would start with a
+fresh Actraiser launch, trace the previously failing allocation and native GC
+under load, and verify that gameplay is reached. Native exit, relaunch and
+restoration of a matching save state also need verification.
 
 ## Free space at the Actraiser failure
 
