@@ -2,11 +2,14 @@
 
 ## Status and scope
 
+OT-208 bring-up began with the locked image. The emulator intentionally stops
+that image after displaying its native startup logo. Development moved to the
+unlocked ALNL1 package to continue past protected startup.
+
 The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
-copies/clears, panel commands and framebuffer hashes are asserted. Normal locked
-image launches intentionally stop at that logo and show its current support
-limit. Further locked-image bring-up is shelved. The unlocked run completes
+copies/clears, panel commands and framebuffer hashes are asserted. The locked
+image window displays the support limit. The unlocked run completes
 all five encoded frames of its [native startup animation](post-logo-animation.md)
 and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
 with Opties/SOS. Internal contacts reach normal native key preprocessing;

@@ -19,8 +19,8 @@ endpoints have their own [host transport](../../shared/at-interfaces.md).
 Registration still requires card presence, verified PIN and original SIM
 readiness. It uses the IMSI's three MCC digits and two MNC digits, matching the
 synthetic SIM's EF-AD. Card removal clears native registration and operator.
-Hot reinsertion can stall in the existing native SIM transport, also reproduced
-with this policy disabled; restart the emulator for a fresh card initialization.
+Earlier validation reproduced a native SIM transport stall on hot reinsertion
+even with local registration disabled.
 
 ## Native contracts
 

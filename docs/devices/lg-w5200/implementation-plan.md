@@ -12,7 +12,7 @@ existing links; it is not an outstanding implementation plan. The
 | Time and input | Calls original timer/key routines on checked native contexts. Overlapping host contacts follow the original scanner's [single-key selection and release ordering](boot-key-rollover.md), including during boot. Windowed timing follows elapsed host time at the inferred `650/3` Hz default; headless timing follows quanta. Neither is cycle-accurate hardware timing. |
 | Displays and host UI | Captures original main/secondary framebuffer flushes and renders both LCDs. Clickable and physical controls, scale, rotation and save states are shared host features. |
 | Storage | Native NOR command sequences, persistent phone NVRAM, Reset and guarded Delete NVRAM. Sector geometry and latency remain emulator policies. |
-| Local phone services | Stateful local SIM transport, guarded presence changes, local registration without network service and full-battery ADC input consumed by original firmware. Hot SIM reinsertion remains limited. |
+| Local phone services | Stateful local SIM transport with guarded presence changes and hot reinsertion, local registration without network service and full-battery ADC input consumed by original firmware. |
 | Menus and editors | Validated Names, language selection/reboot, Converter input and SMS direct typing. The original widgets and fonts still determine accepted and displayed text. |
 | Sound | Supported mono SMAF waves, bounded Composer scores with approximate voices and guarded native audio-worker progress. Unsupported confirmation synthesis follows an explicit failure path. |
 | AT | Original parser and TX responses over the `native` adapter; shared Console, Command line and TCP endpoint ownership. Endpoints start Off. |

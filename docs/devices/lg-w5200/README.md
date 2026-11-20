@@ -7,7 +7,8 @@ bootstrap, copied RTOS, menus, drawing and input handlers. Validated paths cover
 the main and secondary LCDs, number entry, local SIM initialization and removal,
 local operator/battery state, Names, SMS text editing, language persistence,
 Converter and bounded Composer playback. The native AT parser returns its own
-responses; the firmware's `LG-G5200` identity is preserved.
+responses with the firmware's `LG-G5200` identity. Shutdown and hot reinsertion
+of the local test SIM also work.
 
 This is a compatibility implementation for the evidenced image, with guarded
 device policies. Cellular calls, live network service and complete peripheral,
@@ -111,10 +112,9 @@ See the [repository guide](../../../README.md) for setup, building and the
 separate OT firmware variable.
 
 Known limits include Voice Memo initialization through Home's Clear/C shortcut,
-hot SIM reinsertion after removal, unsupported confirmation-score synthesis
-and incomplete sampled-wave sequencing. Composer uses bounded, guarded score
-contracts and approximate voices. A successful window close stops host
-execution and saves data; it does not run the firmware power-off sequence.
+unsupported confirmation-score synthesis and incomplete sampled-wave sequencing.
+Composer uses bounded, guarded score contracts and approximate voices.
+Closing the window ends the emulator session and saves phone data.
 Changing profile addresses alone does not establish compatibility with another
 firmware image. Unknown resident services and accesses outside scoped policies
 remain diagnostic.
