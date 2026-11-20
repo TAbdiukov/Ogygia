@@ -84,14 +84,17 @@ The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents it
 native128×128 canvas and composed unlocked contact map. It uses the same Reset
 and five-slot controls, with [complete saved continuations](../devices/alcatel-ot208/save-states.md)
 that retain native clocks, uncertainty and finite virtual-input budgets.
-The normal shared window's on-screen Star button reached the native `*`
-number editor after loading a genuine no-SIM standby archive. No host
-scancode was recorded in that accepted run, so physical keyboard acceptance
-remains open. Later key/audio-stop cycles and SIM-present Home remain
-unverified. The locked original image still stops at its native logo.
-SIM insertion, AT, direct typing, portable NVRAM and Open ROM are unavailable
-in OT-208 sessions. A stopped guest accepts no further phone contacts; saving
-a host contact held at that stop is refused rather than silently clearing it.
+The on-screen Star button reached the native `*` editor from a complete
+no-SIM standby archive. Physical keyboard acceptance remains open. The
+explicit virtual TEST SIM boot policy reaches native Idle/Searching. The
+locked image stops at its native logo. See
+[OT-208 runtime milestones](../devices/alcatel-ot208/runtime-feature-milestones.md).
+
+The window exposes [raw UART0/1 endpoints](../devices/alcatel-ot208/serial-interfaces.md).
+Unlocked sessions can use [durable storage](../devices/alcatel-ot208/persistent-storage.md)
+through `--storage`. Live SIM insertion, native AT, direct typing, portable
+NVRAM and Open ROM are unavailable. A stopped guest blocks further phone
+contacts and refuses a save while a host contact is held.
 
 The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
 128×160 native LCD projection, physical keypad and Phone/Original numpad

@@ -13,6 +13,12 @@ Set `save_state_directory` in an editable host file or with
 five-slot convention; files are not interchangeable with PPSSPP save states.
 The original external firmware is still required when loading a state.
 
+The OT-208 adapter retains device clocks, uncertainty, native request and
+ownership histories, and spent virtual-input budgets together with CPU and
+memory. Restore requires the matching external image, backend version and
+compatible policy configuration. Diagnostic RAM and JSON dumps cannot supply
+missing history. See [OT-208 complete save states](../devices/alcatel-ot208/save-states.md).
+
 The OT-756 window uses these five-slot controls with its model-owned version-2
 adapter. Its tested scope includes reset/scatter, pending NOR/serial/
 cold-OFF preparation, guarded memory-import policy/history and NOR source

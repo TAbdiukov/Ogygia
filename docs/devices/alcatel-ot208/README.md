@@ -159,8 +159,9 @@ $env:PYTHONPATH='src'
 The shared `run.py` launcher also recognizes the exact supported image by
 hash, independent of its filename. `--machine alcatel-ot208` or
 `--profile alcatel-ot208` selects it explicitly; conflicting known devices fail.
-`--config` may contain validated `machine="alcatel-ot208"`. AT channel discovery
-reports that none are implemented, without loading firmware.
+`--config` may contain validated `machine="alcatel-ot208"`.
+`run.py --machine alcatel-ot208 --serial-list-ports` lists raw `uart0` and
+`uart1` without loading firmware. See [serial interfaces](serial-interfaces.md).
 
 Pass `--config FILE.json` or `FILE.toml`, then repeated `--set key=value`.
 Unknown settings are errors. The built-in ARM926 backend is an emulator policy

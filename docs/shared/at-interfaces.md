@@ -1,4 +1,4 @@
-# Host AT interfaces
+# Host AT and serial interfaces
 
 **Interfacing** discovers the selected device's declared AT and serial channels. Choose
 **Console**, **Command line (stdin/stdout)**, **TCP socket**, or **Off** for a channel, and use **Socket settings…**
@@ -15,13 +15,19 @@ the phone continues running.
 | Alcatel OT-715 | `wired` | Explicit virtual cable and original UART0/FIFO/IRQ/AT parser | Console, command line, TCP socket |
 | Alcatel OT-756 | `wired` | Original wired-service producer, native UART0/IRQ/AT parser and transmitter | Console, command line, TCP socket |
 | Alcatel OT-756 | `uart0`, `uart1` | Raw native UART bytes; no host command interpretation | Console, command line, TCP socket |
+| Alcatel OT-208 | `uart0`, `uart1` | Raw byte wires through native halfword UART registers and guest polling | Console, command line, TCP socket |
 
 Each channel has one endpoint owner and a TCP listener accepts one client. A
 second client is rejected. Independent channels may run concurrently; a contract
-can declare an exclusive hardware group when channels share a peripheral. The
-current devices each expose one implemented AT channel. OT-715's UART1/SIR feeds its
+can declare an exclusive hardware group when channels share a peripheral.
+OT-715's UART1/SIR feeds its
 original IrDA/IrCOMM stack, whose host negotiation is not implemented. It is not
 an additional decoded-byte AT channel and is omitted from this menu.
+
+OT-208 exposes two independent raw ports. Its receive path requires firmware
+polling and rejects host RX input while the native receive interrupt is
+enabled. Receive IRQ delivery and native AT activation and exchange remain
+unverified. See [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md).
 
 OT-756 lists Wired AT above its raw UART ports. Its Interfacing menu first lists the three interfaces;
 select one to open its connection options. Use **‹ Interfacing**, Escape or Left
@@ -64,6 +70,7 @@ listener. Supply an external image to detect its device or select a model:
 .\w5200emu-release.exe --machine lg-w5200 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot756 --at-list-channels
+.\.venv\Scripts\python.exe run.py --machine alcatel-ot208 --serial-list-ports
 .\w5200emu-release.exe C:\firmware\w5200.bif --at-console native
 .\w5200emu-release.exe C:\firmware\ot715.dat --at-console wired
 .\w5200emu-release.exe C:\firmware\w5200.bif --at-stdio native
@@ -74,6 +81,8 @@ listener. Supply an external image to detect its device or select a model:
 ```
 
 Source launches use `.venv\Scripts\python.exe run.py` with the same arguments.
+OT-208 accepts `--serial-list-ports`, `--serial-console`, `--serial-stdio` and
+`--serial-socket` as aliases for the corresponding `--at-*` options.
 Repeat `--at-console CHANNEL` or `--at-socket CHANNEL=HOST:PORT` for independent
 channels. Unknown IDs, unsupported endpoints, duplicate owners and exclusive
 hardware conflicts are errors. Headless consoles report the missing graphical

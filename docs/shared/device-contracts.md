@@ -15,6 +15,14 @@ The accompanying [JSON schema](../../devices/schema.json) describes version 1;
 runtime validation enforces its required identity, entrypoint, evidence and host
 preference fields without an additional JSON-schema dependency.
 
+OT-208's detector recognizes the exact locked image, which normally stops at
+its native startup logo. The external ALNL1 scatter package uses an explicit
+JSON or TOML compatibility profile, such as
+[`profiles/ot208-unlocked.toml`](../../profiles/ot208-unlocked.toml). Its
+`machine` field selects the launcher entrypoint and must agree with any
+`--machine` or `--profile` argument. The loader verifies the external sections.
+See [OT-208 unlocked intake](../devices/alcatel-ot208/unlocked-variant.md).
+
 Address maps have one implementation authority. The contract links that authority
 instead of maintaining another set of addresses that can drift from the runtime.
 Records classify their evidence as `CONFIRMED`, `STRONG INFERENCE`, `TENTATIVE`
@@ -30,12 +38,12 @@ entrypoints, firmware identity or hardware maps.
 ## Host preferences
 
 Use a separate editable JSON or TOML file with `--host-config PATH`; repeat
-`--host-set name=value` to override individual fields. These controls work for
-both phones and do not require recompilation. Start with
+`--host-set name=value` to override individual fields. The selected model
+determines which controls apply. Start with
 [profiles/host.json](../../profiles/host.json).
 
 That example explicitly sets `rotation_controls=false`. Using it hides the
-buttons on either phone, overriding OT-715's bundled `true` default. Remove
+buttons, overriding OT-715's bundled `true` default. Remove
 that field to retain the device default or set it to the desired preference.
 
 Existing LG model preferences for numpad arrangement are retained unless a host
@@ -45,7 +53,7 @@ existing model preferences, host file, then repeated host overrides.
 | Setting | Default | Accepted values |
 | --- | --- | --- |
 | `numpad_arrangement` | `"phone"` | `"phone"` maps PC Numpad7 to phone 1; `"original"` follows printed PC digits |
-| `rotation_controls` | `true` on OT-715; `false` on LG W5200 | Boolean; show Screen and D-pad rotation buttons |
+| `rotation_controls` | `true` on OT-715, `false` on other models | Boolean; show Screen and D-pad rotation buttons |
 | `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
@@ -73,7 +81,8 @@ mapping. Changing a live option does not rewrite the preference file; edit the
 file to retain a startup preference. The existing `rotation_controls` and
 `rotation` setting names remain unchanged.
 
-**Emulation → Direct typing** uses the same global opt-in policy. LG retains
+On models with a character adapter, **Emulation → Direct typing** uses the
+shared opt-in preference. LG retains
 its guarded original semantic-character producer. OT-715 runs original text insertion,
 cursor commit and view rendering through a guarded host adapter; see
 [OT-715 direct typing](../devices/alcatel-ot715/ot715-direct-typing.md). Main keyboard
@@ -81,6 +90,7 @@ digits supply text; numpad, Backspace and Enter retain physical key actions.
 Printable BMP characters require original glyph support, and OT-715 number fields
 retain their native supported characters. Arbitrary Unicode is never converted into invented
 matrix contacts. OT-756 supplies its own original-editor adapter for number/SMS/browser URL fields; see [OT-756 direct typing](../devices/alcatel-ot756/direct-typing.md). Additional phones can supply their own character adapter.
+OT-208 uses its native keypad contacts. Direct typing is unavailable.
 The setting is disabled by default for every bundled device. An explicit LG
 `input.allow_any` model setting is preserved unless a host preference overrides it.
 The existing `allow_any_input` host key and `input.allow_any` model key retain

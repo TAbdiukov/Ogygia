@@ -1,9 +1,15 @@
 # Portable phone NVRAM
 
-Every device uses the same **NVRAM** menu: **Import NVRAM…**,
-**Export NVRAM…** and **Reset NVRAM…**. These operate on persistent phone
-storage. They are separate from the complete CPU/RAM continuations in
+LG W5200, Alcatel OT-715 and OT-756 support **Import NVRAM…**,
+**Export NVRAM…** and **Reset NVRAM…** in the shared **NVRAM** menu.
+These operate on persistent phone storage. They are separate from the
+complete CPU/RAM continuations in
 [save-state slots](save-states.md).
+
+Unlocked OT-208 supports optional durable NOR and virtual record storage
+through `--storage` (alias `--nvram`). Its storage format is device-specific
+and the portable `.ppnv` menu actions are unavailable. See
+[OT-208 persistent storage](../devices/alcatel-ot208/persistent-storage.md).
 
 ## Import and export
 
@@ -39,8 +45,8 @@ baseline. Firmware remains an external input.
 
 **Reset NVRAM…** asks for confirmation, with Cancel initially selected.
 Confirming deletes only the configured local NVRAM file and starts a new
-firmware bootstrap with fresh phone storage. LG starts with erased NOR;
-both Alcatel devices return to their supplied image baseline and retain
+firmware bootstrap with fresh phone storage. LG starts with erased NOR.
+OT-715 and OT-756 return to their supplied image baseline and retain
 the model's initialization and compatibility corrections. The firmware
 can create new settings during startup, which are saved as new local NVRAM.
 The retired runtime cannot restore the discarded settings.

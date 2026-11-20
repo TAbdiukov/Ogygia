@@ -13,7 +13,11 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
-- [Alcatel OT-208](devices/alcatel-ot208/README.md): native unlocked no-SIM Home, [shared UI](devices/alcatel-ot208/shared-host-window.md), [complete save states](devices/alcatel-ot208/save-states.md), native `*#06#`, persisted cold Home and its [first `*` with a complete archive](devices/alcatel-ot208/persisted-cold-star-archive.md). On-screen Star reaches native `*`, headless continuation renders [native `*1`](devices/alcatel-ot208/native-star-one-transition.md), and native End returns to Home. Native shutdown commits external storage; fresh cold boot preserves the selected English language. Virtual TEST SIM reaches Idle/Searching and its [native `*` editor](devices/alcatel-ot208/native-sim-star-transition.md), with its release already drained. Shared physical keyboard, further SIM keys, SOS/accessory routes and further settings remain open.
+- Experimental OT-208 support includes the locked image's startup logo and
+  unlocked no-SIM Home, native `*#06#`, local TEST SIM Idle/Searching and a
+  verified native virtual-shutdown route. See the
+  [OT-208 operating guide](devices/alcatel-ot208/README.md) and
+  [runtime milestones](devices/alcatel-ot208/runtime-feature-milestones.md).
 - [Alcatel OT-756 operating guide](devices/alcatel-ot756/README.md): firmware identity, launch/settings, controls, storage, diagnostic tools and a topic-based evidence index.
 - [OT-756 compatibility status](devices/alcatel-ot756/OT756_STATUS.md): accepted Home/menu, language persistence, game, Photo/Video and peripheral routes, their open limits, and fixed validation records. [Bring-up history](devices/alcatel-ot756/status-history.md) preserves earlier checkpoints. [Photo](devices/alcatel-ot756/camera.md) and [Video](devices/alcatel-ot756/video-camera.md) separate operating/protocol references from detailed evidence archives.
 - [OT-715 knowledge for OT-756 support](devices/alcatel-ot715/ot715-environment-for-ot756.md): environment contracts and porting cautions, with links to native evidence.
@@ -47,10 +51,23 @@ Keep native firmware observations, inferred hardware contracts and explicit
 virtual-board/HLE policy distinct. A successful native menu or audio route
 does not prove complete peripheral coverage, original physical timing or exact
 acoustic output. Retain unresolved limitations alongside the supporting result.
-Report passes, skips, failures, reruns and incomplete runs separately. Firmware
-checks use external `W5200_FIRMWARE`, `OT715_FIRMWARE` or `OT756_FIRMWARE`
-inputs; an unset optional input causes a skip, not a pass. An explicitly
-configured missing or wrong image is a configuration failure.
+Report passes, skips, failures, reruns and incomplete runs separately. Set
+the matching environment variable to the external firmware input for the
+scenario you are validating.
+
+| Device or variant | Firmware input |
+| --- | --- |
+| LG W5200 | `W5200_FIRMWARE` |
+| Alcatel OT-715 | `OT715_FIRMWARE` |
+| Alcatel OT-756 | `OT756_FIRMWARE` |
+| Alcatel OT-208 locked image | `OT208_FIRMWARE` |
+| Alcatel OT-208 ALNL1 unlocked package | `OT208_UNLOCKED_FIRMWARE` |
+
+Some OT-208 scenarios also require external captures or complete save states.
+The [OT-208 validation guide](devices/alcatel-ot208/README.md#validation-and-limitations)
+and linked evidence describe the inputs for each test. Unset optional inputs
+cause skips. An explicitly configured missing or wrong image is a configuration
+failure.
 
 New behavior should update its current device guide/status when coverage or
 defaults change, its detailed evidence, and any affected shared contract or

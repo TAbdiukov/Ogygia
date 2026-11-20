@@ -53,6 +53,10 @@ Staging regression tests exercise real PowerShell merge/backup operations,
 matching and invalid manifests, and deliberate prohibited-file fixtures.
 Firmware, runtime data and compiled packages remain outside Git.
 
+For standalone OT-208 Debug and Release builds, `scripts/build_ot208.ps1`
+stages a separate distribution and can verify the original firmware's first
+frame using an external image. See [OT-208 packaging](../devices/alcatel-ot208/packaging.md).
+
 Both Windows packages build and include the independent OT-715 VOX decoder and
 its identity metadata. Pass `-Zig C:\tools\zig.exe` for an existing compiler
 when no verified cached decoder is present. The decoder builder downloads
