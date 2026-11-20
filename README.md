@@ -6,12 +6,16 @@ phone owns its hardware model and compatibility policies. Supply your own
 firmware at runtime. Firmware and supplied phone/decompiler reference C are
 never bundled or compiled into the emulator.
 
-| Device guide | Support at a glance |
-| --- | --- |
-| [LG W5200](docs/devices/lg-w5200/README.md) | Highly playable, with native menus, both displays, editing and local test SIM support |
-| [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Generally playable, with native menus, verified game routes and wired AT |
-| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native menus, file import and selected game routes, with several seconds per frame |
-| [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental. The locked image stops at the startup logo. Unlocked firmware reaches native no-SIM Home and menus with an explicit profile. |
+| Device guide | What works | What can be improved |
+| --- | --- | --- |
+| [LG W5200](docs/devices/lg-w5200/README.md) | Highly playable, with native menus, main and secondary displays, Names/SMS editing, Converter, local test SIM and operator, persistent storage and language, direct typing, sampled-wave and Composer audio, and native AT. | Voice Memo initialization, hot SIM reinsertion, sampled-wave sequencing, confirmation sounds and Composer voice fidelity. Broader menu, game and peripheral coverage and firmware-driven shutdown. |
+| [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Generally playable, with SIM and no-SIM Home, native menus, Killer Expo controls, Run Run Run input and exit, persistent English, direct typing, startup, SEQ, IAL, VOX and Games audio, virtual battery and identity, wired AT and held-C shutdown. | Audio chip emulation is best effort, with realtime gaps and approximate instruments. Other settings and game saves need validation. Broader game and peripheral coverage, including optical IrDA. |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native Home and menus, local test SIM, number/SMS/URL typing, English persistence, file and JAR import, Gulo's Tale first level with shortcuts, blank Photo and Video capture, MIDI and WAVE sound, wired AT and raw UARTs, and held-End shutdown. | Rendering takes several seconds per frame. Sound is approximate, sound-menu and Java-player routes remain unverified, and live MP3 and AMR decoding are unavailable. MP4 playback is unconfirmed. Actraiser level loading hits a memory error. Unassisted and later game levels, clean game exit and capture-album durability need validation. Optical IrDA is unsupported. |
+| [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental unlocked profile with native no-SIM Home and menus, native `*#06#`, local TEST SIM Idle/Searching, approximate MIDI and key-tone audio, external storage, English persistence through cold reboot, a verified firmware-driven shutdown with virtual power-off, shared window and save states, and raw UART endpoints. | Physical keyboard acceptance, additional SIM, menu, settings and shutdown routes, direct typing and native AT. DSP and RF fidelity and wider audio coverage need work. |
+
+OT-208 bring-up began with the locked image. The emulator intentionally stops
+that image after displaying its native startup logo. Development moved to the
+unlocked ALNL1 package to continue past protected startup.
 
 Device guides contain firmware requirements, launch profiles, key bindings,
 language instructions, peripheral support and known limits. Shared features
