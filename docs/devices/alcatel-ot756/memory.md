@@ -31,20 +31,78 @@ zero-based class 27: descriptor `0x03002540`, slot header `0x030AEEA0`, payload
 does not mean that every byte is available as one allocation. See the
 [native allocator geometry and ownership evidence](rom-library.md#native-allocator-ownership-for-table-copy-exceptions).
 
-For the recorded application-launch mode, original `0x03B077E0` passes mode 1
-to `0x03B19570`; the original shift at `0x03B19578` selects 524,288 bytes.
 The main-class name `b`, terminator and alignment consume four bytes at the
-start. The remaining **524,284-byte JVM arena** contains both managed objects
-and the descending reservation area. Original `0x02F24AB8` moves the managed
-boundary down in 2 KiB steps as that reservation grows; individual allocations
-need not be 2 KiB. Thus **466,940 bytes is an observed managed heap extent**.
-Available payload further excludes its block headers and live contents.
+start of the 512 KiB launch buffer. The remaining **524,284-byte JVM arena**
+contains both managed objects and the descending reservation area. Original
+`0x02F24AB8` moves the managed boundary down in 2 KiB steps as that reservation
+grows. Individual allocations can be smaller than 2 KiB. Thus **466,940 bytes
+is an observed managed heap extent**. Available payload further excludes its
+block headers and live contents.
 
 At Q56026 the descending cursor is `0x031210FC`: 56,744 bytes lie above that
 cursor, and 600 bytes remain between it and the managed boundary. Together
 they account for the 57,344-byte reservation, including its granularity slack.
 The native generic argument seed `0xFE00` (65,024 bytes) is overwritten by the
 actual launch-configuration callback; it is not the active Java heap size.
+
+## JBlend launch size and allocator limits
+
+The **512 KiB JBlend application launch size** comes from the Thumb
+instruction at guest address **`0x03B19578`**, raw firmware offset
+**`0x00B19578`**. The application caller at `0x03B077E0` sets `r1 = 1`
+and calls `0x03B19570`. Inside the mode-1 branch,
+`lsls r4, r1, #19` computes `1 << 19 = 0x80000` bytes. Changing the shift
+alone still yields a power of two. The other branch loads 50,000 bytes from a
+separate literal.
+
+All raw offsets are zero-based in the hash-identified 16 MiB image above.
+These sites are in the upper ROM mapping, where guest address equals raw
+offset plus `0x03000000`. The bytes are listed in file order.
+
+| Role | Guest address | Raw offset | Original bytes | Meaning |
+| --- | --- | --- | --- | --- |
+| Mode-1 launch size | `0x03B19578` | `0x00B19578` | `CC 04` | Thumb halfword `0x04CC`, shift by 19 |
+| Other-mode size literal | `0x03B19670` | `0x00B19670` | `50 C3 00 00` | `0xC350` bytes |
+| Class 27 slot capacity | `0x03B83EFC` | `0x00B83EFC` | `00 00 08 00` | `0x80000` bytes, capacity table entry 27 |
+| Class 27 slot count | `0x03B83F1B` | `0x00B83F1B` | `01` | One slot |
+| Allocator maximum request | `0x03B83F20` | `0x00B83F20` | `00 00 08 00` | `0x80000` bytes, profile `+0x04` |
+| Allocator pool extent | `0x03B83F34` | `0x00B83F34` | `84 CB 12 00` | `0x12CB84` bytes, profile `+0x18` |
+
+`0x03B19570` allocates through `0x03B17672` or reuses the buffer cached
+at `0x033C0F78` (base) and `0x033C0F7C` (size). The original launch job
+carries both fields to `0x02F2F514`. The configuration callback at
+`0x02F2F0B4` supplies the aligned size and base from offsets `+0x14` and
+`+0x18`. The Q56026 Actraiser checkpoint recorded a launch buffer of
+`0x80000` at `0x030AEEA4` and an aligned JVM arena of `0x7FFFC` at
+`0x030AEEA8`. The VM then adjusts its managed boundary as described above.
+See the [native launch and out-of-memory trace](jar-transfer-evidence.md#native-title-and-level-loading-limit).
+
+### What a larger arena requires
+
+Isolated TI925T executions on 2026-11-20 used the external firmware bytes,
+the original upper-ROM and scatter-copy layout, and controlled arguments and
+stack. The selector ran to its allocation call at `0x03B1959C`. The original
+pool initializer ran at `0x03B7CFE8`. Class-selection probes entered the copied
+allocator at `0x1B4E8` and stopped before it took the lock at `0x1B504`.
+Candidate bytes were applied only to the fixture's ROM mapping.
+
+| Fixture | Native result |
+| --- | --- |
+| Original bytes | Mode 1 requests `0x80000` and selects class 27. A direct request for `0x80001` returns `0x10001061` before class lookup. Mode 0 requests `0xC350`. |
+| Shift only, from 19 to 20 (`0C 05`) | The selector requests `0x100000`. The allocator's check at `0x1B4EC–0x1B4F4` returns `0x10001061` and leaves the output pointer zero. |
+| Shift and maximum request raised | The class lookup still selects the original `0x80000`-byte slot. The requested size exceeds the slot's payload. |
+| Shift and slot capacity raised | Pool initialization returns `0x10003C00` because the larger slot exceeds the original extent. |
+| Shift, maximum request, capacity and extent raised | The isolated initializer accepts extent `0x1ACB84` and places the new sentinel at `0x031AEEA4`. The lookup selects the 1 MiB slot. |
+
+The last fixture's proposed payload `[0x030AEEA4,0x031AEEA4)` covers
+the native task `0x1007` stack `[0x0314BC28,0x0314C268)`. The allocator's
+successful initialization only establishes internal pool geometry. An emulator
+override needs backing that avoids other guest memory owners, including task
+stacks, and must account for the emulator's original-image and pool-ownership
+guards. It must also identify the selected layout in save states. A full
+enlarged-heap launch, allocation and GC under load, and native exit and relaunch
+remain to be validated. See the [native task stack evidence](aux-serial-config.md)
+and [allocator ownership checks](rom-library.md#native-allocator-ownership-for-table-copy-exceptions).
 
 ## Free space at the Actraiser failure
 

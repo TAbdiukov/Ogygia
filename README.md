@@ -14,9 +14,9 @@ never bundled or compiled into the emulator.
 | [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental unlocked profile with native no-SIM Home and menus, native `*#06#`, local TEST SIM Idle/Searching, approximate MIDI and key-tone audio, external storage, English persistence through cold reboot, a verified firmware-driven shutdown with virtual power-off, shared window and save states, and raw UART endpoints. | Physical keyboard acceptance, additional SIM, menu, settings and shutdown routes, direct typing and native AT. DSP and RF fidelity and wider audio coverage need work. |
 
 OT-756 runs Actraiser through its title and New Game menu. Level loading
-exhausts the fixed Java heap in the original firmware. A larger-heap trial
-would require a guest patch to raise the heap-size constant. See the
-[native heap evidence](docs/devices/alcatel-ot756/jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit).
+exhausts the original Java heap. A larger heap requires changing the launch
+size and providing enough guest memory for the larger allocation. See the
+[OT-756 JBlend memory report](docs/devices/alcatel-ot756/memory.md#jblend-launch-size-and-allocator-limits).
 
 OT-208 bring-up began with the locked image. The emulator intentionally stops
 that image after displaying its native startup logo. Development moved to the
