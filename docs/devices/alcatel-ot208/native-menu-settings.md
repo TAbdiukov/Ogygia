@@ -28,11 +28,10 @@ The restored validation checks the two live predecessor records against
 the current zero while checking completed records against their own
 historical operation word and VBI hashes.
 
-Long End from TEST SIM standby reaches the firmware shutdown screen
-and native MED stop. Its playing object has already been cleared
-by the time the queued H16 zero at `080D8EAA` executes, so the current
-shutdown owner stops at the unproved object-lifecycle boundary.
-TEST SIM power-off remains open.
+**CONFIRMED.** Long End from native TEST SIM standby now reaches `POWER_OFF`.
+The firmware frees the old player, plays and stops its shutdown resource,
+deactivates the virtual SIM, and returns from its storage calls before the
+RTC power-down command. See the [TEST SIM shutdown replay](virtual-rtc-power-off.md#test-sim-shutdown).
 
 ## Local TEST SIM main menu
 

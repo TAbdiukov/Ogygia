@@ -31,17 +31,19 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
 
     def _context(self):
         stop=self._wt();request=stop.get('request');cursor=stop.get('am_cursor_before');slot=stop.get('shutdown_slot')
-        _guard(type(cursor)is int and cursor==25 and type(slot)is int and slot==0x45BAC+24
-            and matches(request,dict(cycle_serial=13,frame_sp=0x27FF4,am_cursor_before=25,shutdown_slot=slot))
-            and matches(stop.get('native_shutdown_dequeue'),dict(cycle_serial=13,cursor=26))
-            and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,26,26)
+        serial=stop.get('cycle_serial')
+        player=checked_retirement(self._retirement())['request']['address']-1
+        _guard(type(cursor)is int and 0<=cursor<0xFFFFFFFF and slot==0x45BAC+16+8*(cursor&7)
+            and matches(request,dict(cycle_serial=serial,frame_sp=0x27FF4,am_cursor_before=cursor,shutdown_slot=slot))
+            and matches(stop.get('native_shutdown_dequeue'),dict(cycle_serial=serial,cursor=cursor+1))
+            and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,cursor+1,cursor+1)
             and self._ordinary(slot,8)==struct.pack('<2I',0x080D97F5,0)
             and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000')
-            and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
+            and self._ordinary(player,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04',
             'resource99 actual consumed shutdown callback, native state2 or flag/ring history changed')
         queue=self._queue()
-        _guard(type(queue)is bytes and queue==struct.pack('<10I',24,24,
-                ADDRESS,0,ADDRESS,255,ADDRESS,0,ADDRESS,255)
+        ff_queue=self._power()['captured_request']['proof']['native_register_queue_after']
+        _guard(type(queue)is bytes and queue==struct.pack('<10I',*ff_queue)
             and self._ordinary(0x45B7C,40)==queue,
             'resource99 drained register queue differs from its observed pre-stop baseline')
         _guard(self._ordinary(FRAME_SP+0x18,16)==struct.pack('<4I',0x45BAC,1,0x580002A4,0x080D9785)
@@ -58,13 +60,14 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
             from .shutdown_analog_low2 import retained_ff_view
             analog,word=retained_ff_view(analog,word,self._low2_successor())
         receipt=checked_retirement(self._retirement())
+        serial=receipt['request']['cycle_serial']
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
-        _guard(matches(stop,common|dict(cycle_serial=13,program_serial=13,resource_id=0x99,
+        _guard(matches(stop,common|dict(cycle_serial=serial,program_serial=serial,resource_id=0x99,
                 phase='native-feeling-off-stop',recorded_native_stop_requests=1,issued_notifications=7,
                 completed_native_tick_events=7,event_stage=7,native_state2_observed=True,
                 invalidating_stop_write=None,next_deadline=None))
             and receipt['request']==stop.get('request')
-            and matches(off,common|dict(cycle_serial=13,issued=True,completed=True,
+            and matches(off,common|dict(cycle_serial=serial,issued=True,completed=True,
                 board_store_validated=True,global_store_observed=True,representative=0,
                 known_mask=3,unknown_mask=0xFFFC,stop_request_sha256=_digest(stop.get('request')))),
             'new resource99 finite stop or native same-word clear is incomplete or changed')
@@ -72,7 +75,7 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
         _guard(matches(ff,common|dict(mcu_shutdown_audio_ff_requests=1,representative=31,
                 known_mask=31,unknown_mask=0xFFE0))
             and matches(request,dict(address=ADDRESS,width=2,value=255,pc=0x080D8EAA))
-            and matches(proof,dict(program_serial=13,resource_id=0x99))
+            and matches(proof,dict(program_serial=serial,resource_id=0x99))
             and proof.get('start_request_sha256')==receipt['source_start_request_sha256']
             and matches(analog,common|dict(mcu_power_requests=1,pending_analog_power_request=True,
                 authored_configuration_word=255,documented_rw_control_mask=31,mcu_shutdown_audio_ff_requests=1))
@@ -86,7 +89,8 @@ class OpaqueShutdownAnalogPowerRead(OpaqueAnalogAudioPowerRead):
 
     def snapshot(self):
         result=super().snapshot()
-        result.update(scope='actual-native-feeling-off-stop13',program_serial=13,resource_id=0x99,
+        serial=self._wt()['cycle_serial']
+        result.update(scope=f'actual-native-feeling-off-stop{serial}',program_serial=serial,resource_id=0x99,
             policy='CPU CONTROL CONFINEMENT: low1F proves nonzero; upper11 remain unknown')
         return result
 

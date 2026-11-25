@@ -94,15 +94,24 @@ class OpaqueAFEShutdownClear:
 
     def _context(self):
         flags = bytes.fromhex('0000000000000000' if self._flag_store else '0000000001000000')
+        zero = self._analog().get('captured_shutdown_zero')
+        proof = zero.get('proof', {}) if type(zero) is dict else {}
+        queue = proof.get('native_register_queue_after')
+        off = self._off()
+        serial = off.get('input', {}).get('cycle_serial')
+        guard(type(queue) is list and len(queue) == 10 and type(serial) is int
+            and queue[1] == queue[0] and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in queue),
+            'shutdown clear lost the native queued-zero receipt')
+        cursor = proof.get('native_am_cursor_after', queue[0] + 1)
+        guard(type(cursor) is int and 0 < cursor <= 0xFFFFFFFF, 'shutdown clear lost the consumed AM cursor')
         guard(self._ordinary(0x45B74, 8) == flags
-            and self._ordinary(0x45BAC, 16) == struct.pack('<4I', 0, 0, 24, 24)
-            and self._ordinary(0x45B7C, 40) == struct.pack('<10I',
-                23, 23, 0x80500208, 0, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF)
+            and self._ordinary(0x45BAC, 16) == struct.pack('<4I', 0, 0, cursor, cursor)
+            and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *queue)
             and self._ordinary(FRAME_SP, 0x28) == struct.pack('<10I',
                 0xBB5E4, 0xBB5C4, 0xBB5A4, 0xBB564, 0x80500208, 0,
                 0x45BAC, 1, 0x580002A4, 0x080D9785)
             and self._ordinary(FRAME_SP + 0x44, 4) == struct.pack('<I', 0x40003255),
-            'shutdown12 queue, flag or exact native saved frame changed')
+            'shutdown queue, flag or exact native saved frame changed')
 
     def _metadata(self):
         off, operation, analog, afe = self._off(), self._operation(), self._analog(), deepcopy(self._afe())
@@ -113,13 +122,15 @@ class OpaqueAFEShutdownClear:
             self._successor_power() if self._successor_power is not None else None)
         request, power = off.get('input'), off.get('captured_native_power_output')
         zero = analog.get('captured_shutdown_zero')
+        serial = zero.get('proof', {}).get('cycle_serial') if type(zero) is dict else None
+        guard(type(serial) is int and serial >= 4, 'shutdown input lost its native audio epoch')
         expected_word = 0 if self._global_store and self._board_store else 1
         if self.backing.get(ADDRESS) != expected_word:
             callback = getattr(self, '_successor_snapshot', None)
             successor = callback() if callable(callback) else None
             guard(self._completed and expected_word == 0 and self.backing.get(ADDRESS) == 1
                 and exact_fields(successor, dict(source='continuously-observed-native-shutdown-asset-operation',
-                    program_serial=13,address=ADDRESS,width=2,value=1,pc=0x081845A2,
+                    program_serial=serial+1,address=ADDRESS,width=2,value=1,pc=0x081845A2,
                     known_mask=1,unknown_mask=0xFFFE,clobber_gate=0x08184B36,
                     board_store_validated=True,global_store_observed=True,
                     configuration_board_store_validated=True,configuration_global_store_observed=True))
@@ -131,7 +142,7 @@ class OpaqueAFEShutdownClear:
             expected_word = 1
         guard(off.get('enabled') is True and type(off.get('issued_test_inputs')) is int
             and off['issued_test_inputs'] == 1
-            and exact_fields(request, dict(address=0x80500208, width=2, value=0, pc=0x080D8EE8, cycle_serial=12))
+            and exact_fields(request, dict(address=0x80500208, width=2, value=0, pc=0x080D8EE8, cycle_serial=serial))
             and exact_fields(power, dict(address=0x80000318, width=2, value=0x1000, pc=0x080D8EF2))
             and power.get('virtual_input_sha256') == digest(request)
             and type(request.get('source_history_sha256')) is str
@@ -144,7 +155,7 @@ class OpaqueAFEShutdownClear:
             and all(type(power.get(k)) is str and len(power[k]) == 64 for k in
                     ('before_power_sha256', 'after_power_sha256')),
             'single selected zero and the accepted native W1S output must share actual provenance')
-        guard(exact_fields(operation, dict(cycle_serial=12))
+        guard(exact_fields(operation, dict(cycle_serial=serial))
             and operation.get('operation', {}).get('completed') is True
             and exact_fields(operation['operation'].get('operation_partial_word'),
                 dict(representative=1, known_mask=1, unknown_mask=0xFFFE))

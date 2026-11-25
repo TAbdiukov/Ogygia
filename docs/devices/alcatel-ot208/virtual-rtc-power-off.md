@@ -100,3 +100,39 @@ The separate normal shared-window/CLI stop and flush handling is tested by
 its host-facing suite. These headless native checks establish the explicit
 virtual power cut and durable-data boundary, not physical PMIC acknowledgment,
 physical keyboard input, DSP algorithms or hardware timing accuracy.
+
+## TEST SIM shutdown
+
+**CONFIRMED.** Held End from `native-sim-sos-clear-idle54-20261104-182200/bounded_normal.ppst`
+starts native shutdown from Idle/Searching with 139 completed TEST SIM
+transactions. MED `157C` stops the current player, and the native allocator
+stores a width-four zero over player `127D8` at `080D4D94`. The queued
+halfword zero then executes at `080D8EAA` with the registry empty. The
+firmware later reopens the same allocation for the seven-track `Feeling_Off`
+resource `99`. Its independent epoch 5 stop consumes seven bounded virtual
+notifications, finishes native state 2, and drains AM cursor 9 to 10. The two
+existing virtual analog-off inputs remain tied to their own actual queued
+halfword stores and retain the low-five-bit authority mask.
+
+The native SIM task writes halfword 0 to `80140000` at `080F6A4A` after
+arming SIMOFF, then halfword 1 to `80140034` at `080F6A52`. The guarded
+second deactivation accepts that empty FIFO flush while the existing virtual
+SIMOFF timer is pending. The timer expires after 8,000 device ticks in this
+run. The native driver reads SIMOFF and masks its IRQ. The card goes off at
+139 transactions with no active exchange. Physical SIM timing remains
+**UNKNOWN**.
+
+All seven native shutdown checkpoints and both RTC halfword stores follow.
+The final `BBPU=4308` store at `080DC686` leaves the emulator at `080DC688`
+with native storage quiescent. The saved result is
+`sim-power-off-full-20261126/boundary.ppst` with SHA-256
+`dda4fdf517a7d8f7f430d73fae8d74e64ff372e39d7f7f8dbf3a0f94cab708eb`.
+The uninterrupted run and the resumed cleanup replay both stop at
+233,888,152 CPU admissions and device tick 472,243,801.
+The standby replay and durable-storage regression use the external standby
+archive via `OT208_SIM_SHUTDOWN_STANDBY_STATE`.
+
+Select `profiles/ot208-unlocked-shutdown.toml` for no-SIM shutdown. For the
+local TEST SIM, add `--set sim_policy=virtual-card --set sim_shutdown_policy=strict --set sim_retry_policy=strict`.
+Hold End from standby. Use `--storage` with a separate external file to
+retain the phone's data across launches.

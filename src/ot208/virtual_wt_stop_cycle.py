@@ -58,7 +58,14 @@ class VirtualWTStopCycle(VirtualWTStopService):
         self._shutdown_enqueue = self._shutdown_dequeue_store = self._shutdown_dequeue = None
 
     def _ready(self):
-        return all(_matches(fn(), dict(issued_notifications=7, native_state2_observed=True)) for fn in self._previous_stops)
+        stops, _ = self._history()
+        return all(_matches(fn(), dict(issued_notifications=7, native_state2_observed=True)) for fn in stops)
+
+    def _history(self):
+        return self._previous_stops, self._previous_starts
+
+    def _prior_stop_byte(self, stop):
+        return wt_cycle_object.stop_byte(stop) if wt_cycle_object.descriptor(self) is not None else STOP_BYTE
 
     def _code(self):
         super()._code()
@@ -90,11 +97,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
     def _parents(self):
         if self._pre is not None:wt_pending_tone.validate(self)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
-        stops, starts = tuple(fn() for fn in self._previous_stops), tuple(fn() for fn in self._previous_starts)
+        previous_stops, previous_starts = self._history()
+        stops, starts = tuple(fn() for fn in previous_stops), tuple(fn() for fn in previous_starts)
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
             and len(starts) == len(stops), 'native epoch serial or immutable prior history prefix changed')
         fixed_stops, fixed_starts = [], []
-        initial = wt_cycle_object.descriptor(self) is not None
         for stop in stops:
             _guard(_matches(stop, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
@@ -104,7 +111,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
                     notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(stop['virtual_inputs'])),
                 'a prior independent seven-event stop budget or native request was reset or changed')
             for key, expected in (
-                ('captured_native_stop_clear', dict(address=wt_cycle_object.stop_byte(stop) if initial else STOP_BYTE,
+                ('captured_native_stop_clear', dict(address=self._prior_stop_byte(stop),
                     width=1, value=0, pc=0x0813D390)),
                 ('captured_native_control3', dict(address=CONTROL, width=2, value=3, pc=0x080DCCA8)),
                 ('captured_pending_vbi839', dict(address=VBI_STOP, width=2, value=0x839, pc=0x080D9844))):
@@ -398,9 +405,10 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def snapshot(self):
         state = super().snapshot()
+        stops, starts = self._history()
         state.update(cycle_serial=self.cycle_serial,
             policy='EXPLICIT VIRTUAL POLICY: seven notifications/42 reads for this fresh native playing-stop epoch',
-            previous_stop_count=len(self._previous_stops), previous_start_count=len(self._previous_starts),
+            previous_stop_count=len(stops), previous_start_count=len(starts),
             native_shutdown_enqueue=deepcopy(self._shutdown_enqueue), native_shutdown_dequeue=deepcopy(self._shutdown_dequeue),
             native_shutdown_stores=deepcopy(self._shutdown_stores), native_shutdown_dequeue_store=deepcopy(self._shutdown_dequeue_store),
             am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot,

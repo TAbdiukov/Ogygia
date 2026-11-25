@@ -467,11 +467,11 @@ class AnalogAudioPowerRequest:
         proof=request['proof']
         hashes=('stop_request_sha256','stop_history_sha256','shutdown_history_sha256',
                 'source_analog_history_sha256','predecessor_history_sha256')
-        from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END
+        from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END, RELEASED_SHUTDOWN
         fields = set(hashes) | {'cycle_serial', 'native_register_queue_before', 'native_register_queue_after', 'device_tick'}
         game_fields = {'purpose', 'native_am_cursor_after'}
         _guard(type(proof) is dict and (set(proof) == fields
-            or set(proof) == fields | game_fields and proof['purpose'] in (GAME_START, PREVIEW_END)
+            or set(proof) == fields | game_fields and proof['purpose'] in (GAME_START, PREVIEW_END, RELEASED_SHUTDOWN)
             and type(proof['native_am_cursor_after']) is int and 0 < proof['native_am_cursor_after'] <= 0xFFFFFFFF)
             and all(type(proof.get(k)) is str and len(proof[k])==64
                 and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)

@@ -75,12 +75,17 @@ class NativeAudioBridge:
 
     def _shutdown_source(self, owner, request, commit):
         """The distinct native catalog/caller source, never stale Wood metadata."""
-        if not (_matches(owner, dict(phase='native-feeling-off-start',program_serial=13,resource_id=0x99))
+        serial = owner.get('program_serial')
+        if not (type(serial) is int and serial >= 5
+                and _matches(owner, dict(phase='native-feeling-off-start',resource_id=0x99))
                 and _matches(request, dict(source='continuously-observed-native-feeling-off-start-store',
-                    program_serial=13,resource_id=0x99))):
+                    program_serial=serial,resource_id=0x99))):
             raise ValueError('Shutdown audio requires its separate real resource99 request')
+        player = self._u32(FRAME_SP+0x14)
         frame = struct.pack('<9I',0x0828AC8E,0x355,2,0,0xFFFFFFFF,2,0,0x11,0x081B623F)
-        if (self._ordinary(FRAME_SP+0x6C,36) != frame
+        if (player not in (0x12748, 0x127D8) or self._u32(0x6B624) != player
+                or self._ordinary(player, 4) != b'\x03\0\x01\x64'
+                or self._ordinary(FRAME_SP+0x6C,36) != frame
                 or self._u32(FRAME_SP+0x94) != 0x10E68
                 or self._u32(FRAME_SP+0xA4) != 0x081B6713
                 or self._ordinary(0x1C9EC,12) != struct.pack('<3I',0x0828AC8E,0x355,1)
@@ -127,11 +132,11 @@ class NativeAudioBridge:
             raise ValueError('Audio request/commit clocks regressed')
         if not pre['kernel_clock'] == request['kernel_clock'] == commit['kernel_clock']:
             raise ValueError('Audio request/commit native kernel changed')
-        if self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
-            raise ValueError('Native MIDI playing handle/format state changed')
         if (owner.get('phase') == 'native-feeling-off-start'
                 or request.get('source') == 'continuously-observed-native-feeling-off-start-store'):
             return self._shutdown_source(owner,request,commit)
+        if self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
+            raise ValueError('Native MIDI playing handle/format state changed')
         from .wt_cycle_object import catalog_asset
         catalog = catalog_asset(self._image, catalog_stop) if catalog_stop is not None else None
         if catalog is not None:

@@ -23,7 +23,6 @@ def _retained_program(current,source):
 
 class VirtualShutdownFinalOffInput:
     _ordinary=VirtualCommandedOffInput._ordinary
-    _code_context=VirtualCommandedOffInput._code_context
     preflight_native_power_output=VirtualCommandedOffInput.preflight_native_power_output
     observe_native_power_output=VirtualCommandedOffInput.observe_native_power_output
 
@@ -43,32 +42,38 @@ class VirtualShutdownFinalOffInput:
     @property
     def sequence_pending(self):return False
 
+    def _code_context(self):
+        request=self._stop()['request']
+        VirtualCommandedOffInput._code_context(self,stopped_player=request['address']-1)
+
     def _metadata(self):
         s=dict(zero=self._zero(),stop=self._stop(),off=self._off(),low2=self._low2(),
             operation=self._operation(),analog=self._analog(),afe=self._afe(),power=self._power())
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
         record=s['zero'].get('captured_request');p=record.get('proof')if type(record)is dict else None
-        guard(matches(s['zero'],common|dict(program_serial=13,resource_id=0x99,mcu_final_zero_requests=1,
+        serial=s['zero'].get('program_serial')
+        guard(type(serial)is int and serial>=5
+            and matches(s['zero'],common|dict(resource_id=0x99,mcu_final_zero_requests=1,
                 representative=0,known_mask=31,unknown_mask=0xFFE0))
             and matches(record,dict(address=ADDRESS,width=2,value=0,pc=0x080D8EAA))
-            and matches(p,dict(program_serial=13,resource_id=0x99))
+            and matches(p,dict(program_serial=serial,resource_id=0x99))
             and s['analog'].get('captured_shutdown_audio_final_zero')==record
             and matches(s['analog'],common|dict(authored_configuration_word=0,mcu_shutdown_audio_final_zero_requests=1))
             and s['analog'].get('partial_control_word')==dict(representative=0,known_mask=31,unknown_mask=0xFFE0)
             and type(self._word())is int and self._word()==0,
             'one actual resource99 queued zero must precede this distinct input')
-        guard(matches(s['stop'],common|dict(cycle_serial=13,resource_id=0x99,issued_notifications=7,
+        cursor=s['stop'].get('native_shutdown_dequeue',{}).get('cursor')
+        guard(type(cursor)is int and matches(s['stop'],common|dict(cycle_serial=serial,resource_id=0x99,issued_notifications=7,
                 completed_native_tick_events=7,native_state2_observed=True,invalidating_stop_write=None))
             and p['stop_request_sha256']==digest(s['stop'].get('request'))
-            and matches(s['off'],common|dict(cycle_serial=13,completed=True,known_mask=3,unknown_mask=0xFFFC))
-            and matches(s['low2'],common|dict(program_serial=13,resource_id=0x99,completed=True,
+            and matches(s['off'],common|dict(cycle_serial=serial,completed=True,known_mask=3,unknown_mask=0xFFFC))
+            and matches(s['low2'],common|dict(program_serial=serial,resource_id=0x99,completed=True,
                 representative=28,known_mask=31,unknown_mask=0xFFE0))
-            and matches(s['operation'],common|dict(cycle_serial=13,completed=True,phase='complete'))
+            and matches(s['operation'],common|dict(cycle_serial=serial,completed=True,phase='complete'))
             and s['operation'].get('operation',{}).get('operation_partial_word')==dict(representative=1,known_mask=1,unknown_mask=0xFFFE)
             and matches(s['afe'],common|dict(pending_engine_request=True,shared_operation_bus_word=1))
-            and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,26,26)
-            and self._ordinary(0x45B7C,40)==struct.pack('<10I',*p['native_queue_after'])
-            and p['native_queue_after'][:2]==[25,25],
+            and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,cursor,cursor)
+            and self._ordinary(0x45B7C,40)==struct.pack('<10I',*p['native_queue_after']),
             'fresh resource99 stop/partial cleanup/operation1 or consumed final-zero queue changed')
         return s
 
@@ -77,7 +82,8 @@ class VirtualShutdownFinalOffInput:
         if self._zero().get('mcu_final_zero_requests')!=1:return None
         guard(all(type(v)is int for v in(address,width,pc,sp))
             and(address,width,pc,sp)==(ADDRESS,2,READ_PC,FRAME_SP),'only the exact final H16 consumer is selected')
-        self._code_context();s=self._metadata();before=self._zero_regs()
+        s=self._metadata();before=self._zero_regs()
+        self._code_context()
         guard(type(before)is tuple and len(before)==16 and all(type(v)is int for v in before),
             'the actual observed CPUzero lost its native register frame')
         expected=list(before)
@@ -89,15 +95,16 @@ class VirtualShutdownFinalOffInput:
         tick=self._clock();guard(type(tick)is int and tick>=s['zero']['captured_request']['proof']['device_tick'],
             'input predates its actual native output')
         self._sources=deepcopy(s)
-        self._input=dict(address=ADDRESS,width=2,value=0,pc=READ_PC,device_tick=tick,cycle_serial=13,
-            program_serial=13,resource_id=0x99,entry_registers=list(entry),source_history_sha256=digest(s),
+        serial=s['zero']['program_serial']
+        self._input=dict(address=ADDRESS,width=2,value=0,pc=READ_PC,device_tick=tick,cycle_serial=serial,
+            program_serial=serial,resource_id=0x99,entry_registers=list(entry),source_history_sha256=digest(s),
             zero_request_sha256=digest(s['zero']['captured_request']))
         return 0  # Explicit single virtual test; authority remains low5 known only.
 
     def snapshot(self):
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False,
             policy='EXPLICIT VIRTUAL INPUT: one post-resource99-final-zero test0; no physical completion',
-            program_serial=13,resource_id=0x99,issued_test_inputs=int(self._input is not None),
+            program_serial=self._zero()['program_serial'],resource_id=0x99,issued_test_inputs=int(self._input is not None),
             input=deepcopy(self._input),captured_native_power_output=deepcopy(self._power_output),
             source_history_sha256=digest(self._sources)if self._sources is not None else None,
             retained_control_known_mask=31,retained_control_unknown_mask=0xFFE0)
@@ -108,9 +115,10 @@ class VirtualShutdownFinalOffInput:
             if self._sources is not None or self._power_output is not None:raise ValueError('Unissued final input has history')
             return
         i=self._input;s=self._sources
+        serial=self._zero()['program_serial']
         if not(self.enabled and type(s)is dict and set(s)=={'zero','stop','off','low2','operation','analog','afe','power'}
             and all(type(v)is dict for v in s.values())and matches(i,dict(address=ADDRESS,width=2,value=0,pc=READ_PC,
-            cycle_serial=13,program_serial=13,resource_id=0x99))and i.get('source_history_sha256')==digest(s)
+            cycle_serial=serial,program_serial=serial,resource_id=0x99))and i.get('source_history_sha256')==digest(s)
             and i.get('zero_request_sha256')==digest(s['zero']['captured_request'])
             and type(i.get('entry_registers'))is list and len(i['entry_registers'])==16
             and all(type(v)is int for v in i['entry_registers'])
@@ -145,8 +153,10 @@ class OpaqueAFEFinalShutdownClear(OpaqueAFEShutdownClear):
 
     def _context(self):
         flags=bytes(8)if self._flag_store else bytes.fromhex('0000000001000000')
-        guard(self._ordinary(0x45B74,8)==flags and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,26,26)
-            and self._ordinary(0x45B7C,40)==struct.pack('<10I',25,25,ADDRESS,0,ADDRESS,255,ADDRESS,0,ADDRESS,255)
+        cursor=self._operation()['captured_am_dequeue']['consumer_after']+1
+        queue=self._analog()['captured_shutdown_audio_final_zero']['proof']['native_queue_after']
+        guard(self._ordinary(0x45B74,8)==flags and self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,cursor,cursor)
+            and self._ordinary(0x45B7C,40)==struct.pack('<10I',*queue)
             and self._ordinary(FRAME_SP+0x10,24)==struct.pack('<6I',ADDRESS,0,0x45BAC,1,0x580002A4,0x080D9785)
             and self._ordinary(FRAME_SP+0x44,4)==struct.pack('<I',0x40003255),
             'actual final resource99 queue/flag/caller changed')
@@ -154,13 +164,14 @@ class OpaqueAFEFinalShutdownClear(OpaqueAFEShutdownClear):
     def _metadata(self):
         off,operation,analog,afe=self._off(),deepcopy(self._operation()),self._analog(),deepcopy(self._afe())
         request,power=off.get('input'),off.get('captured_native_power_output')
+        serial=off.get('program_serial')
         expected=0 if self._board_store and self._global_store else 1
-        guard(matches(off,dict(enabled=True,program_serial=13,resource_id=0x99,issued_test_inputs=1))
-            and matches(request,dict(address=ADDRESS,width=2,value=0,pc=READ_PC,cycle_serial=13,resource_id=0x99))
+        guard(type(serial)is int and serial>=5 and matches(off,dict(enabled=True,resource_id=0x99,issued_test_inputs=1))
+            and matches(request,dict(address=ADDRESS,width=2,value=0,pc=READ_PC,cycle_serial=serial,resource_id=0x99))
             and matches(power,dict(address=0x80000318,width=2,value=0x1000,pc=0x080D8EF2))
             and power.get('virtual_input_sha256')==digest(request)
             and request.get('zero_request_sha256')==digest(analog.get('captured_shutdown_audio_final_zero'))
-            and matches(operation,dict(cycle_serial=13,completed=True,phase='complete'))
+            and matches(operation,dict(cycle_serial=serial,completed=True,phase='complete'))
             and operation.get('operation',{}).get('operation_partial_word')==dict(representative=1,known_mask=1,unknown_mask=0xFFFE)
             and matches(analog,dict(authored_configuration_word=0,mcu_shutdown_audio_final_zero_requests=1))
             and analog.get('partial_control_word')==dict(representative=0,known_mask=31,unknown_mask=0xFFE0)
@@ -191,7 +202,8 @@ class OpaqueAFEFinalShutdownClear(OpaqueAFEShutdownClear):
             and type(saved['sources'])is tuple and len(saved['sources'])==4
             and saved['afe']==saved['sources'][3]and digest(saved['sources'])==self._parents
             and self._off()==saved['sources'][0]
-            and matches(saved['sources'][1],dict(cycle_serial=13,completed=True,phase='complete')),
+            and matches(saved['sources'][1],dict(cycle_serial=saved['sources'][0]['program_serial'],
+                completed=True,phase='complete')),
             'final retirement lacks its actual completed source/store/flag/clobber history')
         expected=deepcopy(saved['afe']);expected['shared_operation_bus_word']=0
         guard(self._afe()==expected and type(self.backing.get(0x80400020))is int and self.backing[0x80400020]==0,
@@ -199,7 +211,7 @@ class OpaqueAFEFinalShutdownClear(OpaqueAFEShutdownClear):
         return dict(source_afe=deepcopy(saved['afe']),captured_clear=self.snapshot())
 
     def snapshot(self):
-        result=super().snapshot();result.update(program_serial=13,resource_id=0x99,
+        result=super().snapshot();result.update(program_serial=self._off()['program_serial'],resource_id=0x99,
             phase='native-resource99-final-afe-clear')
         return result
 
@@ -214,9 +226,10 @@ def retained_afe_view(afe,word,receipt):
     if receipt is None:return afe,word
     guard(type(receipt)is dict and set(receipt)=={'source_afe','captured_clear'},'invalid final AFE retirement receipt')
     old,clear=receipt['source_afe'],receipt['captured_clear']
-    guard(matches(clear,dict(enabled=True,issued=True,completed=True,operation_board_store_validated=True,
+    guard(type(clear)is dict and type(clear.get('program_serial'))is int and clear['program_serial']>=5
+        and matches(clear,dict(enabled=True,issued=True,completed=True,operation_board_store_validated=True,
             operation_global_store_observed=True,ordinary_flag_store_observed=True,known_mask=1,unknown_mask=0xFFFE,
-            program_serial=13,resource_id=0x99,phase='native-resource99-final-afe-clear'))
+            resource_id=0x99,phase='native-resource99-final-afe-clear'))
         and clear.get('operation_partial_word')==dict(representative=0,known_mask=1,unknown_mask=0xFFFE)
         and matches(old,dict(shared_operation_bus_word=1))and type(word)is int and word==0,
         'a past operation1 needs the separate actual final bit0-clear proof')

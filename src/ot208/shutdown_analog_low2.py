@@ -15,8 +15,12 @@ def checked_publication(analog,word,request):
         'authority requires this exact resource99 same-word native low2 clear')
     p=request['proof'];hashes={'stop_request_sha256','nonzero_read_sha256','source_analog_sha256',
         'shutdown_ff_sha256','native_frame_sha256','native_queue_sha256'}
+    ff=analog.get('captured_shutdown_audio_ff') if type(analog)is dict else None
+    program=ff.get('proof') if type(ff)is dict else None
     _guard(type(p)is dict and set(p)==hashes|{'program_serial','resource_id'}
-        and matches(p,dict(program_serial=13,resource_id=0x99))
+        and type(p.get('program_serial'))is int and p['program_serial']>=5
+        and matches(program,dict(program_serial=p['program_serial'],resource_id=0x99))
+        and matches(p,dict(resource_id=0x99))
         and all(type(p.get(k))is str and len(p[k])==64
             and all(c in '0123456789abcdef'for c in p[k])for k in hashes),
         'authority requires typed actual source/request/frame identities')
@@ -75,11 +79,14 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
         self._final_afe=callback
 
     def _context(self):
-        _guard(self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,26,26)
-            and self._ordinary(0x45BAC+24,8)==struct.pack('<2I',0x080D97F5,0)
+        stop=self._wt();cursor=stop['native_shutdown_dequeue']['cursor'];slot=stop['shutdown_slot']
+        player=stop['request']['address']-1
+        ff_queue=self._power()['captured_request']['proof']['native_register_queue_after']
+        _guard(self._ordinary(0x45BAC,16)==struct.pack('<4I',0,0,cursor,cursor)
+            and self._ordinary(slot,8)==struct.pack('<2I',0x080D97F5,0)
             and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000')
-            and self._ordinary(0x12748,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04'
-            and self._queue()==struct.pack('<10I',24,24,ADDRESS,0,ADDRESS,255,ADDRESS,0,ADDRESS,255)
+            and self._ordinary(player,2)==b'\x02\0'and self._ordinary(0x6B63C,2)==b'\x04\x04'
+            and self._queue()==struct.pack('<10I',*ff_queue)
             and self._ordinary(0x45B7C,40)==self._queue(),
             'resource99 consumed native callback, ring, flags or retained register queue changed')
         _guard(all(self._u32(FRAME_SP+o)==v for o,v in((0x20,0x45B74),(0x34,0x080E9673),
@@ -95,13 +102,15 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
             from .shutdown_final_zero import retained_low2_view
             analog,word=retained_low2_view(analog,word,self._zero_successor())
         source=self._source_analog if self._source_analog is not None else analog
+        serial=stop.get('cycle_serial')
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
-        _guard(matches(first,common|dict(scope='actual-native-feeling-off-stop13',program_serial=13,resource_id=0x99,
+        _guard(type(serial)is int and serial>=5
+            and matches(first,common|dict(scope=f'actual-native-feeling-off-stop{serial}',program_serial=serial,resource_id=0x99,
                 issued=True,completed=True,known_mask=31,unknown_mask=0xFFE0))
-            and matches(stop,common|dict(cycle_serial=13,program_serial=13,resource_id=0x99,
+            and matches(stop,common|dict(program_serial=serial,resource_id=0x99,
                 issued_notifications=7,completed_native_tick_events=7,event_stage=7,native_state2_observed=True,
                 invalidating_stop_write=None))
-            and matches(off,common|dict(cycle_serial=13,completed=True,known_mask=3,unknown_mask=0xFFFC,
+            and matches(off,common|dict(cycle_serial=serial,completed=True,known_mask=3,unknown_mask=0xFFFC,
                 stop_request_sha256=_digest(stop.get('request'))))
             and matches(ff,common|dict(mcu_shutdown_audio_ff_requests=1,known_mask=31,unknown_mask=0xFFE0))
             and matches(afe,common|dict(mcu_start_requests=1,pending_engine_request=True,shared_operation_bus_word=1))
@@ -123,7 +132,7 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
         result=super().read_override(*args,**kwargs)
         if result is not None:
             self._publication=dict(address=ADDRESS,width=2,value=28,pc=STORE_PC,proof=dict(
-                program_serial=13,resource_id=0x99,stop_request_sha256=_digest(self._wt()['request']),
+                program_serial=self._wt()['cycle_serial'],resource_id=0x99,stop_request_sha256=_digest(self._wt()['request']),
                 nonzero_read_sha256=_digest(self._first()),source_analog_sha256=_digest(self._source_analog),
                 shutdown_ff_sha256=_digest(self._source_analog['captured_shutdown_audio_ff']),
                 native_frame_sha256=sha256(self._frame).hexdigest(),native_queue_sha256=_digest(list(struct.unpack('<10I',self._queue())))))
@@ -165,7 +174,7 @@ class OpaqueShutdownAnalogLow2Clear(OpaqueAnalogAudioPowerLow2Clear):
         except Trap as error:raise ValueError('Invalid resource99 partial source: '+str(error))from error
 
     def snapshot(self):
-        result=super().snapshot();result.update(program_serial=13,resource_id=0x99,
+        result=super().snapshot();result.update(program_serial=self._wt()['cycle_serial'],resource_id=0x99,
             policy='CPU OUTPUT CONFINEMENT: resource99 native low2 clear; upper11 remain unknown',
             captured_partial_output=deepcopy(self._publication)if self._global_store else None)
         return result

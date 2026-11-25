@@ -119,6 +119,10 @@ class VirtualWTStopService:
                    'native request, ISR, task, stop or completion code changed')
 
     def _registered(self):
+        self._registered_player()
+        validate_startup_allocation(self, self._object_address())
+
+    def _registered_player(self):
         object_ = self._object_address()
         _guard(self._ordinary(0xE5D8 + 31, 1) == b'\x1F'
                and self._ordinary(0x40005FA4 + 31 * 12, 12)
@@ -131,8 +135,6 @@ class VirtualWTStopService:
             0, 0, 0x7FFFFFFF, 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
                and self._u16(object_ + 0x28) == 1,
                'the actual first native synth object or callbacks changed')
-        validate_startup_allocation(self, object_)
-
     def _object_address(self):
         return object_address(self)
 

@@ -2353,6 +2353,9 @@ class OT208Machine(CoreMachine):
                         clock=self.device_clock, on_irq=self.sim_irq_changed,
                         on_activation=self.board.sim_startup.record_external_control_write,
                         dma_snapshot=lambda: self.sim_dma.snapshot(),
+                        shutdown_cleanup=lambda: (self.opaque_afe_final_shutdown_clear.snapshot()
+                            if self.profile.shutdown_final_policy == 'virtual-resource99-final-off'
+                            and self.opaque_afe_final_shutdown_clear is not None else None),
                         instructions_per_qbit=p.tdma_divisor, enabled=True)
                     self.sim_dma = SIMDMAChannel(self.firmware.data,
                         memory_read=self.read, registers=lambda n: self.cpu.reg(n),
@@ -2785,6 +2788,11 @@ class OT208Machine(CoreMachine):
                 operation = epoch.program._operation.snapshot()
                 if epoch.program.snapshot().get('completed') is True and operation.get('completed') is True:
                     return dict(cycle_serial=epoch.program.cycle_serial, operation=operation)
+        seed = self.native_audio_programming_cycle
+        if seed is not None and seed.snapshot().get('completed') is True:
+            operation = seed._operation.snapshot()
+            if operation.get('completed') is True:
+                return dict(cycle_serial=4, operation=operation)
         return None
 
     def install_commanded_shutdown_policy(self):
@@ -2956,7 +2964,7 @@ class OT208Machine(CoreMachine):
             memory_read=self.read,registers=lambda n:self.cpu.reg(n),
             sherif_snapshot=self.board.sherif.snapshot,
             record_partial=lambda **kwargs:self.board.sherif.record_audio_ctrl2_cycle_clear(
-                **kwargs,cycle_serial=13,request_sha256=wt_request_digest(stop.snapshot()['request'])),
+                **kwargs,cycle_serial=stop.cycle_serial,request_sha256=wt_request_digest(stop.snapshot()['request'])),
             word_known_mask=self.board.sherif.word_known_mask,stop_snapshot=stop.snapshot,
             prior_clear_snapshots=tuple(lambda n=n:self.shutdown_clear_history(n)for n in range(12)),enabled=True)
         self.opaque_shutdown_analog_power=OpaqueShutdownAnalogPowerRead(self.firmware.data,
@@ -3197,6 +3205,8 @@ class OT208Machine(CoreMachine):
                 self.trace('boot', 'native_second_keytone_start_wait', **after)
 
     def observe_wt_stop_instruction(self, uc, address, width, user):
+        if self.is_shutdown_asset_stop(address):
+            return
         service = self.virtual_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
@@ -3252,6 +3262,8 @@ class OT208Machine(CoreMachine):
         self._second_wt_stop_write_hook = (stop_byte, hook)
 
     def observe_second_wt_stop_instruction(self, uc, address, width, user):
+        if self.is_shutdown_asset_stop(address):
+            return
         service = self.virtual_second_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
@@ -3305,6 +3317,8 @@ class OT208Machine(CoreMachine):
         self._third_wt_stop_write_hook = (stop_byte, hook)
 
     def observe_third_wt_stop_instruction(self, uc, address, width, user):
+        if self.is_shutdown_asset_stop(address):
+            return
         service = self.virtual_third_wt_stop_service
         before = service.next_deadline()
         if self._check_opaque(service.observe_native_instruction, address):
@@ -3371,10 +3385,14 @@ class OT208Machine(CoreMachine):
                     self.observe_wt_stop_cycle_store, begin=interval[0], end=interval[1])
         self._wt_stop_cycle_retired_stop_hooks = retained
 
+    def is_shutdown_asset_stop(self, address):
+        stop = getattr(self, 'virtual_shutdown_wt_stop', None)
+        return stop is not None and stop.claims_native_stop(address)
+
     def observe_wt_stop_cycle_instruction(self, uc, address, width, user):
         manager = self.audio_runtime_epochs
         before = manager.next_deadline()
-        if self._check_opaque(manager.observe_native_instruction, address):
+        if not self.is_shutdown_asset_stop(address) and self._check_opaque(manager.observe_native_instruction, address):
             if address == 0x080E90CE:
                 self.rebind_wt_stop_cycle_write_hook()
             if address == 0x080E90D0:
@@ -3388,7 +3406,9 @@ class OT208Machine(CoreMachine):
         if stop is not None:
             before=stop.next_deadline()
             if self._check_opaque(stop.observe_native_instruction,address):
-                if address==0x080E90D0:native_audio_bridge.observe_native_stop(self,stop)
+                if address==0x080E90D0:
+                    self.opaque_shutdown_audio_off_cycle.cycle_serial=stop.cycle_serial
+                    native_audio_bridge.observe_native_stop(self,stop)
                 if stop.next_deadline()!=before:self.request_deadline_reschedule()
 
     def observe_wt_stop_cycle_store(self, uc, access, address, width, value, user):

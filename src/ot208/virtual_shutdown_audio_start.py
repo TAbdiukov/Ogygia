@@ -92,7 +92,9 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         return request,state['retained_zero']
 
     def _ready(self):
-        return matches(self._program(),dict(cycle_serial=13,phase='complete',completed=True))
+        program = self._program()
+        serial = program.get('cycle_serial')
+        return type(serial) is int and serial >= 5 and matches(program,dict(phase='complete',completed=True))
 
     def _pending_ff_proof(self,*unused):return None
 
@@ -113,16 +115,17 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         from .analog_shutdown_audio_ff import retained_zero_view
         analog,_=retained_zero_view(analog,analog.get('authored_configuration_word'),successor)
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
-        guard(matches(program,common|dict(cycle_serial=13,phase='complete',completed=True,
+        serial = program.get('cycle_serial')
+        guard(type(serial) is int and serial >= 5 and matches(program,common|dict(phase='complete',completed=True,
                 invalidating_native_observation=None))
             and matches(program.get('shutdown_asset'),dict(resource_id=0x99,resource_name='Feeling_Off_mid',
                 asset_address=0x0828AC8E,asset_size=0x355,smf_track_count=7,native_argument=2))
             and matches(program.get('captured_native_request'),dict(
-                source='continuously-observed-native-shutdown-asset-first-FIR-store',cycle_serial=13)),
+                source='continuously-observed-native-shutdown-asset-first-FIR-store',cycle_serial=serial)),
             'the distinct real resource99 programming request is incomplete or changed')
         notification=program.get('captured_notification');proof=notification.get('proof') if type(notification) is dict else None
         guard(matches(notification,dict(address=0x80320004,width=2,value=0x838,pc=0x08184B86))
-            and matches(proof,dict(cycle_serial=13,retained_mcu_playback_control=3))
+            and matches(proof,dict(cycle_serial=serial,retained_mcu_playback_control=3))
             and all(proof.get(key) == _digest(program.get(source)) for key,source in
                 (('request_sha256','captured_native_request'),('enqueue_sha256','captured_am_enqueue'),
                  ('dequeue_sha256','captured_am_dequeue'),('fir_sha256','fir'),('med_sha256','med'),
@@ -132,15 +135,18 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
             and len(proof.get('native_parameter_prefix',[])) == 9,
             'resource99 lacks its actual FIR/MED/native-queue/known0-clobber/nine-prefix/838 receipts')
         guard(type(prior) is dict and set(prior) == {'stops','starts','pending_start'}
-            and type(prior['stops']) in (list,tuple) and len(prior['stops']) == 12
-            and type(prior['starts']) in (list,tuple) and len(prior['starts']) == 11,
-            'all twelve previous stops and eleven completed starts must remain independently retained')
+            and type(prior['stops']) in (list,tuple) and len(prior['stops']) == serial-1
+            and type(prior['starts']) in (list,tuple) and len(prior['starts']) == serial-2,
+            'all previous stops and completed starts must remain independently retained')
         normalized_prior=deepcopy(prior)
         for stop in prior['stops']:
+            request = stop.get('request')
+            stop_byte = request.get('address') if type(request) is dict else None
             guard(matches(stop,common|dict(recorded_native_stop_requests=1,issued_notifications=7,
                     completed_native_tick_events=7,native_state2_observed=True))
                 and type(stop.get('virtual_inputs')) is list and len(stop['virtual_inputs']) == 7
-                and stop.get('invalidating_stop_write') == dict(address=0x12749,width=1,value=0,pc=0x080E8F50),
+                and type(stop_byte) is int
+                and stop.get('invalidating_stop_write') == dict(address=stop_byte,width=1,value=0,pc=0x080E8F50),
                 'a prior stop budget/request was reset, reused or reinterpreted')
         invalid=dict(address=ADDRESS,width=2,value=1 if after_request else 3,
                      pc=REQUEST_PC if after_request else 0x080DCCA8)
@@ -185,9 +191,10 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
                 and self._ordinary(0x45B7C,40)==struct.pack('<10I',*request['proof']['native_register_queue_after']),
                 'captured Feeling_Off FF permits only its exact forward first-wait return/reply queue24/24')
             return
-        guard(self._ordinary(0x45B74,8) == bytes.fromhex('0001000000000000')
-            and self._ordinary(0x45B7C,40) == struct.pack('<10I',23,23,0x80500208,0,
-                0x80500208,0xFF,0x80500208,0,0x80500208,0xFF),
+        queue = self._program().get('native_queue_baseline', {}).get('register_queue_words')
+        guard(type(queue) is list and len(queue) == 10
+            and self._ordinary(0x45B74,8) == bytes.fromhex('0001000000000000')
+            and self._ordinary(0x45B7C,40) == struct.pack('<10I', *queue),
             'resource99 needs its actual drained shutdown-zero queue; later power outputs remain diagnostic')
 
     def _history(self,expected_word):
@@ -205,6 +212,8 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         return total,recent
 
     def _context(self,pc,sp,*,phase):
+        from .analog_shutdown_queued_zero import shutdown_asset_player
+        player = shutdown_asset_player(self._zero())
         guard(type(pc) is int and self._regs(15) == pc and type(sp) is int and sp == FRAME_SP
             and self._regs(13) == FRAME_SP and self._u32(0x40006594) == MED_TCB
             and self._ordinary(MED_TCB+0xC,8) == struct.pack('<I',0x5441534B)+b'MED\0'
@@ -221,16 +230,21 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
             and self._ordinary(FRAME_SP+0x6C,36) == struct.pack('<9I',
                 0x0828AC8E,0x355,2,0,0xFFFFFFFF,2,0,0x11,0x081B623F)
             and self._u32(FRAME_SP+0x94) == 0x10E68 and self._u32(FRAME_SP+0xA4) == 0x081B6713
-            and self._ordinary(0x12748,4) == b'\x03\0\x01\x64'
+            and self._ordinary(player,4) == b'\x03\0\x01\x64'
+            and self._u32(FRAME_SP+0x14) == player
             and self._ordinary(0x1C9EC,12) == struct.pack('<3I',0x0828AC8E,0x355,1)
             and self._u32(0x1C54C+8) == 0x0828ACED and self._ordinary(0x1C54C+0x234,64) == bytes(64)
             and self._ordinary(0x6B63C,2) == bytes(2)
             and self._ordinary(0x96A38,8) == bytes.fromhex('0000010100010000')
             and self._ordinary(0x712C6,4) == bytes(4),
             'actual Feeling_Off asset/parser/caller/first native iteration changed')
-        baseline=self._program().get('native_queue_baseline',{}).get('am_words')
-        guard(type(baseline) is list and len(baseline) == 20,'actual AM24 source baseline missing')
-        current=list(baseline);current[:4]=[0x10,0,25,25];current[4:6]=[0x08184AF9,0x20040]
+        baseline=self._program().get('native_queue_baseline',{})
+        words, cursor = baseline.get('am_words'), baseline.get('am_cursor')
+        guard(type(words) is list and len(words) == 20 and type(cursor) is int
+              and 0 <= cursor < 0xFFFFFFFF, 'actual AM source baseline missing')
+        current=list(words);current[:4]=[0x10,0,cursor+1,cursor+1]
+        slot = 4+2*(cursor&7)
+        current[slot:slot+2]=[0x08184AF9,0x20040]
         guard(self._ordinary(0x45BAC,80) == struct.pack('<20I',*current),
               'current native AM25 callback is not this resource99 request')
         self._register_queue(phase)
@@ -250,14 +264,14 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         accepted=super().observe_native_request(*args,**kwargs)
         if accepted:
             self._accepted_request.update(source='continuously-observed-native-feeling-off-start-store',
-                                          program_serial=13,resource_id=0x99)
+                                          program_serial=self._program()['cycle_serial'],resource_id=0x99)
         return accepted
 
     def snapshot(self):
         state=super().snapshot()
         state.update(policy='EXPLICIT VIRTUAL POLICY: one Feeling_Off idle0 and post-native-first-Sleep2 start2',
             request_scope='one resource99 shutdown sound; every earlier audio/commanded-off budget retained',
-            phase='native-feeling-off-start',program_serial=13,resource_id=0x99)
+            phase='native-feeling-off-start',program_serial=self._program()['cycle_serial'],resource_id=0x99)
         return state
 
     def validate_state(self):
@@ -292,7 +306,7 @@ class VirtualShutdownAudioStart(VirtualSecondKeytoneStart):
         if self._request is not None:
             check(self._request == self._accepted_request
                 and matches(self._request,dict(source='continuously-observed-native-feeling-off-start-store',
-                    program_serial=13,resource_id=0x99,address=ADDRESS,width=2,value=1,pc=REQUEST_PC))
+                    program_serial=self._program()['cycle_serial'],resource_id=0x99,address=ADDRESS,width=2,value=1,pc=REQUEST_PC))
                 and self._pre.get('pc') == REQUEST_PC and self._request_commit.get('pc') == REQUEST_COMMIT
                 and self._pre.get('write_baseline') == self._idle.get('write_baseline')
                 and self._request.get('write_ordinal') == self._idle['write_baseline']+1,

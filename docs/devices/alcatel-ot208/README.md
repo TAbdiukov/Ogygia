@@ -82,8 +82,9 @@ returns and RTC power-down stores, followed by a separately labelled
 [virtual board cut](virtual-rtc-power-off.md). The powered-off state restores
 exactly and remains frozen, with Reset available in the shared window. Its
 completed NOR/virtual-record pair commits atomically and restores identical
-data at a fresh reset. `profiles/ot208-unlocked-shutdown.toml` explicitly selects
-the bounded shutdown inputs and matches this accepted state's configuration.
+data at a fresh reset. The [TEST SIM standby route](virtual-rtc-power-off.md#test-sim-shutdown)
+also shuts down after the native driver deactivates the virtual card.
+`profiles/ot208-unlocked-shutdown.toml` selects the bounded shutdown inputs.
 Other shutdown sequences remain unverified.
 
 A separate [persisted cold boot](persistent-cold-boot-evidence.md#confirmed-native-cold-home)

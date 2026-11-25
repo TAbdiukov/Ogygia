@@ -11,6 +11,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .analog_shutdown_queued_zero import live_released_shutdown_player, released_shutdown_player
 
 
 ADDRESS, READ_PC, FRAME_SP = 0x80500208, 0x080D8EE8, 0x40005C14
@@ -75,7 +76,10 @@ class VirtualCommandedOffInput:
               'native proof bytes are incomplete')
         return bytes(data)
 
-    def _code_context(self):
+    def _code_context(self, *, stopped_player=None):
+        released = released_shutdown_player(self._stop()) if stopped_player is None else None
+        if stopped_player is None:
+            stopped_player = 0x12748
         for address, size in ((0x080D8E20, 0x104), (0x080D9650, 0x164)):
             offset = address - 0x08000000
             guard(self._ordinary(address, size) == self._image[offset:offset + size],
@@ -87,7 +91,8 @@ class VirtualCommandedOffInput:
                   'copied native dispatcher or IRQ caller changed')
         guard(self._ordinary(0x96A38, 8) == bytes.fromhex('0000000000010000')
             and self._ordinary(0x712C6, 4) == bytes(4)
-            and self._ordinary(0x12748, 2) == b'\x02\0'
+            and (self._ordinary(stopped_player, 2) == b'\x02\0' if released is None
+                 else live_released_shutdown_player(self._ordinary, self._image, released))
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0000000001000000')
             and self._ordinary(FRAME_SP + 0x18, 16) == struct.pack('<4I', 0x45BAC, 1, 0x580002A4, 0x080D9785),
             'native shutdown flags, stopped object, cleared screens or callback frame changed')
@@ -111,7 +116,7 @@ class VirtualCommandedOffInput:
             'current zero must retain this exact continuously observed shutdown request')
         guard(stop.get('native_state2_observed') is True and stop.get('issued_notifications') == 7
             and stop.get('completed_native_tick_events') == 7
-            and stop.get('invalidating_stop_write') is None
+            and (stop.get('invalidating_stop_write') is None or released_shutdown_player(stop) is not None)
             and stop.get('request', {}).get('frame_sp') == 0x27FEC
             and off.get('completed') is True and off.get('stop_request_sha256') == digest(stop['request'])
             and shutdown.get('low2_clear', {}).get('completed') is True
@@ -152,6 +157,8 @@ class VirtualCommandedOffInput:
             4: 0x45B74, 5: 0x45B64, 6: 0, 7: 0, 8: 0x24, 9: 8,
             10: 0x400054B0, 11: 0x2948C, 12: 0x080D9651,
             13: FRAME_SP, 14: 0x080D9785, 15: READ_PC}
+        if released_shutdown_player(sources['stop']) is not None:
+            expected.update({8: 0x7B, 9: 0})
         guard(all(type(v) is int for v in entry) and all(entry[n] == value for n, value in expected.items())
             and (r2 is None or type(r2) is int and r2 == 0),
             'native delayed-shutdown consumer operands or exact frame differ')
@@ -245,13 +252,17 @@ class VirtualCommandedOffInput:
         # seven spent events. Retain that append-only observation separately
         # from the immutable input-time source, rather than rebasing history.
         invalidation = current_stop.get('invalidating_stop_write')
-        if invalidation != self._sources['stop'].get('invalidating_stop_write'):
-            check(self._sources['stop'].get('invalidating_stop_write') is None
+        original_stop = self._sources['stop']
+        original_invalidation = original_stop.get('invalidating_stop_write')
+        if invalidation != original_invalidation:
+            released = released_shutdown_player(original_stop)
+            stop_byte = 0x12749 if released is None else released + 1
+            check((original_invalidation is None or released is not None)
                 and type(invalidation) is dict
-                and invalidation == dict(address=0x12749, width=1, value=0, pc=0x080E8F50)
+                and invalidation == dict(address=stop_byte, width=1, value=0, pc=0x080E8F50)
                 and all(type(value) is int for value in invalidation.values()),
                 'later stop retirement is not the observed native MED open')
-            current_stop['invalidating_stop_write'] = None
+            current_stop['invalidating_stop_write'] = original_invalidation
         check(current_stop == self._sources['stop']
             and all(current() == self._sources[key] for key, current in
             (('zero', self._zero), ('off', self._off),

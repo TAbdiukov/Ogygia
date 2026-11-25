@@ -9,12 +9,13 @@ from collections import deque
 from copy import deepcopy
 from hashlib import sha256
 import json
+import struct
 
 from phoneemu.errors import Trap
 from phoneemu.sim_card import SimCard
 from .virtual_sim_no_atr import VirtualSIMNoATR, BASE, STATUS, STATUS_PC, ATIME, UNLOCKED_SHA256
 from .virtual_sim_no_atr import READ_PC,OR_PC,WRITE_PC,POST_PC,CODE_WINDOWS
-from .sim_dma import captured_sim_frame,native_sim_frame,SIM_TASK_STACK,SIM_TASK_STACK_SIZE
+from .sim_dma import captured_sim_frame,native_sim_frame,SIM_TASK_STACK,SIM_TASK_STACK_SIZE,SIM_TASK_ENTRY
 
 
 CONTROL, CONFIG, BAUD, IRQEN = BASE, BASE + 4, BASE + 8, BASE + 0x10
@@ -27,6 +28,8 @@ RW_MASKS = {CONTROL: 3, CONFIG: 0x7FF, BAUD: 0x7FF, IRQEN: 0x7FF,
 REGISTERS = (*RW_MASKS, STATUS, DATA, COUNT, SW1, SW2)
 RX, TX, T0END, SIMOFF = 2, 1, 0x80, 0x40
 FIFO_CAPACITY, MAX_RESPONSE, MAX_COMMANDS = 16, 256, 512
+PHONE_OFF_PC = 0x080F6A4A
+PHONE_OFF_FLUSH_PC = 0x080F6A52
 LEGACY_CARD_CONFIG = dict(inserted=True, operator_name='OT208 TEST', imsi='001010208000001',
                          iccid='89010000000208000001', pin='1234', pin_required=False)
 CARD_FILE_FIXTURE = 'ot208-empty-bcch16-v1'
@@ -57,11 +60,14 @@ class VirtualSIMCard(VirtualSIMNoATR):
     """
     def __init__(self, firmware_data, *, memory_read, registers, sim_snapshot,
                  second_status_snapshot, clock, on_irq, on_activation=None,
-                 instructions_per_qbit=32, dma_snapshot=None, publication_observer=None, enabled=False):
+                 instructions_per_qbit=32, dma_snapshot=None, publication_observer=None,
+                 shutdown_cleanup=None, enabled=False):
         if dma_snapshot is not None and not callable(dma_snapshot):
             raise ValueError('SIM DMA provenance callback must be callable or absent')
         if publication_observer is not None and not callable(publication_observer):
             raise ValueError('SIM publication observer must be callable or absent')
+        if shutdown_cleanup is not None and not callable(shutdown_cleanup):
+            raise ValueError('SIM phone shutdown proof must be callable or absent')
         super().__init__(firmware_data, memory_read=memory_read, registers=registers,
             sim_snapshot=sim_snapshot, second_status_snapshot=second_status_snapshot,
             clock=clock, on_irq=on_irq, on_activation=on_activation,
@@ -72,6 +78,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
         self._scheduled = None
         self._dma, self._dma_request = dma_snapshot, None
         self._publication_observer = publication_observer
+        self._shutdown_cleanup = shutdown_cleanup
+        self._phone_shutdown = None
         self._latched = self._status_reads = self._data_reads = self._data_writes = 0
         self._commands = self._atr_events = self._deactivations = 0
         self._powered = False
@@ -252,6 +260,12 @@ class VirtualSIMCard(VirtualSIMNoATR):
             elif event['kind'] == 'refill':
                 self._fill_rx()
             elif event['kind'] == 'off':
+                if self._phone_shutdown is not None:
+                    _guard(self._phone_shutdown['published_tick'] is None and self._deactivations == 1
+                           and self._phone_shutdown['flush_tick'] is not None
+                           and self._phone_shutdown['deadline'] == event['deadline'],
+                           'SIMOFF cannot replace the accepted phone shutdown command')
+                    self._phone_shutdown['published_tick'] = tick
                 self._powered = False
                 self._latched |= SIMOFF
                 self._deactivations += 1
@@ -571,6 +585,52 @@ class VirtualSIMCard(VirtualSIMNoATR):
         self._sync_irq()
         return value
 
+    def _phone_off_command(self, pc, sp, tick, deadline):
+        cleanup = self._shutdown_cleanup() if self._shutdown_cleanup is not None else None
+        legacy = self._legacy_token()
+        _guard(pc == PHONE_OFF_PC and sp == self._regs(13) == 0x247F4
+               and self._phone_shutdown is None and self._atr_events == 2
+               and type(legacy) is dict and legacy.get('phase') == 'atr-published'
+               and type(cleanup) is dict and cleanup.get('completed') is True
+               and cleanup.get('resource_id') == 0x99
+               and cleanup.get('ordinary_flag_store_observed') is True,
+               'second deactivation requires the native phone shutdown after resource99 cleanup')
+        for live, original, size in ((0x080F6A1C, 0x080F6A1C, 0x48),
+                                     (0x40001B74, 0x0827E104, 0x64)):
+            offset = original - 0x08000000
+            _guard(self._ordinary(live, size) == self._image[offset:offset+size],
+                   'native phone shutdown caller or copied timer changed')
+        task = 0x24860
+        _guard(self._ordinary(0x40006594, 4) == struct.pack('<I', task)
+               and self._ordinary(task+0xC, 8) == b'KSATSIM\0'
+               and self._ordinary(task+0x24, 4) == struct.pack('<I', SIM_TASK_STACK)
+               and self._ordinary(task+0x30, 4) == struct.pack('<I', SIM_TASK_STACK_SIZE)
+               and self._ordinary(task+0x5C, 4) == struct.pack('<I', SIM_TASK_ENTRY)
+               and all(self._regs(n) == v for n,v in ((0,0),(1,5),(4,CONTROL),(5,0),(10,SIM_TASK_STACK),(14,0x40001B9D)))
+               and self._ordinary(0x96A38, 8) == bytes.fromhex('0000000000010000')
+               and self._ordinary(0x712C6, 4) == bytes(4)
+               and self._ordinary(0x42EBC, 1) == b'\5'
+               and self._registers[CONTROL] == 1 and self._registers[IRQEN] == SIMOFF
+               and list(self._history)[-3:] == [dict(operation=op,address=addr,width=2,value=v,pc=src)
+                   for op,addr,v,src in (('write',IRQEN,0,0x080F6A3A),('write',IRQEN,SIMOFF,0x080F6A42),
+                                        ('read',CONTROL,1,0x080F6A44))],
+               'native SIM task, shutdown state or continuous command history changed')
+        return dict(address=CONTROL, width=2, value=0, pc=pc, sp=sp, device_tick=tick, deadline=deadline,
+                    flush_tick=None, published_tick=None, commands=self._commands, cleanup_sha256=self._digest(cleanup))
+
+    def _flush_for_phone_off(self, value, pc, sp):
+        request = self._phone_shutdown
+        if request is None or pc != PHONE_OFF_FLUSH_PC or self._scheduled is None:
+            return False
+        tick = self._tick()
+        _guard(value == 1 and sp == self._regs(13) == request['sp']
+               and self._scheduled == dict(kind='off', deadline=request['deadline'])
+               and request['device_tick'] <= tick < request['deadline']
+               and request['flush_tick'] is None and not self._rx and not self._tx and not self._wire,
+               'phone shutdown COUNT1 can only flush an empty exchange while SIMOFF is pending')
+        request['flush_tick'] = tick
+        return True
+
     def write_override(self, address, width, value, *, pc, sp=None):
         if not self.enabled:
             return False
@@ -615,7 +675,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
                     if 'command_serial' in receive:self._dma_request.setdefault('later_requests',[]).append(receive)
                     else:self._dma_request['receive_request']=receive
         elif address == COUNT:
-            _guard(value == 1 and self._scheduled is None and not self._wire,
+            shutdown_flush = self._flush_for_phone_off(value, pc, sp)
+            _guard(shutdown_flush or value == 1 and self._scheduled is None and not self._wire,
                    'only native COUNT1 flush outside an unfinished transfer is implemented')
             _guard(not self._send_pending(),
                    'COUNT cannot discard a pending native DMA send')
@@ -630,10 +691,14 @@ class VirtualSIMCard(VirtualSIMNoATR):
             _guard(not self._send_pending(),
                    'control cannot discard a pending native DMA send')
             if value == 0:
-                _guard(self._powered and self._deactivations == 0 and not self._rx and not self._tx and not self._wire,
+                _guard(self._powered and self._deactivations < 2 and not self._rx and not self._tx and not self._wire,
                        'deactivation cannot discard a pending exchange')
                 delay = (3 * (self._registers[DEACTIVATION] + 1) * self.instructions_per_qbit + 11) // 12
-                self._scheduled = dict(kind='off', deadline=self._tick() + max(1, delay))
+                tick = self._tick()
+                deadline = tick + max(1, delay)
+                if self._deactivations == 1:
+                    self._phone_shutdown = self._phone_off_command(pc, sp, tick, deadline)
+                self._scheduled = dict(kind='off', deadline=deadline)
             else:
                 _guard(self._powered, 'later activation cannot reconstruct the original cold token')
             self._registers[CONTROL] = value
@@ -674,6 +739,8 @@ class VirtualSIMCard(VirtualSIMNoATR):
             if legacy is not None:
                 legacy['frame']=legacy['frame'].hex()
             state['unimplemented'] = 'PPS, receive/later DMA, warm reset, late adoption and unknown registers stay diagnostic'
+        if self._phone_shutdown is not None:
+            state['phone_shutdown'] = deepcopy(self._phone_shutdown)
         return state
 
     def validate_state(self):
@@ -716,8 +783,36 @@ class VirtualSIMCard(VirtualSIMNoATR):
         require(all(type(getattr(self, field)) is int and getattr(self, field) >= 0 for field in
             ('_commands', '_atr_events', '_deactivations', '_status_reads', '_data_reads', '_data_writes'))
             and self._commands <= MAX_COMMANDS and self._atr_events <= (2 if self._legacy_token() is not None else 1)
-            and self._deactivations <= 1,
+            and self._deactivations <= 2,
             'finite counters are malformed')
+        shutdown = self._phone_shutdown
+        event = self._scheduled
+        if shutdown is None:
+            require(self._deactivations < 2
+                and not (self._deactivations == 1 and type(event) is dict and event.get('kind') == 'off'),
+                'later SIMOFF lost its native phone command')
+        else:
+            cleanup = self._shutdown_cleanup() if self._shutdown_cleanup is not None else None
+            require(type(shutdown) is dict and set(shutdown) == {'address','width','value','pc','sp',
+                'device_tick','deadline','flush_tick','published_tick','commands','cleanup_sha256'}
+                and all(type(shutdown[key]) is int and shutdown[key] == value for key,value in
+                        dict(address=CONTROL,width=2,value=0,pc=PHONE_OFF_PC,sp=0x247F4,commands=self._commands).items())
+                and type(shutdown['device_tick']) is int and type(shutdown['deadline']) is int
+                and self._start <= shutdown['device_tick'] < shutdown['deadline']
+                and type(cleanup) is dict and cleanup.get('completed') is True
+                and shutdown['cleanup_sha256'] == self._digest(cleanup)
+                and self._armed and self._atr_events == 2 and not self._rx and not self._tx and not self._wire
+                and self._registers[CONTROL] == 0,
+                'later SIMOFF lost its accepted command, idle exchange or audio shutdown proof')
+            flushed, published = shutdown['flush_tick'], shutdown['published_tick']
+            require(flushed is None and published is None
+                or type(flushed) is int and shutdown['device_tick'] <= flushed < shutdown['deadline'],
+                'phone shutdown flush chronology changed')
+            require((published is None and self._deactivations == 1 and self._powered
+                     and event == dict(kind='off', deadline=shutdown['deadline']))
+                or (type(published) is int and published >= shutdown['deadline']
+                    and self._deactivations == 2 and not self._powered and event is None),
+                'phone SIMOFF publication disagrees with the native command or clock')
         require(type(self._latched) is int and not self._latched & ~(T0END | SIMOFF), 'unknown event lane')
         backend(self.card, self._commands)
         request = self._dma_request

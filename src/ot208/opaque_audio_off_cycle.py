@@ -52,7 +52,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
                         or audio_off_call_stop.qualifies(self,stop)))
 
     def _parents(self):
-        previous=tuple(fn() for fn in self._prior);stop=self._stop()
+        previous=tuple(fn() for fn in self._prior[:self.cycle_serial-1]);stop=self._stop()
         completed=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,address=ADDRESS,
             read_pc=READ_PC,store_pc=STORE_PC,clobber_gate=PATH[-1],issued=True,completed=True,
             sequence_pending=False,board_store_validated=True,global_store_observed=True,
@@ -72,8 +72,8 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         stop_byte=0x12749
         if isinstance(request,dict) and request.get('address')!=stop_byte:
             stop_byte=captured_stop_byte(stop)
-        feeling_off=(self.cycle_serial==13 and request_sp==0x27FF4
-            and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=13,resource_id=0x99)))
+        feeling_off=(request_sp==0x27FF4
+            and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=self.cycle_serial,resource_id=0x99)))
         from .wt_cycle_object import has_preview_stop
         _guard(type(cursor) is int and 0<=cursor<0xFFFFFFFF and type(slot) is int
             and slot==AM_BASE+16+8*(cursor&7)

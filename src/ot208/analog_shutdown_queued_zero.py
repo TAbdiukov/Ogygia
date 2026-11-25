@@ -11,6 +11,7 @@ from .wt_cycle_object import has_preview_stop, stop_byte
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
 GAME_START = 'native-game-start'
 PREVIEW_END = 'native-preview-end'
+RELEASED_SHUTDOWN = 'native-shutdown-released-player'
 
 
 def digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
@@ -18,6 +19,31 @@ def digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',
 
 def guard(condition,detail):
     if not condition:raise Trap('Unsupported OT208 delayed shutdown zero: '+detail)
+
+
+def released_shutdown_player(stop):
+    request = stop.get('request')
+    if (type(request) is not dict or request.get('frame_sp') != 0x27FEC
+            or 'owned_stop_by_string_sha256' not in request):
+        return None
+    player = stop_byte(stop) - 1
+    if stop.get('invalidating_stop_write') == dict(address=player, width=4, value=0, pc=0x080D4D94):
+        return player
+    return None
+
+
+def live_released_shutdown_player(read, image, player):
+    copy_start = 0x080D4D84
+    offset = copy_start - 0x08000000
+    return (read(player, 4) == bytes(4) and read(0x6B624, 8) == bytes(8)
+        and read(0x28078, 6) == bytes.fromhex('252441007c15')
+        and read(copy_start, 0x40) == image[offset:offset+0x40])
+
+
+def shutdown_asset_player(zero):
+    record = zero.get('captured_request')
+    proof = record.get('proof') if type(record) is dict else None
+    return 0x127D8 if type(proof) is dict and proof.get('purpose') == RELEASED_SHUTDOWN else 0x12748
 
 
 class AnalogShutdownQueuedZero:
@@ -74,6 +100,7 @@ class AnalogShutdownQueuedZero:
         serial=stop.get('cycle_serial');request=stop.get('request');off=self._off();analog=self._analog();afe=self._afe()
         game_start = False
         preview_end = has_preview_stop(stop)
+        released = released_shutdown_player(stop)
         if preview_end:
             player = stop_byte(stop) - 1
             output_context = (self._ordinary(0x96A38, 8) == bytes(8)
@@ -84,15 +111,20 @@ class AnalogShutdownQueuedZero:
             game_start = screen == b'\xc3\xb0\xc3\xb0'
             output_context = (self._ordinary(0x96A38,8) == bytes(8)
                 and (game_start or screen == b'\x22\x27\x22\x27' and serial == 7))
+            if released is not None:
+                output_context = (screen == bytes(4)
+                    and self._ordinary(0x96A38,8) == bytes.fromhex('0000000000010000')
+                    and live_released_shutdown_player(self._ordinary, self._image, released))
         else:
             player = 0x12748
             output_context = (self._ordinary(0x96A38,8) == bytes.fromhex('0000000000010000')
                 and self._ordinary(0x712C6,4) == bytes(4))
-        guard(output_context and self._ordinary(player,2)==b'\x02\0'
+        guard(output_context and (released is not None or self._ordinary(player,2)==b'\x02\0')
             and self._ordinary(0x45B74,8)==bytes.fromhex('0000000001000000'),
             'actual audio-off flags, native context or stopped object changed')
         guard(type(serial) is int and serial>=4 and stop.get('issued_notifications')==7
-            and stop.get('completed_native_tick_events')==7 and stop.get('invalidating_stop_write') is None
+            and stop.get('completed_native_tick_events')==7
+            and (stop.get('invalidating_stop_write') is None or released is not None)
             and type(request) is dict and (request.get('frame_sp')==0x27FEC or preview_end)
             and request.get('source')=='continuously-observed-native-stop-cycle'
             and off.get('completed') is True and off.get('stop_request_sha256')==digest(request)
@@ -116,7 +148,9 @@ class AnalogShutdownQueuedZero:
             shutdown_history_sha256=digest(shutdown),source_analog_history_sha256=digest(analog),
             predecessor_history_sha256=digest(sources),native_register_queue_before=before,native_register_queue_after=current,
             device_tick=tick)
-        if game_start or preview_end:
+        if released is not None:
+            proof.update(purpose=RELEASED_SHUTDOWN, native_am_cursor_after=cursor+1)
+        elif game_start or preview_end:
             proof.update(purpose=GAME_START if game_start else PREVIEW_END, native_am_cursor_after=cursor+1)
         record=dict(address=address,width=width,value=value,pc=pc,proof=proof)
         self._record(request=deepcopy(record))
@@ -172,7 +206,8 @@ class AnalogShutdownQueuedZero:
             stop = sources['stop']
             cursor = stop.get('am_cursor_before')
             check((proof['purpose'] == GAME_START and 'owned_stop_by_string_sha256' in stop['request']
-                 or proof['purpose'] == PREVIEW_END and has_preview_stop(stop))
+                 or proof['purpose'] == PREVIEW_END and has_preview_stop(stop)
+                 or proof['purpose'] == RELEASED_SHUTDOWN and released_shutdown_player(stop) is not None)
                 and type(cursor) is int and type(proof.get('native_am_cursor_after')) is int
                 and proof['native_am_cursor_after'] == cursor+1,
                 'queued zero lost its actual MED stop and AM consumer')

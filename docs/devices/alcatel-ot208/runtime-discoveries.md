@@ -4165,8 +4165,17 @@ reaches `080D97C4` with the AFE operation bit already clear. See
 **CONFIRMED.** The TEST SIM FM prompt times out to the native grid.
 A wired insertion from that grid reaches a new queue layout before
 tuner access. The assumption that the earlier SOS editor queue also
-describes this insertion is **DISPROVED**. Tuning and the TEST SIM
-shutdown continuation remain **UNKNOWN**. No-SIM power-off replays
+describes this insertion is **DISPROVED**. Tuning remains **UNKNOWN**.
+No-SIM power-off replays
 through the native RTC write once the archive validator distinguishes
 completed MED receipts from live operation state. See
 [FM and shutdown evidence](native-menu-settings.md#fm-radio-and-power-off-replay).
+
+**CONFIRMED.** Held End from native TEST SIM standby reaches virtual power-off.
+The earlier assumption that the stopped player remains allocated or that the
+shutdown resource always uses audio epoch 13 is **DISPROVED**. This run frees
+and reopens player `127D8` and uses epoch 5. The firmware deactivates the local
+card at `080F6A4A`, clears the empty SIM FIFO at `080F6A52`, consumes SIMOFF,
+and returns from NV and filesystem work before the native BBPU store.
+Physical SIM timing and PMIC acknowledgement remain **UNKNOWN**.
+See the [TEST SIM shutdown replay](virtual-rtc-power-off.md#test-sim-shutdown).

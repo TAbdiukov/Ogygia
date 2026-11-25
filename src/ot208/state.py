@@ -271,7 +271,8 @@ EXCLUDED.update({
         '_pending_ff_restart', '_prior_stops', '_prior_starts'),
     'KeytonePowerOutputCycle': ('_image', '_read', '_regs', '_keytone', '_programming',
         '_shutdown', '_stop', '_analog', '_afe', '_gain', '_record', '_clock'),
-    'VirtualSIMCard': ('_image', '_read', '_regs', '_sim', '_second', '_clock', '_on_irq', '_activation', '_dma', '_publication_observer'),
+    'VirtualSIMCard': ('_image', '_read', '_regs', '_sim', '_second', '_clock', '_on_irq', '_activation',
+        '_dma', '_publication_observer', '_shutdown_cleanup'),
     'VirtualHeadset': ('_image', '_read', '_eint', '_irq_line', '_set_irq', '_clock'),
     'VoiceAFERequests': ('_image', '_read', '_regs', '_clock'),
     'VoiceAnalogBiasRequest': ('_image', '_read', '_regs', '_headset', '_clock'),
@@ -1128,6 +1129,10 @@ def validate_archive(machine, manifest, blobs):
                     required.discard('_dma_request')
                     machine._state_restore_contract['fresh_card_dma_request'] = True
         attrs = node.get('attrs')
+        if cls.__name__ == 'VirtualSIMCard':
+            # Older archives have no phone-shutdown receipt. The card validator
+            # requires it whenever the later power-down was armed or published.
+            required.discard('_phone_shutdown')
         if cls.__name__ == 'DSPRuntimeAudioCopy' and legacy_audio_copy_sequence:
             if '_profile_copies' in node.get('attrs', {}):
                 raise ValueError('Legacy OT208 archive cannot supply future coefficient-copy sequences')
@@ -2222,14 +2227,14 @@ def _validate_shutdown_start(machine):
         stop.validate_state()
         from .opaque_audio_off_cycle import OpaqueDSPAudioOffCycle
         off=machine.opaque_shutdown_audio_off_cycle
-        if (type(off)is not OpaqueDSPAudioOffCycle or off.enabled is not True or off.cycle_serial!=13
+        if (type(off)is not OpaqueDSPAudioOffCycle or off.enabled is not True or off.cycle_serial!=stop.cycle_serial
                 or getattr(off._stop,'__self__',None)is not stop or len(off._prior)!=12):
             raise ValueError('OT208 Feeling_Off cleanup lost its separate actual stop or retained clear histories')
         if off._completed:
             from .virtual_wt_stop_service import _digest
             if not(off._issued and off._board_store and off._global_store
                     and off._request_hash==_digest(stop._request)
-                    and machine.board.sherif.counts.get('audio_ctrl2_cycle_clears')==10
+                    and machine.board.sherif.counts.get('audio_ctrl2_cycle_clears')==stop.cycle_serial-3
                     and machine.board.sherif.word_known_mask(0x5800037E)==3
                     and type(machine.board.sherif._words.get(0x5800037E))is int
                     and machine.board.sherif._words[0x5800037E]==0):

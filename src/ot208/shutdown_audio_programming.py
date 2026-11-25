@@ -16,6 +16,7 @@ from .audio_programming_cycle import (AM_BASE, PRODUCER, CONSUMER, OPERATION,
     VBI_PORT,VBI_PC,VBI_SP,PREFIX_OUTPUTS,IDLE_ROW,CODE_WINDOWS,COPIES)
 from .opaque_afe_audio_operation_reassert import (PATH as OP_PATH, READ_PC as OP_READ_PC,
     FRAME_SP as OP_SP)
+from .analog_shutdown_queued_zero import RELEASED_SHUTDOWN, shutdown_asset_player
 
 
 ASSET_ADDRESS, ASSET_SIZE, TRACK_COUNT = 0x0828AC8E, 0x355, 7
@@ -173,6 +174,22 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and _matches(selected, dict(issued_test_inputs=1))
             and _matches(clear, dict(completed=True, sequence_pending=False)))
 
+    def _queue_source(self):
+        zero = self._zero()
+        record = zero.get('captured_request')
+        proof = record.get('proof') if type(record) is dict else None
+        guard(type(proof) is dict and type(proof.get('cycle_serial')) is int
+              and proof['cycle_serial'] >= 4, 'shutdown asset lost its actual queued-zero epoch')
+        serial = proof['cycle_serial']
+        released = proof.get('purpose') == RELEASED_SHUTDOWN
+        cursor = proof.get('native_am_cursor_after') if released else 24
+        queue = proof.get('native_register_queue_after')
+        guard(type(cursor) is int and 0 <= cursor < 0xFFFFFFFF
+            and type(queue) is list and len(queue) == 10
+            and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in queue)
+            and queue[0] == queue[1], 'shutdown asset lost the drained register and AM queues')
+        return serial, cursor, queue, released, shutdown_asset_player(zero)
+
     def _asset_descriptor(self):
         header = self._ordinary(ASSET_ADDRESS, 14)
         guard(header == b'MThd\0\0\0\x06\0\x01\0\x07\x01\xe0',
@@ -209,6 +226,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
                   'native shutdown asset/parser/media request caller changed')
 
     def _parents(self):
+        serial, _, _, _, player = self._queue_source()
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
         afe,retained_operation,afe_receipt=self._retained_afe(afe)
@@ -216,7 +234,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         analog,physical_power_word=self._retained_analog()
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
-        counts = dict(fir=12, med=11, operation=11, vbi=12)
+        counts = dict(fir=serial, med=serial-1, operation=serial-1, vbi=serial)
         operation_word = 1 if self._operation._board_op and self._operation._global_op else 0
         guard(type(previous) is dict and set(previous) == set(counts)
             and all(isinstance(previous[key], (tuple, list)) and len(previous[key]) == count
@@ -238,14 +256,10 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             # Completed programming jobs already validate and expose their
             # historical pending word. Only the two earlier live MED owners
             # still expose the separately validated final-clear value.
-            med = row
-            if afe_receipt is not None and index < 2:
-                guard(_matches(row, dict(shared_pending_operation_word=self.backing[OPERATION])),
-                      'earlier live MED word differs from final clear')
-                med = dict(row, shared_pending_operation_word=retained_operation)
-            guard(_matches(med, common | dict(completed=True, mcu_configuration_reads=2,
+            expected_word = self.backing[OPERATION] if index < 2 else 1
+            guard(_matches(row, common | dict(completed=True, mcu_configuration_reads=2,
                 mcu_configuration_writes=2, shared_configuration_word=self._known_configuration(),
-                shared_pending_operation_word=operation_word)) and row.get('captured_accesses') == accesses,
+                shared_pending_operation_word=expected_word)) and row.get('captured_accesses') == accesses,
                 'earlier MED records or the actual retained configuration/cleared operation changed')
             # Live shared latches are not the historical producer's bus values.
             # Normalize only those two derived fields for its immutable receipt.
@@ -277,14 +291,14 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
                     ('enqueue_sha256', 'captured_am_enqueue'), ('dequeue_sha256', 'captured_am_dequeue'),
                     ('fir_sha256', 'fir'), ('med_sha256', 'med'), ('operation_sha256', 'operation'))),
                 'earlier notification was detached from its actual producer receipts')
-        guard(_matches(stop, common | dict(cycle_serial=12, issued_notifications=7,
+        guard(_matches(stop, common | dict(cycle_serial=serial, issued_notifications=7,
                 completed_native_tick_events=7, native_state2_observed=True))
-            and stop.get('invalidating_stop_write') == dict(address=0x12749, width=1, value=0, pc=0x080E8F50)
-            and _matches(stop.get('request'), dict(frame_sp=0x27FEC, cycle_serial=12,
+            and stop.get('invalidating_stop_write') == dict(address=player+1, width=1, value=0, pc=0x080E8F50)
+            and _matches(stop.get('request'), dict(frame_sp=0x27FEC, cycle_serial=serial,
                 source='continuously-observed-native-stop-cycle'))
-            and _matches(off, common | dict(cycle_serial=12, completed=True))
+            and _matches(off, common | dict(cycle_serial=serial, completed=True))
             and off.get('stop_request_sha256') == _digest(stop['request'])
-            and _matches(shutdown, common | dict(cycle_serial=12, representative=0x1C,
+            and _matches(shutdown, common | dict(cycle_serial=serial, representative=0x1C,
                 known_mask=31, unknown_mask=0xFFE0))
             and shutdown.get('low2_clear', {}).get('completed') is True
             and _matches(zero, common | dict(mcu_shutdown_zero_requests=1, representative=0,
@@ -314,15 +328,22 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         return result
 
     def _med_context(self):
+        _, cursor, expected_queue, released, player = self._queue_source()
+        if released:
+            source = (self._u32(0x6B624) == player and self._ordinary(0x12748, 4) == bytes(4)
+                and self._ordinary(player+0x14, 20) == struct.pack('<5I',
+                    0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D))
+        else:
+            source = self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240000, 0, 0x082929AC, 0x84, 0x11, 0)
         guard(self._u32(0x40006594) == 0x280AC
             and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
-            and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+            and self._ordinary(player, 4) == b'\x03\0\x01\x64'
             and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', ASSET_ADDRESS, ASSET_SIZE, 1)
             and self._u32(0x1C54C+8) == 0x0828ACED
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
-            and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240000, 0, 0x082929AC, 0x84, 0x11, 0)
+            and source
             and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, TRACK_COUNT)
-            and self._u32(MED_SP+0x24) == 0x12748
+            and self._u32(MED_SP+0x24) == player
             and self._u32(MED_SP+0x64) == 0x081B6389
             and self._ordinary(MED_SP+0x7C, 12) == struct.pack('<3I', ASSET_ADDRESS, ASSET_SIZE, 2)
             and self._u32(MED_SP+0x9C) == 0x081B623F
@@ -332,11 +353,10 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and self._ordinary(0x712C6, 4) == bytes(4),
             'actual shutdown SMF parser/asset/seven-track/MED caller differs from the stale Wood request')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
-        guard(self._ordinary(AM_BASE, 16) == struct.pack('<4I', 0, 0, 24, 24)
+        guard(am[:16] == struct.pack('<4I', 0, 0, cursor, cursor)
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
-            and queue == struct.pack('<10I', 23, 23, 0x80500208, 0,
-                0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF),
-            'this real drained zero queue and completed AM24/24 must remain unchanged during MED setup')
+            and queue == struct.pack('<10I', *expected_queue),
+            'the drained zero queue and completed AM cursor must remain unchanged during MED setup')
         if self._native_am_before is not None:
             guard((am, queue) == (self._native_am_before, self._native_register_queue_before),
                   'captured actual shutdown programming queue baseline changed')
@@ -346,13 +366,15 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         fresh = self._request is None
         accepted = super().write_override(address, width, value, pc=pc, sp=sp)
         if accepted and fresh and self._request is not None:
+            serial, cursor, _, _, _ = self._queue_source()
             self._native_am_before = self._ordinary(AM_BASE, 80)
             self._native_register_queue_before = self._ordinary(0x45B7C, 40)
-            self._native_am_cursor = 24
-            self._native_am_slot = AM_BASE + 16
+            self._native_am_cursor = cursor
+            self._native_am_slot = AM_BASE + 16 + 8 * (cursor & 7)
+            self.cycle_serial = serial+1
             self._shutdown_descriptor = self._asset_descriptor()
             self._request.update(source='continuously-observed-native-shutdown-asset-first-FIR-store',
-                cycle_serial=PROGRAM_SERIAL, shutdown_asset=deepcopy(self._shutdown_descriptor))
+                cycle_serial=self.cycle_serial, shutdown_asset=deepcopy(self._shutdown_descriptor))
         return accepted
 
     def read_override(self, address, width, *, pc, sp=None, r2=None):
@@ -365,12 +387,13 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         guard(self._enqueue is not None and self._dequeue is not None and self._invalid is None,
               'new operation requires this actual enqueue/dequeue, not a held callback')
         expected = bytearray(self._native_am_before)
-        struct.pack_into('<2I',expected,8,25,25)
-        struct.pack_into('<2I',expected,16,0x08184AF9,0x20040)
+        _, cursor, _, _, player = self._queue_source()
+        struct.pack_into('<2I',expected,8,cursor+1,cursor+1)
+        struct.pack_into('<2I',expected,self._native_am_slot-AM_BASE,0x08184AF9,0x20040)
         guard(self._ordinary(AM_BASE,80) == bytes(expected)
             and self._ordinary(0x45B74,8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C,40) == self._native_register_queue_before
-            and self._ordinary(0x12748,4) == b'\x03\0\x01\x64'
+            and self._ordinary(player,4) == b'\x03\0\x01\x64'
             and self._ordinary(0x1C9EC,12) == struct.pack('<3I',ASSET_ADDRESS,ASSET_SIZE,1)
             and self._ordinary(0x1C54C+0x234,64) == bytes(64)
             and self._ordinary(OP_SP+0x14,20) == struct.pack('<5I',AM_BASE,1,0x580002A4,0,0x080D977F)
@@ -397,7 +420,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         op = self._operation
         if not (op._completed and op._board_op and op._global_op and op._board_config and op._global_config):
             return None
-        return dict(source='continuously-observed-native-shutdown-asset-operation',program_serial=13,
+        return dict(source='continuously-observed-native-shutdown-asset-operation',program_serial=self.cycle_serial,
             address=OPERATION,width=2,value=1,pc=0x081845A2,known_mask=1,unknown_mask=0xFFFE,
             source_clear_sha256=_digest(self._afe_clear()),request_sha256=_digest(self._request),
             enqueue_sha256=_digest(self._enqueue),dequeue_sha256=_digest(self._dequeue),
@@ -469,7 +492,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             and state['counts']['writes'] == self._observed_writes == last['sherif_write_count'] == stamp['sherif_write_count']
             and stamp['device_tick'] > last['device_tick'] and stamp['kernel_clock'] == self._dequeue['kernel_clock'],
             'real frame-control read/nine-store suffix or uninterrupted final cursor changed')
-        return dict(cycle_serial=13,request_sha256=_digest(self._request),enqueue_sha256=_digest(self._enqueue),
+        return dict(cycle_serial=self.cycle_serial,request_sha256=_digest(self._request),enqueue_sha256=_digest(self._enqueue),
             dequeue_sha256=_digest(self._dequeue),fir_sha256=_digest(self._fir_snapshot()),
             med_sha256=_digest(self._med_snapshot()),operation_sha256=_digest(operation),
             predecessor_history_sha256=self._parents_hash,source_analog_history_sha256=self._source_analog_hash,
@@ -488,7 +511,8 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         def check(condition, detail):
             if not condition:
                 raise ValueError('Invalid OT208 shutdown audio programming: ' + detail)
-        check(type(self.enabled) is bool and self.cycle_serial == PROGRAM_SERIAL
+        expected_serial = PROGRAM_SERIAL if self._request is None else self._queue_source()[0]+1
+        check(type(self.enabled) is bool and type(self.cycle_serial) is int and self.cycle_serial == expected_serial
             and type(self._fir._writes) is list and len(self._fir._writes) <= 16
             and type(self._med_records) is list and len(self._med_records) <= 4
             and type(self._queue_stores) is list and len(self._queue_stores) <= 3,
@@ -517,7 +541,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             return
         check(self.enabled and type(self._request) is dict
             and _matches(self._request, dict(source='continuously-observed-native-shutdown-asset-first-FIR-store',
-                cycle_serial=13, address=DESTINATION, width=2, value=0x88, pc=FIR_PC, frame_sp=MED_SP))
+                cycle_serial=expected_serial, address=DESTINATION, width=2, value=0x88, pc=FIR_PC, frame_sp=MED_SP))
             and type(self._shutdown_descriptor) is dict
             and self._request.get('shutdown_asset') == self._shutdown_descriptor
             and self._shutdown_descriptor == self._asset_descriptor()
@@ -528,12 +552,14 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         expected_fir = [dict(index=n, address=DESTINATION+2*n, width=2,
             value=int.from_bytes(self._fir._source[2*n:2*n+2], 'little'), pc=FIR_PC)
             for n in range(len(self._fir._writes))]
+        _, cursor, queue, _, _ = self._queue_source()
+        slot = AM_BASE+16+8*(cursor&7)
         check(self._fir._writes == expected_fir
             and type(self._native_am_before) is bytes and len(self._native_am_before) == 80
-            and struct.unpack_from('<4I', self._native_am_before) == (0, 0, 24, 24)
+            and struct.unpack_from('<4I', self._native_am_before) == (0, 0, cursor, cursor)
             and type(self._native_register_queue_before) is bytes and len(self._native_register_queue_before) == 40
-            and struct.unpack_from('<2I', self._native_register_queue_before) == (23, 23)
-            and self._native_am_cursor == 24 and self._native_am_slot == AM_BASE+16,
+            and self._native_register_queue_before == struct.pack('<10I', *queue)
+            and self._native_am_cursor == cursor and self._native_am_slot == slot,
             'finite FIR records or captured native queue baseline changed')
         med = [dict(direction=d, address=CONFIGURATION, width=2, value=v, pc=p)
             for d, p, v in (('read', 0x080D8FDE, 0x900), ('write', 0x080D8FE6, 0x100),
@@ -546,8 +572,8 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             else 'complete' if self._notification is not None else 'prefix' if self._operation._completed else 'operation')
         check(self._phase == phase and (self._dequeue_store is None or self._enqueue is not None),
               'native programming phase skipped a finite earlier stage')
-        expected_stores = ((AM_BASE+16, 0x08184AF9, 0x080D9F86),
-            (AM_BASE+20, 0x20040, 0x080D9F88), (PRODUCER, 25, 0x080D9F8E))
+        expected_stores = ((slot, 0x08184AF9, 0x080D9F86),
+            (slot+4, 0x20040, 0x080D9F88), (PRODUCER, cursor+1, 0x080D9F8E))
         check(all(_matches(row, dict(address=address, width=4, value=value, pc=pc,
             frame_sp=0x27F6C)) for row, (address, value, pc) in zip(self._queue_stores, expected_stores))
             and (not self._queue_stores or len(self._med_records) == 4),
@@ -555,14 +581,14 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
         if self._enqueue is not None:
             check(len(self._queue_stores) == 3 and self._enqueue.get('stores') == self._queue_stores
                 and self._enqueue.get('request_sha256') == _digest(self._request)
-                and _matches(self._enqueue, dict(cycle_serial=13, producer_before=24,
-                    producer_after=25, consumer_before=24)), 'native enqueue commit lost its three real stores')
+                and _matches(self._enqueue, dict(cycle_serial=expected_serial, producer_before=cursor,
+                    producer_after=cursor+1, consumer_before=cursor)), 'native enqueue commit lost its three real stores')
         if self._dequeue is not None:
             check(self._enqueue is not None and self._dequeue_store is not None
                 and self._dequeue.get('store') == self._dequeue_store
                 and self._dequeue.get('enqueue_sha256') == _digest(self._enqueue)
-                and _matches(self._dequeue, dict(cycle_serial=13, producer=25,
-                    consumer_before=24, consumer_after=25)), 'native dequeue commit lost its actual producer token')
+                and _matches(self._dequeue, dict(cycle_serial=expected_serial, producer=cursor+1,
+                    consumer_before=cursor, consumer_after=cursor+1)), 'native dequeue commit lost its actual producer token')
         op = self._operation
         if op._issued:
             check(self._dequeue is not None and op._completed and op._step is None
@@ -577,7 +603,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             proof=self._notification.get('proof')
             check(len(self._prefix_records) == 9 and _matches(self._notification,
                 dict(address=VBI_PORT,width=2,value=0x838,pc=VBI_PC)) and type(proof) is dict
-                and proof.get('cycle_serial') == 13 and all(proof.get(key) == _digest(source)
+                and proof.get('cycle_serial') == expected_serial and all(proof.get(key) == _digest(source)
                     for key,source in (('request_sha256',self._request),('enqueue_sha256',self._enqueue),
                         ('dequeue_sha256',self._dequeue),('fir_sha256',self._fir_snapshot()),
                         ('med_sha256',self._med_snapshot()),('operation_sha256',op.snapshot()))),

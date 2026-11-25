@@ -9,6 +9,7 @@ import json,struct
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .keytone_power_output_epoch import KeytonePowerOutputEpoch
+from .analog_shutdown_queued_zero import shutdown_asset_player
 from .virtual_keytone_start import ADDRESS,FRAME_SP as MED_SP,MED_TCB,SLEEP_CALL,SETUP_WRITES
 
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
@@ -77,8 +78,9 @@ class AnalogShutdownAudioFF:
         sources=deepcopy(dict(start=self._start(),programming=self._program(),analog=self._analog(),
                      zero=self._zero(),afe=self._afe()))
         start,program,analog,zero,afe=(sources[k]for k in ('start','programming','analog','zero','afe'))
+        serial = program.get('cycle_serial')
         common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
-        guard(matches(start,common|dict(program_serial=13,resource_id=0x99,issued_idle_inputs=1,
+        guard(type(serial) is int and serial >= 5 and matches(start,common|dict(program_serial=serial,resource_id=0x99,issued_idle_inputs=1,
                 issued_start_replies=0,issued_test_inputs=1,recorded_native_requests=1,initial_authored_polls=1))
             and start.get('native_sleep_return')is None and start.get('start_reply')is None
             and start.get('invalidating_native_write')is None,
@@ -88,7 +90,7 @@ class AnalogShutdownAudioFF:
         guard(matches(idle,dict(address=ADDRESS,width=2,value=0,pc=0x081880E6))
             and matches(pre,dict(pc=0x08188108))
             and matches(request,dict(source='continuously-observed-native-feeling-off-start-store',
-                address=ADDRESS,width=2,value=1,pc=0x08188108,program_serial=13,resource_id=0x99))
+                address=ADDRESS,width=2,value=1,pc=0x08188108,program_serial=serial,resource_id=0x99))
             and start.get('accepted_native_store')==request
             and matches(commit,dict(pc=0x0818810A))and matches(poll,dict(pc=0x08188112,value=1))
             and matches(sleep,dict(pc=SLEEP_CALL))
@@ -100,7 +102,7 @@ class AnalogShutdownAudioFF:
             and pre.get('predecessor_history_sha256')==request.get('predecessor_history_sha256')
             and is_sha(request.get('predecessor_history_sha256'))
             and sha256(self._ordinary(MED_SP,0x60)).hexdigest()==request.get('frame_sha256')
-            and matches(program,common|dict(cycle_serial=13,phase='complete',completed=True))
+            and matches(program,common|dict(phase='complete',completed=True))
             and matches(program.get('shutdown_asset'),dict(resource_id=0x99,resource_name='Feeling_Off_mid',
                 asset_address=0x0828AC8E,asset_size=0x355,smf_track_count=7))
             and program['shutdown_asset'].get('asset_sha256')=='dea0e9c22911f809a9415acd58e4802853338239b8c7b4c3c3b9481b46f099f7'
@@ -128,7 +130,7 @@ class AnalogShutdownAudioFF:
         timer=self._context('ff',sp,sources)
         guard(self._ordinary(0x96A38,8)==bytes.fromhex('0000010100010000')
             and self._ordinary(0x712C6,4)==bytes(4)
-            and self._ordinary(0x12748,4)==b'\x03\0\x01\x64'
+            and self._ordinary(shutdown_asset_player(zero),4)==b'\x03\0\x01\x64'
             and self._ordinary(0x1C9EC,12)==struct.pack('<3I',0x0828AC8E,0x355,1)
             and self._u32(0x1C54C+8)==0x0828ACED
             and matches(zero,common|dict(mcu_shutdown_zero_requests=1,representative=0,known_mask=31,unknown_mask=0xFFE0))
@@ -143,7 +145,7 @@ class AnalogShutdownAudioFF:
               'FF must follow the actual first native wait, one kernel tick later')
         before=list(program['native_queue_baseline']['register_queue_words'])
         after=list(struct.unpack('<10I',self._ordinary(0x45B7C,40)))
-        proof=dict(program_serial=13,resource_id=0x99,start_request_sha256=digest(request),
+        proof=dict(program_serial=serial,resource_id=0x99,start_request_sha256=digest(request),
             native_sleep_call_sha256=digest(sleep),source_analog_history_sha256=digest(analog),
             programming_history_sha256=digest(program),shutdown_zero_history_sha256=digest(zero),
             predecessor_history_sha256=digest(sources),native_register_queue_before=before,
@@ -154,7 +156,7 @@ class AnalogShutdownAudioFF:
 
     def write_override(self,address,width,value,*,pc,sp=None):
         if not self.enabled or address!=PORT or self._request is not None:return False
-        if not matches(self._start(),dict(program_serial=13,issued_idle_inputs=1,issued_start_replies=0)):
+        if not matches(self._start(),dict(issued_idle_inputs=1,issued_start_replies=0)):
             return False
         guard(all(type(v)is int for v in (address,width,value,pc,sp))
             and(address,width,value,pc,sp)==(PORT,2,0xFF,STORE_PC,FRAME_SP),'only the actual one native H16 FF output is proved')
@@ -209,7 +211,7 @@ class AnalogShutdownAudioFF:
         try:checked_publication(s['analog'],0,request)
         except Trap as error:raise ValueError(str(error))from error
         check(matches(request,dict(address=PORT,width=2,value=0xFF,pc=STORE_PC))
-            and matches(p,dict(program_serial=13,resource_id=0x99))
+            and matches(p,dict(program_serial=s['programming'].get('cycle_serial'),resource_id=0x99))
             and p.get('predecessor_history_sha256')==digest(s)
             and p.get('start_request_sha256')==digest(s['start'].get('request'))
             and p.get('native_sleep_call_sha256')==digest(s['start'].get('native_sleep_call'))
@@ -221,8 +223,8 @@ class AnalogShutdownAudioFF:
         check(type(before)is list and type(after)is list and len(before)==len(after)==10
             and all(type(v)is int and 0<=v<=0xFFFFFFFF for v in before+after)
             and before==s['programming'].get('native_queue_baseline',{}).get('register_queue_words')
-            and before[:2]==[23,23], 'native queue source/counter fields changed')
-        expected_queue=before[:];expected_queue[:2]=[24,24];expected_queue[8:10]=[PORT,0xFF]
+            and before[0] == before[1] < 0xFFFFFFFF, 'native queue source/counter fields changed')
+        expected_queue = append_ff(before)
         sleep=s['start'].get('native_sleep_call',{});token=s['start'].get('request',{})
         check(after==expected_queue and type(p.get('native_timer_entry'))is int
             and 0<p['native_timer_entry']<0x100000 and p['native_timer_entry']&3==0
@@ -255,7 +257,8 @@ def retained_zero_view(analog,word,successor):
     guard(matches(output,dict(address=PORT,width=2,value=0xFF,pc=STORE_PC))
         and type(output.get('proof'))is dict and type(source)is dict
         and output['proof'].get('source_analog_history_sha256')==digest(source)
-        and matches(output['proof'],dict(program_serial=13,resource_id=0x99))
+        and type(source.get('captured_shutdown_zero')) is dict
+        and matches(output['proof'],dict(program_serial=source['captured_shutdown_zero']['proof']['cycle_serial']+1,resource_id=0x99))
         and type(source.get('authored_configuration_word'))is int and source.get('authored_configuration_word')==0
         and source.get('partial_control_word')==dict(representative=0,known_mask=31,unknown_mask=0xFFE0),
           'later output lost its immutable actual zero source')
@@ -265,6 +268,15 @@ def retained_zero_view(analog,word,successor):
     guard(analog==expected and type(word)is int and word==0xFF,
           'later FF changed unrelated old histories or promoted reserved lanes')
     return deepcopy(source),actual_word
+
+
+def append_ff(before):
+    cursor = before[0]
+    expected = before[:]
+    expected[:2] = [cursor+1, cursor+1]
+    slot = 2+2*(cursor&3)
+    expected[slot:slot+2] = [PORT, 0xFF]
+    return expected
 
 
 def checked_publication(analog,word,request):
@@ -280,7 +292,7 @@ def checked_publication(analog,word,request):
     p=request['proof']
     guard(type(p)is dict and set(p)==hashes|scalars|queues and all(is_sha(p.get(k))for k in hashes)
         and all(type(p.get(k))is int and 0<=p[k]<=0xFFFFFFFF for k in scalars)
-        and p['program_serial']==13 and p['resource_id']==0x99
+        and p['program_serial']>=5 and p['resource_id']==0x99
         and 0<p['native_timer_entry']<0x100000 and p['native_timer_entry']&3==0
         and 0<p['start_request_write_ordinal']<=p['observed_write_count'],
         'authority receipt has malformed resource/request/wait provenance')
@@ -289,13 +301,13 @@ def checked_publication(analog,word,request):
         and analog['authored_configuration_word']==0
         and analog.get('partial_control_word')==dict(representative=0,known_mask=31,unknown_mask=0xFFE0)
         and p['source_analog_history_sha256']==digest(analog)
-        and type(analog.get('captured_shutdown_zero'))is dict,
+        and type(analog.get('captured_shutdown_zero'))is dict
+        and matches(analog['captured_shutdown_zero'].get('proof'), dict(cycle_serial=p['program_serial']-1)),
         'authority cannot replace an unknown bus, a missing delayed zero or an earlier FF')
     before,after=(p[k]for k in ('native_register_queue_before','native_register_queue_after'))
     guard(type(before)is list and type(after)is list and len(before)==len(after)==10
         and all(type(v)is int and 0<=v<=0xFFFFFFFF for v in before+after)
         and before==analog['captured_shutdown_zero'].get('proof',{}).get('native_register_queue_after')
-        and before[:2]==[23,23], 'authority lost the actual prior delayed-zero queue')
-    expected=before[:];expected[:2]=[24,24];expected[8:10]=[PORT,0xFF]
-    guard(after==expected,'authority cannot account for another/missing native queue item')
+        and before[0] == before[1] < 0xFFFFFFFF, 'authority lost the actual prior delayed-zero queue')
+    guard(after==append_ff(before),'authority cannot account for another/missing native queue item')
     return deepcopy(request)
