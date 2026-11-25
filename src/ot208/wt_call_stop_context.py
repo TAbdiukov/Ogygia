@@ -202,7 +202,7 @@ def _wired_packet(owner, *, live):
     return dict(ilm=ilm.hex(), parameter=para.hex(), frame=frame.hex())
 
 
-def _wired_play_packet(owner, *, live):
+def _wired_play_packet(owner, *, live, menu):
     """Check the MED play message that replaces an already playing editor tone."""
     if live:
         ilm = owner._ordinary(ILM, 16)
@@ -218,6 +218,11 @@ def _wired_play_packet(owner, *, live):
         except (ValueError, TypeError) as exc:
             raise Trap('Unsupported OT208 wired play packet encoding') from exc
         local = int.from_bytes(ilm[8:12], 'little')
+    if menu:
+        from .wt_cycle_object import _replacement_shape
+        guard(_replacement_shape(ilm, para, frame),
+              'the native menu play packet or its dispatch frame changed')
+        return dict(ilm=ilm.hex(), parameter=para.hex(), frame=frame.hex())
     guard(len(ilm) == 16 and len(para) == 36 and len(frame) == 0x98
         and ilm[:8] == bytes.fromhex('252441007a150100') and ilm[12:] == bytes(4)
         and 0 < local <= 0x100000-36 and not local & 3
@@ -247,18 +252,74 @@ def _wired_play_queues(owner, source, program, dequeue):
     return a, q
 
 
+def _menu_play_queues(owner, source, program, dequeue, analog):
+    """The menu's ordinary MIDI program, followed by one actual VoiceOn."""
+    from .wt_cycle_object import descriptor
+
+    player = descriptor(owner)
+    serial = owner.cycle_serial
+    baseline = program.get('native_queue_baseline')
+    guard(type(player) is dict and type(baseline) is dict
+        and matches(program, dict(cycle_serial=serial, phase='complete', completed=True))
+        and matches(dequeue, dict(cycle_serial=serial, callback=0x08184AF9, argument=0x20040,
+            commit_pc=0x080D977C)), 'menu replacement lost its completed native playback')
+    cursor = baseline.get('am_cursor')
+    am, queue = baseline.get('am_words'), baseline.get('register_queue_words')
+    guard(type(cursor) is int and 0 <= cursor < 0xFFFFFFFE
+        and matches(dequeue, dict(producer=cursor+1, consumer_before=cursor, consumer_after=cursor+1))
+        and type(am) is list and len(am) == 20 and am[:4] == [0, 0, cursor, cursor]
+        and type(queue) is list and len(queue) == 10 and 0 < queue[0] < 0xFFFFFFFE
+        and queue[1] == queue[0]-1 and queue[2+2*(queue[1]&3):4+2*(queue[1]&3)] == [0x80500208, 0],
+        'menu replacement lost its native AM and queued-zero baseline')
+    start = owner._previous_starts[-1]()
+    outputs = analog.get('captured_keytone_cycle_outputs')
+    ff = outputs[-1] if type(outputs) is list and outputs else None
+    ff_proof = ff.get('proof') if type(ff) is dict else None
+    guard(matches(ff, dict(address=0x80500208,width=2,value=0xFF,pc=0x080D8EAA))
+        and matches(ff_proof, dict(cycle_serial=serial-1,
+            keytone_request_sha256=_digest(start.get('request'))))
+        and type(dequeue.get('device_tick')) is int and type(ff_proof.get('device_tick')) is int
+        and dequeue['device_tick'] < ff_proof['device_tick'] < source['device_tick'],
+        'menu replacement must retain its actual prior start and FF before VoiceOn')
+    am, queue = am.copy(), queue.copy()
+    am[:4] = [0x12, 0, cursor+2, cursor+2]
+    for index, words in ((cursor, [0x08184AF9,0x20040]), (cursor+1, [0x08184E05,0])):
+        slot = 4 + 2*(index&7)
+        am[slot:slot+2] = words
+    producer = queue[0]
+    queue[:2] = [producer+2, producer+2]
+    for index, word in ((producer, 0xFF), (producer+1, 0x13)):
+        slot = 2 + 2*(index&3)
+        queue[slot:slot+2] = [0x80500208, word]
+    return am, queue
+
+
 def _wired_receipt(owner, am, queue, *, live, frame_sp):
     analog = owner._analog()
     record = checked_analog_record(analog.get('captured_voice_dac_route_request'))
     source = record['proof']
     program = owner._programming()
     dequeue = program.get('captured_am_dequeue')
-    play = frame_sp == FRAME_SP and owner.cycle_serial == 6 and (owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live
+    ordinary_menu = _program_source(program) is None and owner.cycle_serial >= 7
+    previous_menu_count = None
+    if owner.cycle_serial >= 8 and not ordinary_menu:
+        previous = owner._previous_stops[-1]()
+        if wired_replacement(previous):
+            previous_menu_count = previous[FIELD].get('completed_analog_shutdowns')
+    menu = ordinary_menu or type(previous_menu_count) is int
+    play = frame_sp == FRAME_SP and (owner.cycle_serial == 6 or menu) and (owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live
         else 'native_play_packet' in proof(owner))
     packet = play_packet = None
     if play:
-        play_packet = _wired_play_packet(owner, live=live)
-        a, q = _wired_play_queues(owner, source, program, dequeue)
+        play_packet = _wired_play_packet(owner, live=live, menu=menu)
+        if ordinary_menu:
+            a, q = _menu_play_queues(owner, source, program, dequeue, analog)
+            guard(tuple(a) == tuple(source['am_queue']) and tuple(q) == tuple(source['register_queue']),
+                  'the owned VoiceOn receipt differs from the native replacement queues')
+        elif menu:
+            a, q = _wired_queues(owner, source, program, dequeue)
+        else:
+            a, q = _wired_play_queues(owner, source, program, dequeue)
     else:
         a, q = _wired_queues(owner, source, program, dequeue)
     drained = False
@@ -292,6 +353,11 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         receipt['native_packet'] = packet
     if play_packet is not None:
         receipt['native_play_packet'] = play_packet
+        if menu:
+            count = owner.cycle_serial-3 if ordinary_menu else previous_menu_count
+            guard(not live or analog.get('mcu_shutdown_cycle_low2_clears') == count,
+                  'menu playback cannot spend another analog shutdown while retaining VoiceOn')
+            receipt['completed_analog_shutdowns'] = count
     receipt['evidence_sha256'] = _digest(receipt)
     return receipt
 

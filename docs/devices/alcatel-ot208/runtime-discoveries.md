@@ -4179,3 +4179,11 @@ card at `080F6A4A`, clears the empty SIM FIFO at `080F6A52`, consumes SIMOFF,
 and returns from NV and filesystem work before the native BBPU store.
 Physical SIM timing and PMIC acknowledgement remain **UNKNOWN**.
 See the [TEST SIM shutdown replay](virtual-rtc-power-off.md#test-sim-shutdown).
+
+**CONFIRMED.** TEST SIM Messages reaches Inbox and the SMS editor. The
+assumption that only audio epoch 4 owns an ordinary MED `157A` replacement
+is **DISPROVED**. The next two replacements after the Inbox timeout retain
+the native VoiceOn callback and its authored `13` without adding an analog
+shutdown. The active Local city screen ID also precedes visible rendering.
+The firmware sorts its city resources and then draws the list on its own.
+See the [menu traversal evidence](native-menu-settings.md#test-sim-menu-traversal).

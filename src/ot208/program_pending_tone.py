@@ -33,7 +33,9 @@ def shutdown_count(serial, *, standalone, stop):
     # The original wired setup follows the first published shutdown and its
     # two register outputs. Retained VoiceOn leaves that ledger untouched.
     if standalone:
-        return 3 if wired_replacement(stop) else 1
+        if wired_replacement(stop):
+            return stop['native_call_stop'].get('completed_analog_shutdowns', 3)
+        return 1
     return serial - 3
 
 

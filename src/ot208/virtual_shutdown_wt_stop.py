@@ -78,7 +78,7 @@ class VirtualShutdownWTStop(VirtualWTStopCycle):
         return (self._previous_stops[:self.cycle_serial-1],
                 (*self._previous_starts[:self.cycle_serial-2], self._shutdown_start))
 
-    def _prior_stop_byte(self, stop):
+    def _prior_stop_byte(self, stop, *, captured):
         return STOP_BYTE if stop['request'].get('address') == STOP_BYTE else stop_byte(stop)
 
     def _object_address(self):

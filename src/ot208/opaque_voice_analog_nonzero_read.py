@@ -75,6 +75,11 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
                 keys.add('native_packet')
             if play_stop:
                 keys.add('native_play_packet')
+                if 'completed_analog_shutdowns' in call:
+                    count = call['completed_analog_shutdowns']
+                    _guard(type(count) is int and 4 <= count <= serial-3,
+                           'the menu stop lost its retained analog shutdown count')
+                    keys.add('completed_analog_shutdowns')
             _guard(STANDALONE_VOICE in proof
                 and set(call) == keys
                 and _sha(call.get('playback_dequeue_sha256'))
