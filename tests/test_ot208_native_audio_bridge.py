@@ -81,6 +81,53 @@ def test_stop_or_rebind_cancels_pending_old_audio_without_playback(fixture):
     assert f.bridge.snapshot()['active'] is None
 
 
+def test_replacement_retires_presented_clip_and_reuses_completed_render(monkeypatch):
+    image = bytes(0x400000)
+    monkeypatch.setattr(audio, 'UNLOCKED_IMAGE_SHA256', sha256(image).hexdigest())
+    frame = bytes(0x60)
+    memory = {0x40006594: struct.pack('<I', audio.MED_TCB), audio.FRAME_SP: frame,
+              0x127D8: b'\x03\x01'}
+    regs = {4: 0x127D8, 13: audio.FRAME_SP, 15: audio.START_COMMIT}
+    sink = Sink()
+    bridge = audio.NativeAudioBridge(image, memory_read=lambda address, size: memory[address],
+        registers=regs.__getitem__, device_clock=lambda: 11, output=sink)
+    real_render = audio.render_payload
+    rendered = []
+
+    def render(payload):
+        if rendered:
+            assert sink.calls[-1] == ('stop', audio.CHANNEL)
+        rendered.append(payload)
+        return real_render(payload)
+
+    monkeypatch.setattr(audio, 'render_payload', render)
+    frame_hash = sha256(frame).hexdigest()
+
+    def source(owner, **kwargs):
+        # Isolate host channel ordering from firmware receipt validation.
+        ordinal, pitch = owner['ordinal'], owner['pitch']
+        track = bytes((0, 0x90, pitch, 100, 120, 0x80, pitch, 0, 0, 0xFF, 0x2F, 0))
+        midi = bytes.fromhex('4d54686400000006000000010078') + b'MTrk' + struct.pack('>I', len(track)) + track
+        return dict(write_ordinal=ordinal, frame_sha256=frame_hash), dict(request_sha256=str(ordinal)), midi
+
+    monkeypatch.setattr(bridge, '_source', source)
+    for ordinal, pitch in enumerate((60, 60, 61), start=1):
+        bridge.observe_start(dict(ordinal=ordinal, pitch=pitch, native_request_commit={'device_tick': 10}))
+        bridge.service()
+    assert len(rendered) == 2 and bridge.snapshot()['render_cache_hits'] == 1
+    assert [row[0] for row in sink.calls if row[0] != 'service'] == ['pcm', 'stop', 'pcm', 'stop', 'pcm']
+    assert bridge.snapshot()['history'][-1]['ordinal'] == 3
+
+    regs[15] = audio.STOP_COMMIT
+    request = dict(address=0x127D9, width=1, value=1, pc=audio.STOP_PC,
+                   source='continuously-observed-test-projection', parents={},
+                   store_device_tick=11, commit_device_tick=11)
+    bridge.observe_stop(dict(request=request))
+    bridge.service()
+    assert sink.calls[-2] == ('stop', audio.CHANNEL)
+    assert bridge.snapshot()['active'] is None
+
+
 @pytest.mark.parametrize('kind', ['pre', 'commit', 'accepted', 'frame', 'cursor', 'invalidated', 'pc', 'task', 'asset', 'code'])
 def test_missing_or_changed_native_source_never_reaches_host(fixture, kind):
     f = fixture

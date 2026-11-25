@@ -12,7 +12,7 @@ from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _dige
     AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
     ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import program_pending_tone,programming_epoch_request
+from . import program_pending_tone,programming_epoch_request,wt_cycle_object
 from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
 
 
@@ -169,16 +169,28 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             programming_epoch_request.live_player(self)
             programming_epoch_request.live_context(self)
         else:
+            catalog = wt_cycle_object.catalog_asset(self._fir._image, self._wt())
+            address, size = catalog or (0x082929AC, 0x84)
+            tracks = struct.unpack_from('>H', self._fir._image, address-0x08000000+10)[0]
+            if catalog is not None:
+                frame = struct.pack('<9I', address, size, 2, 0, 0xFFFFFFFF, 2, 0, 0x11, 0x081B623F)
+                source_frame = (self._ordinary(MED_SP+0x7C, len(frame)) == frame
+                    and self._u32(MED_SP+0xA4) == self._u32(0x28080)
+                    and self._u32(0xFE10) == wt_cycle_object.CATALOG_BASE
+                    and self._u32(0x1C54C+8) == address + 0x5F)
+            else:
+                source_frame = (self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', address, 2, size, 0x11, 0x081B62D3)
+                    and self._u32(MED_SP+0xA4) == 0x127D8
+                    and self._u32(0x1C54C+8) == 0x082929EE)
             _guard(self._u32(0x40006594) == 0x280AC
                 and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
                 and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
-                and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-                and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
-                and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
-                and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, 3)
+                and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
+                and self._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240000 if catalog else 0x240001, 0, 0x082929AC, 0x84, 0x11, 0)
+                and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
+                and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, tracks)
                 and self._u32(MED_SP+0x24) == 0x12748
-                and self._ordinary(MED_SP+0x8C, 20) == struct.pack('<5I', 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-                and self._u32(MED_SP+0xA4) == 0x127D8, 'fresh native MED asset/format/null channels/caller changed')
+                and source_frame, 'fresh native MED asset/format/null channels/caller changed')
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
         pending_tone=program_pending_tone.source(self)
         dequeue = self._wt().get('native_shutdown_dequeue')
@@ -331,6 +343,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         if initial_order:
             programming_epoch_request.from_request(self)
             handle=programming_epoch_request.live_player(self)
+        address, size = wt_cycle_object.catalog_asset(self._fir._image, self._wt()) or (0x082929AC, 0x84)
         after = (self._native_am_cursor+1)&0xFFFFFFFF
         struct.pack_into('<2I', expected, 8, after, after)
         struct.pack_into('<2I', expected, self._native_am_slot-AM_BASE, 0x08184AF9, 0x20040)
@@ -338,7 +351,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C, 40) == self._native_register_queue_before
             and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x40005C14+0x14, 20) == struct.pack('<5I', AM_BASE, 1, 0x580002A4, 0, 0x080D977F)
             and self._u32(0x40005C14+0x44) == 0x40003255,

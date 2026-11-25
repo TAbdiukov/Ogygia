@@ -2,7 +2,7 @@
 import struct
 
 from phoneemu.errors import Trap
-from .analog_shutdown_queued_zero import GAME_START
+from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END
 from .voice_dac_route_requests import _digest, _matches, _sha, _uint
 
 
@@ -10,11 +10,14 @@ TAG = 'virtual-sim-call-audio-idle-v1'
 POLICY = 'virtual-sim-call-idle'
 GAME_TAG = 'virtual-game-start-audio-idle-v1'
 GAME_POLICY = 'virtual-game-start-idle'
-IDLE_TAGS = (TAG, GAME_TAG)
-IDLE_POLICIES = (POLICY, GAME_POLICY)
+PREVIEW_TAG = 'virtual-preview-end-audio-idle-v1'
+PREVIEW_POLICY = 'virtual-preview-end-idle'
+IDLE_TAGS = (TAG, GAME_TAG, PREVIEW_TAG)
+IDLE_POLICIES = (POLICY, GAME_POLICY, PREVIEW_POLICY)
 PORT, READ_PC, FRAME_SP = 0x80500208, 0x080D8EE8, 0x40005C14
 FLAG_BYTES = '0000000001000000'
 TASK = dict(tcb=0x29490, header_hex='4b5341544d4d49004d4d4920', entry=0x08031D99, self_link=0x29490)
+IDLE_TASK = dict(tcb=0x29798, header_hex=b'KSATIDLE\0IDL'.hex(), stack=(0x40007BD4, 0x40007B4C))
 FRAME_TAIL = (0x45BAC, 1, 0x580002A4, 0x080D9785)
 KEYS = {'tag', 'address', 'width', 'value', 'pc', 'registers', 'cpsr', 'native_frame',
         'device_tick', 'zero_request_sha256', 'am_queue', 'code_sha256'}
@@ -23,6 +26,21 @@ KEYS = {'tag', 'address', 'width', 'value', 'pc', 'registers', 'cpsr', 'native_f
 def guard(condition, detail):
     if not condition:
         raise Trap('Unsupported OT208 virtual SIM call audio idle: ' + detail)
+
+
+def task_for(row):
+    return IDLE_TASK if row['tag'] == PREVIEW_TAG and row['registers'][11] == 0x40007BD4 else TASK
+
+
+def registered_task(owner, task):
+    tcb = task['tcb']
+    if (owner._ordinary(0x40006594, 4) != tcb.to_bytes(4, 'little')
+            or owner._ordinary(tcb+12, 12).hex() != task['header_hex']):
+        return False
+    if task == IDLE_TASK:
+        return owner._ordinary(tcb+0x28, 8) == struct.pack('<2I', *task['stack'])
+    return (int.from_bytes(owner._ordinary(tcb+0x5C, 4), 'little') == task['entry']
+            and int.from_bytes(owner._ordinary(tcb+0x80, 4), 'little') == tcb)
 
 
 def queued_zero(zero, tag=TAG):
@@ -39,7 +57,8 @@ def queued_zero(zero, tag=TAG):
               'actual consumed SIM-call zero queue changed')
     else:
         before = proof.get('native_register_queue_before')
-        guard(proof.get('purpose') == GAME_START and _uint(proof.get('native_am_cursor_after'))
+        purpose = GAME_START if tag == GAME_TAG else PREVIEW_END
+        guard(proof.get('purpose') == purpose and _uint(proof.get('native_am_cursor_after'))
               and type(before) is list and len(before) == 10 and all(_uint(v) for v in before)
               and before[0] == before[1] and 0 < before[0] < 0xFFFFFFFF,
               'the game-start zero has no actual prior native queue')
@@ -60,8 +79,11 @@ def retained(row, zero, *, tag=TAG):
           and _uint(row['device_tick'], 0xFFFFFFFFFFFFFFFF) and row['device_tick'] > tick,
           'the single supplied input lost its actual source')
     regs, frame, am = (row[k] for k in ('registers', 'native_frame', 'am_queue'))
-    guard(type(regs) is tuple and regs == (0x80000300, 0x80500200, 0, FRAME_SP, 0x45B74, 0x45B64, 0, 0,
-          0x59CBC, 0xFFFF, 0x400054B0, 0x2948C, 0x080D9651, FRAME_SP, 0x080D9785, READ_PC)
+    task_regs = ((0x59CBC, 0, 0x400054B0, 0x2948C), (0x13, 1, 0x400054B0, 0x40007BD4)
+                 ) if tag == PREVIEW_TAG else ((0x59CBC, 0xFFFF, 0x400054B0, 0x2948C),)
+    guard(type(regs) is tuple and regs[8:12] in task_regs
+          and regs[:8] == (0x80000300, 0x80500200, 0, FRAME_SP, 0x45B74, 0x45B64, 0, 0)
+          and regs[12:] == (0x080D9651, FRAME_SP, 0x080D9785, READ_PC)
           and all(_uint(v) for v in regs)
           and type(frame) is tuple and len(frame) == 18 and all(_uint(v) for v in frame)
           and frame[4:10] == (PORT, 0, *FRAME_TAIL) and frame[17] == 0x40003255
@@ -89,16 +111,16 @@ def capture(owner, address, width, pc, sp, r2, source):
                device_tick=owner._clock(), zero_request_sha256=_digest(zero),
                am_queue=struct.unpack('<20I', owner._ordinary(0x45BAC, 80)), code_sha256=owner._code(True))
     queue = retained(row, zero, tag=tag)
-    tcb = TASK['tcb']
     guard(owner._ordinary(0x45B7C, 40) == struct.pack('<10I', *queue)
           and owner._ordinary(0x45B74, 8).hex() == FLAG_BYTES
-          and owner._ordinary(0x40006594, 4) == tcb.to_bytes(4, 'little')
-          and owner._ordinary(tcb+12, 12).hex() == TASK['header_hex']
-          and int.from_bytes(owner._ordinary(tcb+0x5C, 4), 'little') == TASK['entry']
-          and int.from_bytes(owner._ordinary(tcb+0x80, 4), 'little') == tcb,
+          and registered_task(owner, task_for(row)),
           'the consumed queue or registered native task changed')
     if tag == GAME_TAG:
         guard(owner._ordinary(0x712C6, 4) == b'\xc3\xb0\xc3\xb0'
               and owner._ordinary(0x96A38, 8) == bytes(8),
               'the native game activation context changed')
+    if tag == PREVIEW_TAG:
+        guard(owner._ordinary(0x712C6, 4) in (b'\x95\x56\x95\x56', b'\x94\x56\x94\x56')
+              and owner._ordinary(0x96A38, 8) == bytes(8),
+              'the native ringtone preview exit context changed')
     return row

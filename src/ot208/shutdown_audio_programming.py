@@ -211,17 +211,7 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
     def _parents(self):
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
-        live_operation=self.backing.get(OPERATION)
         afe,retained_operation,afe_receipt=self._retained_afe(afe)
-        if afe_receipt is not None:
-            previous=deepcopy(previous)
-            for row in previous['med']:
-                guard(row.get('shared_pending_operation_word')==live_operation,'earlier MED live word differs from final clear')
-                row['shared_pending_operation_word']=retained_operation
-            for row in previous['vbi']:
-                if 'med'in row:
-                    guard(row['med'].get('shared_pending_operation_word')==live_operation,'earlier notification MED differs from final clear')
-                    row['med']['shared_pending_operation_word']=retained_operation
         stop=self._retained_stop()
         analog,physical_power_word=self._retained_analog()
         zero, selected, clear = self._zero(), self._virtual_off(), self._afe_clear()
@@ -245,7 +235,15 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             for d, p, v in (('read', 0x080D8FDE, 0x900), ('write', 0x080D8FE6, 0x100),
                            ('read', 0x080D8FE8, 0x100), ('write', 0x080D8FF0, 0x900))]
         for index, row in enumerate(previous['med']):
-            guard(_matches(row, common | dict(completed=True, mcu_configuration_reads=2,
+            # Completed programming jobs already validate and expose their
+            # historical pending word. Only the two earlier live MED owners
+            # still expose the separately validated final-clear value.
+            med = row
+            if afe_receipt is not None and index < 2:
+                guard(_matches(row, dict(shared_pending_operation_word=self.backing[OPERATION])),
+                      'earlier live MED word differs from final clear')
+                med = dict(row, shared_pending_operation_word=retained_operation)
+            guard(_matches(med, common | dict(completed=True, mcu_configuration_reads=2,
                 mcu_configuration_writes=2, shared_configuration_word=self._known_configuration(),
                 shared_pending_operation_word=operation_word)) and row.get('captured_accesses') == accesses,
                 'earlier MED records or the actual retained configuration/cleared operation changed')
@@ -268,6 +266,9 @@ class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):
             guard(_matches(row, common | dict(completed=True, phase='complete', invalidating_native_observation=None)),
                   'an earlier programming/notification history is incomplete')
             normalized = fixed['vbi'][index]
+            if afe_receipt is not None:
+                guard(_matches(row.get('med'), dict(shared_pending_operation_word=retained_operation)),
+                      'earlier notification lost its sealed MED operation word')
             normalized['med'].update(shared_configuration_word=0x900, shared_pending_operation_word=1)
             normalized.pop('observed_absolute_writes', None)
             proof = row.get('captured_notification', {}).get('proof')

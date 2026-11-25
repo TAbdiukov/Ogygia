@@ -18,6 +18,12 @@ from .wt_call_stop_context import ILM, SP as STRING_SP, FIELD as CALL_STOP, _cod
 STRING_STOP = 'owned_stop_by_string'
 REPLACEMENT_PLAY = 'owned_replacement_play'
 REPLACEMENT_QUEUE = (7, 7, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF, 0x80500208, 0)
+CATALOG_PLAY = bytes.fromhex('252441007215')
+CATALOG_BASE = 0x08292A38
+CATALOG_STOP_RETURN = 0x081B66CB
+PREVIEW_STOP = 'owned_preview_stop'
+PREVIEW_STOP_SP = 0x27FF4
+PREVIEW_STOP_RETURN = 0x0810BDBB
 
 
 def _guard(ok, detail):
@@ -40,9 +46,10 @@ def stop_byte(snapshot):
     address = request.get('address') if type(request) is dict else None
     string_stop = (_matches(request, dict(frame_sp=STRING_SP))
         and _sha(request.get('owned_stop_by_string_sha256')))
+    frame_sp = STRING_SP if string_stop else PREVIEW_STOP_SP if has_preview_stop(snapshot) else FRAME_SP
     _guard(type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000
         and not (address - 1) & 3 and _matches(request,
-            dict(width=1, value=1, pc=0x080E90CE, frame_sp=STRING_SP if string_stop else 0x27FE4)),
+            dict(width=1, value=1, pc=0x080E90CE, frame_sp=frame_sp)),
         'a previous stop lost its actual bounded native request address')
     return address
 
@@ -183,34 +190,138 @@ def _replacement_shape(packet, parameter, frame):
              (0x8C, 0x081ED385), (0x90, 0x10))))
 
 
+def _catalog_shape(image, packet, parameter, frame):
+    if (len(packet) != 16 or packet[:6] != CATALOG_PLAY or packet[12:] != bytes(4)
+            or len(parameter) != 10 or parameter[:4] != bytes.fromhex('01010a00')
+            or parameter[5] != 2 or len(frame) != 0x98 or frame[0x94:] != packet[:4]):
+        return False
+    local = int.from_bytes(packet[8:12], 'little')
+    resource = parameter[4]
+    if (not 0 < local <= 0x100000 - 10 or local & 3 or not 0x97 <= resource <= 0xA6
+            or any(struct.unpack_from('<I', frame, offset)[0] != word
+                for offset, word in ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9),
+                    (0x54, local), (0x58, resource), (0x5C, ILM), (0x64, CATALOG_STOP_RETURN),
+                    (0x84, 0x081ED1B7), (0x8C, 0x081ED385), (0x90, 0x10)))):
+        return False
+    row = CATALOG_BASE - 0x08000000 + 56 * (resource - 0x97)
+    address, size, fmt = struct.unpack_from('<3I', image, row)
+    return (struct.unpack_from('<I', image, row + 52)[0] == resource and fmt == 0x11
+            and 0x08000000 <= address < address + size <= 0x08400000
+            and image[address-0x08000000:address-0x08000000+4] == b'MThd')
+
+
+def _preview_stop_shape(packet, parameter, frame):
+    local = int.from_bytes(packet[8:12], 'little')
+    return (len(packet) == 16 and packet[:6] == bytes.fromhex('252441007415')
+        and packet[12:] == bytes(4) and 0 < local <= 0x100000-6 and not local & 3
+        and len(parameter) == 6 and parameter[:4] == bytes.fromhex('01000600')
+        and 0x97 <= parameter[4] <= 0xA6 and len(frame) == 0x88
+        and frame[0x84:] == packet[:4]
+        and all(struct.unpack_from('<I', frame, offset)[0] == value for offset, value in
+            ((0, ILM), (0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, PREVIEW_STOP_RETURN),
+             (0x6C, 0x081B548F), (0x74, 0x081ED1B7), (0x7C, 0x081ED385), (0x80, 0x10))))
+
+
+def admit_preview_stop(owner):
+    if owner._regs(13) != PREVIEW_STOP_SP:
+        return None
+    packet = owner._ordinary(ILM, 16)
+    if packet[:6] != bytes.fromhex('252441007415'):
+        return None
+    local = int.from_bytes(packet[8:12], 'little')
+    parameter = owner._ordinary(local, 6)
+    frame = owner._ordinary(PREVIEW_STOP_SP, 0x88)
+    _guard(_preview_stop_shape(packet, parameter, frame), 'preview stop packet or dispatcher frame changed')
+    for address, size in ((0x0810BD80, 0x4C), (0x081B548A, 6)):
+        offset = address - 0x08000000
+        _guard(owner._ordinary(address, size) == owner._image[offset:offset+size],
+            'native preview stop dispatcher changed')
+    return dict(packet=packet.hex(), parameter=parameter.hex(), frame=frame.hex())
+
+
+def _preview_receipt(receipt):
+    fields = dict(packet=32, parameter=12, frame=0x110)
+    return (type(receipt) is dict and set(receipt) == set(fields)
+        and all(type(receipt[k]) is str and len(receipt[k]) == length
+            and all(c in '0123456789abcdef' for c in receipt[k]) for k, length in fields.items())
+        and _preview_stop_shape(*(bytes.fromhex(receipt[key]) for key in fields)))
+
+
+def has_preview_stop(stop):
+    receipt = stop.get(PREVIEW_STOP)
+    return _preview_receipt(receipt) and _matches(stop.get('request'),
+        dict(frame_sp=PREVIEW_STOP_SP, owned_preview_stop_sha256=_digest(receipt)))
+
+
+def is_catalog_replacement(receipt):
+    return type(receipt) is dict and type(receipt.get('packet')) is str and receipt['packet'].startswith(CATALOG_PLAY.hex())
+
+
+def catalog_asset(image, stop):
+    """Use the captured MED 1572 parameter after its allocation has expired."""
+    receipt = stop.get(REPLACEMENT_PLAY)
+    if not is_catalog_replacement(receipt):
+        return None
+    packet, parameter, frame = (bytes.fromhex(receipt[key]) for key in ('packet', 'parameter', 'frame'))
+    _guard(_catalog_shape(image, packet, parameter, frame)
+        and _matches(stop.get('request'), dict(owned_replacement_play_sha256=_digest(receipt))),
+        'catalog selection lost its actual MED stop receipt')
+    resource = parameter[4]
+    row = CATALOG_BASE - 0x08000000 + 56 * (resource - 0x97)
+    return struct.unpack_from('<2I', image, row)
+
+
+def _replacement_source(owner, catalog):
+    source = descriptor(owner)
+    if source is not None:
+        return source['evidence_sha256']
+    if catalog:
+        program = owner._programming()
+        if (_matches(program, dict(cycle_serial=owner.cycle_serial, phase='complete', completed=True))
+                and type(program.get('captured_native_request')) is dict):
+            return _digest(program['captured_native_request'])
+    return None
+
+
 def admit_replacement_play(owner):
     """An owned MED play can stop its old player without an editor callback."""
-    if (owner.cycle_serial != 4 or owner._regs(13) != FRAME_SP
-            or owner._u32(0x293E8) != 0 or owner._u32(0x46510) != 0x080E9195):
+    if owner._regs(13) != FRAME_SP or owner._u32(0x46510) != 0x080E9195:
         return None
-    source = descriptor(owner)
-    _guard(source is not None, 'replacement play needs the preceding owned MED player')
     packet = owner._ordinary(ILM, 16)
+    catalog = packet[:6] == CATALOG_PLAY and owner._u32(FRAME_SP + 0x64) == CATALOG_STOP_RETURN
+    if not catalog and (owner.cycle_serial != 4 or owner._u32(0x293E8) != 0):
+        return None
+    source = _replacement_source(owner, catalog)
+    _guard(source is not None, 'replacement play needs the preceding owned MED player')
     local = int.from_bytes(packet[8:12], 'little')
-    _guard(0 < local <= 0x100000 - 36 and not local & 3,
+    size = 10 if catalog else 36
+    _guard(0 < local <= 0x100000 - size and not local & 3,
         'replacement play parameter must be aligned ordinary RAM')
-    parameter = owner._ordinary(local, 36)
+    parameter = owner._ordinary(local, size)
     frame = owner._ordinary(owner._regs(13), 0x98)
-    _guard(_replacement_shape(packet, parameter, frame),
+    _guard((_catalog_shape(owner._image, packet, parameter, frame)
+        if catalog else _replacement_shape(packet, parameter, frame)),
         'replacement play lost its actual MED packet or native dispatch frame')
-    for address, size in WINDOWS:
+    if catalog:
+        _guard(owner._u32(0xFE10) == CATALOG_BASE, 'native ringtone catalog changed')
+    windows = (*WINDOWS, (0x081B6158, 0xEC), (0x081B6640, 0xD8)) if catalog else WINDOWS
+    for address, size in windows:
         offset = address - 0x08000000
         _guard(owner._ordinary(address, size) == owner._image[offset:offset+size],
             'replacement play MED source code changed')
     return dict(packet=packet.hex(), parameter=parameter.hex(), frame=frame.hex(),
-        program_sha256=source['evidence_sha256'])
+        program_sha256=source)
 
 
 def validate_retained(owner):
     """Join owned records at saves without rereading an expired MED frame."""
     proof = descriptor(owner)
-    if proof is None:
+    replacement = owner._pre.get(REPLACEMENT_PLAY) if type(owner._pre) is dict else None
+    preview = owner._pre.get(PREVIEW_STOP) if type(owner._pre) is dict else None
+    catalog = is_catalog_replacement(replacement)
+    if proof is None and not catalog and preview is None:
         return
+    player = LEGACY_OBJECT if proof is None else proof['handle_address']
     if owner._pre is None:
         _guard(owner._request is None and owner._saw_store is False
             and all(value is None for value in (owner._am_before, owner._register_queue_before,
@@ -221,18 +332,22 @@ def validate_retained(owner):
     registers = pre.get('registers') if type(pre) is dict else None
     string = pre.get(STRING_STOP) if type(pre) is dict else None
     call = pre.get(CALL_STOP) if type(pre) is dict else None
-    replacement = pre.get(REPLACEMENT_PLAY) if type(pre) is dict else None
     play_stop = type(call) is dict and 'native_play_packet' in call
     wired_string = string is not None and wired_replacement(owner._previous_stops[-1]())
-    frame_sp = STRING_SP if string is not None else 0x27FE4
+    frame_sp = STRING_SP if string is not None else PREVIEW_STOP_SP if preview is not None else FRAME_SP
+    if preview is not None:
+        _guard(call is None and string is None and replacement is None and _preview_receipt(preview),
+            'retained preview stop lost the native packet or dispatcher frame')
     if replacement is not None:
-        fields = {'packet': 32, 'parameter': 72, 'frame': 0x130}
-        _guard(owner.cycle_serial == 4 and string is None and call is None
+        fields = {'packet': 32, 'parameter': 20 if catalog else 72, 'frame': 0x130}
+        shape = (lambda *rows: _catalog_shape(owner._image, *rows)) if catalog else _replacement_shape
+        _guard((catalog or owner.cycle_serial == 4) and string is None and call is None
             and type(replacement) is dict and set(replacement) == set(fields) | {'program_sha256'}
             and all(type(replacement[k]) is str and len(replacement[k]) == length
                     and all(c in '0123456789abcdef' for c in replacement[k]) for k, length in fields.items())
-            and _replacement_shape(*(bytes.fromhex(replacement[k]) for k in fields))
-            and replacement['program_sha256'] == proof['evidence_sha256'],
+            and shape(*(bytes.fromhex(replacement[k]) for k in fields))
+            and _sha(replacement['program_sha256'])
+            and replacement['program_sha256'] == _replacement_source(owner, catalog),
             'retained replacement play lost the owned packet or program source')
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
@@ -241,12 +356,12 @@ def validate_retained(owner):
             and all(type(string[k]) is str and len(string[k]) == length
                     and all(c in '0123456789abcdef' for c in string[k]) for k, length in fields.items())
             and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields))
-            and string['program_sha256'] == proof['evidence_sha256']
+            and proof is not None and string['program_sha256'] == proof['evidence_sha256']
             and string['code_sha256'] == string_code(owner, False),
             'retained stop-by-string lost the owned native packet or program source')
     _guard(type(registers) is tuple and len(registers) == 16
         and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in registers)
-        and registers[4] == proof['handle_address'] and registers[13] == frame_sp
+        and registers[4] == player and registers[13] == frame_sp
         and registers[15] == 0x080E90CE
         and type(pre.get('device_tick')) is int and pre['device_tick'] >= 0
         and type(pre.get('kernel_tick')) is int and 0 <= pre['kernel_tick'] <= 0xFFFFFFFF
@@ -272,12 +387,14 @@ def validate_retained(owner):
         request = owner._request
         _guard(owner._saw_store is True and _matches(request, dict(
             source='continuously-observed-native-stop-cycle', cycle_serial=owner.cycle_serial,
-            address=proof['handle_address'] + 1, width=1, value=1, pc=0x080E90CE,
+            address=player + 1, width=1, value=1, pc=0x080E90CE,
             frame_sp=frame_sp, store_device_tick=pre['device_tick']))
             and (string is None and 'owned_stop_by_string_sha256' not in request
                  or string is not None and request.get('owned_stop_by_string_sha256') == _digest(string))
             and (replacement is None and 'owned_replacement_play_sha256' not in request
                  or replacement is not None and request.get('owned_replacement_play_sha256') == _digest(replacement))
+            and (preview is None and 'owned_preview_stop_sha256' not in request
+                 or preview is not None and request.get('owned_preview_stop_sha256') == _digest(preview))
             and type(request.get('commit_device_tick')) is int
             and request['commit_device_tick'] >= pre['device_tick']
             and request.get('parents') == pre['parents']

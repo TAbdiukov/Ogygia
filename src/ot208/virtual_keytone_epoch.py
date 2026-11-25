@@ -138,11 +138,13 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             _guard(proof.get(key) == _digest(item), 'actual power predecessor changed: '+key)
         parents = (self._waiting_view(observed), program_view, shutdown, stop, afe)
         if kind == 'ff':
+            from .wt_cycle_object import catalog_asset
+            gain = 0x77 if catalog_asset(self._image, stop) is not None else 0x44
             _guard(isinstance(zero, dict) and isinstance(zero.get('captured_request'), dict)
                 and proof.get('zero_request_sha256') == _digest(zero['captured_request'])
-                and type(proof.get('known_gain_word')) is int and proof['known_gain_word'] == 0x44
+                and type(proof.get('known_gain_word')) is int and proof['known_gain_word'] == gain
                 and proof['native_timer_entry'] == zero['captured_request']['proof'].get('native_timer_entry'),
-                'native FF does not retain this actual zero, gain44 and same first-wait timer')
+                'native FF does not retain this actual zero, source gain and same first-wait timer')
             parents = (zero, *parents)
         _guard(proof.get('predecessor_history_sha256') == _digest(parents), 'actual power-output full predecessor chain changed')
         tick, kernel = self._clock_state()
@@ -334,12 +336,29 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         else: expected.update({4: 0x2BD, 5: 0 if phase == 'sleep-return' else 1})
         _guard(all(type(self._regs(n)) is int and self._regs(n) == v for n, v in expected.items()),
             'fresh native caller operands or first iteration changed')
+        from . import wt_cycle_object
+        stop = self._wt()
+        catalog = wt_cycle_object.catalog_asset(self._image, stop)
+        address, size = catalog or (0x082929AC, 0x84)
+        if catalog is not None:
+            receipt = stop[wt_cycle_object.REPLACEMENT_PLAY]
+            packet, parameter = (bytes.fromhex(receipt[key]) for key in ('packet', 'parameter'))
+            local = int.from_bytes(packet[8:12], 'little')
+            catalog_frame = struct.pack('<9I', address, size, 2, 0, 0xFFFFFFFF, 2, 0, 0x11, 0x081B623F)
+            live_source = (self._ordinary(FRAME_SP+0x6C, len(catalog_frame)) == catalog_frame
+                and self._u32(FRAME_SP+0x94) == local and self._u32(FRAME_SP+0xA4) == 0x081B6713
+                and self._ordinary(wt_cycle_object.ILM, 16) == packet
+                and self._ordinary(local, len(parameter)) == parameter
+                and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+                and self._u32(0x1C54C+8) == address+0x5F)
+        else:
+            live_source = (self._ordinary(FRAME_SP+0x6C, 0x24) == struct.pack('<9I',
+                address, size, 2, 0, address, 2, size, 0x11, 0x081B62D3)
+                and keytone_epoch_request.live_context(self, owned_request)
+                and self._u32(0x1C54C+8) == 0x082929EE)
         _guard(all(self._u32(FRAME_SP+offset) == value for offset, value in SAVED_RETURNS)
-            and self._ordinary(FRAME_SP+0x6C, 0x24) == struct.pack('<9I',
-                0x082929AC, 0x84, 2, 0, 0x082929AC, 2, 0x84, 0x11, 0x081B62D3)
-            and keytone_epoch_request.live_context(self, owned_request)
-            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
-            and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
+            and live_source and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
+            and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x6B63C, 2) == bytes(2) and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0),
             'active native MIDI source/null channels/ring or saved MED caller changed')
         baseline = self._program().get('native_queue_baseline')

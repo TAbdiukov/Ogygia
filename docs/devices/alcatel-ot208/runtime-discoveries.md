@@ -4148,3 +4148,25 @@ handles the original 5-down and 5-up callbacks. Their byte stores at D786
 are 1 and 0. The helicopter rises in frame 128, the wrapped key ring drains
 at 04/04, and the local card retains 139 transfers. Audio On still reaches
 the separate unsupported startup waveform request.
+
+## Ringtone preview, FM prompt and shutdown replay
+
+**CONFIRMED.** Native MED `1572` starts the selected `9A` ringtone.
+Native MED `1574` stops the following Wood keytone after a menu change.
+The old assumption that the Wood request block always identifies the
+currently playing asset is **DISPROVED** by the live catalog parser.
+The outgoing preview's native power writes retain the exact halfword
+width. The original full-word read at `080D8EE8` consumes one explicitly
+selected preview idle input. With Back, native AFE cleanup and the category
+list render with no active host channel. With Up, the next catalog play
+reaches `080D97C4` with the AFE operation bit already clear. See
+[catalog evidence and host playback](host-midi-audio.md).
+
+**CONFIRMED.** The TEST SIM FM prompt times out to the native grid.
+A wired insertion from that grid reaches a new queue layout before
+tuner access. The assumption that the earlier SOS editor queue also
+describes this insertion is **DISPROVED**. Tuning and the TEST SIM
+shutdown continuation remain **UNKNOWN**. No-SIM power-off replays
+through the native RTC write once the archive validator distinguishes
+completed MED receipts from live operation state. See
+[FM and shutdown evidence](native-menu-settings.md#fm-radio-and-power-off-replay).

@@ -1,5 +1,74 @@
 # Native MIDI requests and host audio
 
+## Play a local MIDI file
+
+```powershell
+python -m ot208 C:\firmware\OT208_ALNL1_Unlocked --headless --play-midi C:\music\track.mid --output C:\captures\track
+```
+
+The standalone command uses the same approximate voices as the OT-208 host
+audio bridge. It plays the file through the host audio device and writes
+`audio.wav` and `run-manifest.json` into a new output directory. Use `--mute`
+for capture without an audio device, or set `--volume` from 0 through 1.
+The unlocked firmware is validated from its external path. This mode runs
+without booting the phone or opening its storage.
+
+The command accepts complete Standard MIDI format 0 or 1 with ticks per
+quarter note. The shared offline renderer handles scores over 60 seconds
+within its one MiB, 64-track and ten-minute limits. A three-second external
+score drained through SDL's dummy audio backend and a 61-second external
+score produced 1,345,050 samples in capture-only mode. Both runs used the
+original external unlocked package for model validation.
+
+## Incoming ringtone preview and Back
+
+**CONFIRMED.** In the unlocked no-SIM UI, **Profielen → Normaal → Opties →
+Bewerken → Beltonen → Inkomende oproep** shows firmware catalog names.
+Pausing on **Feeling_On.mid** makes the original timer send MED `1572`.
+It stops the preceding Wood player and starts resource `9A` through the
+original FIR/AM programming, the continuously observed MCU1 commit at
+`0818810A`, and the existing bounded start reply. The live MED packet and
+parser identify the 934-byte score at `0828AFE4`. The retained Wood
+MediaParameters still describe Wood and cannot identify the catalog score.
+
+The host captured 90,205 samples and 47 notes for the 4.091-second
+approximation. Pressing Up during the preview retired its playing SDL
+channel and submitted the native 100 ms Wood keytone. A separate run
+pressed Back during the same preview and rendered the ringtone categories
+with both host clips retired. MED `1574` at frame `27FF4` stopped that
+keytone through the original byte store and service. The following
+queued H16 zero at `080D8EAA` establishes only the low five analog control
+bits. Select `--set voice_audio_off_policy=virtual-preview-end-idle` with
+`audio_cycle_policy=virtual-request-cycles` for one verified preview
+cleanup. That explicitly virtual full-word zero permits the original AFE
+clear and screen transition. Physical upper bits remain **UNKNOWN**.
+
+**Open.** Up highlights **Feeling_Off.mid** and the next timer dispatches
+its original `1572` with parser `0828AC8E/0355`. The native programming
+entry at `080D97C4` sees an already cleared AFE operation and a fresh play
+without an intervening old-player stop. The current programming owner
+diagnoses this distinct restart. Reopening the list after Back reaches
+the same programming boundary with the newly registered Wood handle
+at `127D8`. A second ringtone start after this cleanup is unverified.
+
+The bridge retires the current host clip before rendering a replacement.
+It keeps only its most recent rendered score and reuses it only when the
+full payload matches. In a deferred-presentation benchmark of 100 requests
+for the same native score, the median of three runs was 1.984 seconds
+with a cold render each time and 0.022 seconds with 99 cache hits. Every
+request retained PCM SHA-256
+`28f5bf7401d358fd613323b9d37941effc6a5e19b509a9f7f4d6ebe9aa281853`.
+The benchmark measured rendering and metadata without an audio device.
+
+The genuine replay regression uses `OT208_RINGTONE_PREVIEW_STATE` with the
+external `native-nosim-ringtone-close-seed-20261125/1-idle.ppst` and its
+sibling diagnostic, SHA-256
+`18ce00aea9128e81322a978f3edab89b1a251d727924de1733cb4bf827c6d38e`.
+Its Back case verifies virtual cleanup, native pixels, a fresh save-state
+round trip and no playback on restore.
+
+## Bridge architecture
+
 The unlocked model has a read-only host MIDI bridge. The bridge copies the
 actual source bytes only after a continuously observed native MCU1 commit,
 then decodes and renders them outside CPU callbacks. The normal shared phone

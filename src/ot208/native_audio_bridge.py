@@ -56,6 +56,9 @@ class NativeAudioBridge:
         self._history = []
         self._errors = []
         self._pending = []
+        self._presented = False
+        self._last_render = None
+        self._render_cache_hits = 0
 
     def _ordinary(self, address, size):
         if not (type(address) is int and type(size) is int and 0 < size <= (1 << 20)
@@ -101,7 +104,7 @@ class NativeAudioBridge:
             resource_id=0x99,resource_name='Feeling_Off_mid',native_source='catalog-and-live-caller-frame',
             payload_sha256=expected,request_sha256=_digest(request),commit_sha256=_digest(commit)),payload
 
-    def _source(self, owner, *, archival=False):
+    def _source(self, owner, *, archival=False, catalog_stop=None):
         request = owner.get('request') if isinstance(owner, dict) else None
         pre = owner.get('native_request_pre') if isinstance(owner, dict) else None
         commit = owner.get('native_request_commit') if isinstance(owner, dict) else None
@@ -129,10 +132,20 @@ class NativeAudioBridge:
         if (owner.get('phase') == 'native-feeling-off-start'
                 or request.get('source') == 'continuously-observed-native-feeling-off-start-store'):
             return self._shutdown_source(owner,request,commit)
-        flags, zero, address, size, fmt, end = struct.unpack('<6I', self._ordinary(0x127D8, 24))
-        flags_ok = flags in (0x240000, 0x240001) if archival else flags == 0x240001
-        if not flags_ok or (zero, fmt, end) != (0, 0x11, 0) or not 0 < size <= (1 << 20):
-            raise ValueError('Native MediaParameters are not the evidenced bounded MIDI memory source')
+        from .wt_cycle_object import catalog_asset
+        catalog = catalog_asset(self._image, catalog_stop) if catalog_stop is not None else None
+        if catalog is not None:
+            address, size = catalog
+            flags, fmt = None, 0x11
+            frame = struct.pack('<9I', address, size, 2, 0, 0xFFFFFFFF, 2, 0, fmt, 0x081B623F)
+            if (self._ordinary(FRAME_SP+0x6C, len(frame)) != frame
+                    or self._u32(FRAME_SP+0xA4) != 0x081B6713):
+                raise ValueError('Actual catalog MIDI frame differs from the admitted MED request')
+        else:
+            flags, zero, address, size, fmt, end = struct.unpack('<6I', self._ordinary(0x127D8, 24))
+            flags_ok = flags in (0x240000, 0x240001) if archival else flags == 0x240001
+            if not flags_ok or (zero, fmt, end) != (0, 0x11, 0) or not 0 < size <= (1 << 20):
+                raise ValueError('Native MediaParameters are not the evidenced bounded MIDI memory source')
         if self._ordinary(0x1C9EC, 12) != struct.pack('<3I', address, size, 1):
             raise ValueError('Native parser pointer/extent disagrees with MediaParameters')
         payload = self._ordinary(address, size)
@@ -152,11 +165,11 @@ class NativeAudioBridge:
         return render_payload(payload), dict(proof, classification='ARCHIVED native request audition; no guest execution/input',
             request_write_ordinal=request['write_ordinal'])
 
-    def observe_start(self, owner):
+    def observe_start(self, owner, *, catalog_stop=None):
         """Call after the actual native MCU1 commit hook, never on discovery."""
         if self._regs(15) != START_COMMIT or self._regs(13) != FRAME_SP or self._u32(0x40006594) != MED_TCB:
             raise ValueError('Live audio start must be observed at the actual MED request commit')
-        request, proof, payload = self._source(owner)
+        request, proof, payload = self._source(owner, catalog_stop=catalog_stop)
         if request['write_ordinal'] <= self._last_ordinal:
             raise ValueError('A retained or repeated native request cannot replay host sound')
         if sha256(self._ordinary(FRAME_SP, 0x60)).hexdigest() != request['frame_sha256']:
@@ -176,16 +189,17 @@ class NativeAudioBridge:
 
     def observe_stop(self, owner):
         """Observe the native stop STRB commit; never execute its callback."""
-        if self._regs(15) != STOP_COMMIT or self._ordinary(0x12748, 2) != b'\x03\x01':
-            raise ValueError('Live audio stop must be the actual playing-stop commit')
         request = owner.get('request') if isinstance(owner, dict) else None
-        if not (_matches(request, dict(address=0x12749, width=1, value=1, pc=STOP_PC))
+        player = self._regs(4)
+        if not (_matches(request, dict(address=player+1, width=1, value=1, pc=STOP_PC))
             and type(request.get('commit_device_tick')) is int and type(request.get('store_device_tick')) is int
             and request['store_device_tick'] <= request['commit_device_tick'] == self._clock()
             and isinstance(request.get('parents'), dict)
             and type(request.get('source')) is str and request['source'].startswith('continuously-observed-')
             and (self._active is None or self._active['device_tick'] <= request['store_device_tick'])):
             raise ValueError('Live audio stop lacks continuously observed native stop-store history')
+        if self._regs(15) != STOP_COMMIT or self._ordinary(player, 2) != b'\x03\x01':
+            raise ValueError('Live audio stop must be the actual playing-stop commit')
         row = dict(event='stop', request_sha256=_digest(request), device_tick=self._clock(),
             active_request_sha256=None if self._active is None else self._active['request_sha256'])
         self._active = None
@@ -201,6 +215,7 @@ class NativeAudioBridge:
         self._stop_output()
 
     def _stop_output(self):
+        self._presented = False
         if self._output is not None:
             try: self._output.stop(CHANNEL)
             except Exception as error:
@@ -217,12 +232,23 @@ class NativeAudioBridge:
             if self._active != token:
                 row['presentation_cancelled'] = 'native stop/replacement preceded host service'
                 continue
+            if self._presented:
+                # Retire the old channel even when the new score takes time
+                # to decode or cannot be rendered.
+                self._stop_output()
             try:
-                rendered = render_payload(payload)
-                row['rendered'] = rendered.snapshot()
+                if self._last_render is not None and self._last_render[0] == payload:
+                    _, rendered, metadata = self._last_render
+                    self._render_cache_hits += 1
+                else:
+                    rendered = render_payload(payload)
+                    metadata = rendered.snapshot()
+                    self._last_render = payload, rendered, metadata
+                row['rendered'] = metadata.copy()
                 if self._output is not None:
-                    row['host_submitted'] = self._output.firmware_pcm_clip(rendered.pcm, rendered.sample_rate,
+                    self._presented = self._output.firmware_pcm_clip(rendered.pcm, rendered.sample_rate,
                         channel=CHANNEL, level=1.0) is True
+                    row['host_submitted'] = self._presented
             except Exception as error:
                 row['host_error'] = str(error)
                 self._errors.append(str(error)); self._errors[:] = self._errors[-16:]
@@ -235,6 +261,7 @@ class NativeAudioBridge:
         return dict(classification='HOST PRESENTATION ONLY: verified native MIDI source with approximate voices',
             last_observed_request_ordinal=self._last_ordinal, active=deepcopy(self._active),
             history=deepcopy(self._history), errors=list(self._errors), pending_host_actions=len(self._pending),
+            render_cache_hits=self._render_cache_hits,
             guest_values_writes_irqs_callbacks_clocks='none; host output never grants guest credit',
             hardware_dsp_samples_timbres_timing='UNKNOWN; MIDI rendering is an explicit host approximation')
 
@@ -276,7 +303,9 @@ def observe_native_start(machine, owner):
         if (not isinstance(request, dict) or not isinstance(commit, dict)
             or commit.get('device_tick') != machine.device_clock()
             or request.get('write_ordinal') != machine.board.sherif.counts['writes']): return
-        entry['bridge'].observe_start(state)
+        stop = (machine.virtual_wt_stop_cycle.snapshot()
+                if owner is getattr(machine, 'virtual_keytone_epoch', None) else None)
+        entry['bridge'].observe_start(state, catalog_stop=stop)
     except Exception as error: _notice(entry, error)
 
 

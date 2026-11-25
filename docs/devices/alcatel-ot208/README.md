@@ -52,6 +52,9 @@ results from the still-open physical keyboard and further SIM-present key/audio 
 [approximate host MIDI audio](host-midi-audio.md) and
 [raw serial endpoints](serial-interfaces.md) are implemented with their stated
 limits. See [the native return evidence](native-end-home-return.md).
+The [standalone MIDI command](host-midi-audio.md#play-a-local-midi-file)
+plays an external score with the same approximate voices used by the
+[native ringtone preview](host-midi-audio.md#incoming-ringtone-preview-and-back).
 
 From the checked no-SIM saved state, native keys reach the original outgoing
 “Alarmnummer” screen with Handsf./Annul. controls. Pressing and releasing its

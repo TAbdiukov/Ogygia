@@ -39,6 +39,15 @@ does not justify blanket success returns or invented hardware behavior.
 
 # Current OT-208 scope
 
+Under the user's delegated Recommended choices, the optional
+`voice_audio_off_policy=virtual-preview-end-idle` supplies one full-zero
+read following the real MED 1574 preview stop, native queued H16 zero,
+and matching MMI or IDLE task and frame. The firmware performs the
+original AFE clear. The upper 11 analog bits remain UNKNOWN. Keep the
+intrinsic policy strict and retain the preview's own input and stop
+receipts through saves. This budget does not authorize another preview
+cleanup, another read, successful tuner behavior or physical DSP results.
+
 Under the user's delegated instruction to choose Recommended bring-up inputs,
 the unlocked profile selects one virtual full-zero read for the verified
 post-voice-zero/queued-VAPDN25 cleanup request. Its physical upper11 bits remain

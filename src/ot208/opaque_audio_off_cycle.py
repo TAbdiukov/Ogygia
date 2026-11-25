@@ -74,12 +74,13 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
             stop_byte=captured_stop_byte(stop)
         feeling_off=(self.cycle_serial==13 and request_sp==0x27FF4
             and _matches(stop,dict(phase='native-feeling-off-stop',program_serial=13,resource_id=0x99)))
+        from .wt_cycle_object import has_preview_stop
         _guard(type(cursor) is int and 0<=cursor<0xFFFFFFFF and type(slot) is int
             and slot==AM_BASE+16+8*(cursor&7)
             and _matches(request,dict(source='continuously-observed-native-stop-cycle',cycle_serial=self.cycle_serial,
                 address=stop_byte,width=1,value=1,pc=0x080E90CE,frame_sp=request_sp,
                 am_cursor_before=cursor,shutdown_slot=slot))
-            and type(request_sp) is int and (request_sp in (0x27FE4,0x27FEC) or feeling_off)
+            and type(request_sp) is int and (request_sp in (0x27FE4,0x27FEC) or feeling_off or has_preview_stop(stop))
             and type(request.get('store_device_tick')) is int and type(request.get('commit_device_tick')) is int
             and 0<=request['store_device_tick']<=request['commit_device_tick']
             and type(request.get('parents')) is dict and all(_sha(v) for v in request['parents'].values())

@@ -442,7 +442,9 @@ class AnalogAudioPowerRequest:
                 and isinstance(previous[-1].get('proof'), dict)
                 and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0
                 and proof.get('zero_request_sha256') == digest(previous[-1])
-                and type(proof.get('known_gain_word')) is int and proof['known_gain_word'] == 0x44
+                and type(proof.get('known_gain_word')) is int
+                and (proof['known_gain_word'] == 0x44 or cycle_serial >= 4
+                     and proof['known_gain_word'] == self.backing.get(0x80500200) == 0x77)
                 and all(proof[k] == previous[-1]['proof'].get(k) for k in
                     ('cycle_serial', 'keytone_request_sha256', 'keytone_sleep_call_sha256', 'keytone_request_write_ordinal'))
                 and (cycle_serial==3 or proof['native_timer_entry']==previous[-1]['proof'].get('native_timer_entry')),
@@ -465,11 +467,11 @@ class AnalogAudioPowerRequest:
         proof=request['proof']
         hashes=('stop_request_sha256','stop_history_sha256','shutdown_history_sha256',
                 'source_analog_history_sha256','predecessor_history_sha256')
-        from .analog_shutdown_queued_zero import GAME_START
+        from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END
         fields = set(hashes) | {'cycle_serial', 'native_register_queue_before', 'native_register_queue_after', 'device_tick'}
         game_fields = {'purpose', 'native_am_cursor_after'}
         _guard(type(proof) is dict and (set(proof) == fields
-            or set(proof) == fields | game_fields and proof['purpose'] == GAME_START
+            or set(proof) == fields | game_fields and proof['purpose'] in (GAME_START, PREVIEW_END)
             and type(proof['native_am_cursor_after']) is int and 0 < proof['native_am_cursor_after'] <= 0xFFFFFFFF)
             and all(type(proof.get(k)) is str and len(proof[k])==64
                 and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)

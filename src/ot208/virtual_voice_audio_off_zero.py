@@ -143,6 +143,8 @@ class VirtualVoiceAudioOffZero:
             classification='DELIBERATE VIRTUAL single SIM call idle sample; physical readback UNKNOWN'
         if self._request is not None and self._request.get('tag') == sim_call_audio_idle.GAME_TAG:
             classification='DELIBERATE VIRTUAL single game-start idle sample; physical readback UNKNOWN'
+        if self._request is not None and self._request.get('tag') == sim_call_audio_idle.PREVIEW_TAG:
+            classification='DELIBERATE VIRTUAL single preview-end idle sample; physical readback UNKNOWN'
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification=classification,
             supplied_virtual_inputs=int(self._request is not None),captured_input=deepcopy(self._request),sequence_pending=False,

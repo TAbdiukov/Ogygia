@@ -195,10 +195,12 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             expected.update(authored_configuration_word=0, mcu_keytone_cycle_outputs=prior_count+1,
                 captured_keytone_cycle_outputs=rows,
                 partial_control_word=dict(representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
-            _guard(analog == expected and type(self._gain()) is int and self._gain() == 0x44,
-                'FF requires actual published zero/current0 and authored gain44')
+            from .wt_cycle_object import catalog_asset
+            gain = 0x77 if catalog_asset(self._image, stop) is not None else 0x44
+            _guard(analog == expected and type(self._gain()) is int and self._gain() == gain,
+                'FF requires the actual published zero and authored gain for this source')
             VirtualKeytoneEpoch._program_proof(self, program, self._source_analog, stop)
-            proof.update(zero_request_sha256=_digest(self._zero), known_gain_word=0x44)
+            proof.update(zero_request_sha256=_digest(self._zero), known_gain_word=gain)
             parents = (self.zero_snapshot(), *parents)
         proof['predecessor_history_sha256'] = _digest(parents)
         return proof, sources

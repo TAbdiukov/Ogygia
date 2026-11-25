@@ -6,10 +6,11 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from .wt_cycle_object import stop_byte
+from .wt_cycle_object import has_preview_stop, stop_byte
 
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
 GAME_START = 'native-game-start'
+PREVIEW_END = 'native-preview-end'
 
 
 def digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
@@ -72,7 +73,12 @@ class AnalogShutdownQueuedZero:
                 'copied native dispatch/IRQ caller changed')
         serial=stop.get('cycle_serial');request=stop.get('request');off=self._off();analog=self._analog();afe=self._afe()
         game_start = False
-        if type(request) is dict and 'owned_stop_by_string_sha256' in request:
+        preview_end = has_preview_stop(stop)
+        if preview_end:
+            player = stop_byte(stop) - 1
+            output_context = (self._ordinary(0x96A38, 8) == bytes(8)
+                and self._ordinary(0x712C6, 4) in (b'\x95\x56\x95\x56', b'\x94\x56\x94\x56'))
+        elif type(request) is dict and 'owned_stop_by_string_sha256' in request:
             player = stop_byte(stop) - 1
             screen = self._ordinary(0x712C6, 4)
             game_start = screen == b'\xc3\xb0\xc3\xb0'
@@ -87,7 +93,7 @@ class AnalogShutdownQueuedZero:
             'actual audio-off flags, native context or stopped object changed')
         guard(type(serial) is int and serial>=4 and stop.get('issued_notifications')==7
             and stop.get('completed_native_tick_events')==7 and stop.get('invalidating_stop_write') is None
-            and type(request) is dict and request.get('frame_sp')==0x27FEC
+            and type(request) is dict and (request.get('frame_sp')==0x27FEC or preview_end)
             and request.get('source')=='continuously-observed-native-stop-cycle'
             and off.get('completed') is True and off.get('stop_request_sha256')==digest(request)
             and shutdown.get('cycle_serial')==serial and shutdown.get('representative')==0x1C
@@ -110,8 +116,8 @@ class AnalogShutdownQueuedZero:
             shutdown_history_sha256=digest(shutdown),source_analog_history_sha256=digest(analog),
             predecessor_history_sha256=digest(sources),native_register_queue_before=before,native_register_queue_after=current,
             device_tick=tick)
-        if game_start:
-            proof.update(purpose=GAME_START, native_am_cursor_after=cursor+1)
+        if game_start or preview_end:
+            proof.update(purpose=GAME_START if game_start else PREVIEW_END, native_am_cursor_after=cursor+1)
         record=dict(address=address,width=width,value=value,pc=pc,proof=proof)
         self._record(request=deepcopy(record))
         expected_analog=deepcopy(analog);expected_analog.update(authored_configuration_word=0,
@@ -157,17 +163,19 @@ class AnalogShutdownQueuedZero:
             'native output lost its actual retained request/source provenance')
         check(sources['stop'].get('cycle_serial')==proof['cycle_serial']
             and sources['stop'].get('native_state2_observed') is True
-            and sources['stop'].get('request',{}).get('frame_sp')==0x27FEC
+            and (sources['stop'].get('request',{}).get('frame_sp')==0x27FEC
+                 or proof.get('purpose') == PREVIEW_END and has_preview_stop(sources['stop']))
             and sources['shutdown'].get('low2_clear',{}).get('completed') is True
             and sources['program'].get('phase')=='unissued' and sources['tone'].get('issued_test_inputs')==0,
             'shutdown output borrowed an unproved stop or keypad-start context')
         if 'purpose' in proof:
             stop = sources['stop']
             cursor = stop.get('am_cursor_before')
-            check(proof['purpose'] == GAME_START and 'owned_stop_by_string_sha256' in stop['request']
+            check((proof['purpose'] == GAME_START and 'owned_stop_by_string_sha256' in stop['request']
+                 or proof['purpose'] == PREVIEW_END and has_preview_stop(stop))
                 and type(cursor) is int and type(proof.get('native_am_cursor_after')) is int
                 and proof['native_am_cursor_after'] == cursor+1,
-                'game-start zero lost its actual MED stop and AM consumer')
+                'queued zero lost its actual MED stop and AM consumer')
         expected=deepcopy(sources['analog']);expected.update(authored_configuration_word=0,mcu_shutdown_zero_requests=1,
             captured_shutdown_zero=request,partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
         check(analog==expected and self._word()==physical_word,'zero authority changed beyond its one actual authored store')

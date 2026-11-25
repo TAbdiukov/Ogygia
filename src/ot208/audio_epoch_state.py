@@ -150,10 +150,12 @@ def validate_epochs(machine,ledger,power_ledger):
             tick=event['device_tick']
         require(stop._pre is None or type(stop._pre) is dict,'native stop pre-store token is invalid')
         if stop._pre is not None:
+            from .wt_cycle_object import PREVIEW_STOP, PREVIEW_STOP_SP
             registers=stop._pre.get('registers')
             require(type(registers) is tuple and len(registers)==16
                 and all(type(value) is int and 0<=value<=0xFFFFFFFF for value in registers)
-                and registers[13] in (0x27FE4,0x27FEC),
+                and (registers[13] in (0x27FE4,0x27FEC)
+                     or registers[13] == PREVIEW_STOP_SP and PREVIEW_STOP in stop._pre),
                 'native stop pre-store lost its actually captured proved frame')
         require(stop._request is None or type(stop._request) is dict and stop._pre is not None and stop._saw_store
             and stop._request.get('source')=='continuously-observed-native-stop-cycle'

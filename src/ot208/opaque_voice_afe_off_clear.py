@@ -121,7 +121,7 @@ class OpaqueVoiceAFEOffClear:
             queue = sim_call_audio_idle.retained(inp, q, tag=inp['tag'])
             return s, dict(input_sha256=_digest(inp), queued_output_sha256=_digest(q),
                 afe_start_request_sha256=_digest(start), register_queue=queue, am_queue=inp['am_queue'],
-                flags_hex=sim_call_audio_idle.FLAG_BYTES, task=dict(sim_call_audio_idle.TASK))
+                flags_hex=sim_call_audio_idle.FLAG_BYTES, task=dict(sim_call_audio_idle.task_for(inp)))
         _guard(type(inp)is dict and set(inp)==INPUT_KEYS and _matches(inp,dict(tag=INPUT_TAG,address=0x80500208,width=2,value=0,pc=0x080D8EE8))
             and _uint(inp.get('device_tick'),0xFFFFFFFFFFFFFFFF)and _sha(inp.get('queued_output_sha256'))
             and type(inp.get('registers'))is tuple and len(inp['registers'])==16 and all(_uint(v)for v in inp['registers'])
@@ -145,7 +145,7 @@ class OpaqueVoiceAFEOffClear:
         return type(word)is tuple and len(word)==2 and all(type(v)is int for v in word)and word==(value,1)
 
     def _live(self):
-        p=self._parents;task=p['task'];tcb=task['tcb']
+        p=self._parents;task=p['task']
         flags=bytearray.fromhex(p['flags_hex'])
         if self._flag_store:flags[4]=0
         _guard(self._word_is(0 if self._published else 1)
@@ -153,10 +153,7 @@ class OpaqueVoiceAFEOffClear:
             and self._ordinary(0x45B7C,40)==struct.pack('<10I',*p['register_queue'])
             and self._ordinary(0x45BAC,80)==struct.pack('<20I',*p['am_queue'])
             and self._ordinary(0x45B74,8)==flags
-            and self._ordinary(0x40006594,4)==tcb.to_bytes(4,'little')
-            and self._ordinary(tcb+12,12).hex()==task['header_hex']
-            and int.from_bytes(self._ordinary(tcb+0x5C,4),'little')==task['entry']
-            and int.from_bytes(self._ordinary(tcb+0x80,4),'little')==tcb,
+            and sim_call_audio_idle.registered_task(self, task),
             'native frame/queues/task/current bit0 changed while upper15 was opaque')
 
     def read_override(self,address,width,*,pc=None,sp=None,r2=None):
@@ -178,7 +175,8 @@ class OpaqueVoiceAFEOffClear:
         task=parents['task'];tcb=task.get('tcb')
         _guard(_uint(tcb)and 4<=tcb<tcb+0x84<=0x100000 and not tcb&3
             and type(task.get('header_hex'))is str and len(task['header_hex'])==24
-            and _uint(task.get('entry'))and type(task.get('self_link'))is int and task['self_link']==tcb,
+            and (inp.get('tag') == sim_call_audio_idle.PREVIEW_TAG and task == sim_call_audio_idle.IDLE_TASK
+                 or _uint(task.get('entry')) and type(task.get('self_link')) is int and task['self_link'] == tcb),
             'native registered task metadata changed')
         self._entry,self._flags,self._frame,self._parents,self._read_tick=regs,flags,frame,parents,tick
         try:self._code(True);self._live()

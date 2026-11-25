@@ -71,13 +71,18 @@ class VirtualWTStopCycle(VirtualWTStopService):
             return
         super()._registered()
         frame_sp=(self._pre['registers'][13] if self._pre is not None else self._regs(13))
-        request_header=0x240000 if frame_sp==FRAME_SP+8 else 0x240001
+        catalog = (wt_cycle_object.is_catalog_replacement(self._pre.get(wt_cycle_object.REPLACEMENT_PLAY))
+            if self._pre is not None else
+            frame_sp == FRAME_SP and self._u32(frame_sp+0x64) == wt_cycle_object.CATALOG_STOP_RETURN)
+        request_header=0x240000 if frame_sp in (FRAME_SP+8, wt_cycle_object.PREVIEW_STOP_SP) or catalog else 0x240001
         call_stop=wt_call_stop_context.current(self)
-        _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+        previous_catalog = wt_cycle_object.catalog_asset(self._image, self._previous_stops[-1]())
+        address, size = previous_catalog or (0x082929AC, 0x84)
+        _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
             and (call_stop is not None or self._ordinary(0x127D8, 24) == struct.pack('<6I', request_header, 0, 0x082929AC, 0x84, 0x11, 0))
-            and self._u32(0x1C54C+8) == 0x082929EE
+            and self._u32(0x1C54C+8) == address+(0x5F if previous_catalog else 0x42)
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64),
-            'current native Wood MIDI source/parser/format or null channels changed')
+            'current native MIDI source/parser/format or null channels changed')
 
     def _object_address(self):
         return wt_cycle_object.object_address(self)
@@ -171,13 +176,20 @@ class VirtualWTStopCycle(VirtualWTStopService):
         object_=self._object_address()
         call_stop=wt_call_stop_context.admission(self)
         string_stop=wt_cycle_object.admit_stop_by_string(self)
+        preview_stop=wt_cycle_object.admit_preview_stop(self)
         replacement = wt_cycle_object.admit_replacement_play(self) if call_stop is None else None
         if self._pre is not None:
             _guard(replacement == self._pre.get(wt_cycle_object.REPLACEMENT_PLAY),
                 'replacement MED packet changed between actual pre/store/commit')
             _guard(string_stop == self._pre.get(wt_cycle_object.STRING_STOP),
                 'stop-by-string MED packet changed between actual pre/store/commit')
+            _guard(preview_stop == self._pre.get(wt_cycle_object.PREVIEW_STOP),
+                'preview stop packet changed between actual pre/store/commit')
         callers={FRAME_SP:0x081B6761,FRAME_SP+8:0x0810BE55}
+        if wt_cycle_object.is_catalog_replacement(replacement):
+            callers[FRAME_SP] = wt_cycle_object.CATALOG_STOP_RETURN
+        if preview_stop is not None:
+            callers[wt_cycle_object.PREVIEW_STOP_SP] = wt_cycle_object.PREVIEW_STOP_RETURN
         _guard(type(frame_sp) is int and frame_sp in callers,
             'native MED stop frame is not a proved keytone or shutdown caller')
         if frame_sp==FRAME_SP+8 and call_stop is None and string_stop is None:
@@ -195,7 +207,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
             and all(self._u32(frame_sp+o) == v for o, v in
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, callers[frame_sp])))
-            and (call_stop is not None or string_stop is not None or replacement is not None
+            and (call_stop is not None or string_stop is not None or replacement is not None or preview_stop is not None
                 or self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65),
             'actual MED native stop/caller/untouched ring differs; no GUI key supplies credit')
         self._registered(); self._code(); self._known_control(1)
@@ -253,6 +265,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 if wt_call_stop_context.proof(self) is None else None)
             if replacement is not None:
                 self._pre[wt_cycle_object.REPLACEMENT_PLAY] = replacement
+            preview_stop = wt_cycle_object.admit_preview_stop(self)
+            if preview_stop is not None:
+                self._pre[wt_cycle_object.PREVIEW_STOP] = preview_stop
         if pc == STOP_COMMIT_PC and accepted and self._request is not None:
             self._request.update(source='continuously-observed-native-stop-cycle', cycle_serial=self.cycle_serial,
                 frame_sp=self._pre['registers'][13],am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot)
@@ -264,6 +279,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 self._request['owned_stop_by_string_sha256'] = _digest(self._pre[wt_cycle_object.STRING_STOP])
             if wt_cycle_object.REPLACEMENT_PLAY in self._pre:
                 self._request['owned_replacement_play_sha256'] = _digest(self._pre[wt_cycle_object.REPLACEMENT_PLAY])
+            if wt_cycle_object.PREVIEW_STOP in self._pre:
+                self._request['owned_preview_stop_sha256'] = _digest(self._pre[wt_cycle_object.PREVIEW_STOP])
         return accepted
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):
@@ -283,7 +300,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 frame_sp=self._pre['registers'][13]
                 _guard(all(type(v) is int for v in (address,width,value,pc,sp))
                     and (address,width,value,pc,sp)==(stop_byte,1,1,STOP_PC,frame_sp)
-                    and frame_sp in (FRAME_SP,FRAME_SP+8)
+                    and (frame_sp in (FRAME_SP,FRAME_SP+8) or wt_cycle_object.PREVIEW_STOP in self._pre)
                     and self._ordinary(stop_byte,1)==b'\0' and not self._saw_store,
                     'the fresh stop store lost its actually observed native caller frame')
                 self._saw_store=True
@@ -392,6 +409,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if tone is not None:state['pending_native_tone_on']=tone
         call_stop=wt_call_stop_context.proof(self)
         if call_stop is not None:state['native_call_stop']=deepcopy(call_stop)
+        replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY) if self._pre is not None else None
+        if self._request is not None and wt_cycle_object.is_catalog_replacement(replacement):
+            state[wt_cycle_object.REPLACEMENT_PLAY] = deepcopy(replacement)
+        if self._request is not None and self._pre is not None and wt_cycle_object.PREVIEW_STOP in self._pre:
+            state[wt_cycle_object.PREVIEW_STOP] = deepcopy(self._pre[wt_cycle_object.PREVIEW_STOP])
         return state
 
     def validate_state(self):

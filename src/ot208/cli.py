@@ -56,6 +56,8 @@ def build_parser():
     parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
     parser.add_argument('--mute', action='store_true', help='Disable host sound playback')
     parser.add_argument('--volume', type=float, help='Host sound volume from 0 through 1 (default: 0.25)')
+    parser.add_argument('--play-midi', type=Path, metavar='FILE',
+        help='With --headless, play a local MIDI through the OT-208 host renderer and capture audio.wav')
     parser.add_argument('--load-state', type=Path, help='Resume a complete compatible state; external firmware is still required')
     parser.add_argument('--save-state', type=Path, help='Save a complete state when this run stops at a supported boundary')
     parser.add_argument('--storage', '--nvram', type=Path,
@@ -156,6 +158,13 @@ def _main(argv=None, *, retain_machine=None):
         raise ValueError('retain_machine must be a callable development observer')
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.play_midi is not None:
+        from .host_midi import play_midi
+        try:
+            return play_midi(args, retain_machine=retain_machine)
+        except (ValueError, OSError) as error:
+            print(f'OT-208 MIDI: {error}', file=sys.stderr)
+            return 1
     if args.at_list_channels:
         print(list_channels('alcatel-ot208'))
         return 0

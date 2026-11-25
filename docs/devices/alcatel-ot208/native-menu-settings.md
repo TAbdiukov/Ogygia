@@ -1,5 +1,39 @@
 # Native warm Home, menu and Settings
 
+## FM Radio and power-off replay
+
+**CONFIRMED.** From the TEST SIM main grid, OK on FM Radio renders
+**Please plug in headset!** at native screen `2AFE`. The firmware's
+own timer closes the prompt and restores the FM selection in screen
+`0002` with the native ring drained at `0A/0A`. The run retains all
+139 TEST SIM transactions. The external archives are
+`native-sim-fm-entry-20261125/1-ok.ppst` and
+`native-sim-fm-timeout-20261125/1-idle.ppst`.
+
+Explicit Back and End reach the native keytone/programming path at
+`080D97C4` before the prompt leaves. Inserting the virtual wired accessory
+from the main grid instead reaches its actual queued FF store at
+`080D8EAA`, with consumed register cursor 10/10 and AM cursor 9/9.
+That native layout differs from the previously supported SOS editor
+headset route. Tuner identity, station selection and audio remain
+**UNKNOWN**. The startup FM policy still supplies only the evidenced
+non-acknowledgment bit.
+
+**CONFIRMED.** Restoring the established no-SIM
+`native-virtual-power-off-20261104-061500/before-native-bbpu.ppst`
+and resuming executes the original RTC BBPU halfword write and returns
+`POWER_OFF`. A regression previously interpreted already sealed
+programming records as live zeroes when the final AFE clear had run.
+The restored validation checks the two live predecessor records against
+the current zero while checking completed records against their own
+historical operation word and VBI hashes.
+
+Long End from TEST SIM standby reaches the firmware shutdown screen
+and native MED stop. Its playing object has already been cleared
+by the time the queued H16 zero at `080D8EAA` executes, so the current
+shutdown owner stops at the unproved object-lifecycle boundary.
+TEST SIM power-off remains open.
+
 ## Local TEST SIM main menu
 
 **CONFIRMED.** From released TEST SIM standby, contact 15 (OK) opens the

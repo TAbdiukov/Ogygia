@@ -12,6 +12,7 @@ import time
 import wave
 
 from phoneemu.audio import HostAudio
+from phoneemu.audio.finite_playback import check_output as _audio_errors, play_complete
 from .firmware import load_ot756
 from .sound_formats import MAX_BYTES,decode,render,midi_offline
 from .sound_anthology import render_score
@@ -71,52 +72,8 @@ def _prepare(args,observer_factory,diagnostic_profile):
                 score=score,pcm=pcm,rate=rate,engine=engine,live_limit=live_error,details=details)
 
 
-def _audio_errors(audio):
-    if audio.errors:raise ValueError('Host audio output failed: '+str(audio.errors[-1]))
-    if audio.counts.get('device_busy',0) or audio.counts.get('pcm_stream_owner_lost',0):
-        raise ValueError('Host audio channel could not retain playback ownership')
-
-
-def _service(audio):
-    audio.service();_audio_errors(audio)
-
-
 def _play_complete(audio,pcm,rate,level,audible):
-    """Drain real host playback; mute captures immediately without a device."""
-    duration=len(pcm)/(2*rate);started=time.monotonic()
-    if duration<=60:
-        if not audio.firmware_pcm_clip(pcm,rate,channel=CHANNEL,level=level):
-            raise ValueError('Host audio refused the rendered MIDI clip')
-        _audio_errors(audio)
-        if audible:
-            owner=audio.channels.get(CHANNEL)
-            if owner is None:raise ValueError('Host audio did not acquire a playback channel')
-            playing,sound=owner
-            while playing.get_busy():
-                if playing.get_sound()is not sound:raise ValueError('Host MIDI playback owner changed')
-                _service(audio)
-                if time.monotonic()-started>duration+10:raise ValueError('Host MIDI playback did not finish within its duration bound')
-                time.sleep(.01)
-        return
-    # Only the offline path exceeds60s, at the host mixer's own22050 rate.
-    # Five-second submissions keep the existing stream backlog below60s.
-    chunk=rate*5*2
-    for offset in range(0,len(pcm),chunk):
-        if audible:
-            due=max(0,offset/(rate*2)-5)
-            while time.monotonic()-started<due:
-                _service(audio);time.sleep(.01)
-        if not audio.firmware_pcm_append(pcm[offset:offset+chunk],rate,channel=CHANNEL,level=level):
-            raise ValueError('Host audio refused a bounded MIDI stream chunk')
-        _audio_errors(audio)
-    audio.finish(CHANNEL)
-    while audible and CHANNEL in audio.snapshot()['finishing_channels']:
-        _service(audio)
-        if time.monotonic()-started>duration+10:raise ValueError('Host MIDI stream did not drain within its duration bound')
-        time.sleep(.01)
-    _audio_errors(audio)
-    if audible and not audio.counts.get('played',0):
-        raise ValueError('Host MIDI stream was never submitted for playback')
+    return play_complete(audio,pcm,rate,level,audible,channel=CHANNEL)
 
 
 def play_midi(args,*,observer_factory=None,diagnostic_profile=False):
