@@ -12,7 +12,7 @@ from phoneemu.savestates import load_state, save_state
 from test_ot756_cli_defaults import window_fixture
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
-from test_ot756_sim_host import window  # noqa: F401
+from test_ot756_sim_host import post, window  # noqa: F401
 
 
 @pytest.mark.parametrize('fresh', [False, True])
@@ -39,23 +39,79 @@ def test_preference_round_trip_and_default(tmp_path):
         settings.load_preferences(path)
 
 
+def click(ui, pos):
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=pos)
+
+
+def test_optimization_slider_draws_inline_and_drags_between_four_stops(window):
+    ui, pg = window, window.pg
+    click(ui, ui.menu_tabs['emulation'].center)
+    ui.present()
+    section = ui.menu_items['optimizations']
+    slider = ui.optimization_slider
+    assert ui.menu_rect.contains(section) and ui.screen.get_rect().contains(ui.menu_rect)
+    assert section.top >= ui.menu_items['load_state'].bottom
+    assert section.contains(slider) and all(section.contains(rect) for rect in ui.optimization_buttons)
+    assert len(ui.optimization_stops) == len(settings.MODES)
+    assert ui.optimization_draft is None
+    thumb_x, y = ui.optimization_stops[2], slider.centery
+    fill = ui.screen.get_at((thumb_x, y))
+    assert ui.screen.get_at((thumb_x, y - 25)) == fill
+    assert ui.screen.get_at((slider.left + 4, y - 8)) == fill
+    assert ui.screen.get_at((slider.right - 4, y - 8)) != fill
+
+    grip = 24  # Grab the edge of the thumb above the track.
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=(thumb_x + grip, y - 16))
+    for index in (1, 0, 1, 2, 3):
+        post(ui, pg.MOUSEMOTION, pos=(ui.optimization_stops[index] + grip, y - 16))
+        assert ui.optimization_draft == index
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=(ui.optimization_stops[3] + grip, y - 16))
+    post(ui, pg.MOUSEMOTION, pos=(slider.left, y))
+    assert ui.optimization_draft == 3 and ui.take_action() is None
+    assert ui.optimization_mode == settings.DEFAULT_MODE
+
+    click(ui, ui.numpad_original_rect.center)
+    assert ui.numpad_arrangement == 'original' and ui.menu_open
+    click(ui, ui.menu_tabs['phone'].center)
+    assert ui.menu_group == 'phone' and ui.optimization_draft is None
+    click(ui, ui.menu_tabs['emulation'].center)
+    assert ui._optimization_thumb().centerx == thumb_x
+
+
 def test_optimization_slider_requires_apply_then_yes(window):
-    ui = window
-    ui.menu_open, ui.menu_group = True, 'emulation'
-    ui._activate_menu_row(ui.MENU_NAMES.index('optimizations'))
-    assert ui.optimization_draft == 2
-    ui._menu_click((ui.optimization_stops[3], ui.optimization_slider.centery))
-    assert ui.optimization_draft == 3 and not ui.host_commands
-    ui._menu_click(ui.optimization_buttons[1].center)
-    assert ui.optimization_confirmation is True and not ui.host_commands
-    ui._menu_click(ui.optimization_buttons[0].center)
-    assert ui.optimization_confirmation is False and not ui.host_commands
-    assert ui.optimization_mode == 'optimized-first'
-    ui._menu_click(ui.optimization_buttons[1].center)
-    ui._menu_click(ui.optimization_buttons[1].center)
+    ui, pg = window, window.pg
+    click(ui, ui.menu_tabs['emulation'].center)
+    click(ui, (ui.optimization_stops[3], ui.optimization_slider.centery))
+    assert ui.optimization_draft == 3 and ui.take_action() is None
+    click(ui, ui.optimization_buttons[1].center)
+    assert ui.optimization_confirmation is True and ui.take_action() is None
+    click(ui, ui.numpad_original_rect.center)
+    assert ui.numpad_arrangement == 'phone' and ui.optimization_confirmation
+    post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    assert ui.optimization_confirmation is False and ui.take_action() is None
+    assert ui.optimization_mode == settings.DEFAULT_MODE
+    click(ui, ui.optimization_buttons[1].center)
+    click(ui, ui.optimization_buttons[1].center)
     assert not ui.menu_open
-    assert ui.pump() and ui.take_action() == 'optimization_apply_requested'
+    assert ui.take_action() == 'optimization_apply_requested'
     assert ui.take_optimization_request() == 'optimized-always'
+
+
+def test_optimization_slider_keyboard_cancel_and_apply(window):
+    ui, pg = window, window.pg
+    for action in (pg.K_ESCAPE, pg.K_RETURN):
+        click(ui, ui.menu_tabs['emulation'].center)
+        post(ui, pg.KEYDOWN, key=pg.K_UP)
+        assert ui.MENU_NAMES[ui.menu_focus] == 'optimizations'
+        post(ui, pg.KEYDOWN, key=pg.K_LEFT)
+        assert ui.optimization_draft == 1
+        post(ui, pg.KEYDOWN, key=action)
+        assert not ui.menu_open and ui.optimization_draft is None
+        if action == pg.K_ESCAPE:
+            assert ui.take_action() is None
+    assert ui.take_action() == 'optimization_apply_requested'
+    assert ui.take_optimization_request() == 'no-action'
 
 
 @pytest.mark.parametrize('mode,reboots', [('original-always', True), ('no-action', False),

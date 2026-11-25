@@ -1,8 +1,10 @@
 # OT-756 startup optimizations
 
-Open **Emulation → Optimizations…** and choose a slider position. **Apply**
-saves the selection. The two every-startup positions request an immediate
-reboot and show **Yes** and **No** before saving the selection or restarting.
+Open **Emulation** and click or drag the slider under **Optimizations**.
+With the slider focused, use Left and Right to move between its four stops.
+Choose **Apply** or press Enter on the slider to save the selection.
+The two every-startup positions show **Yes** and **No** in the same menu
+before saving the selection and restarting the phone.
 An ordinary reset, SIM restart or new application launch uses the saved mode.
 
 | Position | Behavior |

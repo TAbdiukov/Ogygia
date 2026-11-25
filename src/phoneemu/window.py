@@ -82,16 +82,17 @@ class PhoneWindowSpec:
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
-    EMULATION_SUBSECTIONS = ()
+    EMULATION_INLINE_ROWS = ()
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
+        self._emulation_inline_heights = dict(self.EMULATION_INLINE_ROWS)
         self.MENU_NAMES = (spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
                            + tuple('hack:' + option.name for option in spec.hack_options)
-                           + tuple(name for name, _ in self.EMULATION_SUBSECTIONS))
+                           + tuple(self._emulation_inline_heights))
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
@@ -244,7 +245,13 @@ class SharedPhoneWindow:
                 max(bottom + 88,
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
                     48 + self._keypad_height() + 80,
-                    43 + len(self.MENU_NAMES) * 43 + 46 + 12, interface_height))
+                    43 + self._emulation_rows_height() + self._emulation_footer_height() + 12, interface_height))
+
+    def _emulation_rows_height(self):
+        return sum(self._emulation_inline_heights.get(name, 36) + 7 for name in self.MENU_NAMES)
+
+    def _emulation_footer_height(self):
+        return 30 if self._emulation_inline_heights else 46
 
     def _keypad_height(self):
         return ((len(self.rows) - 1) * self.spec.row_pitch + self.spec.row_height
@@ -329,9 +336,9 @@ class SharedPhoneWindow:
                            for index, name in enumerate((*self.help_links, 'about'))}
         self.menu_button = self.menu_tabs['emulation']
         hack_heading_height = 26 if self.spec.hack_options else 0
-        menu_footer_height = 65 if self.spec.hack_options else 46
+        menu_footer_height = 65 if self.spec.hack_options else self._emulation_footer_height()
         self.menu_rect = pg.Rect(70, 38, 304,
-                                len(self.MENU_NAMES) * 43 + menu_footer_height + hack_heading_height)
+                                self._emulation_rows_height() + menu_footer_height + hack_heading_height)
         mx, my = self.menu_rect.topleft
         self.menu_rows = []
         self.hack_heading_rect = None
@@ -340,8 +347,9 @@ class SharedPhoneWindow:
             if name.startswith('hack:') and self.hack_heading_rect is None:
                 self.hack_heading_rect = pg.Rect(mx + 8, row_y, 288, hack_heading_height)
                 row_y += hack_heading_height
-            self.menu_rows.append(pg.Rect(mx + 8, row_y, 288, 36))
-            row_y += 43
+            height = self._emulation_inline_heights.get(name, 36)
+            self.menu_rows.append(pg.Rect(mx + 8, row_y, 288, height))
+            row_y += height + 7
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
         self.hack_items = {option.name: self.menu_items['hack:' + option.name]
                            for option in self.spec.hack_options}
@@ -829,6 +837,10 @@ class SharedPhoneWindow:
         self._sync_text_input()
         self.dirty = True
 
+    def _select_menu_group(self, group):
+        self.menu_group = group
+        self.menu_focus = 0
+
     def _edit_scale(self):
         self.scale_editing = True
         self.scale_text = str(self.scale)
@@ -1038,8 +1050,8 @@ class SharedPhoneWindow:
                         self._activate_interface(item)
                         return
             groups = tuple(self.menu_tabs)
-            self.menu_group = groups[(groups.index(self.menu_group) + (-1 if key == pg.K_LEFT else 1)) % len(groups)]
-            self.menu_focus = 0
+            step = -1 if key == pg.K_LEFT else 1
+            self._select_menu_group(groups[(groups.index(self.menu_group) + step) % len(groups)])
             self.dirty = True
         elif self.scale_editing:
             if key in (pg.K_RETURN, pg.K_KP_ENTER):
@@ -1312,8 +1324,7 @@ class SharedPhoneWindow:
                         self._close_menu()
                     else:
                         self.menu_open = True
-                        self.menu_group = group
-                        self.menu_focus = 0
+                        self._select_menu_group(group)
                         if group == 'interfaces' and self.spec.interface_submenus:
                             self.interface_channel = None
                             self._layout_interfaces()
@@ -1402,8 +1413,6 @@ class SharedPhoneWindow:
         if self.about_open:
             self._draw_about()
             return
-        if self.menu_group == 'emulation' and self._draw_emulation_subsection():
-            return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
                                'nvram': self.nvram_menu_rect,
@@ -1450,14 +1459,16 @@ class SharedPhoneWindow:
                        'load_state': ("Load state (F4)", None)}
         menu_labels.update({'hack:' + option.name: (option.label, self.hack_enabled[option.name])
                             for option in self.spec.hack_options})
-        menu_labels.update((name, (label, None)) for name, label in self.EMULATION_SUBSECTIONS)
         if self.hack_heading_rect is not None:
             heading = self.small.render('Hack', True, (178, 192, 209))
             self.screen.blit(heading, (self.hack_heading_rect.left + 8,
                                       self.hack_heading_rect.top + 3))
         for index, name in enumerate(self.MENU_NAMES):
-            label, enabled = menu_labels[name]
             rect = self.menu_rows[index]
+            if name in self._emulation_inline_heights:
+                self._draw_emulation_inline_row(name, rect, index == self.menu_focus)
+                continue
+            label, enabled = menu_labels[name]
             if index == self.menu_focus:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
             if enabled is not None:
@@ -1483,16 +1494,20 @@ class SharedPhoneWindow:
             rendered = self.small.render(text, True, (242, 244, 248))
             self.screen.blit(rendered, rendered.get_rect(center=rect.center))
         hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice)
-        lines = ((hint,) if hint else ('Changing a hack restarts the phone.', 'Saved phone data is retained.')
-                 if self.spec.hack_options else ('Changes apply immediately.',))
+        if hint:
+            lines = (hint,)
+        elif self.spec.hack_options:
+            lines = ('Changing a hack restarts the phone.', 'Saved phone data is retained.')
+        else:
+            lines = () if self._emulation_inline_heights else ('Changes apply immediately.',)
         for index, line in enumerate(lines):
             rendered = self._fit_text(line, self.menu_rect.width - 32,
                                       (255, 183, 143) if self.scale_error else (178, 192, 209))
             self.screen.blit(rendered, (self.menu_rect.left + 16,
                                         self.menu_rect.bottom - 26 - (len(lines) - index - 1) * 19))
 
-    def _draw_emulation_subsection(self):
-        return False
+    def _draw_emulation_inline_row(self, name, rect, focused):
+        pass
 
     def _fit_text(self, text, width, color):
         text = str(text)
