@@ -289,7 +289,7 @@ def admit_replacement_play(owner):
         return None
     packet = owner._ordinary(ILM, 16)
     catalog = packet[:6] == CATALOG_PLAY and owner._u32(FRAME_SP + 0x64) == CATALOG_STOP_RETURN
-    if not catalog and (owner.cycle_serial != 4 or owner._u32(0x293E8) != 0):
+    if not catalog and (packet[:6] != bytes.fromhex('252441007a15') or owner._u32(0x293E8) != 0):
         return None
     source = _replacement_source(owner, catalog)
     _guard(source is not None, 'replacement play needs the preceding owned MED player')
@@ -341,7 +341,7 @@ def validate_retained(owner):
     if replacement is not None:
         fields = {'packet': 32, 'parameter': 20 if catalog else 72, 'frame': 0x130}
         shape = (lambda *rows: _catalog_shape(owner._image, *rows)) if catalog else _replacement_shape
-        _guard((catalog or owner.cycle_serial == 4) and string is None and call is None
+        _guard(string is None and call is None
             and type(replacement) is dict and set(replacement) == set(fields) | {'program_sha256'}
             and all(type(replacement[k]) is str and len(replacement[k]) == length
                     and all(c in '0123456789abcdef' for c in replacement[k]) for k, length in fields.items())

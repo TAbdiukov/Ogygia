@@ -33,6 +33,49 @@ The firmware frees the old player, plays and stops its shutdown resource,
 deactivates the virtual SIM, and returns from its storage calls before the
 RTC power-down command. See the [TEST SIM shutdown replay](virtual-rtc-power-off.md#test-sim-shutdown).
 
+## TEST SIM menu traversal
+
+**CONFIRMED.** Released matrix contacts traversed the following native routes
+with all 139 TEST SIM transactions retained.
+
+| Route | Native result | External replay |
+| --- | --- | --- |
+| Messages → Inbox | `Empty` notice at `2AFE`, then the native timeout returns to Messages `1740` | `native-sim-traverse-inbox-b`, `native-sim-traverse-inbox-back` |
+| Messages → Create SMS | Native editor at `1743`. The 2 key enters `a`, Clear removes it and Back returns to Messages. | `native-sim-traverse-create-sms-direct`, `native-sim-traverse-sms-typing` |
+| Games & Tools → Calculator | Entering `2 + 3` and confirming displays `5` at `14B6` | `native-sim-traverse-calc-use` |
+| Settings → Display → Contrast | Left and Right update the indicator at `331E`. Back returns to Display at `3310` with the ring wrapped and drained at `00/00`. | `native-sim-traverse-contrast-edit` |
+| Settings → Clock → Time/date | Native time/date fields and hour/minute editor draw | `native-sim-traverse-clock-time`, `native-sim-traverse-clock-edit` |
+| Settings → Clock → Local city | `330F` becomes active before the first city-list frame. The firmware finishes sorting and draws the list with Amsterdam selected. Down and Back scroll the list and return to Clock. | `native-sim-traverse-local-city-settle`, `native-sim-traverse-local-city-return` |
+| Standby or main grid → Directory | Both entry points open `03EB`. The grid route's Options action displays `The Dir. is empty!`. | `native-sim-traverse-directory-settle`, `native-sim-traverse-phonebook-options` |
+
+The Messages test originally stopped at `080E90CE` on Down. The live `157A`
+packet owned the same native Wood player, dispatcher frame and supported
+payload as the first grid transition. Its audio epoch was 5. The assumption
+that only epoch 4 could own this replacement is **DISPROVED**. The original
+binary at `081B675C` calls the common stop before applying the new packet,
+consistent with the supplied C's `sub_1B67A0`. The stop check now uses the
+actual packet and preceding program. The full save still verifies the
+captured request digest after the packet allocation has expired.
+
+After dismissing the empty Inbox notice by timeout, Up and OK both request
+another Wood replacement while the native VoiceOn output remains active. The
+first stop uses the already consumed ordinary playback and the later VoiceOn
+callback at AM cursor `14/14`. The next stop uses the actually completed
+replacement playback at `16/16`. Each has seven separate bounded WT
+notifications and an independent native cleanup, and both retain the same
+authored `13` and four preceding analog shutdowns. The unknown upper eleven
+bits remain confined to the existing native read path. The new SMS editor
+renders with the ring drained at `10/10` and all 139 SIM exchanges retained.
+The replay uses `OT208_SIM_INBOX_RETURN_STATE` pointing to
+`native-sim-traverse-inbox-back/1-idle.ppst`.
+
+The Down/OK replay from the same Messages archive reduced repeated audio
+descriptor validations from 974 to 470. Both paths reached the same frame
+hash, CPU admissions and device tick. The measurement counts validations
+during the two key presses, excluding archive load and save.
+Set `OT208_SIM_MESSAGES_STATE` to `native-sim-menu-messages-b/1-ok.ppst`
+for the regression.
+
 ## Local TEST SIM main menu
 
 **CONFIRMED.** From released TEST SIM standby, contact 15 (OK) opens the

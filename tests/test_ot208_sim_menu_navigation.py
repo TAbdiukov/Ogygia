@@ -20,6 +20,9 @@ MENU_FRAME = '9e214749b17508f852d46171eb71d2b6e0c3a9e3f4393410b1d0bb693ec34d80'
 FM_SELECTION_FRAME = 'bb545fd157b22a9117ffb6a4e1b42830f2b8c1088d73a9eef89c040ed1c38f16'
 GAMES_TOOLS_FRAME = '5c6523cc6032b5720cc7b74bfb9f651882ef8cc1e8db134cf42c4143bc5cfb7a'
 GAMES_LIST_FRAME = '63b1bf4c2baca31c3b1bdce4a2e49e16843088846395b66c2995e3ebded666f6'
+INBOX_SELECTION_FRAME = 'bf1a637a9cbb894978b1fdbb25759bea5c6b4777e2e2e4e1536a1c40d7286509'
+EMPTY_INBOX_FRAME = 'b89ab03008374c53f20e893975ddaba474def243a4189163be37c3b2f754b55f'
+SMS_EDITOR_FRAME = '49e6c125f365eb1b011bc8753e8f6d229b8cce2bbc78ce6cda6f4051e1ff85c2'
 
 
 def frame_hash(machine):
@@ -52,7 +55,7 @@ def menu():
     return firmware, machine
 
 
-def released_key_to_frame(machine, contact, target_ring, target_frame):
+def released_key_to_frame(machine, contact, target_ring, target_frame, *, quanta=300):
     edge = machine.read(0x42E39, 1)
     machine.set_contact(contact, True)
     try:
@@ -64,7 +67,7 @@ def released_key_to_frame(machine, contact, target_ring, target_frame):
             pytest.fail(f'native contact {contact} press did not enter the key ring')
     finally:
         machine.set_contact(contact, False)
-    for _ in range(300):
+    for _ in range(quanta):
         assert machine.run(1, quantum=4096) == 'budget_exhausted'
         if machine.read(0x42E38, 2) == target_ring and frame_hash(machine) == target_frame:
             return
@@ -116,6 +119,60 @@ def test_games_list_preserves_native_program8_and_restores(tmp_path):
     path = tmp_path / 'sim-games-list.ppst'
     save_state(machine, path)
     restored = load_state(OT208Machine(firmware, machine.profile), path)
+    assert compare(machine, restored)['equal']
+
+
+def test_messages_accepts_later_native_audio_replacement_and_opens_empty_inbox(tmp_path):
+    firmware, machine = load_checkpoint('OT208_SIM_MESSAGES_STATE')
+    card_before = machine.virtual_sim_card.snapshot()
+    assert card_before['t0_commands'] == 139
+    assert machine.read(0x712C6, 4) == b'\x40\x17\x40\x17'
+    assert machine.read(0x42E38, 2) == b'\x08\x08' and not machine.keypad.pressed
+
+    released_key_to_frame(machine, 3, b'\x0a\x0a', INBOX_SELECTION_FRAME)
+    stop = machine.audio_runtime_epochs.active.stop
+    assert stop.cycle_serial == 5 and stop._native_state2
+    receipt = stop._pre[REPLACEMENT_PLAY]
+    packet, parameter, frame = (bytes.fromhex(receipt[key]) for key in ('packet', 'parameter', 'frame'))
+    assert _replacement_shape(packet, parameter, frame)
+    assert not _replacement_shape(packet[:8] + bytes(4) + packet[12:], parameter, frame)
+
+    released_key_to_frame(machine, 15, b'\x0c\x0c', EMPTY_INBOX_FRAME, quanta=640)
+    assert machine.read(0x712C6, 4) == b'\xfe\x2a\xfe\x2a'
+    assert machine.virtual_sim_card.snapshot() == card_before
+    assert not machine.keypad.pressed
+    archive = tmp_path / 'empty-inbox.ppst'
+    save_state(machine, archive)
+    restored = load_state(OT208Machine(firmware, machine.profile), archive)
+    assert compare(machine, restored)['equal']
+
+
+def test_sms_editor_opens_after_two_replacements_keep_native_voice_on(tmp_path):
+    firmware, machine = load_checkpoint('OT208_SIM_INBOX_RETURN_STATE')
+    assert machine.read(0x712C6, 4) == b'\x40\x17\x40\x17'
+    assert machine.read(0x42E38, 2) == b'\x0c\x0c'
+    assert machine.analog_audio_power_request.snapshot()['authored_configuration_word'] == 0x13
+    card_before = machine.virtual_sim_card.snapshot()
+
+    released_key_to_frame(machine, 16, b'\x0e\x0e', INBOX_SELECTION_FRAME)
+    first = machine.audio_runtime_epochs.active.stop.snapshot()
+    released_key_to_frame(machine, 15, b'\x10\x10', SMS_EDITOR_FRAME, quanta=1200)
+    second = machine.audio_runtime_epochs.active.stop.snapshot()
+    assert machine.read(0x712C6, 4) == b'\x43\x17\x43\x17'
+    assert (first['cycle_serial'], second['cycle_serial']) == (7, 8)
+    for stop in (first, second):
+        assert stop['issued_notifications'] == stop['completed_native_tick_events'] == 7
+        assert stop['native_state2_observed']
+        assert stop['captured_pending_vbi839'] is None
+        assert stop['native_call_stop']['completed_analog_shutdowns'] == 4
+    assert first['native_call_stop']['voice_analog_request_sha256'] == second['native_call_stop']['voice_analog_request_sha256']
+    assert first['request']['native_call_stop_sha256'] != second['request']['native_call_stop_sha256']
+    assert machine.virtual_sim_card.snapshot() == card_before
+    assert not machine.keypad.pressed
+
+    archive = tmp_path / 'sms-editor.ppst'
+    save_state(machine, archive)
+    restored = load_state(OT208Machine(firmware, machine.profile), archive)
     assert compare(machine, restored)['equal']
 
 
