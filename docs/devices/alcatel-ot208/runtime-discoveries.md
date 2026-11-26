@@ -18,6 +18,10 @@ in this log.
 - **CONFIRMED.** UART0 receives host bytes through its mapped native IRQ and
   delivers them to the original L4 AT parser. Native THR writes returned AT,
   identification, command error and SIM-state results over the shared endpoints.
+- **CONFIRMED.** The native parser answered before its identity data loaded
+  during the first cold probe. Its empty manufacturer field disproves RMMI
+  registration as sufficient readiness. Wired AT retains early input through
+  the startup logo and until the native identity table is populated.
 - **CONFIRMED.** UART1 received six raw bytes through its independent interrupt.
   Driving its TX-empty path reached a separate DMA register. This disproves the
   shared TX-completion hypothesis. The production wire uses the UART1 RX and

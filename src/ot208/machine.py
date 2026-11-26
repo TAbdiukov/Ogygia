@@ -3862,9 +3862,11 @@ class OT208Machine(CoreMachine):
         line = self.native_irq_line(UART_ISR[index]['logical_source'])
         if line is None or not self.interrupts.mode & (1 << line):
             return 0
-        if require_at and (self.read(0xF763, 1) != b'\x04'
-                or self.read(0x6BDB1, 1) != b'\x04' or self.u32(0x6BDB4) != 0x6BDB8):
-            return 0  # UART0 must already belong to the native L4 parser.
+        # Native RMMI comes up before the identity table and the post-logo UI.
+        if require_at and (self.lcd.transfer_count < 2 or self.read(0xF763, 1) != b'\x04'
+                or self.read(0x6BDB1, 1) != b'\x04' or self.u32(0x6BDB4) != 0x6BDB8
+                or self.u32(0x6C798) != 0x6C79C or not 0x20 <= self.read(0x6C898, 1)[0] <= 0x7E):
+            return 0
         if port.wire is not None and port.wire['line'] != line:
             raise Trap('Native OT208 UART interrupt mapping changed after wire attachment')
         tick = self.device_clock()
