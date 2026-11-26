@@ -7,7 +7,7 @@ name = "w5200emu"
 dynamic = ["version"]
 description = "Original-firmware LG W5200 and Alcatel phone emulators"
 requires-python = ">=3.11"
-dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8"]
+dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8", "py7zr==1.1.4"]
 
 [project.optional-dependencies]
 dev = ["pytest==9.1.1", "capstone==5.0.9", "pyinstaller==6.22.3"]
@@ -25,6 +25,7 @@ version = {attr = "phoneemu.__version__"}
 ot756 = ["native/*.c"]
 
 [tool.setuptools.data-files]
+"share/w5200emu/profiles" = ["profiles/ot208-unlocked.toml"]
 "share/w5200emu/devices" = ["devices/schema.json"]
 "share/w5200emu/devices/lg-w5200" = ["devices/lg-w5200/definition.json", "devices/lg-w5200/language-guide.json"]
 "share/w5200emu/devices/alcatel-ot208" = ["devices/alcatel-ot208/definition.json", "devices/alcatel-ot208/language-guide.json", "devices/alcatel-ot208/no-sim-guide.json"]

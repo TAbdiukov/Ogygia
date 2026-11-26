@@ -9,13 +9,14 @@ import uuid
 import time
 
 from phoneemu.errors import Trap
-from phoneemu.device_definition import load_host_settings
+from phoneemu.device_definition import definition_directory, load_host_settings
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
+from .variant import is_unlocked
 
 
 LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
@@ -182,6 +183,9 @@ def _main(argv=None, *, retain_machine=None):
     storage = None
     interfaces = None
     try:
+        explicit_variant = any(item.partition('=')[0] == 'variant' for item in args.overrides)
+        if args.config is None and not explicit_variant and is_unlocked(args.firmware):
+            args.config = definition_directory().parent / 'profiles' / 'ot208-unlocked.toml'
         _validate_capture_paths(args)
         profile = load_profile(args.config, args.overrides,
                                sim_inserted=args.sim, operator_name=args.operator_name)
@@ -240,6 +244,8 @@ def _main(argv=None, *, retain_machine=None):
                         print_trace_event(category, event, fields)
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if frame_stop else None)
+            if getattr(machine, 'variant_metadata', None) is not None:
+                print(f'Verified Alcatel OT-208 unlocked firmware SHA-256 {machine.firmware_sha256}')
             locked_logo_cap = (profile.variant == 'original' and
                                machine.firmware_sha256 == FIRMWARE_SHA256)
             if locked_logo_cap:

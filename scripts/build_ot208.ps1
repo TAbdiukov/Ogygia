@@ -1,6 +1,7 @@
 param(
     [ValidateSet("debug", "release", "both")][string]$Mode = "debug",
     [string]$OutputRoot,
+    [string]$Python,
     [string]$Firmware = $env:OT208_FIRMWARE,
     [ValidateRange(1, 1000000)][int]$FirmwareQuanta = 1000,
     [ValidateSet("diagnostic", "first-frame")][string]$FirmwareStopAt = "diagnostic",
@@ -15,7 +16,7 @@ if ($ExpectedFrameSha256 -and ($FirmwareStopAt -ne "first-frame" -or
 # This standalone bring-up package never installs over dist or another package.
 # Every build has a new external staging directory; no cleanup deletes user files.
 $taskRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$taskPython = Join-Path $taskRoot ".venv/Scripts/python.exe"
+$taskPython = if ($Python) { (Resolve-Path -LiteralPath $Python).ProviderPath } else { Join-Path $taskRoot ".venv/Scripts/python.exe" }
 if (-not (Test-Path -LiteralPath $taskPython -PathType Leaf)) {
     throw "Set up the repository's Python environment before building OT-208."
 }
@@ -29,12 +30,42 @@ if ($taskOutputRoot.Equals($taskRoot, [StringComparison]::OrdinalIgnoreCase) -or
     $taskOutputRoot.StartsWith($taskRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw "OT-208 package output must be outside the repository."
 }
+function Get-OT208FirmwareEvidence {
+    $taskInspect = @'
+import hashlib
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]) / 'src'))
+from ot208.firmware import validate_image
+from ot208.variant import is_unlocked, load_unlocked
+
+path = Path(sys.argv[2])
+if is_unlocked(path):
+    image, metadata = load_unlocked(path)
+    paths = {path, Path(metadata['scatter_path']), *(Path(item['path']) for item in metadata['inputs'])}
+    image_sha256 = image.sha256
+else:
+    data = path.read_bytes()
+    validate_image(data)
+    paths = {path}
+    image_sha256 = hashlib.sha256(data).hexdigest()
+files = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths) if p.is_file()}
+print(json.dumps({'image_sha256': image_sha256, 'files': files}))
+'@
+    $taskEvidence = & $taskPython -c $taskInspect $taskRoot $taskFirmware
+    if ($LASTEXITCODE) { throw "Cannot authenticate external OT-208 firmware $taskFirmware" }
+    return $taskEvidence
+}
+
 if ($Firmware) {
     $taskFirmware = (Resolve-Path -LiteralPath $Firmware).Path
     if ($taskFirmware.StartsWith($taskRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw "The firmware must remain outside the repository."
     }
-    $taskFirmwareHash = (Get-FileHash -LiteralPath $taskFirmware -Algorithm SHA256).Hash.ToLowerInvariant()
+    $taskFirmwareEvidence = Get-OT208FirmwareEvidence
+    $taskFirmwareIdentity = $taskFirmwareEvidence | ConvertFrom-Json
+    $taskFirmwareHash = $taskFirmwareIdentity.image_sha256
 }
 
 function Get-OT208SourceHashes {
@@ -42,8 +73,9 @@ function Get-OT208SourceHashes {
     foreach ($taskPackageName in @("ot208", "phoneemu")) {
         $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "src/$taskPackageName") -Recurse -File -Filter "*.py"
     }
+    $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -File -Filter "*.json"
     foreach ($taskRelative in @("scripts/run_ot208.py", "scripts/build_ot208.ps1",
-                                "scripts/configure_windows_launcher.py", "pyproject.toml")) {
+                                "scripts/configure_windows_launcher.py", "pyproject.toml", "profiles/ot208-unlocked.toml")) {
         $taskFiles += Get-Item -LiteralPath (Join-Path $taskRoot $taskRelative)
     }
     $taskResults = [ordered]@{}
@@ -73,6 +105,9 @@ try {
             "--paths", (Join-Path $taskRoot "src"),
             "--collect-all", "unicorn", "--collect-submodules", "ot208",
             "--collect-submodules", "phoneemu",
+            "--add-data", ("{0};devices" -f (Join-Path $taskRoot "devices")),
+            "--add-data", ("{0};profiles" -f (Join-Path $taskRoot "profiles/ot208-unlocked.toml")),
+            "--recursive-copy-metadata", "py7zr",
             "--distpath", $taskDist, "--workpath", $taskWork, "--specpath", $taskSpec)
         $taskNative = Join-Path $taskRoot "build/native/w5200_native.dll"
         $taskNativeHash = $null
@@ -109,7 +144,8 @@ try {
                 throw "Unexpected development input/capture in generated package: $taskRelative"
             }
             $taskDigest = (Get-FileHash -LiteralPath $taskFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($taskFirmwareHash -and $taskDigest -eq $taskFirmwareHash) {
+            if ($taskFirmwareHash -and ($taskDigest -eq $taskFirmwareHash -or
+                $taskDigest -in $taskFirmwareIdentity.files.PSObject.Properties.Value)) {
                 throw "Firmware unexpectedly appeared in generated package: $taskRelative"
             }
             $taskPackageHashes += [ordered]@{ path = $taskRelative; size = $taskFile.Length; sha256 = $taskDigest }
@@ -130,7 +166,7 @@ try {
             }
             $taskDiagnostic = Get-Content -LiteralPath $taskDiagnosticPath -Raw | ConvertFrom-Json
             if ($taskDiagnostic.firmware_sha256 -ne $taskFirmwareHash -or
-                (Get-FileHash -LiteralPath $taskFirmware -Algorithm SHA256).Hash.ToLowerInvariant() -ne $taskFirmwareHash) {
+                (Get-OT208FirmwareEvidence) -ne $taskFirmwareEvidence) {
                 throw "Firmware smoke identity differs from its unchanged external input."
             }
             if ($FirmwareStopAt -eq "first-frame") {

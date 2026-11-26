@@ -166,8 +166,8 @@ $env:PYTHONPATH='src'
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\ot208.bin --headless --stop-at first-frame --output C:\captures\ot208
 ```
 
-The shared `run.py` launcher also recognizes the exact supported image by
-hash, independent of its filename. `--machine alcatel-ot208` or
+The Python and Windows EXE launchers identify the original image, unlocked
+scatter folder, and original ALNL1 `.7z` by SHA-256. `--machine alcatel-ot208` or
 `--profile alcatel-ot208` selects it explicitly; conflicting known devices fail.
 `--config` may contain validated `machine="alcatel-ot208"`.
 `run.py --machine alcatel-ot208 --at-list-channels` lists `wired`, `uart0`
@@ -184,10 +184,13 @@ is retained only as a `ui-first` transport fixture. Its clear-feature-flag
 configuration is disproved for normal boot and it does not resolve mode2 or
 establish authentic decryption. First startup-frame acceptance needs no replay.
 
-Continue the unlocked package with its explicit compatibility profile:
+Pass the extracted folder or its original `.7z` directly. Both select the
+bundled unlocked compatibility profile when no explicit profile is supplied.
+Use `--config profiles/ot208-unlocked.toml` to select that profile explicitly.
 
 ```powershell
-.\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --headless --output C:\captures\ot208-unlocked --max-quanta 2000
+python run.py "C:\firmware\OT208_ALNL1_Unlocked" --sim --window
+.\w5200emu-release.exe "C:\firmware\OT208_ALNL1_Unlocked.7z" --sim --window
 ```
 
 Its clear SECRO data comes only from the supplied external package. Virtual

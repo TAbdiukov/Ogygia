@@ -37,9 +37,9 @@ def test_contract_exposes_only_implemented_entrypoints_and_separate_open_milesto
     assert contract.entrypoints['detector'] == contract.entrypoints['image_identity'] == 'ot208.firmware:is_ot208'
     assert contract.entrypoints['state_adapter'] == 'ot208.state:state_adapter'
     channels = channels_for(contract.id)
-    assert [channel.id for channel in channels] == ['uart0', 'uart1']
-    assert all(channel.protocol == 'raw' for channel in channels)
-    assert 'raw polled wire' in list_channels(contract.id)
+    assert [(channel.id, channel.protocol) for channel in channels] == [
+        ('wired', 'at'), ('uart0', 'raw'), ('uart1', 'raw')]
+    assert 'Wired AT' in list_channels(contract.id)
     data = contract.snapshot()
     assert data['firmware']['compatibility_sha256'] == firmware.IMAGE_SHA256
     assert data['firmware']['bundled'] is False
@@ -129,3 +129,17 @@ def test_external_exact_image_is_recognized_and_wrong_model_rejected():
         if device_id != 'alcatel-ot208':
             with pytest.raises(ValueError, match='belongs to alcatel-ot208'):
                 routing.select_machine(['--machine', device_id, str(image)], parsers())
+
+
+@pytest.mark.parametrize('variable', ['OT208_UNLOCKED_FIRMWARE', 'OT208_UNLOCKED_ARCHIVE'])
+def test_external_alnl1_input_detects_ot208_and_rejects_a_wrong_model(variable):
+    from ot208.variant import UNLOCKED_IMAGE_SHA256, load_unlocked
+
+    source = os.environ.get(variable)
+    if not source:
+        pytest.skip(f'Set {variable} to the verified external ALNL1 input')
+    assert load_unlocked(source)[0].sha256 == UNLOCKED_IMAGE_SHA256
+    arguments = [source, '--headless', '--sim']
+    assert routing.select_machine(arguments, parsers()) == ('alcatel-ot208', arguments, True)
+    with pytest.raises(ValueError, match='belongs to alcatel-ot208.*requested device is lg-w5200'):
+        routing.select_machine(['--machine', 'lg-w5200', *arguments], parsers())

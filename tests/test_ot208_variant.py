@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ot208 import variant
+from ot208 import firmware, variant
 from ot208.machine import OT208Machine, OT208Board
 from ot208.profile import OT208Profile, load_profile
 from ot208.tdma_clock import TDMAClock
@@ -26,10 +26,15 @@ def synthetic_package(tmp_path, monkeypatch):
                         for name, address, _ in mapping).encode()
     (tmp_path / 'scat.sca').write_bytes(scatter)
     monkeypatch.setattr(variant, 'SCATTER_SHA256', hashlib.sha256(scatter).hexdigest())
+    monkeypatch.setattr(variant, 'SCATTER_SIZE', len(scatter))
+    composed = bytearray(b'\xff' * 0x400000)
     for name, address, data in mapping:
         (tmp_path / name).write_bytes(data)
         sections.append((name, address, len(data), hashlib.sha256(data).hexdigest()))
+        offset = address - 0x08000000
+        composed[offset:offset + len(data)] = data
     monkeypatch.setattr(variant, 'SECTIONS', tuple(sections))
+    monkeypatch.setattr(variant, 'UNLOCKED_IMAGE_SHA256', hashlib.sha256(composed).hexdigest())
     return mapping
 
 
@@ -50,6 +55,36 @@ def test_scatter_sections_keep_every_byte_and_only_unprovided_gaps_are_erased(tm
     assert variant.load_unlocked(tmp_path / 'ROM')[0].data == image.data
 
 
+def test_archive_and_folder_use_hashes_and_share_the_same_image(tmp_path, monkeypatch):
+    from py7zr import SevenZipFile
+
+    directory = tmp_path / 'renamed-folder'
+    directory.mkdir()
+    synthetic_package(directory, monkeypatch)
+    archive = tmp_path / 'renamed-container.data'
+    with SevenZipFile(archive, 'w') as writer:
+        for member in directory.iterdir():
+            writer.write(member, member.name)
+    original = archive.read_bytes()
+    monkeypatch.setattr(variant, 'ARCHIVE_SIZE', len(original))
+    monkeypatch.setattr(variant, 'ARCHIVE_SHA256', hashlib.sha256(original).hexdigest())
+
+    assert firmware.is_ot208(directory) and firmware.is_ot208(archive)
+    folder_image, folder_metadata = variant.load_unlocked(directory)
+    archive_image, archive_metadata = variant.load_unlocked(archive)
+    assert folder_image.data == archive_image.data
+    assert archive_metadata['composed_sha256'] == folder_metadata['composed_sha256']
+    assert archive_metadata['archive_sha256'] == variant.ARCHIVE_SHA256
+    assert archive_image.path == archive and archive_metadata['scatter_path'] == str(archive)
+    assert all(record['path'] == str(archive) for record in archive_metadata['inputs'])
+    assert archive.read_bytes() == original
+
+    archive.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    assert not firmware.is_ot208(archive)
+    with pytest.raises(ValueError, match='SHA-256 mismatch'):
+        variant.load_unlocked(archive)
+
+
 @pytest.mark.parametrize('name', ['ROM', 'CUSTPACK_ROM', 'STUDYPARA_ROM', 'JUMP_TABLE', 'SECURE_RO'])
 def test_each_external_section_is_hash_guarded(tmp_path, monkeypatch, name):
     synthetic_package(tmp_path, monkeypatch)
@@ -57,6 +92,7 @@ def test_each_external_section_is_hash_guarded(tmp_path, monkeypatch, name):
     data = bytearray(path.read_bytes())
     data[0] ^= 1
     path.write_bytes(data)
+    assert not firmware.is_ot208(tmp_path)
     with pytest.raises(ValueError, match=f'{name} identity mismatch'):
         variant.load_unlocked(tmp_path)
 
@@ -70,7 +106,7 @@ def test_scatter_path_mapping_and_hash_are_both_checked(tmp_path, monkeypatch):
     monkeypatch.setattr(variant, 'SCATTER_SHA256', hashlib.sha256(scatter.read_bytes()).hexdigest())
     with pytest.raises(ValueError, match='evidenced SECURE_RO mapping'):
         variant.load_unlocked(tmp_path)
-    with pytest.raises(ValueError, match='directory or ROM'):
+    with pytest.raises(ValueError, match='external directory, ROM, or original 7z'):
         variant.load_unlocked(tmp_path / 'SECURE_RO')
 
 
