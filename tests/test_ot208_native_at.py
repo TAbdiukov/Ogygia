@@ -10,6 +10,7 @@ import pytest
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from ot208.uart import RX_IDLE_TICKS, UART_BASES, UARTChannel
+from ot208.uart_interface import WiredATInterface
 from phoneemu.at_interfaces import ATInterfaceManager
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
@@ -108,7 +109,6 @@ def test_native_wired_at_and_raw_port_from_standby(inserted):
 
 def test_partial_native_wire_state_can_resume_with_a_new_endpoint(tmp_path):
     machine = _phone(False)
-    from ot208.uart_interface import WiredATInterface
     adapter = WiredATInterface(machine)
     assert adapter.receive(b'A') == 1
     assert machine.run(1, quantum=32) == 'budget_exhausted'
@@ -127,3 +127,20 @@ def test_partial_native_wire_state_can_resume_with_a_new_endpoint(tmp_path):
             assert b'AT\r' + ok in _exchange(restored, manager, host, b'T\r', ok)
     finally:
         manager.close()
+
+
+def test_wired_input_waits_at_the_native_startup_logo():
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    state = os.environ.get('OT208_NTS_SIM_NATIVE_STATE')
+    if not firmware or not state:
+        pytest.skip('external unlocked firmware and NTS startup capture required')
+    archive = Path(state)
+    profile = OT208Profile(**json.loads(archive.with_name('diagnostic.json').read_text())['settings'])
+    machine = load_state(OT208Machine(firmware, profile), archive)
+    assert machine.lcd.transfer_count == 1
+    assert machine.read(0xF763, 1) == b'\x04'
+    assert machine.u32(0x6BDB4) == 0x6BDB8
+    port = machine.uarts.channels[0]
+    assert port.native_wire_configured
+    assert WiredATInterface(machine).receive(b'AT+CGMI\r') == 0
+    assert port.wire is None and not port.rx

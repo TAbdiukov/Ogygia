@@ -2,7 +2,9 @@
 
 Open **Interfacing → Wired AT** in the shared window and select Console,
 Command line or TCP socket. The unlocked firmware initializes UART0 and its
-L4 parser during boot. The endpoint retains early input while that path starts.
+L4 parser during boot. The endpoint retains early input until native display
+updates have advanced beyond the logo and the firmware has initialized its
+identity table.
 Send a command followed by CR and wait for the firmware's final result before
 sending another. Startup notifications and echo may appear before the reply.
 
@@ -29,6 +31,15 @@ returned `OK` to `AT`, `+CGMI: Alcatel` to `AT+CGMI`, `OT-208` to `ATI`, and
 `OK` with the NTS test card, and `ERROR` without a card. The no-SIM native probe
 also returned the firmware's local identifier to `AT+CGSN`. The source launcher
 exchanged `AT+CGMI` through inherited stdin/stdout pipes.
+
+**CONFIRMED.** An earlier cold probe allowed input as soon as L4 had registered
+UART0. It produced `+CGMI:` with an empty name before native identity data was
+available. The manufacturer handler at `080BAD54` reads the first slot at
+`[6C798]+FC`. The accepted standby archives have native pointer `6C79C` and a
+populated slot. The production adapter now retains early input at the logo and
+until the native identity table is ready. A command queued over TCP at the
+saved logo checkpoint stayed in the endpoint while the logo was displayed.
+It returned `+CGMI: Alcatel` and `OK` during the native continuation.
 
 **CONFIRMED.** Raw unlocked UART0 IIR `08101F5A` selects RX threshold cause4,
 RX timeout cause12 and TX-empty cause2. The RX path reads H16 RBR at `081AC480`,
@@ -57,4 +68,5 @@ control, errors, UART1 DMA and network services have separate support limits.
 
 The native socket, raw receive, pending-input archive and component checks are
 in `tests/test_ot208_native_at.py`. They use `OT208_UNLOCKED_FIRMWARE`,
-`OT208_HOME_RETURN_RUN` and `OT208_NTS_STANDBY_RUN` with external captures.
+`OT208_HOME_RETURN_RUN`, `OT208_NTS_STANDBY_RUN` and
+`OT208_NTS_SIM_NATIVE_STATE` with external captures.
