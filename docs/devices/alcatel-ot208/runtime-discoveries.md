@@ -26,6 +26,12 @@ in this log.
   Fixed values from the historical OT208 TEST capture were insufficient
   to identify these operations. See the [NVRAM receive frames](receive-nvram-caller-context.md)
   and [SIM DMA interrupt evidence](sim-dma-irq-recovery-fence.md).
+- **CONFIRMED.** The continued NTS run finished the receive job and reached
+  native Idle `11001/2AF9` at CPU `206820002`, device `332028160`. Its
+  51st LCD frame displays **Searching** and matches the historical test card's
+  standby pixels byte for byte. The complete state resumed for 500 more
+  instructions with the same card, 139 transactions and all keys released.
+  See [the NTS standby capture](virtual-sim-card.md#shared-nts-profile-standby).
 
 ## First strict execution — 2026-11-01
 
