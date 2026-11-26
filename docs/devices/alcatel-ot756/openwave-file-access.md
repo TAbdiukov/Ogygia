@@ -7,6 +7,38 @@ extensionless GulosTale name and its full JAR filename work in the
 firmware's single-slash absolute form. The loader also read both tested
 JARs in the standard `/UD/JAVA` directory.
 
+## Short factory URLs
+
+Enter the complete address in **WAP → Enter address**, replacing the
+pre-filled `http://` when present. The counts are typed characters,
+including punctuation and the `file:` prefix. The short browser
+resource names below use two slashes. The absolute media and Java paths use one
+slash and the directory case shown. The all-lowercase directory form
+`file:/sdm/ud/sound/tada` returned no body. See
+[native address entry](direct-typing.md#native211-actual-url-form-and-paired205-direct-typing).
+
+| Address to type | Characters | Factory file returned |
+| --- | ---: | --- |
+| `file://a_ok` | 11 | Small browser icon, `a_ok.GIF` |
+| `file://a_wap` | 12 | WAP icon, `a_wapicone.GIF` |
+| `file://a_games` | 14 | Games download help, `a_games_download.XHTML` |
+| `file://a_default` | 16 | Built-in Tips index, `a_default.XHTML` |
+| `file://a_wap.xhtml` | 18 | Built-in WAP help, `a_wap.XHTML` |
+| `file:/SDM/UD/PHO/OK` | 19 | Album image, `OK.GIF` |
+| `file://a_games.xhtml` | 20 | Games and applications help, `a_games.XHTML` |
+| `file:/SDM/UD/PHO/Panda` | 22 | Album image, `Panda.JPG` |
+| `file:/SDM/UD/VID/Blind` | 22 | Factory video, `Blind.3GP` |
+| `file:/UD/JAVA/A5173381` | 22 | GulosTale via its Java directory link |
+| `file:/UD/JAVA/56183B5F` | 22 | Stock SpeedDevils archive, `56183B5F.JAR` |
+| `file:/SDM/UD/SOUND/tada` | 23 | Short MIDI chime, `tada.MID` |
+| `file:/SDM/UD/SOUND/Jolt` | 23 | MIDI tune, `Jolt.MID` |
+| `file:/SDM/UD/JAVA/gulostale` | 27 | Direct factory GulosTale archive, `gulostale.JAR` |
+
+Keep the suffix where shown. A bare stem can select a different factory
+file with the same prefix. Each table entry returned the expected factory
+file in direct native loader checks. Display, playback, and export remain
+untested by these checks.
+
 ## Scope
 
 Access means the browser's original local-resource function returned a
@@ -125,3 +157,8 @@ Results are under the ignored local directory
 `artifacts/devices/alcatel-ot756/openwave-file-audit/`. The focused ROM
 library, flash, and logical sound inspection suite passed 245 tests
 with the external firmware.
+
+The short-address checks reused the same native loader and snapshots.
+The bodies were checked against factory ROM or reconstructed NOR by
+SHA-256. The per-address traces are in `native-calls-v2/short-*.json`
+and `native-calls-later/short-standard-java.json` under that directory.

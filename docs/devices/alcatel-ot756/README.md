@@ -137,6 +137,17 @@ reset/load closes host serial endpoints; failed validation preserves the active
 session. The window remains available after guest power-off or a trap, with
 Reset/load controls and persistent error notices. See [save states](../../shared/save-states.md).
 
+### Local file access
+
+- Openwave's native `file:` loader reads named factory Java archives, media,
+  and built-in help pages. The report lists [short factory URLs for keypad
+  entry](openwave-file-access.md#short-factory-urls) and records which paths
+  returned the original file bytes.
+- In JBlend, the tested MIDlet received `ClassNotFoundException` for
+  `javax.microedition.io.file.FileConnection` and
+  `ConnectionNotFoundException` for `Connector.open("file:///")`. See the
+  [JSR-75 FileConnection audit](jsr75-fileconnection-audit.md).
+
 ## Validation and limitations
 
 Firmware tests use external `OT756_FIRMWARE`; unset input causes skips, while a

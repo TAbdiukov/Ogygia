@@ -31,7 +31,8 @@ files, and it did not exercise `RecordStore`.
 The firmware's native filesystem and the standard Java API are separate
 interfaces. See the [RMS audit](java-rms-boundary.md) for suite storage and
 the [native filesystem path audit](native-filesystem-path-audit.md) for
-internal-volume lookup.
+internal-volume lookup. The phone's Openwave browser has its own native
+`file:` loader with [verified factory URLs](openwave-file-access.md#short-factory-urls).
 
 For a comparable run, install the pinned `JSR75Probe.jar` through **Interfacing →
 Send file to phone…**, then open **File API Probe** from **JBlend → All**. Record
