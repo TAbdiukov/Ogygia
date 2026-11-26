@@ -4,8 +4,49 @@ The profile contains synthetic subscriber data. It does not authenticate to a
 radio network. Unsupported commands/files return explicit card status words.
 """
 from collections import deque
+from dataclasses import dataclass, fields
 
 DEFAULT_OPERATOR_NAME = 'NTS'
+DEFAULT_IMSI = '001010123456789'
+DEFAULT_ICCID = '89010000000000000001'
+DEFAULT_SIM_PIN = '1234'
+
+
+@dataclass(frozen=True)
+class LocalSIMProfile:
+    """Configurable synthetic subscriber data shared by local card models."""
+
+    inserted: bool = False
+    operator_name: str = DEFAULT_OPERATOR_NAME
+    imsi: str = DEFAULT_IMSI
+    iccid: str = DEFAULT_ICCID
+    pin: str = DEFAULT_SIM_PIN
+    pin_required: bool = False
+
+    def __post_init__(self):
+        if type(self.inserted) is not bool or type(self.pin_required) is not bool:
+            raise ValueError('sim.inserted and sim.pin_required must be boolean')
+        name = self.operator_name
+        if (type(name) is not str or not 1 <= len(name) <= 16
+                or any(not ' ' <= char <= '~' or char == '%' for char in name)):
+            raise ValueError('sim.operator_name must be 1 to 16 printable ASCII characters without a percent sign')
+        for key, length in (('imsi', 15), ('iccid', 20), ('pin', None)):
+            value = getattr(self, key)
+            if (type(value) is not str or not value.isascii() or not value.isdigit()
+                    or not (len(value) == length if length else 4 <= len(value) <= 8)):
+                expected = f'{length} digits' if length else '4 to 8 digits'
+                raise ValueError(f'sim.{key} must be a string of {expected}')
+
+    @classmethod
+    def from_settings(cls, settings):
+        if type(settings) is cls:
+            return settings
+        if type(settings) is not dict:
+            raise ValueError('sim settings must be an object')
+        unknown = set(settings) - {field.name for field in fields(cls)}
+        if unknown:
+            raise ValueError(f'Unknown local SIM settings: {", ".join(sorted(map(str, unknown)))}')
+        return cls(**settings)
 
 
 def bcd_digits(digits):
@@ -21,11 +62,11 @@ class SimCard:
         self.operator_name=config.get('operator_name',DEFAULT_OPERATOR_NAME)
         if not self.operator_name or len(self.operator_name.encode('ascii'))>16:
             raise ValueError('sim.operator_name must be 1 to 16 ASCII characters')
-        imsi=config.get('imsi','001010123456789')
-        iccid=config.get('iccid','89010000000000000001')
+        imsi=config.get('imsi',DEFAULT_IMSI)
+        iccid=config.get('iccid',DEFAULT_ICCID)
         if len(imsi)!=15 or not imsi.isdigit(): raise ValueError('sim.imsi must have 15 digits')
         if len(iccid)!=20 or not iccid.isdigit(): raise ValueError('sim.iccid must have 20 digits')
-        self.pin=config.get('pin','1234')
+        self.pin=config.get('pin',DEFAULT_SIM_PIN)
         if not 4<=len(self.pin)<=8 or not self.pin.isdigit(): raise ValueError('sim.pin must have 4 to 8 digits')
         self.pin_required=bool(config.get('pin_required',False))
         self.pin_verified=not self.pin_required

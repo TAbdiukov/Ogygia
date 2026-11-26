@@ -78,9 +78,10 @@ Large RX data uses bounded16-byte windows and positive-time refills. T0END
 occurs only when the final response window is available. The original driver
 must read FIFO/SW fields and update its own buffers and task state.
 
-The card is named `OT208 TEST`, with explicitly synthetic IMSI
-`001010208000001` and ICCID `89010000000208000001`. Its files/PIN behavior use
-the shared local-card backend. Unsupported authentication/instructions return
+The default `--sim` profile uses the shared W5200 **NTS** synthetic subscriber
+data. The configured name is provided through EF SPN, with IMSI and ICCID
+in their own SIM files. Their layout and PIN behavior use the shared local-card
+backend. Unsupported authentication/instructions return
 explicit card error `6D00`; no radio authentication is implemented. PPS,
 streaming TX tides, DMA, T=1, warm reset, changed baud timing and unidentified
 registers remain diagnostic. In particular, the real command path may reach a
@@ -88,10 +89,39 @@ DMA dependency before this FIFO-only subset can complete a native APDU.
 
 ## Selection and complete states
 
-Use a fresh reset with the external unlocked package:
+Use a fresh reset with the external unlocked package and the configured
+local SIM.
 
 ```powershell
-.\.venv\Scripts\python.exe -m ot208 C:\external\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --set sim_policy=virtual-card --set sim_shutdown_policy=strict --set sim_retry_policy=strict --headless --output C:\captures\ot208-test-sim
+.\.venv\Scripts\python.exe -m ot208 C:\external\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --sim --window
+```
+
+Add `--operator-name "Lab"` to override the card name at launch. For a
+reusable profile, add a `[sim]` section to a copy of the unlocked TOML.
+JSON configurations use a `sim` object with the same fields.
+
+```toml
+[sim]
+inserted = true
+operator_name = "NTS"
+imsi = "001010123456789"
+iccid = "89010000000000000001"
+pin = "1234"
+pin_required = false
+```
+
+`--sim` and `--no-sim` override insertion at reset. A selected card uses the
+original SIM driver, including the OT‑208's 16-byte EF BCCH layout. The firmware
+uses **Searching** for SIM-present standby while radio registration is unavailable.
+
+Archives require the same configured card identity and retain its current
+files and transport state. Existing `sim_policy=virtual-card` configurations
+with no `sim` section still select the historical **OT208 TEST** identity and
+load their matching archives. To select that historical card, use these flags
+in place of `--sim`.
+
+```text
+--set sim_policy=virtual-card --set sim_shutdown_policy=strict --set sim_retry_policy=strict
 ```
 
 The controller API accepts the external composed image plus explicit memory,

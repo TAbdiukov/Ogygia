@@ -1,5 +1,6 @@
 """W5200 defaults, including firmware-specific addresses and policies."""
-from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
+from dataclasses import asdict
+from phoneemu.sim_card import LocalSIMProfile
 
 DEFAULT = {
     "boot": {"entry_offset": 0x4008, "format": "auto", "entry": None, "thumb": False, "image_base": None,
@@ -22,7 +23,7 @@ DEFAULT = {
                 "secondary_flush": 0x11C78F8, "show_secondary": True, "plane_order": [0,1], "dump_frames": True, "secondary_bpp": 1, "secondary_bit_order": "lsb", "secondary_palette": [255,0], "secondary_plane_order": [0]},
     "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "allow_any": False, "numpad_arrangement": "phone", "bindings": [], "virtual_rows": []},
     "audio": {"enabled": True, "volume": 0.25, "playback": True, "keyclick_fallback": True, "sample_rate": 22050, "click_frequency": 1000, "click_duration_ms": 45, "wav_dump": True, "smaf_scores": True},
-    "sim": {"presence_detection": True, "inserted": False, "operator_name": DEFAULT_OPERATOR_NAME, "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
+    "sim": {"presence_detection": True, **asdict(LocalSIMProfile()), "service_quantum": 1000},
     "network": {"local_registration": True},
     "battery": {"full": True},
     "nvram": {"base": 0x1700000, "size": 0x100000, "sector_size": 0x10000, "path": "w5200.nv", "fresh": False, "read_only": False},

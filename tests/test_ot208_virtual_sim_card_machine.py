@@ -16,6 +16,7 @@ from ot208.profile import OT208Profile, load_profile
 from ot208.virtual_sim_card import VirtualSIMCard, CARD_CONFIG
 from ot208.virtual_sim_no_atr import BASE, READ_PC, POST_PC
 from phoneemu.savestates import save_state, load_state
+from phoneemu.sim_card import bcd_digits
 from tests.ot208_state_comparison import compare
 from test_ot208_virtual_sim_no_atr import build_context
 from test_ot208_sim_initial_interrupt_mask import configured
@@ -74,6 +75,26 @@ def test_complete_cold_card_archive_roundtrip_preserves_cpu_backend_files_and_ca
     assert owner._second.__self__ is replacement.opaque_sim_status_second
     assert owner._clock.__self__ is owner._on_irq.__self__ is replacement
     assert owner.card.files == machine.virtual_sim_card.card.files and owner.card.resets == 0
+
+
+def test_configured_card_files_and_archive_identity_use_the_selected_profile(firmware, tmp_path):
+    profile = load_profile(ACTIVE, ['sim.imsi="001019876543210"', 'sim.iccid="89010000000000000002"'],
+                           sim_inserted=True, operator_name='Lab')
+    machine = OT208Machine(firmware, profile)
+    card = machine.virtual_sim_card.card
+    assert card.files[0x6F46] == b'\0Lab' + b'\xff' * 13
+    assert card.files[0x6F07] == b'\x08\x09' + bcd_digits('01019876543210')
+    assert card.files[0x2FE2] == bcd_digits('89010000000000000002')
+    assert card.files[0x6F74] == bytes(16)
+    target = tmp_path / 'configured-card.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    assert restored.virtual_sim_card.card.config == card.config
+    assert restored.virtual_sim_card.card.files == card.files
+    del restored
+    for other in (selected(), replace(profile, sim=replace(profile.sim, operator_name='Other'))):
+        with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
+            load_state(OT208Machine(firmware, other), target)
 
 
 def test_native_cold_read_store_commit_uses_board_owner_invalidation_and_deadline_reschedule(firmware):

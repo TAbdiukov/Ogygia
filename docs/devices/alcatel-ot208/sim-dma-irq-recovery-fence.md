@@ -1,5 +1,13 @@
 # SIM-response IRQ recovery after completed DMA
 
+**CONFIRMED, 2026-11-26.** A native reset with the shared NTS SIM profile
+reached the identical SIM73 SELECT `7F43` response `9404`, IDLE discard 1
+and wake 187. The qualifying native global DMA status read was ordinal
+145. This disproves ordinal 13 as a requirement. The IRQ path now checks
+the actual retained ordinal against the passive status owner and the
+completed IDLE discard, including the same receipt and engine/card hashes.
+The exact IRQ frame, wake offset and one-discard limit still apply.
+
 ## Actual next boundary, 2026-11-04
 
 The unchanged V42 continuation after the completed
