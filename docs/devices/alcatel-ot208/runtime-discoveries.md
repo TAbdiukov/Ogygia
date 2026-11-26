@@ -13,6 +13,16 @@ Every entry records the prior hypothesis, observation, confidence,
 implementation, validation and unresolved limits. Disproved hypotheses remain
 in this log.
 
+## Folder and original 7z intake — 2026-11-26
+
+- **CONFIRMED.** The supplied ALNL1 folder and original `.7z` produce identical
+  firmware bytes and the same native 128×128 startup frame. Both are identified
+  as OT-208 through their verified contents. The archive hash is checked before
+  decoding, and the scatter file and five sections are checked before assembly.
+- **CONFIRMED.** A reset state saved with the folder input restores with the
+  original archive input and retains the NTS profile. Save-state identity
+  follows the assembled firmware and configuration. [Input hashes](unlocked-variant.md#run-and-input-identity)
+
 ## Wired AT and raw serial — 2026-11-26
 
 - **CONFIRMED.** UART0 receives host bytes through its mapped native IRQ and

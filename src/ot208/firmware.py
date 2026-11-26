@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .profile import FIRMWARE_SHA256
+from .variant import is_unlocked
 
 
 IMAGE_SIZE = 0x400000
@@ -19,12 +20,12 @@ def validate_image(data):
 
 
 def is_ot208(path):
-    """Claim only the recorded image; missing and unrelated inputs are not matches."""
-    path = Path(path)
+    """Claim only the exact original image or authenticated ALNL1 package."""
+    path = Path(path).expanduser()
     try:
-        if path.stat().st_size != IMAGE_SIZE:
-            return False
-        validate_image(path.read_bytes())
+        if path.is_file() and path.stat().st_size == IMAGE_SIZE:
+            validate_image(path.read_bytes())
+            return True
     except (OSError, ValueError):
-        return False
-    return True
+        pass
+    return is_unlocked(path)

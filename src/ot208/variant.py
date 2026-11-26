@@ -6,6 +6,7 @@ their native headers. Unprovided flash bytes use a labelled erased-FF policy.
 """
 from pathlib import Path
 import hashlib
+from io import BytesIO
 import re
 
 from phoneemu.errors import Trap
@@ -18,6 +19,9 @@ IDENTITY_DEFAULT_OFFSET = 0x2321B6
 IDENTITY_DEFAULT_SIZE = 10
 IDENTITY_DEFAULT_SHA256 = '161b0b20a90c8e9b9d3437317d97ce2a5d05014b5908995d112c3da59915be21'
 SCATTER_SHA256 = '57891b90890309a5fc3abd86f7474f753215bf29fb7595aa5e8f1f0000505f47'
+SCATTER_SIZE = 19859
+ARCHIVE_SHA256 = '6ea75ffe3791f793e8bdb266511de2036b1972e92b1575cfec309d43f03b3d05'
+ARCHIVE_SIZE = 2044838
 # name, runtime address, supplied length, SHA-256: metadata only, no image bytes.
 SECTIONS = (
     ('ROM', 0x08000000, 2631720, 'bdc2237b8414675fae1ab4d6a78fcfdd8b738e7c7379d3268db7498f157e81c9'),
@@ -40,11 +44,20 @@ UNLOCKED_TIMING_LATCHES = frozenset((0x80200150, 0x80200154, 0x80200158,
 
 def _assemble(directory, sections, *, base=0x08000000, size=0x400000):
     """Checked assembly is also tested with independent synthetic sections."""
+    return _compose(sections, lambda name, length: _read_extent(directory / name, length),
+                    lambda name: directory / name, base=base, size=size)
+
+
+def _read_extent(path, length):
+    with path.open('rb') as stream:
+        return stream.read(length + 1)
+
+
+def _compose(sections, read_section, source_path, *, base=0x08000000, size=0x400000):
     data = bytearray(b'\xFF' * size)
     inputs, ranges = [], []
     for name, address, length, digest in sections:
-        path = directory / name
-        payload = path.read_bytes()
+        payload = read_section(name, length)
         actual = hashlib.sha256(payload).hexdigest()
         if len(payload) != length or actual != digest:
             raise ValueError(f'Unlocked {name} identity mismatch; a different variant needs its own evidence')
@@ -55,21 +68,45 @@ def _assemble(directory, sections, *, base=0x08000000, size=0x400000):
             raise ValueError(f'Unlocked {name} overlaps another supplied section')
         ranges.append((offset, offset + length))
         data[offset:offset + length] = payload
-        inputs.append(dict(name=name, path=str(path), address=address, size=length, sha256=actual))
+        inputs.append(dict(name=name, path=str(source_path(name)), address=address, size=length, sha256=actual))
     return bytes(data), inputs
 
 
-def load_unlocked(path, *, base=0x08000000, format='raw'):
-    """Load only the explicitly selected, hash-guarded user scatter package."""
-    path = Path(path).expanduser().resolve()
-    directory = path if path.is_dir() else path.parent if path.name == 'ROM' else None
-    if directory is None:
-        raise ValueError('alnl1-unlocked requires its external directory or ROM file path')
-    if base != 0x08000000 or format != 'raw':
-        raise ValueError('Unlocked scatter evidence requires raw mapping at 0x08000000')
-    scatter = directory / 'scat.sca'
-    text = scatter.read_bytes()
-    if hashlib.sha256(text).hexdigest() != SCATTER_SHA256:
+def _archive_bytes(path):
+    if not path.is_file() or path.stat().st_size != ARCHIVE_SIZE:
+        return None
+    data = _read_extent(path, ARCHIVE_SIZE)
+    if len(data) == ARCHIVE_SIZE and hashlib.sha256(data).hexdigest() == ARCHIVE_SHA256:
+        return data
+    return None
+
+
+def _extract_archive(data):
+    # Only the exact verified container reaches the decoder. No member is
+    # written to a filesystem, including when the launcher is frozen.
+    try:
+        from py7zr import SevenZipFile
+        from py7zr.exceptions import ArchiveError
+        from py7zr.io import BytesIOFactory
+    except ImportError as error:
+        raise ValueError('OT-208 7z support requires py7zr. Install the project dependencies or rebuild the EXE.') from error
+    expected = {name: length for name, _, length, _ in SECTIONS}
+    expected['scat.sca'] = SCATTER_SIZE
+    factory = BytesIOFactory(limit=max(expected.values()) + 1)
+    try:
+        with SevenZipFile(BytesIO(data), max_extract_size=sum(expected.values())) as archive:
+            members = archive.list()
+            if (len(members) != len(expected) or any(not item.is_file or item.is_symlink for item in members)
+                    or {item.filename: item.uncompressed for item in members} != expected):
+                raise ValueError('OT-208 7z members differ from the verified scatter package')
+            archive.extractall(factory=factory)
+        return {name: factory.get(name).read() for name in expected}
+    except (ArchiveError, KeyError, OSError) as error:
+        raise ValueError(f'Cannot read the verified OT-208 7z package: {error}') from error
+
+
+def _validate_scatter(text):
+    if len(text) != SCATTER_SIZE or hashlib.sha256(text).hexdigest() != SCATTER_SHA256:
         raise ValueError('Unlocked scatter identity mismatch')
     # Validate addresses as well as the scatter hash; never infer placement from
     # filenames/extensions or strip the native MAUI structures as file headers.
@@ -79,14 +116,51 @@ def load_unlocked(path, *, base=0x08000000, format='raw'):
         pattern = rf'^\s*{scatter_name}\s+0x{address:08x}\b'
         if not re.search(pattern, decoded, re.MULTILINE | re.IGNORECASE):
             raise ValueError(f'Unlocked scatter lacks its evidenced {name} mapping')
-    data, inputs = _assemble(directory, SECTIONS, base=base)
+
+
+def load_unlocked(path, *, base=0x08000000, format='raw'):
+    """Verify the external ALNL1 directory or original archive and compose it."""
+    path = Path(path).expanduser().resolve()
+    if base != 0x08000000 or format != 'raw':
+        raise ValueError('Unlocked scatter evidence requires raw mapping at 0x08000000')
+    archive = _archive_bytes(path)
+    if archive is not None:
+        members = _extract_archive(archive)
+        _validate_scatter(members['scat.sca'])
+        data, inputs = _compose(SECTIONS, lambda name, length: members[name], lambda name: path, base=base)
+        scatter = path
+    elif path.is_dir() or path.name == 'ROM':
+        directory = path if path.is_dir() else path.parent
+        scatter = directory / 'scat.sca'
+        _validate_scatter(_read_extent(scatter, SCATTER_SIZE))
+        data, inputs = _assemble(directory, SECTIONS, base=base)
+    else:
+        raise ValueError('alnl1-unlocked requires its verified external directory, ROM, or original 7z archive (SHA-256 mismatch)')
     image = FirmwareImage(data, data, base, 0, 'ot208-unlocked-scatter', path)
+    if image.sha256 != UNLOCKED_IMAGE_SHA256:
+        raise ValueError('Composed OT-208 unlocked image identity mismatch')
     metadata = dict(variant=UNLOCKED_VARIANT, inputs=inputs,
                     scatter_path=str(scatter), scatter_sha256=SCATTER_SHA256,
                     composed_sha256=image.sha256,
                     gap_policy='EMULATOR POLICY: unprovided flash bytes remain erased FF',
                     original_cipher_plaintext='NOT ESTABLISHED')
+    if archive is not None:
+        metadata.update(archive_sha256=ARCHIVE_SHA256, scatter_member='scat.sca')
     return image, metadata
+
+
+def is_unlocked(path):
+    """Use authenticated contents for routing, with a cheap exact archive check."""
+    try:
+        path = Path(path).expanduser().resolve()
+        if _archive_bytes(path) is not None:
+            return True
+        if path.is_dir() or path.name == 'ROM':
+            load_unlocked(path)
+            return True
+    except (OSError, ValueError):
+        pass
+    return False
 
 
 def assert_unlocked_bootstrap(machine):

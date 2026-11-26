@@ -2,29 +2,29 @@
 
 The user's separate `OT208_ALNL1_Unlocked` package can execute its own bootstrap
 and render the original 128x128 ALCATEL startup logo. It is a **different image**
-from the original encrypted 4 MiB input. Selection is explicit; this result does
-not establish original-image decryption, Home, task exchange or a native key
-transition. The original profile retains its strict Security Engine boundary.
+from the original encrypted 4 MiB input. The launcher distinguishes them by
+their content hashes. The locked image retains its native-logo support limit.
 
 ## Run and input identity
 
-For active continuation use `--config profiles/ot208-unlocked.toml`, as described
-in the [unlocked progress guide](unlocked-progress.md). It explicitly selects
-the user-approved clear SECRO provisioning and virtual runtime NVRAM policies.
-The strict first-frame command below remains useful for image/bootstrap checks.
-
-Pass the external package directory, or its `ROM` file, to the OT-208 runner:
+The default profile for a verified ALNL1 input selects the approved clear SECRO
+provisioning and virtual runtime NVRAM policies. Supply `--config` to choose
+another profile. Pass the external folder, its `ROM` member, or the original
+`.7z` to either launcher. This explicit variant command retains the strict
+first-frame setup for bootstrap checks.
 
 ```powershell
 $env:PYTHONPATH='src'
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --set variant=alnl1-unlocked --set ram_size=0xa000 --headless --stop-at first-frame --output C:\captures\ot208-alnl1-logo
 ```
 
-`variant=original` remains the default. The unlocked loader verifies every
-supplied file's exact size and SHA-256 before mapping anything. It does not
-strip native MAUI structures, compile reference C, write an assembled image
-into the repository or modify an input file. A changed package needs separate
-variant evidence instead of a permissive loader fallback.
+The loader checks the size and SHA-256 of each section and the scatter file.
+The original `.7z` is 2,044,838 bytes with SHA-256
+`6ea75ffe3791f793e8bdb266511de2036b1972e92b1575cfec309d43f03b3d05`.
+The archive hash is checked before decoding. Its six members are read into
+memory, verified individually and mapped with their native MAUI structures.
+An archive repacked with different container bytes must be supplied as its
+verified extracted directory. [Archive reader](https://pypi.org/project/py7zr/1.1.4/)
 
 **CONFIRMED** input identities and runtime mapping:
 

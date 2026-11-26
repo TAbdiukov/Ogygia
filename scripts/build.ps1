@@ -1,4 +1,4 @@
-param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall, [string]$Zig,
+param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall, [string]$Zig, [string]$Python,
       [switch]$SkipRuntimeSelfTest)
 $ErrorActionPreference = "Stop"
 
@@ -37,6 +37,7 @@ function Move-ObsoleteNativeHook {
 }
 
 $taskRoot = Split-Path -Parent $PSScriptRoot
+$taskPython = if ($Python) { (Resolve-Path -LiteralPath $Python).ProviderPath } else { Join-Path $taskRoot ".venv/Scripts/python.exe" }
 Set-Location -LiteralPath $taskRoot
 # Never give PyInstaller the user's installed directory: its onedir rebuild
 # removes that directory, which may also contain external firmware and saves.
@@ -48,26 +49,28 @@ New-Item -ItemType Directory -Path $taskStageRoot | Out-Null
 New-Item -ItemType Directory -Path $taskStageDist,$taskStageWork,$taskStageSpec | Out-Null
 $taskNativeArguments = @("scripts/build_native_hooks.py", "--optional")
 if ($Zig) { $taskNativeArguments += @("--zig", $Zig) }
-& ./.venv/Scripts/python.exe @taskNativeArguments
+& $taskPython @taskNativeArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskVoxArguments = @("scripts/build_ot715_vox_codec.py")
 if ($Zig) { $taskVoxArguments += @("--zig", $Zig) }
-& ./.venv/Scripts/python.exe @taskVoxArguments
+& $taskPython @taskVoxArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskLcdArguments = @("scripts/build_ot715_lcd_observer.py", "--optional")
 if ($Zig) { $taskLcdArguments += @("--zig", $Zig) }
-& ./.venv/Scripts/python.exe @taskLcdArguments
+& $taskPython @taskLcdArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskClockArguments = @("scripts/build_ot756_clock_history.py", "--optional")
 if ($Zig) { $taskClockArguments += @("--zig", $Zig) }
-& ./.venv/Scripts/python.exe @taskClockArguments
+& $taskPython @taskClockArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& ./.venv/Scripts/python.exe -m compileall -q src
+& $taskPython -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
                  "--collect-submodules","ot715","--collect-submodules","ot756","--collect-submodules","w5200",
                  "--collect-submodules","phoneemu",
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
+                 "--add-data",("{0};profiles" -f (Join-Path $taskRoot "profiles/ot208-unlocked.toml")),
+                 "--recursive-copy-metadata","py7zr",
                  "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)
 # Trusted device entrypoints and AT adapters are discovered at runtime. Declare
 # their modules to the freezer so a new bundled driver remains available.
@@ -97,7 +100,7 @@ if ($taskIncludeClock) {
                       "--add-data", "$taskClockMetadata;ot756/native")
 }
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
-& ./.venv/Scripts/python.exe -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
+& $taskPython -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskPackage = Join-Path $taskStageDist "w5200emu-$Mode"
 if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"))) {
@@ -115,7 +118,7 @@ if ($taskIncludeClock) {
         }
     }
 }
-& ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
+& $taskPython scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskExecutable = Join-Path $taskPackage "w5200emu-$Mode.exe"
 if ($SkipRuntimeSelfTest) {

@@ -1,5 +1,12 @@
 # Standalone OT-208 checkpoint builds
 
+Current standalone and shared Windows packages include the ALNL1 profile and
+the 7z reader. Supply the external folder or original archive as the runtime
+firmware argument. `scripts/build_ot208.ps1 -Firmware` accepts either form
+for its smoke check and compares the resulting firmware identity with the
+unchanged external inputs. Both builders accept `-Python PATH` for an existing
+development environment. [Input identity](unlocked-variant.md#run-and-input-identity)
+
 ## Accepted first-frame packages — sourcef6f7944
 
 Debug and release packages were built from a clean, immutable detached

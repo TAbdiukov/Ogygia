@@ -25,7 +25,7 @@
     "evidence": ["docs/devices/alcatel-ot208/runtime-discoveries.md", "tests/test_ot208_backend.py"]
   },
   "firmware": {
-    "formats": ["supported external 4 MiB raw image", "explicit hash-guarded ALNL1 unlocked scatter directory"],
+    "formats": ["supported external 4 MiB raw image", "SHA-256-verified ALNL1 unlocked scatter directory or original 7z archive"],
     "bundled": false,
     "automatic_detection": true,
     "compatibility_sha256": "899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0",
