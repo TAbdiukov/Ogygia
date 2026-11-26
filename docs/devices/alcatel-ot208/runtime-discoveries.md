@@ -13,6 +13,16 @@ Every entry records the prior hypothesis, observation, confidence,
 implementation, validation and unresolved limits. Disproved hypotheses remain
 in this log.
 
+## Wired AT and raw serial — 2026-11-26
+
+- **CONFIRMED.** UART0 receives host bytes through its mapped native IRQ and
+  delivers them to the original L4 AT parser. Native THR writes returned AT,
+  identification, command error and SIM-state results over the shared endpoints.
+- **CONFIRMED.** UART1 received six raw bytes through its independent interrupt.
+  Driving its TX-empty path reached a separate DMA register. This disproves the
+  shared TX-completion hypothesis. The production wire uses the UART1 RX and
+  polled TX lanes. [Serial evidence and launch options](serial-interfaces.md)
+
 ## Shared NTS test SIM profile — 2026-11-26
 
 - **CONFIRMED.** The unlocked firmware reset with `--sim` consumed two ATRs,

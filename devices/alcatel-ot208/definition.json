@@ -290,20 +290,30 @@
   ],
   "at_channels": [
     {
+      "id": "wired",
+      "label": "Wired AT",
+      "endpoints": ["console", "stdio", "socket"],
+      "adapter": "ot208.uart_interface:WiredATInterface",
+      "protocol": "at",
+      "exclusive_group": "ot208-uart0",
+      "activation_label": "Native UART0 and L4 command parser"
+    },
+    {
       "id": "uart0",
-      "label": "UART 0 (raw polled wire)",
+      "label": "UART 0 (raw wire)",
       "endpoints": ["console", "stdio", "socket"],
       "adapter": "ot208.uart_interface:UART0Interface",
       "protocol": "raw",
-      "activation_label": "Native polling only; receive IRQ and AT service unverified"
+      "exclusive_group": "ot208-uart0",
+      "activation_label": "Native UART0 bytes"
     },
     {
       "id": "uart1",
-      "label": "UART 1 (raw polled wire)",
+      "label": "UART 1 (raw wire)",
       "endpoints": ["console", "stdio", "socket"],
       "adapter": "ot208.uart_interface:UART1Interface",
       "protocol": "raw",
-      "activation_label": "Native polling only; receive IRQ and AT service unverified"
+      "activation_label": "Native UART1 bytes"
     }
   ],
   "host_defaults": {

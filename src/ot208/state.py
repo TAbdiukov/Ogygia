@@ -1079,6 +1079,9 @@ def validate_archive(machine, manifest, blobs):
                         if not registry.omitted(value, field, item)}
             if value is machine:
                 required.difference_update(additions)
+            elif cls.__name__ == 'UARTChannel':
+                # Pre-wire archives contain only the original polling registers and FIFOs.
+                required.discard('wire')
             elif cls.__name__ == 'OpaqueAFEVLBSet' and legacy_vlb_profile_set:
                 if '_profile_set' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archive cannot supply a future profile VLB output')
@@ -2394,6 +2397,29 @@ def _validate_data(machine):
             or irq.active is not None and not _uint(irq.active, 5)
             or tuple(sorted(irq.priority_order)) != tuple(range(32))):
         raise ValueError('Invalid OT208 interrupt state')
+    from .uart import ISR_DESCRIPTORS, RX_IDLE_TICKS, WIRE_RX_CAPACITY
+    from .variant import UNLOCKED_VARIANT
+    for port, descriptor in zip(machine.uarts.channels, ISR_DESCRIPTORS, strict=True):
+        line = machine.native_irq_line(descriptor['logical_source'])
+        asserted = line is not None and bool(irq.asserted & (1 << line))
+        wire = port.wire
+        if wire is None:
+            if asserted:
+                raise ValueError('OT208 UART line has no saved virtual wire')
+            continue
+        tick = machine.device_clock()
+        if (machine.profile.variant != UNLOCKED_VARIANT or not machine.profile.uarts
+                or not machine.profile.interrupts
+                or type(wire) is not dict or set(wire) != {'line', 'rx_deadline', 'tx_empty'}
+                or line is None or type(wire['line']) is not int or wire['line'] != line
+                or not irq.mode & (1 << line) or port.base != descriptor['base']
+                or len(port.rx) > WIRE_RX_CAPACITY or any(not _uint(value, 8) for value in port.rx)
+                or (wire['rx_deadline'] is None) != (not port.rx)
+                or port.rx and (not _uint(wire['rx_deadline'], 64) or wire['rx_deadline'] > tick + RX_IDLE_TICKS)
+                or type(wire['tx_empty']) is not bool
+                or wire['tx_empty'] and not port.wire_tx_enabled
+                or asserted != (port.wire_cause(tick) is not None)):
+            raise ValueError('Invalid OT208 native UART wire state')
     keypad = machine.keypad
     if (type(keypad.pressed) is not set or any(not _uint(c, 6) or c >= 35 for c in keypad.pressed)
             or not _uint(keypad.config, 16) or not _uint(keypad.edge_count, 64)):

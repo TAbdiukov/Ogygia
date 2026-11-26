@@ -31,7 +31,7 @@ from .virtual_voice_audio_off_zero import VirtualVoiceAudioOffZero
 from .opaque_voice_afe_off_clear import OpaqueVoiceAFEOffClear
 from .virtual_headset_adc_input import VirtualHeadsetADCInput
 from .keypad import Keypad
-from .uart import UARTController
+from .uart import UARTController, ISR_DESCRIPTORS as UART_ISR
 from .rtc import RTCRegisters
 from .display import LCDFrameCapture
 from .provisioning import create_security_engine
@@ -866,7 +866,7 @@ class OT208Board:
         if p.i2c_setup and address in (0x80070010, 0x80070048) and width == 2:
             return self.config.get(address, 0)
         if p.uarts and (0x80130000 <= address < 0x80131000 or 0x80180000 <= address < 0x80181000):
-            return self.machine.uarts.read(address, width)
+            return self.machine.read_uart(address, width)
         if p.keypad and 0x80110000 <= address < 0x80111000:
             self.machine.ensure_boot_power()
             return self.machine.keypad.read(address, width)
@@ -1452,7 +1452,7 @@ class OT208Board:
             self.config[address] = value
             return
         if self.machine.profile.uarts and (0x80130000 <= address < 0x80131000 or 0x80180000 <= address < 0x80181000):
-            self.machine.uarts.write(address, width, value)
+            self.machine.write_uart(address, width, value)
             return
         if self.machine.profile.keypad and 0x80110000 <= address < 0x80111000:
             self.machine.keypad.write(address, width, value)
@@ -3850,12 +3850,80 @@ class OT208Machine(CoreMachine):
     def request_deadline_reschedule(self):
         self.deadline_gate.arm()
 
+    def receive_uart_wire(self, index, data, *, require_at=False):
+        if type(index) is not int or not 0 <= index < len(UART_ISR):
+            raise ValueError('UART channel must be 0 or 1')
+        if (self.powered_off or self.profile.variant != UNLOCKED_VARIANT
+                or not self.profile.uarts or not self.profile.interrupts):
+            return 0
+        port = self.uarts.channels[index]
+        if not port.native_wire_configured:
+            return 0  # The endpoint retains early input until native configuration.
+        line = self.native_irq_line(UART_ISR[index]['logical_source'])
+        if line is None or not self.interrupts.mode & (1 << line):
+            return 0
+        if require_at and (self.read(0xF763, 1) != b'\x04'
+                or self.read(0x6BDB1, 1) != b'\x04' or self.u32(0x6BDB4) != 0x6BDB8):
+            return 0  # UART0 must already belong to the native L4 parser.
+        if port.wire is not None and port.wire['line'] != line:
+            raise Trap('Native OT208 UART interrupt mapping changed after wire attachment')
+        tick = self.device_clock()
+        accepted = port.accept_wire(data, line=line, tick=tick)
+        if accepted:
+            self.publish_uart_irq(port, tick)
+            self.request_deadline_reschedule()
+        return accepted
+
+    def publish_uart_irq(self, port, tick):
+        line = port.wire['line']
+        mask = 1 << line
+        level = port.wire_cause(tick) is not None
+        if level and not self.interrupts.mode & mask:
+            raise Trap('Unsupported OT208 UART IRQ changed from the native level mode')
+        if level != bool(self.interrupts.asserted & mask):
+            self.interrupts.set_level(line, level)
+            self.request_deadline_reschedule()
+
+    def read_uart(self, address, width):
+        index = int(address >= 0x80180000)
+        port = self.uarts.channels[index]
+        if port.wire is None:
+            return self.uarts.read(address, width)
+        if address == port.base + 8 and not port.lcr & 0x80:
+            irq = UART_ISR[index]
+            start, size = irq['code_start'], irq['code_size']
+            offset = start - self.profile.image_base
+            if (not port.native_wire_configured or self.cpu.reg(15) != irq['read_pc']
+                    or self.read(start, size) != self.firmware.data[offset:offset + size]):
+                raise Trap('Unsupported OT208 UART IIR consumer or framing')
+            result = port.read_wire_iir(address, width, self.device_clock())
+        else:
+            result = port.read(address, width)
+        if address in (port.base, port.base + 8):
+            self.publish_uart_irq(port, self.device_clock())
+        return result
+
+    def write_uart(self, address, width, value):
+        port = self.uarts.channels[int(address >= 0x80180000)]
+        if port.wire is None:
+            self.uarts.write(address, width, value)
+            return
+        tick = self.device_clock()
+        deadline = port.wire_deadline(tick)
+        port.write(address, width, value)
+        self.publish_uart_irq(port, tick)
+        if port.wire_deadline(tick) != deadline:
+            self.request_deadline_reschedule()
+
     def deadline_boundary(self, uc, address, width, user):
         self.deadline_gate.disarm()
         self.pending = ('stop', 'device_deadline_reschedule')
         uc.emu_stop()
 
     def advance_timed_devices_once(self):
+        for port in self.uarts.channels:
+            if port.wire is not None:
+                self.publish_uart_irq(port, self.device_clock())
         # The pristine endpoint costs no callback or snapshot while unused.
         if self.virtual_headset is not None and self.virtual_headset._requested_connected is not None:
             self.virtual_headset.service()
@@ -3890,6 +3958,12 @@ class OT208Machine(CoreMachine):
 
     def timed_device_deadlines(self):
         deadlines = []
+        for port in self.uarts.channels:
+            if port.wire is not None:
+                tick = self.device_clock()
+                deadline = port.wire_deadline(tick)
+                if deadline is not None:
+                    deadlines.append(deadline - tick)
         sim_dma = getattr(self, 'sim_dma', None)
         if sim_dma is not None and sim_dma.next_deadline() is not None:
             deadlines.append(max(0, sim_dma.next_deadline() - self.device_clock()))

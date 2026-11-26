@@ -9,16 +9,11 @@ from hashlib import sha256
 
 from phoneemu.errors import Trap
 from .provisioning import UNLOCKED_SHA256
+from .uart import ISR_DESCRIPTORS as DESCRIPTORS
 
 
 ADDRESS, READ_PC, GATE_PC = 0x80130008, 0x08101F5A, 0x08101F64
-PATH = (0x08101F5C, 0x08101F5E, 0x08101F60, 0x08101F62, GATE_PC)
-DESCRIPTORS = (
-    dict(base=0x80130000, read_pc=READ_PC, path=PATH, logical_source=7, code_start=0x08101F54, code_size=0x12),
-    dict(base=0x80180000, read_pc=0x08101FCA,
-         path=(0x08101FCC,0x08101FCE,0x08101FD0,0x08101FD2,0x08101FD4,0x08101FD6,0x08101FD8,0x08101FDA),
-         logical_source=9, code_start=0x08101FC4, code_size=0x74),
-)
+PATH = DESCRIPTORS[0]['path']
 
 
 def _guard(condition, detail):

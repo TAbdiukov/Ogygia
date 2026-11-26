@@ -1,8 +1,8 @@
 # Native UART receive lookahead
 
-This is an executable development experiment. Production host endpoints still
-reject interrupt-driven receive; this work does not establish an AT service,
-general UART interrupt delivery, hardware timing or resumable new UART policy.
+This historical experiment established the first native receive branch. The
+production wire, native AT exchange and save-state checks are documented
+separately. [Wired AT and raw UARTs](serial-interfaces.md)
 
 ## Evidence
 
