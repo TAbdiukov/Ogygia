@@ -1,0 +1,127 @@
+# OT-756 Openwave local file access
+
+Openwave can read internal files on the original OT-756 firmware. Its
+native local loader returned the complete factory GulosTale JAR, a MIDI,
+a 3GP video, GIF and JPEG images, and built-in XHTML. Both the
+extensionless GulosTale name and its full JAR filename work in the
+firmware's single-slash absolute form. The loader also read both tested
+JARs in the standard `/UD/JAVA` directory.
+
+## Scope
+
+Access means the browser's original local-resource function returned a
+body whose bytes can be compared to the firmware. Rendering, playback,
+installation and saving a copy from the phone UI are separate behaviors.
+The validation called firmware functions directly. It used no keypresses
+or physical handset. The standard Java location below is the native
+installer's `/UD/JAVA` directory. The factory `/SDM/UD/JAVA` resource
+directory is checked separately. See [Java installation](jar-transfer-evidence.md)
+and [Java archive and OBEX evidence](java-obex-export.md). The
+[JSR-75 audit](jsr75-fileconnection-audit.md) covers the distinct
+`file:` interface from inside a Java app.
+
+The original image is TH42V-3EALRU1, SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+It identifies the browser as Openwave `6.2.2.6.i.1.110`, port
+`6.2.ALCATEL`. The manufacturer describes the WAP address-entry menu
+in §11.1 of the [OT-756 manual](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf).
+
+## Confirmed reads
+
+The native wrapper returned success, a body, and the listed content type.
+Each body matched the corresponding factory resource by length and SHA-256.
+ROM offsets are raw and end-exclusive.
+
+| Category | URL passed to the loader | Content type | Bytes | Raw ROM interval |
+| --- | --- | --- | ---: | --- |
+| Factory Java | `file:/SDM/UD/JAVA/gulostale` or `file:/SDM/UD/JAVA/gulostale.JAR` | `application/java-archive` | 108,981 | `[0x9EDFBE, 0xA08973)` |
+| Music | `file:/SDM/UD/SOUND/Arpeggio.MID` | `audio/midi` | 255 | `[0x92E399, 0x92E498)` |
+| Video | `file:/SDM/UD/VID/Blind.3GP` | `video/3gpp` | 285,681 | `[0x9A54A4, 0x9EB095)` |
+| GIF image | `file:/SDM/UD/PHO/Urban_Bridge.GIF` | `image/gif` | 7,304 | `[0x8C0840, 0x8C24C8)` |
+| JPEG image | `file:/SDM/UD/PHO/OneTouch.JPG` | `image/jpeg` | 6,895 | `[0x8BA45C, 0x8BBF4B)` |
+| Built-in page | `file://a_default.XHTML` | `text/html` | 3,048 | `[0xA17DEB, 0xA189D3)` |
+
+The JAR's SHA-256 is
+`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+The probe did not start JBlend. The `gulostale.JAD` URL also returned
+that same JAR. The browser selected by stem and opened `gulostale.JAR`
+in that lookup. The separate factory JAD is 318 bytes and starts at raw
+`0x9EDE80`.
+
+## Files in writable NOR
+
+The browser content callback at `0x03EBC364` returned success and the
+complete body for both `file:/UD/JAVA/A5173381.JAR` and
+`file:/UD/JAVA/56183B5F.JAR` from the later browser snapshot. The
+higher-level loader at `0x03EF121C` independently returned the same
+bodies as `application/java-archive`. The stock GulosTale link resolved
+to the same 108,981-byte ROM JAR. Stock SpeedDevils is stored directly
+in NOR and returned 112,211 bytes, SHA-256
+`2e9f64313420280f1d3bff667e2a4d7f1374eadcdc03f50c3c2ed6f90509ef03`.
+All 30 ZIP members passed CRC checks after independent reconstruction
+from both factory NOR and the saved NOR sectors.
+See [the underlying Java storage evidence](java-obex-export.md#jblend-launch-and-preservation-sources).
+
+The same browser callback read the complete 13,176-byte
+`file:/UD/SOUND/MELO/Bambousaie.MID` and 107,285-byte
+`file:/UD/VID/FUN/Aviator.3GP`. Both hashes matched the independently
+reconstructed native NOR files.
+
+The earlier snapshot stalled in a NOR program-status poll during
+descriptor lookup. The later snapshot reached native MIME lookup
+and returned the JAR and media bodies. This difference was between
+controlled emulator states. The complete higher-level Java loads also
+needed a larger execution budget than the direct content calls.
+
+## Lookup limits
+
+| Request | Native result |
+| --- | --- |
+| `file://abcd` | The browser recognized `file:` and looked under its HTML root. The wrapper returned zero with no body. A blank screen is compatible with a recognized scheme and a missing resource. |
+| `file:///SDM/UD/JAVA/gulostale.JAR` | The path helper prepended the HTML root and attempted lookup below `/SDM/HTML//SDM/UD/JAVA`. The wrapper returned no body. |
+| `file:/SDM/UD/JAVA` and `file:/UD/JAVA` | The native lookup returned no body for either directory name. |
+| `file:/UD/JAVA/*` | The native loader attempted the literal `/UD/JAVA/*.dsc` lookup and returned no body. |
+| `file:/SDM/TONES/alarmclock.SEQ` | The resource exists and holds 48 bytes in ROM. Its native type `0x01` has no browser MIME entry. The wrapper reached the fallback and returned zero with no body. |
+
+The factory `/UD/JAVA/A5173381.JAR` entry holds a link to the ROM JAR.
+The factory SpeedDevils entry `56183B5F.JAR` contains a complete JAR
+directly in NOR. Their existence is established independently of the
+browser. See [Java storage evidence](java-obex-export.md#jblend-launch-and-preservation-sources).
+
+The path helper `0x03F1F2B4` prefixes a `//` resource name with the
+chosen HTML directory. Firmware probes `/UD/HTML/TEST.XHTML` to select
+`/UD/HTML`. The tested snapshot selected `/SDM/HTML`. A single leading
+slash reaches the native filesystem with an absolute stem. The helper
+bounds the name to its 99-byte buffer.
+
+The Alcatel resource route checks resource metadata and resolves a
+directory entry. The response uses native media types. The mapping
+table at `0x03F7B680` includes Java archives and descriptors, common
+images and audio, 3GP/MP4, vCard/vCalendar and MMS. The table alone
+establishes the mapping for those types. The separate generic fallback
+at `0x03E73498` simply returns zero. It supplies no further lookup if
+the Alcatel route misses. The confirmed reads establish a local resource
+route across several directories. They do not establish arbitrary file
+access, playback or a browser export command.
+
+## Validation
+
+The original URL normalizer `0x03EF02C4` and local-object loader
+`0x03EF121C` ran on disposable instances of the initialized browser
+snapshot `native-browser-init-200/progress-0020.ppst`, SHA-256
+`d6744755d92b14fb3f21891cc66eab9794cfd768045dc7515b6d0652a6237484`.
+The probes passed arguments in scratch RAM and used the emulator's
+existing support for missing mask-ROM primitives. The native loader
+entered the Alcatel resource branch at `0x03EF12CC`, also used by the
+queued document request path. File opens were observed at
+`0x03B2DCC8`. Successful reads completed without programming or erasing
+NOR. Direct calls to `0x03EBC364` supplied the literal name after
+`file:` and a native buffer with the known original file size. The
+callback has its own success result and checks the actual read length.
+The NOR reads and the missing-file controls also used the
+later `native-wap-enter-address-211/progress-0005.ppst` snapshot, SHA-256
+`8a7ae7464b6a043532b57dab4d6002423e4c3ebe42a7f6e70084c7c8a0c723c4`.
+Results are under the ignored local directory
+`artifacts/devices/alcatel-ot756/openwave-file-audit/`. The focused ROM
+library, flash, and logical sound inspection suite passed 245 tests
+with the external firmware.
