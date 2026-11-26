@@ -17,6 +17,33 @@ STORE_PC = 0x080D8EAA
 RETURN_PC = 0x080D9784
 FRAME_SP = 0x40005C14
 CODE_WINDOWS = ((0x080D8E20, 0x104), (0x080D9650, 0x164), (0x08184AF8, 0x10C))
+MED_TCB, KERNEL_CLOCK = 0x280AC, 0x40005ED8
+
+
+def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed):
+    """Check the active Sleep2 and the two observed native timer-list shapes."""
+    node = MED_TCB + 0x78
+    if not (type(sleep_clock) is int and read_word(KERNEL_CLOCK) == (sleep_clock + elapsed) & 0xFFFFFFFF
+            and read_word(0x40006594) == 0x29798 and read(MED_TCB + 0x18, 1) == b'\x02'
+            and read_word(node - 4) == 1 and read_word(node + 4) == 2
+            and read_word(node + 8) == MED_TCB):
+        return False
+    successor = read_word(node + 0xC)
+    if successor == 0x2F8A4:
+        return True  # Original capture.
+    if successor != 0x2F548:
+        return False
+    # MMI_Base may follow MED without changing the outstanding two-tick wait.
+    previous = read_word(node + 0x10)
+    code, size = 0x08101CEC, 0xB0
+    offset = code - 0x08000000
+    return (read_word(0x40005EC8) == node and read_word(KERNEL_CLOCK + 4) == 2
+            and 0 < previous <= 0x100000 - 20 and not (previous & 3)
+            and previous not in (node, successor) and read_word(previous + 0xC) == node
+            and read_word(successor) == 1 and read_word(successor + 8) == 0x2F518
+            and read_word(successor + 0x10) == node
+            and read(0x2F524, 12) == b'EMITMMI_Base'
+            and read(code, size) == image[offset:offset + size])
 
 
 def _guard(condition, detail):

@@ -14,13 +14,16 @@ from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
+from .firmware import is_original
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
 from .variant import is_unlocked
 
 
+LOCKED_FIRMWARE = 'Locked Alcatel OT-208 firmware supplied'
 LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
 LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
+STARTING_WINDOW_STATUS = 'Starting original firmware'
 POWER_OFF_WINDOW_STATUS = 'Phone is off — Reset to restart'
 
 
@@ -30,8 +33,9 @@ def _poll_interfaces(interfaces, machine):
 
 
 def _stopped_window_status(locked_logo_cap, result):
-    return (LOCKED_WINDOW_STATUS if locked_logo_cap else POWER_OFF_WINDOW_STATUS
-        if result == 'POWER_OFF' else 'Emulation stopped — Reset or close')
+    if locked_logo_cap:
+        return LOCKED_WINDOW_STATUS if result == 'first_native_frame' else 'Locked firmware stopped — Reset or close'
+    return POWER_OFF_WINDOW_STATUS if result == 'POWER_OFF' else 'Emulation stopped — Reset or close'
 
 
 def _scale(value):
@@ -189,6 +193,8 @@ def _main(argv=None, *, retain_machine=None):
         _validate_capture_paths(args)
         profile = load_profile(args.config, args.overrides,
                                sim_inserted=args.sim, operator_name=args.operator_name)
+        if profile.variant == 'original' and not args.headless and not args.window:
+            args.window = is_original(args.firmware)
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=not args.window)
@@ -251,7 +257,11 @@ def _main(argv=None, *, retain_machine=None):
             if locked_logo_cap:
                 # Launch policy only: direct machine callers retain strict bring-up.
                 machine.stop_at = 'first_native_frame'
-                print(LOCKED_SUPPORT_LIMIT)
+                print(LOCKED_FIRMWARE, flush=True)
+                trace('boot', 'locked_firmware', message=LOCKED_FIRMWARE,
+                      automatic=args.stop_at is None)
+            def report_locked_logo():
+                print(LOCKED_SUPPORT_LIMIT, flush=True)
                 trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
                       automatic=args.stop_at is None)
             protected_inputs = _protected_state_inputs(machine, args)
@@ -320,7 +330,7 @@ def _main(argv=None, *, retain_machine=None):
                 window.set_savestates(states)
                 window.set_at_interfaces(interfaces)
                 if locked_logo_cap:
-                    window.set_status(LOCKED_WINDOW_STATUS)
+                    window.set_status(STARTING_WINDOW_STATUS)
             interfaces.start_requests(interface_requests)
             saved_frames = 0
             def collect_frames():
@@ -372,8 +382,11 @@ def _main(argv=None, *, retain_machine=None):
                     code = 1
                 _save_diagnostic(machine, diagnostic, args.output, profile)
                 stopped = True
+                report_locked_logo()
                 if window:
                     window.set_input_enabled(False)
+                    window.set_status(LOCKED_WINDOW_STATUS)
+                    window.present()
             if not locked_logo_cap:
                 retain_off_phone()
             while True:
@@ -430,7 +443,7 @@ def _main(argv=None, *, retain_machine=None):
                                     diagnostic['frames_directory'] = None
                                     _save_diagnostic(machine, diagnostic, args.output, profile)
                                     window.set_savestates(states)
-                                    window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Phone paused — display refresh failed')
+                                    window.set_status('Phone paused — display refresh failed')
                                     window.set_notice(presentation_error, timeout=None)
                                     print(presentation_error)
                                     continue
@@ -442,9 +455,12 @@ def _main(argv=None, *, retain_machine=None):
                                         diagnostic.update(frames_directory=None, support_limit=LOCKED_SUPPORT_LIMIT, automatic_logo_cap=args.stop_at is None)
                                         window.set_input_enabled(False)
                                         _save_diagnostic(machine, diagnostic, args.output, profile)
+                                        report_locked_logo()
                                 trace('boot', 'host_state_loaded', path=str(states.path), startup=False)
-                                if locked_logo_cap or not retain_off_phone():
-                                    window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Resumed saved phone state')
+                                if locked_logo_cap:
+                                    window.set_status(LOCKED_WINDOW_STATUS if stopped else STARTING_WINDOW_STATUS)
+                                elif not retain_off_phone():
+                                    window.set_status('Resumed saved phone state')
                                 operation = 'Loaded'
                             window.set_savestates(states)
                             window.set_notice(f'{operation} state slot {states.slot}')
@@ -495,14 +511,14 @@ def _main(argv=None, *, retain_machine=None):
                             diagnostic = machine.diagnostic('host_presentation_failed', presentation_error)
                             diagnostic['frames_directory'] = None
                             _save_diagnostic(machine, diagnostic, args.output, profile)
-                            window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Phone paused — display refresh failed')
+                            window.set_status('Phone paused — display refresh failed')
                             window.set_notice(presentation_error, timeout=None)
                             print(presentation_error)
                             continue
                         trace('boot', 'host_reset', generation=resets,
                               policy=('fresh native reset with external durable phone storage' if storage is not None
                                       else 'fresh native reset from external firmware; volatile storage is not persisted'))
-                        window.set_status(LOCKED_WINDOW_STATUS if locked_logo_cap else 'Starting original firmware')
+                        window.set_status(STARTING_WINDOW_STATUS)
                     if stopped:
                         time.sleep(0.02)
                         continue
@@ -540,14 +556,17 @@ def _main(argv=None, *, retain_machine=None):
                     window.set_input_enabled(False)
                 _save_diagnostic(machine, diagnostic, args.output, profile)
                 print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
+                if locked_logo_cap and diagnostic['result'] == 'first_native_frame':
+                    report_locked_logo()
                 print(f'Diagnostics: {args.output}')
                 stopped = True
+                if window:
+                    window.set_status(_stopped_window_status(locked_logo_cap, diagnostic['result']))
+                    if diagnostic.get('error'):
+                        window.set_notice(diagnostic['error'], timeout=None)
+                    window.present()
                 if not window or args.exit_on_stop:
                     break
-                window.set_status(_stopped_window_status(locked_logo_cap, diagnostic['result']))
-                if diagnostic.get('error'):
-                    window.set_notice(diagnostic['error'], timeout=None)
-                window.present()
             if diagnostic is not None and not stopped:
                 collect_frames()
                 diagnostic.update(frames_directory=str(frames_directory) if saved_frames else None,

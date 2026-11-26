@@ -19,8 +19,8 @@ def validate_image(data):
         raise ValueError('Unsupported OT-208 image: requires the validated external 4 MiB image')
 
 
-def is_ot208(path):
-    """Claim only the exact original image or authenticated ALNL1 package."""
+def is_original(path):
+    """Identify the exact original locked image regardless of filename."""
     path = Path(path).expanduser()
     try:
         if path.is_file() and path.stat().st_size == IMAGE_SIZE:
@@ -28,4 +28,9 @@ def is_ot208(path):
             return True
     except (OSError, ValueError):
         pass
-    return is_unlocked(path)
+    return False
+
+
+def is_ot208(path):
+    """Claim only the exact original image or authenticated ALNL1 package."""
+    return is_original(path) or is_unlocked(path)

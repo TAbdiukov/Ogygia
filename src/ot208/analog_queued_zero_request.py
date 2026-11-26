@@ -10,10 +10,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
-
-
-MED_TCB, KERNEL_CLOCK = 0x280AC, 0x40005ED8
+from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS, queued_med_sleep_is_current
 
 
 def _guard(condition, detail):
@@ -110,10 +107,8 @@ class AnalogQueuedZeroRequest:
                and isinstance(sleep.get('registers'), (tuple, list)) and len(sleep['registers']) == 15
                and sleep['registers'][0] == 2 and sleep['registers'][5] == 0 and sleep['registers'][13] == 0x27FA4,
                'the exact actual new request and observed Sleep2 call must still be pending')
-        _guard(self._u32(0x40006594) == 0x29798 and self._ordinary(MED_TCB + 0x18, 1) == b'\x02'
-               and self._u32(MED_TCB + 0x74) == 1 and self._u32(MED_TCB + 0x7C) == 2
-               and self._u32(MED_TCB + 0x80) == MED_TCB and self._u32(MED_TCB + 0x84) == 0x2F8A4
-               and type(sleep.get('kernel_clock')) is int and self._u32(KERNEL_CLOCK) == sleep['kernel_clock'],
+        _guard(queued_med_sleep_is_current(
+               self._ordinary, self._u32, self._image, sleep.get('kernel_clock'), elapsed=0),
                'the actual native MED Sleep2 timer/current other task changed before this zero output')
         return dict(keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
                     keytone_request_write_ordinal=request['write_ordinal'],

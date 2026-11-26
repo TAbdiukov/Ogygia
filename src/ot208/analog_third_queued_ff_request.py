@@ -10,7 +10,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
+from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS, queued_med_sleep_is_current
 
 
 def _guard(condition, detail):
@@ -115,11 +115,8 @@ class AnalogThirdQueuedFFRequest:
                and zero_request['proof'].get('keytone_request_sha256') == _digest(request)
                and zero_request['proof'].get('keytone_sleep_call_sha256') == _digest(sleep),
                'the preceding zero output belongs to another request/wait or lacks actual capture')
-        _guard(self._u32(0x40006594) == 0x29798 and self._ordinary(0x280AC + 0x18, 1) == b'\x02'
-               and self._u32(0x280AC + 0x74) == 1 and self._u32(0x280AC + 0x7C) == 2
-               and self._u32(0x280AC + 0x80) == 0x280AC and self._u32(0x280AC + 0x84) == 0x2F8A4
-               and type(sleep.get('kernel_clock')) is int
-               and self._u32(0x40005ED8) == (sleep['kernel_clock'] + 1) & 0xFFFFFFFF,
+        _guard(queued_med_sleep_is_current(
+               self._ordinary, self._u32, self._image, sleep.get('kernel_clock'), elapsed=1),
                'the captured third-output native timer/current-task/kernel context changed')
         return dict(keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
                     second_zero_request_sha256=_digest(zero_request),

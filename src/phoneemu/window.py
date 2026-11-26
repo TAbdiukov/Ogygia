@@ -238,8 +238,9 @@ class SharedPhoneWindow:
             heights = [40 + 29 * (1 + len(channel.endpoints)
                 + ('socket' in channel.endpoints) + bool(getattr(channel, 'activation_label', None)))
                 for channel in self.at_interfaces.channels]
-            interface_height = (98 + max(29 + max(heights), 43 * len(heights))
-                                if self.spec.interface_submenus else 98 + sum(heights))
+            file_row = 43 if self.spec.file_transfer_supported else 0
+            interface_height = (98 + max(29 + max(heights), 43 * len(heights) + file_row)
+                                if self._uses_interface_submenus() else 98 + sum(heights) + file_row)
         return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
                 max(bottom + 88,
@@ -653,6 +654,10 @@ class SharedPhoneWindow:
                                     in zip(self.screen.get_size(), minimum)))
         self._layout()
 
+    def _uses_interface_submenus(self):
+        return self.spec.interface_submenus or (
+            self.at_interfaces is not None and len(self.at_interfaces.channels) >= 3)
+
     def _layout_interfaces(self):
         pg = self.pg
         self.interface_rows = []
@@ -664,7 +669,7 @@ class SharedPhoneWindow:
         channels = self.at_interfaces.channels if self.at_interfaces is not None else ()
         if self.interface_channel not in {channel.id for channel in channels}:
             self.interface_channel = None
-        if self.spec.interface_submenus:
+        if self._uses_interface_submenus():
             if self.interface_channel is None:
                 for channel in channels:
                     rect = pg.Rect(left + 8, y, width - 16, 40)
@@ -1040,7 +1045,7 @@ class SharedPhoneWindow:
             else:
                 self._close_menu()
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
-            if self.menu_group == 'interfaces' and self.spec.interface_submenus:
+            if self.menu_group == 'interfaces' and self._uses_interface_submenus():
                 if key == pg.K_LEFT and self.interface_channel is not None:
                     self._activate_interface(('', 'back'))
                     return
@@ -1325,7 +1330,7 @@ class SharedPhoneWindow:
                     else:
                         self.menu_open = True
                         self._select_menu_group(group)
-                        if group == 'interfaces' and self.spec.interface_submenus:
+                        if group == 'interfaces' and self._uses_interface_submenus():
                             self.interface_channel = None
                             self._layout_interfaces()
                         self.scale_editing = False

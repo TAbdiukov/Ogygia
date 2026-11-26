@@ -5,7 +5,7 @@ import socket
 
 import pytest
 
-from phoneemu.at_interfaces import ATChannel, ATInterfaceManager
+from phoneemu.at_interfaces import ATChannel, ATInterfaceManager, channels_for
 from phoneemu.at_terminal import ATTerminal
 from phoneemu.window import SharedPhoneWindow, PhoneWindowSpec
 from test_phone_window import FixtureKeys, fixture_display, validate_scale
@@ -427,7 +427,6 @@ def test_interface_submenu_keyboard_back_and_reopening_release_guest_input(ui):
 
 def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
     from ot756.window import OT756_WINDOW
-    from phoneemu.at_interfaces import channels_for
     window = SharedPhoneWindow(fixture_display((128, 160)), spec=OT756_WINDOW)
     try:
         before = window.screen.get_height()
@@ -443,3 +442,24 @@ def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
             click(window, window.interface_items['', 'back'])
     finally:
         window.close()
+
+
+def test_ot208_ports_automatically_fold_in_the_shared_window(ui):
+    assert not ui.spec.interface_submenus
+    channels = channels_for('alcatel-ot208')
+    attach(ui, channels)
+    open_interfaces(ui)
+    ports = ('wired', 'uart0', 'uart1')
+    assert tuple(ui.interface_items) == tuple((name, 'open') for name in ports)
+    for channel in channels:
+        name = channel.id
+        click(ui, ui.interface_items[name, 'open'])
+        assert ui.interface_channel == name
+        actions = ('off', 'console', 'stdio', 'socket', 'settings')
+        if channel.activation_label:
+            actions += ('prepare',)
+        assert set(ui.interface_items) == {('', 'back')} | {(name, action) for action in actions}
+        assert ui.screen.get_rect().contains(ui.interface_menu_rect)
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_LEFT))
+        assert ui.poll() == [] and ui.interface_channel is None
+    assert not ui.host_commands

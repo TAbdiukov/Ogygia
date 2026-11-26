@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from pathlib import Path
+from struct import pack_into
 from types import SimpleNamespace
 
 import pytest
@@ -146,6 +147,25 @@ def test_only_the_genuine_inprogress_sleep_and_current_zero_queue_can_publish(an
     before = f.owner.snapshot()
     with pytest.raises(Trap): issue(f)
     assert f.owner.snapshot() == before
+
+
+def test_mmi_base_timer_requires_native_reciprocal_list_links(analog_zero_fixture):
+    f = analog_zero_fixture
+    f.owner.enabled = True
+    pack_into('<2I', f.low, 0x28130, 0x2F548, 0x2E2E4)
+    pack_into('<I', f.low, 0x2E2F0, 0x28124)
+    pack_into('<5I', f.low, 0x2F548, 1, 8, 0x2F518, 0x2F8A4, 0x28124)
+    f.low[0x2F524:0x2F530] = b'EMITMMI_Base'
+    pack_into('<I', f.sram, 0x5EC8, 0x28124)
+    pack_into('<I', f.sram, 0x5EDC, 2)
+
+    pack_into('<I', f.low, 0x2F558, 0x2E2E4)
+    with pytest.raises(Trap, match='native MED Sleep2'):
+        issue(f)
+    assert f.owner.snapshot()['mcu_zero_requests'] == 0
+
+    pack_into('<I', f.low, 0x2F558, 0x28124)
+    assert issue(f)
 
 
 def test_actual_pending_native_strh_zero_is_output_only_and_does_not_complete_wait(analog_zero_fixture):

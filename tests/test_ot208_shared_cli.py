@@ -83,7 +83,7 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
     machines[1].device_clock = lambda: machines[1].profile.tdma_divisor * 13_000_000
     assert window.keypad_clock() == 12  # The rebound phone owns the input clock.
     assert window.closed
-    assert window.statuses == [cli.LOCKED_WINDOW_STATUS] * 4
+    assert window.statuses == [cli.STARTING_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS] * 2
     diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
     assert diagnostic['host_reset_count'] == 1
     assert diagnostic['automatic_logo_cap'] is True

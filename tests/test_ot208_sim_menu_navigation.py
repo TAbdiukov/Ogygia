@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from ot208.machine import OT208Machine
-from ot208.profile import OT208Profile
+from ot208.profile import OT208Profile, load_profile
 from ot208.programming_epoch_request import KEY as OWNED_PROGRAM
 from ot208.sim_call_audio_idle import GAME_POLICY, GAME_TAG
 from ot208.wt_cycle_object import REPLACEMENT_PLAY, STRING_STOP, _replacement_shape, _string_packet_shape
@@ -72,6 +72,45 @@ def released_key_to_frame(machine, contact, target_ring, target_frame, *, quanta
         if machine.read(0x42E38, 2) == target_ring and frame_hash(machine) == target_frame:
             return
     pytest.fail(f'expected native frame did not follow released contact {contact}')
+
+
+def test_first_ok_from_cold_boot_searching_renders_main_grid():
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    slot = os.environ.get('OT208_COLD_OK_STATE')
+    if not firmware or not slot:
+        pytest.skip('external unlocked firmware and cold-boot OK save state required')
+    profile = load_profile(Path('profiles/ot208-unlocked.toml'), [], sim_inserted=True)
+    machine = load_state(OT208Machine(firmware, profile), Path(slot))
+    assert machine.read(0x712C6, 4) == b'\xf9\x2a\xf9\x2a'
+    assert not machine.keypad.pressed and machine.display.frame_count == 61
+    assert machine.analog_queued_zero_request.snapshot()['mcu_zero_requests'] == 0
+    first_tick = machine.device_clock()
+
+    machine.set_contact(15, True)
+    try:
+        for _ in range(100):
+            assert machine.run(1, quantum=10000) == 'budget_exhausted'
+            if machine.device_clock() - first_tick >= 450000:
+                break
+        else:
+            pytest.fail('native OK hold did not elapse')
+    finally:
+        machine.set_contact(15, False)
+
+    for _ in range(500):
+        assert machine.run(1, quantum=10000) == 'budget_exhausted'
+        ring = machine.read(0x42E38, 2)
+        if machine.display.frame_count > 61 and ring[0] == ring[1] and frame_hash(machine) == MENU_FRAME:
+            break
+    else:
+        pytest.fail('native main menu did not render with the released OK contact')
+
+    assert machine.read(0x712C6, 4) == b'\x02\0\x02\0'
+    assert not machine.keypad.pressed
+    assert any(event['code'] == 20 and event['kind'] == 1 for event in machine.native_key_events)
+    assert machine.analog_queued_zero_request.snapshot()['mcu_zero_requests'] == 1
+    assert machine.analog_third_queued_ff_request.snapshot()['mcu_ff_requests'] == 1
+    assert machine.analog_audio_power_request.snapshot()['partial_control_word']['unknown_mask'] == 0xFFE0
 
 
 def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path):

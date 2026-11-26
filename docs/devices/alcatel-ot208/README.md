@@ -8,8 +8,11 @@ unlocked ALNL1 package to continue past protected startup.
 
 The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
-copies/clears, panel commands and framebuffer hashes are asserted. The locked
-image window displays the support limit. The unlocked run completes
+copies/clears, panel commands and framebuffer hashes are asserted. Supplying
+the recognized locked image opens the shared phone window by default. The
+terminal identifies the locked image at launch. After the native logo appears,
+the window keeps it visible and reports the support limit. Use `--headless`
+for capture runs without a window. The unlocked run completes
 all five encoded frames of its [native startup animation](post-logo-animation.md)
 and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
 with Opties/SOS. Internal contacts reach normal native key preprocessing;

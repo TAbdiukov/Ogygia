@@ -77,7 +77,9 @@ def test_exact_original_cli_caps_at_logo_and_reports_support_limit(tmp_path, mon
     assert diagnostic['result'] == 'first_native_frame'
     assert diagnostic['support_limit'] == cli.LOCKED_SUPPORT_LIMIT
     assert diagnostic['automatic_logo_cap'] is (stop_at is None)
-    assert cli.LOCKED_SUPPORT_LIMIT in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert output.index(cli.LOCKED_FIRMWARE) < output.index('First firmware frame:')
+    assert output.index('First firmware frame:') < output.index(cli.LOCKED_SUPPORT_LIMIT)
 
 
 @pytest.mark.parametrize('variant,digest', [
@@ -108,7 +110,8 @@ def test_explicit_frame_stop_still_applies_to_uncapped_images(tmp_path, monkeypa
     assert diagnostic['automatic_logo_cap'] is False
 
 
-def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, monkeypatch):
+@pytest.mark.parametrize('explicit_window', [False, True])
+def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, monkeypatch, explicit_window):
     import ot208.shared_window as window_module
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     windows = []
@@ -151,9 +154,13 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
             self.closed = True
 
     monkeypatch.setattr(window_module, 'OT208SharedWindow', Window)
-    assert cli.main(arguments(tmp_path, window=True)) == 0
+    launch = arguments(tmp_path, window=True)
+    if not explicit_window:
+        launch.remove('--window')
+        monkeypatch.setattr(cli, 'is_original', lambda path: True)
+    assert cli.main(launch) == 0
     window, = windows
-    assert window.statuses == [cli.LOCKED_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS]
+    assert window.statuses == [cli.STARTING_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS]
     assert window.input_enabled is False
     assert window.closed and machines[0].executed == 1
     assert window.machine is machines[0] and window.machine.profile.variant == 'original'

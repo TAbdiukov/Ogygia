@@ -30,10 +30,11 @@ initialization. Wired AT and raw UART0 share one owner. UART1 is independent.
 The original firmware's `AT` and identification replies were verified with
 and without the NTS test SIM. [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md)
 
-OT-756 lists Wired AT above its raw UART ports. Its Interfacing menu first lists the three interfaces;
-select one to open its connection options. Use **‹ Interfacing**, Escape or Left
-to return to the list. These compact submenus keep the window height independent
-of the combined option count. Wired AT and UART0 share one
+With three or more ports, **Interfacing** lists the ports first. Select one to
+open its connection options. Use **‹ Interfacing**, Escape or Left to return.
+Both OT-208 and OT-756 list Wired AT above their raw UART ports.
+
+On OT-756, Wired AT and UART0 share one
 exclusive hardware group, so they cannot consume the same bytes concurrently.
 Start Wired AT with its preparation action or send its first command; either
 requests the original firmware service without resetting the phone. Merely

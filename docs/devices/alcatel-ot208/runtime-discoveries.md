@@ -4231,3 +4231,30 @@ the native VoiceOn callback and its authored `13` without adding an analog
 shutdown. The active Local city screen ID also precedes visible rendering.
 The firmware sorts its city resources and then draws the list on its own.
 See the [menu traversal evidence](native-menu-settings.md#test-sim-menu-traversal).
+
+## First OK from cold TEST SIM standby
+
+**CONFIRMED.** The 2026-11-26 shared-window capture stopped at the native
+halfword store `080D8EAA` to `80500208` after OK on Searching (screen
+`2AF9`). MED owned the fresh two-tick sleep and IDLE was current. The old
+guard rejected `2F548`, the MMI_Base timer after MED in the native delta
+list. The earlier run linked directly to `2F8A4`. The assumption that the
+next pointer had to equal `2F8A4` is **DISPROVED**. The mapped Thumb list
+insertion at `08101CEC` shows the two links and the separate per-node delta.
+The first checked follow-up reached the third queued FF with the same timer
+links one kernel tick after the sleep request.
+
+Both stores now accept the observed MMI_Base link when the timer head,
+reciprocal links, owner and original kernel code agree. The request still
+retains its own exact native Sleep2, caller, queue, access width and clock
+checks. Reserved analog readback and physical power behavior remain
+**UNKNOWN**.
+
+The released contact 15 replay from the external user's slot 1 drained the
+key ring, reached the original OK callback `0804A7F9` and drew main menu
+frame 62 at screen `0002`. Its RGB565 SHA-256 is
+`9e214749b17508f852d46171eb71d2b6e0c3a9e3f4393410b1d0bb693ec34d80`,
+matching the existing TEST SIM main grid. Set `OT208_COLD_OK_STATE` to the
+external `slot1-source.ppst` (SHA-256
+`37012466efbcbf4b678e0d9aa9cc36e7d9c910ca5bd576f649e36946d438576c`) and
+`OT208_UNLOCKED_FIRMWARE` to the external ALNL1 input to replay it.
