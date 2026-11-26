@@ -8,9 +8,8 @@ before writing a byte to the transmitter.
 
 EMULATOR POLICY: configured transmitters drain immediately into an ordered
 host capture, reset configuration is zero, and absent modem inputs are zero.
-Receive data exists only after feed_rx(). Physical baud/timing and UART IRQ
-delivery remain UNKNOWN; an enabled pending interrupt is diagnostic when
-firmware asks for its cause. No AT commands or replies are synthesized.
+Explicit host input can attach a virtual wire to a natively configured UART.
+Its short-buffer timeout and immediate TX drain are virtual timing policies.
 """
 from collections import deque
 
@@ -18,6 +17,16 @@ from phoneemu.errors import Trap
 
 
 UART_BASES = (0x80130000, 0x80180000)
+ISR_DESCRIPTORS = (
+    dict(base=UART_BASES[0], logical_source=7, read_pc=0x08101F5A, code_start=0x08101F54, code_size=0x12,
+         path=(0x08101F5C, 0x08101F5E, 0x08101F60, 0x08101F62, 0x08101F64)),
+    dict(base=UART_BASES[1], logical_source=9, read_pc=0x08101FCA, code_start=0x08101FC4, code_size=0x74,
+         path=(0x08101FCC, 0x08101FCE, 0x08101FD0, 0x08101FD2, 0x08101FD4,
+               0x08101FD6, 0x08101FD8, 0x08101FDA)),
+)
+RX_THRESHOLD = 6  # Native FCR trigger selection 1 in the MT6223C manual.
+WIRE_RX_CAPACITY = 16
+RX_IDLE_TICKS = 12_000  # Virtual gap of about four 115200 baud 8N1 characters.
 
 
 class UARTChannel:
@@ -47,6 +56,7 @@ class UARTChannel:
         self.config = dict.fromkeys(self.CONFIG_OFFSETS, 0)
         self.rx = deque()
         self.tx = bytearray()
+        self.wire = None
 
     def _reject(self, address, width, operation, value=None):
         raise Trap(f'Unsupported OT208 UART {operation}: address={address!r}, '
@@ -79,6 +89,52 @@ class UARTChannel:
             raise ValueError('UART receive input must be an explicit byte buffer')
         self.rx.extend(bytes(data))
 
+    @property
+    def native_wire_configured(self):
+        return self.lcr == 3 and self.fcr & 0xC1 == 0x41 and self.modem_status == 0
+
+    @property
+    def wire_tx_enabled(self):
+        # UART1's native TX interrupt starts a separate, unsupported DMA path.
+        return self.base == UART_BASES[0] and self.tx_ready and bool(self.ier & 2)
+
+    def accept_wire(self, data, *, line, tick):
+        count = min(len(data), max(0, WIRE_RX_CAPACITY - len(self.rx)))
+        if not count:
+            return 0
+        if self.wire is None:
+            self.wire = dict(line=line, rx_deadline=None, tx_empty=self.wire_tx_enabled)
+        self.feed_rx(data[:count])
+        self.wire['rx_deadline'] = tick + RX_IDLE_TICKS
+        return count
+
+    def wire_deadline(self, tick):
+        if self.native_wire_configured and self.ier & 1 and 0 < len(self.rx) < RX_THRESHOLD:
+            deadline = self.wire['rx_deadline']
+            if deadline is not None and deadline > tick:
+                return deadline
+        return None
+
+    def wire_cause(self, tick):
+        if not self.native_wire_configured:
+            return None
+        if self.rx and self.ier & 1:
+            if len(self.rx) >= RX_THRESHOLD:
+                return 4
+            if self.wire['rx_deadline'] is not None and tick >= self.wire['rx_deadline']:
+                return 12
+        if self.wire['tx_empty'] and self.wire_tx_enabled:
+            return 2
+        return None
+
+    def read_wire_iir(self, address, width, tick):
+        if self._access(address, width, 'read') != 8:
+            self._reject(address, width, 'wire IIR read')
+        cause = self.wire_cause(tick)
+        if cause == 2:
+            self.wire['tx_empty'] = False
+        return 1 if cause is None else cause
+
     def read(self, address, width):
         offset = self._access(address, width, 'read')
         if offset == 0x0C:
@@ -94,7 +150,10 @@ class UARTChannel:
         if offset == 0:
             if not self.rx:
                 raise Trap(f'OT208 UART receive read with no explicit input: base={self.base:#x}')
-            return self.rx.popleft()
+            value = self.rx.popleft()
+            if self.wire is not None and not self.rx:
+                self.wire['rx_deadline'] = None
+            return value
         if offset == 4:
             return self.ier
         if offset == 8:
@@ -137,9 +196,13 @@ class UARTChannel:
             if value > 0xFF or not self.tx_ready:
                 self._reject(address, width, 'unavailable byte transmitter', value)
             self.tx.append(value)
+            if self.wire is not None and self.wire_tx_enabled:
+                self.wire['tx_empty'] = True
             return
         if offset == 4:
             self.ier = value
+            if self.wire is not None:
+                self.wire['tx_empty'] = self.wire_tx_enabled
             return
         if offset == 8:
             if value & 2 and self.rx:
@@ -152,7 +215,7 @@ class UARTChannel:
         self._reject(address, width, 'write', value)
 
     def snapshot(self):
-        return dict(base=self.base, lcr=self.lcr, ier=self.ier, mcr=self.mcr,
+        state = dict(base=self.base, lcr=self.lcr, ier=self.ier, mcr=self.mcr,
                     fcr=self.fcr, divisor_low=self.divisor_low,
                     divisor_high=self.divisor_high, enhanced=dict(self.enhanced),
                     config=dict(self.config), queued_rx=list(self.rx), tx=list(self.tx),
@@ -160,6 +223,9 @@ class UARTChannel:
                     interrupt_pending=self.interrupt_pending,
                     policy='zero-config-reset; immediate-ordered-TX; explicit-RX-only',
                     physical_rate_and_interrupt_delivery='UNKNOWN')
+        if self.wire is not None:
+            state['virtual_wire'] = dict(self.wire)
+        return state
 
 
 class UARTController:

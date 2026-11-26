@@ -4,6 +4,7 @@ The endpoint cursor is host session state. Attaching/loading never replays an
 archived transmit log or deletes bytes already accepted by the emulated UART.
 """
 from .uart import UARTController
+from .variant import UNLOCKED_VARIANT
 
 
 MAX_QUEUED_RX = 4096
@@ -11,6 +12,7 @@ MAX_QUEUED_RX = 4096
 
 class _UARTInterface:
     index = None
+    requires_at = False
 
     def __init__(self, machine):
         self.machine = machine
@@ -36,6 +38,11 @@ class _UARTInterface:
         port = self._port()
         if not data:
             return 0
+        profile = getattr(self.machine, 'profile', None)
+        if (getattr(profile, 'variant', None) == UNLOCKED_VARIANT
+                and getattr(profile, 'interrupts', False)
+                and (self.requires_at or port.wire is not None or port.ier & 1)):
+            return self.machine.receive_uart_wire(self.index, data, require_at=self.requires_at)
         if port.ier & 1:
             raise ValueError('OT-208 UART receive interrupt delivery is unimplemented; only native polled receive is supported')
         count = min(len(data), max(0, MAX_QUEUED_RX-len(port.rx)))
@@ -66,3 +73,18 @@ class UART0Interface(_UARTInterface):
 
 class UART1Interface(_UARTInterface):
     index = 1
+
+
+class WiredATInterface(UART0Interface):
+    requires_at = True
+
+    def unavailable_reason(self):
+        reason = super().unavailable_reason()
+        if reason:
+            return reason
+        profile = getattr(self.machine, 'profile', None)
+        if getattr(profile, 'variant', None) != UNLOCKED_VARIANT or not getattr(profile, 'interrupts', False):
+            return 'Wired AT requires the unlocked profile with native interrupts'
+        if self.machine.powered_off:
+            return 'Phone is off. Reset the phone to use Wired AT.'
+        return None

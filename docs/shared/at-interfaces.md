@@ -15,7 +15,8 @@ the phone continues running.
 | Alcatel OT-715 | `wired` | Explicit virtual cable and original UART0/FIFO/IRQ/AT parser | Console, command line, TCP socket |
 | Alcatel OT-756 | `wired` | Original wired-service producer, native UART0/IRQ/AT parser and transmitter | Console, command line, TCP socket |
 | Alcatel OT-756 | `uart0`, `uart1` | Raw native UART bytes; no host command interpretation | Console, command line, TCP socket |
-| Alcatel OT-208 | `uart0`, `uart1` | Raw byte wires through native halfword UART registers and guest polling | Console, command line, TCP socket |
+| Alcatel OT-208 | `wired` | Original UART0, interrupt handlers, L4 task and AT parser | Console, command line, TCP socket |
+| Alcatel OT-208 | `uart0`, `uart1` | Native halfword UARTs with raw receive, UART0 interrupt-driven TX and UART1 polled TX | Console, command line, TCP socket |
 
 Each channel has one endpoint owner and a TCP listener accepts one client. A
 second client is rejected. Independent channels may run concurrently; a contract
@@ -24,10 +25,10 @@ OT-715's UART1/SIR feeds its
 original IrDA/IrCOMM stack, whose host negotiation is not implemented. It is not
 an additional decoded-byte AT channel and is omitted from this menu.
 
-OT-208 exposes two independent raw ports. Its receive path requires firmware
-polling and rejects host RX input while the native receive interrupt is
-enabled. Receive IRQ delivery and native AT activation and exchange remain
-unverified. See [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md).
+OT-208 Wired AT uses the unlocked firmware's UART0 parser after native
+initialization. Wired AT and raw UART0 share one owner. UART1 is independent.
+The original firmware's `AT` and identification replies were verified with
+and without the NTS test SIM. [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md)
 
 OT-756 lists Wired AT above its raw UART ports. Its Interfacing menu first lists the three interfaces;
 select one to open its connection options. Use **‹ Interfacing**, Escape or Left

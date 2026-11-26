@@ -1,36 +1,60 @@
-# Serial interfaces
+# Wired AT and raw UARTs
 
-The shared Interfaces menu and launcher expose two **raw byte wires**,
-`uart0` and `uart1`, through Console, Command line and loopback TCP. They use
-the existing model's two native H16 UART register banks. This does not activate
-an AT service or implement any AT command. Host bytes become receive data only
-when explicitly submitted; the firmware must poll its original registers.
+Open **Interfacing → Wired AT** in the shared window and select Console,
+Command line or TCP socket. The unlocked firmware initializes UART0 and its
+L4 parser during boot. The endpoint retains early input while that path starts.
+Send a command followed by CR and wait for the firmware's final result before
+sending another. Startup notifications and echo may appear before the reply.
 
-For example, add `--serial-socket uart0=127.0.0.1:0` to a normal launch. The
-Interfaces menu shows the allocated address. `--serial-list-ports` lists the
-contracts without loading firmware. `--serial-stdio uart0` reserves stdout for
-wire output and sends launcher diagnostics to stderr.
+```powershell
+python run.py --machine alcatel-ot208 C:\external\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --headless --max-quanta 0 --at-socket wired=127.0.0.1:2080
+python examples/at-client.py 2080
+```
 
-**CONFIRMED:** independent channels preserve byte order, exact guest H16 widths,
-bounded host receive backpressure, loopback endpoint ownership and diagnostic
-unknown registers. Detaching an endpoint preserves already accepted device
-bytes. Loading or attaching skips historical transmit captures and does not
-replay them. Host sockets, terminals and output cursors are excluded from phone
-states; Reset/Load closes endpoints and rebinds the same host manager.
+`--at-stdio wired` uses stdin/stdout and sends diagnostics to stderr.
+`--at-list-channels` lists interfaces without loading an image. The equivalent
+`--serial-*` options remain available. The `uart0` raw channel shares ownership
+with `wired`. The independent `uart1` endpoint carries raw bytes with native
+receive interrupts and guest polled transmit. Its DMA transmit path remains
+diagnostic. Reset and Load rebind the interfaces with endpoints Off. New endpoints
+skip historical TX bytes. Already accepted FIFO data and pending device timing
+resume with the phone state.
 
-**UNKNOWN:** receive interrupt delivery, physical baud/flow control, firmware AT
-service activation and an end-to-end native AT exchange. Host receive input is
-rejected while the native receive-interrupt bit is enabled. Existing essential
-unknown interrupt causes still stop diagnostically. Nothing returns an invented
-`OK`, modem reply or network response.
+## Runtime evidence
 
-The host-wire and loopback checks use labelled independent UART fixtures. They
-are transport tests, not evidence of firmware AT operation or physical serial
-hardware. See `tests/test_ot208_uart.py` and
-`tests/test_ot208_uart_interface.py` for these separate scopes.
+**CONFIRMED.** Normal loopback endpoints were tested against original unlocked
+firmware resumed at no-SIM Home and virtual NTS **Searching**. The firmware
+returned `OK` to `AT`, `+CGMI: Alcatel` to `AT+CGMI`, `OT-208` to `ATI`, and
+`ERROR` to an unknown command. `AT+CPIN?` returned a `+CPIN:` response and
+`OK` with the NTS test card, and `ERROR` without a card. The no-SIM native probe
+also returned the firmware's local identifier to `AT+CGSN`. The source launcher
+exchanged `AT+CGMI` through inherited stdin/stdout pipes.
 
-An [isolated native receive experiment](uart-native-receive-lookahead.md)
-executes the unlocked binary's actual cause4 branch and six native RBR reads.
-It records a reference-C contradiction and early interrupt acknowledgement.
-This component is not enabled in normal endpoints and adds no production
-receive-interrupt or AT acceptance claim.
+**CONFIRMED.** Raw unlocked UART0 IIR `08101F5A` selects RX threshold cause4,
+RX timeout cause12 and TX-empty cause2. The RX path reads H16 RBR at `081AC480`,
+stores bytes in its native ring and sends message `1EB5` to its UART owner.
+The L4 handler at `0820B2AC` reads the ring, the manufacturer formatter uses
+the original string at `0826D1A8`, and native TX at `0810274C` / `0810279E`
+writes the halfword data register. Both ISR masks and code windows descend
+from the original binary. The earlier capture established the discarded IIR
+upper bits and documented the reference-C discrepancy.
+[Native receive lookahead](uart-native-receive-lookahead.md)
+
+**CONFIRMED.** The native UART1 RX branch delivered six raw bytes to its own
+driver ring. A separate TX-empty experiment reached native DMA word write
+`80030418` at `08187C48`, after the original UART1 handler at `08102098`.
+This disproves sharing UART0's interrupt-driven TX path with UART1. The
+UART1 DMA model and its transfer completion remain open.
+
+**Virtual timing policy.** On explicit host input, the selected port uses the
+firmware-installed level IRQ. The supported 8N1 FIFO selection raises RX at
+six bytes and takes a 12,000-device-tick idle gap for shorter batches. Host
+backpressure limits the accepted FIFO to 16 bytes per port. UART0 TX drains
+immediately as in the existing model. An IIR read acknowledges TX-empty, which
+rearms when the native driver writes IER or puts a byte in THR. Native and
+virtual ownership remain diagnosable across state restore. Physical baud, flow
+control, errors, UART1 DMA and network services have separate support limits.
+
+The native socket, raw receive, pending-input archive and component checks are
+in `tests/test_ot208_native_at.py`. They use `OT208_UNLOCKED_FIRMWARE`,
+`OT208_HOME_RETURN_RUN` and `OT208_NTS_STANDBY_RUN` with external captures.

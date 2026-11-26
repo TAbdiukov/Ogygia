@@ -50,7 +50,7 @@ policy; the historical profile and archive identities remain unchanged.
 results from the still-open physical keyboard and further SIM-present key/audio routes.
 [External persistence](persistent-storage.md),
 [approximate host MIDI audio](host-midi-audio.md) and
-[raw serial endpoints](serial-interfaces.md) are implemented with their stated
+[native Wired AT and raw serial endpoints](serial-interfaces.md) are implemented with their stated
 limits. See [the native return evidence](native-end-home-return.md).
 The [standalone MIDI command](host-midi-audio.md#play-a-local-midi-file)
 plays an external score with the same approximate voices used by the
@@ -170,8 +170,8 @@ The shared `run.py` launcher also recognizes the exact supported image by
 hash, independent of its filename. `--machine alcatel-ot208` or
 `--profile alcatel-ot208` selects it explicitly; conflicting known devices fail.
 `--config` may contain validated `machine="alcatel-ot208"`.
-`run.py --machine alcatel-ot208 --serial-list-ports` lists raw `uart0` and
-`uart1` without loading firmware. See [serial interfaces](serial-interfaces.md).
+`run.py --machine alcatel-ot208 --at-list-channels` lists `wired`, `uart0`
+and `uart1` without loading firmware. [Serial interfaces](serial-interfaces.md)
 
 Pass `--config FILE.json` or `FILE.toml`, then repeated `--set key=value`.
 Unknown settings are errors. The built-in ARM926 backend is an emulator policy
@@ -252,8 +252,9 @@ Host preferences use `--host-config` and `--host-set`; `--scale auto` fits the
 desktop using integer scaling. The authentic frame remains visible when stopped,
 with no further guest contact forwarding. Reset starts a fresh native boot;
 explicitly configured [external storage](persistent-storage.md) preserves its
-committed NOR and virtual records. Host SIM insertion, native AT, direct typing
-and portable NVRAM operations remain unavailable. Close normally, or use
+committed NOR and virtual records. Choose the test SIM at launch and use
+the shared Interfacing menu for Wired AT. Direct typing and portable NVRAM
+operations remain unavailable. Close normally, or use
 `--exit-on-stop` for automation.
 
 First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
@@ -376,7 +377,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Current runtime feature milestones](runtime-feature-milestones.md),
   [reusable native audio requests](request-audio-cycles.md),
   [epoch state histories](audio-epoch-states.md), [host MIDI sound](host-midi-audio.md),
-  [persistent phone storage](persistent-storage.md) and [raw UART wires](serial-interfaces.md)
+  [persistent phone storage](persistent-storage.md) and [native AT and raw UARTs](serial-interfaces.md)
 - [Persisted cold-boot evidence](persistent-cold-boot-evidence.md) and
   [independent replacement scan-job receipts](receive-job-epochs.md)
 - [Later native SIM setup](sim-native-command-setup.md),
