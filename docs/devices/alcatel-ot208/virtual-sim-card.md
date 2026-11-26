@@ -139,6 +139,21 @@ Selecting `virtual-card` has no older configuration variants: normal loading
 of a saved no-SIM Home under this selection fails. Reset creates a new local
 card; this lane adds no separate cross-process SIM-file store.
 
+## Shared NTS profile standby
+
+**CONFIRMED, 2026-11-26.** A headless run started from an unlocked reset
+with the shared NTS defaults and reached native **Searching** standby after
+139 SIM commands and 139 DMA starts. Native SIM reads included EF SPN, IMSI
+and ICCID. The firmware generated LCD frame 51 with all keys released.
+
+The external capture `ot208-nts-profile-receive-20261126/standby-after-sim`
+contains `frame.png`, the diagnostic and `state.ppst`. The state SHA256 is
+`3432b8e664d57bd898f1cc5735e765803da0cd5b3c70ec164a304aa58f02df18`.
+It restores at CPU `206820002`, device `332028160` with the full 8208-word
+receive history. The restored frame matches native LCD RAM and the earlier
+OT208 TEST standby frame. The restored machine ran 500 further native
+instructions and retained the NTS card and all 139 transactions.
+
 ## Validation and current runtime status
 
 The new component file passes47 configured checks with zero skips, including
