@@ -111,8 +111,12 @@ Without `W5200_FIRMWARE`, LG firmware checks skip; skipped checks are not passes
 See the [repository guide](../../../README.md) for setup, building and the
 separate OT firmware variable.
 
-Known limits include Voice Memo initialization through Home's Clear/C shortcut,
-unsupported confirmation-score synthesis and incomplete sampled-wave sequencing.
+The internal real-time clock (RTC) does not keep the current date and time.
+The emulator omits calendar timekeeping to avoid extra runtime overhead.
+
+Other known limits include Voice Memo initialization through Home's Clear/C
+shortcut, unsupported confirmation-score synthesis and incomplete sampled-wave
+sequencing.
 Composer uses bounded, guarded score contracts and approximate voices.
 Closing the window ends the emulator session and saves phone data.
 Changing profile addresses alone does not establish compatibility with another
