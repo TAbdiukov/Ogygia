@@ -52,6 +52,9 @@ def build_parser():
     add_at_arguments(parser, serial_aliases=True)
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
+    parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
+                        help='Insert the configured local test SIM at reset (default profile NTS)')
+    parser.add_argument('--operator-name', help='Set the local SIM operator name in the configured profile')
     parser.add_argument('--host-config', type=Path, help='Editable shared host settings JSON/TOML')
     parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
     parser.add_argument('--mute', action='store_true', help='Disable host sound playback')
@@ -180,7 +183,8 @@ def _main(argv=None, *, retain_machine=None):
     interfaces = None
     try:
         _validate_capture_paths(args)
-        profile = load_profile(args.config, args.overrides)
+        profile = load_profile(args.config, args.overrides,
+                               sim_inserted=args.sim, operator_name=args.operator_name)
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=not args.window)
@@ -217,6 +221,8 @@ def _main(argv=None, *, retain_machine=None):
             print('Unlocked compatibility: explicit virtual provisioning marker; the factory value remains unknown.')
         if profile.sim_policy == 'virtual-no-atr':
             print('Unlocked compatibility: virtual silent SIM interface; command readback and response timing are test policies.')
+        if profile.sim_policy == 'virtual-card' and profile.sim is not None:
+            print(f'Local SIM profile: {profile.sim.operator_name}')
         if profile.sim_shutdown_policy == 'virtual-completion':
             print('Unlocked compatibility: virtual SIM shutdown completion; physical timing remains unknown.')
         if profile.sim_retry_policy == 'virtual-no-response':

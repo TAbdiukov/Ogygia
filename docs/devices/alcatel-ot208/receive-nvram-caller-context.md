@@ -51,6 +51,32 @@ over a capture-specific constant. Supplied original C`sub_1837E4`,
 lines415285–415329, supports the same arg6/three-slot load-and-convert loop;
 it is reference evidence and is not compiled.
 
+## Shared NTS card profile reset
+
+**CONFIRMED, 2026-11-26.** Separate fresh resets selected the default NTS
+identity and the historical OT208 TEST identity. Both reached `081835CE`
+at CPU `101063558`, device `112588640`, after reading EF SPN, IMSI and ICCID.
+The historical card reproduced the first frame above. With NTS, the saved
+context is Thumb `60000033`, PC `400050C2`, return `400050B9`. The copied code
+at `400050A8` matches image offset `281638`. It decremented the native
+`FDM_P` semaphore count at `21540` to zero immediately before interruption.
+The callback inherited R8/R9 `0/67208` from saved R5/R6 and IRQ scratch,
+with the same NVRAM task, R11, queued callbacks and TDMA request.
+
+The NTS deferred slot used the Thumb frame at `2258`, after the native ARM
+mask-restore call whose return is `40001B9D`. Its copied NOR program loop
+matches flash offset `26F8B6`. The actual 256-halfword operation had index
+`DC`, byte offset `1B8` and poll address `083D21B8`. Those three values agree
+with the original ARM/Thumb code and the saved poll-address stack slot. The
+guard verifies the corresponding address calculation, stack count and code
+before admitting the already selected deferred words.
+
+The NTS capture `ot208-nts-profile-receive-20261126/pre-receive.ppst` has
+SHA256 `bcc60e94c8a164a39d4f33c8b62f43e80d65b0ed44efef902e16b4abadf11390`.
+`OT208_NTS_SIM_NATIVE_STATE` selects it for the native regression. The
+ordinary continuation consumes the same nine initial and three deferred words
+as the historical profile.
+
 ## Preserved request, FIFO and timing evidence
 
 The original four command3 records remain pending, with no read result,

@@ -38,14 +38,14 @@ def response_source(*, dma, sim_dma, card, status, idle_fence, idle_sleep, irq, 
     _guard(all(type(v) is dict for v in (dma, sim_dma, card, status, idle_fence, idle_sleep, irq))
         and _int(device_tick, 1), 'actual owner/clock metadata is required')
     receipt = status.get('eligible_receipt')
-    _guard(_same(status, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
-        observed_native_global_reads=13, unavailable_reason=None)) and _receipt_valid(receipt)
-        and receipt['ordinal'] == 13 and receipt['source']['command_serial'] == 73,
-        'the original actual13th status receipt must remain retained')
+    _guard(_receipt_valid(receipt) and _same(status, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        observed_native_global_reads=receipt['ordinal'], unavailable_reason=None))
+        and receipt['source']['command_serial'] == 73,
+        'the current native SIM73 DMA status receipt must remain retained')
     previous = idle_fence.get('last_bus_proof')
     _guard(_same(idle_fence, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
         sequence_pending=False, admitted_reads=1, completed_discards=1,
-        native_known_stores=1, last_completed_dma_read_count=13))
+        native_known_stores=1, last_completed_dma_read_count=receipt['ordinal']))
         and type(previous) is dict and _digest(previous.get('native_status_receipt')) == _digest(receipt),
         'the original exact completed IDLE1 source/receipt must remain retained')
     old_source = dict(receipt['source'], native_status_read_ordinal=receipt['ordinal'],
@@ -101,7 +101,7 @@ def response_source(*, dma, sim_dma, card, status, idle_fence, idle_sleep, irq, 
         and device_tick >= deadline,
         'actual native IDLE187 sleep and its eligible line3 wake must remain observed')
     return dict(tag='completed-local-sim73-response9404-irq-v1',
-        command_serial=73, native_status_ordinal=13, native_idle_discard=1,
+        command_serial=73, native_status_ordinal=receipt['ordinal'], native_idle_discard=1,
         native_sleep_sequence=187, wake_device_tick=deadline,
         dma_idle_sha256=_digest(dma), sim_dma_sha256=_digest(sim_dma), card_sha256=_digest(card),
         retained_pre_response_card_sha256=_digest(projection), status_sha256=_digest(status),
@@ -157,7 +157,7 @@ class OpaqueCompletedSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
                 and _digest(source) == _digest(self._bus_proof.get('completed_sim_response_source')),
                 'DMA/card/IDLE/IRQ source changed during the store-free clobber')
             cpu,tick=self._bus_proof['irq_read_instruction_clock'],self._bus_proof['irq_read_device_tick']
-        return dict(dma_reads=13,flash_policy=flash['policy'],**counts,
+        return dict(dma_reads=source['native_status_ordinal'],flash_policy=flash['policy'],**counts,
             completed_sim_response_source=source,irq_read_instruction_clock=cpu,irq_read_device_tick=tick)
 
     def snapshot(self):
@@ -193,7 +193,7 @@ class OpaqueCompletedSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
         if (type(p) is not dict or set(p) != {'dma_reads','flash_policy','program_requests',
                 'programmed_halfwords','erase_requests','erased_sectors','completed_sim_response_source',
                 'irq_read_instruction_clock','irq_read_device_tick'}
-            or type(p.get('dma_reads')) is not int or p['dma_reads'] != 13
+            or not _int(p.get('dma_reads'),1)
             or type(self._entry) is not tuple or len(self._entry) != 15
             or not all(_int(v,0,0xFFFFFFFF) for v in self._entry)
             or not _int(self._sp,0x40000000,0x40009FD8) or self._sp&3 or self._entry[13] != self._sp
@@ -211,7 +211,7 @@ class OpaqueCompletedSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
                 for offset,target in ((0x1C,0x40000DAC),(0x20,0x40000E44),(0x24,0x080D6B31)))):
             raise ValueError('Completed SIM IRQ fence lost its original native entry or saved returns')
         scalar=dict(tag='completed-local-sim73-response9404-irq-v1',command_serial=73,
-            native_status_ordinal=13,native_idle_discard=1,native_sleep_sequence=187)
+            native_status_ordinal=p['dma_reads'],native_idle_discard=1,native_sleep_sequence=187)
         hashes={'dma_idle_sha256','sim_dma_sha256','card_sha256','retained_pre_response_card_sha256',
             'status_sha256','idle_fence_sha256','idle_sleep_sha256','irq_sha256'}
         if (not _same(source,scalar) or set(source) != set(scalar)|hashes|{'wake_device_tick'}

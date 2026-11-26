@@ -7,12 +7,13 @@ no guest RAM, native callback, queue or MMI state is written by this owner.
 """
 from collections import deque
 from copy import deepcopy
+from dataclasses import asdict
 from hashlib import sha256
 import json
 import struct
 
 from phoneemu.errors import Trap
-from phoneemu.sim_card import SimCard
+from phoneemu.sim_card import LocalSIMProfile, SimCard
 from .virtual_sim_no_atr import VirtualSIMNoATR, BASE, STATUS, STATUS_PC, ATIME, UNLOCKED_SHA256
 from .virtual_sim_no_atr import READ_PC,OR_PC,WRITE_PC,POST_PC,CODE_WINDOWS
 from .sim_dma import captured_sim_frame,native_sim_frame,SIM_TASK_STACK,SIM_TASK_STACK_SIZE,SIM_TASK_ENTRY
@@ -39,7 +40,7 @@ CARD_CONFIG = dict(LEGACY_CARD_CONFIG, ot208_file_fixture=CARD_FILE_FIXTURE)
 def _new_card(config):
     """Device-local, labelled reset data; never resize an existing card."""
     card = SimCard(config)
-    if config == CARD_CONFIG:
+    if config.get('ot208_file_fixture') == CARD_FILE_FIXTURE:
         # ETSI TS151011 10.3.14 specifies sixteen bytes for EFBCCH. These are
         # deliberately zero test bytes, not recovered network information.
         card.files[0x6F74] = bytes(16)
@@ -61,18 +62,22 @@ class VirtualSIMCard(VirtualSIMNoATR):
     def __init__(self, firmware_data, *, memory_read, registers, sim_snapshot,
                  second_status_snapshot, clock, on_irq, on_activation=None,
                  instructions_per_qbit=32, dma_snapshot=None, publication_observer=None,
-                 shutdown_cleanup=None, enabled=False):
+                 shutdown_cleanup=None, card_profile=None, enabled=False):
         if dma_snapshot is not None and not callable(dma_snapshot):
             raise ValueError('SIM DMA provenance callback must be callable or absent')
         if publication_observer is not None and not callable(publication_observer):
             raise ValueError('SIM publication observer must be callable or absent')
         if shutdown_cleanup is not None and not callable(shutdown_cleanup):
             raise ValueError('SIM phone shutdown proof must be callable or absent')
+        if card_profile is not None and (type(card_profile) is not LocalSIMProfile or not card_profile.inserted):
+            raise ValueError('OT208 controller requires an inserted local SIM profile')
         super().__init__(firmware_data, memory_read=memory_read, registers=registers,
             sim_snapshot=sim_snapshot, second_status_snapshot=second_status_snapshot,
             clock=clock, on_irq=on_irq, on_activation=on_activation,
             instructions_per_qbit=instructions_per_qbit, enabled=enabled)
-        self.card = _new_card(CARD_CONFIG)
+        self._card_config = (dict(asdict(card_profile), ot208_file_fixture=CARD_FILE_FIXTURE)
+                             if card_profile is not None else None)
+        self.card = self.new_backend()
         self._registers = {}
         self._rx, self._tx, self._wire = deque(), [], deque()
         self._scheduled = None
@@ -87,6 +92,9 @@ class VirtualSIMCard(VirtualSIMNoATR):
         # Chosen virtual timing, not measured MT6223 or physical card timing.
         self._delay = ((3 * (ATIME + 1) + 400) * instructions_per_qbit + 2) // 3
         self._byte_delay = max(1, (372 * 12 * instructions_per_qbit + 2) // 3)
+
+    def new_backend(self):
+        return _new_card(self._card_config if self._card_config is not None else CARD_CONFIG)
 
     def next_deadline(self):
         return (self._scheduled['deadline'] if self.enabled and self._scheduled is not None else None)
@@ -731,7 +739,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
             card=self.card.snapshot(), recent=deepcopy(list(self._history)),
             physical_card_electrical_timing_and_network='UNKNOWN; no credentials, radio service or authentication supplied',
             unimplemented='PPS, DMA, warm reset, late adoption and unknown registers stay diagnostic')
-        if self.card.config == CARD_CONFIG:
+        if self.card.config.get('ot208_file_fixture') == CARD_FILE_FIXTURE:
             state['local_card_file_fixture'] = CARD_FILE_FIXTURE
         if self._dma_request is not None:
             state['dma_request'] = deepcopy(self._dma_request)
@@ -752,11 +760,12 @@ class VirtualSIMCard(VirtualSIMNoATR):
             return type(value) is int and 0 <= value <= 255
         def backend(card, commands):
             require(type(card) is SimCard,'foreign synthetic card backend')
-            known_config = next((config for config in (LEGACY_CARD_CONFIG,CARD_CONFIG)
+            allowed = ((self._card_config,) if self._card_config is not None else (LEGACY_CARD_CONFIG, CARD_CONFIG))
+            known_config = next((config for config in allowed
                 if type(card.config) is dict and card.config == config
                 and all(type(card.config[k]) is type(v) for k,v in config.items())),None)
-            require(type(card) is SimCard and known_config is not None and card.inserted is True
-                and card.operator_name == CARD_CONFIG['operator_name'], 'foreign synthetic card policy')
+            require(known_config is not None and card.inserted is True
+                and card.operator_name == known_config['operator_name'], 'foreign synthetic card policy')
             require(type(card.transactions) is int and card.transactions == commands
                 and type(card.resets) is int and card.resets == self._atr_events,
                 'card transaction/reset history disagrees with the controller')
@@ -767,7 +776,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
                 and card.invalidated <= set(card.files), 'card file geometry or invalidation is unsupported')
             require(type(card.retries) is int and 0 <= card.retries <= 3
                 and type(card.pin_required) is bool and type(card.pin_verified) is bool
-                and type(card.pin) is str and 4 <= len(card.pin) <= 8 and card.pin.isdigit()
+                and type(card.pin) is str and card.pin == known_config['pin']
                 and type(card.terminal_profile) is bytes and len(card.terminal_profile) <= 255
                 and type(card.response) is bytes and len(card.response) <= MAX_RESPONSE
                 and card.directory in (0x3F00, 0x7F10, 0x7F20)

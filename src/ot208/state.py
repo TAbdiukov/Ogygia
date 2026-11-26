@@ -272,7 +272,7 @@ EXCLUDED.update({
     'KeytonePowerOutputCycle': ('_image', '_read', '_regs', '_keytone', '_programming',
         '_shutdown', '_stop', '_analog', '_afe', '_gain', '_record', '_clock'),
     'VirtualSIMCard': ('_image', '_read', '_regs', '_sim', '_second', '_clock', '_on_irq', '_activation',
-        '_dma', '_publication_observer', '_shutdown_cleanup'),
+        '_dma', '_publication_observer', '_shutdown_cleanup', '_card_config'),
     'VirtualHeadset': ('_image', '_read', '_eint', '_irq_line', '_set_irq', '_clock'),
     'VoiceAFERequests': ('_image', '_read', '_regs', '_clock'),
     'VoiceAnalogBiasRequest': ('_image', '_read', '_regs', '_headset', '_clock'),
@@ -1052,10 +1052,9 @@ def validate_archive(machine, manifest, blobs):
         cls = registry.classes[node['cls']]
         if cls.__module__ == 'phoneemu.sim_card' and cls.__name__ == 'SimCard':
             from phoneemu.sim_card import SimCard
-            from .virtual_sim_card import CARD_CONFIG
             if machine.virtual_sim_card is None or cls is not SimCard:
                 raise ValueError('A local TEST SIM backend requires its selected controller')
-            prototype = SimCard(CARD_CONFIG)
+            prototype = machine.virtual_sim_card.card
             required = {field for field, item in vars(prototype).items()
                         if not registry.omitted(prototype, field, item)}
             if type(node.get('attrs')) is not dict or not required <= set(node['attrs']):
@@ -1180,10 +1179,9 @@ def prepare_memory(machine, manifest):
 def new_object(cls, machine):
     if cls.__module__ == 'phoneemu.sim_card' and cls.__name__ == 'SimCard':
         from phoneemu.sim_card import SimCard
-        from .virtual_sim_card import CARD_CONFIG
         if machine.virtual_sim_card is None or cls is not SimCard:
             raise ValueError('A local TEST SIM backend requires its selected controller')
-        return SimCard(CARD_CONFIG)
+        return machine.virtual_sim_card.new_backend()
     if cls.__name__ in RECORDS:
         return cls.__new__(cls)
     if cls.__module__ == 'ot208.virtual_sim_initial_retries':

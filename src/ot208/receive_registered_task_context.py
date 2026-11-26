@@ -23,6 +23,8 @@ CALLER_KEYS = SOURCE_KEYS | {'frame_sp', 'fifo_producer', 'fifo_consumer', 'cons
 CONTEXT_KEYS = CALLER_KEYS | {'tdma_frame', 'validation_count'}
 WINDOWS = ((0x08183580, 0x08183580, 0xB8),
            (0x40000984, 0x0827CF14, 0x74), (0x40001868, 0x0827DDF8, 0xA4))
+SEMAPHORE_WINDOW = (0x400050A8, 0x08281638, 0x78)
+FDM_SEMAPHORE = 0x21528
 
 
 def _guard(ok, detail):
@@ -39,6 +41,14 @@ def _fields(row, expected):
 
 def _hash(value):
     return type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
+def _registered_frame_site(words):
+    if (words[1], words[16], words[17]) == (0x33, 0x081D430B, 0x080F9172):
+        return True
+    # The other cold path is interrupted immediately after acquiring FDM_P.
+    return ((words[1], words[16], words[17]) == (0x60000033, 0x400050B9, 0x400050C2)
+            and words[2] == words[7] == 0 and words[6] == FDM_SEMAPHORE)
 
 
 def request_source(state, *, task_address=None):
@@ -75,8 +85,8 @@ def request_source(state, *, task_address=None):
     return dict(context_kind=TAG, request_digest=digest(records[:4]))
 
 
-def _code(owner):
-    for target, source, size in WINDOWS:
+def _code(owner, windows):
+    for target, source, size in windows:
         offset = source - 0x08000000
         _guard(owner._ordinary(target, size) == owner._image[offset:offset + size],
                'native receive/high-register inheritance/dispatcher code changed')
@@ -110,14 +120,19 @@ def callback_context(owner, sp, source):
         'native NVRAM context pointer extends outside its registered stack')
     data = owner._ordinary(saved_sp, 72); words = list(struct.unpack('<18I', data))
     inherited = [owner._regs(n) for n in (8, 9, 11)]
-    _guard(words[:2] == [1, 0x33] and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in inherited)
+    _guard(words[0] == 1 and _registered_frame_site(words)
+        and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in inherited)
         and inherited == [words[7], words[8], words[13]]
         and words[12] == STACK and words[13] == TASK - 8
         and saved_sp + 72 <= words[15] <= STACK + STACK_SIZE
-        and words[17] == 0x080F9172 and words[16] == 0x081D430B
         and owner._ordinary(0x40005414, 8) == struct.pack('<2I', words[7], words[8]),
         'callback R8/R9 must retain saved R5/R6, and R11 its native frame pointer')
-    _code(owner)
+    _code(owner, WINDOWS)
+    if words[17] == 0x400050C2:
+        _guard(owner._ordinary(FDM_SEMAPHORE + 0x0C, 10) == struct.pack('<I', 0x53454D41) + b'FDM_P\0'
+            and owner._u32(FDM_SEMAPHORE + 0x18) == words[2],
+            'native FDM_P semaphore ID or acquired count changed')
+        _code(owner, (SEMAPHORE_WINDOW,))
     candidate = dict(source, frame_sp=sp, fifo_producer=producer, fifo_consumer=consumer,
         consumed_callback=consumed, marker_callback=marker, deferred_callback=deferred,
         interrupted_task=TASK, task_stack_base=STACK, task_stack_size=STACK_SIZE, task_entry=TASK_ENTRY,
@@ -179,9 +194,8 @@ def _shape(context):
         'retained callback slots, registered task or timing source changed')
     saved_sp, words = context['task_saved_sp'], context['task_saved_words']
     _guard(type(words) is list and len(words) == 18 and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in words)
-        and words[:2] == [1, 0x33] and words[12] == STACK and words[13] == TASK - 8
+        and words[0] == 1 and _registered_frame_site(words) and words[12] == STACK and words[13] == TASK - 8
         and STACK <= saved_sp < saved_sp + 72 <= words[15] <= STACK + STACK_SIZE
-        and words[17] == 0x080F9172 and words[16] == 0x081D430B
         and context['task_saved_frame_sha256'] == sha256(struct.pack('<18I', *words)).hexdigest()
         and context['saved_register_sources'] == [saved_sp + n for n in (0x1C, 0x20, 0x34)]
         and context['callee_saved_registers'] == [words[7], words[8], words[13]],

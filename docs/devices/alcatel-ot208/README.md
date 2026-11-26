@@ -64,6 +64,9 @@ SIM/headset combinations remain in the [SOS test matrix](sos-test-matrix.md).
 These local UI results do not establish network connection or physical speech.
 See [outgoing evidence](voice-analog-native13-repeated.md) and
 [speakerphone evidence](no-sim-speakerphone-native.md).
+Use `--sim` with the unlocked launch profile to insert the shared **NTS**
+test SIM. A `[sim]` section or `--operator-name` selects a custom identity.
+See [virtual SIM profiles](virtual-sim-card.md#selection-and-complete-states).
 With the local TEST SIM, Clear returns to Idle and the
 [first digit1](native-sim-first-one-transition.md) now renders in the native
 number editor with its key released. Further digits and SIM call setup remain

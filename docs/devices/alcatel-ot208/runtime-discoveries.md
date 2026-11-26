@@ -13,6 +13,20 @@ Every entry records the prior hypothesis, observation, confidence,
 implementation, validation and unresolved limits. Disproved hypotheses remain
 in this log.
 
+## Shared NTS test SIM profile — 2026-11-26
+
+- **CONFIRMED.** The unlocked firmware reset with `--sim` consumed two ATRs,
+  completed 139 native SIM commands and read the selected NTS EF SPN, IMSI
+  and ICCID during SIM startup.
+  The shared configuration uses the W5200's synthetic defaults. The legacy
+  OT208 TEST selection still reads its original files and opens its archives.
+- **CONFIRMED.** The first two receive callbacks ran with different genuine
+  interrupted NVRAM frames under NTS. The SIM73 response reused the same
+  native DMA/IDLE receipt chain with a different global status-read ordinal.
+  Fixed values from the historical OT208 TEST capture were insufficient
+  to identify these operations. See the [NVRAM receive frames](receive-nvram-caller-context.md)
+  and [SIM DMA interrupt evidence](sim-dma-irq-recovery-fence.md).
+
 ## First strict execution — 2026-11-01
 
 - CONFIRMED: image bytes at offset zero decode little-endian ARM `B 0xB4`;

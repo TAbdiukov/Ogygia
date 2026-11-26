@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass, fields
 import json
 from pathlib import Path
+from phoneemu.sim_card import LocalSIMProfile
 
 
 FIRMWARE_SHA256 = '899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0'
@@ -75,6 +76,7 @@ class OT208Profile:
     sim_policy: str = 'strict'
     sim_shutdown_policy: str = 'strict'
     sim_retry_policy: str = 'strict'
+    sim: LocalSIMProfile | None = None
     fm_serial_policy: str = 'strict'
     dsp_policy: str = 'strict'
     calibration_policy: str = 'strict'
@@ -275,6 +277,11 @@ class OT208Profile:
             raise ValueError('virtual-underflow-job2 requires the separately selected original finite receive-job policy')
         if self.sim_policy not in ('strict', 'virtual-no-atr', 'virtual-card'):
             raise ValueError('sim_policy must be strict or explicitly selected virtual-no-atr/virtual-card')
+        if self.sim is not None:
+            sim = LocalSIMProfile.from_settings(self.sim)
+            if sim.inserted != (self.sim_policy == 'virtual-card'):
+                raise ValueError('sim.inserted must match the selected OT208 SIM controller')
+            object.__setattr__(self, 'sim', sim)
         if self.sim_policy == 'virtual-no-atr' and (self.variant != 'alnl1-unlocked'
                 or self.mode != 'ui-first' or self.frame_control_policy != 'virtual-input'
                 or not self.timers or not self.interrupts):
@@ -345,10 +352,14 @@ class OT208Profile:
             raise ValueError('RAM must fit the 32-bit address space')
 
     def snapshot(self):
-        return asdict(self)
+        settings = asdict(self)
+        if self.sim is None:
+            # Historical profiles keep their exact state identity and test card.
+            del settings['sim']
+        return settings
 
 
-def load_profile(path=None, overrides=()):
+def load_profile(path=None, overrides=(), *, sim_inserted=None, operator_name=None):
     values = {}
     if path:
         path = Path(path)
@@ -371,8 +382,29 @@ def load_profile(path=None, overrides=()):
                 value = int(value, 0)
             except ValueError:
                 pass
-        values[key] = value
+        if key.startswith('sim.'):
+            sim = values.setdefault('sim', {})
+            if type(sim) is not dict:
+                raise ValueError('sim settings must be an object')
+            sim[key[4:]] = value
+        else:
+            values[key] = value
     unknown = set(values) - allowed
     if unknown:
         raise ValueError(f'Unknown OT-208 settings: {", ".join(sorted(unknown))}')
+    if 'sim' in values or sim_inserted is not None or operator_name is not None:
+        sim = values.get('sim', {})
+        if type(sim) is not dict:
+            raise ValueError('sim settings must be an object')
+        if sim_inserted is not None:
+            sim['inserted'] = sim_inserted
+        if operator_name is not None:
+            sim['operator_name'] = operator_name
+        sim.setdefault('inserted', values.get('sim_policy') == 'virtual-card')
+        values['sim'] = card = LocalSIMProfile.from_settings(sim)
+        if card.inserted:
+            values.update(sim_policy='virtual-card', sim_shutdown_policy='strict', sim_retry_policy='strict')
+        elif values.get('sim_policy') == 'virtual-card':
+            values.update(sim_policy='virtual-no-atr', sim_shutdown_policy='virtual-completion',
+                          sim_retry_policy='virtual-no-response')
     return OT208Profile(**values)

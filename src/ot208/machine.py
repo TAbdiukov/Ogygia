@@ -2356,6 +2356,7 @@ class OT208Machine(CoreMachine):
                         shutdown_cleanup=lambda: (self.opaque_afe_final_shutdown_clear.snapshot()
                             if self.profile.shutdown_final_policy == 'virtual-resource99-final-off'
                             and self.opaque_afe_final_shutdown_clear is not None else None),
+                        card_profile=p.sim,
                         instructions_per_qbit=p.tdma_divisor, enabled=True)
                     self.sim_dma = SIMDMAChannel(self.firmware.data,
                         memory_read=self.read, registers=lambda n: self.cpu.reg(n),
