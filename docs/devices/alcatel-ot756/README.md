@@ -202,6 +202,7 @@ output outside commits. Runtime does not compile the supplied reference C.
 | Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md), [launch size and allocator limits](memory.md#jblend-launch-size-and-allocator-limits), [RMS storage and suite isolation evidence](java-rms-boundary.md), [OBEX export investigation and preservation sources](java-obex-export.md) |
 | Openwave local browsing | [Native Java, media and XHTML file reads](openwave-file-access.md) |
 | Openwave WMLScript | [Scripted local reads and hex preview](openwave-wmlscript-file-access.md) |
+| Openwave JAR saving | [Stock Save Items and guest filesystem tests](openwave-jar-guest-save.md) |
 | Openwave memorial page | [Mike Tyler URL checks](openwave-mike-tyler.md) |
 | Filesystem and Java storage audits | [Native path handling](native-filesystem-path-audit.md), [JSR-75 FileConnection probe and artifacts](jsr75-fileconnection-audit.md) |
 | Photo and Video | [Photo](camera.md), [Video](video-camera.md), [encoder](video-encoder-frame.md), [shared image layout](shared-image-widget-layout.md) |

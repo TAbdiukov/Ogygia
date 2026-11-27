@@ -119,6 +119,10 @@ needed a larger execution budget than the direct content calls.
 
 ### Viewing and saving loaded content
 
+The [JAR guest-saving report](openwave-jar-guest-save.md) covers the stock
+Save Items rejection, alternate URL suffixes and native guest filesystem
+saves.
+
 Openwave dispatches the loaded body by its MIME type. The handset manual
 describes **Save Items** for images and sounds, and a separate **Snapshot**
 action for the displayed screen. It also describes media downloads into
