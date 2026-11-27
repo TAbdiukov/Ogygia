@@ -164,9 +164,9 @@ Host menu shortcuts never emit phone contacts. See
   LCD gets a separate file with the same timestamp and a `-secondary`
   suffix. The File menu closes before capture. PNGs are saved in
   `screenshots` under the run output folder with local timestamps in their
-  filenames, including when emulation is stopped. The status row immediately
-  confirms the save for seven seconds, like save-state notices. The console
-  prints the full paths.
+  filenames, including when emulation is stopped. The status row shows the
+  saved filename for five seconds and indicates when a secondary PNG was
+  also saved. The console prints the full paths.
   The platform file chooser
   starts no new phone until the current runtime has saved storage and completed
   cleanup. Detection is fresh: the selected ROM does not inherit the old phone's

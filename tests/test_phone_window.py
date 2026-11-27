@@ -97,16 +97,17 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tm
     status = ui.screen.subsurface(ui.status_rect)
     stopped_pixels = pg.image.tobytes(status, 'RGB')
     expected = ui.display.frames['main'].image
+    stamp = screenshot_stamp
     assert post(ui, pg.KEYDOWN, scancode=pg.KSCAN_F12, unicode='a') == []
-    assert ui.notice == 'Screenshot saved'
-    assert ui._notice_deadline == 107.0
+    assert ui.notice == f'Saved {stamp}.png'
+    assert ui.small.size(ui.notice)[0] <= ui.status_rect.width
+    assert ui._notice_deadline == 105.0
     notice_pixels = pg.image.tobytes(status, 'RGB')
     assert notice_pixels != stopped_pixels
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, unicode='a') == []
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, repeat=True) == []
     assert post(ui, pg.KEYUP, key=pg.K_F12) == []
 
-    stamp = screenshot_stamp
     folder = tmp_path / 'screenshots'
     first = folder / f'{stamp}.png'
     assert list(folder.iterdir()) == [first]
@@ -114,7 +115,7 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tm
         assert image.format == 'PNG' and image.size == expected.size
         assert image.convert('RGB').tobytes() == expected.tobytes()
 
-    clock.now = 107.0
+    clock.now = 105.0
     ui.present()
     assert not ui.notice and pg.image.tobytes(status, 'RGB') == stopped_pixels
     assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_tabs['file'].center) == []
@@ -123,8 +124,8 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tm
     assert ui.menu_open and ui.screen.get_rect().contains(ui.file_menu_rect)
     assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.file_items['screenshot'].center) == []
     assert not ui.menu_open and not ui.host_commands and not ui.keymap.pressed
-    assert ui.notice == 'Screenshot saved' and ui._notice_deadline == 114.0
-    assert pg.image.tobytes(status, 'RGB') == notice_pixels
+    assert ui.notice == f'Saved {stamp}-2.png' and ui._notice_deadline == 110.0
+    assert pg.image.tobytes(status, 'RGB') not in (stopped_pixels, notice_pixels)
     assert sorted(path.name for path in folder.iterdir()) == [f'{stamp}-2.png', f'{stamp}.png']
     with Image.open(folder / f'{stamp}-2.png') as image:
         assert image.size == expected.size and image.convert('RGB').tobytes() == expected.tobytes()
@@ -152,7 +153,7 @@ def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
         existing = folder / f'{stamp}-secondary.png'
         existing.write_bytes(b'existing screenshot')
         assert post(ui, pg.KEYDOWN, key=pg.K_F12) == []
-        assert ui.notice == 'Screenshots saved for both LCDs'
+        assert ui.notice == f'Saved {stamp}-2.png + secondary'
         assert post(ui, pg.KEYUP, key=pg.K_F12) == []
         assert sorted(path.name for path in folder.iterdir()) == [
             f'{stamp}-2-secondary.png', f'{stamp}-2.png', existing.name]
@@ -165,6 +166,7 @@ def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
 
         ui.set_option('display.show_secondary', False, notify=False)
         assert post(ui, pg.KEYDOWN, key=pg.K_F12) == []
+        assert ui.notice == f'Saved {stamp}-3.png'
         assert (folder / f'{stamp}-3.png').is_file()
         assert len(list(folder.iterdir())) == 4
     finally:
