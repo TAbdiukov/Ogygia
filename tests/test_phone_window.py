@@ -1,5 +1,6 @@
 """Shared host presentation capabilities without importing a phone model."""
 from dataclasses import FrozenInstanceError
+from datetime import datetime
 from types import SimpleNamespace
 
 from PIL import Image
@@ -48,14 +49,15 @@ def fixture_display(size=(50, 80)):
 
 
 @pytest.fixture
-def ui(monkeypatch):
+def ui(monkeypatch, tmp_path):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     spec = PhoneWindowSpec('Fixture phone', FixtureKeys, ((None, 'accept', None), ('cancel', None, None)),
                            {'accept': 'OK', 'cancel': 'C'}, validate_scale,
                            menu_names=('scale',), toolbar_actions=('reset', 'sim'),
                            max_scale=12, keypad_width=180, help_text='Host help')
-    window = SharedPhoneWindow(fixture_display(), spec=spec)
+    window = SharedPhoneWindow(fixture_display(), spec=spec,
+                               screenshot_directory=tmp_path / 'screenshots')
     window.pg.event.clear()
     yield window
     window.close()
@@ -76,6 +78,47 @@ def open_sim(ui):
 def post(ui, kind, **fields):
     ui.pg.event.post(ui.pg.event.Event(kind, **fields))
     return ui.poll()
+
+
+def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch):
+    class FixedClock:
+        @staticmethod
+        def now():
+            return datetime(2026, 11, 27, 14, 35, 9, 123456)
+
+    monkeypatch.setattr('phoneemu.window.datetime', FixedClock)
+    pg = ui.pg
+    expected = pg.image.tobytes(ui.screen, 'RGB')
+    assert post(ui, pg.KEYDOWN, scancode=pg.KSCAN_F12, unicode='a') == []
+    assert post(ui, pg.KEYDOWN, key=pg.K_F12, unicode='a') == []
+    assert post(ui, pg.KEYDOWN, key=pg.K_F12, repeat=True) == []
+    assert post(ui, pg.KEYUP, key=pg.K_F12) == []
+
+    stamp = 'screenshot-20261127-143509-123456'
+    folder = ui.screenshot_directory
+    first = folder / f'{stamp}.png'
+    assert list(folder.iterdir()) == [first]
+    with Image.open(first) as image:
+        assert image.format == 'PNG' and image.size == ui.screen.get_size()
+        assert image.convert('RGB').tobytes() == expected
+
+    ui.set_notice('')
+    assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_tabs['file'].center) == []
+    assert post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_tabs['file'].center) == []
+    ui.present()
+    assert ui.menu_open and ui.screen.get_rect().contains(ui.file_menu_rect)
+    assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.file_items['screenshot'].center) == []
+    assert not ui.menu_open and not ui.host_commands and not ui.keymap.pressed
+    assert sorted(path.name for path in folder.iterdir()) == [f'{stamp}-2.png', f'{stamp}.png']
+    with Image.open(folder / f'{stamp}-2.png') as image:
+        assert image.convert('RGB').tobytes() == expected
+
+
+def test_screenshot_failure_is_a_host_notice(ui):
+    ui.screenshot_directory.write_bytes(b'existing file')
+    assert post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F12) == []
+    assert ui.notice.startswith('Cannot save screenshot:')
+    assert not ui.closed and ui.screenshot_directory.read_bytes() == b'existing file'
 
 
 def test_spec_freezes_rows_labels_and_capability_lists():

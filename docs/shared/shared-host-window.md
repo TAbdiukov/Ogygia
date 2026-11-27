@@ -150,12 +150,21 @@ are available through the shared window. Phone/Call is F10; LG's right softkey
 is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny.
 OT-208 uses F5/F6 softkeys, F7/F8 Star/Hash and F10/F11 Send/End; these
 bindings replace its historical diagnostic-window F3/F4 Star/Hash shortcuts.
+F12 captures a PNG in the shared window on all four models. For W5200
+profiles with an existing F12 phone binding, the emulator tries Insert
+first, then Home, End, Delete, Numpad Divide, Tab, Space and Pause.
 Host menu shortcuts never emit phone contacts. See
 [host preferences](device-contracts.md) and [save states](save-states.md).
 
 ## Menu bar
 
-- **File** opens another ROM or closes the emulator. The platform file chooser
+- **File** offers **Take screenshot (F12)** alongside opening another ROM
+  and closing the emulator. Screenshots use the rendered window at its
+  current size and rotation. The File menu closes before capture. PNGs are
+  saved in `screenshots` under the run output folder with local timestamps
+  in their filenames, including when emulation is stopped. The status row
+  confirms the save, and the console prints the full path.
+  The platform file chooser
   starts no new phone until the current runtime has saved storage and completed
   cleanup. Detection is fresh: the selected ROM does not inherit the old phone's
   machine/profile/NOR arguments. Cancelling or a chooser failure retains the phone.

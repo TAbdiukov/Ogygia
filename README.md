@@ -93,7 +93,7 @@ The default **Phone** numpad layout maps PC Numpad7 to phone digit 1; choose
 
 The shared menu bar provides these actions where the device supports them:
 
-- **File**: open firmware or close.
+- **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
 - **NVRAM**: import/export portable `.ppnv` storage and confirmed reset.
 - **Phone**: reset and device-specific startup/language instructions.
 - **SIM**: insert/eject the local test card; **F9** is the shortcut where supported.
@@ -106,6 +106,10 @@ and arrow controls; native LCD captures keep their orientation. Direct typing
 is off by default and uses the phone's original text routines. Menu guides
 display instructions only; they do not send keys or change phone settings.
 See the [shared-window guide](docs/shared/shared-host-window.md).
+
+Screenshots capture the displayed emulator window and go in the
+`screenshots` subdirectory of the run's output folder. Filenames use
+the local date and time.
 
 Save slots live at
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`,

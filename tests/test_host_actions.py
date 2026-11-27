@@ -339,7 +339,7 @@ def test_close_from_file_menu_stops_later_phone_events_in_same_batch(ui, method)
     if method == 'mouse':
         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.file_items['close'].center))
     else:
-        ui.menu_focus = 1
+        ui.menu_focus = tuple(ui.file_items).index('close')
         pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_2))
     assert ui.poll() == []

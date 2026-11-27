@@ -1,7 +1,11 @@
 """Shared pygame phone window; model adapters own input and firmware behavior."""
 from collections import deque
 from dataclasses import dataclass
+from datetime import datetime
+from io import BytesIO
+from itertools import count
 from math import isfinite
+from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
@@ -86,7 +90,8 @@ class SharedPhoneWindow:
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
-    def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
+    def __init__(self, display, controls_config=None, emulation_config=None, *, spec,
+                 host_settings=None, screenshot_directory=None):
         import pygame
         self.spec = spec
         self._emulation_inline_heights = dict(self.EMULATION_INLINE_ROWS)
@@ -97,6 +102,9 @@ class SharedPhoneWindow:
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
         self.display = display
+        self.screenshot_directory = (Path(screenshot_directory) if screenshot_directory is not None
+                                     else Path(getattr(display, 'output_dir', 'artifacts')) / 'screenshots')
+        self._screenshot_key_held = False
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
         if 'numpad_arrangement' in host_settings:
@@ -365,9 +373,10 @@ class SharedPhoneWindow:
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
-        self.file_menu_rect = pg.Rect(12, 38, 304, 100)
-        self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
-                           'close': pg.Rect(20, 87, 288, 36)}
+        file_actions = ('open_firmware', 'screenshot', 'close')
+        self.file_menu_rect = pg.Rect(12, 38, 304, len(file_actions) * 43 + 20)
+        self.file_items = {name: pg.Rect(20, 48 + index * 43, 288, 36)
+                           for index, name in enumerate(file_actions)}
         phone_actions = (tuple(name for name in self.spec.toolbar_actions
                                if name not in ('sim', 'delete_nvram'))
                          + (('no_sim',) if self.no_sim_steps else ()) + ('language',))
@@ -445,6 +454,7 @@ class SharedPhoneWindow:
             self.sim_key_held, self.sim_mouse_held, self._mouse_button_held = sim_latches
         else:
             self._mouse_button_held = False
+            self._screenshot_key_held = False
             self.pg.event.clear([self.pg.KEYDOWN, self.pg.KEYUP, self.pg.TEXTINPUT,
                                  self.pg.TEXTEDITING, self.pg.MOUSEBUTTONDOWN, self.pg.MOUSEBUTTONUP])
         self.display = display
@@ -1131,6 +1141,9 @@ class SharedPhoneWindow:
                     self.set_notice('Cannot open the browser: ' + self.help_links[action][1], timeout=None)
             except Exception as error:
                 self.set_notice(f'Cannot open the browser: {error}', timeout=None)
+        elif action == 'screenshot':
+            self._close_menu()
+            self._take_screenshot()
         elif action == 'close':
             self.closed = True
         elif action == 'open_firmware':
@@ -1147,6 +1160,34 @@ class SharedPhoneWindow:
             self._close_menu()
         self._sync_text_input()
         self.dirty = True
+
+    def _take_screenshot(self):
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        try:
+            self.present()
+            png = BytesIO()
+            self.pg.image.save(self.screen, png, 'screenshot.png')
+            directory = self.screenshot_directory
+            directory.mkdir(parents=True, exist_ok=True)
+            for number in count(1):
+                suffix = f'-{number}' if number > 1 else ''
+                path = directory / f'screenshot-{stamp}{suffix}.png'
+                try:
+                    stream = path.open('xb')
+                except FileExistsError:
+                    continue
+                try:
+                    with stream:
+                        stream.write(png.getbuffer())
+                except OSError:
+                    path.unlink(missing_ok=True)
+                    raise
+                break
+        except (OSError, self.pg.error) as error:
+            self.set_notice(f'Cannot save screenshot: {error}', timeout=None)
+        else:
+            self.set_notice(f'Saved screenshot: {path.name}')
+            print(f'[emulator] Screenshot saved to {path.absolute()}', flush=True)
 
     def set_file_transfer(self, progress):
         """Present device-owned facts; this never advances or cancels a transfer."""
@@ -1222,6 +1263,14 @@ class SharedPhoneWindow:
             # keypad presses, host shortcuts, main resizes or emulator closes.
             if getattr(event, 'window', None) is not None:
                 continue
+            if (event.type in (pg.KEYDOWN, pg.KEYUP)
+                    and (getattr(event, 'scancode', None) == pg.KSCAN_F12
+                         or getattr(event, 'key', None) == pg.K_F12)):
+                down = event.type == pg.KEYDOWN
+                if down and not self._screenshot_key_held and not getattr(event, 'repeat', False):
+                    self._take_screenshot()
+                self._screenshot_key_held = down
+                continue
             if self._file_transfer_event(event):
                 continue
             if self.restart_requested and event.type not in (pg.KEYUP, pg.MOUSEBUTTONUP,
@@ -1233,6 +1282,7 @@ class SharedPhoneWindow:
                 break
             elif event.type == pg.WINDOWFOCUSLOST:
                 self._mouse_button_held = False
+                self._screenshot_key_held = False
                 self._file_transfer_mouse_held = False
                 self._file_transfer_keys_held.clear()
                 events.extend(self._release_all())
@@ -1441,7 +1491,8 @@ class SharedPhoneWindow:
             self._draw_interfaces()
             return
         if self.menu_group != 'emulation':
-            labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
+            labels = {'open_firmware': 'Open another ROM…', 'screenshot': 'Take screenshot (F12)',
+                      'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
                       'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'no_sim': 'Start without SIM…', 'language': 'Change language…'}

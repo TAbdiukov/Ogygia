@@ -4,7 +4,7 @@ Codes are CONFIRMED by the handoff or runtime evidence except the two
 accessory opposites marked below. Host adjacency and the virtual keypad arrangement are emulator UI policy.
 No binding uses event.key, text, Unicode, NumLock, or a keyboard layout symbol.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import struct
 from phoneemu.controls import numpad_digit, numpad_volume
 
@@ -106,7 +106,7 @@ def scancode_names():
         "ArrowRight": "RIGHT", "Enter": "RETURN", "Escape": "ESCAPE",
         "Backspace": "BACKSPACE", "PageUp": "PAGEUP", "PageDown": "PAGEDOWN",
         "Home": "HOME", "End": "END", "Insert": "INSERT", "Delete": "DELETE",
-        "Space": "SPACE", "Tab": "TAB",
+        "Space": "SPACE", "Tab": "TAB", "Pause": "PAUSE",
     }.items():
         names[name] = getattr(pygame, "KSCAN_" + constant)
     return names
@@ -118,6 +118,15 @@ class PhysicalKeyMap:
         self.numpad_arrangement = validate_numpad_arrangement(config.get("numpad_arrangement", "phone"))
         rows = config.get("bindings", [])
         self.bindings = default_bindings(self.numpad_arrangement) if not rows else [self._parse(row) for row in rows]
+        used = {binding.host_physical for binding in self.bindings}
+        if 'F12' in used:
+            alternates = ('Insert', 'Home', 'End', 'Delete', 'NumpadDivide', 'Tab', 'Space', 'Pause')
+            replacement = next((name for name in alternates if name not in used), None)
+            if replacement is None:
+                raise ValueError('F12 is reserved for screenshots. Choose an unused physical key for its phone action.')
+            self.bindings = [replace(binding, host_physical=replacement, host_position=None,
+                                     host_adjacency='alternate for the reserved F12 key')
+                             if binding.host_physical == 'F12' else binding for binding in self.bindings]
         self.logical_keys = dict(LOGICAL_KEYS)
         names = scancode_names()
         self.by_scancode = {}

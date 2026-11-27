@@ -18,8 +18,9 @@ def install_window(monkeypatch, actions):
     instances = []
 
     class Window:
-        def __init__(self, machine, *, scale, host_settings, on_key_event):
+        def __init__(self, machine, *, scale, host_settings, on_key_event, screenshot_directory):
             self.machine, self.scale, self.settings = machine, scale, host_settings
+            self.screenshot_directory = screenshot_directory
             self.actions = iter(actions)
             self.action = None
             self.statuses, self.notices, self.gates, self.rebindings = [], [], [], []
@@ -78,6 +79,7 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
     assert [machine.executed for machine in machines] == [1, 1]
     assert all(machine.stop_at == 'first_native_frame' for machine in machines)
     window, = windows
+    assert window.screenshot_directory == tmp_path / 'screenshots'
     assert window.rebindings == [machines[1]] and window.gates == [False, False]
     machines[0].device_clock = lambda: 0
     machines[1].device_clock = lambda: machines[1].profile.tdma_divisor * 13_000_000

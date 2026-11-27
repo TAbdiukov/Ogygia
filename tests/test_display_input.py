@@ -248,9 +248,23 @@ def test_names_softkey_is_distinct_from_clear_and_keeps_repeat_suppression():
 
 def test_save_state_function_keys_are_reserved_and_call_moves_to_f10():
     mapping = PhysicalKeyMap()
-    for name in ('F2', 'F3', 'F4'):
+    for name in ('F2', 'F3', 'F4', 'F12'):
         assert mapping.transition(scancode_names()[name], 1) is None
     assert mapping.transition(scancode_names()['F10'], 1) == (22, 1, 'F10')
+
+
+def test_legacy_f12_profile_binding_moves_to_an_unused_key():
+    config = {'bindings': [
+        {'host_physical': 'F12', 'phone_key': 'Soft2'},
+        {'host_physical': 'Insert', 'phone_key': 'Back'},
+    ]}
+    mapping = PhysicalKeyMap(config)
+    scans = scancode_names()
+    assert mapping.transition(scans['F12'], 1) is None
+    assert mapping.transition(scans['Home'], 1) == (21, 1, 'Home')
+    assert mapping.transition(scans['Home'], 0) == (21, 0, 'Home')
+    assert mapping.transition(scans['Insert'], 1) == (15, 1, 'Insert')
+    assert config['bindings'][0]['host_physical'] == 'F12'
 
 
 def test_top_right_virtual_names_and_separate_clear_send_distinct_keys(tmp_path, monkeypatch):

@@ -167,7 +167,8 @@ class _WindowDisplay:
 
 class OT208SharedWindow(SharedPhoneWindow):
     """Shared chrome with device-owned matrix delivery and stopped-state gate."""
-    def __init__(self, machine, *, scale='auto', host_settings=None, on_key_event=None):
+    def __init__(self, machine, *, scale='auto', host_settings=None, on_key_event=None,
+                 screenshot_directory=None):
         validate_scale(scale)
         self.machine = machine
         self._owners = {}
@@ -187,7 +188,8 @@ class OT208SharedWindow(SharedPhoneWindow):
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         import pygame
         try:
-            super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
+            super().__init__(self._view, controls, spec=spec, host_settings=host_settings,
+                             screenshot_directory=screenshot_directory)
             self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:
