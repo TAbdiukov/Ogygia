@@ -199,9 +199,7 @@ both targets and matched their original bytes.
 The image consumer at `0x03EF8A3C` uses that flag to choose eligible
 image data. A link or inline object does not turn the referenced bytes
 into text. No byte-to-hex operation was found in the examined
-document or media paths. WMLScript's standard `URL.loadString` expects
-matching `text/*` content. The two test targets keep their GIF and MIDI
-types. See §10.14 of the [WMLScript standard libraries](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf).
+document or media paths.
 
 An XHTML page can carry a hex display as ordinary text. A host-side
 control converted the 192 MIDI bytes into 24 rows inside `<pre>`. The
@@ -221,6 +219,71 @@ LCD layout remain untested. In the ignored audit directory,
 The resource and bitmap results are in
 `xhtml-small-resources/fetch-results.json` and
 `xhtml-small-image/fetch-results.json`.
+
+## WMLScript hex preview without Save As
+
+The original VM read a local factory XHTML file as text and formatted
+its first four characters as `3C 3F 78 6D`. The script put that string
+in the browser variable `hex`. A compiled WML card's variable token
+expanded to the same text using Openwave's document resolver. The
+native Save As dispatcher and callbacks were never entered.
+
+The probe started standards-format compiled WMLScript through its
+original firmware entry point on the later initialized browser
+snapshot. Each case used a fresh disposable instance. The script
+made an ordinary `URL.loadString` call and the probe let the original
+async worker open the file and deliver its response. The tests used no
+keypresses and made no changes to the firmware.
+
+| Local URL | Requested MIME | Native result |
+| --- | --- | --- |
+| `file://a_wap.xhtml` | `text/html` | Opened `/SDM/HTML/a_wap.XHTML`. All 1,922 response bytes matched the factory file. The VM received a string. |
+| `file://a_ok` | `image/gif` | Rejected the MIME argument before queuing a request or opening the 276-byte GIF. |
+| `file://a_ok` | `text/html` | Opened the GIF, then returned status 406 and no script body when the returned MIME disagreed. |
+| `file:/SDM/UD/SOUND/tada` | `audio/midi` | Rejected the MIME argument before queuing a request or opening the 192-byte MIDI. |
+
+The formatting script used `String.charAt` and a printable ASCII lookup
+to calculate two hex digits per character. The standard String library
+has no numeric character-code function. The firmware compiled a WML
+card containing `$(hex)`, and its resolver expanded the resulting token
+against the browser's live variables. Page-driven script launch and
+LCD layout remain unverified. See §§9.3, 9.5, 10.14 and 11.2 of the
+[WMLScript standard libraries](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf)
+and §10.3.1 of the [WML 1.3 specification](https://www.openmobilealliance.org/tech/affiliates/wap/wap-191_104-wml-20010718-a.pdf).
+
+The tested path supports a hex preview of known ASCII text served with
+its matching text MIME type. The same MIME checks exclude the factory
+JAR and 3GP types listed above. The GulosTale URL with the `.JAD` suffix
+returned a JAR in the local loader checks. A response carrying an
+actual JAD body remains untested by the script.
+
+No working inline JavaScript or `javascript:` execution path was
+established in this Openwave 6.2 build. Openwave lists ECMAScript among
+its version 7 additions. The OT-756 dispatches compiled WMLScript
+responses as `application/vnd.wap.wmlscriptc`. None of the 37 inventoried
+factory XHTML pages invokes a script, and the factory ROM file catalogues
+contain no compiled WMLScript file. Launching a compiled script from a
+local file URL remains unverified.
+[Openwave Mobile Browser 7 datasheet](https://www1.lasalle.edu/~beatty/430/wireless/toolkit/client_tech_and_sdk/pdf/DS_MobileBrowser7.0_0103.pdf)
+
+### Native script evidence
+
+- The script initializer at `0x03EF5C80` validates the compiled program
+  and its named entry. The VM dispatcher `0x03F0C048` calls
+  `URL.loadString` at `0x03F5B834`. For a nonempty argument it
+  requires a single `text/*` MIME type.
+- The queue at `0x03F4E81C` adds the MIME to the Accept header.
+  The worker at `0x03EF15A4` calls the local loader at `0x03EF12CC`.
+  The response callback at `0x03F4E9AC` checks the returned MIME
+  before supplying the body to the VM continuation.
+- The formatting probe exercised `WMLBrowser.setVar` at
+  `0x03F2126C` and read the value back through `0x03F08754`.
+  The compiler at `0x03EB4B50` produced the WML variable token.
+  The probe passed that token, the compiled string table, and the live
+  variable context to the document resolver at `0x03F2563C`.
+  The read traces and formatting result are in
+  `wmlscript-compiled-read/results.json` and
+  `wmlscript-hex-preview/results.json` under the ignored audit directory.
 
 ## Lookup limits
 
