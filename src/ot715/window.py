@@ -102,7 +102,7 @@ class _WindowDisplay:
     """Read-only LCD view plus independent host presentation preferences."""
     def __init__(self, source, scale):
         self.source = source
-        self.output_dir = getattr(source, 'output_dir', 'artifacts')
+        self.output_dir = getattr(source, 'output_dir', None)
         self.config = dict(scale=scale, show_secondary=False, startup_logo=False)
         self.trace = getattr(source, "trace", lambda *args, **kwargs: None)
 

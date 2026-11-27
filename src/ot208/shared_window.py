@@ -135,8 +135,9 @@ class OT208HostKeyMap:
 
 class _WindowDisplay:
     """Read-only view of the model's already composed native LCD frame."""
-    def __init__(self, machine, scale):
+    def __init__(self, machine, scale, output_dir):
         self.source = machine.display
+        self.output_dir = output_dir
         self.trace = machine.trace
         self.config = dict(scale=scale, show_secondary=False, startup_logo=False)
         self.frames = {}
@@ -167,8 +168,7 @@ class _WindowDisplay:
 
 class OT208SharedWindow(SharedPhoneWindow):
     """Shared chrome with device-owned matrix delivery and stopped-state gate."""
-    def __init__(self, machine, *, scale='auto', host_settings=None, on_key_event=None,
-                 screenshot_directory=None):
+    def __init__(self, machine, *, scale='auto', host_settings=None, on_key_event=None, output_dir=None):
         validate_scale(scale)
         self.machine = machine
         self._owners = {}
@@ -177,7 +177,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._input_enabled = True
         self._resources_closed = False
         self._on_key_event = on_key_event
-        self._view = _WindowDisplay(machine, scale)
+        self._view = _WindowDisplay(machine, scale, output_dir)
         unlocked = machine.profile.variant == 'alnl1-unlocked'
         spec = PhoneWindowSpec(title='Alcatel OT-208', keymap_factory=OT208HostKeyMap,
             rows=UNLOCKED_ROWS if unlocked else ORIGINAL_ROWS, labels=LABELS,
@@ -188,8 +188,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         import pygame
         try:
-            super().__init__(self._view, controls, spec=spec, host_settings=host_settings,
-                             screenshot_directory=screenshot_directory)
+            super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
             self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:
@@ -333,7 +332,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._frozen_host_contacts.clear()
         self._action = None
         self._input_enabled = True
-        self._view = _WindowDisplay(machine, self.scale_mode)
+        self._view = _WindowDisplay(machine, self.scale_mode, self.output_dir)
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         super().rebind_display(self._view, {'input': controls})
         self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)

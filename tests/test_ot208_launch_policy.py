@@ -117,7 +117,7 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
     windows = []
 
     class Window:
-        def __init__(self, machine, *, scale, host_settings, on_key_event, screenshot_directory):
+        def __init__(self, machine, *, scale, host_settings, on_key_event, output_dir):
             self.machine = machine
             self.statuses = []
             self.poll_count = 0

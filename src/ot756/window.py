@@ -53,7 +53,7 @@ class _WindowDisplay:
     """Launcher-local view; images and preferences never enter phone state."""
     def __init__(self, machine, scale):
         self.source = machine.board.lcd
-        self.output_dir = getattr(machine, 'output', 'artifacts')
+        self.output_dir = getattr(machine, 'output', None)
         self.trace = machine.trace
         self.config = dict(scale=scale, show_secondary=False, startup_logo=False)
         self.frames = {}

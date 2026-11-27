@@ -56,8 +56,9 @@ def ui(monkeypatch, tmp_path):
                            {'accept': 'OK', 'cancel': 'C'}, validate_scale,
                            menu_names=('scale',), toolbar_actions=('reset', 'sim'),
                            max_scale=12, keypad_width=180, help_text='Host help')
-    window = SharedPhoneWindow(fixture_display(), spec=spec,
-                               screenshot_directory=tmp_path / 'screenshots')
+    display = fixture_display()
+    display.output_dir = tmp_path
+    window = SharedPhoneWindow(display, spec=spec)
     window.pg.event.clear()
     yield window
     window.close()
@@ -80,7 +81,7 @@ def post(ui, kind, **fields):
     return ui.poll()
 
 
-def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch):
+def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch, tmp_path):
     class FixedClock:
         @staticmethod
         def now():
@@ -95,7 +96,7 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch):
     assert post(ui, pg.KEYUP, key=pg.K_F12) == []
 
     stamp = 'screenshot-20261127-143509-123456'
-    folder = ui.screenshot_directory
+    folder = tmp_path / 'screenshots'
     first = folder / f'{stamp}.png'
     assert list(folder.iterdir()) == [first]
     with Image.open(first) as image:
@@ -114,11 +115,12 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch):
         assert image.convert('RGB').tobytes() == expected
 
 
-def test_screenshot_failure_is_a_host_notice(ui):
-    ui.screenshot_directory.write_bytes(b'existing file')
+def test_screenshot_failure_is_a_host_notice(ui, tmp_path):
+    blocked = tmp_path / 'screenshots'
+    blocked.write_bytes(b'existing file')
     assert post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F12) == []
     assert ui.notice.startswith('Cannot save screenshot:')
-    assert not ui.closed and ui.screenshot_directory.read_bytes() == b'existing file'
+    assert not ui.closed and blocked.read_bytes() == b'existing file'
 
 
 def test_spec_freezes_rows_labels_and_capability_lists():

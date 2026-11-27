@@ -90,8 +90,7 @@ class SharedPhoneWindow:
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
-    def __init__(self, display, controls_config=None, emulation_config=None, *, spec,
-                 host_settings=None, screenshot_directory=None):
+    def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
         self._emulation_inline_heights = dict(self.EMULATION_INLINE_ROWS)
@@ -102,8 +101,7 @@ class SharedPhoneWindow:
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
         self.display = display
-        self.screenshot_directory = (Path(screenshot_directory) if screenshot_directory is not None
-                                     else Path(getattr(display, 'output_dir', 'artifacts')) / 'screenshots')
+        self.output_dir = Path(getattr(display, 'output_dir', None) or 'artifacts')
         self._screenshot_key_held = False
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
@@ -1167,7 +1165,7 @@ class SharedPhoneWindow:
             self.present()
             png = BytesIO()
             self.pg.image.save(self.screen, png, 'screenshot.png')
-            directory = self.screenshot_directory
+            directory = self.output_dir / 'screenshots'
             directory.mkdir(parents=True, exist_ok=True)
             for number in count(1):
                 suffix = f'-{number}' if number > 1 else ''
