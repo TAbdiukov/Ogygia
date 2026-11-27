@@ -143,6 +143,8 @@ Reset/load controls and persistent error notices. See [save states](../../shared
   and built-in help pages. The report lists [short factory URLs for keypad
   entry](openwave-file-access.md#short-factory-urls) and records which paths
   returned the original file bytes.
+- The [WMLScript file-access report](openwave-wmlscript-file-access.md)
+  covers scripted local reads, MIME checks and a firmware-generated hex preview.
 - In JBlend, the tested MIDlet received `ClassNotFoundException` for
   `javax.microedition.io.file.FileConnection` and
   `ConnectionNotFoundException` for `Connector.open("file:///")`. See the
@@ -199,6 +201,8 @@ output outside commits. Runtime does not compile the supplied reference C.
 | File import and nonblank JPEG | [Menu transfer, native storage and viewer evidence](file-transfer.md) |
 | Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md), [launch size and allocator limits](memory.md#jblend-launch-size-and-allocator-limits), [RMS storage and suite isolation evidence](java-rms-boundary.md), [OBEX export investigation and preservation sources](java-obex-export.md) |
 | Openwave local browsing | [Native Java, media and XHTML file reads](openwave-file-access.md) |
+| Openwave WMLScript | [Scripted local reads and hex preview](openwave-wmlscript-file-access.md) |
+| Openwave memorial page | [Mike Tyler URL checks](openwave-mike-tyler.md) |
 | Filesystem and Java storage audits | [Native path handling](native-filesystem-path-audit.md), [JSR-75 FileConnection probe and artifacts](jsr75-fileconnection-audit.md) |
 | Photo and Video | [Photo](camera.md), [Video](video-camera.md), [encoder](video-encoder-frame.md), [shared image layout](shared-image-widget-layout.md) |
 | Sound | [Playback/format scope](sound.md), [sound evidence](sound-evidence.md), [logical-file recovery](sound-resource-boundaries.md), [host MIDI](host-midi.md) |
