@@ -102,8 +102,8 @@ OT756_WINDOW = PhoneWindowSpec(
 
 class OT756Window(SharedPhoneWindow):
     """Shared host controls; the OT-756 keypad retains contact ownership."""
-    EMULATION_INLINE_ROWS = (('optimizations', 177),)
-    OPTIMIZATION_THUMB_SIZE = 58
+    EMULATION_INLINE_ROWS = (('optimizations', 158),)
+    OPTIMIZATION_THUMB_SIZE = (16, 22)
 
     def __init__(self, machine, *, host_settings=None, scale='auto'):
         validate_scale(scale)
@@ -141,9 +141,9 @@ class OT756Window(SharedPhoneWindow):
     def _layout(self):
         super()._layout()
         section = self.menu_items['optimizations']
-        self.optimization_slider = self.pg.Rect(section.left + 12, section.top + 34,
-                                                section.width - 24, self.OPTIMIZATION_THUMB_SIZE)
-        inset = self.OPTIMIZATION_THUMB_SIZE // 2
+        self.optimization_slider = self.pg.Rect(section.left + 12, section.top + 31,
+                                                section.width - 24, 44)
+        inset = self.OPTIMIZATION_THUMB_SIZE[0] // 2
         travel = self.optimization_slider.width - 2 * inset
         self.optimization_stops = tuple(self.optimization_slider.left + inset + index * travel // (len(MODES) - 1)
                                         for index in range(len(MODES)))
@@ -157,8 +157,7 @@ class OT756Window(SharedPhoneWindow):
         return MODES.index(self.optimization_mode) if self.optimization_draft is None else self.optimization_draft
 
     def _optimization_thumb(self):
-        size = self.OPTIMIZATION_THUMB_SIZE
-        thumb = self.pg.Rect(0, 0, size, size)
+        thumb = self.pg.Rect((0, 0), self.OPTIMIZATION_THUMB_SIZE)
         thumb.center = self.optimization_stops[self._optimization_index], self.optimization_slider.centery
         return thumb
 
@@ -282,23 +281,26 @@ class OT756Window(SharedPhoneWindow):
             labels = ('No', 'Yes')
         else:
             thumb = self._optimization_thumb()
-            track = self.optimization_slider.inflate(0, 18 - self.optimization_slider.height)
-            pg.draw.rect(self.screen, (77, 89, 110), track)
-            pg.draw.rect(self.screen, accent, pg.Rect(track.left, track.top, thumb.centerx - track.left, track.height))
-            for left, right in zip(self.optimization_stops, self.optimization_stops[1:]):
-                x = (left + right) // 2
-                pg.draw.line(self.screen, (38, 48, 61), (x, track.top), (x, track.bottom - 1))
-            pg.draw.rect(self.screen, accent, thumb, border_radius=12)
+            first, last = self.optimization_stops[0], self.optimization_stops[-1]
+            y = thumb.centery
+            track = pg.Rect(first, y - 2, last - first + 1, 4)
+            pg.draw.rect(self.screen, (95, 110, 136), track, border_radius=2)
+            progress = pg.Rect(first, track.top, thumb.centerx - first, track.height)
+            pg.draw.rect(self.screen, accent, progress, border_radius=2)
+            for position, x in enumerate(self.optimization_stops):
+                color = accent if position == index else muted
+                pg.draw.line(self.screen, color, (x, y + 14), (x, y + 20))
+            pg.draw.rect(self.screen, accent, thumb, border_radius=6)
             if focused:
-                pg.draw.rect(self.screen, (226, 237, 255), thumb, 2, border_radius=12)
-            line(MODE_LABELS[index], 99, accent)
+                pg.draw.rect(self.screen, (226, 237, 255), thumb, 2, border_radius=6)
+            line(MODE_LABELS[index], 80, accent)
             if not changed:
                 status = 'Current selection'
             elif restarts_now(MODES[index]):
                 status = 'Apply asks before rebooting.'
             else:
                 status = 'Applies to future startups.'
-            line(status, 119, muted)
+            line(status, 100, muted)
             labels = ('Cancel', 'Apply')
         for i, (rect, text) in enumerate(zip(self.optimization_buttons, labels)):
             enabled = i == 0 or self.optimization_confirmation or changed

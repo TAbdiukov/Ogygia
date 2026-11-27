@@ -55,18 +55,28 @@ def test_optimization_slider_draws_inline_and_drags_between_four_stops(window):
     assert section.contains(slider) and all(section.contains(rect) for rect in ui.optimization_buttons)
     assert len(ui.optimization_stops) == len(settings.MODES)
     assert ui.optimization_draft is None
+    assert ui.optimization_mode == 'optimized-first'
     thumb_x, y = ui.optimization_stops[2], slider.centery
-    fill = ui.screen.get_at((thumb_x, y))
-    assert ui.screen.get_at((thumb_x, y - 25)) == fill
-    assert ui.screen.get_at((slider.left + 4, y - 8)) == fill
-    assert ui.screen.get_at((slider.right - 4, y - 8)) != fill
+    thumb = ui._optimization_thumb()
+    assert thumb.center == (thumb_x, y)
+    assert (thumb.width, thumb.height) == (16, 22)
+    mark_y = y + 17
+    for x in ui.optimization_stops:
+        assert ui.screen.get_at((x, mark_y)) != ui.screen.get_at((x + 1, mark_y))
 
-    grip = 24  # Grab the edge of the thumb above the track.
-    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=(thumb_x + grip, y - 16))
-    for index in (1, 0, 1, 2, 3):
-        post(ui, pg.MOUSEMOTION, pos=(ui.optimization_stops[index] + grip, y - 16))
+    for index, x in enumerate(ui.optimization_stops):
+        click(ui, (x, mark_y))
         assert ui.optimization_draft == index
-    post(ui, pg.MOUSEBUTTONUP, button=1, pos=(ui.optimization_stops[3] + grip, y - 16))
+        assert ui._optimization_thumb().centerx == x
+    click(ui, (thumb_x, y))
+
+    grip = 5
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=(thumb_x + grip, y - 6))
+    for index in (1, 0, 1, 2, 3):
+        post(ui, pg.MOUSEMOTION, pos=(ui.optimization_stops[index] + grip, y - 6))
+        assert ui.optimization_draft == index
+        assert ui._optimization_thumb().centerx == ui.optimization_stops[index]
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=(ui.optimization_stops[3] + grip, y - 6))
     post(ui, pg.MOUSEMOTION, pos=(slider.left, y))
     assert ui.optimization_draft == 3 and ui.take_action() is None
     assert ui.optimization_mode == settings.DEFAULT_MODE
