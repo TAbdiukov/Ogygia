@@ -179,6 +179,49 @@ objects remain unverified.
   `save-video-readback/callbacks.json`. The latter recorded 328 native
   NOR operations in the disposable instance before the budget ended.
 
+## Local links and hex displays in HTML and XHTML
+
+The browser maps `text/html` and the supported XHTML MIME types to
+the same native compiler at `0x03EB4B50`. Small plain HTML and XHTML
+test pages compiled successfully. An `<a href>` kept a local MIDI URL
+as a destination. An `<img src>` kept the local GIF URL as an image
+reference. An `<object data>` kept the MIDI reference and its supplied
+fallback text. The compiler opened no files in any of these cases.
+
+Separate calls through the native resource path at `0x03EF0614` read
+both targets and matched their original bytes.
+
+| Local resource | Returned body | Inline image check |
+| --- | --- | --- |
+| `file://a_ok` | 276 bytes, `image/gif` | Admitted by MIME image flag `0x04`. |
+| `file:/SDM/UD/SOUND/tada` | 192 bytes, `audio/midi` | MIME image flag is clear. |
+
+The image consumer at `0x03EF8A3C` uses that flag to choose eligible
+image data. A link or inline object does not turn the referenced bytes
+into text. No byte-to-hex operation was found in the examined
+document or media paths. WMLScript's standard `URL.loadString` expects
+matching `text/*` content. The two test targets keep their GIF and MIDI
+types. See §10.14 of the [WMLScript standard libraries](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf).
+
+An XHTML page can carry a hex display as ordinary text. A host-side
+control converted the 192 MIDI bytes into 24 rows inside `<pre>`. The
+original compiler preserved every row. The first row holds the MIDI
+header.
+
+```text
+0000: 4D 54 68 64 00 00 00 06
+```
+
+The controlled calls tested document compilation and resource handling
+on the later initialized browser snapshot. The direct bitmap probe
+returned no image object in the saved address-entry state. The native
+image port requires an active browser view. Handset page submission and
+LCD layout remain untested. In the ignored audit directory,
+`xhtml-small-files/` contains `tada-hex.xhtml` and the compiler results.
+The resource and bitmap results are in
+`xhtml-small-resources/fetch-results.json` and
+`xhtml-small-image/fetch-results.json`.
+
 ## Lookup limits
 
 | Request | Native result |
