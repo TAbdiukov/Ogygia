@@ -7,11 +7,11 @@ The tests use the same original firmware and initialized browser snapshot.
 
 ## WMLScript hex preview without Save As
 
-The original VM read a local factory XHTML file as text and formatted
-its first four characters as `3C 3F 78 6D`. The script put that string
-in the browser variable `hex`. A compiled WML card's variable token
-expanded to the same text using Openwave's document resolver. The
-native Save As dispatcher and callbacks were never entered.
+In the initial four-byte check, the original VM read the factory XHTML
+as text and formatted its first four characters as `3C 3F 78 6D`.
+The script put that string in the browser variable `hex`. A compiled WML
+card's variable token expanded to the same text using Openwave's document
+resolver. The native Save As dispatcher and callbacks were never entered.
 
 The probe started standards-format compiled WMLScript through its
 original firmware entry point on the later initialized browser
@@ -42,18 +42,29 @@ type `video/3gpp`. [Browser file-access results](openwave-file-access.md#confirm
 
 ## Static XHTML output
 
-The script combined the first four hex values with XHTML markup supplied
-as string constants. The repository file contains the exact 305 bytes
-returned by the firmware VM. Openwave's native XHTML compiler then
-processed those bytes and preserved the row `0000  3C 3F 78 6D`.
-The preview shows the first four bytes of the 1,922-byte source.
-No Save As callbacks ran. LCD rendering remains untested.
-[Open the static XHTML preview](openwave-wmlscript-hex-preview.xhtml).
+The full dump uses one native `URL.loadString` read of
+`file://a_wap.xhtml`. WMLScript uses the returned string's length,
+takes 16-character slices, and calculates the offsets and hex digits.
+It maps printable ASCII, tabs, line feeds and carriage returns to their
+original byte values. The script provides the XHTML markup as string
+constants.
 
-The file's SHA-256 is
-`255865f72a94d3584c1df45b1592f2f7872b9e4138272352ed3f4fca8063cda1`.
-The trace is in `wmlscript-static-preview/results.json` under the ignored
-audit directory.
+The script streams the header and each row through the same browser
+variable because the VM has a 4 KiB arena. The host harness records those
+native writes and the final VM return verbatim in order. For validation,
+it decodes the dump and compares the result to the file the firmware read
+and to the factory file at raw ROM interval `[0xA37B5F, 0xA382E1)`.
+[Open the static XHTML dump](openwave-wmlscript-hex-preview.xhtml).
+
+All 121 rows decoded to the original 1,922 bytes. The last row is
+`0780  0D 0A`. The finished XHTML is 6,776 bytes, and Openwave's native
+XHTML compiler accepted it and preserved every row. No Save As callbacks
+ran. LCD rendering remains untested.
+
+The XHTML SHA-256 is
+`2bf5bc4e214c6d3a499a9eeb6ddda948cbb6cf109a9d03d4855ff5ae47a7baef`.
+The native trace is in `wmlscript-full-dump-sliced/results.json` under
+the ignored audit directory.
 
 ## Script launch limits
 
