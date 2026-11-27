@@ -74,12 +74,15 @@ The only observed browser call in the monitored paths was the local
 resource loader. Java download, installer notification, and Save As
 stayed unvisited.
 
-The successful native receipt precedes a harness error. The wrapper
-looked for an installer field that the generic copy receipt omits.
-This happened after the two idle checks and full readback and before
-the in-memory NOR was serialized to a scratch backing file. The run
-verifies the guest file in emulated NOR. A fresh-boot read from a
-retained backing remains unverified.
+The original harness indexed `java_install_requested` after the two
+idle checks and full readback. Native file transfer emits that field
+only for Java-package operations, so the generic receipt raised a
+`KeyError` before the harness could serialize the in-memory NOR.
+The [corrected check](../../../scripts/ot756_guest_save_receipt.py)
+accepts the missing field and still rejects an actual installer
+request or incomplete readback. The check passed against the retained
+native receipt. The full rerun was stopped before persistence, so a
+fresh-boot read from a retained backing remains unverified.
 
 ### Earlier write limits
 
