@@ -88,10 +88,20 @@ def screenshot_stamp(monkeypatch):
     return 'screenshot-20261127-143509-123456'
 
 
-def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tmp_path):
+def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tmp_path, monkeypatch):
     pg = ui.pg
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr('phoneemu.window.monotonic', lambda: clock.now)
+    ui.set_status('Emulation stopped')
+    ui.present()
+    status = ui.screen.subsurface(ui.status_rect)
+    stopped_pixels = pg.image.tobytes(status, 'RGB')
     expected = ui.display.frames['main'].image
     assert post(ui, pg.KEYDOWN, scancode=pg.KSCAN_F12, unicode='a') == []
+    assert ui.notice == 'Screenshot saved'
+    assert ui._notice_deadline == 107.0
+    notice_pixels = pg.image.tobytes(status, 'RGB')
+    assert notice_pixels != stopped_pixels
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, unicode='a') == []
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, repeat=True) == []
     assert post(ui, pg.KEYUP, key=pg.K_F12) == []
@@ -104,13 +114,17 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tm
         assert image.format == 'PNG' and image.size == expected.size
         assert image.convert('RGB').tobytes() == expected.tobytes()
 
-    ui.set_notice('')
+    clock.now = 107.0
+    ui.present()
+    assert not ui.notice and pg.image.tobytes(status, 'RGB') == stopped_pixels
     assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_tabs['file'].center) == []
     assert post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_tabs['file'].center) == []
     ui.present()
     assert ui.menu_open and ui.screen.get_rect().contains(ui.file_menu_rect)
     assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.file_items['screenshot'].center) == []
     assert not ui.menu_open and not ui.host_commands and not ui.keymap.pressed
+    assert ui.notice == 'Screenshot saved' and ui._notice_deadline == 114.0
+    assert pg.image.tobytes(status, 'RGB') == notice_pixels
     assert sorted(path.name for path in folder.iterdir()) == [f'{stamp}-2.png', f'{stamp}.png']
     with Image.open(folder / f'{stamp}-2.png') as image:
         assert image.size == expected.size and image.convert('RGB').tobytes() == expected.tobytes()
@@ -138,6 +152,7 @@ def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
         existing = folder / f'{stamp}-secondary.png'
         existing.write_bytes(b'existing screenshot')
         assert post(ui, pg.KEYDOWN, key=pg.K_F12) == []
+        assert ui.notice == 'Screenshots saved for both LCDs'
         assert post(ui, pg.KEYUP, key=pg.K_F12) == []
         assert sorted(path.name for path in folder.iterdir()) == [
             f'{stamp}-2-secondary.png', f'{stamp}-2.png', existing.name]

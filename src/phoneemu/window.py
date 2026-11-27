@@ -1205,8 +1205,9 @@ class SharedPhoneWindow:
         except (OSError, self.pg.error) as error:
             self.set_notice(f'Cannot save screenshot: {error}', timeout=None)
         else:
-            notice = f'Saved screenshot: {paths[0].name}' if len(paths) == 1 else 'Saved screenshots of both LCDs.'
+            notice = 'Screenshot saved' if len(paths) == 1 else 'Screenshots saved for both LCDs'
             self.set_notice(notice)
+            self.present()
             for path in paths:
                 print(f'[emulator] Screenshot saved to {path.absolute()}', flush=True)
 
