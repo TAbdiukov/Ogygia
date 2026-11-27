@@ -66,6 +66,38 @@ The XHTML SHA-256 is
 The native trace is in `wmlscript-full-dump-sliced/results.json` under
 the ignored audit directory.
 
+## Streaming XHTML generator and parser
+
+The host tool converts an explicitly selected binary file into linked
+XHTML pages with 256 source bytes per page. Start at `0.xhtml` and follow
+the relative **Next** links. The formatter preserves byte offsets across
+pages. Use `-` in place of the input filename to read a binary stream
+from standard input. [XHTML dump tool](../../../scripts/ot756_xhtml_dump.py)
+
+```powershell
+python scripts/ot756_xhtml_dump.py pack sample.bin artifacts/ot756-hex
+python scripts/ot756_xhtml_dump.py unpack artifacts/ot756-hex artifacts/recovered.bin
+```
+
+`unpack` also accepts one complete XHTML dump, including the
+firmware-generated example above. It parses hex rows in order and writes
+them incrementally. For generated page sets it checks the page count,
+total byte count and SHA-256 against the manifest. Source and output
+stay on the host. The tool has no fixed total file-size limit and needs
+enough disk space for the XHTML pages and any reconstructed file.
+
+The native `URL.loadString` call takes a URL and MIME type and delivers
+one complete text response to the VM. It has no byte-range argument.
+The generator operates on bytes already available to the host. Its pages
+use ordinary XHTML links and literal hex rows.
+
+The CLI checks recovered a 1,000,001-byte input stream and the
+1,922-byte factory XHTML dump byte for byte. They also covered empty
+input, exact page boundaries, an existing destination, and missing
+or altered pages. The native XHTML compiler preserved all rows on the
+tested full and final pages and retained the first page's relative
+`1.xhtml` link. Page navigation and LCD layout remain untested.
+
 ## Script launch limits
 
 No working inline JavaScript or `javascript:` execution path was
