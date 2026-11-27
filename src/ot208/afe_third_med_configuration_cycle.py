@@ -241,9 +241,9 @@ class AFEThirdMEDConfigurationCycle:
         return value
 
     def write_override(self, address, width, value, *, pc, sp=None):
-        if not self.enabled or len(self._records) == len(STEPS) or not self._ready():
-            return False
         if address != CONFIGURATION and pc not in (STEPS[1][1], STEPS[3][1]):
+            return False
+        if not self.enabled or len(self._records) == len(STEPS) or not self._ready():
             return False
         self._admit('write', address, width, value, pc, sp)
         return True

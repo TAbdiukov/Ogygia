@@ -247,6 +247,23 @@ class OT208Board:
         if callback is not None:
             callback()
 
+    def _copied_flash_emi_access(self, pc, *, write):
+        """Route the original NOR helper's retained EMI word directly."""
+        machine = self.machine
+        if (type(machine) is not OT208Machine
+                or pc not in ((0x3C4, 0x3CE) if write else (0x3BA, 0x3C2))
+                or machine.profile.variant != UNLOCKED_VARIANT
+                or machine.flash_bus is None or not machine.flash_bus.enabled
+                or machine._active_opaque_control is not None
+                or machine.pending is not None):
+            return False
+        if any(owner is not None and owner.sequence_pending for owner in (
+                machine.opaque_dsp_word, machine.native_audio_programming_cycle,
+                machine.native_audio_programming_epoch, machine.shutdown_audio_programming)):
+            return False
+        # All four instructions lie in this copied block and its literal pool.
+        return machine.diagnostic_memory_read(0x3B4, 0x24) == machine.firmware.data[0x26EE60:0x26EE84]
+
     def read(self, address, width):
         try:
             value = self.read_value(address, width)
@@ -269,6 +286,12 @@ class OT208Board:
         return value
 
     def read_value(self, address, width):
+        p = self.machine.profile
+        if (address == 0x80010050 and type(width) is int and width == 4
+                and p.memory_controller and self.remap_state == 3 and address in self.config
+                and type(self.machine) is OT208Machine
+                and self._copied_flash_emi_access(self.machine.cpu.reg(15), write=False)):
+            return self.config[address]
         # No guest instruction or model CPU-register write occurs during
         # one MMIO dispatch. Keep observations local to this call.
         registers = {}
@@ -276,7 +299,6 @@ class OT208Board:
             if index not in registers:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
-        p = self.machine.profile
         pending = self.machine._active_opaque_control
         if isinstance(pending, OpaqueVoiceBiasReassert):
             pending.preflight_read(address, width, reg(15))
@@ -921,6 +943,13 @@ class OT208Board:
                    f'pc={reg(15):#010x}')
 
     def write(self, address, width, value):
+        event = self.access(address, width, 'write', value)
+        self.last_poll, self.poll_count = None, 0
+        if (address == 0x80010050 and type(width) is int and width == 4
+                and self.machine.profile.memory_controller and self.remap_state == 3
+                and self._copied_flash_emi_access(event['pc'], write=True)):
+            self.config[address] = value
+            return
         # No guest instruction or model CPU-register write occurs during
         # one MMIO dispatch. Keep observations local to this call.
         registers = {}
@@ -928,8 +957,6 @@ class OT208Board:
             if index not in registers:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
-        self.access(address, width, 'write', value)
-        self.last_poll, self.poll_count = None, 0
         pending_control = getattr(self.machine, '_active_opaque_control', None)
         if isinstance(pending_control, OpaqueVoiceBiasReassert):
             pending_control.write_override(address, width, value, pc=reg(15), sp=reg(13))

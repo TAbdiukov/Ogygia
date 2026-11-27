@@ -223,6 +223,38 @@ def test_real_unlocked_native_user_storage_initialization_then_strict_mode14():
             for name in input_files} == input_files
 
 
+def test_copied_flash_route_requires_live_code_and_preserves_the_retained_word():
+    value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    if not value:
+        pytest.skip('external unlocked firmware required for copied MMIO code proofs')
+    profile = load_profile(Path('profiles/ot208-unlocked.toml'))
+    machine = OT208Machine(value, profile, stop_at='first_native_frame')
+    assert machine.run(1000) == 'first_native_frame'
+    machine.pending = None  # Clear the host's first-frame stop before probing.
+    board = machine.board
+    emi = 0x80010050
+    assert board._copied_flash_emi_access(0x3C4, write=True)
+    assert not board._copied_flash_emi_access(0x3C4, write=False)
+    machine.cpu.set_reg(15, 0x3C4)
+    board.write(emi, 4, 0x03000107)
+    machine.cpu.set_reg(15, 0x3BA)
+    assert board.read(emi, 4) == 0x03000107
+    assert board.poll_count == 1
+    with pytest.raises(Trap, match='Unknown essential MMIO read'):
+        board.read(emi, 2)
+
+    original = machine.diagnostic_memory_read(0x3C8, 1)
+    try:
+        machine.write(0x3C8, bytes((original[0] ^ 1,)))
+        assert not board._copied_flash_emi_access(0x3BA, write=False)
+        assert board.read(emi, 4) == 0x03000107  # The ordinary route still applies.
+    finally:
+        machine.write(0x3C8, original)
+    machine._active_opaque_control = object()
+    assert not board._copied_flash_emi_access(0x3BA, write=False)
+    assert not board._copied_flash_emi_access(0x3C4, write=True)
+
+
 def test_original_machine_keeps_identification_only_flash(tmp_path):
     image = tmp_path / 'synthetic.img'
     image.write_bytes(b'\xFE\xFF\xFF\xEA')  # Independent ARM self-branch.

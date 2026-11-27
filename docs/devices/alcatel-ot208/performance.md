@@ -1,5 +1,46 @@
 # OT-208 performance evidence
 
+## Cold startup to native standby, 2026-11-28
+
+**CONFIRMED:** A headless cold run of the external ALNL1 package, with
+empty writable NOR, no SIM and a 100,000-admission quantum, reached the
+native `Plaats SIM` screen in 462.36 seconds. The previous build took
+616.49 seconds under the same setup. Both runs rendered the startup logo
+at admission 10,350,943 (2.75 and 3.26 wall-clock seconds, respectively).
+Both reached the native ready checkpoint at PC `0x0801C642`, CPU admission
+194,613,970 and device tick 221,121,969. Frame 8 had the same RGB565 hash,
+`b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc`.
+These local runs overlapped other workloads. They measure first-boot
+emulator performance and still exceed the reported 10-second handset startup.
+
+The flash setup hot path is four word accesses to `0x80010050` from the
+[native copied NOR helper](unlocked-variant.md). The runtime bytes from
+`0x3B4` through `0x3D7` matched the exact firmware's source block and
+literal pool. The board now routes those accesses directly to its existing
+retained EMI word when remap, flash ownership, live code and pending
+device state agree. It still records each MMIO access and applies the
+original poll accounting. Other contexts use the full diagnostic dispatch.
+The two MED programming observers also check the candidate address and
+caller before collecting request proofs.
+
+In a separate alternating comparison of the first 18,000,000 admissions,
+median execution time was 30.25 seconds through full dispatch and 10.26
+seconds with the copied-helper route. All 143,514 ordered trace events and
+the complete save-state contents matched, excluding the archive creation
+timestamp. A direct-dispatch experiment for two TDMA time registers showed
+no benefit on the tested replay and was dropped.
+
+A later receive-job profile found 7,060 canonical digest calls in just
+20,000 admissions. Repeated validation and hashing of accumulated native
+request histories dominated that sample. This is a remaining optimization
+target. Any change must preserve the live provenance checks, saved request
+history and virtual-input limits. A reset with an existing external NOR
+store took a different receive-job path and stopped at the current
+underflow guard, so there is no complete persisted-boot timing here.
+
+Timing logs, trace comparisons and the profile are external under
+`research/ot208-startup-speed/`.
+
 ## Shared-window responsiveness and SIM history, 2026-11-28
 
 The OT-208 launcher polls SDL between CPU runs on the same thread. Its
