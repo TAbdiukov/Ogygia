@@ -20,8 +20,9 @@ CODE_WINDOWS = ((0x080D8E20, 0x104), (0x080D9650, 0x164), (0x08184AF8, 0x10C))
 MED_TCB, KERNEL_CLOCK = 0x280AC, 0x40005ED8
 
 
-def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed):
-    """Check the active Sleep2 and the two observed native timer-list shapes."""
+def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
+                                original_successor=0x2F8A4):
+    """Check the active Sleep2 and its observed timer-list neighbors."""
     node = MED_TCB + 0x78
     if not (type(sleep_clock) is int and read_word(KERNEL_CLOCK) == (sleep_clock + elapsed) & 0xFFFFFFFF
             and read_word(0x40006594) == 0x29798 and read(MED_TCB + 0x18, 1) == b'\x02'
@@ -29,20 +30,28 @@ def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed)
             and read_word(node + 8) == MED_TCB):
         return False
     successor = read_word(node + 0xC)
-    if successor == 0x2F8A4:
+    if successor == original_successor:
         return True  # Original capture.
-    if successor != 0x2F548:
+    # The kernel inserts by expiry, so the adjacent timer can change while
+    # MED remains at the head of the list in the same two-tick sleep.
+    alternate_timers = {
+        (0x2F8A4, 0x2F548): (0x2F518, b'EMITMMI_Base'),
+        (0x2F5DC, 0x2F8A4): (0x2F874, b'EMIT'),
+    }
+    timer = alternate_timers.get((original_successor, successor))
+    if timer is None:
         return False
-    # MMI_Base may follow MED without changing the outstanding two-tick wait.
+    owner, identity = timer
     previous = read_word(node + 0x10)
     code, size = 0x08101CEC, 0xB0
     offset = code - 0x08000000
     return (read_word(0x40005EC8) == node and read_word(KERNEL_CLOCK + 4) == 2
             and 0 < previous <= 0x100000 - 20 and not (previous & 3)
             and previous not in (node, successor) and read_word(previous + 0xC) == node
-            and read_word(successor) == 1 and read_word(successor + 8) == 0x2F518
+            and read_word(node) == 0 and read_word(successor) == 1
+            and read_word(successor + 8) == owner
             and read_word(successor + 0x10) == node
-            and read(0x2F524, 12) == b'EMITMMI_Base'
+            and read(owner + 0xC, len(identity)) == identity
             and read(code, size) == image[offset:offset + size])
 
 

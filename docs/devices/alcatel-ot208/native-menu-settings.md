@@ -84,6 +84,31 @@ highlights **FM Radio** and contact 17 (Right) highlights **Games & Tools**.
 The grid is native screen `0002`. The key ring drains after each action,
 and all 139 local TEST SIM transfers and cleanups remain in the machine.
 
+**CONFIRMED, 2026-11-28.** The first Up from a fresh NTS main menu could stop
+at the native second-keytone H16 zero store at `080D8EAA`. In the reported
+capture and a headless replay, MED's Sleep2 node `28124` still headed the
+native timer list with the same two-tick wait. Its successor was `2F8A4`
+instead of the older capture's `2F5DC`. Both entries are firmware
+application timers. The unlocked timer insertion at `08101CEC` orders
+entries by their remaining delta and updates both links. The locked
+decompiler's `sub_28181C` timer constructor corroborates the `TIME` owner
+signature and timer-node fields.
+
+The zero store and following FF store now accept the observed `2F8A4`
+neighbor when its native timer owner, active MED head, reciprocal links and
+live insertion code agree. The zero and FF still require the original
+Sleep2 kernel tick and the immediately following tick, respectively. Both
+writes are produced by the CPU. The existing low-five-bit authority and
+per-request audio input budgets apply.
+
+Replaying Up immediately and after an idle delay from
+`ot208-ok-user-stop-20261126/replay-ok-render/state.ppst` rendered the FM
+selection with native key code 12 and released ring `04/04`. The frame's
+RGB565 SHA-256 is
+`bb545fd157b22a9117ffb6a4e1b42830f2b8c1088d73a9eef89c040ed1c38f16`.
+Set `OT208_COLD_MENU_UP_STATE` to that external archive for the regression.
+The crash capture and replay evidence are under `research/ot208-menu-up-20261128/`.
+
 OK from Messages opens screen `1740`, frame 77, with Create SMS, Inbox,
 Sent, Drafts and Templates. OK from Games & Tools opens screen `138A`,
 frame 87, with Games, Organizer, Stopwatch, Calculator and Converter.

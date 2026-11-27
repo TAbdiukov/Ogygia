@@ -266,7 +266,9 @@ def _main(argv=None, *, retain_machine=None):
             def trace(category, event, **fields):
                 if not stream.closed and (category in categories or 'all' in categories):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
-                    if category == 'assertion':
+                    if category == 'assertion' and event == 'native_two_task_message_exchange':
+                        print(fields['send_sequence'], fields['sha256'], flush=True)
+                    elif category == 'assertion':
                         print_trace_event(category, event, fields)
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if frame_stop else None)

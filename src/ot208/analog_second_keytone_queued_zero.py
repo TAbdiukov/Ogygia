@@ -10,7 +10,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS
+from .analog_audio_power_request import PORT, STORE_PC, FRAME_SP, CODE_WINDOWS, queued_med_sleep_is_current
 from .virtual_second_keytone_start import PHASE, INITIAL_PHASE
 from . import third_tone_native_request as native_request
 from .virtual_keytone_start import ADDRESS, REQUEST_PC, SLEEP_CALL, SETUP_WRITES
@@ -217,10 +217,9 @@ class AnalogSecondKeytoneQueuedZeroRequest:
             and all(sleep['registers'][n] == v for n, v in ((0, 2), (5, 0), (6, 0x08247F90),
                 (7, 0), (10, 0x274B0), (11, 0x280A4), (13, 0x27FA4))),
             'actual second-keytone request/wait chronology or native call registers changed')
-        _guard(self._u32(0x40006594) == 0x29798 and self._ordinary(0x280AC + 0x18, 1) == b'\x02'
-            and self._u32(0x280AC + 0x74) == 1 and self._u32(0x280AC + 0x7C) == 2
-            and self._u32(0x280AC + 0x80) == 0x280AC and self._u32(0x280AC + 0x84) == 0x2F5DC
-            and self._u32(0x40005ED8) == sleep['kernel_clock'],
+        _guard(queued_med_sleep_is_current(
+            self._ordinary, self._u32, self._image, sleep['kernel_clock'], elapsed=0,
+            original_successor=0x2F5DC),
             'actual other task/current kernel or MED Sleep2 timer changed before the queued output')
         return dict(keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
             keytone_request_write_ordinal=request['write_ordinal'], source_analog_history_sha256=_digest(analog),

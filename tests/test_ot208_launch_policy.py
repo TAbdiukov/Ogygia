@@ -66,6 +66,28 @@ def arguments(tmp_path, *, variant='original', stop_at=None, window=False):
     return result
 
 
+def test_native_queue_assertion_prints_send_sequence_and_hash(tmp_path, monkeypatch, capsys):
+    stub_machine(monkeypatch, FIRMWARE_SHA256)
+    init = cli.OT208Machine.__init__
+    event = 'native_two_task_message_exchange'
+    fields = dict(passed=True, send_sequence=744, receive_sequence=743, sha256='a1' * 32,
+                  sender={'name': 'L4'}, receiver={'name': 'MMI'})
+
+    def init_with_assertions(self, path, profile, *, trace, stop_at):
+        init(self, path, profile, trace=trace, stop_at=stop_at)
+        trace('assertion', event, **fields)
+        trace('assertion', 'first_native_frame', passed=True)
+
+    monkeypatch.setattr(cli.OT208Machine, '__init__', init_with_assertions)
+    assert cli.main(arguments(tmp_path)) == 0
+    output = capsys.readouterr().out
+    assert f"744 {fields['sha256']}" in output.splitlines()
+    assert event not in output
+    assert '[assertion] first_native_frame {"passed": true}' in output
+    rows = [json.loads(line) for line in (tmp_path / 'trace.jsonl').read_text().splitlines()]
+    assert dict(category='assertion', event=event, **fields) in rows
+
+
 @pytest.mark.parametrize('stop_at', [None, 'first-frame', 'first_native_frame'])
 def test_exact_original_cli_caps_at_logo_and_reports_support_limit(tmp_path, monkeypatch, capsys, stop_at):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)

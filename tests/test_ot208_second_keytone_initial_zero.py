@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from struct import pack_into
 from types import SimpleNamespace
 
 import pytest
@@ -83,6 +84,22 @@ def test_one_actual_zero_retains_every_earlier_a_record_and_unknown_upper11(f):
 
 def test_actual_original_single_strh_has_no_ram_irq_readback_or_reply(f):
     old.test_actual_native_single_strh_publishes_zero_without_ram_irq_or_reply(f)
+
+
+@pytest.mark.parametrize('broken_address', [None, 0x28124, 0x2E2F0, 0x2F8AC, 0x2F8B4, 0x2F880])
+def test_sche_timer_neighbor_requires_native_links_and_identity(f, broken_address):
+    f.owner.enabled = True
+    # Rearrange the two app timers from this capture into the observed menu order.
+    pack_into('<I', f.low, 0x28130, 0x2F8A4)
+    pack_into('<2I', f.low, 0x2F8B0, 0x2F5DC, 0x28124)
+    pack_into('<I', f.low, 0x2F5EC, 0x2F8A4)
+    if broken_address is None:
+        assert old.issue(f)
+    else:
+        f.low[broken_address] ^= 4
+        with pytest.raises(Trap, match='MED Sleep2 timer'):
+            old.issue(f)
+        assert f.owner.snapshot()['mcu_zero_requests'] == 0
 
 
 def test_disabled_and_before_wait_delegate_without_inspection(f):
