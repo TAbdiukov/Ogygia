@@ -25,6 +25,7 @@ LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support lim
 LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
 STARTING_WINDOW_STATUS = 'Starting original firmware'
 POWER_OFF_WINDOW_STATUS = 'Phone is off — Reset to restart'
+INTERACTIVE_QUANTUM = 512
 
 
 def _poll_interfaces(interfaces, machine):
@@ -107,7 +108,8 @@ def _ignore_locked_options(args):
 
 def _save_diagnostic(machine, diagnostic, output, profile):
     output.mkdir(parents=True, exist_ok=True)
-    (output / 'diagnostic.json').write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf8')
+    (output / 'diagnostic.json').write_text(json.dumps(diagnostic, separators=(',', ':')) + '\n',
+                                           encoding='utf8')
     (output / 'reset-window.bin').write_bytes(machine.diagnostic_memory_read(0, profile.boot_window_size))
     if machine.board.remap_state == 3:
         (output / 'low-ram.bin').write_bytes(machine.diagnostic_memory_read(0, profile.low_ram_size))
@@ -374,6 +376,7 @@ def _main(argv=None, *, retain_machine=None):
                                                         **frame.metadata)) + '\n')
                     saved_frames += 1
             budget = args.max_quanta if args.max_quanta is not None else (0 if window else 1000)
+            quantum = min(profile.quantum, INTERACTIVE_QUANTUM) if window and not budget else profile.quantum
             completed = resets = 0
             stopped = False
             diagnostic = None
@@ -545,7 +548,7 @@ def _main(argv=None, *, retain_machine=None):
                         time.sleep(0.02)
                         continue
                 try:
-                    result = machine.run(1, quantum=profile.quantum)
+                    result = machine.run(1, quantum=quantum)
                     _poll_interfaces(interfaces, machine)
                     if storage is not None and time.monotonic() - last_storage_flush >= 1.0:
                         flush_storage()
@@ -573,20 +576,19 @@ def _main(argv=None, *, retain_machine=None):
                     code = 1
                 if resets:
                     diagnostic['host_reset_count'] = resets
-                # Freeze host contact forwarding before snapshot publication.
+                # Present the stop before writing the complete diagnostic archive.
                 if window:
                     window.set_input_enabled(False)
+                    window.set_status(_stopped_window_status(locked_logo_cap, diagnostic['result']))
+                    if diagnostic.get('error'):
+                        window.set_notice(diagnostic['error'], timeout=None)
+                    window.present()
                 _save_diagnostic(machine, diagnostic, args.output, profile)
                 print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
                 if locked_logo_cap and diagnostic['result'] == 'first_native_frame':
                     report_locked_logo()
                 print(f'Diagnostics: {args.output}')
                 stopped = True
-                if window:
-                    window.set_status(_stopped_window_status(locked_logo_cap, diagnostic['result']))
-                    if diagnostic.get('error'):
-                        window.set_notice(diagnostic['error'], timeout=None)
-                    window.present()
                 if not window or args.exit_on_stop:
                     break
             if diagnostic is not None and not stopped:

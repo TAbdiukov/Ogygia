@@ -11,9 +11,11 @@ import json
 from phoneemu.errors import Trap
 from .opaque_idle_emi_fence import (OpaqueIdleEMIFenceRead, FLASH_POLICIES,
     ADDRESS, READ_PC, CLOBBER_PC)
+from .sim_dma import live_dma_snapshot
 from .sim_dma_quiescence import (capture_status_read, completed_engine_source,
     fence_proof, TAG, STATUS_ADDRESS, STATUS_PC)
 from .variant import UNLOCKED_IMAGE_SHA256
+from .virtual_sim_card import live_card_snapshot
 
 
 def _guard(ok, detail):
@@ -97,7 +99,8 @@ class NativeSIMDMAStatusReceipt:
                 and self._regs(7) == 0x4000612C and type(self._regs(7)) is int
                 and self._regs(14) == 0x40000E93 and type(self._regs(14)) is int,
                 'accepted read is not the exact native IDLE status consumer')
-            self._receipt = capture_status_read(dma=self._dma(), sim_dma=self._sim(), card=self._card(),
+            self._receipt = capture_status_read(dma=self._dma(),
+                sim_dma=live_dma_snapshot(self._sim), card=live_card_snapshot(self._card),
                 address=address, width=width, value=value, pc=pc,
                 instruction_clock=cpu, device_tick=tick, ordinal=self._observed)
             self._invalidated = None
@@ -158,7 +161,7 @@ class OpaqueCompletedSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
     def read_override(self, address, width, *, pc, sp, r2=None):
         if not self.enabled or address != ADDRESS or pc != READ_PC:
             return None
-        engine = self._sim()
+        engine = live_dma_snapshot(self._sim)
         if type(engine) is dict and type(engine.get('accepted_starts')) is int and engine['accepted_starts'] == 0:
             return None  # The separate boot-only fence keeps its actual reset history.
         return super().read_override(address, width, pc=pc, sp=sp, r2=r2)
@@ -167,7 +170,7 @@ class OpaqueCompletedSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
         bus = self._bus()
         _guard(self._matches(bus, dict(coherent_memory=True, pending_flash_restores=0)),
                'ordinary coherent memory must have no pending mapped NOR restoration')
-        dma, engine, card = self._dma(), self._sim(), self._card()
+        dma, engine, card = self._dma(), live_dma_snapshot(self._sim), live_card_snapshot(self._card)
         _guard(type(bus.get('dma')) is dict and _digest(bus['dma']) == _digest(dma),
                'bus metadata must refer to the same actual retired reset-idle owner')
         flash = bus.get('flash')

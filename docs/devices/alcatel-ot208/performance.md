@@ -1,5 +1,51 @@
 # OT-208 performance evidence
 
+## Shared-window responsiveness and SIM history, 2026-11-28
+
+The OT-208 launcher polls SDL between CPU runs on the same thread. Its
+100,000-admission profile quantum allowed a single run to delay the next
+window update even when a device deadline cut the run short. Like the
+[OT-715 run loop](../../../src/ot715/machine.py), the unlimited OT-208
+window now alternates short CPU runs and host polling. It caps each request
+at 512 admissions. The model still schedules device deadlines and the
+launcher uses the configured quantum for headless and explicitly bounded
+diagnostic runs. The stopped window presents its status before the
+diagnostic files are written. Complete diagnostic JSON uses compact encoding.
+
+The busy native SIM logger spent much of its time copying the card and DMA
+histories to compare them with their captured entry proofs. The hot SIM
+status and logger checks now read current histories synchronously through
+the original owners, following the [OT-756 allocation reductions](../alcatel-ot715/ot756-to-ot715-optimization-guide.md#2-remove-allocation-from-current-validation-not-validation-itself).
+They still compare the full required fields and exact types. Custom snapshot
+callbacks use their original path, public snapshots remain detached and
+saved proofs own their copies. DMA configuration digests copy only the last
+transfer and setup fields they project. All earlier rows are read live.
+
+| Measured replay | Previous | Candidate |
+| --- | ---: | ---: |
+| Main-menu SDL poll gap, median / longest | 66.5 / 121.7 ms | 9.1 / 33.1 ms |
+| Busy SIM execution, two samples at the same profile quantum | 4.54 / 6.64 s | 3.92 / 3.46 s |
+| 137 retained DMA configuration digests, median | 1.943 s | 0.436 s |
+
+The SDL measurement used the dummy display, real external ALNL1 firmware
+and the same released TEST SIM main-menu archive. Both runs reached CPU
+210883270, device tick 372728224 and frame 63. The separate 45-quantum
+copy-versus-borrow controls compared the complete parsed diagnostics, exact
+trace files, SRAM and remapped RAM for both the main-menu and busy-SIM
+workloads. The two main-menu end-state archives also matched all 242
+entries after excluding the creation timestamp. All 137 configuration
+digests matched and the live DMA history compared equal before and after.
+
+The shorter slices still allow an expensive single operation to delay a
+window update. The busy SIM replay's longest sampled gap at 512 admissions
+was 607 ms, compared with 1,025 and 1,430 ms in the two full-quantum copying
+controls. An internal OK press and release at 512 admissions from the
+reported Searching save state still rendered native main-menu frame 62
+with RGB565 hash
+`9e214749b17508f852d46171eb71d2b6e0c3a9e3f4393410b1d0bb693ec34d80`.
+These are bounded replay results under local load. Evidence is external
+under `research/ot208-throughput-20261128`.
+
 ## Accepted-write observer, 2026-11-03
 
 **CONFIRMED profiling:** the first-keytone observer previously requested a

@@ -8,6 +8,8 @@ from .opaque_idle_emi_fence import (OpaqueIdleEMIFenceRead, ADDRESS, READ_PC, CL
     SAVED_RETURN, FLASH_POLICIES)
 from .retired_sim_dma_quiescence import (retired_engine_source, valid_source, guard,
     integer, digest, same, sha, STATUS_ADDRESS, STATUS_PC, READ_DISTANCE, COMMANDS)
+from .sim_dma import live_dma_snapshot
+from .virtual_sim_card import live_card_snapshot
 
 SP = 0x40007B9C
 RECEIPT_KEYS = {'address','width','value','pc','sp','instruction_clock','device_tick','ordinal',
@@ -98,7 +100,8 @@ class NativeRetiredSIMDMAStatusReceipt:
                 and integer(cpu,1) and integer(tick,1),
                 'only an already accepted native W32 status zero can seal this receipt')
             regs,frame,code=self._context(sp)
-            source=retired_engine_source(dma=self._dma(),sim_dma=self._sim(),card=self._card(),device_tick=tick)
+            source=retired_engine_source(dma=self._dma(), sim_dma=live_dma_snapshot(self._sim),
+                card=live_card_snapshot(self._card), device_tick=tick)
             self._receipt=dict(row,source=source,entry_registers=regs,frame_sha256=frame,native_code_sha256=code)
             self._invalidated=None
             return True
@@ -153,7 +156,7 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
     def read_override(self,address,width,*,pc,sp,r2=None):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:
             return None
-        engine,card=self._sim(),self._card()
+        engine,card=live_dma_snapshot(self._sim),live_card_snapshot(self._card)
         if (type(engine) is not dict or engine.get('accepted_starts')!=COMMANDS
                 or type(card) is not dict or card.get('pending_kind') is not None
                 or card.get('next_deadline') is not None):
@@ -161,7 +164,7 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
         return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
 
     def _metadata(self):
-        bus=self._bus();dma,engine,card=self._dma(),self._sim(),self._card()
+        bus=self._bus();dma,engine,card=self._dma(),live_dma_snapshot(self._sim),live_card_snapshot(self._card)
         guard(same(bus,dict(coherent_memory=True,pending_flash_restores=0))
             and type(bus.get('dma')) is dict and digest(bus['dma'])==digest(dma),
             'ordinary coherent bus and the unchanged DMA owner must agree')

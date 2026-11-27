@@ -6,6 +6,7 @@ Unstarted programming creates no transfer. Other channels/requests stay strict.
 from copy import deepcopy
 from hashlib import sha256
 import json
+from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -362,21 +363,27 @@ class SIMDMAChannel:
                'later DMA has no actual current INS token')
         return rows[-1]
 
+    @staticmethod
+    def _without_run_receipt(transfers):
+        # The outer list is local. Detach only the last row and its setup,
+        # whose post-configuration fields are absent from the original digest.
+        last = transfers[-1]
+        setup = dict(last['next_command_setup'])
+        for key in ('run_stop_pc', 'run_ack_pc', 'run_request_sha256'):
+            setup.pop(key, None)
+        transfers[-1] = dict(last, next_command_setup=setup)
+        return transfers
+
     def _later_configuration_history(self):
-        view=self.snapshot()
-        setup=view['completed_transfers'][-1]['next_command_setup']
-        setup.pop('run_stop_pc',None);setup.pop('run_ack_pc',None)
-        setup.pop('run_request_sha256',None)
+        view=live_dma_snapshot(self.snapshot)
+        view['completed_transfers'] = self._without_run_receipt(view['completed_transfers'][:])
         return _digest(view)
 
     def _historical_later_configuration(self,serial):
         """Hash-only projection of retained rows; never mutate/recreate a token."""
-        view=self.snapshot()
+        view=live_dma_snapshot(self.snapshot)
         rows=view['captured_writes'][:3*serial]
-        completed=view['completed_transfers'][:serial-1]
-        completed[-1]['next_command_setup'].pop('run_stop_pc',None)
-        completed[-1]['next_command_setup'].pop('run_ack_pc',None)
-        completed[-1]['next_command_setup'].pop('run_request_sha256',None)
+        completed=self._without_run_receipt(view['completed_transfers'][:serial-1])
         registers={hex(row['address']):row['value'] for row in rows}
         registers[hex(START)]=0
         view.update(captured_configuration_writes=len(rows),configured=True,captured_writes=rows,
@@ -1049,23 +1056,39 @@ class SIMDMAChannel:
                 if not idle.get('recent') or idle['recent'][-1]!=expected:
                     raise ValueError('Later SIM start lost the old idle owner\'s actual retirement receipt')
 
-    def snapshot(self):
+    def _snapshot(self, *, detached):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='CPU OUTPUTS ONLY: first SIM DMA5 configuration; no transfer/status/completion supplied',
             sequence_pending=False, captured_configuration_writes=len(self._records),
-            configured=len(self._records) >= 3 and len(self._records)%3 == 0, captured_writes=deepcopy(self._records),
+            configured=len(self._records) >= 3 and len(self._records)%3 == 0,
+            captured_writes=deepcopy(self._records) if detached else self._records,
             registers={hex(a): v for a, v in self._registers.items()},
             accepted_starts=len(self._completed) + int(self._active is not None),
             card_history_sha256=_digest(self._card_proof) if self._card_proof is not None else None,
             idle_history_sha256=_digest(self._idle_proof) if self._idle_proof is not None else None,
             transfer_memory_status_irq_completion='unimplemented; diagnostic')
         if self._active is not None or self._completed:
-            state.update(active_transfer=deepcopy(self._active), completed_transfers=deepcopy(self._completed),
+            state.update(active_transfer=deepcopy(self._active) if detached else self._active,
+                         completed_transfers=deepcopy(self._completed) if detached else self._completed,
                          next_deadline=self.next_deadline(),
                          policy='VIRTUAL local-card DMA: exact first byte/SINC/DREQ send after native START',
                          transfer_memory_status_irq_completion='first source-byte transfer only; derived RUN5/RLCT, retained STR; no DMA IRQ',
                          transfer_policy='VIRTUAL local-card DMA: first two source bytes after real START; no DMA IRQ')
         return state
 
+    def snapshot(self):
+        return self._snapshot(detached=True)
+
     def trace_snapshot(self):
         return self.snapshot()
+
+
+_DMA_SNAPSHOT = SIMDMAChannel.snapshot
+
+
+def live_dma_snapshot(snapshot):
+    """Borrow native DMA history for an immediate read-only proof."""
+    if (type(snapshot) is MethodType and snapshot.__func__ is _DMA_SNAPSHOT
+            and type(snapshot.__self__) is SIMDMAChannel):
+        return snapshot.__self__._snapshot(detached=False)
+    return snapshot()

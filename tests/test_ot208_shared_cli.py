@@ -97,6 +97,30 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
     assert len(list((tmp_path / 'frames').glob('*/frames.jsonl'))) == 2
 
 
+@pytest.mark.parametrize(('window', 'limit', 'expected'), [
+    (True, None, cli.INTERACTIVE_QUANTUM),
+    (True, '0', cli.INTERACTIVE_QUANTUM),
+    (True, '1', 100000),
+    (False, None, 100000),
+])
+def test_unlimited_window_uses_short_cooperative_steps(tmp_path, monkeypatch, window, limit, expected):
+    stub_machine(monkeypatch, FIRMWARE_SHA256)
+    install_window(monkeypatch, [None, 'close'])
+    run = cli.OT208Machine.run
+    observed = []
+
+    def record(machine, quanta, *, quantum):
+        observed.append((quanta, quantum))
+        return run(machine, quanta, quantum=quantum)
+
+    monkeypatch.setattr(cli.OT208Machine, 'run', record)
+    launch = arguments(tmp_path, window=window)
+    if limit is not None:
+        launch += ['--max-quanta', limit]
+    assert cli.main(launch) == 0
+    assert observed == [(1, expected)]
+
+
 def test_cli_host_preferences_are_separate_from_hardware_profile(tmp_path, monkeypatch):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     windows = install_window(monkeypatch, [None, 'close'])

@@ -11,6 +11,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 import struct
+from types import MethodType
 
 from phoneemu.errors import Trap
 from phoneemu.sim_card import LocalSIMProfile, SimCard
@@ -723,7 +724,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
         self._journal('write', address, value, pc)
         return True
 
-    def snapshot(self):
+    def _snapshot(self, *, detached):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_SHA256,
             policy='EMULATOR POLICY: local synthetic TEST SIM; virtual controller timing/status/reserved-zero representation',
             native_control_read_issued=self._issued, activation_epoch_started=self._armed,
@@ -736,20 +737,25 @@ class VirtualSIMCard(VirtualSIMNoATR):
             registers={hex(a): v for a, v in self._registers.items()},
             rx=list(self._rx), tx=list(self._tx), wire_remaining=len(self._wire),
             pending_kind=self._scheduled['kind'] if self._scheduled else None,
-            card=self.card.snapshot(), recent=deepcopy(list(self._history)),
+            card=self.card.snapshot(), recent=deepcopy(list(self._history)) if detached else list(self._history),
             physical_card_electrical_timing_and_network='UNKNOWN; no credentials, radio service or authentication supplied',
             unimplemented='PPS, DMA, warm reset, late adoption and unknown registers stay diagnostic')
         if self.card.config.get('ot208_file_fixture') == CARD_FILE_FIXTURE:
             state['local_card_file_fixture'] = CARD_FILE_FIXTURE
         if self._dma_request is not None:
-            state['dma_request'] = deepcopy(self._dma_request)
+            state['dma_request'] = deepcopy(self._dma_request) if detached else dict(self._dma_request)
             legacy=state['dma_request'].get('legacy_activation')
             if legacy is not None:
+                if not detached:
+                    state['dma_request']['legacy_activation'] = legacy = dict(legacy)
                 legacy['frame']=legacy['frame'].hex()
             state['unimplemented'] = 'PPS, receive/later DMA, warm reset, late adoption and unknown registers stay diagnostic'
         if self._phone_shutdown is not None:
-            state['phone_shutdown'] = deepcopy(self._phone_shutdown)
+            state['phone_shutdown'] = deepcopy(self._phone_shutdown) if detached else self._phone_shutdown
         return state
+
+    def snapshot(self):
+        return self._snapshot(detached=True)
 
     def validate_state(self):
         """Pure archive validation: retain histories, never start or replay work."""
@@ -995,3 +1001,14 @@ class VirtualSIMCard(VirtualSIMNoATR):
         state = self.snapshot()
         state['recent'] = state['recent'][-4:]
         return state
+
+
+_CARD_SNAPSHOT = VirtualSIMCard.snapshot
+
+
+def live_card_snapshot(snapshot):
+    """Borrow current local-card history for an immediate read-only proof."""
+    if (type(snapshot) is MethodType and snapshot.__func__ is _CARD_SNAPSHOT
+            and type(snapshot.__self__) is VirtualSIMCard):
+        return snapshot.__self__._snapshot(detached=False)
+    return snapshot()

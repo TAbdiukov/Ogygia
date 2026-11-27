@@ -13,6 +13,9 @@ from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
 from ot208.opaque_sim_t0_diagnostics import (
     OpaqueSIMT0Diagnostics, BASE, STATUS_PC, DEBUG_PC, GATE_PC, FRAME_SP, PATH, UNKNOWN_OFFSETS)
+from ot208.opaque_sim_diagnostics import _same
+from ot208.sim_dma import live_dma_snapshot
+from ot208.virtual_sim_card import live_card_snapshot
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
@@ -32,6 +35,31 @@ def actual():
     assert machine.cpu.reg(15) == STATUS_PC and machine.instruction_clock() == 86030330
     assert machine.device_clock() == 97555412
     return SimpleNamespace(machine=machine, firmware=image, archive=archive, profile=profile)
+
+
+def test_live_sim_proofs_are_fresh_and_full_public_snapshots_stay_detached(actual):
+    card, dma = actual.machine.virtual_sim_card, actual.machine.sim_dma
+    card_before, dma_before = card.snapshot(), dma.snapshot()
+    assert _same(live_card_snapshot(card.snapshot), card_before)
+    assert _same(live_dma_snapshot(dma.snapshot), dma_before)
+    assert live_dma_snapshot(dma.snapshot)['captured_writes'] is dma._records
+    assert card_before['recent'][0] is not card._history[0]
+    assert dma_before['captured_writes'][0] is not dma._records[0]
+
+    # Mutating an isolated capture's actual owner must invalidate the cached
+    # entry proof even when Python's ordinary scalar equality would accept it.
+    row = dma._records[0]
+    width = row['width']
+    try:
+        row['width'] = float(width)
+        assert not _same(live_dma_snapshot(dma.snapshot), dma_before)
+    finally:
+        row['width'] = width
+    assert _same(live_dma_snapshot(dma.snapshot), dma_before)
+
+    alternate = {'custom': True}
+    assert live_dma_snapshot(lambda: alternate) is alternate
+    assert live_card_snapshot(lambda: alternate) is alternate
 
 
 @pytest.fixture

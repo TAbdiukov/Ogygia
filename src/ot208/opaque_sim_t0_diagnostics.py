@@ -9,7 +9,8 @@ from copy import deepcopy
 from .opaque_sim_diagnostics import OpaqueSIMDiagnostics, _guard, _matches, _same, _signature
 from .opaque_sim_status import SIM_STACK, SIM_STACK_SIZE, SIM_ENTRY
 from .provisioning import UNLOCKED_SHA256
-from .sim_dma import captured_sim_frame,native_sim_frame
+from .sim_dma import captured_sim_frame, live_dma_snapshot, native_sim_frame
+from .virtual_sim_card import live_card_snapshot
 
 
 BASE = 0x80140000
@@ -263,7 +264,8 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
         _guard(self._write_index == len(self._writes) or self._writes[self._write_index][0] != self._last_pc,
                'an actual logger stack store was not observed')
         _guard(not self._read_permits, 'an allowed opaque stack copy was not observed')
-        _guard(_same(self._sim(), self._proof) and _same(self._virtual(), self._virtual_proof),
+        _guard(_same(live_card_snapshot(self._sim), self._proof)
+               and _same(live_dma_snapshot(self._virtual), self._virtual_proof),
                'card or DMA history changed during the diagnostic window')
         self._last_pc = pc
         offsets = {0x081CA368: 0, 0x081CA37A: -24, 0x08128242: -100}
