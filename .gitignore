@@ -4,6 +4,7 @@
 /dist/
 /.venv/
 /artifacts/
+/docs/devices/alcatel-ot756/factory-url-payloads.zip
 *.uartdump/
 __pycache__/
 *.pyc

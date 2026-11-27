@@ -39,6 +39,13 @@ file with the same prefix. Each table entry returned the expected factory
 file in direct native loader checks. Display, playback, and export remain
 untested by these checks.
 
+[Download the local factory files ZIP](factory-url-payloads.zip). It contains
+the 13 distinct payloads from all 14 addresses and a `manifest.json` mapping
+each address to its file, original storage location, MIME type, size, and
+SHA-256. Both GulosTale addresses point to one copy of the JAR. The archive
+was recovered from the supplied firmware and sits beside this report in
+the local checkout. The archive is excluded from Git.
+
 ## Scope
 
 Access means the browser's original local-resource function returned a
@@ -104,6 +111,73 @@ descriptor lookup. The later snapshot reached native MIME lookup
 and returned the JAR and media bodies. This difference was between
 controlled emulator states. The complete higher-level Java loads also
 needed a larger execution budget than the direct content calls.
+
+## Viewing and saving loaded content
+
+Openwave dispatches the loaded body by its MIME type. The handset manual
+describes **Save Items** for images and sounds, and a separate **Snapshot**
+action for the displayed screen. It also describes media downloads into
+Media Album and Java downloads through the application workflow. The
+documented actions and firmware branches traced here provide no raw or
+hex view. See §§11.5, 12.6 and 14.3 of the
+[OT-756 manual](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf).
+
+| Response type | Normal handling | Native Save As result |
+| --- | --- | --- |
+| MIDI (`audio/midi`) | Typed media handling with the audio flag set. | Accepts native type 4. Builds a `.MID` path. |
+| 3GP (`video/3gpp`) | Typed media handling. | Accepts native type 19. Builds a `.3GP` path. |
+| JAR (`application/java-archive`) | Stages a Java archive through the MIDP application download workflow. | Rejects before creating a file. |
+| JAD (`text/vnd.sun.j2me.app-descriptor`) | Parses and validates the Java descriptor through the Java download workflow. | Rejects before creating a file. |
+| Generic binary (`application/octet-stream`) | Reaches the unsupported-content branch in the traced document dispatcher. | Rejects before creating a file. |
+
+Save As uses a source name or label for the basename. The native name
+callback strips its suffix, and the media path builder adds the suffix
+for the MIME-selected storage type. Direct calls with the suggested
+names `tada.bin`, `Blind.raw`, and `OK.tmp` produced
+`/UD/INBOX/tada.MID`, `/UD/INBOX/Blind.3GP`, and `/UD/INBOX/OK.GIF`.
+These are the staging paths. Changing the suggested name did not change
+the file type or introduce a generic binary save.
+
+The MIDI data callback and native close both succeeded in a disposable
+phone instance. Reopening the staged `tada.MID` through the original
+filesystem returned all 192 original bytes. This verifies the typed
+byte copy and file readback in that instance. No NOR program or erase
+completed, so the check covers staging before persistent storage.
+The 3GP data callback opened `/UD/INBOX/Blind.3GP` and accepted three
+8,192-byte chunks. The fourth call reached the probe's execution limit
+while scanning NOR metadata. Full clip readback remains unverified.
+
+The factory `gulostale.JAD` URL in the earlier lookup test returned JAR
+bytes. The JAD row above covers a response with the actual JAD MIME type.
+The native Java installer handoff is present, while installation from
+one of the local URLs and the menu steps for saving those particular
+objects remain unverified.
+
+### Native handling evidence
+
+- The local response at `0x03EF1900` uses `0x03EB4C94` to classify its
+  MIME, then reaches the response dispatcher at `0x03F32808`. The MIDI
+  class 41 and 3GP class 54 use the media branch at `0x03EC71B0`. JAR
+  class 1 and JAD class 28 go to `0x03EC6FC0` and `0x03EC6F04`. Those
+  Java handlers use typed staging and can queue `internal:midpota/jad`.
+  Descriptor processing calls the native Java module for its property
+  list and validation.
+- The Save As action dispatcher `0x03EF4C64` calls `0x03F5EDA8` for
+  the selected item. The callback table at `0x03F7BB8C` identifies
+  `saveas.name` at `0x03E74A86`, `saveas.content` at `0x03E74B54`,
+  and `saveas.data` at `0x03E74C04`. The header callback rejects JAD
+  type 35 and JAR type 36 with `-102`. The data callback uses the media
+  creator at `0x03C43648` via `0x03E737F4` and writes bytes through
+  `0x03C444FE`. The path builder at `0x03C417DA` selects the suffix.
+- Controlled calls to the unchanged MIME classifier, Save As callbacks
+  and path builder used the later initialized browser snapshot below.
+  The results are in `save-handler-validation/callbacks.json` and
+  `save-path-validation/callbacks.json` in the ignored audit directory.
+  These calls used scratch state and completed no NOR programs or erases.
+  The MIDI write and readback and the bounded 3GP write are in
+  `save-midi-readback/callbacks.json` and
+  `save-video-readback/callbacks.json`. The latter recorded 328 native
+  NOR operations in the disposable instance before the budget ended.
 
 ## Lookup limits
 
