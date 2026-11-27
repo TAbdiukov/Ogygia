@@ -145,6 +145,85 @@ The results are in `wmlscript-java-read/`, `wmlscript-java-link-read/`,
 `wmlscript-jad-response-control/`, each with a `results.json` in the
 ignored audit directory.
 
+## WMLScript routes to local JARs
+
+The retest ran compiled WMLScript through the original firmware on
+fresh copies of the initialized browser snapshot. It used factory
+GulosTale in ROM, the GulosTale link in `/UD/JAVA`, and SpeedDevils
+stored directly in NOR. The probes traced native opens, MIME comparisons,
+VM values and normal navigation. They used no keypresses or Save As.
+
+### URL inspection and resolution
+
+| Operation | Native script result |
+| --- | --- |
+| `URL.isValid` on the factory JAR URL and a missing JAR in the same directory | Both returned true. Neither opened a file or queued a request. |
+| `URL.getScheme` and `URL.getPath` on the factory JAR URL | Returned `file` and `/SDM/UD/JAVA/gulostale.JAR`. Neither opened a file. |
+| `URL.resolve("file:/SDM/UD/JAVA/", "gulostale.JAR")` | Returned `file:SDM/UD/JAVA/gulostale.JAR`, with the leading slash missing. |
+| `URL.loadString` on that resolved URL with `text/plain` | Looked up `SDM/UD/JAVA/gulostale.dsc` and returned integer 33 before MIME comparison. The missing-JAR control also returned 33. |
+
+The first three functions inspect or build URL strings. The syntax
+result alone gives no evidence that a file exists. The resolved form
+failed lookup before the response MIME gate. [WMLScript standard libraries, §§10.1–10.5 and 10.11](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf)
+
+### Text loading and string conversion
+
+| Request strategy | Native result |
+| --- | --- |
+| Factory JAR with `application/java`, `application/java-archive` or `application/octet-stream` | Invalid value before queueing any request. |
+| Factory JAR with `text/plain`, or its extensionless URL with `text/html` | Opened `gulostale.JAR`. The response check compared `application/java` with the requested text MIME and returned integer 406 with no body. |
+| Rebuilt the absolute URL with `"file:" + URL.getPath(url)`, then requested `text/plain` | Opened the factory JAR and returned integer 406 with no body. |
+| `String.toString` applied to the text fetch result | Returned the three-character string `406`. |
+| SpeedDevils `file:/UD/JAVA/56183B5F.JAR` with `application/java` | Invalid value before queueing any request. |
+| SpeedDevils or the GulosTale link `file:/UD/JAVA/A5173381.JAR` with `text/plain` | Opened each NOR path. Both compared `application/java` with `text/plain` and returned integer 406 with no body. |
+
+The stock XHTML control returned all 1,922 original bytes as a VM string
+through the same library and response path. Its first run exhausted the
+smaller worker budget before the successful retry. Both NOR text requests
+used disposable writable storage and recorded zero completed NOR
+operations. The tested JAR rejections occurred at argument validation
+or MIME comparison, before VM string allocation.
+[WMLScript standard libraries, §§9.15 and 10.14](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf)
+
+### Browser navigation
+
+`WMLBrowser.go` returned an empty string and recorded the navigation
+URL. After the VM completed, the probe ran the original script cleanup,
+navigation and file worker. The XHTML control reached the document
+dispatcher as `text/html`. The ROM GulosTale and NOR SpeedDevils URLs
+each reached it with status 200, MIME class 1, and header MIME
+`application/java-archive`. Browser body lengths were 108,981 and
+112,211 bytes. Both probes stopped on entry to the Java download handler
+at `0x03EC6FC0`, before installation. The script's response body slot
+stayed empty.
+
+The first SpeedDevils navigation reached its JAR open and exhausted
+the call budget at PC `0x00016122` before MIME dispatch. The successful
+retry used disposable writable NOR and a larger call budget.
+
+The navigation dispatcher uses the response header MIME. The text fetch
+callback compares the canonical name for class 1, `application/java`.
+Both identify the same archive route. The native `go` handler
+`0x03F2120C` records the URL through `0x03EF5AC0`, and navigation resumes
+through `0x03F4EAB8`. [WMLScript standard libraries, §11.3](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf#page=45)
+
+### Registered VM interfaces
+
+The native library lookup at `0x03F0C524` walks the descriptor array at
+`0x03FBF58C`. It exposes Lang, Float, String, URL, WMLBrowser, Dialogs
+and WTAPublic. `loadString` is the only URL entry that loads a body.
+The registered libraries expose no binary stream, range read or JAR
+metadata reader. Browser variables hold script values. The separate
+external-call instruction invokes a named function in a WMLScript
+compilation unit and returns the function result.
+[WMLScript language, §10.5.2.6](https://www.openmobilealliance.org/tech/affiliates/wap/wap-193-wmlscript-20001025-a.pdf)
+
+The URL and text-fetch traces are in `wmlscript-jar-strategies/`
+(`helpers.json`, `factory.json`, `followup.json` and `nor.json`).
+Navigation traces are in `wmlscript-jar-go/`, `wmlscript-jar-go-nor/`
+and `wmlscript-jar-go-nor-writable/`, each with a `results.json`.
+These paths are under the ignored audit directory.
+
 ## Native script evidence
 
 - The script initializer at `0x03EF5C80` validates the compiled program
