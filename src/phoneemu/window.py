@@ -1163,29 +1163,52 @@ class SharedPhoneWindow:
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         try:
             self.present()
-            png = BytesIO()
-            self.pg.image.save(self.screen, png, 'screenshot.png')
+            screens = ('main', 'secondary') if self.secondary_rect is not None else ('main',)
+            images = {}
+            for name in screens:
+                frame = self.display.frames.get(name)
+                if frame is None:
+                    continue
+                image = frame.image
+                if self.rotation:
+                    image = image.rotate(-self.rotation, expand=True)
+                png = BytesIO()
+                image.save(png, format='PNG')
+                images[name] = png.getvalue()
+            if not images:
+                self.set_notice('No LCD frame available to capture.')
+                return
+
             directory = self.output_dir / 'screenshots'
             directory.mkdir(parents=True, exist_ok=True)
             for number in count(1):
                 suffix = f'-{number}' if number > 1 else ''
-                path = directory / f'screenshot-{stamp}{suffix}.png'
-                try:
-                    stream = path.open('xb')
-                except FileExistsError:
+                stem = f'screenshot-{stamp}{suffix}'
+                targets = {'main': directory / f'{stem}.png',
+                           'secondary': directory / f'{stem}-secondary.png'}
+                if any(path.exists() for path in targets.values()):
                     continue
+                paths = []
                 try:
-                    with stream:
-                        stream.write(png.getbuffer())
-                except OSError:
-                    path.unlink(missing_ok=True)
+                    for name, png in images.items():
+                        path = targets[name]
+                        with path.open('xb') as stream:
+                            paths.append(path)
+                            stream.write(png)
+                except OSError as error:
+                    for path in paths:
+                        path.unlink(missing_ok=True)
+                    if isinstance(error, FileExistsError):
+                        continue
                     raise
                 break
         except (OSError, self.pg.error) as error:
             self.set_notice(f'Cannot save screenshot: {error}', timeout=None)
         else:
-            self.set_notice(f'Saved screenshot: {path.name}')
-            print(f'[emulator] Screenshot saved to {path.absolute()}', flush=True)
+            notice = f'Saved screenshot: {paths[0].name}' if len(paths) == 1 else 'Saved screenshots of both LCDs.'
+            self.set_notice(notice)
+            for path in paths:
+                print(f'[emulator] Screenshot saved to {path.absolute()}', flush=True)
 
     def set_file_transfer(self, progress):
         """Present device-owned facts; this never advances or cancels a transfer."""

@@ -159,11 +159,13 @@ Host menu shortcuts never emit phone contacts. See
 ## Menu bar
 
 - **File** offers **Take screenshot (F12)** alongside opening another ROM
-  and closing the emulator. Screenshots use the rendered window at its
-  current size and rotation. The File menu closes before capture. PNGs are
-  saved in `screenshots` under the run output folder with local timestamps
-  in their filenames, including when emulation is stopped. The status row
-  confirms the save, and the console prints the full path.
+  and closing the emulator. Each visible LCD with a firmware frame gets a
+  PNG at native resolution in the current rotation. The W5200's secondary
+  LCD gets a separate file with the same timestamp and a `-secondary`
+  suffix. The File menu closes before capture. PNGs are saved in
+  `screenshots` under the run output folder with local timestamps in their
+  filenames, including when emulation is stopped. The status row confirms
+  the save, and the console prints the full paths.
   The platform file chooser
   starts no new phone until the current runtime has saved storage and completed
   cleanup. Detection is fresh: the selected ROM does not inherit the old phone's

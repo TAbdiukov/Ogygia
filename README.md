@@ -107,9 +107,9 @@ is off by default and uses the phone's original text routines. Menu guides
 display instructions only; they do not send keys or change phone settings.
 See the [shared-window guide](docs/shared/shared-host-window.md).
 
-Screenshots capture the displayed emulator window and go in the
-`screenshots` subdirectory of the run's output folder. Filenames use
-the local date and time.
+Screenshots save a PNG for each visible LCD with a firmware frame, at its
+native resolution in the current rotation. They go in the `screenshots`
+subdirectory of the run's output folder. Filenames use the local date and time.
 
 Save slots live at
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`,

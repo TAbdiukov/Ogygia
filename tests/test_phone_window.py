@@ -81,27 +81,28 @@ def post(ui, kind, **fields):
     return ui.poll()
 
 
-def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch, tmp_path):
-    class FixedClock:
-        @staticmethod
-        def now():
-            return datetime(2026, 11, 27, 14, 35, 9, 123456)
+@pytest.fixture
+def screenshot_stamp(monkeypatch):
+    fixed = datetime(2026, 11, 27, 14, 35, 9, 123456)
+    monkeypatch.setattr('phoneemu.window.datetime', SimpleNamespace(now=lambda: fixed))
+    return 'screenshot-20261127-143509-123456'
 
-    monkeypatch.setattr('phoneemu.window.datetime', FixedClock)
+
+def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, screenshot_stamp, tmp_path):
     pg = ui.pg
-    expected = pg.image.tobytes(ui.screen, 'RGB')
+    expected = ui.display.frames['main'].image
     assert post(ui, pg.KEYDOWN, scancode=pg.KSCAN_F12, unicode='a') == []
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, unicode='a') == []
     assert post(ui, pg.KEYDOWN, key=pg.K_F12, repeat=True) == []
     assert post(ui, pg.KEYUP, key=pg.K_F12) == []
 
-    stamp = 'screenshot-20261127-143509-123456'
+    stamp = screenshot_stamp
     folder = tmp_path / 'screenshots'
     first = folder / f'{stamp}.png'
     assert list(folder.iterdir()) == [first]
     with Image.open(first) as image:
-        assert image.format == 'PNG' and image.size == ui.screen.get_size()
-        assert image.convert('RGB').tobytes() == expected
+        assert image.format == 'PNG' and image.size == expected.size
+        assert image.convert('RGB').tobytes() == expected.tobytes()
 
     ui.set_notice('')
     assert post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_tabs['file'].center) == []
@@ -112,7 +113,54 @@ def test_f12_and_file_menu_save_unique_timestamped_pngs(ui, monkeypatch, tmp_pat
     assert not ui.menu_open and not ui.host_commands and not ui.keymap.pressed
     assert sorted(path.name for path in folder.iterdir()) == [f'{stamp}-2.png', f'{stamp}.png']
     with Image.open(folder / f'{stamp}-2.png') as image:
-        assert image.convert('RGB').tobytes() == expected
+        assert image.size == expected.size and image.convert('RGB').tobytes() == expected.tobytes()
+
+
+def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
+        tmp_path, monkeypatch, screenshot_stamp):
+    from w5200.display import Display, PygameUI
+
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    display = Display({'scale': 2, 'dump_frames': False, 'startup_logo': False}, tmp_path)
+    display.capture(lambda _, size: (b'\x03\x72' * size)[:size])
+    display.capture(lambda _, size: (b'\x29\xb1' * size)[:size], secondary=True)
+    ui = PygameUI(display)
+    try:
+        ui.rotate_image(1)
+        ui.menu_open, ui.menu_group = True, 'file'
+        ui.dirty = True
+        pg = ui.pg
+        folder = tmp_path / 'screenshots'
+        stamp = screenshot_stamp
+        # An existing secondary file must never get paired with a new main file.
+        folder.mkdir()
+        existing = folder / f'{stamp}-secondary.png'
+        existing.write_bytes(b'existing screenshot')
+        assert post(ui, pg.KEYDOWN, key=pg.K_F12) == []
+        assert post(ui, pg.KEYUP, key=pg.K_F12) == []
+        assert sorted(path.name for path in folder.iterdir()) == [
+            f'{stamp}-2-secondary.png', f'{stamp}-2.png', existing.name]
+        assert existing.read_bytes() == b'existing screenshot'
+        for name, suffix in (('main', ''), ('secondary', '-secondary')):
+            expected = display.frames[name].image.rotate(-90, expand=True).convert('RGB')
+            with Image.open(folder / f'{stamp}-2{suffix}.png') as image:
+                assert image.format == 'PNG' and image.size == expected.size
+                assert image.convert('RGB').tobytes() == expected.tobytes()
+
+        ui.set_option('display.show_secondary', False, notify=False)
+        assert post(ui, pg.KEYDOWN, key=pg.K_F12) == []
+        assert (folder / f'{stamp}-3.png').is_file()
+        assert len(list(folder.iterdir())) == 4
+    finally:
+        ui.close()
+
+
+def test_screenshot_waits_for_an_lcd_frame(ui, tmp_path):
+    ui.display.frames.clear()
+    assert post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F12) == []
+    assert ui.notice == 'No LCD frame available to capture.'
+    assert not (tmp_path / 'screenshots').exists()
 
 
 def test_screenshot_failure_is_a_host_notice(ui, tmp_path):
