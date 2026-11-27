@@ -1,6 +1,6 @@
 # OT-208 shared host window
 
-Normal `ot208 --window` and shared-launcher OT-208 sessions now use
+Normal OT-208 sessions use
 `phoneemu.window.SharedPhoneWindow` through `ot208.shared_window`. The former
 diagnostic `OT208Window` and physical-F3 probe retain their historical bindings
 for reproducible evidence; they are not the normal launch interface.

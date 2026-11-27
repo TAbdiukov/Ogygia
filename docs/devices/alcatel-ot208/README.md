@@ -8,11 +8,9 @@ unlocked ALNL1 package to continue past protected startup.
 
 The runner executes the supplied external image from reset through its own
 bootstrap and renders the authentic 128x128 ALCATEL startup logo. Native RAM
-copies/clears, panel commands and framebuffer hashes are asserted. Supplying
-the recognized locked image opens the shared phone window by default. The
+copies/clears, panel commands and framebuffer hashes are asserted. The
 terminal identifies the locked image at launch. After the native logo appears,
-the window keeps it visible and reports the support limit. Use `--headless`
-for capture runs without a window. The unlocked run completes
+the window keeps it visible and reports the support limit. The unlocked run completes
 all five encoded frames of its [native startup animation](post-logo-animation.md)
 and reaches the [native no-SIM standby screen](no-sim-standby.md), “Plaats SIM”
 with Opties/SOS. Internal contacts reach normal native key preprocessing;
@@ -192,9 +190,15 @@ bundled unlocked compatibility profile when no explicit profile is supplied.
 Use `--config profiles/ot208-unlocked.toml` to select that profile explicitly.
 
 ```powershell
-python run.py "C:\firmware\OT208_ALNL1_Unlocked" --sim --window
-.\w5200emu-release.exe "C:\firmware\OT208_ALNL1_Unlocked.7z" --sim --window
+python run.py "C:\firmware\OT208_ALNL1_Unlocked" --sim
+.\w5200emu-release.exe "C:\firmware\OT208_ALNL1_Unlocked.7z" --sim
 ```
+
+The shared phone window opens by default with either firmware variant.
+`--window` requests it explicitly and `--headless` runs without it.
+With the recognized locked image, the terminal lists and ignores
+`--sim`, `--no-sim`, `--operator-name`, durable-storage options, and
+`--stop-at no-sim-ready` when supplied. Boot proceeds to the native logo.
 
 Its clear SECRO data comes only from the supplied external package. Virtual
 storage supports firmware-created records and a native-validated virtual test
@@ -244,7 +248,7 @@ menu route; no code is required. Directly below it, **Change language…** shows
 the concise [English instructions](language-instructions.md). See also the
 [no-SIM guide](no-sim-instructions.md).
 
-`--window` uses the [shared phone host interface](shared-host-window.md),
+The [shared phone host interface](shared-host-window.md) opens by default,
 showing original RGB pixels with the native contact map.
 For the unlocked variant, Enter=OK, F5/F6=softkeys, F7=Star, F8=Hash,
 F10/F11=Send/End, arrows=navigation, Escape=End and number-row scancodes=digits. The

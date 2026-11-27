@@ -58,8 +58,8 @@ def build_parser():
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
-                        help='Insert the configured local test SIM at reset (default profile NTS)')
-    parser.add_argument('--operator-name', help='Set the local SIM operator name in the configured profile')
+                        help='Insert the configured local test SIM at reset (unlocked firmware, default profile NTS)')
+    parser.add_argument('--operator-name', help='Set the local SIM operator name (unlocked firmware)')
     parser.add_argument('--host-config', type=Path, help='Editable shared host settings JSON/TOML')
     parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
     parser.add_argument('--mute', action='store_true', help='Disable host sound playback')
@@ -77,13 +77,32 @@ def build_parser():
     parser.add_argument('--trace', default='boot,mmio,assertion,cpu,lcd,input')
     parser.add_argument('--stop-at', choices=('first-frame', 'first_native_frame', 'no-sim-ready'))
     display = parser.add_mutually_exclusive_group()
-    display.add_argument('--window', action='store_true')
-    display.add_argument('--headless', action='store_true')
+    display.add_argument('--headless', action='store_true', help='Run without the shared phone window')
+    display.add_argument('--window', action='store_false', dest='headless',
+                         help='Open the shared phone window (default)')
     parser.add_argument('--scale', type=_scale, default='auto')
     parser.add_argument('--capture-limit', type=int, default=64)
     parser.add_argument('--exit-on-stop', action='store_true',
                         help='Close a window immediately at a diagnostic or milestone')
     return parser
+
+
+def _ignore_locked_options(args):
+    """Drop launch options that cannot take effect before the locked logo cap."""
+    ignored = tuple(option for option in (
+        ('--sim' if args.sim else '--no-sim') if args.sim is not None else None,
+        '--operator-name' if args.operator_name is not None else None,
+        '--storage/--nvram' if args.storage is not None else None,
+        '--storage-read-only/--read-only-nvram' if args.storage_read_only else None,
+        '--stop-at no-sim-ready' if args.stop_at == 'no-sim-ready' else None,
+    ) if option is not None)
+    if not ignored or not is_original(args.firmware):
+        return ()
+    args.sim = args.operator_name = args.storage = None
+    args.storage_read_only = False
+    if args.stop_at == 'no-sim-ready':
+        args.stop_at = None
+    return ignored
 
 
 def _save_diagnostic(machine, diagnostic, output, profile):
@@ -191,13 +210,12 @@ def _main(argv=None, *, retain_machine=None):
         if args.config is None and not explicit_variant and is_unlocked(args.firmware):
             args.config = definition_directory().parent / 'profiles' / 'ot208-unlocked.toml'
         _validate_capture_paths(args)
+        ignored_locked_options = _ignore_locked_options(args)
         profile = load_profile(args.config, args.overrides,
                                sim_inserted=args.sim, operator_name=args.operator_name)
-        if profile.variant == 'original' and not args.headless and not args.window:
-            args.window = is_original(args.firmware)
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
-        interface_requests = at_requests(args, 'alcatel-ot208', headless=not args.window)
+        interface_requests = at_requests(args, 'alcatel-ot208', headless=args.headless)
         if args.storage_read_only and args.storage is None:
             raise ValueError('--storage-read-only requires --storage')
         if args.storage is not None and (profile.variant != 'alnl1-unlocked' or profile.nvram_policy != 'virtual'):
@@ -258,8 +276,11 @@ def _main(argv=None, *, retain_machine=None):
                 # Launch policy only: direct machine callers retain strict bring-up.
                 machine.stop_at = 'first_native_frame'
                 print(LOCKED_FIRMWARE, flush=True)
+                if ignored_locked_options:
+                    print('Ignored for locked OT-208 firmware: ' + ', '.join(ignored_locked_options)
+                          + '. The locked image stops at its startup logo.', flush=True)
                 trace('boot', 'locked_firmware', message=LOCKED_FIRMWARE,
-                      automatic=args.stop_at is None)
+                      automatic=args.stop_at is None, ignored_options=ignored_locked_options)
             def report_locked_logo():
                 print(LOCKED_SUPPORT_LIMIT, flush=True)
                 trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
@@ -321,7 +342,7 @@ def _main(argv=None, *, retain_machine=None):
                 checkpoint = NoSIMReadyCheckpoint(machine)
             if retain_machine is not None:
                 retain_machine(machine)
-            if args.window:
+            if not args.headless:
                 from .shared_window import OT208SharedWindow
                 window = OT208SharedWindow(machine, scale=args.scale, host_settings=host_settings,
                     output_dir=args.output,

@@ -12,24 +12,31 @@ from ot208.profile import OT208Profile, load_profile
 from phoneemu.savestates import load_state
 from phoneemu.sim_card import LocalSIMProfile
 from tests.test_ot208_launch_policy import arguments, stub_machine
+from tests.test_ot208_shared_cli import install_window
 from w5200.models.lg_w5200.profile import DEFAULT as LG_DEFAULT
 
 
 ACTIVE = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
 
 
-def test_sim_option_inserts_the_same_nts_profile_as_w5200(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('headless', [True, False])
+def test_sim_option_inserts_the_same_nts_profile_as_w5200(tmp_path, monkeypatch, capsys, headless):
     machines = stub_machine(monkeypatch, '1' * 64)
+    windows = install_window(monkeypatch, [None, 'close'])
     args = arguments(tmp_path, stop_at='first-frame')
+    if not headless:
+        args.remove('--headless')
     assert cli.main(args + ['--config', str(ACTIVE), '--sim']) == 0
     machine, = machines
+    assert len(windows) == (0 if headless else 1)
     profile = machine.profile
     assert profile.sim_policy == 'virtual-card'
     assert profile.sim_shutdown_policy == profile.sim_retry_policy == 'strict'
     shared = asdict(LocalSIMProfile())
     assert shared == {name: LG_DEFAULT['sim'][name] for name in shared}
     assert profile.snapshot()['sim'] == dict(shared, inserted=True)
-    assert 'Local SIM profile: NTS' in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert 'Local SIM profile: NTS' in output and 'Ignored for locked' not in output
 
 
 def test_configured_sim_uses_shared_fields_and_cli_can_change_presence_and_name(tmp_path):

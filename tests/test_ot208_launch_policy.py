@@ -157,7 +157,6 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
     launch = arguments(tmp_path, window=True)
     if not explicit_window:
         launch.remove('--window')
-        monkeypatch.setattr(cli, 'is_original', lambda path: True)
     assert cli.main(launch) == 0
     window, = windows
     assert window.statuses == [cli.STARTING_WINDOW_STATUS, cli.LOCKED_WINDOW_STATUS]
@@ -191,14 +190,23 @@ def test_long_locked_status_is_fully_visible_outside_native_pixels(monkeypatch):
         window.close()
 
 
-def test_real_original_normal_cli_stops_cleanly_at_logo_without_stop_option(tmp_path, capsys):
+@pytest.mark.parametrize('headless', [False, True])
+def test_real_original_normal_cli_stops_cleanly_at_logo_with_sim_options(tmp_path, monkeypatch, capsys, headless):
     value = os.environ.get('OT208_FIRMWARE')
     if not value:
         pytest.skip('OT208_FIRMWARE external original image is not configured')
     from PIL import Image
-    assert cli.main([value, '--headless', '--output', str(tmp_path)]) == 0
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    storage = tmp_path / 'existing-phone.nv'
+    storage.write_bytes(b'keep existing storage')
+    flags = ['--headless', '--no-sim'] if headless else ['--sim', '--exit-on-stop']
+    assert cli.main([value, '--output', str(tmp_path), *flags, '--operator-name', 'Lab',
+                     '--nvram', str(storage), '--read-only-nvram', '--stop-at', 'no-sim-ready']) == 0
+    assert storage.read_bytes() == b'keep existing storage'
     diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
     assert diagnostic['firmware_sha256'] == FIRMWARE_SHA256
+    assert diagnostic['settings']['sim_policy'] == 'strict' and 'sim' not in diagnostic['settings']
     assert diagnostic['result'] == 'first_native_frame' and diagnostic['error'] is None
     assert diagnostic['registers']['registers'][15] == 0x081A3010
     assert diagnostic['automatic_logo_cap'] is True
@@ -208,4 +216,8 @@ def test_real_original_normal_cli_stops_cleanly_at_logo_without_stop_option(tmp_
     assert Image.open(frames / 'first-frame.png').size == (128, 128)
     assert hashlib.sha256((frames / 'first-frame.rgb565').read_bytes()).hexdigest() == \
         '00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885'
-    assert cli.LOCKED_SUPPORT_LIMIT in capsys.readouterr().out
+    output = capsys.readouterr().out
+    warning = next(line for line in output.splitlines() if line.startswith('Ignored for locked OT-208 firmware:'))
+    assert all(option in warning for option in ('--no-sim' if headless else '--sim',
+               '--operator-name', '--nvram', '--read-only-nvram', '--stop-at no-sim-ready'))
+    assert output.index(cli.LOCKED_FIRMWARE) < output.index(warning) < output.index(cli.LOCKED_SUPPORT_LIMIT)

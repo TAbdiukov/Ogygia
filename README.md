@@ -54,7 +54,8 @@ is absent by default. Source audio may require a local decoder build; see the
 
 For OT‑208, both launchers accept the unlocked scatter folder or the original
 `OT208_ALNL1_Unlocked.7z`. The verified input selects the unlocked profile by
-default. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-and-configuration)
+default. OT‑208 opens in the shared window. Use `--headless` for capture runs
+without it. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-and-configuration)
 
 ## Configuration and storage
 
