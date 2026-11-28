@@ -315,6 +315,7 @@ the current virtual-board identity and deterministic seed inputs.
 
 ## Evidence index
 
+- [Bring-up policy and virtual input limits](bring-up-policy.md)
 - [M0/M1 backlog](backlog.md)
 - [Current feature milestones and remaining acceptance](runtime-feature-milestones.md)
 - [Native IRQ/SIM execution preserving unknown FM saved lanes](fm-irq-spill-evidence.md)
