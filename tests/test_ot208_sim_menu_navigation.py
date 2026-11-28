@@ -1,4 +1,4 @@
-"""Headless key replay from the real unlocked TEST SIM main menu."""
+"""Headless key replays from the real unlocked TEST SIM and no-SIM menus."""
 from dataclasses import replace
 from hashlib import sha256
 import json
@@ -147,6 +147,24 @@ def test_up_and_down_after_first_ok_render_both_menu_selections(tmp_path):
     save_state(machine, archive)
     restored = load_state(OT208Machine(firmware, machine.profile), archive)
     assert compare(machine, restored)['equal']
+
+
+def test_second_up_without_sim_accepts_mmi_base_timer_neighbor():
+    _, machine = load_checkpoint('OT208_NO_SIM_SECOND_UP_STATE')
+    assert machine.virtual_sim_card is None and not machine.keypad.pressed
+    assert machine.read(0x42E38, 2) == b'\x04\x04'
+    assert frame_hash(machine) == '70b046c984ae77633b07ec3f0a0d0874ef29e9a9bfc5217285152fcfa2cb4d4c'
+    cycle = machine.keytone_power_output_cycle
+    assert cycle.zero_snapshot()['captured_request'] is None
+
+    released_key_to_frame(machine, 16, b'\x06\x06',
+        '560f640a452d3c9ef9517a07ef631578bb309fb8e68d91494f28f21e3fee535e', hold_ticks=360000)
+
+    assert machine.read(0x712C6, 4) == b'\xe4\x36\xe4\x36'
+    assert not machine.keypad.pressed and machine.native_key_events[-1]['code'] == 12
+    assert cycle.zero_snapshot()['captured_request']['value'] == 0
+    assert cycle.ff_snapshot()['captured_request']['value'] == 0xFF
+    assert machine.virtual_keytone_cycle.snapshot()['issued_start_replies'] == 1
 
 
 def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path):

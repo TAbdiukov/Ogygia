@@ -66,11 +66,13 @@ def arguments(tmp_path, *, variant='original', stop_at=None, window=False):
     return result
 
 
-def test_native_queue_assertion_prints_send_sequence_and_hash(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(('sequence', 'printed'), [(744, '000744'), (1000000, '1000000')])
+def test_native_queue_assertion_prints_label_padded_sequence_and_hash(
+        tmp_path, monkeypatch, capsys, sequence, printed):
     stub_machine(monkeypatch, FIRMWARE_SHA256)
     init = cli.OT208Machine.__init__
     event = 'native_two_task_message_exchange'
-    fields = dict(passed=True, send_sequence=744, receive_sequence=743, sha256='a1' * 32,
+    fields = dict(passed=True, send_sequence=sequence, receive_sequence=sequence - 1, sha256='a1' * 32,
                   sender={'name': 'L4'}, receiver={'name': 'MMI'})
 
     def init_with_assertions(self, path, profile, *, trace, stop_at):
@@ -81,7 +83,7 @@ def test_native_queue_assertion_prints_send_sequence_and_hash(tmp_path, monkeypa
     monkeypatch.setattr(cli.OT208Machine, '__init__', init_with_assertions)
     assert cli.main(arguments(tmp_path)) == 0
     output = capsys.readouterr().out
-    assert f"744 {fields['sha256']}" in output.splitlines()
+    assert f"[OT-208 queue transfer] {printed} {fields['sha256']}" in output.splitlines()
     assert event not in output
     assert '[assertion] first_native_frame {"passed": true}' in output
     rows = [json.loads(line) for line in (tmp_path / 'trace.jsonl').read_text().splitlines()]

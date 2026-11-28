@@ -252,6 +252,23 @@ state-2 timeout. Native event processing and LCD output remain guest work.
 `OT208_UNLOCKED_FIRMWARE`. Its SHA256 is
 `8e6f41b57848851f24e7c91266630f3dd38f20f8526e95a307853db63595974d`.
 
+## Second Up in the no-SIM options menu, 2026-11-28
+
+A second Up in Menu-opties can leave MED at the head with delta 2 followed by
+the `MMI_Base` application timer at `2F548`. The reported dump and a matched
+headless replay have this layout at the third-keytone zero store. The previous
+guard stopped at `080D8EAA` because it accepted only the `2F8A4` successor for
+a MED head. The third-keytone guard now uses shared live timer validation for
+both known successors.
+
+The same saved state with the new guard executed the native zero and FF at
+kernel ticks 1027 and 1028, then handled the Up release and rendered
+Menu-opties with ring `06/06`. A delayed replay also passed with the
+previously accepted MED delta-0 layout behind `MMI_Base`. The captures
+are under `research/ot208-cycle3-followup-20261128/`. Set
+`OT208_NO_SIM_SECOND_UP_STATE` to `approved/pre-second-up.ppst` there
+for the native regression.
+
 ## Confirmed runtime route, 2026-11-04
 
 The external unlocked firmware renders its original **Menu-opties** list and

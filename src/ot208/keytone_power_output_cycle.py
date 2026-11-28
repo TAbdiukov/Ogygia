@@ -109,8 +109,7 @@ class KeytonePowerOutputCycle:
             and node not in (next_node,previous) and next_node!=previous,
             'actual embedded MED wait node or bounded native links changed')
         if delta == 2:
-            _guard(next_node == 0x2F8A4
-                and med_sleep_head_links_match(self._ordinary, self._u32, next_node),
+            _guard(med_sleep_head_links_match(self._ordinary, self._u32, next_node),
                 'the actual MED timer head or its application timer links changed')
         else:
             before=struct.unpack('<5I',self._ordinary(previous,20))

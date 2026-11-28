@@ -301,6 +301,9 @@ An unset image skips the firmware check; a configured missing image fails.
 Exit 1 means a diagnostic stop, 2 means budget exhausted; neither means booted.
 `diagnostic.json`, `trace.jsonl`, `reset-window.bin`, `low-ram.bin` and
 `sram.bin` retain the stopped state (RAM dumps appear after remap).
+Console lines headed `[OT-208 queue transfer]` give the send sequence,
+zero-padded to at least six digits, and the SHA-256 of the message payload.
+The full transfer record remains in `trace.jsonl`.
 The [example override profile](../../../profiles/ot208-bringup.toml) lists
 the current virtual-board identity and deterministic seed inputs.
 
