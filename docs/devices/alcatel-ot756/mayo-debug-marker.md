@@ -52,10 +52,35 @@ local countdown.
 | `M` consumed in time | `0x5660` stays 1. Packets whose tags match the configured filters go to the DCC writer at `0x03FC9522`, with framing type `0x11`. A separate helper at `0x03FC963A` can send a four-byte record with type `0x12` while the channel is enabled. |
 | Countdown expires | `0x5660` becomes 0. Matching packets go to `0x03FC950E`, which writes each byte to the same address, `0x5664`. The downstream physical consumer of that address is unverified. |
 
-This path changes the destination for firmware diagnostics. The marker
-does not select a handset menu, submit a credential, or initialize a
-UART. A separate [UART activation investigation](uart-activation-evidence.md)
-covers the serial services.
+## NOR reads over UART
+
+Control of a UART does not make `MAYO` a NOR read command. On the
+examined firmware the marker travels through the ARM debug interface,
+which uses the debugger's scan chain independently of the handset
+UARTs. The decompilation's references to `0x5660` select the logger's
+output destination. Its timeout destination `0x5664` is in low
+runtime RAM, outside the UART register banks. The examined native
+UART initialization, receive, diagnostic dispatch and memory-copy
+functions have no direct reference to the logger flag or fallback
+cell. [Arm ARM7TDMI Technical Reference Manual, §5.8](https://documentation-service.arm.com/static/5e8e1323fd977155116a3129)
+[OT-756 UART register evidence](uart.md#original-binary-contract)
+
+A headless check on the original Wired AT service returned native
+`OK` to `AT` both before and after the bare `MAYO` line. Over 600
+emulator quanta after the marker, UART returned only its exact
+echo. The DCC initializer, diagnostic UART initializer and
+diagnostic dispatcher were unvisited. This check used the public
+emulated serial endpoint from a saved Home state. The result is in
+`mayo-wired-at/results.json` under the ignored audit directory,
+SHA-256 `184e3d0c33e60d333646bf6510898df9e2597ffb488cc3973b6f68644d20ec74`.
+
+An earlier emulation run using the separate native diagnostic
+service read one 128-byte block from lower NOR over UART. All 128
+bytes matched the original image. A separate run with read-only NOR
+reached an armed UART 0 and performed no memory transaction.
+Complete acquisition of an unchanged NOR image remains unverified.
+[Native UART read evidence](uart-activation-evidence.md#native-uart-read-acceptance)
+[Read-only UART checkpoint](uart-original-preservation-inputs.md#bounded-cold-run-evidence-29-october-2026)
 
 ## Validation
 
