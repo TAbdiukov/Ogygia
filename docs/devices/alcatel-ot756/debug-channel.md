@@ -1,5 +1,30 @@
 # Native CP14 debug output
 
+## Command-line logging
+
+Add `--dcc-log` to an OT-756 launch to forward firmware debug output
+to the terminal, in headless or windowed mode.
+
+```powershell
+python run.py C:\firmware\ot756.bin --headless --dcc-log
+```
+
+The terminal shows the `MAYO` startup marker when the native logger emits
+it. Native diagnostic packets appear as hex bytes with an ASCII preview.
+Other CP14 output appears as a 32-bit hex word. Output goes to stderr so
+it can share a launch with a serial endpoint on stdout. For example,
+`2>ot756-dcc.log` records stderr to a file. The flag is off by default.
+
+The console uses the existing CP14 write events, reverses the native
+byte escaping and prints one line per packet. Structured trace filtering
+is independent. The guest's configured log filters still determine
+which packets reach the channel.
+
+The external-firmware sender test observes the startup marker and a
+complete native packet on stderr, including an escaped byte. It
+also checks that console output works independently of the JSONL
+category selection.
+
 ## General output instruction contract
 
 Policy `ot756-cp14-output-opcode-immediate-drain-v4` recognizes the exact ARM

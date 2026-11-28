@@ -105,6 +105,18 @@ def test_headless_loads_selected_optimization_mode(launch):
     assert launch.startup == ['optimized-always']
 
 
+@pytest.mark.parametrize('headless', [False, True])
+def test_dcc_log_opt_in_uses_console_trace_for_either_launch(launch, headless):
+    from ot756.debug_log import DebugLogTrace
+
+    mode = ['--headless'] if headless else []
+    assert cli.main(launch.arguments + ['--dcc-log'] + mode) == (2 if headless else 0)
+    machine, = launch.machines
+    trace = machine.options['trace']
+    assert isinstance(trace, DebugLogTrace)
+    assert trace.file.closed
+
+
 @pytest.mark.parametrize('result,status', [('POWER_OFF', 0), (KeyboardInterrupt(), 130)],
                          ids=['native-stop', 'host-interrupt'])
 def test_unlimited_headless_uses_ordinary_opportunities_until_actual_stop(launch, result, status):

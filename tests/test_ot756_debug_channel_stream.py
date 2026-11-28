@@ -87,6 +87,26 @@ def test_original_sender_emits_framing_signed_data_and_escaped10_without_guest_m
     assert m.u32(0x5660)==1
 
 
+def test_console_forwards_original_marker_and_unescapes_one_log_record(
+        controlled_library, monkeypatch, tmp_path, capsys):
+    from ot756.debug_log import DebugLogTrace
+
+    trace = DebugLogTrace(tmp_path, 'mmio')
+    monkeypatch.setattr(controlled_library, 'trace', trace)
+    try:
+        machine = sender(controlled_library)
+        packet = machine.read(BUFFER, 16)
+        until(machine, 0x03CEF072, budget=24, quantum=1000)
+        live = capsys.readouterr()
+        lines = [line for line in live.err.splitlines() if line.startswith('[ot756-dcc]')]
+        assert len(lines) == 2 and lines[0] == '[ot756-dcc] MAYO'
+        assert lines[1].startswith('[ot756-dcc] type=0x11 ' + packet.hex(' ').upper())
+        assert '[ot756-dcc]' not in live.out
+    finally:
+        trace.close()
+    assert 'debug_channel' not in (tmp_path / 'trace.jsonl').read_text(encoding='utf-8')
+
+
 @pytest.mark.parametrize('call,post',((0x03FC953E,False),(0x03FC953E,True),
                                     (0x03FC9596,False),(0x03FC9596,True)))
 def test_stream_actual_pre_post_mcr_archives_continue_the_returned_machine(

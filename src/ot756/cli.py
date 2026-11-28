@@ -35,6 +35,8 @@ def build_parser():
     parser.add_argument('--lcd-capture', action='store_true',
                         help='Export a complete native-written LCD GRAM plane using the documented virtual projection')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,mmio,rom_hle,serial_fifo')
+    parser.add_argument('--dcc-log', action='store_true',
+                        help='Show native OT756 debug-channel logs on stderr')
     parser.add_argument('--nvram')
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
@@ -189,7 +191,11 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                           if nvram.is_file() and not args.fresh_nvram else None))
         started = datetime.now(timezone.utc).isoformat()
         host_start = time.monotonic()
-        trace = Trace(output, args.trace)
+        if args.dcc_log:
+            from .debug_log import DebugLogTrace
+            trace = DebugLogTrace(output, args.trace)
+        else:
+            trace = Trace(output, args.trace)
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
             nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram,
             stop_at=args.stop_at, sim_inserted=args.sim,
