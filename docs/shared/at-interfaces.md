@@ -9,6 +9,10 @@ ownership requests retain the existing endpoint. Opening a console again focuses
 its existing window. Closing that window releases only its channel;
 the phone continues running.
 
+The AT Console displays NUL padding as blank columns. Raw serial consoles show
+these bytes as `\x00` for inspection. Console formatting leaves the firmware
+bytes intact for the command-line and TCP endpoints.
+
 | Device | Channel ID | Firmware path | Endpoints |
 | --- | --- | --- | --- |
 | LG W5200 | `native` | Original task-29 RX messages and observed task-28 TX | Console, command line, TCP socket |

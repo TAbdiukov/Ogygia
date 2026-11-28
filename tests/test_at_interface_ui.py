@@ -272,16 +272,34 @@ def test_console_is_single_window_focusable_interactive_and_closes_only_its_chan
         manager.poll()
     assert ports['first'].received == b'AT+TEST\r'
     assert not ui.host_commands and not ui.keymap.pressed
-    ports['first'].tx.extend(b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x00')
+    ports['first'].tx.extend(b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x01')
     manager.poll()
-    assert terminal.output == b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x00'
-    assert terminal._lines() == '\nOK\n\n+UNSOLICITED: 1\n\\x00'
+    assert terminal.output == b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x01'
+    assert terminal._lines() == '\nOK\n\n+UNSOLICITED: 1\n\\x01'
     console_event(ui, terminal, ui.pg.WINDOWCLOSE)
     assert not terminal.connected and not ui.closed
     assert manager.state('first')['endpoint'] == 'off'
     assert manager.state('second')['endpoint'] == 'socket'
     manager.enable_console('first')
     assert manager._endpoints['first'][1].window_id != identifier
+
+
+@pytest.mark.parametrize('protocol', ('at', 'raw'))
+def test_console_displays_native_nul_padding_by_protocol(ui, protocol):
+    manager, ports = attach(ui, (channel(protocol=protocol),))
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+
+    padded = 'Plaats SIM'.encode('utf-16le')
+    prefix = b'+EIND: 128\r\n\r\n1,(87,82),10,'
+    suffix = b'\r\nAT\r\r\nOK\r\n'
+    for fragment in (prefix + padded[:1], padded[1:] + suffix):
+        ports['first'].tx.extend(fragment)
+        manager.poll()
+
+    assert terminal.output == prefix + padded + suffix
+    label = 'P l a a t s   S I M ' if protocol == 'at' else padded.decode('ascii').replace('\0', r'\x00')
+    assert terminal._lines() == f'+EIND: 128\n\n1,(87,82),10,{label}\nAT\n\nOK\n'
 
 
 def test_ot756_console_distinguishes_guest_connection_from_input_queue(ui, monkeypatch):

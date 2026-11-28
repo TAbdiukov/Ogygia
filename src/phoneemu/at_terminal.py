@@ -14,6 +14,7 @@ class ATTerminal:
     def __init__(self, channel, on_close):
         import pygame
         self.pg = pygame
+        self._raw_serial = getattr(channel, 'protocol', 'at') == 'raw'
         self.on_close = on_close
         self.connected = False
         self.last_error = None
@@ -34,7 +35,8 @@ class ATTerminal:
         self.small = HostFont(pygame, None, 20)
         self.window = None
         try:
-            self.window = pygame.Window(f"{'Serial' if getattr(channel, 'protocol', 'at') == 'raw' else 'AT'} console · {channel.label}", size=(720, 460), resizable=True)
+            kind = 'Serial' if self._raw_serial else 'AT'
+            self.window = pygame.Window(f"{kind} console · {channel.label}", size=(720, 460), resizable=True)
             self.window.minimum_size = (440, 260)
             self.window_id = self.window.id
             self.connected = True
@@ -177,9 +179,11 @@ class ATTerminal:
             raise OSError(f"AT console display failed: {error}") from error
 
     def _lines(self):
-        # CR, LF and CRLF have the same presentation without modifying any
-        # guest bytes. Unprintable bytes have readable hex representations.
+        # Normalize line breaks and display AT NUL padding as blank columns.
+        # Raw serial keeps the hex escape so each byte remains visible.
         decoded = self.output.decode("latin1").replace("\r\n", "\n").replace("\r", "\n")
+        if not self._raw_serial:
+            decoded = decoded.replace("\0", " ")
         return "".join(c if c >= " " and c != "\x7f" or c in "\n\t" else
                        f"\\x{ord(c):02x}" for c in decoded)
 
