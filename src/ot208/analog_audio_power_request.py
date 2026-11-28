@@ -43,12 +43,13 @@ def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
 
 
 def med_sleep_head_links_match(read, read_word, successor, *, delay=2):
-    """Verify the embedded MED timer heads the list with an identified successor."""
+    """Verify MED heads the list and its successor is a live application timer."""
     node = MED_TCB + 0x78
-    timer = {0x2F548: (0x2F518, b'EMITMMI_Base'), 0x2F8A4: (0x2F874, b'EMIT')}.get(successor)
-    if timer is None:
+    # Nucleus embeds the kind-1 timer at TIME+0x30 and stores its owner
+    # at node+8. The application name and placement are unrelated to Sleep2.
+    if not (0x30 < successor <= 0x100000 - 20 and not successor & 3):
         return False
-    owner, identity = timer
+    owner = successor - 0x30
     previous = read_word(node + 0x10)
     return (read_word(0x40005EC8) == node and read_word(KERNEL_CLOCK + 4) == delay
             and read_word(node + 0xC) == successor
@@ -57,7 +58,7 @@ def med_sleep_head_links_match(read, read_word, successor, *, delay=2):
             and read_word(node) == 0 and read_word(node + 4) == delay and read_word(successor) == 1
             and read_word(successor + 8) == owner
             and read_word(successor + 0x10) == node
-            and read(owner + 0xC, len(identity)) == identity)
+            and read(owner + 0xC, 4) == b'EMIT' and read_word(owner + 0x20) == 1)
 
 
 def _guard(condition, detail):

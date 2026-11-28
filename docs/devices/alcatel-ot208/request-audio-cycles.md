@@ -85,6 +85,23 @@ drained ring `18/18`. Captures are under
 `verified-interactive-up/interactive-seed.ppst` archive there can be
 used as `OT208_NO_SIM_RAPID_UP_STATE` for the native regression.
 
+The no-SIM `*#06#` capture exposed another valid neighbor at the same
+one-tick FF boundary. MED was the head and its successor was application
+timer `2F5DC`, embedded at offset `30h` in its active `TIME` owner at
+`2F5AC`. The head guard now verifies the successor's kind, owner offset,
+signature, enable field and reciprocal links directly. The timer name and
+allocation address are firmware data. The supplied C's `sub_28181C` and
+`sub_2817CC` corroborate the embedded-node and enabled-field layout.
+
+The same replay also exercised the finite third keytone with an expiring
+one-tick predecessor between zero and FF. Its FF now uses the same
+live one-tick head check as a fresh epoch, at the original next kernel
+tick. The real firmware completed the `6` and final `#` releases, drained
+the native key ring at `0A/0A` and rendered the original IMEI pixels.
+The reported dump and replay are under `research/ot208-live-med-timer-20261129/`.
+Set `OT208_NATIVE_IMEI_BEFORE_SIX_STATE` to `fixed/before-six.ppst` there
+for the regression.
+
 The integrated fourth owner subsequently executes its seven notifications
 and42 reads, with native AM7→8 in slot7,839 and state2. The coherent result
 is `runs/fourth-stop-integrated-20261103-224054/pre-audio-off.ppst`.

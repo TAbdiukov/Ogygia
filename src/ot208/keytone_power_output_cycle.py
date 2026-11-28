@@ -227,7 +227,7 @@ class KeytonePowerOutputCycle:
             and (initial_order or self._u32(MED_TCB+0x7C)==2
                 and self._u32(MED_TCB+0x80)==MED_TCB and self._u32(MED_TCB+0x84)==0x2F548),
             'actual first subsequent kernel epoch or still-pending MED timer2F548 changed before FF')
-        if initial_order:self._initial_wait()
+        if initial_order:self._initial_wait(elapsed=1)
         return dict(cycle_serial=3, keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
             keytone_request_write_ordinal=request['write_ordinal'], keytone_observed_write_count=keytone['observed_absolute_writes'],
             programming_history_sha256=_digest(programming), shutdown_history_sha256=_digest(shutdown),

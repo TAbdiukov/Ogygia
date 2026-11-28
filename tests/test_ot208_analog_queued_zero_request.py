@@ -12,7 +12,9 @@ from unicorn import arm_const as arm
 
 from phoneemu.errors import Trap
 from ot208.variant import load_unlocked
-from ot208.analog_audio_power_request import AnalogAudioPowerRequest, PORT, STORE_PC, FRAME_SP
+from ot208.analog_audio_power_request import (
+    AnalogAudioPowerRequest, PORT, STORE_PC, FRAME_SP, med_sleep_head_links_match,
+)
 from ot208.analog_queued_zero_request import AnalogQueuedZeroRequest
 
 
@@ -156,6 +158,7 @@ def test_mmi_base_timer_requires_native_reciprocal_list_links(analog_zero_fixtur
     pack_into('<I', f.low, 0x2E2F0, 0x28124)
     pack_into('<5I', f.low, 0x2F548, 1, 8, 0x2F518, 0x2F8A4, 0x28124)
     f.low[0x2F524:0x2F530] = b'EMITMMI_Base'
+    pack_into('<I', f.low, 0x2F538, 1)
     pack_into('<I', f.sram, 0x5EC8, 0x28124)
     pack_into('<I', f.sram, 0x5EDC, 2)
 
@@ -166,6 +169,26 @@ def test_mmi_base_timer_requires_native_reciprocal_list_links(analog_zero_fixtur
 
     pack_into('<I', f.low, 0x2F558, 0x28124)
     assert issue(f)
+
+
+@pytest.mark.parametrize('broken_address', [
+    None, 0x40005EDC, 0x2E2F0, 0x2F5DC, 0x2F5E4, 0x2F5EC, 0x2F5B8, 0x2F5CC,
+])
+def test_sleep_head_uses_live_application_timer_ownership(broken_address):
+    # The reported FF store had MED at the head and this application timer next.
+    words = {
+        0x40005EC8: 0x28124, 0x40005EDC: 1,
+        0x28124: 0, 0x28128: 1, 0x28130: 0x2F5DC, 0x28134: 0x2E2E4,
+        0x2E2F0: 0x28124, 0x2F5DC: 1, 0x2F5E4: 0x2F5AC, 0x2F5EC: 0x28124,
+        0x2F5B8: 0x54494D45, 0x2F5CC: 1,
+    }
+    if broken_address is not None:
+        words[broken_address] ^= 4
+
+    def read(address, width):
+        return words[address].to_bytes(width, 'little')
+
+    assert med_sleep_head_links_match(read, words.__getitem__, 0x2F5DC, delay=1) == (broken_address is None)
 
 
 def test_actual_pending_native_strh_zero_is_output_only_and_does_not_complete_wait(analog_zero_fixture):

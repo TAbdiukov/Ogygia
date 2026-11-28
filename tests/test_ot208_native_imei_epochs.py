@@ -13,6 +13,43 @@ from phoneemu.savestates import load_state,save_state
 from tests.ot208_state_comparison import compare
 
 
+def test_six_and_final_hash_display_imei_with_live_application_timer():
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    saved = os.environ.get('OT208_NATIVE_IMEI_BEFORE_SIX_STATE')
+    if not firmware or not saved:
+        pytest.skip('external firmware and a native pre-6 editor state are required')
+    path = Path(saved)
+    settings = json.loads(path.with_name('before-six-settings.json').read_bytes())
+    machine = load_state(OT208Machine(firmware, OT208Profile(**settings)), path)
+    assert not machine.keypad.pressed
+    assert machine.diagnostic_memory_read(0x735C, 8) == '*#0\0'.encode('utf-16le')
+    assert machine.read(0x42E38, 2) == b'\x06\x06'
+    start = machine.device_clock()
+    edges = [(0, 22, True), (640000, 22, False),
+             (7040000, 21, True), (7680000, 21, False)]
+    edge = 0
+    frame_hash = '03f7e5f075252e0607db0e458d2aaae1fd492a73217433928da489316375d9f1'
+    for _ in range(12000):
+        if edge < len(edges):
+            delay, contact, pressed = edges[edge]
+            if machine.device_clock() - start >= delay:
+                machine.set_contact(contact, pressed)
+                edge += 1
+        assert machine.run(1, quantum=512) == 'budget_exhausted'
+        if (edge == len(edges) and machine.read(0x42E38, 2) == b'\x0a\x0a'
+                and sha256(machine.display.last_frame.raw).hexdigest() == frame_hash):
+            break
+    else:
+        pytest.fail('native IMEI frame did not follow the released 6 and Hash contacts')
+
+    assert not machine.keypad.pressed
+    assert machine.diagnostic_memory_read(0x735C, 12) == '*#06#\0'.encode('utf-16le')
+    epoch = machine.audio_runtime_epochs.epochs[0]
+    ff = epoch.power.ff_snapshot()['captured_request']
+    assert ff['proof']['native_timer_entry'] == 0x2F5DC
+    assert epoch.tone.snapshot()['issued_start_replies'] == 1
+
+
 @pytest.fixture(scope='module')
 def actual():
     fw,path,seed=(os.environ.get(k) for k in ('OT208_UNLOCKED_FIRMWARE','OT208_NATIVE_IMEI_STATE','OT208_NATIVE_HASH_PRIOR_STATE'))
