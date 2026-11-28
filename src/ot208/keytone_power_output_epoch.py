@@ -127,10 +127,13 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             offset = address-0x08000000
             _guard(self._ordinary(address, size) == self._image[offset:offset+size], 'native output/gain/first-wait/caller code changed')
         timer = self._u32(MED_TCB+0x84)
+        delta = self._u32(MED_TCB+0x7C)
         _guard(self._u32(0x40006594) == 0x29798 and self._ordinary(MED_TCB+0x18, 1) == b'\x02'
-            and self._u32(MED_TCB+0x74) == 1 and self._u32(MED_TCB+0x7C) == 2
+            and self._u32(MED_TCB+0x74) == 1 and delta <= 2
             and self._u32(MED_TCB+0x80) == MED_TCB and 0 < timer < 0x100000 and timer&3 == 0,
             'actual MED first Sleep2 timer is not active, self-linked, ordinary and aligned')
+        if delta != 2:
+            self._initial_wait(guard=_guard, elapsed=1 if kind == 'ff' else 0)
         return timer
 
     def _proof(self, kind, sp):

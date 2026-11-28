@@ -90,6 +90,19 @@ def test_native_queue_assertion_prints_label_padded_sequence_and_hash(
     assert dict(category='assertion', event=event, **fields) in rows
 
 
+@pytest.mark.parametrize(('options', 'expected'), [
+    ([], 'virtual-request-cycles'),
+    (['--set', 'audio_cycle_policy=strict'], 'strict'),
+])
+def test_detected_unlocked_launch_enables_audio_cycles_unless_overridden(
+        tmp_path, monkeypatch, options, expected):
+    machines = stub_machine(monkeypatch, '2' * 64)
+    monkeypatch.setattr(cli, 'is_unlocked', lambda path: True)
+    assert cli.main(arguments(tmp_path, stop_at='first-frame') + options) == 0
+    machine, = machines
+    assert machine.profile.audio_cycle_policy == expected
+
+
 @pytest.mark.parametrize('stop_at', [None, 'first-frame', 'first_native_frame'])
 def test_exact_original_cli_caps_at_logo_and_reports_support_limit(tmp_path, monkeypatch, capsys, stop_at):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)

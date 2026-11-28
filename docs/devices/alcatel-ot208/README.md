@@ -187,7 +187,13 @@ establish authentic decryption. First startup-frame acceptance needs no replay.
 
 Pass the extracted folder or its original `.7z` directly. Both select the
 bundled unlocked compatibility profile when no explicit profile is supplied.
-Use `--config profiles/ot208-unlocked.toml` to select that profile explicitly.
+Automatic unlocked launches also select the request-scoped virtual audio
+cycles needed for repeated keypad and menu input. The automatic launcher
+accepts both the new and previous save-state profiles and keeps the saved
+audio policy when restoring.
+Use `--config profiles/ot208-unlocked.toml` to select its historical strict
+audio-cycle policy explicitly. Add `--set audio_cycle_policy=virtual-request-cycles`
+to enable repeated audio requests with that explicit configuration.
 
 ```powershell
 python run.py "C:\firmware\OT208_ALNL1_Unlocked" --sim

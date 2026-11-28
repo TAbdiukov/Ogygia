@@ -22,7 +22,7 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR, UC_ARM_REG_PC, UC_ARM_REG_CP_REG
 from unicorn.unicorn_py3.unicorn import UcContext
 from .cpu import REGS
-from .errors import MissingSaveStateError
+from .errors import MissingSaveStateError, SaveStateIdentityError
 from .timing import HostTickClock
 
 FORMAT = 'phoneemu-savestate'
@@ -439,7 +439,8 @@ def _read_archive(machine, path, adapter):
         if manifest.get('format') != FORMAT or manifest.get('version') != VERSION:
             raise ValueError('Unsupported save-state format/version')
         if not _matches_identity(machine, adapter, manifest.get('identity')):
-            raise ValueError('Save state belongs to a different device, firmware, CPU/backend version or configuration')
+            raise SaveStateIdentityError(
+                'Save state belongs to a different device, firmware, CPU/backend version or configuration')
         validate_context(manifest['cpu'])
         graph = manifest['graph']
         if not isinstance(graph['nodes'], list) or len(graph['nodes']) > graph_limit:

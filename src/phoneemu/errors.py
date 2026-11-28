@@ -7,3 +7,7 @@ class Trap(RuntimeError):
 
 class MissingSaveStateError(FileNotFoundError):
     """The requested save-state archive could not be found."""
+
+
+class SaveStateIdentityError(ValueError):
+    """The archive belongs to a different machine identity or configuration."""

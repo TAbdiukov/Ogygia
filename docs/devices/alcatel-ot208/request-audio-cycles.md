@@ -62,6 +62,29 @@ an MMI callback count is not an admission criterion for the reusable owner.
 Continuing without a new owner reaches the original `jsmf.c:2019` assertion;
 no old spent owner is reset to avoid it.
 
+On 2026-11-28 the normal unlocked Windows launcher was observed reaching
+the same assertion after repeated Up contacts in Menu-opties. The
+firmware's fourth stop request was captured continuously, but the launch
+profile left its reusable owner disabled. Automatic unlocked launches now
+select the existing request-scoped policy. Explicit configurations keep
+their chosen policy. The normal loader checks the saved identity before
+using either automatic profile.
+
+In a matched no-SIM replay, strict mode reproduced line 2019. With the
+per-request policy, rapid Up progressed to a fresh Sleep2 split across
+head `2F548` and MED with deltas 1 and 1 at the queued zero. Before the
+following FF, the head had expired and MED headed the same list with
+stored delta and head count 1. The reusable output guard validates both
+reciprocal links, the supported head shape and the original first-wait
+clock. Both outputs retain the same native successor and request proofs.
+Five Up presses then completed cycles 4 through 8 and drained ring
+`10/10`, preserving the existing seven-notification and one-start-reply
+budgets per request. A nine-press replay completed cycles 4 through 12 and
+drained ring `18/18`. Captures are under
+`research/ot208-native-audio-timeout-20261128/`. The
+`verified-interactive-up/interactive-seed.ppst` archive there can be
+used as `OT208_NO_SIM_RAPID_UP_STATE` for the native regression.
+
 The integrated fourth owner subsequently executes its seven notifications
 and42 reads, with native AM7→8 in slot7,839 and state2. The coherent result
 is `runs/fourth-stop-integrated-20261103-224054/pre-audio-off.ppst`.

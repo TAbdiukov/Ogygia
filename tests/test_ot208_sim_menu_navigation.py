@@ -167,6 +167,35 @@ def test_second_up_without_sim_accepts_mmi_base_timer_neighbor():
     assert machine.virtual_keytone_cycle.snapshot()['issued_start_replies'] == 1
 
 
+def test_rapid_up_without_sim_completes_five_fresh_audio_cycles():
+    _, machine = load_checkpoint('OT208_NO_SIM_RAPID_UP_STATE')
+    assert machine.profile.audio_cycle_policy == 'virtual-request-cycles'
+    assert machine.virtual_sim_card is None and not machine.keypad.pressed
+    assert machine.read(0x42E38, 2) == b'\x06\x06'
+    manager = machine.audio_runtime_epochs
+    assert manager.active.stop.snapshot()['recorded_native_stop_requests'] == 0
+    first_tick, first_event = machine.device_clock(), machine.native_key_event_count
+    edges = [(4_000_000 * turn + delay, pressed)
+             for turn in range(5) for delay, pressed in ((0, True), (400_000, False))]
+    edge = 0
+    for _ in range(26000):
+        if edge < len(edges) and machine.device_clock() - first_tick >= edges[edge][0]:
+            machine.set_contact(16, edges[edge][1])
+            edge += 1
+        assert machine.run(1, quantum=512) == 'budget_exhausted'
+        if (edge == len(edges) and machine.native_key_event_count == first_event + 5
+                and machine.read(0x42E38, 2) == b'\x10\x10'):
+            break
+    else:
+        pytest.fail('five released Up contacts did not finish their native menu callbacks')
+
+    assert not machine.keypad.pressed and machine.read(0x712C6, 4) == b'\xe4\x36\xe4\x36'
+    assert [event['code'] for event in list(machine.native_key_events)[-5:]] == [12] * 5
+    assert [(row.serial, row.stop.snapshot()['issued_notifications'],
+             row.tone.snapshot()['issued_start_replies']) for row in manager.epochs] == [
+        (serial, 7, 1) for serial in range(4, 9)]
+
+
 def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path):
     firmware, machine = menu
     card_before = machine.virtual_sim_card.snapshot()

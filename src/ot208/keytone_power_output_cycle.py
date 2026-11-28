@@ -98,27 +98,27 @@ class KeytonePowerOutputCycle:
             'the actual cycle4 packet lost its complete programming source')
         return proof
 
-    def _initial_wait(self):
+    def _initial_wait(self, *, guard=_guard, elapsed=0):
         # Native08101CEC inserts the MED task's embedded timer into a delta
-        # list. MED either heads the list with delta2 or follows a head with
-        # delta2 and has delta0. The successor link does not encode the delay.
+        # list. When MED follows the head, the two deltas account for its wait.
         node=MED_TCB+0x78
         kind,delta,owner,next_node,previous=struct.unpack('<5I',self._ordinary(node,20))
-        _guard(kind == 0 and delta in (0, 2) and owner == MED_TCB
+        guard(kind == 0 and delta <= 2 and owner == MED_TCB
             and all(0<p<p+20<=0x100000 and not p&3 for p in (next_node,previous))
             and node not in (next_node,previous) and next_node!=previous,
             'actual embedded MED wait node or bounded native links changed')
-        if delta == 2:
-            _guard(med_sleep_head_links_match(self._ordinary, self._u32, next_node),
+        timer_head = self._u32(0x40005EC8)
+        if delta == 2 or (delta == 1 and elapsed == 1 and timer_head == node):
+            guard(med_sleep_head_links_match(self._ordinary, self._u32, next_node, delay=delta),
                 'the actual MED timer head or its application timer links changed')
         else:
             before=struct.unpack('<5I',self._ordinary(previous,20))
             after=struct.unpack('<5I',self._ordinary(next_node,20))
-            _guard(self._u32(0x40005EC8)==previous and before[0:2]==(1,2)
+            guard(timer_head==previous and before[0:2]==(1,2-delta)
                 and before[3]==node and after[0]==1 and after[4]==node,
                 'the actual two-tick delta head and both MED timer backlinks changed')
         start,size=0x08101CEC,0xB0
-        _guard(self._ordinary(start,size)==self._image[start-0x08000000:start-0x08000000+size],
+        guard(self._ordinary(start,size)==self._image[start-0x08000000:start-0x08000000+size],
             'native delta-list insertion code changed')
 
     def write_override(self, address, width, value, *, pc, sp=None):

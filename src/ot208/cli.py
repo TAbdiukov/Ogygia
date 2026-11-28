@@ -1,5 +1,6 @@
 """Diagnostic runner; authentic display/input are accepted only from firmware."""
 import argparse
+from dataclasses import replace
 import json
 import math
 import os
@@ -8,7 +9,7 @@ import sys
 import uuid
 import time
 
-from phoneemu.errors import Trap
+from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
@@ -116,6 +117,23 @@ def _save_diagnostic(machine, diagnostic, output, profile):
         (output / 'sram.bin').write_bytes(machine.diagnostic_memory_read(profile.ram_base, profile.ram_size))
 
 
+def _load_state_with_audio_profile(machine, path, automatic_profiles):
+    try:
+        return load_state(machine, path)
+    except SaveStateIdentityError:
+        alternate = next((profile for profile in automatic_profiles if profile != machine.profile), None)
+        if alternate is None:
+            raise
+        from .state import dispose
+        candidate = OT208Machine(machine.firmware.path, alternate, trace=machine.trace, stop_at=machine.stop_at)
+        try:
+            if candidate.firmware.sha256 != machine.firmware.sha256:
+                raise
+            return load_state(candidate, path)
+        finally:
+            dispose(candidate)
+
+
 def _protected_state_inputs(machine, args):
     metadata = getattr(machine, 'variant_metadata', None) or {}
     return tuple(path for path in (args.firmware, args.config, args.host_config,
@@ -208,13 +226,20 @@ def _main(argv=None, *, retain_machine=None):
     storage = None
     interfaces = None
     try:
-        explicit_variant = any(item.partition('=')[0] == 'variant' for item in args.overrides)
-        if args.config is None and not explicit_variant and is_unlocked(args.firmware):
+        explicit_fields = {item.partition('=')[0] for item in args.overrides}
+        automatic_unlocked = args.config is None and 'variant' not in explicit_fields and is_unlocked(args.firmware)
+        if automatic_unlocked:
             args.config = definition_directory().parent / 'profiles' / 'ot208-unlocked.toml'
         _validate_capture_paths(args)
         ignored_locked_options = _ignore_locked_options(args)
         profile = load_profile(args.config, args.overrides,
                                sim_inserted=args.sim, operator_name=args.operator_name)
+        automatic_profiles = ()
+        if (automatic_unlocked and 'audio_cycle_policy' not in explicit_fields
+                and profile.keytone_cycle_policy == 'virtual-cycle3-start'):
+            interactive = replace(profile, audio_cycle_policy='virtual-request-cycles')
+            automatic_profiles = (profile, interactive)
+            profile = interactive
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=args.headless)
@@ -304,7 +329,7 @@ def _main(argv=None, *, retain_machine=None):
             states = SlotStore(machine, host_settings['save_state_directory'], protected_inputs=protected_inputs)
             loaded_state = args.load_state is not None
             if loaded_state:
-                replacement = load_state(machine, args.load_state)
+                replacement = _load_state_with_audio_profile(machine, args.load_state, automatic_profiles)
                 from .state import dispose
                 previous_machine, machine = machine, replacement
                 states.machine = machine
@@ -438,7 +463,7 @@ def _main(argv=None, *, retain_machine=None):
                                 operation = 'Saved'
                             else:
                                 # Validate a fresh whole phone before touching the live one.
-                                replacement = load_state(machine, states.path)
+                                replacement = _load_state_with_audio_profile(machine, states.path, automatic_profiles)
                                 if not flush_storage(required=True):
                                     from .state import dispose
                                     dispose(replacement)
