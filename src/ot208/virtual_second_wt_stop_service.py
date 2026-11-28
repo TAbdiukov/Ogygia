@@ -9,6 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .wt_early_sos_stop import (live_voice_stop, native_voice_end, voice_stop_receipt)
 from .second_wt_stop_object import object_address as second_object_address,validate_registered
 from .virtual_wt_stop_service import (
     VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE, OBJECT,
@@ -136,7 +137,7 @@ class VirtualSecondWTStopService(VirtualWTStopService):
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x081B6761)))
             and self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65,
             'second stop byte, native key parent or untouched ring changed')
-        _guard(self._ordinary(0x45BAC, 40) == struct.pack('<10I',
+        _guard(live_voice_stop(self, 4) or self._ordinary(0x45BAC, 40) == struct.pack('<10I',
             0x10, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
             'actual second playing audio queue3/3 changed')
         self._registered()
@@ -170,9 +171,15 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             self._request = dict(source='continuously-observed-second-native-store', address=self._object_address()+1,
                 width=1, value=1, pc=STOP_PC, frame_sp=FRAME_SP,
                 store_device_tick=self._pre['device_tick'], commit_device_tick=tick, parents=parents)
+            voice = voice_stop_receipt(self, 4)
+            if voice is not None:
+                self._request['sos_voice_stop'] = voice
             self._deadline, self._last_tick = tick + 1, tick
             return True
         if pc == END_COMMIT and self._end_store and self._invalid is None:
+            if native_voice_end(self, 4, 'second'):
+                self._native_state2 = True
+                return True
             _guard(self._ordinary(self._object_address(), 2) == b'\x02\0' and self._u16(0x45BAC) == 0
                 and self._u32(0x45BB4) == self._u32(0x45BB8) == 4 and self._vbi_stop is not None,
                 'second native state2 lacks the actual drained queue4/4 shutdown')

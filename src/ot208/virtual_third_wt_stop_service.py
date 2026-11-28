@@ -5,6 +5,8 @@ IRQ/HISR/task/ring/AM code. No old token, input budget or physical DSP result
 is reused; native cleanup and state2 must still execute in the guest.
 """
 import struct
+from .wt_early_sos_stop import (before_voice_analog, early_followup, live_voice_stop, native_voice_end,
+    voice_source, voice_stop_receipt)
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -50,12 +52,25 @@ class VirtualThirdWTStopService(VirtualWTStopService):
         self._first_wt, self._second_wt = first_wt_snapshot, second_wt_snapshot
         self._first_keytone, self._second_keytone = first_keytone_snapshot, second_keytone_snapshot
 
+    def _early_string_stop(self):
+        if self._pre is not None:
+            return self._pre.get('native_call_stop')
+        return early_followup(self, 3, live=True)
+
     def _ready(self):
+        if self._early_string_stop() is not None:
+            return _matches(self._second_wt(), dict(issued_notifications=7, native_state2_observed=True))
         return (_matches(self._first_wt(), dict(issued_notifications=7, native_state2_observed=True))
             and _matches(self._second_wt(), dict(issued_notifications=7, native_state2_observed=True))
             and _matches(self._second_keytone(), dict(issued_test_inputs=2, issued_start_replies=1)))
 
     def _registered(self):
+        if self._early_string_stop() is not None:
+            super()._registered()
+            _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+                and self._u32(0x1C54C+8) == 0x082929EE and self._ordinary(0x1C54C+0x234, 64) == bytes(64),
+                'early SOS string stop lost its registered Wood playback')
+            return
         if native_object.descriptor(self) is not None:
             registered_wood(self, self._object_address())
             _guard(self._u32(0x1C54C+8) == 0x082929EE,
@@ -82,8 +97,26 @@ class VirtualThirdWTStopService(VirtualWTStopService):
         first, second, tone1, tone2, ack, afe, vbi, analog = (
             self._first_wt(), self._second_wt(), self._first_keytone(), self._second_keytone(),
             self._ack(), self._afe(), self._vbi(), self._analog())
+        early = self._early_string_stop()
+        if early is not None:
+            _guard(all(_matches(stop, dict(native_state2_observed=True, issued_notifications=7,
+                completed_native_tick_events=7, event_stage=7)) for stop in (first, second)),
+                'early SOS string stop lost the actual spent startup and prior stop')
+            first.pop('invalidating_stop_write', None)
+            second.pop('invalidating_stop_write', None)
+            for state in (tone1, tone2):
+                state.pop('invalidating_native_write', None)
+                state.pop('observed_absolute_writes', None)
+            ack.pop('invalidating_native_write', None)
+            return dict(first_stop=_digest(first), second_stop=_digest(second), first_keytone=_digest(tone1),
+                second_keytone=_digest(early), initial_reply=_digest(ack), afe=_digest(afe),
+                vbi=_digest(vbi), analog=_digest(analog))
+        live_analog = analog
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         initial_order = native_object.descriptor(self) is not None
+        source = voice_source(self, 6) if initial_order else None
+        if source is not None:
+            analog = before_voice_analog(analog, source)
         stop_byte = self._object_address() + 1
         stop_done = dict(recorded_native_stop_requests=1, issued_notifications=7,
             completed_native_tick_events=7, event_stage=7, native_state2_observed=True)
@@ -199,13 +232,15 @@ class VirtualThirdWTStopService(VirtualWTStopService):
                 normalized.pop(key)
             fixed.append(_digest(normalized))
         return dict(first_stop=fixed[0], second_stop=fixed[1], first_keytone=fixed[2], second_keytone=fixed[3],
-            initial_reply=fixed[4], afe=_digest(afe), vbi=_digest(vbi), analog=_digest(analog))
+            initial_reply=fixed[4], afe=_digest(afe), vbi=_digest(vbi), analog=_digest(live_analog))
 
     def _first_context(self, *, committed):
         object_ = self._object_address()
         initial_order = native_object.descriptor(self) is not None
+        early = self._early_string_stop()
+        frame_sp = 0x27FEC if early is not None else FRAME_SP
         expected = {0: 1, 1: 1, 2: 0, 3: 6, 4: object_, 5: 0x1C54C, 6: 0, 7: 0x082482D8,
-            10: 0x274B0, 11: MED_TCB-8, 13: FRAME_SP, 14: 0x081B5EA9,
+            10: 0x274B0, 11: MED_TCB-8, 13: frame_sp, 14: 0x081B5EA9,
             15: STOP_COMMIT_PC if committed else STOP_PC}
         _guard(all(type(self._regs(r)) is int and self._regs(r) == v for r, v in expected.items())
             and self._u32(0x40006594) == MED_TCB
@@ -214,29 +249,40 @@ class VirtualThirdWTStopService(VirtualWTStopService):
         _guard(self._ordinary(object_, 2) == (b'\x03\x01' if committed else b'\x03\0')
             and self._ordinary(0x6B63C, 2) == bytes(2)
             and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0)
-            and all(self._u32(FRAME_SP+o) == v for o, v in
-                ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x081B6761)))
-            and self._u32(0x46510) == 0x080E9195
+            and (early is not None and early_followup(self, 3, live=True) == early
+                or early is None and all(self._u32(FRAME_SP+o) == v for o, v in
+                    ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x081B6761))))
+            and (early is not None or (self._u32(0x46510) == 0x080E9195
             and all(self._u32(a) == v for a, v in ((0x29380, 0x080050FB), (0x293A0, 0x0800490D),
-                (0x293B0, 0x0800498B), (0x293C0, 0x08030BEF), (0x293D0, 0x08039369), (0x293E8, 0x08030E65)))
-            and (initial_order or (self._ordinary(0x712C6, 4) == bytes.fromhex('ed36ed36')
+                (0x293B0, 0x0800498B), (0x293C0, 0x08030BEF), (0x293D0, 0x08039369), (0x293E8, 0x08030E65)))))
+            and (early is not None or initial_order or (self._ordinary(0x712C6, 4) == bytes.fromhex('ed36ed36')
             and self._ordinary(0x735C, 6) == b'*\0' + b'1\0\0\0'
             and self._ordinary(0x42DF0, 6) == b'\xFF'*6
             and self._ordinary(0x42DF8, 12) == bytes.fromhex('000a010a0001010100170117')
             and self._ordinary(0x42E38, 2) == b'\x05\x06')),
             'released End down/up, native *1 editor/preprocessing parent or untouched ring changed')
-        _guard(self._ordinary(0x45BAC, 56) == struct.pack('<14I',
+        _guard(early is not None or initial_order and live_voice_stop(self, 6) or (
+            self._ordinary(0x45BAC, 56) == struct.pack('<14I',
             0x10, 0, 5, 5, 0x08184AF9, 0x20040, 0x080D97F5, 0,
             0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040)
             and self._ordinary(0x45B74, 8) == bytes(8)
             and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *(
                 (5, 5, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF, 0x80500208, 0) if initial_order else
-                (4, 4, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF))),
+                (4, 4, 0x80500208, 0xFF, 0x80500208, 0xFF, 0x80500208, 0, 0x80500208, 0xFF)))),
             'actual playing AM5/5 and retained FF/FF/zero/FF register queue4/4 changed')
         self._registered()
         self._code()
         self._known_control(1)
         return self._parents()
+
+    def observe_native_store(self, address, width, value, *, pc, sp=None):
+        if (self._pre is not None and self._request is None and 'native_call_stop' in self._pre
+                and (address, width, value, pc, sp) == (self._object_address() + 1, 1, 1, STOP_PC, 0x27FEC)):
+            _guard(not self._saw_store and self._ordinary(address, 1) == bytes(1),
+                'the early SOS stop byte was not observed before its native store')
+            self._saw_store = True
+            return True
+        return super().observe_native_store(address, width, value, pc=pc, sp=sp)
 
     def observe_native_instruction(self, pc):
         _guard(type(pc) is int and self._regs(15) == pc, 'instruction observer is not at its actual PC')
@@ -253,8 +299,11 @@ class VirtualThirdWTStopService(VirtualWTStopService):
                 self._invalid = dict(pc=pc, reason='repeated third playing stop')
                 return False
             parents = self._first_context(committed=False)
+            early = self._early_string_stop()
             self._pre = dict(device_tick=self._tick(), kernel_tick=self._u32(0x40005ED8),
                 parents=parents, registers=tuple(self._regs(r) for r in range(16)))
+            if early is not None:
+                self._pre['native_call_stop'] = early
             return True
         if pc == STOP_COMMIT_PC and self._pre is not None and self._request is None:
             parents = self._first_context(committed=True)
@@ -264,9 +313,22 @@ class VirtualThirdWTStopService(VirtualWTStopService):
             self._request = dict(source='continuously-observed-third-native-store', address=self._object_address() + 1,
                 width=1, value=1, pc=STOP_PC, frame_sp=FRAME_SP,
                 store_device_tick=self._pre['device_tick'], commit_device_tick=tick, parents=parents)
+            early = self._early_string_stop()
+            voice = voice_stop_receipt(self, 6)
+            if early is not None:
+                self._request['frame_sp'] = 0x27FEC
+                self._request['native_call_stop_sha256'] = _digest(early)
+                from .voice_dac_route_requests import checked_analog_record
+                voice = dict(cursor=6, source_sha256=_digest(checked_analog_record(
+                    self._analog()['captured_voice_dac_route_request'])['proof']))
+            if voice is not None:
+                self._request['sos_voice_stop'] = voice
             self._deadline, self._last_tick = tick+1, tick
             return True
         if pc == END_COMMIT and self._end_store and self._invalid is None:
+            if native_voice_end(self, 6, 'third'):
+                self._native_state2 = True
+                return True
             _guard(self._event == 7 and self._stage == 7 and self._request is not None
                 and self._completed == 7 and len(self._inputs) == 7 and self._tick_done and self._hisr_done
                 and self._ordinary(self._object_address(), 2) == b'\x02\0' and self._u16(0x45BAC) == 0
@@ -318,6 +380,8 @@ class VirtualThirdWTStopService(VirtualWTStopService):
         state.update(policy='EMULATOR POLICY: one third WT stop after released End from *1; seven finite virtual notifications',
             request_scope='third playing stop only; original1/7/2/7/2 histories and budgets remain spent',
             subsequent_notifications_restarts_reads='unsupported; fourth stop, event8 and subsequent playback remain diagnostic')
+        if self._pre is not None and 'native_call_stop' in self._pre:
+            state['native_call_stop'] = self._pre['native_call_stop'].copy()
         if native_object.descriptor(self) is not None:
             state.update(policy='EMULATOR POLICY: one third WT playing stop after the actual second Wood start; seven finite virtual notifications',
                 request_scope='third playing stop in the original cleanup order; earlier1/7/2/7/2 histories and budgets remain spent')

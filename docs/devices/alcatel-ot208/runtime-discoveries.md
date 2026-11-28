@@ -4258,3 +4258,12 @@ matching the existing TEST SIM main grid. Set `OT208_COLD_OK_STATE` to the
 external `slot1-source.ppst` (SHA-256
 `37012466efbcbf4b678e0d9aa9cc36e7d9c910ca5bd576f649e36946d438576c`) and
 `OT208_UNLOCKED_FIRMWARE` to the external ALNL1 input to replay it.
+
+- **CONFIRMED:** Early no-SIM SOS choices can replace a playing MIDI tone
+  while the independent native VoiceOn callback remains active. The previous
+  MIDI-only AM3/3 and AM5/5 expectations fail on the observed AM4/4 and AM6/6
+  queues. Native `839` is absent on the retained-voice branch. The exact
+  retained-tone cleanup and bounded replacement request now reach native
+  No-SIM standby for No and outgoing SOS setup for Yes, including after a
+  prior Down key. The live frames and reload evidence are recorded in
+  [early no-SIM SOS choices](no-sim-sos-call.md#early-no-sim-sos-choices).

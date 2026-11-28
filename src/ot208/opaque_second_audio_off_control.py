@@ -28,6 +28,9 @@ def _matches(state, expected):
         for key, value in expected.items())
 
 
+from .wt_early_sos_stop import consumed_voice_off, retained_voice
+
+
 class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
     def __init__(self, firmware_data, *, memory_read, registers,
                  sherif_snapshot, record_partial, word_known_mask,
@@ -40,11 +43,19 @@ class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
         self._first, self._second = first_audio_off_snapshot, second_wt_snapshot
         self._parents_hash = None
 
+    def _retained_voice(self):
+        return retained_voice(self._second(), 4)
+
+    def observe_instruction(self, pc, *, r0=None, r1=None, r2=None, cpsr=None, sp=None):
+        if self.sequence_pending and self._entry[14] == 0x080D983B:
+            return self._observe_retained_tone(pc, r0=r0, r1=r1, r2=r2, cpsr=cpsr, sp=sp)
+        return super().observe_instruction(pc, r0=r0, r1=r1, r2=r2, cpsr=cpsr, sp=sp)
+
     def _ready(self):
         second = self._second()
         return _matches(second, dict(issued_notifications=7,
-            completed_native_tick_events=7, event_stage=7, sequence_pending=False)) and isinstance(
-                second.get('captured_pending_vbi839'), dict)
+            completed_native_tick_events=7, event_stage=7, sequence_pending=False)) and (
+                self._retained_voice() or isinstance(second.get('captured_pending_vbi839'), dict))
 
     def _parents(self):
         first, second = self._first(), self._second()
@@ -74,6 +85,8 @@ class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
             ('captured_native_stop_clear', dict(address=stop_byte, width=1, value=0, pc=0x0813D390)),
             ('captured_native_control3', dict(address=0x5800041C, width=2, value=3, pc=0x080DCCA8)),
             ('captured_pending_vbi839', dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))):
+            if key == 'captured_pending_vbi839' and self._retained_voice():
+                continue
             _guard(_matches(second.get(key), record) and set(second[key]) == set(record),
                    'the second native stop, control3 or839 output history changed')
         events = second.get('virtual_inputs')
@@ -90,11 +103,15 @@ class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
         return _digest((first, second))
 
     def _context(self):
-        _guard(self._ordinary(AM_BASE, 48) == struct.pack('<12I',
-            0, 0, 4, 4, 0x08184AF9, 0x20040, 0x080D97F5, 0,
-            0x08184AF9, 0x20040, 0x080D97F5, 0)
-            and self._word(FLAG_ADDRESS, 1) == self._word(OFF_FLAG_ADDRESS, 1) == 1,
-            'the second native audio-off queue4/4, packets or flag bytes changed')
+        if self._retained_voice():
+            _guard(consumed_voice_off(self, 4),
+                   'native SOS shutdown callback or retained tone changed')
+        else:
+            _guard(self._ordinary(AM_BASE, 48) == struct.pack('<12I',
+                0, 0, 4, 4, 0x08184AF9, 0x20040, 0x080D97F5, 0,
+                0x08184AF9, 0x20040, 0x080D97F5, 0)
+                and self._word(FLAG_ADDRESS, 1) == self._word(OFF_FLAG_ADDRESS, 1) == 1,
+                'the second native audio-off queue4/4, packets or flag bytes changed')
         parents = self._parents()
         if self._parents_hash is not None:
             _guard(parents == self._parents_hash,
@@ -116,13 +133,15 @@ class OpaqueSecondDSPAudioOffControl(OpaqueDSPAudioOffControl):
         if not self._ready():
             return None  # Startup and the first shutdown retain their old owner.
         _guard(all(type(value) is int for value in (address, width, pc, sp))
-            and (width, pc, sp) == (2, READ_PC, FRAME_SP),
+            and width == 2 and pc == READ_PC and sp == (0x40005C34 if self._retained_voice() else FRAME_SP),
             'only the captured second native halfword clear is supported')
         entry = tuple(self._regs(n) for n in range(15))
+        tone = self._retained_voice()
         _guard(all(type(value) is int for value in entry) and self._regs(15) == READ_PC
-            and entry[0] == ADDRESS and entry[1] == 0x45B74 and entry[2] == 0x80320000
+            and entry[0] == ADDRESS and entry[1] == (0x400 if tone else 0x45B74)
+            and entry[2] == (5 if tone else 0x80320000)
             and entry[4] == AM_BASE and entry[5] == 1 and entry[13] == sp
-            and entry[14] == 0x080D9853
+            and entry[14] == (0x080D983B if tone else 0x080D9853)
             and (r2 is None or type(r2) is int and r2 == entry[2]),
             'second native audio-off operands or caller changed')
         _guard(self._word(sp) == AM_BASE and self._word(sp + 4) == 0x080D977F

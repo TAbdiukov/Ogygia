@@ -171,23 +171,7 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
     def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
         if not self.sequence_pending or not self._retained_tone():
             return super().observe_instruction(pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
-        step=self._step;expected=list(self._entry)
-        expected[1]=2 if step>=6 else 0
-        expected[13]=self._sp if step<4 else self._sp+8
-        expected[0]=1 if step>=7 else ADDRESS
-        flags=0x20000033 if step in(0,8) else 0x00000033 if step==7 else 0x40000033
-        _guard(all(type(v)is int for v in(pc,r0,r1,r2,cpsr,sp)) and pc==PATH[step]
-            and self._regs(15)==pc and tuple(self._regs(n)for n in range(15))==tuple(expected)
-            and (r0,r1,r2,sp)==(expected[0],expected[1],expected[2],expected[13]) and cpsr==flags,
-            'opaque register/flags escaped the native remaining-tone clobber sequence')
-        self._code();self._context()
-        _guard(self._ordinary(self._sp,40)==self._frame,'native remaining-tone callback frame changed')
-        if step>=3:
-            _guard(self._board_store and self._global_store,'same-word clear lacks both actual store observations')
-        self._metadata(KNOWN_MASK)
-        self._last_pc=pc
-        if step==len(PATH)-1:self._completed,self._step=True,None
-        else:self._step+=1
+        return self._observe_retained_tone(pc, r0=r0, r1=r1, r2=r2, cpsr=cpsr, sp=sp)
 
     def snapshot(self):
         state=super().snapshot()

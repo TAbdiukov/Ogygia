@@ -102,3 +102,45 @@ to execute. A later [native wait continuation](voice-dac-native-wait.md)
 reaches the actual Yes release and native L4/MMI messaging. An accepted
 outgoing-call screen, network connection and speakerphone controls remain
 **UNKNOWN**.
+
+## Early no-SIM SOS choices
+
+**CONFIRMED.** Both reported stops at `080E90CE` reproduce from early
+confirmation saves with the real unlocked image. The second and third WT
+owners expected a MIDI-only AM queue. The actual MED `157A` replacement
+arrives after the firmware has independently consumed `VoiceOn`
+(`08184E05`). This leaves AM bits `0x12`, a drained analog queue ending in
+the MCU's H16 `0x13` store, and one extra consumed AM entry. The second
+request uses AM cursor 4 and the third uses cursor 6. The original
+MIDI-only histories retain their original guards.
+
+The native MIDI-off callback retains AM bit 1 and omits the `839` notification.
+The existing same-word `DP_AUDIO_CTRL2` mask-and-clobber proof covers this
+branch. It leaves the upper fourteen bits unknown. The replacement program
+runs the native 16-halfword FIR copy, the authored `93C → 13C → 93C` MED
+configuration sequence, the bit-0 AFE operation echo, and the `838` producer.
+The selected virtual request-cycles policy gives that fresh keypad-tone
+request one idle input and one start input after the first native Sleep2.
+It tracks the accepted SHERIF cursor across the wait and rejects a second
+control write. It does not synthesize `839` or DSP samples.
+
+For Yes, the native `157C` stop-by-string packet then owns a separate
+seven-event stop. A matched replay with this stop unhandled reached the
+original `jsmf.c:2019` timeout. The new route retains the actual packet,
+prior start and analog queue before admitting it. The original firmware
+performs the stop, L4/MMI exchange and rendering.
+
+Three headless tests start from untouched firmware-generated confirmation
+saves and drive the native keypad matrix. They check both key callbacks,
+the drained ring, the resulting pixels, and save-state reload.
+
+| Choice | Earlier WT stop | Firmware result | RGB565 SHA-256 |
+| --- | --- | --- | --- |
+| No | Second | No-SIM standby, `36E5` | `b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc` |
+| Yes | Second | Outgoing SOS setup, `2722` | `7e08ba524c7e4bec0410e72ac35f64fe0c1884a5a795b3e721607e38b65ead2b` |
+| Yes | Third, after Down | Outgoing SOS setup, `2722` | `7e08ba524c7e4bec0410e72ac35f64fe0c1884a5a795b3e721607e38b65ead2b` |
+
+The regressions use `OT208_EARLY_NOSIM_SOS_RUN` to find the external
+`no-control` and `yes-control` archives and their matching profiles. The
+outgoing screen is local firmware behavior. Physical DSP completion and
+cellular call establishment remain **UNKNOWN**.

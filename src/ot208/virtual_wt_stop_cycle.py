@@ -96,6 +96,24 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def _parents(self):
         if self._pre is not None:wt_pending_tone.validate(self)
+        call = wt_call_stop_context.current(self)
+        if call is not None and 'early_sos_start_sha256' in call:
+            stops, starts = self._history()
+            snapshots = [fn() for fn in stops]
+            _guard(all(_matches(state, dict(native_state2_observed=True, issued_notifications=7,
+                completed_native_tick_events=7, event_stage=7)) for state in snapshots),
+                'the early SOS follow-up requires each spent prior native stop')
+            for snapshot in snapshots:
+                snapshot.pop('invalidating_stop_write', None)
+            fixed_starts = [fn() for fn in starts]
+            for snapshot in fixed_starts:
+                snapshot.pop('invalidating_native_write', None)
+                snapshot.pop('observed_absolute_writes', None)
+            ack = self._ack()
+            ack.pop('invalidating_native_write', None)
+            return dict(completed_stops=_digest(snapshots), completed_starts=_digest(fixed_starts),
+                initial_reply=_digest(ack), afe=_digest(self._afe()), vbi=_digest(self._vbi()),
+                analog=_digest(self._analog()), programming=_digest(call))
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         previous_stops, previous_starts = self._history()
         stops, starts = tuple(fn() for fn in previous_stops), tuple(fn() for fn in previous_starts)
@@ -183,7 +201,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         frame_sp=self._regs(13)
         object_=self._object_address()
         call_stop=wt_call_stop_context.admission(self)
-        string_stop=wt_cycle_object.admit_stop_by_string(self)
+        string_stop = (None if call_stop is not None and 'early_sos_start_sha256' in call_stop
+            else wt_cycle_object.admit_stop_by_string(self))
         preview_stop=wt_cycle_object.admit_preview_stop(self)
         replacement = wt_cycle_object.admit_replacement_play(self) if call_stop is None else None
         if self._pre is not None:
@@ -266,7 +285,9 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if pc==STOP_PC and accepted:
             wt_pending_tone.seal(self)
             wt_call_stop_context.seal(self)
-            string_stop = wt_cycle_object.admit_stop_by_string(self)
+            call = wt_call_stop_context.proof(self)
+            string_stop = (None if call is not None and 'early_sos_start_sha256' in call
+                else wt_cycle_object.admit_stop_by_string(self))
             if string_stop is not None:
                 self._pre[wt_cycle_object.STRING_STOP] = string_stop
             replacement = (wt_cycle_object.admit_replacement_play(self)

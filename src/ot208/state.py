@@ -1970,8 +1970,18 @@ def _validate_third_audio_off(machine):
         raise ValueError('OT208 third audio clear lacks its matching actual publication')
     if owner._issued:
         stop = machine.virtual_third_wt_stop_service
-        if stop._request is None or stop._event != 7 or stop._completed != 7 or stop._vbi_stop is None:
-            raise ValueError('OT208 third audio clear precedes its actual seven-event stop and839')
+        if (stop._request is None or stop._event != 7 or stop._completed != 7
+                or stop._vbi_stop is None and not owner._retained_voice()):
+            raise ValueError('OT208 third audio clear lacks its completed native stop or retained voice path')
+        early = stop._pre.get('native_call_stop') if stop._pre is not None else None
+        if early is not None:
+            from .wt_early_sos_stop import early_followup
+            try:
+                admitted = early_followup(stop, 3, live=False)
+            except Trap as error:
+                raise ValueError('Invalid OT208 early SOS stop-by-string history') from error
+            if early != admitted:
+                raise ValueError('OT208 early SOS stop-by-string lost its original voice and start receipts')
 
 
 def _validate_initial_order_programming(machine):

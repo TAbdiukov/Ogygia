@@ -60,6 +60,8 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
         return self._program._operation_metadata()
 
     def _tone_configuration(self):
+        if getattr(self, "_early_sos_tone", False):
+            return True
         request=self._program._request
         return (isinstance(request,dict) and 'pending_native_tone_source' in request)
 

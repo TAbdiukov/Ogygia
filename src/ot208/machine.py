@@ -302,6 +302,11 @@ class OT208Board:
         pending = self.machine._active_opaque_control
         if isinstance(pending, OpaqueVoiceBiasReassert):
             pending.preflight_read(address, width, reg(15))
+        if address == 0x5800041C:
+            from .wt_early_sos_stop import early_keytone
+            value = early_keytone(self.machine, 'read', address=address, width=width, pc=reg(15))
+            if value is not None:
+                return value
         if address == 0x8050010C and reg(15) == VOICE_BIAS_READ and p.mode == 'ui-first':
             control = OpaqueVoiceBiasReassert.admit(self.machine, width)
             if control is not None:
@@ -310,6 +315,11 @@ class OT208Board:
         # Resolve the independently proved native13 read before older analog
         # guards inspect the same port with their different saved operands.
         voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
+        if voice_nonzero is not None and address == 0x80400024:
+            value = voice_nonzero.early_sos_configuration_read(
+                self.afe.backing, address, width, pc=reg(15), sp=reg(13))
+            if value is not None:
+                return value
         vapdn_update = getattr(self.machine, 'opaque_vapdn_route_update', None)
         if vapdn_update is not None and address == 0x8050010C:
             value = vapdn_update.read_override(address, width,
@@ -329,6 +339,14 @@ class OT208Board:
                 pc=reg(15), sp=reg(13), r2=reg(2))
             if value is not None:
                 self.machine.arm_opaque_control_sequence(voice_nonzero)
+                return value
+        if voice_nonzero is not None and address in (0x80400020, 0x80400024):
+            already_armed = voice_nonzero.sequence_pending
+            value = voice_nonzero.early_sos_operation_read(
+                self.afe.backing, address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+            if value is not None:
+                if not already_armed:
+                    self.machine.arm_opaque_control_sequence(voice_nonzero)
                 return value
         voice_afe_off = getattr(self.machine, 'opaque_voice_afe_off_clear', None)
         if voice_afe_off is not None and address == 0x80400020:
@@ -1020,6 +1038,10 @@ class OT208Board:
             return
         epoch_request = (keytone_epoch is not None and keytone_epoch.preflight_native_request(
             address, width, value, pc=reg(15), sp=reg(13)))
+        if address == 0x5800041C:
+            from .wt_early_sos_stop import early_keytone
+            epoch_request = epoch_request or early_keytone(
+                self.machine, 'pre', address=address, width=width, value=value, pc=reg(15))
         shutdown_stop=getattr(self.machine,'virtual_shutdown_wt_stop',None)
         shutdown_control=False
         if shutdown_stop is not None:
@@ -1038,6 +1060,10 @@ class OT208Board:
                 pc=reg(15), sp=reg(13))):
             return
         stop_cycle = getattr(self.machine, 'virtual_wt_stop_cycle', None)
+        voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
+        if (address == 0x80320004 and voice_nonzero is not None and self.sherif is not None
+                and voice_nonzero.early_sos_notification(self.sherif, address, width, value, pc=reg(15), sp=reg(13))):
+            return
         fresh_control_output = shutdown_control
         if stop_cycle is not None and not epoch_request and not shutdown_control:
             fresh_control_output = stop_cycle.preflight_native_control_output(
@@ -1249,6 +1275,10 @@ class OT208Board:
                         and getattr(self.machine, '_active_opaque_control', None) is not control):
                     self.machine.arm_opaque_control_sequence(control)
                 return
+        voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
+        if (voice_nonzero is not None and 0x681073B4 <= address < 0x681073D4
+                and voice_nonzero.early_sos_fir(address, width, value, pc=reg(15), sp=reg(13))):
+            return
         third_copy = getattr(self.machine, 'dsp_third_upsample_fir_copy', None)
         if (third_copy is not None and third_copy.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
@@ -1265,6 +1295,9 @@ class OT208Board:
             self.machine.trace('boot', 'native_upsample_fir_copy', **upsample.trace_snapshot())
             return
         third_med = getattr(self.machine, 'afe_third_med_configuration_cycle', None)
+        if (voice_nonzero is not None and address == 0x80400024 and voice_nonzero.early_sos_configuration(
+                self.afe.backing, address, width, value, pc=reg(15), sp=reg(13))):
+            return
         if (third_med is not None and third_med.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
             self.machine.trace('boot', 'native_third_med_configuration_write', **third_med.snapshot())
@@ -1319,6 +1352,10 @@ class OT208Board:
             return
         if (self.sherif is not None and self.sherif.write_override(address, width, value,
                 pc=reg(15))):
+            receipt = getattr(voice_nonzero, '_receipt', None)
+            if receipt is not None and 'early_keytone' in receipt:
+                from .wt_early_sos_stop import early_keytone
+                early_keytone(self.machine, 'store', address=address, width=width, value=value, pc=reg(15))
             programming = getattr(self.machine, 'native_audio_programming_cycle', None)
             if programming is not None:
                 programming.observe_native_request(address, width, value, pc=reg(15), sp=reg(13))
@@ -3173,6 +3210,8 @@ class OT208Machine(CoreMachine):
             self.observe_keytone_start_instruction, begin=pc, end=pc) for pc in policy.hook_pcs]
 
     def observe_keytone_start_instruction(self, uc, address, width, user):
+        from .wt_early_sos_stop import early_keytone
+        self._check_opaque(early_keytone, self, 'instruction', pc=address)
         policy = self.virtual_keytone_start
         before = policy.snapshot()
         if self._check_opaque(policy.observe_native_instruction, address):
@@ -4375,16 +4414,31 @@ class OT208Machine(CoreMachine):
         owner = self.opaque_voice_analog_nonzero_read
         receipt = owner._receipt if owner is not None else None
         manager = self.audio_runtime_epochs
+        from .wt_early_sos_stop import retained_voice
+        early_candidates = (
+            (2, self.virtual_second_wt_stop_service, self.opaque_second_audio_off_control),
+            (3, self.virtual_third_wt_stop_service, self.opaque_third_audio_off_control),
+        )
         if active or receipt is None and stop_request_sha256 is None:
             row = manager.active if manager is not None else None
+            requested = None
         else:
             requested = stop_request_sha256 if stop_request_sha256 is not None else receipt['stop_request_sha256']
             matches = [] if manager is None else [candidate for candidate in manager.epochs
                 if candidate.stop._request is not None
                 and _digest(candidate.stop._request) == requested]
-            if len(matches) != 1:
+            if len(matches) > 1:
                 raise Trap('Native13 read lost its unique originally captured stop request')
-            row = matches[0]
+            row = matches[0] if matches else None
+        if row is None or row.stop._request is None:
+            for serial, stop, off in reversed(early_candidates):
+                if stop is None or off is None or stop._request is None:
+                    continue
+                state = stop.snapshot()
+                if retained_voice(state, serial * 2) and (requested is None
+                        or _digest(stop._request) == requested):
+                    return dict(stop=dict(state, cycle_serial=serial), off=off.snapshot(),
+                        analog=self.analog_audio_power_request.snapshot(), voice=self.voice_dac_route_requests.snapshot())
         if row is None or self.analog_audio_power_request is None or self.voice_dac_route_requests is None:
             raise Trap('Native13 read lacks its actual stop and analog-output owners')
         if active or stop_request_sha256 is not None:

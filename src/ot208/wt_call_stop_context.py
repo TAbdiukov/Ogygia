@@ -295,6 +295,13 @@ def _menu_play_queues(owner, source, program, dequeue, analog):
 
 
 def _wired_receipt(owner, am, queue, *, live, frame_sp):
+    from .wt_early_sos_stop import early_followup
+    if owner.cycle_serial == 4 and frame_sp == SP:
+        early = early_followup(owner, 4, live=live)
+        if early is not None:
+            guard(early['am_before_hex'] == am.hex() and early['register_queue_before_hex'] == queue.hex(),
+                  'the early SOS stop lost its actual queue baseline')
+            return early
     analog = owner._analog()
     record = checked_analog_record(analog.get('captured_voice_dac_route_request'))
     source = record['proof']

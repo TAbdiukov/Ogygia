@@ -319,3 +319,77 @@ def test_installed_creator_rejects_lost_or_changed_call_provenance(pre_off,tmp_p
         else:record['native_call_stop']['register_queue_before_hex']='00'*40
         monkeypatch.setattr(o,'_pre',record)
     with pytest.raises((Trap,ValueError)):save_state(m,tmp_path/(kind+'.ppst'))
+
+
+PROMPT_PIXELS = '4a82a43dba42ec3ef125f954c27af2401b7464c9fa1f241eb46ca432e65fca55'
+EARLY_SOS_SEEDS = {
+    2: ('no-control', 'b1db3c2f0df8eba04aaec3353736d590419c8f34d70f192084deddc0a96fa24f'),
+    3: ('yes-control', '0d32949058303fd117275983e681b594e122290472debfb230ba95113f8ccd17'),
+}
+
+
+@pytest.mark.parametrize('serial,yes', [(2, False), (2, True), (3, True)])
+def test_early_no_sim_sos_choices_execute_native_handlers_and_restore(serial, yes, tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    evidence_root = os.environ.get('OT208_EARLY_NOSIM_SOS_RUN')
+    if not firmware or not evidence_root:
+        pytest.skip('external unlocked firmware and genuine early SOS confirmation saves required')
+    directory, digest = EARLY_SOS_SEEDS[serial]
+    run = Path(evidence_root) / directory
+    seed = run / 'prompt.ppst'
+    assert sha256(seed.read_bytes()).hexdigest() == digest
+    profile = OT208Profile(**json.loads((run / 'prompt-settings.json').read_text()))
+    machine = load_state(OT208Machine(firmware, profile), seed)
+    source = machine.opaque_voice_analog_nonzero_read
+    assert machine.virtual_sim_card is None and not machine.keypad.pressed
+    assert machine.read(0x712C6, 4) == bytes.fromhex('ee36ee36')
+    assert machine.read(0x735C, 8) == '112\0'.encode('utf-16le')
+    assert sha256(machine.display.last_frame.raw).hexdigest() == PROMPT_PIXELS
+    assert source._receipt is None
+    assert machine.audio_runtime_epochs.active.stop._request is None
+    before = len(machine.native_key_events)
+
+    contact, screen, pixels = (
+        (18, bytes.fromhex('22272227'), '7e08ba524c7e4bec0410e72ac35f64fe0c1884a5a795b3e721607e38b65ead2b')
+        if yes else
+        (24, bytes.fromhex('e536e536'), 'b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc'))
+    tick = machine.device_clock()
+    machine.set_contact(contact, True)
+    released = False
+    for _ in range(16000):
+        assert machine.run(1, quantum=512) == 'budget_exhausted'
+        if not released and machine.device_clock() - tick >= 640000:
+            machine.set_contact(contact, False)
+            released = True
+        if (released and machine.read(0x712C6, 4) == screen
+                and sha256(machine.display.last_frame.raw).hexdigest() == pixels):
+            break
+    else:
+        pytest.fail('the native SOS choice did not reach its expected rendered screen')
+    ring = machine.read(0x42E38, 2)
+    assert ring[0] == ring[1]
+    handler = 0x08080B9D if yes else 0x080B24B9
+    events = list(machine.native_key_events)[before:]
+    assert [(row['code'], row['kind'], row['handler']) for row in events] == [
+        (10 if yes else 11, 0, handler), (10 if yes else 11, 1, handler + (0x30 if yes else 0x2C))]
+    receipt = source.snapshot()['captured_source']
+    assert receipt['cycle_serial'] == serial
+    assert [row['stage'] for row in receipt['early_keytone']] == [
+        'idle', 'pre', 'store', 'poll', 'sleep', 'wake', 'reply']
+    assert len(receipt['early_fir_writes']) == 16 and len(receipt['early_med_writes']) == 2
+    first_stop = (machine.virtual_second_wt_stop_service if serial == 2 else machine.virtual_third_wt_stop_service)
+    tested = [first_stop]
+    if yes:
+        assert receipt['repeated_reads'][-1]['source']['cycle_serial'] == serial + 1
+        tested.append(machine.virtual_third_wt_stop_service if serial == 2
+                      else machine.audio_runtime_epochs.active.stop)
+    for stop in tested:
+        state = stop.snapshot()
+        assert state['native_state2_observed'] and state['completed_native_tick_events'] == 7
+        assert state['captured_pending_vbi839'] is None
+    archive = tmp_path / 'early-sos.ppst'
+    save_state(machine, archive)
+    restored = load_state(OT208Machine(firmware, profile), archive)
+    assert restored.read(0x712C6, 4) == screen
+    assert sha256(restored.display.last_frame.raw).hexdigest() == pixels
+    assert restored.opaque_voice_analog_nonzero_read.snapshot() == source.snapshot()
