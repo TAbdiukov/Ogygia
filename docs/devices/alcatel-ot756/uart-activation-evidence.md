@@ -72,6 +72,8 @@ acquired in these runs.
 The original debug sender emits `M`, `A`, `Y`, `O` using four CP14 DCC output
 operations. This establishes a debug-channel marker, not a UART input password.
 No plaintext UART magic word is established by that sequence.
+The [MAYO report](mayo-debug-marker.md) traces the native countdown and the
+effect on later debug logging.
 
 A separate saved-Home probe uses the public original Wired AT endpoint. Native
 `AT` returns `OK`; `AT+CPROT=?` advertises modes 0/V1.0/1 and 16/V1.1/16;
