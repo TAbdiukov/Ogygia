@@ -106,6 +106,9 @@ A short End contact follows a separate Home route.
 - **Interfacing → Wired AT / UART 0 / UART 1** selects console, command-line or
   TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share one
   peripheral and have exclusive ownership; UART 1 needs native initialization.
+- Launch with `--dcc-log` to forward native firmware debug packets to stderr.
+  It works in both headless and windowed mode.
+  [DCC logging and examples](debug-channel.md#command-line-logging)
 - **NVRAM** imports/exports portable phone storage or resets it to the image
   baseline. See [shared window controls](../../shared/shared-host-window.md).
 - **Interfacing → Send file to phone…** imports supported image/sound files and

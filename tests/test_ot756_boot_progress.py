@@ -17,7 +17,7 @@ def cpu(m):return export_context(m.cpu.save())
 
 def test_real_bulk_run_reports_during_epoch_loop_without_instruction_or_state_fields(controlled_library,monkeypatch):
     m=controlled_library;messages=[];fields=set(vars(m));before=cpu(m)
-    observer=progress.attach(m,messages.append);assert len(observer.hooks)==3
+    observer=progress.attach(m,messages.append);assert len(observer.hooks)==4
     # Declared host scheduling fixture: no CPU instructions execute in this test.
     monkeypatch.setattr(m.cpu,'run',lambda count:None)
     assert m.run(5001,quantum=1)=='budget_exhausted'
@@ -40,7 +40,7 @@ def test_late_camera_stage_uses_one_sparse_marker_then_retires_hook(controlled_l
     monkeypatch.setattr(progress,'sha256',lambda *a:pytest.fail('Repeated code hash'))
     m.quanta=130000;hook(o,m,progress.CAMERA);o.after_epoch()
     assert messages==['[OT756] Camera startup animation stage reached']
-    assert progress.CAMERA not in o.hooks and len(o.hooks)==2
+    assert progress.CAMERA not in o.hooks and len(o.hooks)==3
     hook(o,m,progress.CAMERA);o.after_epoch();assert len(messages)==1
     progress.detach(m)
 
@@ -54,7 +54,7 @@ def test_camera_stage_requires_native_mode_and_task_stack(controlled_library,cha
     progress.detach(m)
 
 
-def owner(m):
+def owner(m,entry=progress.HOME_28):
     tcb,base,size,sp=0x1BBC,0x35000,0x2000,0x36BC0
     m.w32(0x2D30,tcb);m.w32(tcb+0x18,base);m.w32(tcb+0x1C,size);m.w32(base,0x03E3D585)
     m.write(0x032A6959,b'\x0c\x01\x02');m.write(0x032A694D,b'\x02')
@@ -64,7 +64,7 @@ def owner(m):
     for address,value in zip((0x032A695C,0x032A6960,0x032A6964,0x032A6968),
                              (pointers[4],pointers[5],pointers[3],pointers[2])):m.w32(address,value)
     m.write(pointers[1],b'\xff\x0f\0\0\0\0\0\0')
-    m.cpu.set_reg(10,base);m.cpu.set_reg(13,sp);m.cpu.set_reg(4,progress.TARGET);m.cpu.set_reg(14,progress.RETURN+1)
+    m.cpu.set_reg(10,base);m.cpu.set_reg(13,sp);m.cpu.set_reg(4,entry|1);m.cpu.set_reg(14,progress.RETURN+1)
     m.uc.reg_write(UC_ARM_REG_CPSR,0x33)
     return pointers
 
@@ -73,35 +73,41 @@ def hook(o,m,pc,width=2):
     m.cpu.branch(pc|1);before=cpu(m);o._capture(m.uc,pc,width,None);assert cpu(m)==before
 
 
-@pytest.mark.parametrize('home_quantum',[50000,50001,130500])
+@pytest.mark.parametrize('home_quantum,initializer,header', [
+    (50000, progress.HOME_28, b'\x1c\0\x0b\x1c'),
+    (50001, progress.HOME_27, b'\x1b\0\x0b\x01'),
+    (130500, progress.HOME_27, b'\x1b\0\x0b\x1c'),
+])
 def test_controlled_home_requires_actual_entry_return_and_committed_owner_without_lcd(
-        controlled_library,monkeypatch,home_quantum):
-    m=controlled_library;messages=[];o=progress.attach(m,messages.append);p=owner(m)
+        controlled_library,monkeypatch,home_quantum,initializer,header):
+    m=controlled_library;messages=[];o=progress.attach(m,messages.append);p=owner(m,initializer)
     get=type(m.board).__getattribute__
     monkeypatch.setattr(type(m.board),'__getattribute__',lambda self,name:
         pytest.fail('Progress must never read LCD')if name=='lcd'else get(self,name))
     monkeypatch.setattr(progress,'sha256',lambda *a:pytest.fail('Repeated code hash'))
-    hook(o,m,progress.ENTRY);assert o.entry is not None
+    hook(o,m,initializer);assert o.entry is not None
     hook(o,m,progress.RETURN);assert o.returned is not None
     m.quanta=home_quantum-500;o.after_epoch();assert not messages
-    m.write(p[1],b'\x1c\0\x0b\x1c');m.quanta=home_quantum;o.after_epoch()
+    m.write(p[1],header);m.quanta=home_quantum;o.after_epoch()
     assert messages==['[OT756] Native Home initialization stage reached']
     assert o.closed and not o.hooks and progress.reporter(m)is None
     m.quanta=(home_quantum//5000+1)*5000;o.after_epoch();assert len(messages)==1
     progress.detach(m)
 
 
-@pytest.mark.parametrize('change',['entry-r4','entry-lr','return-sp','return-r4','return-tcb','header','binding'])
+@pytest.mark.parametrize('change',['entry-r4','entry-lr','return-sp','return-r4','return-tcb',
+                                   'header','wrong-home-view','binding'])
 def test_incomplete_home_proofs_never_announce_home(controlled_library,change):
     m=controlled_library;messages=[];o=progress.attach(m,messages.append);p=owner(m)
     if change=='entry-r4':m.cpu.set_reg(4,0)
     if change=='entry-lr':m.cpu.set_reg(14,0x50001)
-    hook(o,m,progress.ENTRY)
+    hook(o,m,progress.HOME_28)
     if change=='return-sp':m.cpu.set_reg(13,0x36BC4)
     if change=='return-r4':m.cpu.set_reg(4,0)
     if change=='return-tcb':m.w32(0x2D30,0x1BFC)
     hook(o,m,progress.RETURN)
-    m.write(p[1],b'\x1c\0\x0b\x1c'if change!='header'else b'\xff\x0f\0\0')
+    header={'header':b'\xff\x0f\0\0','wrong-home-view':b'\x1b\0\x0b\x1c'}
+    m.write(p[1],header.get(change,b'\x1c\0\x0b\x1c'))
     if change=='binding':m.w32(0x032A6964,p[3]+4)
     m.quanta=130000;o.after_epoch();assert not any('Home'in s for s in messages)and o.failed is None
     progress.detach(m)

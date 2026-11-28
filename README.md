@@ -142,6 +142,11 @@ Console diagnostics display addresses, register values and task identifiers
 such as `pc`, `entry` and `task` in hexadecimal. Tick counts and sizes stay
 decimal. Structured JSONL traces retain numeric values for analysis tools.
 
+On the Alcatel OT-756, add `--dcc-log` to a headless or windowed launch
+to see the firmware's ARM Debug Communications Channel output on stderr.
+It shows the `MAYO` marker and native log packets in hex with an ASCII
+preview. [OT-756 DCC logging](docs/devices/alcatel-ot756/debug-channel.md#command-line-logging)
+
 ```powershell
 # Repeatable LG key/AT run with isolated storage and captures
 .\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif --headless --deterministic --nvram C:\captures\key-test\w5200.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output C:\captures\key-test

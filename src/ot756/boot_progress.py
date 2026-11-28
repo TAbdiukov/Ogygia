@@ -5,8 +5,10 @@ from weakref import WeakKeyDictionary,ref
 from unicorn import UC_HOOK_CODE
 
 CAMERA=0x03B5FC16
-ENTRY,RETURN,TARGET=0x03D91C30,0x03DF4350,0x03D91C31
-CODE=((ENTRY,0xA8,'9f6a4f60e1484dcf2b4eef0024738d2663a04b486b3fb0de37426ae6da3075f2'),
+HOME_27,HOME_28,RETURN=0x03D8EA06,0x03D91C30,0x03DF4350
+HOME_INITIALIZERS={HOME_27:27,HOME_28:28}
+CODE=((HOME_27,0x17C,'0c3d34342a11f05fcf4f0063a3a390fd3edfa5512d2f40c0ad0a2d8a4d4a85f4'),
+      (HOME_28,0xA8,'9f6a4f60e1484dcf2b4eef0024738d2663a04b486b3fb0de37426ae6da3075f2'),
       (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'),
       (CAMERA,0x6A,'c0d315a74559dc361f46308928eb8d57ee0adb95b6cccd564b6d7718510d890c'))
 _REPORTERS=WeakKeyDictionary()
@@ -74,7 +76,7 @@ class BootProgress:
     def install(self):
         m=self.machine();self._code(m)
         try:
-            for pc in(CAMERA,ENTRY,RETURN):
+            for pc in(CAMERA,*HOME_INITIALIZERS,RETURN):
                 self.hooks[pc]=m.uc.hook_add(UC_HOOK_CODE,self._capture,begin=pc,end=pc)
         except Exception:
             self.close();raise
@@ -84,7 +86,7 @@ class BootProgress:
         if m is None or self.closed or self.failed is not None:return
         try:
             if pc==CAMERA and(self.camera or self.camera_pending):return
-            if pc in(ENTRY,RETURN)and self.home:return
+            if pc!=CAMERA and self.home:return
             if pc==RETURN and self.entry is None:return
             if width!=2 or m.cpu.reg(15)!=pc or m.cpu.cpsr&0x3F!=0x33:return
             tcb=_word(m,0x2D30)
@@ -101,13 +103,15 @@ class BootProgress:
             if _word(m,base)!=0x03E3D585:return
             try:current,words=_owner(m)
             except ValueError:return
-            if pc==ENTRY:
+            if pc in HOME_INITIALIZERS:
                 self.entry=None
-                if m.cpu.reg(4)==TARGET and m.cpu.reg(14)==RETURN+1:
-                    self.entry=dict(tcb=tcb,base=base,sp=sp,current=current,context=words[3],view=words[5])
+                target=pc|1
+                if m.cpu.reg(4)==target and m.cpu.reg(14)==RETURN+1:
+                    self.entry=dict(tcb=tcb,base=base,sp=sp,target=target,view_id=HOME_INITIALIZERS[pc],
+                                    current=current,context=words[3],view=words[5])
             else:
                 e=self.entry
-                if (tcb==e['tcb']and base==e['base']and sp==e['sp']and m.cpu.reg(4)==TARGET
+                if (tcb==e['tcb']and base==e['base']and sp==e['sp']and m.cpu.reg(4)==e['target']
                         and current==e['current']and words[3]==e['context']and words[5]==e['view']):
                     self.returned=dict(e)
                     self.entry=None
@@ -120,10 +124,12 @@ class BootProgress:
             return False
         count = _word(m, 0x032A69B0, 1)
         active = list(_ram(m, 0x032A69A4, count)) if 0 < count <= 12 else []
+        # DF3FD8 selects the view by this halfword. The adjacent bytes
+        # describe the route to the view and can vary during startup.
         return (bool(active) and len(set(active)) == len(active) and all(i < 12 for i in active)
                 and active[-1] == current == self.returned['current']
                 and words[3] == self.returned['context'] and words[5] == self.returned['view']
-                and _ram(m, words[1], 4) == b'\x1c\0\x0b\x1c')
+                and _word(m, words[1], 2) == self.returned['view_id'])
 
     def after_epoch(self):
         m=self.machine()

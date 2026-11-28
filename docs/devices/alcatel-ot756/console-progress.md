@@ -18,14 +18,18 @@ display or establish that a screen has been drawn:
   Historical native098 reached this consumer after animation rendering and
   cleanup with the camera artwork present. This is a correlated execution
   marker, not visual verification.
-- The Home notice requires original initializer `03D91C30`, its actual caller
-  return at `03DF4350`, matching GUI task/stack/R4 and root bindings, a committed
-  active Home owner. A restored Home state by itself does not satisfy this
-  observation. The message is `Native Home initialization stage reached`.
+- The Home notice observes either original initializer `03D8EA06` for
+  view 27 or `03D91C30` for view 28. It requires the matching native return
+  at `03DF4350`, the same GUI task and stack, and a committed foreground
+  owner of the corresponding view. The firmware uses the first halfword
+  of the root header as the view identifier. The adjacent bytes and
+  the optimization selection do not decide whether the notice prints.
+  A restored Home state by itself does not satisfy this observation. The message is
+  `Native Home initialization stage reached`.
 
 Each milestone prints once per phone. Successful reset/load retires the old
 hooks and starts a new observer; failed replacement retains the current one.
-The three sparse instruction hooks, counters and message flags live only in
+The four sparse instruction hooks, counters and message flags live only in
 host memory. The camera stage retires its own hook, and Home retires the
 observer and all remaining hooks. Supported image and original live-code bytes
 are checked once on installation; the counter
@@ -47,6 +51,27 @@ host lifecycle cases, not a new complete boot.
 
 The tests cover all 14 counter steps with Home pending and verify that a
 confirmed Home retires the observer immediately.
+
+### Optimized Home from save slot 2
+
+A headless replay resumed a copy of slot 2 at quantum 50,583. Native
+initializer `03D8EA06` entered at 53,384 and returned to `03DF4350`
+at 54,005. The corrected reporter printed the notice once at 54,506
+with root 2 active and header `1b000b01`. The former reporter's
+view-28 check produced no notice on the same replay. A later
+checkpoint at 74,784 still had view 27 and showed the Urban Bridge
+background with the native **Capture** and **Message** softkeys.
+
+The copied slot SHA-256 is
+`08a4b473471a1ed6cb78ec172d9ecfe72c830f4cf6ca17eee48cfb698a1adb4f`.
+The ignored receipt `home-slot2-fixed/report.json` under
+`artifacts/devices/alcatel-ot756/mayo-audit/` has SHA-256
+`15f5eebf1acbf3b321e6f007703b5aa2e64e29fe4f986f2f8fe89cee7d1b8202`.
+The save replay used no keypresses. The current 88 focused progress,
+clock, startup settings and CLI checks passed with the external firmware,
+including controlled fixtures for both Home routes.
+
+### Earlier reporting checks
 
 Historical focused run 136 selected the earlier display-checking draft and retained CLI defaults,
 stopped-window, window-state, run-clock and host-MIDI tests in an isolated
