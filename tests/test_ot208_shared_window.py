@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
+from ot208 import native_audio_bridge
 from ot208.display import LCDFrame
 from ot208.shared_window import OT208SharedWindow
 from phoneemu.window import SharedPhoneWindow
@@ -82,6 +83,38 @@ def make_window(monkeypatch):
 @pytest.fixture
 def window(make_window):
     return make_window()
+
+
+@pytest.mark.parametrize('operation', ['start', 'stop'])
+def test_native_audio_ownership_diagnostics_stay_out_of_the_window(window, monkeypatch, operation):
+    ui, machine = window
+    machine.device_clock = lambda: 100
+    machine.board = SimpleNamespace(sherif=SimpleNamespace(counts={'writes': 10}))
+    owner = SimpleNamespace(snapshot=lambda: {
+        'request': {'write_ordinal': 10, 'commit_device_tick': 100},
+        'native_request_commit': {'device_tick': 100},
+    })
+
+    def reject_observation(*args, **kwargs):
+        raise ValueError('Native MIDI playing handle/format state changed')
+
+    bridge = SimpleNamespace(observe_start=reject_observation, observe_stop=reject_observation,
+                             service=lambda: None, stop_host=lambda: None, _errors=[],
+                             snapshot=lambda: {})
+    output = SimpleNamespace(errors=[], snapshot=lambda: {})
+    monkeypatch.setitem(native_audio_bridge._HOST, machine,
+                        dict(bridge=bridge, output=output, errors=[], notices=[], reported=0, backend_reported=0))
+    observe = (native_audio_bridge.observe_native_start if operation == 'start'
+               else native_audio_bridge.observe_native_stop)
+    observe(machine, owner)
+    ui.present()
+    assert not ui.notice
+    assert native_audio_bridge.host_snapshot(machine)['errors'] == [
+        'Native MIDI playing handle/format state changed']
+
+    output.errors.append({'reason': 'Host audio device unavailable'})
+    ui.present()
+    assert ui.notice == 'Audio: Host audio device unavailable'
 
 
 def post(ui, kind, **fields):

@@ -115,7 +115,7 @@ def test_first_ok_from_cold_boot_searching_renders_main_grid():
     assert machine.analog_audio_power_request.snapshot()['partial_control_word']['unknown_mask'] == 0xFFE0
 
 
-def test_up_after_first_ok_preserves_second_tone_wait_and_highlights_fm(tmp_path):
+def test_up_and_down_after_first_ok_render_both_menu_selections(tmp_path):
     firmware, machine = load_checkpoint('OT208_COLD_MENU_UP_STATE')
     assert frame_hash(machine) == MENU_FRAME
     assert machine.read(0x42E38, 2) == b'\x02\x02' and not machine.keypad.pressed
@@ -131,8 +131,19 @@ def test_up_after_first_ok_preserves_second_tone_wait_and_highlights_fm(tmp_path
     assert zero.snapshot()['mcu_zero_requests'] == ff.snapshot()['mcu_ff_requests'] == 1
     assert machine.virtual_second_keytone_start.snapshot()['issued_start_replies'] == 1
     assert machine.analog_audio_power_request.snapshot()['partial_control_word']['unknown_mask'] == 0xFFE0
+
+    cycle = machine.keytone_power_output_cycle
+    assert cycle.zero_snapshot()['captured_request'] is None
+    released_key_to_frame(machine, 3, b'\x06\x06', MENU_FRAME, hold_ticks=360000)
+
+    assert machine.read(0x712C6, 4) == b'\x02\0\x02\0' and not machine.keypad.pressed
+    assert (machine.native_key_events[-1]['code'], machine.native_key_events[-1]['kind']) == (13, 0)
+    assert cycle.zero_snapshot()['captured_request']['value'] == 0
+    assert cycle.ff_snapshot()['captured_request']['value'] == 0xFF
+    assert machine.virtual_keytone_cycle.snapshot()['issued_start_replies'] == 1
+    assert machine.analog_audio_power_request.snapshot()['partial_control_word']['unknown_mask'] == 0xFFE0
     assert machine.virtual_sim_card.snapshot() == card_before
-    archive = tmp_path / 'first-menu-up.ppst'
+    archive = tmp_path / 'first-menu-up-down.ppst'
     save_state(machine, archive)
     restored = load_state(OT208Machine(firmware, machine.profile), archive)
     assert compare(machine, restored)['equal']

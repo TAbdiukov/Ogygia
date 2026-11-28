@@ -109,6 +109,22 @@ RGB565 SHA-256 is
 Set `OT208_COLD_MENU_UP_STATE` to that external archive for the regression.
 The crash capture and replay evidence are under `research/ot208-menu-up-20261128/`.
 
+Down from FM Radio exercised the next queued zero and FF in the third
+keytone. The [earlier cycle3 capture](keytone-cycle3-initial-zero.md) has an
+application timer at the head with delta 2 and MED immediately after it with
+delta 0. The reported menu crash and the headless control both have MED at
+the head with delta 2 and application timer `2F8A4` immediately after it.
+Both arrangements are produced by the same native insertion routine.
+The cycle3 guard now accepts the observed head arrangement with the same
+embedded MED owner, kernel timer count, reciprocal links, TIME signature and
+live code checks. The zero, FF and Sleep2 return keep their separate
+request and clock checks.
+
+Two Down replays from the FM selection reached the native Messages highlight
+with callback code 13 and a released ring at `06/06`. The configured menu
+regression follows both Up and Down and restores the resulting save.
+Evidence is under `research/ot208-cycle3-ui-20261128/`.
+
 OK from Messages opens screen `1740`, frame 77, with Create SMS, Inbox,
 Sent, Drafts and Templates. OK from Games & Tools opens screen `138A`,
 frame 87, with Games, Organizer, Stopwatch, Calculator and Converter.

@@ -34,25 +34,30 @@ def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
         return True  # Original capture.
     # The kernel inserts by expiry, so the adjacent timer can change while
     # MED remains at the head of the list in the same two-tick sleep.
-    alternate_timers = {
-        (0x2F8A4, 0x2F548): (0x2F518, b'EMITMMI_Base'),
-        (0x2F5DC, 0x2F8A4): (0x2F874, b'EMIT'),
-    }
-    timer = alternate_timers.get((original_successor, successor))
+    if (original_successor, successor) not in ((0x2F8A4, 0x2F548), (0x2F5DC, 0x2F8A4)):
+        return False
+    code, size = 0x08101CEC, 0xB0
+    offset = code - 0x08000000
+    return (med_sleep_head_links_match(read, read_word, successor)
+            and read(code, size) == image[offset:offset + size])
+
+
+def med_sleep_head_links_match(read, read_word, successor):
+    """Verify the embedded MED timer heads the list with an identified successor."""
+    node = MED_TCB + 0x78
+    timer = {0x2F548: (0x2F518, b'EMITMMI_Base'), 0x2F8A4: (0x2F874, b'EMIT')}.get(successor)
     if timer is None:
         return False
     owner, identity = timer
     previous = read_word(node + 0x10)
-    code, size = 0x08101CEC, 0xB0
-    offset = code - 0x08000000
     return (read_word(0x40005EC8) == node and read_word(KERNEL_CLOCK + 4) == 2
+            and read_word(node + 0xC) == successor
             and 0 < previous <= 0x100000 - 20 and not (previous & 3)
             and previous not in (node, successor) and read_word(previous + 0xC) == node
             and read_word(node) == 0 and read_word(successor) == 1
             and read_word(successor + 8) == owner
             and read_word(successor + 0x10) == node
-            and read(owner + 0xC, len(identity)) == identity
-            and read(code, size) == image[offset:offset + size])
+            and read(owner + 0xC, len(identity)) == identity)
 
 
 def _guard(condition, detail):

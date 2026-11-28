@@ -271,10 +271,11 @@ class NativeAudioBridge:
             hardware_dsp_samples_timbres_timing='UNKNOWN; MIDI rendering is an explicit host approximation')
 
 
-def _notice(entry, error):
+def _record_error(entry, error, *, notify=True):
     text = str(error)
     entry['errors'].append(text); entry['errors'][:] = entry['errors'][-16:]
-    entry['notices'].append(text); entry['notices'][:] = entry['notices'][-16:]
+    if notify:
+        entry['notices'].append(text); entry['notices'][:] = entry['notices'][-16:]
 
 
 def configure_host(machine, config=None):
@@ -311,7 +312,7 @@ def observe_native_start(machine, owner):
         stop = (machine.virtual_wt_stop_cycle.snapshot()
                 if owner is getattr(machine, 'virtual_keytone_epoch', None) else None)
         entry['bridge'].observe_start(state, catalog_stop=stop)
-    except Exception as error: _notice(entry, error)
+    except Exception as error: _record_error(entry, error, notify=False)
 
 
 def observe_native_stop(machine, owner):
@@ -322,19 +323,19 @@ def observe_native_stop(machine, owner):
         request = state.get('request')
         if not isinstance(request, dict) or request.get('commit_device_tick') != machine.device_clock(): return
         entry['bridge'].observe_stop(state)
-    except Exception as error: _notice(entry, error)
+    except Exception as error: _record_error(entry, error, notify=False)
 
 
 def service_host(machine):
     entry = _host_entry(machine)
     if entry is None: return
     try: entry['bridge'].service()
-    except Exception as error: _notice(entry, error)
+    except Exception as error: _record_error(entry, error)
     errors = entry['bridge']._errors
-    for error in errors[entry['reported']:]: _notice(entry, error)
+    for error in errors[entry['reported']:]: _record_error(entry, error)
     entry['reported'] = len(errors)
     failures = list(entry['output'].errors)
-    for row in failures[entry['backend_reported']:]: _notice(entry, row.get('reason', str(row)))
+    for row in failures[entry['backend_reported']:]: _record_error(entry, row.get('reason', str(row)))
     entry['backend_reported'] = len(failures)
 
 
