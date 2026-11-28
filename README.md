@@ -10,7 +10,7 @@ never bundled or compiled into the emulator.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Highly playable, with native menus, main and secondary displays, Names/SMS editing, Converter, local test SIM and operator, hot SIM reinsertion, persistent storage and language, direct typing, sampled-wave and Composer audio, native AT, and shutdown. | The internal clock does not keep the current date and time. Voice Memo initialization, sampled-wave sequencing, confirmation sounds and Composer voice fidelity. Broader menu, game and peripheral coverage. |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Generally playable, with SIM and no-SIM Home, native menus, Killer Expo controls, Run Run Run input and exit, persistent English, direct typing, startup, SEQ, IAL, VOX and Games audio, virtual battery and identity, wired AT and held-C shutdown. | Audio chip emulation is best effort, with approximate instruments. Guest execution can fall behind real time and cause audio gaps. Standalone sound-chip emulation can play custom tunes in real time. Other settings and game saves need validation. Broader game and peripheral coverage, including optical IrDA. |
-| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native Home and menus, local test SIM, number/SMS/URL typing, English persistence, file and JAR import, Gulo's Tale first level with shortcuts, blank Photo and Video capture, MIDI and WAVE sound, wired AT and raw UARTs, and held-End shutdown. | Rendering takes several seconds per frame. Sound is approximate, sound-menu and Java-player routes remain unverified, and live MP3 and AMR decoding are unavailable. MP4 playback is unconfirmed. Java games can exhaust the stock heap. Unassisted and later game levels, clean game exit and capture-album durability need validation. Optical IrDA is unsupported. |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native Home and menus, local test SIM, number/SMS/URL typing, English persistence, file and JAR import, Gulo's Tale first level with shortcuts, blank Photo and Video capture, MIDI and WAVE sound, wired AT and raw UARTs, [firmware DCC logging (`--dcc-log`)](docs/devices/alcatel-ot756/debug-channel.md#command-line-logging), and held-End shutdown. | Rendering takes several seconds per frame. Sound is approximate, sound-menu and Java-player routes remain unverified, and live MP3 and AMR decoding are unavailable. MP4 playback is unconfirmed. Java games can exhaust the stock heap. Unassisted and later game levels, clean game exit and capture-album durability need validation. Optical IrDA is unsupported. |
 | [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental unlocked profile with native no-SIM Home and menus, native `*#06#`, local TEST SIM Idle/Searching, approximate MIDI and key-tone audio, external storage, English persistence through cold reboot, a verified firmware-driven shutdown with virtual power-off, shared window and save states, native Wired AT and raw UART endpoints. | Physical keyboard acceptance, additional SIM, menu, settings and shutdown routes, direct typing and UART1 DMA. DSP and RF fidelity and wider audio coverage need work. |
 
 OT-208 bring-up began with the locked image. The emulator intentionally stops
@@ -141,11 +141,6 @@ physical clock calibration.
 Console diagnostics display addresses, register values and task identifiers
 such as `pc`, `entry` and `task` in hexadecimal. Tick counts and sizes stay
 decimal. Structured JSONL traces retain numeric values for analysis tools.
-
-On the Alcatel OT-756, add `--dcc-log` to a headless or windowed launch
-to see the firmware's ARM Debug Communications Channel output on stderr.
-It shows the `MAYO` marker and native log packets in hex with an ASCII
-preview. [OT-756 DCC logging](docs/devices/alcatel-ot756/debug-channel.md#command-line-logging)
 
 ```powershell
 # Repeatable LG key/AT run with isolated storage and captures
