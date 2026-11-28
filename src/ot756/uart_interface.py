@@ -109,6 +109,7 @@ class WiredATInterface(_UartInterface):
         super().__init__(machine)
         from .native_at import NativeATService
         self.service=NativeATService(machine)
+        self._ready_at_drain = False
 
     def preparation_action(self):
         return None if self.service.active is not None or self.service.connection is not None else 'start_native_at'
@@ -133,7 +134,24 @@ class WiredATInterface(_UartInterface):
         return super().receive(data)
 
     def drain_tx(self,maximum=16384):
-        return b'' if self.service.ready() is None else super().drain_tx(maximum)
+        self._ready_at_drain = self.service.ready() is not None
+        return super().drain_tx(maximum) if self._ready_at_drain else b''
+
+    def console_status(self):
+        # The console calls this after drain_tx, which already checked the
+        # native UART and parser binding for this poll.
+        if self._ready_at_drain:
+            return None
+        service = self.service
+        if service.last_error:
+            return service.last_error
+        if service.active is not None:
+            return 'Opening the guest AT connection…'
+        if service.connection is not None:
+            return 'Guest AT opened. Waiting for UART…'
+        if service.requested:
+            return 'Waiting to open the guest AT connection…'
+        return 'The first command opens the guest AT connection.'
 
     def after_run(self,result):return self.service.after_run(result)
 

@@ -284,6 +284,52 @@ def test_console_is_single_window_focusable_interactive_and_closes_only_its_chan
     assert manager._endpoints['first'][1].window_id != identifier
 
 
+def test_ot756_console_distinguishes_guest_connection_from_input_queue(ui, monkeypatch):
+    from ot756 import native_at
+    from ot756.uart_interface import WiredATInterface
+
+    guest = SimpleNamespace(requested=False, active=None, connection=None, last_error=None,
+                            ready=lambda: None, close=lambda: None)
+    guest.request = lambda: setattr(guest, 'requested', True) if guest.connection is None else None
+    monkeypatch.setattr(native_at, 'NativeATService', lambda machine: guest)
+    port = WiredATInterface(None)
+    wire = BytePort()
+    monkeypatch.setattr(port, 'unavailable_reason', lambda: None)
+    monkeypatch.setattr(port, '_port', lambda: SimpleNamespace(
+        receive=lambda index, data: wire.receive(data),
+        drain_tx=lambda index, limit: wire.drain_tx(limit)))
+    manager, _ = attach(ui, (channel('wired'),), {'wired': port})
+    manager.enable_console('wired')
+    terminal = manager._endpoints['wired'][1]
+    manager.poll()
+    assert 'first command opens' in terminal.status and not guest.requested
+
+    terminal.pending.extend(b'AT\r')
+    manager.poll()
+    assert terminal.status == 'Waiting to open the guest AT connection…'
+    guest.active = {}
+    manager.poll()
+    assert terminal.status == 'Opening the guest AT connection…'
+    guest.active, guest.requested, guest.connection = None, False, 1
+    manager.poll()
+    assert terminal.status == 'Guest AT opened. Waiting for UART…'
+    assert terminal.pending == b'AT\r' and not wire.received
+
+    guest.ready = lambda: {'connection': 1}
+    wire.accept_limit = 0
+    manager.poll()
+    assert terminal.status == 'Sending queued input…'
+    wire.accept_limit = 4096
+    manager.poll()
+    assert wire.received == b'AT\r' and not terminal.pending
+    assert terminal.status == 'Connected to original firmware'
+    manager.disable('wired')
+    manager.enable_console('wired')
+    manager.poll()
+    assert manager._endpoints['wired'][1].status == 'Connected to original firmware'
+    assert not guest.requested
+
+
 def test_console_keyboard_and_resize_events_do_not_resize_or_press_phone(ui):
     manager, _ = attach(ui, (channel(),))
     manager.enable_console('first')

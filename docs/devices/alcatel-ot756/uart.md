@@ -11,7 +11,11 @@ Wired AT and raw UART 0 use the same UART bank and cannot have competing
 host endpoints. UART 1 is separate; the 9800 counted SPI controller is not UART.
 
 Choose Wired AT and start its native service, or send a command: bounded host
-input waits for real initialization. The original OT756 allocator, request queue,
+input waits for real initialization. The console shows when it is waiting to
+open the guest connection, opening it, or waiting for the UART after the
+native open returns. It shows the normal input queue once the guest UART and
+parser are ready. Reopening the console can reuse the live guest connection.
+The original OT756 allocator, request queue,
 AT task, UART interrupt/software rings, parser and replies execute. Basic `AT`
 returns the firmware's `OK`; no host AT interpreter or OT715 ABI is substituted.
 Other commands follow the firmware, but cellular/RF services are not accepted by
@@ -308,6 +312,17 @@ Validation history is retained without adding overlapping selections:
  preempting a declared handler body. 110-r2 passes all 22 after masking only those
  fixture-only uninstalled sources, preserving their causes and CPSR.I clear.
  No production guard or CPU allowance was relaxed. All 67 distinct cases pass.
+
+The console-status replay resumed saved Home at quantum 130,828 and
+submitted `AT` through the console's polling path with no SDL window.
+It showed the wait for the native open, the open itself at 132,082,
+and a ready guest UART at 132,878. A fresh console instance reused
+that guest connection. Both submissions received native `OK`, and
+the guest produced one connection return across the two submissions.
+The ignored receipt is `wired-at-console-status/results.json` under
+`artifacts/devices/alcatel-ot756/mayo-audit/`, SHA-256
+`8bd1b07ad0a6e4688bac018b16c1bc740e2f837cb808e9e3d5055a5c5a182dba`.
+The 118 focused AT, UI and UART checks passed with the external firmware.
 
 Ignored native proofs (relative to
 `artifacts/devices/alcatel-ot756/hle-investigation/`):

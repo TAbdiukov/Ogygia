@@ -177,6 +177,10 @@ Home classifier and cannot report PASS, regardless of visible output; use
 `menus`, `game`, `persistence` and `lifecycle` remain NOT_RUN tool stubs, even
 where separate native evidence exists.
 
+The optimized save-slot-2 replay printed
+`[OT756] Native Home initialization stage reached` at quantum **54,506**.
+The replay resumed at 50,583. [Home notice evidence](console-progress.md#optimized-home-from-save-slot-2)
+
 `scripts/inspect_ot756.py` inspects vectors/key tables;
 `scripts/inspect_ot756_resources.py` inspects bounded resource metadata.
 The experimental [UART acquisition client](uart-dump.md) reads explicit ranges

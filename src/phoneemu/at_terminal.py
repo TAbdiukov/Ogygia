@@ -17,6 +17,7 @@ class ATTerminal:
         self.on_close = on_close
         self.connected = False
         self.last_error = None
+        self.status = ""
         self.pending = bytearray()
         self.output = bytearray()
         self.line = ""
@@ -164,6 +165,12 @@ class ATTerminal:
             if len(self.output) > self.OUTPUT_LIMIT:
                 del self.output[:-self.OUTPUT_LIMIT]
             self.dirty = True
+        guest_status = getattr(port, "console_status", None)
+        status = (guest_status() if guest_status else None) or (
+            "Sending queued input…" if self.pending else "Connected to original firmware")
+        if self.status != status:
+            self.status = status
+            self.dirty = True
         try:
             self.present()
         except self.pg.error as error:
@@ -201,7 +208,7 @@ class ATTerminal:
         screen.blit(self.font.render(visible, True, (242, 244, 248)), (rect.left + 8, rect.top + 7))
         cursor_x = rect.left + 8 + self.font.size("> " + self.line[start:self.cursor])[0]
         pg.draw.line(screen, (102, 203, 191), (cursor_x, rect.top + 6), (cursor_x, rect.bottom - 6), 2)
-        status = self.last_error or ("Sending queued input…" if self.pending else "Connected to original firmware")
+        status = self.last_error or self.status
         screen.blit(self.small.render(status, True, (255, 183, 143) if self.last_error else (177, 187, 201)),
                     (14, height - 24))
         self.window.flip()
