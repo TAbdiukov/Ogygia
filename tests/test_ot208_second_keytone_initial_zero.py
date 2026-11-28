@@ -11,8 +11,12 @@ import pytest
 
 from ot208.analog_audio_power_request import AnalogAudioPowerRequest, PORT, STORE_PC, FRAME_SP
 from ot208.analog_second_keytone_queued_zero import AnalogSecondKeytoneQueuedZeroRequest
+from ot208.machine import OT208Machine
+from ot208.profile import OT208Profile
 from ot208.variant import load_unlocked
 from phoneemu.errors import Trap
+from phoneemu.savestates import load_state
+from unicorn import UC_HOOK_CODE
 from tests import test_ot208_second_keytone_queued_zero as old
 
 
@@ -102,6 +106,27 @@ def test_sche_timer_neighbor_requires_native_links_and_identity(f, broken_addres
         assert f.owner.snapshot()['mcu_zero_requests'] == 0
 
 
+@pytest.mark.parametrize('broken_address', [
+    None, 0x28128, 0x28134, 0x2F550, 0x2F554, 0x2F538, 0x2E2F0, 0x2F5EC,
+])
+def test_mmi_base_head_requires_the_live_two_tick_chain(f, broken_address):
+    f.owner.enabled = True
+    pack_into('<5I', f.low, 0x28124, 0, 0, 0x280AC, 0x2F5DC, 0x2F548)
+    pack_into('<5I', f.low, 0x2F548, 1, 2, 0x2F518, 0x28124, 0x2E2E4)
+    pack_into('<I', f.low, 0x2E2F0, 0x2F548)
+    f.low[0x2F524:0x2F530] = b'EMITMMI_Base'
+    pack_into('<I', f.low, 0x2F538, 1)
+    pack_into('<I', f.sram, 0x5EC8, 0x2F548)
+    pack_into('<I', f.sram, 0x5EDC, 2)
+    if broken_address is None:
+        assert old.issue(f)
+    else:
+        f.low[broken_address] ^= 4
+        with pytest.raises(Trap, match='MED Sleep2 timer'):
+            old.issue(f)
+        assert f.owner.snapshot()['mcu_zero_requests'] == 0
+
+
 def test_disabled_and_before_wait_delegate_without_inspection(f):
     old.test_default_and_pre_wait_delegate_without_guest_inspection(f)
 
@@ -156,3 +181,55 @@ def test_freed_packet_is_not_reconsulted_after_med_owned_lifetime(f):
     f.low[0x12820:0x12844] = bytes(36)
     f.owner.enabled = True
     assert old.issue(f)
+
+
+@pytest.mark.parametrize('gap, waits', [
+    (6_720_000, [(0, 0x28124, 2), (0xFF, 0x28124, 2)]),
+    (7_040_000, [(0, 0x2F548, 0), (0xFF, 0x2F548, 0)]),
+    (7_200_000, [(0, 0x2F548, 1), (0xFF, 0x28124, 1)]),
+])
+def test_repeated_zero_digits_render_with_native_timer_orders(gap, waits):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_RAPID_ZERO_RUN')
+    if not firmware or not directory:
+        pytest.skip('external firmware and native released first-zero checkpoint required')
+    root = Path(directory)
+    path = root / 'after-first-matched.ppst'
+    assert sha256(path.read_bytes()).hexdigest() == 'a42d2d14b816902c314cfe87ab32aa49b47a5138b8a146e8e3fb767cae90588d'
+    profile = OT208Profile(**json.loads((root / 'matched-settings.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), path)
+    assert machine.virtual_sim_card is None and not machine.keypad.pressed
+    second = machine.virtual_second_keytone_start
+    stores = []
+
+    def observe(uc, pc, size, user):
+        if second._sleep_call is not None and second._reply is None:
+            head = int.from_bytes(machine.read(0x40005EC8, 4), 'little')
+            delta = int.from_bytes(machine.read(0x28128, 4), 'little')
+            stores.append((machine.cpu.reg(0), head, delta))
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, observe, begin=STORE_PC, end=STORE_PC)
+
+    def advance(ticks):
+        deadline = machine.device_clock() + ticks
+        while machine.device_clock() < deadline:
+            assert machine.run(1, quantum=512) == 'budget_exhausted'
+
+    try:
+        advance(gap)
+        for hold in (480_000, 420_000, 420_000):
+            machine.set_contact(0, True)
+            advance(hold)
+            machine.set_contact(0, False)
+            advance(4_000_000)
+    finally:
+        machine.uc.hook_del(hook)
+
+    assert stores == waits
+    assert machine.analog_second_keytone_queued_zero.snapshot()['mcu_zero_requests'] == 1
+    assert machine.analog_second_keytone_queued_ff.snapshot()['mcu_ff_requests'] == 1
+    assert second.snapshot()['issued_start_replies'] == 1
+    assert machine.read(0x712C6, 4) == bytes.fromhex('ed36ed36')
+    assert machine.read(0x735C, 10) == ('0000\0').encode('utf-16le')
+    assert machine.read(0x42E38, 2) == b'\x08\x08'
+    assert sha256(machine.display.last_frame.raw).hexdigest() == '3a79aa03b1d4918712993e61f374ed54a59cf336e53d1c71b72d15f171c50e2b'

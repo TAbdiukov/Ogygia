@@ -612,7 +612,9 @@ def _main(argv=None, *, retain_machine=None):
                         window.set_notice(diagnostic['error'], timeout=None)
                     window.present()
                 _save_diagnostic(machine, diagnostic, args.output, profile)
-                print(f"{diagnostic['result']}: pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}")
+                result = diagnostic['result']
+                label = '[trap]' if result == 'diagnostic_stop' else f'{result}:'
+                print(f"{label} pc={machine.cpu.reg(15):#010x}; {diagnostic.get('error') or ''}", flush=True)
                 if locked_logo_cap and diagnostic['result'] == 'first_native_frame':
                     report_locked_logo()
                 print(f'Diagnostics: {args.output}')

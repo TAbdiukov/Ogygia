@@ -18,6 +18,7 @@ RETURN_PC = 0x080D9784
 FRAME_SP = 0x40005C14
 CODE_WINDOWS = ((0x080D8E20, 0x104), (0x080D9650, 0x164), (0x08184AF8, 0x10C))
 MED_TCB, KERNEL_CLOCK = 0x280AC, 0x40005ED8
+MMI_BASE_TIMER = 0x2F548
 
 
 def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
@@ -26,20 +27,45 @@ def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
     node = MED_TCB + 0x78
     if not (type(sleep_clock) is int and read_word(KERNEL_CLOCK) == (sleep_clock + elapsed) & 0xFFFFFFFF
             and read_word(0x40006594) == 0x29798 and read(MED_TCB + 0x18, 1) == b'\x02'
-            and read_word(node - 4) == 1 and read_word(node + 4) == 2
-            and read_word(node + 8) == MED_TCB):
+            and read_word(node - 4) == 1 and read_word(node + 8) == MED_TCB):
         return False
     successor = read_word(node + 0xC)
-    if successor == original_successor:
-        return True  # Original capture.
-    # The kernel inserts by expiry, so the adjacent timer can change while
-    # MED remains at the head of the list in the same two-tick sleep.
-    if (original_successor, successor) not in ((0x2F8A4, 0x2F548), (0x2F5DC, 0x2F8A4)):
+    delta = read_word(node + 4)
+    if delta == 2:
+        if successor == original_successor:
+            return True  # Original capture.
+        # MED remains at the head even when a different app timer follows it.
+        if (original_successor, successor) not in ((0x2F8A4, MMI_BASE_TIMER), (0x2F5DC, 0x2F8A4), (0x2F5DC, MMI_BASE_TIMER)):
+            return False
+        linked = med_sleep_head_links_match(read, read_word, successor)
+    elif (delta == elapsed == 1 and original_successor == successor == 0x2F5DC
+            and read_word(0x40005EC8) == node):
+        # The preceding application timer expired, leaving MED one tick to go.
+        linked = med_sleep_head_links_match(read, read_word, successor, delay=1)
+    elif delta in (0, 1) and original_successor == successor == 0x2F5DC:
+        # MED inherits the elapsed portion of its wait from the MMI_Base head.
+        linked = _med_sleep_behind_mmi_base(read, read_word, node, successor, head_delay=2 - delta)
+    else:
         return False
     code, size = 0x08101CEC, 0xB0
     offset = code - 0x08000000
-    return (med_sleep_head_links_match(read, read_word, successor)
-            and read(code, size) == image[offset:offset + size])
+    return linked and read(code, size) == image[offset:offset + size]
+
+
+def _med_sleep_behind_mmi_base(read, read_word, node, successor, *, head_delay):
+    head = MMI_BASE_TIMER
+    owner = head - 0x30
+    tail = read_word(head + 0x10)
+    return (read_word(0x40005EC8) == head and read_word(KERNEL_CLOCK + 4) == head_delay
+            and 0 < tail <= 0x100000 - 20 and not tail & 3 and tail not in (head, node, successor)
+            and read_word(tail + 0x0C) == head
+            and read(head, 16) == struct.pack('<4I', 1, head_delay, owner, node)
+            and read(owner + 0x0C, 12) == b'EMITMMI_Base'
+            and read_word(owner + 0x20) == 1
+            and read_word(node) == 0 and read_word(node + 0x10) == head
+            and read_word(successor) == 1 and read_word(successor + 8) == successor - 0x30
+            and read_word(successor + 0x10) == node
+            and read(successor - 0x24, 4) == b'EMIT' and read_word(successor - 0x10) == 1)
 
 
 def med_sleep_head_links_match(read, read_word, successor, *, delay=2):

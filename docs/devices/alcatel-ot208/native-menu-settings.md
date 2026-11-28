@@ -269,6 +269,32 @@ are under `research/ot208-cycle3-followup-20261128/`. Set
 `OT208_NO_SIM_SECOND_UP_STATE` to `approved/pre-second-up.ppst` there
 for the native regression.
 
+## Repeated zero digits without a SIM
+
+**CONFIRMED.** The second-keytone capture on rapid `0` input stopped at the
+native H16 write to `80500208` from `080D8EAA`. MED's pending `Sleep(2)`
+timer was at `28124`. The original guard expected its own two-tick delta.
+The reported dump instead has `MMI_Base` at the head with delta 2 and MED
+immediately after it with delta 0. The current task remains IDLE and the MED
+sleep is active. The original timer insertion at `08101CEC` compares and
+subtracts earlier timer deltas before writing both neighboring links and the
+remainder. A zero local delta in this layout does not indicate expiry.
+
+Other captured input timings put MED first with `MMI_Base` next, or place
+MED behind `MMI_Base` with deltas 1 and 1. In the last case the native
+one-tick advance removes `MMI_Base` and leaves MED heading the list with delta
+1 for the FF store. The second-keytone output guards verify the live head,
+application and MED owners, linked timer nodes, kernel clock, and unchanged
+native insertion code for these alternatives. The native zero and FF are
+still separate writes and the prior request and wait histories still gate
+the existing virtual start reply.
+
+The headless regression uses the external `OT208_RAPID_ZERO_RUN` checkpoint
+`after-first-matched.ppst` with `matched-settings.json` and
+`OT208_UNLOCKED_FIRMWARE`. Three different input timings exercise all three
+timer orders, drain the native key ring, and render `0000`. The framebuffer
+SHA-256 is `3a79aa03b1d4918712993e61f374ed54a59cf336e53d1c71b72d15f171c50e2b`.
+
 ## Confirmed runtime route, 2026-11-04
 
 The external unlocked firmware renders its original **Menu-opties** list and

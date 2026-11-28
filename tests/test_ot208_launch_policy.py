@@ -133,7 +133,9 @@ def test_other_images_and_unlocked_variant_continue_past_logo_policy(tmp_path, m
     assert diagnostic['error'] == 'Independent second-stage test blocker'
     assert diagnostic['support_limit'] is None
     assert diagnostic['automatic_logo_cap'] is False
-    assert cli.LOCKED_SUPPORT_LIMIT not in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert '[trap] pc=0x00000100; Independent second-stage test blocker' in output.splitlines()
+    assert cli.LOCKED_SUPPORT_LIMIT not in output
 
 
 @pytest.mark.parametrize('variant', ['original', 'alnl1-unlocked'])
