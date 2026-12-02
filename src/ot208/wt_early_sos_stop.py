@@ -8,6 +8,12 @@ from .virtual_wt_stop_service import FRAME_SP, _digest
 from .voice_dac_standalone import KEY as STANDALONE_VOICE
 
 
+SOS_VOICE_SERVICE_INTERVAL = 160_000  # Measured virtual AM service interval.
+PENDING_SOS_AM = struct.pack('<20I', 0x10, 0, 4, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0,
+    0x08184AF9, 0x20040, 0x08184E05, 0, *([0]*8))
+PENDING_SOS_QUEUE = struct.pack('<10I', 3, 3, PORT, 0xFF, PORT, 0, PORT, 0xFF, 0, 0)
+
+
 def voice_source(owner, cursor):
     from .voice_dac_route_requests import checked_analog_record
 
@@ -43,6 +49,46 @@ def live_voice_stop(owner, cursor):
             and owner._ordinary(0x45B74, 8) == bytes(8)
             and am[4+2*(cursor-2):4+2*cursor] == (0x08184AF9, 0x20040, 0x08184E05, 0)
             and queue[2+2*((cursor-1)&3):4+2*((cursor-1)&3)] == (PORT, 0x13))
+
+
+def pending_second_voice_stop(owner):
+    """Capture the queued VoiceOn that the CPU has not yet executed."""
+    am = owner._ordinary(0x45BAC, 80)
+    queue = owner._ordinary(0x45B7C, 40)
+    if (am != PENDING_SOS_AM or queue != PENDING_SOS_QUEUE
+            or owner._ordinary(0x45B74, 8) != bytes.fromhex('0001000000000000')
+            or owner._ordinary(0x712C6, 4) != b'\xee\x36\xee\x36'
+            or owner._ordinary(0x735C, 8) != '112\0'.encode('utf-16le')):
+        return None
+    packet = owner._ordinary(0x28078, 16)
+    address = int.from_bytes(packet[8:12], 'little')
+    from .wt_cycle_object import _replacement_shape
+    if (address != 0x127D8 or not _replacement_shape(packet, owner._ordinary(address, 36),
+            owner._ordinary(FRAME_SP, 0x98))):
+        return None
+    start, size = 0x080D9740, 0x50
+    offset = start - 0x08000000
+    if owner._ordinary(start, size) != owner._image[offset:offset + size]:
+        return None
+    return dict(am_queue_hex=am.hex(), register_queue_hex=queue.hex())
+
+
+def published_second_voice_stop(owner, pending):
+    """Join the older pre-store request to the actual subsequently consumed item."""
+    source = voice_source(owner, 4)
+    if source is None:
+        return None
+    am = list(struct.unpack('<20I', bytes.fromhex(pending['am_queue_hex'])))
+    queue = list(struct.unpack('<10I', bytes.fromhex(pending['register_queue_hex'])))
+    am[0], am[3] = 0x12, 4
+    queue[0], queue[1], queue[8], queue[9] = 4, 4, PORT, 0x13
+    if (tuple(am) != source['am_queue'] or tuple(queue) != source['register_queue']
+            or owner._ordinary(0x45BAC, 80) != struct.pack('<20I', *am)
+            or owner._ordinary(0x45B7C, 40) != struct.pack('<10I', *queue)
+            or source['device_tick'] <= owner._request['commit_device_tick']
+            or before_voice_analog(owner._analog(), source) is None):
+        return None
+    return dict(cursor=4, source_sha256=_digest(source))
 
 
 def before_voice_analog(analog, source):

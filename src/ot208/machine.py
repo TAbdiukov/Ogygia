@@ -1090,6 +1090,9 @@ class OT208Board:
         voice_route = self.machine.voice_dac_route_requests
         if (voice_route is not None and address in (0x8050010C, 0x80500208)
                 and voice_route.write_override(address, width, value, pc=reg(15), sp=reg(13))):
+            second = self.machine.virtual_second_wt_stop_service
+            if address == 0x80500208 and second is not None and second.observe_published_voice_on():
+                self.machine.request_deadline_reschedule()
             self.machine.trace('boot', 'native_voice_dac_route_request', **voice_route.snapshot())
             return
         headset_ff = self.machine.headset_route_analog_ff_request

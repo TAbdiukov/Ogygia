@@ -88,3 +88,38 @@ def test_no_sim_menu_contact_drains_and_renders_native_pixels(route, checkpoint,
     restored = load_state(OT208Machine(firmware, profile), target)
     assert restored.display.last_frame.raw == frame.raw
     assert restored.read(0x42E38, 2) == ring
+
+
+def test_no_sim_sos_early_confirm_waits_for_the_already_queued_voice_on(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_NO_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('unlocked firmware and rapid no-SIM SOS confirmation checkpoint required')
+    seed = Path(directory) / 'sos-cold-quick/pre-02-left_soft'
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+    assert machine.virtual_sim_card is None and not machine.keypad.pressed
+    assert machine.read(0x712C6, 4).hex() == 'ee36ee36'
+    # The screen ID changed, but the confirmation prompt has not drawn yet.
+    home = machine.display.last_frame.raw
+    assert sha256(home).hexdigest() == 'b004b92e0fdf36b14ed040e8c9a5e6dd418e28ac243b65667d35c0f406e5a9cc'
+    machine.set_contact(18, True)
+    _advance(machine, 500000)
+    machine.set_contact(18, False)
+    _advance(machine, 15000000)
+
+    stop = machine.virtual_second_wt_stop_service.snapshot()
+    data = stop['request']
+    assert data['pending_sos_voice_on']['am_queue_hex'].startswith('10000000000000000400000003000000')
+    assert data['sos_voice_stop']['cursor'] == 4
+    voice = machine.analog_audio_power_request.snapshot()['captured_voice_dac_route_request']['proof']
+    assert data['commit_device_tick'] < voice['device_tick'] < stop['virtual_inputs'][0]['device_tick']
+    assert stop['completed_native_tick_events'] == 7 and stop['native_state2_observed']
+    assert machine.virtual_third_wt_stop_service.snapshot()['native_state2_observed']
+    assert machine.read(0x712C6, 4).hex() == '22272227'
+    assert machine.display.last_frame.raw != home
+    assert machine.read(0x42E38, 2) == b'\x04\x04'
+    target = tmp_path / 'rapid-sos-complete.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    assert restored.display.last_frame.raw == machine.display.last_frame.raw

@@ -9,7 +9,9 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from .wt_early_sos_stop import (live_voice_stop, native_voice_end, voice_stop_receipt)
+from .wt_early_sos_stop import (before_voice_analog, live_voice_stop, native_voice_end,
+    pending_second_voice_stop, published_second_voice_stop, voice_source, voice_stop_receipt,
+    PENDING_SOS_AM, PENDING_SOS_QUEUE, SOS_VOICE_SERVICE_INTERVAL)
 from .second_wt_stop_object import object_address as second_object_address,validate_registered
 from .virtual_wt_stop_service import (
     VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE, OBJECT,
@@ -118,8 +120,14 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             for name in removed:
                 normalized.pop(name, None)
             fixed.append(_digest(normalized))
+        analog = self._analog()
+        if self._request is not None and 'pending_sos_voice_on' in self._request:
+            source = voice_source(self, 4)
+            if source is not None:
+                analog = before_voice_analog(analog, source)
+                _guard(analog is not None, 'the queued VoiceOn lost its actual earlier analog authority')
         return dict(first_stop=fixed[0], first_keytone=fixed[1], initial_reply=fixed[2],
-            afe=_digest(self._afe()), vbi=_digest(self._vbi()), analog=_digest(self._analog()))
+            afe=_digest(self._afe()), vbi=_digest(self._vbi()), analog=_digest(analog))
 
     def _first_context(self, *, committed):
         object_=self._object_address()
@@ -137,7 +145,7 @@ class VirtualSecondWTStopService(VirtualWTStopService):
                 ((0x24, 0x081B5EA9), (0x4C, 0x0810BEC9), (0x64, 0x081B6761)))
             and self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65,
             'second stop byte, native key parent or untouched ring changed')
-        _guard(live_voice_stop(self, 4) or self._ordinary(0x45BAC, 40) == struct.pack('<10I',
+        _guard(live_voice_stop(self, 4) or pending_second_voice_stop(self) is not None or self._ordinary(0x45BAC, 40) == struct.pack('<10I',
             0x10, 0, 3, 3, 0x08184AF9, 0x20040, 0x080D97F5, 0, 0x08184AF9, 0x20040),
             'actual second playing audio queue3/3 changed')
         self._registered()
@@ -162,6 +170,9 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             parents = self._first_context(committed=False)
             self._pre = dict(device_tick=self._tick(), kernel_tick=self._u32(0x40005ED8),
                 parents=parents, registers=tuple(self._regs(r) for r in range(16)))
+            pending = pending_second_voice_stop(self)
+            if pending is not None:
+                self._pre['pending_sos_voice_on'] = pending
             return True
         if pc == STOP_COMMIT_PC and self._pre is not None and self._request is None:
             parents = self._first_context(committed=True)
@@ -171,10 +182,17 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             self._request = dict(source='continuously-observed-second-native-store', address=self._object_address()+1,
                 width=1, value=1, pc=STOP_PC, frame_sp=FRAME_SP,
                 store_device_tick=self._pre['device_tick'], commit_device_tick=tick, parents=parents)
-            voice = voice_stop_receipt(self, 4)
-            if voice is not None:
-                self._request['sos_voice_stop'] = voice
-            self._deadline, self._last_tick = tick + 1, tick
+            pending = pending_second_voice_stop(self)
+            _guard(pending == self._pre.get('pending_sos_voice_on'),
+                'the pending native VoiceOn queue changed during the stop-byte store')
+            if pending is not None:
+                self._request['pending_sos_voice_on'] = pending
+            else:
+                voice = voice_stop_receipt(self, 4)
+                if voice is not None:
+                    self._request['sos_voice_stop'] = voice
+                self._deadline = tick + 1
+            self._last_tick = tick
             return True
         if pc == END_COMMIT and self._end_store and self._invalid is None:
             if native_voice_end(self, 4, 'second'):
@@ -186,6 +204,51 @@ class VirtualSecondWTStopService(VirtualWTStopService):
             self._native_state2 = True
             return True
         return super().observe_native_instruction(pc)
+
+    def observe_published_voice_on(self):
+        request = self._request or {}
+        pending = request.get('pending_sos_voice_on')
+        if pending is None or 'sos_voice_stop' in request:
+            return False
+        receipt = published_second_voice_stop(self, pending)
+        _guard(receipt is not None and self.enabled and not self._event
+            and self._deadline is None and self._invalid is None
+            and self._parents() == request['parents'],
+            'the native VoiceOn publication did not close the earlier pending stop')
+        request['sos_voice_stop'] = receipt
+        # Separate the native tick that drained VoiceOn from the stop IRQ. The
+        # verified AM service interval on this board is 160,000 device ticks.
+        self._deadline = self._tick() + SOS_VOICE_SERVICE_INTERVAL + 1
+        return True
+
+    def validate_pending_sos_voice(self):
+        """Check saved request/receipt ordering without rereading a reused queue."""
+        pending = (self._pre or {}).get('pending_sos_voice_on')
+        request = self._request or {}
+        if pending is None and 'pending_sos_voice_on' not in request:
+            return
+        expected = dict(am_queue_hex=PENDING_SOS_AM.hex(), register_queue_hex=PENDING_SOS_QUEUE.hex())
+        if not self.enabled or pending != expected or self._request is not None and request.get(
+                'pending_sos_voice_on') != expected:
+            raise ValueError('Invalid saved OT208 pending SOS VoiceOn queue ownership')
+        receipt = request.get('sos_voice_stop')
+        if receipt is None:
+            if self._event or self._deadline is not None:
+                raise ValueError('Pending SOS stop is not authorized to issue notifications')
+            return
+        from .voice_dac_route_requests import checked_analog_record
+        try:
+            voice = checked_analog_record(self._analog().get('captured_voice_dac_route_request'))['proof']
+        except Trap as error:
+            raise ValueError('Pending SOS stop lost its actual VoiceOn output') from error
+        tick = voice['device_tick']
+        deadline = tick + SOS_VOICE_SERVICE_INTERVAL + 1
+        if (receipt != dict(cursor=4, source_sha256=_digest(voice))
+                or voice['source_analog_history_sha256'] != request['parents']['analog']
+                or not request['commit_device_tick'] < tick <= self._tick()
+                or self._event == 0 and self._deadline != deadline
+                or self._event and self._inputs[0]['device_tick'] < deadline):
+            raise ValueError('Invalid saved OT208 SOS VoiceOn/stop chronology')
 
     def preflight_native_control_output(self, address, width, value, *, pc, sp=None):
         if address != CONTROL or not self._event:

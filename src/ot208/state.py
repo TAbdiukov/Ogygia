@@ -2497,6 +2497,8 @@ def _validate_data(machine):
             or second._event > 0 and second._request is None
             or not second.enabled and second._event != 0):
         raise ValueError('Invalid OT208 separate second WT notification budget/history')
+    if second is not None:
+        second.validate_pending_sos_voice()
     third = machine.virtual_third_wt_stop_service
     if third is not None and (not _uint(third._event, 3) or not _uint(third._completed, 3)
             or third._completed > third._event or not _uint(third._stage, 3)

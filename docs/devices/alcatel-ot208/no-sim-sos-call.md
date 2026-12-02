@@ -163,7 +163,7 @@ The fresh-reset replay used padding `00`, the same allocation `1092C`, and
 AM6/6 with register queue 7/6 at the third stop. The paired earlier replay used
 padding `01`. Both reach native screen `2722` and a drained key ring `04/04`.
 A much earlier Yes press, before the confirmation frame is rendered, has
-a separate pending VoiceOn request (AM4/3) and remains diagnostic.
+a separate pending VoiceOn request (AM4/3). The emulator records the same native stop byte, waits for the CPU to consume VoiceOn and publish queued H16 13, then schedules the first existing virtual stop notification after one observed AM service interval (160,000 device ticks). The earlier deadline did not preserve cleanup before the next FIR. This interval is an emulator scheduling choice, not physical DSP timing. The seven-event sequence is unchanged. The rapid replay reaches 2722, drains 04/04, and reloads its native ownership receipts.
 
 The same cold checkpoint and key hold on the preceding implementation
 (`d2451af`) leave the display at `36EE` and reproduce the exact assertion at
