@@ -85,7 +85,7 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
                 keys.add('native_play_packet')
                 if 'completed_analog_shutdowns' in call:
                     count = call['completed_analog_shutdowns']
-                    _guard(type(count) is int and (serial == 4 and count == 1 or 4 <= count <= serial-3)
+                    _guard(type(count) is int and (count == 1 or 4 <= count <= serial-3)
                            and analog.get('mcu_shutdown_cycle_low2_clears') == count,
                            'the menu stop lost its retained analog shutdown count')
                     keys.add('completed_analog_shutdowns')

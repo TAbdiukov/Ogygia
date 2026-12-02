@@ -14,7 +14,10 @@ Two released OK presses on the FM selection enter and dismiss the headset
 prompt. From the cold TEST SIM path, the second press replaces a Wood tone
 while the already consumed VoiceOn callback owns the authored H16 `13`.
 An alternate timing reaches the same menu with ToneOn still pending at the
-WT stop. Both paths preserve their actual AM queue baselines.
+WT stop. Both paths preserve their actual AM queue baselines. Reopening
+and dismissing the prompt again can consume one extra identical `13` in
+the register ring while retaining the same VoiceOn. The saved pre-stop
+replay verifies the single-entry advance and exact resulting ring contents.
 
 Explicit Back and End reach the native keytone/programming path at
 `080D97C4` before the prompt leaves. Inserting the virtual wired accessory

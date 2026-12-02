@@ -309,10 +309,12 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
     dequeue = program.get('captured_am_dequeue')
     ordinary_menu = _program_source(program) is None and owner.cycle_serial >= 7
     previous_menu_count = None
-    if owner.cycle_serial >= 8 and not ordinary_menu:
+    if owner.cycle_serial > 4 and not ordinary_menu:
         previous = owner._previous_stops[-1]()
         if wired_replacement(previous):
-            previous_menu_count = previous[FIELD].get('completed_analog_shutdowns')
+            count = previous[FIELD].get('completed_analog_shutdowns')
+            if count == 1 or owner.cycle_serial >= 8:
+                previous_menu_count = count
     menu = ordinary_menu or type(previous_menu_count) is int
     play = frame_sp == FRAME_SP and (owner.cycle_serial in (4, 6) or menu) and (
         owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live else 'native_play_packet' in proof(owner))
@@ -342,11 +344,20 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
             slot = 2 + 2 * (q[0] & 3)
             q[slot:slot+2] = [0x80500208, 0x13]
             q[0] += 1
+    expected_queue = struct.pack('<10I', *q)
+    if play and previous_menu_count == 1 and queue != expected_queue:
+        # Another pass through the prompt can consume one more identical
+        # 13 command while retaining the same VoiceOn and AM cursor.
+        next_queue = list(q)
+        slot = 2 + 2 * (q[0] & 3)
+        next_queue[slot:slot+2] = [0x80500208, 0x13]
+        next_queue[0] = next_queue[1] = (q[0]+1)&0xFFFFFFFF
+        expected_queue = struct.pack('<10I', *next_queue)
     guard(STANDALONE_VOICE in source
         and matches(analog, dict(mcu_voice_dac_route_requests=1, documented_rw_control_mask=0x1F))
         and matches(analog.get('partial_control_word'), dict(known_mask=0x1F, unknown_mask=0xFFE0))
         and am == struct.pack('<20I', *a)
-        and queue == struct.pack('<10I', *q),
+        and queue == expected_queue,
         'the drained native standalone-voice and playback queue changed')
     if live:
         guard(matches(analog, dict(authored_configuration_word=0x13))

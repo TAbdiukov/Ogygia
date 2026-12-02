@@ -350,6 +350,7 @@ def test_copter_audio_off_controls_drained_both_native_callbacks():
         'e3d7bcda2f12355d277d05b17a42659e5eac77c0566d8485bb83cf7400ba111c'),
     ('direct-fm/pre-04-select', (15,), '02000200', '0808', FM_SELECTION_FRAME),
     ('later-fm/pre-01-select', (15,), '02000200', '0c0c', FM_SELECTION_FRAME),
+    ('third-fm-v2/pre-02-select', (15,), '02000200', '0c0c', FM_SELECTION_FRAME),
 ])
 def test_sim_directory_options_and_second_fm_ok(checkpoint, keys, expected_screen, expected_ring, pixels, tmp_path):
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
