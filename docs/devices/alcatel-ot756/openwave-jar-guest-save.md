@@ -35,6 +35,24 @@ before file creation or writing. With the same name and the factory
 MIDI response, setup accepted type 4 and selected
 `/UD/INBOX/custom.MID` as the staging path.
 
+### Media Album and Java management
+
+The user manual lists launch, information, download, delete and
+classification for installed Java applications. The documented
+Album rename and folder operations cover images, sounds and videos.
+Neither list exposes an operation to duplicate a JAR under a chosen
+filename. [Games & Applications options](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=43)
+[Media Album options](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=36)
+
+In the supplied decompilation, Album rename at `0x03C43B1A` resolves
+the existing file ID and builds the new path with the old directory
+and extension and the requested basename. This operation renames
+the file in place. The direct GUI caller of the native media-copy
+routine `0x03C44274` takes only its image and sound branches for
+that action. The lower-level routine can handle a Java category,
+whose completed-file notification can itself enter the installer.
+[Native completed-file notification evidence](jar-transfer-evidence.md#original-completed-file-producer)
+
 ## Non-navigating resource read
 
 The synchronous resource wrapper at `0x03EF0614` normalizes the URL
@@ -107,6 +125,24 @@ and both ZIP members passed CRC validation. No Java handler, installer
 notification or Save As callback ran. The native queue still reported
 busy in this first complete readback.
 
+### Custom extension and an occupied destination
+
+A separate run loaded the same 305-byte guest fixture with the
+original Openwave resource wrapper and wrote its body to
+`/UD/INBOX/WAPCOPY.ARC`. Native lookup returned distinct file IDs
+`0x80000676` for the source and `0x80000677` for the copy. A second
+exclusive create at the same destination returned `0x10003467`.
+The existing destination retained its file ID. Native reads through
+EOF confirmed that the source and copy still contained the same
+305 bytes. Both ZIP members passed CRC validation.
+
+The watched calls recorded the local resource loader. Navigation,
+Save As, the completed-file notification and Java installation were
+unvisited. The native queue still reported busy. This establishes a
+separate guest file and collision behavior in the running instance.
+The probe recorded counts, IDs and a digest without writing an
+archive file to the host.
+
 ## Alternate extensions in Openwave
 
 Changing the suffix in a `file:` URL left the resolved file and MIME
@@ -147,7 +183,10 @@ explicit guest filename and the original filesystem calls. It can
 keep the JAR's actual MIME and leave normal browser navigation
 available for installation. Suppressing the Java navigation handler
 alone would leave the Save As content check and destination handling
-in place.
+in place. Sending a copy through the Java media category would also
+expose it to the completed-file notification. The independent
+filesystem route gives the caller a separate filename and a native
+readback for verification.
 
 ## Validation scope
 
@@ -164,5 +203,8 @@ That run used the settled Home snapshot with SHA-256
 The suffix, navigation and real BIN lookup results are under
 `openwave-jar-alternate-suffix/`, `wmlscript-jar-go-bin-alias/` and
 `openwave-guest-bin-lookup/`.
+The custom-name and collision receipt is
+`openwave-jar-custom-name/small-control/results.json`, SHA-256
+`3919bac27d1ed7e51cd073691faa219ac2690a3960fc74ab4edc2c808555ab71`.
 These paths are under the ignored audit directory.
 Guest menu visibility and physical handset operation remain untested.
