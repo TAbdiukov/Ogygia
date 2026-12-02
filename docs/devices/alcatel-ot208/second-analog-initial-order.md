@@ -12,6 +12,16 @@ The current object is derived from the sealed second request's stop-byte address
 
 `AnalogAudioPowerRequest.record_second_shutdown_low2_clear` accepts only the exact typed A tuple or the existing B tuple, the current authoredFF and a fresh unissued second publication. It appends the same existing second1C record format. Every older firstFF/1C/zero/FF or restartFF record remains unchanged. No field or schema is added.
 
+## Fresh and restored receipt state
+
+**CONFIRMED.** On the initial-cleanup route, a fresh model has no pending-FF
+restart attribute because the firmware has never issued that restart. The
+save-state loader can represent the same unissued receipt as `None`. The
+second low2 publisher now checks either representation and validates the
+same exact native output history. The native thirteen-instruction regression
+covers both forms and reloads the completed save state. Missing required
+output receipts still stop with the existing diagnostic.
+
 ## Unchanged native proof
 
 The [original nonzero proof](opaque-analog-audio-power-read-evidence.md) and [same-word low2 proof](opaque-analog-audio-power-low2-clear-evidence.md) retain their exact raw code, registers, copied caller, stack and clobber guards. MT6223 Rev2.10 printed311 documents R/W low5 of `AFE_AAPDN_CON`; upper11 remain unknown. All2048 upper assignments take the same nonzero path and echo only back to the same MMIO word when clearing low2. Both Board and global-store observations are still required. The resulting representative1C has mask1F/unknownFFE0 and grants no general full-word read.

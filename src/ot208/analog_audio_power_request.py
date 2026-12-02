@@ -269,13 +269,18 @@ class AnalogAudioPowerRequest:
         def exact(actual, wanted):
             return (type(actual) is dict and set(actual) == set(wanted)
                     and all(type(actual[k]) is type(v) and actual[k] == v for k, v in wanted.items()))
-        pending_restart = (exact(self._pending_ff_restart, expected)
-            and all(getattr(self, name, None) is None for name in
-                ('_partial_low2_clear', '_second_queued_zero', '_third_queued_ff')))
-        initial_cleanup = (self._pending_ff_restart is None
-            and exact(self._partial_low2_clear, partial)
-            and exact(self._second_queued_zero, dict(expected, value=0))
-            and exact(self._third_queued_ff, expected))
+        # These receipts are created by native stores. Before then they can
+        # be absent on a fresh machine or None on a restored machine.
+        restart = getattr(self, '_pending_ff_restart', None)
+        first_clear = getattr(self, '_partial_low2_clear', None)
+        queued_zero = getattr(self, '_second_queued_zero', None)
+        queued_ff = getattr(self, '_third_queued_ff', None)
+        pending_restart = (exact(restart, expected)
+            and first_clear is None and queued_zero is None and queued_ff is None)
+        initial_cleanup = (restart is None
+            and exact(first_clear, partial)
+            and exact(queued_zero, dict(expected, value=0))
+            and exact(queued_ff, expected))
         _guard(type(value) is int and value == 0x1C and type(pc) is int and pc == 0x081842BC
                and exact(self._request, expected) and (pending_restart or initial_cleanup)
                and self._second_shutdown_low2 is None

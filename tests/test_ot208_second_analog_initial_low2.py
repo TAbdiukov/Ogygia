@@ -105,9 +105,10 @@ def test_wrong_history_caller_or_publisher_cannot_spend_output(f,bad):
     assert(f.owner.snapshot(),f.analog.snapshot(),bytes(f.low),bytes(f.sram))==before
 
 
-@pytest.mark.parametrize('bad',['partial-bool','zero-bool','third-extra','mixed','wrong-value'])
+@pytest.mark.parametrize('bad',['missing-partial','partial-bool','zero-bool','third-extra','mixed','wrong-value'])
 def test_authority_union_is_typed_closed_and_atomic(f,bad):
-    if bad=='partial-bool':f.analog._partial_low2_clear=dict(f.analog._partial_low2_clear,source_known_value=True)
+    if bad=='missing-partial':del f.analog._partial_low2_clear
+    elif bad=='partial-bool':f.analog._partial_low2_clear=dict(f.analog._partial_low2_clear,source_known_value=True)
     elif bad=='zero-bool':f.analog._second_queued_zero=dict(f.analog._second_queued_zero,value=False)
     elif bad=='third-extra':f.analog._third_queued_ff=dict(f.analog._third_queued_ff,extra=1)
     elif bad=='mixed':f.analog._pending_ff_restart=deepcopy(f.analog._request)
@@ -116,8 +117,14 @@ def test_authority_union_is_typed_closed_and_atomic(f,bad):
     assert(f.analog.snapshot(),f.backing)==before
 
 
-def test_normal_machine_native13_steps_and_full_graph_roundtrip(actual,tmp_path):
+@pytest.mark.parametrize('fresh_optional_record', [False, True])
+def test_normal_machine_native13_steps_and_full_graph_roundtrip(actual,tmp_path,fresh_optional_record):
     _,fw,profile,path,_=actual;m=load_state(OT208Machine(fw,profile),path);owner=m.opaque_second_analog_audio_power_low2_clear
+    if fresh_optional_record:
+        # The archive loader scaffolds unissued records with None. A phone
+        # that reached this ordering from reset leaves the restart absent.
+        assert m.analog_audio_power_request._pending_ff_restart is None
+        del m.analog_audio_power_request._pending_ff_restart
     original=deepcopy(m.analog_audio_power_request.snapshot());low=m.diagnostic_memory_read(0,0x100000);sram=m.diagnostic_memory_read(0x40000000,0xA000)
     def stop(u,pc,n,user):
         if m.pending is None and owner._completed:m.pending=('stop','second_initial_low2_clobbered');u.emu_stop()
