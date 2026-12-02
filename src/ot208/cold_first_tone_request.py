@@ -43,6 +43,15 @@ def _frame(handle,request,ilm):
         0x082929AC,2,0x84,0x11,0x081B62D3,request,ilm,0x081B67BB]
 
 
+def _play_ilm(words, packet):
+    # 0810B726 writes the U16 message ID. The dispatch at 081B523A reads
+    # that same halfword. Preserve the following two padding bytes verbatim.
+    return (type(words) is list and len(words) == 4
+        and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
+        and words[0] == 0x00412425 and words[1] & 0xFFFF == 0x157A
+        and words[2:] == [packet, 0])
+
+
 def _request_words_valid(words):
     return (type(words)is list and len(words)==len(COLD_WORDS)
         and all(type(word)is int and 0<=word<=0xFFFFFFFF
@@ -73,8 +82,7 @@ def validate(owner,proof,wt):
         and _request_words_valid(proof.get('request_words'))
         and type(proof.get('ilm_address'))is int and not proof['ilm_address']&3
         and 0<proof['ilm_address']<proof['ilm_address']+16<=0x100000
-        and proof.get('ilm_words')==[0x00412425,0x0001157A,proof['med_request_address'],0]
-        and all(type(n)is int for n in proof['ilm_words'])
+        and _play_ilm(proof.get('ilm_words'),proof['med_request_address'])
         and proof.get('frame_words')==_frame(handle,proof['med_request_address'],proof['ilm_address'])
         and all(type(n)is int for n in proof['frame_words'])
         and proof.get('source_stop_request_sha256')==digest(wt['request'])
@@ -93,12 +101,13 @@ def capture(owner,wt):
         'only the actual first FIR store may seal a new cold descriptor')
     request=int.from_bytes(owner._ordinary(FRAME+0xA4,4),'little')
     ilm=int.from_bytes(owner._ordinary(FRAME+0xAC,4),'little')
-    _guard(0<request<request+36<=0x100000 and not request&3,
-        'the saved MED request pointer is outside aligned ordinary memory')
+    _guard(0<request<=0x100000-36 and not request&3 and 0<ilm<=0x100000-16 and not ilm&3,
+        'the saved MED request or ILM is outside aligned ordinary memory')
     words=list(struct.unpack('<9I',owner._ordinary(request,36)))
     proof=dict(tag=TAG,handle_address=handle,med_request_address=request,request_words=words,
         frame_sp=FRAME,frame_words=_frame(handle,request,ilm),ilm_address=ilm,
-        ilm_words=[0x00412425,0x0001157A,request,0],source_stop_request_sha256=digest(wt['request']),
+        ilm_words=list(struct.unpack('<4I',owner._ordinary(ilm,16))),
+        source_stop_request_sha256=digest(wt['request']),
         native_code_sha256=_hashes(owner,True))
     proof['evidence_sha256']=digest(proof)
     validate(owner,proof,wt)

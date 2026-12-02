@@ -10,6 +10,41 @@ words, then stops before any replacement-job input.
 See [the cold-boot evidence](persistent-cold-boot-evidence.md) for the complete
 original cancellation and in-flight FIFO receipts.
 
+## Standby scan after normal completion
+
+**CONFIRMED.** TEST SIM standby reaches `080EE04E` again after the original
+scan has produced and consumed all 2,740 requests in software. The first new
+command uses U16 `3` at `5000008A`, with absolute MCU producer/consumer
+`2744/2741`. The job at `44590` starts with relative issued/consumed counters
+`4/0` and the same 548-channel window and 2,740-request target. The previous
+job at `444CC` still shows a normal terminal descriptor. The assumption that
+this new job always follows early cancellation at request 164 is **DISPROVED**.
+
+The normal handoff verifies the old terminal history, the actual new
+descriptor, absolute FIFO counters, and native BSI/BPI and command stores.
+Each accepted command owns its next-PC commit. The unlocked receive
+compatibility policy supplies explicitly virtual underflow words only for
+matching native receive callbacks, frames and ordered U16 reads within
+each verified scan. The firmware converts the words and updates its own result
+queue. The standby replay consumes all 8,220 virtual words for the
+refresh, with 2,740 observed commands and commits and an MCU ring drained
+at `5480/5480`. The key replay also sees the native WT stop, first Wood
+request, and queued VoiceOn while the refresh continues. In that replay
+`2E8CC` follows MED's remaining two-tick sleep. Its real reciprocal
+timer links establish the same wait despite the different allocation.
+The following periodic scan has the same callback layout at `44654`.
+It consumes global command `5481` with relative index 1. Each rollover
+requires the actual terminal descriptor and fully spent previous input
+budget, and retains a summary of the completed command and input history
+before admitting the next active descriptor. Physical RF measurements
+and DSP completion remain **UNKNOWN**.
+
+To replay the boundary, set `OT208_SIM_MENU_TRAPS_RUN` to the external replay
+directory containing `receive-refresh/post-01-idle.ppst`, and set
+`OT208_UNLOCKED_FIRMWARE` to the verified image. The regression runs beyond
+the first refresh request, checks the original and new counters, and
+restores a retained state with the new command and input histories.
+
 ## Confirmed native boundary
 
 `runs/persistent-cancel-newjob-boundary-20261104-005056/pre-newjob-command.ppst`

@@ -16,7 +16,7 @@ def trace_snapshot(owner):
     ):
         result[count] = len(history)
         result[latest] = deepcopy(history[-1]) if history else None
-    if owner._input_enabled:
+    if owner._input_enabled or owner._normal_restart:
         result.update(
             next_job_logical_serial=owner._input_serial,
             next_word_index=owner._input_stage,

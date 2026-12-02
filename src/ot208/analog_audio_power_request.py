@@ -34,9 +34,7 @@ def queued_med_sleep_is_current(read, read_word, image, sleep_clock, *, elapsed,
     if delta == 2:
         if successor == original_successor:
             return True  # Original capture.
-        # MED remains at the head even when a different app timer follows it.
-        if (original_successor, successor) not in ((0x2F8A4, MMI_BASE_TIMER), (0x2F5DC, 0x2F8A4), (0x2F5DC, MMI_BASE_TIMER)):
-            return False
+        # A different live application timer can follow the same MED head.
         linked = med_sleep_head_links_match(read, read_word, successor)
     elif (delta == elapsed == 1 and original_successor == successor == 0x2F5DC
             and read_word(0x40005EC8) == node):

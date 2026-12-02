@@ -11,6 +11,7 @@ from phoneemu.errors import Trap
 from .dsp_runtime_request import DSPRuntimeRequestCapture, REQUEST_PC, JOB_WINDOWS, JOB_CALLBACKS, JOB_WRAP, JOB_TARGET
 from .native_receive_job_cancellation import validated_cancellation, validate_live_drain, digest
 from .variant import UNLOCKED_IMAGE_SHA256
+from . import receive_scan_restart
 
 
 COMMIT_PC=REQUEST_PC+2
@@ -49,16 +50,29 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         self._audio_stop=audio_stop_snapshot
         self._audio_program=audio_program_snapshot
         self._parents=self._pending_commit=self._invalid=None
+        self._normal_restart = False
+        self._scan_address = None
+        self._scan_history = []
         self._pre_stores=[];self._commits=[]
         # Future input phases are declared from reset, but receive no credit.
         self._input_words=self._input_stage=0;self._input_serial=1
         self._input_context=self._input_batch=self._input_triplet=self._input_last_job=self._input_latest=None
         self._input_first_tick=self._input_last_tick=self._native_end=None
 
-    def _request_limit(self):return self.global_output_base+self._output_limit
+    def _output_base(self):
+        return JOB_TARGET * (len(self._scan_history)+1) if self._normal_restart else self.global_output_base
+
+    def _job_address(self):
+        return self._scan_address if self._scan_address is not None else self.job_address
+
+    def _job_serial(self):
+        return self.job_serial + len(self._scan_history)
+
+    def _request_limit(self):
+        return self._output_base() + (JOB_TARGET if self._normal_restart else self._output_limit)
 
     def _context(self,address,sp,**unused):
-        return super()._context(address,sp,logical_offset=self.global_output_base)
+        return super()._context(address,sp,logical_offset=self._output_base())
 
     def _sources(self):
         if self._input_words==3288 and len(self._requests)>=1096:
@@ -97,6 +111,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return runtime,cancel,receive,parents
 
     def _job_proof(self,serial,producer):
+        if self._normal_restart:
+            return receive_scan_restart.job(self, serial, producer)
         if self.global_output_base+1096<=serial<self.global_output_base+1100:
             from .receive_job_epoch_credit_cycle import job_proof
             return job_proof(self,serial,producer)
@@ -127,6 +143,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             result_fifo_consumer=queue[24],scheduling_retired=False,predecessor_history_sha256=digest(parents))
 
     def _bpi_prefix_proof(self,bpi,words,serial,job):
+        if self._normal_restart:
+            return receive_scan_restart.bpi_prefix(self, bpi, words, serial, job)
         if serial>=self.global_output_base+1096:
             from .receive_job_epoch_credit_cycle import bpi_prefix
             return bpi_prefix(self,bpi,words,serial,job)
@@ -160,12 +178,16 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         before=len(self._requests)
         try:
             _guard(self._invalid is None and self._pending_commit is None, 'invalidated output or missing previous next-PC commit')
+            if self._normal_restart or not self._requests:
+                receive_scan_restart.observe_rollover(self)
+                before = len(self._requests)
             accepted=super().write_override(address,width,value,pc=pc,sp=sp)
             tick=self._clock()
             _guard(accepted is True and len(self._requests)==before+1 and type(tick) is int and tick>=0,
                 'only one actually accepted native store can create a request')
             record=self._requests[-1]
-            record.update(job_serial=self.job_serial,job_logical_serial=before+1,accepted_device_tick=tick)
+            record.update(job_serial=self._job_serial(),job_logical_serial=len(self._requests),
+                accepted_device_tick=tick)
             receipt=dict(pc=pc,frame_sp=sp,registers=[self._regs(n) for n in range(16)],
                 native_frame_sha256=record['native_frame_sha256'],request_sha256=digest(record),device_tick=tick,
                 predecessor_history_sha256=digest(self._parents))
@@ -175,13 +197,13 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             self._invalid=dict(pc=pc,reason=str(error));raise
 
     def observe_instruction(self,pc):
-        if pc in(0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E):
+        if not self._normal_restart and pc in(0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E):
             from .receive_job_epoch_credit_observer import observe_credit_instruction
             from .receive_job_epoch_credit_chain import observe_credit_instruction as observe_next_credit
             try:return observe_next_credit(self,pc) or observe_credit_instruction(self,pc)
             except Trap as error:
                 self._invalid=dict(pc=pc,reason=str(error));raise
-        if pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
+        if not self._normal_restart and pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
             from .receive_job_epoch_end import observe_native_end
             try:return observe_native_end(self,pc)
             except Trap as error:
@@ -195,7 +217,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 and hashlib.sha256(self._ordinary(pre['frame_sp'],0x80)).hexdigest()==pre['native_frame_sha256']
                 and digest(record)==pre['request_sha256'] and self._clock()>=pre['device_tick'],
                 'next-PC commit lost its actual store, exact frame or original native register context')
-            self._sources()
+            if not self._normal_restart:
+                self._sources()
             self._commits.append(dict(pc=pc,request_sha256=digest(record),pre_store_sha256=digest(pre),device_tick=self._clock()))
             self._pending_commit=None
             return True
@@ -203,6 +226,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             self._invalid=dict(pc=pc,reason=str(error));raise
 
     def read_override(self,address,width,**context):
+        if self._normal_restart:
+            return receive_scan_restart.read(self, address, width, **context)
         if not self._input_enabled or not self._requests:return None
         from .receive_job_epoch_inputs import read_initial_input
         try:
@@ -233,6 +258,12 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
 
     def validate_state(self):
         """Verify stored native receipts; loading cannot fill an absent commit."""
+        _guard(type(self._normal_restart) is bool and type(self._scan_history) is list
+            and (self._normal_restart or self._scan_address is None and not self._scan_history),
+            'invalid native restart selection')
+        if self._normal_restart:
+            receive_scan_restart.validate(self)
+            return
         _guard(type(self.enabled) is bool and type(self.job_serial) is int and self.job_serial==2
             and type(self.job_address) is int and self.job_address==0x44590
             and type(self.global_output_base) is int and self.global_output_base==164 and self._invalid is None
@@ -326,19 +357,26 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
     def _metadata(self):
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED native MCU replacement-job output capture; no DSP execution or input',
-            job_serial=self.job_serial,job_address=self.job_address,job_target=JOB_TARGET,job_wrap=JOB_WRAP,
-            global_output_base=self.global_output_base,native_output_limit=self._output_limit,
+            job_serial=self._job_serial(),job_address=self._job_address(),job_target=JOB_TARGET,job_wrap=JOB_WRAP,
+            global_output_base=self._output_base(),native_output_limit=self._request_limit()-self._output_base(),
             request_count=len(self._requests),pending_request_count=len(self._requests),pending=bool(self._requests),
-            completed=len(self._requests)==len(self._commits)==self._output_limit,sequence_pending=False,
+            completed=len(self._requests)==len(self._commits)==self._request_limit()-self._output_base(),sequence_pending=False,
             pending_commit=self._pending_commit,predecessor_history=deepcopy(self._parents),
             invalidating_native_observation=deepcopy(self._invalid),issued_test_words=self._input_words,
-            input_scope=('DELIBERATE VIRTUAL underflow for observed job2 only; actual native request/credit pipeline; physical RF/DSP meanings UNKNOWN'
+            input_scope=('DELIBERATE VIRTUAL underflow for the verified scan after normal completion; physical RF/DSP meanings UNKNOWN'
+                if self._normal_restart else
+                'DELIBERATE VIRTUAL underflow for observed job2 only; actual native request/credit pipeline; physical RF/DSP meanings UNKNOWN'
                 if self._input_enabled else 'strict; no replacement-job sample, companion word, status, IRQ or completion is supplied'))
 
     def snapshot(self):
         result=dict(self._metadata(),requests=deepcopy(self._requests),
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
-        if self._input_enabled:
+        if self._normal_restart:
+            result.update(completed_refreshes=deepcopy(self._scan_history),
+                next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
+                latest_virtual_input=deepcopy(self._input_latest),
+                first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)
+        elif self._input_enabled:
             from .receive_job_epoch_resume import normal_limit
             from .receive_job_epoch_credit_cycle import capture_limit
             cap=normal_limit(self)
@@ -361,8 +399,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         complete=count==committed==4
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='CONFIRMED native MCU replacement-job output capture; no DSP execution or input',
-            job_serial=self.job_serial,job_address=self.job_address,job_target=JOB_TARGET,job_wrap=JOB_WRAP,
-            global_output_base=self.global_output_base,native_output_limit=4,request_count=count,pending_request_count=count,
+            job_serial=self._job_serial(),job_address=self._job_address(),job_target=JOB_TARGET,job_wrap=JOB_WRAP,
+            global_output_base=self._output_base(),native_output_limit=4,request_count=count,pending_request_count=count,
             pending=bool(count),completed=complete,sequence_pending=False,
             pending_commit=None if complete else self._pending_commit,predecessor_history=deepcopy(self._parents),
             invalidating_native_observation=None if complete else deepcopy(self._invalid),issued_test_words=0,
@@ -371,7 +409,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
 
     def request_snapshot_for(self,global_serial):
         if type(global_serial) is not int or global_serial<=0:raise ValueError('Actual global request serial must be positive')
-        index=global_serial-self.global_output_base-1
+        index=global_serial-self._output_base()-1
         return dict(self._metadata(),requested_global_serial=global_serial,
             request=deepcopy(self._requests[index]) if 0<=index<len(self._requests) else None,
             native_pre_store=deepcopy(self._pre_stores[index]) if 0<=index<len(self._pre_stores) else None,

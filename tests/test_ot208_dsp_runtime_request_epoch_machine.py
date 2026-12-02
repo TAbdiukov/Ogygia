@@ -1,10 +1,14 @@
 """Complete archives retain replacement outputs and every older pending owner."""
 from copy import deepcopy
+import json
+import os
+from pathlib import Path
 
 import pytest
 from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine
+from ot208.profile import OT208Profile
 from ot208.dsp_runtime_request_epoch import COMMIT_PC
 from ot208.state import configuration,POLICY
 from phoneemu import savestates
@@ -73,3 +77,99 @@ def test_new_archives_cannot_omit_or_reconstruct_a_native_output_stage(evidence,
         else:node['attrs'][field]=3 if kind=='partial-commit' else 1
     rewrite(source,bad,change)
     with pytest.raises(ValueError,match='Incomplete|replacement'):savestates.load_state(OT208Machine(evidence[0],evidence[2]),bad)
+
+
+def load_refresh_checkpoint(checkpoint):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked image and late TEST SIM standby checkpoint required')
+    seed = Path(directory) / checkpoint
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    return firmware, profile, savestates.load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+
+
+def advance_refresh(machine, ticks, *, quantum=65000):
+    end = machine.device_clock() + ticks
+    while machine.device_clock() < end:
+        assert machine.run(1, quantum=quantum) == 'budget_exhausted'
+
+
+def test_completed_scan_refresh_keeps_its_own_native_commands_and_inputs(tmp_path):
+    firmware, profile, machine = load_refresh_checkpoint('receive-refresh/post-01-idle')
+    original = machine.dsp_runtime_request.snapshot()
+    original_input = machine.virtual_receive_job_underflow.snapshot()
+    assert original['request_count'] == 2740
+    assert original_input['next_logical_serial'] == 2741
+    assert machine.dsp_runtime_request_epoch.snapshot()['request_count'] == 0
+    card_before = machine.virtual_sim_card.snapshot()
+
+    advance_refresh(machine, 16000000)
+
+    restart = machine.dsp_runtime_request_epoch.snapshot()
+    assert restart['global_output_base'] == 2740 and restart['job_address'] == 0x44590
+    assert restart['requests'][0]['logical_serial'] == 2741
+    assert restart['requests'][0]['queue_consumer'] == 2741
+    assert restart['requests'][0]['native_job']['consumed'] == 0
+    assert restart['request_count'] >= 256 and restart['issued_test_words'] >= 750
+    assert len(restart['native_commits']) == restart['request_count']
+    assert machine.dsp_runtime_request.snapshot()['requests'] == original['requests']
+    assert machine.virtual_receive_job_underflow.snapshot() == original_input
+    assert machine.read(0x712C6, 4) == bytes.fromhex('f92af92a')
+    assert machine.virtual_sim_card.snapshot() == card_before
+    saved = tmp_path / 'completed-scan-refresh.ppst'
+    savestates.save_state(machine, saved)
+    restored = savestates.load_state(OT208Machine(firmware, profile), saved)
+    assert restored.dsp_runtime_request_epoch.snapshot() == restart
+
+
+def test_completed_scan_refresh_continues_during_native_keytone_transition(tmp_path):
+    firmware, profile, machine = load_refresh_checkpoint('receive-with-keys/pre-02-left_soft')
+    before = machine.dsp_runtime_request_epoch.snapshot()['issued_test_words']
+    previous_frame = machine.display.last_frame.raw
+
+    machine.set_contact(18, True)
+    advance_refresh(machine, 500000, quantum=4096)
+    machine.set_contact(18, False)
+    advance_refresh(machine, 6000000, quantum=4096)
+
+    assert machine.virtual_keytone_start.snapshot()['issued_start_replies'] == 1
+    assert machine.virtual_wt_stop_service.snapshot()['native_state2_observed']
+    assert machine.read(0x42E38, 2) == b'\x04\x04' and not machine.keypad.pressed
+    assert machine.display.last_frame.raw != previous_frame
+    assert machine.dsp_runtime_request_epoch.snapshot()['issued_test_words'] > before
+    target = tmp_path / 'refresh-keytone.ppst'
+    savestates.save_state(machine, target)
+    restored = savestates.load_state(OT208Machine(firmware, profile), target)
+    assert restored.display.last_frame.raw == machine.display.last_frame.raw
+
+
+def test_completed_scan_refresh_drains_last_native_batch():
+    _, _, machine = load_refresh_checkpoint('receive-refresh-long/post-18-idle')
+    advance_refresh(machine, 32000000)
+    restart = machine.dsp_runtime_request_epoch.snapshot()
+    assert restart['completed'] and restart['request_count'] == 2740
+    assert restart['issued_test_words'] == 8220 and restart['next_job_logical_serial'] == 2741
+    assert machine.read(0xBB620, 8) == (5480).to_bytes(4, 'little') * 2
+    assert machine.read(0x712C6, 4) == bytes.fromhex('f92af92a')
+
+
+def test_next_refresh_reuses_protocol_with_new_native_descriptor(tmp_path):
+    firmware, profile, machine = load_refresh_checkpoint('third-refresh/post-01-idle')
+    owner = machine.dsp_runtime_request_epoch
+    assert owner.snapshot()['completed'] and owner.snapshot()['job_address'] == 0x44590
+    first_refresh_end = owner._commits[-1]['request_sha256']
+    advance_refresh(machine, 8000000)
+
+    restart = owner.snapshot()
+    assert restart['global_output_base'] == 5480 and restart['job_address'] == 0x44654
+    assert restart['requests'][0]['job_serial'] == 3 and restart['requests'][0]['logical_serial'] == 5481
+    assert restart['issued_test_words'] > 0 and restart['request_count'] == len(restart['native_commits'])
+    summary, = restart['completed_refreshes']
+    assert summary['final_request_sha256'] == first_refresh_end and summary['input_words'] == 8220
+    assert machine.read(0x712C6, 4) == bytes.fromhex('f92af92a')
+
+    path = tmp_path / 'next-native-refresh.ppst'
+    savestates.save_state(machine, path)
+    restored = savestates.load_state(OT208Machine(firmware, profile), path)
+    assert restored.dsp_runtime_request_epoch.snapshot() == restart

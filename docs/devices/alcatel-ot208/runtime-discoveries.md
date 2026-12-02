@@ -4278,3 +4278,10 @@ external `slot1-source.ppst` (SHA-256
   `01` in offset 5. The same observed stop sequence reaches the outgoing
   screen with either padding value. See
   [SOS confirmation with reused padding](no-sim-sos-call.md#sos-confirmation-with-reused-padding).
+
+- **CONFIRMED:** TEST SIM standby can start job `44590` after the original
+  scan reaches its full 2,740-result software boundary. The absolute MCU
+  counters continue at `2744/2741` while the new descriptor starts from
+  `4/0`. The assumed cancellation-only handoff is **DISPROVED**. The
+  [receive epoch guide](receive-job-epochs.md#standby-scan-after-normal-completion)
+  records the native handoff and the bounded virtual input scope.

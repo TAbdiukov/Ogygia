@@ -9,11 +9,10 @@ import struct
 from phoneemu.errors import Trap
 from .native_receive_job_cancellation import digest
 from .cold_first_tone_request import (FRAME,WORDS,COLD_WORDS,REQUEST_MASKS,
-    _frame,_hashes,request_matches as legacy_request_matches)
+    _frame,_hashes,_play_ilm,request_matches as legacy_request_matches)
 from .dsp_upsample_fir_copy import SOURCE,DESTINATION,STORE_PC,WORD_COUNT,CALLER_RETURN
 from .variant import UNLOCKED_IMAGE_SHA256
 from .opaque_second_analog_audio_power_read import _source_history as _analog_history
-from .programming_epoch_request import _play_ilm
 
 TAG='initial-order-third-wood-med-request-v1'
 # The third actual native local_para retains the same ABI, with identifier3.

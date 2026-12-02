@@ -1107,6 +1107,8 @@ def validate_archive(machine, manifest, blobs):
                 required.discard('_game_midi_power')  # Older states omit this optional receipt.
             elif cls.__name__ == 'KeytonePowerOutputEpoch':
                 required.discard('_game_gain')
+            elif cls.__name__ == 'DSPRuntimeRequestEpoch':
+                required.difference_update(('_normal_restart', '_scan_address', '_scan_history'))
             elif cls.__name__ == 'AFEConfiguration' and legacy_voice_afe_clear:
                 if '_voice_audio_off_clear' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archive cannot supply future AFE clear authority')

@@ -9,7 +9,7 @@ from hashlib import sha256
 import struct
 
 from phoneemu.errors import Trap
-from .cold_first_tone_request import FRAME, COLD_WORDS, REQUEST_MASKS, WINDOWS, _frame
+from .cold_first_tone_request import FRAME, COLD_WORDS, REQUEST_MASKS, WINDOWS, _frame, _play_ilm
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC, CALLER_RETURN
 from .program_pending_tone import wired_replacement
 from .virtual_wt_stop_service import _digest
@@ -148,15 +148,6 @@ def _request_words(words, stop):
     return (type(words) is list and len(words) == 9
         and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
         and type(retained) is dict and struct.pack('<9I', *words).hex() == retained.get('parameter'))
-
-
-def _play_ilm(words, packet):
-    # 0810B726 writes the U16 message ID. The dispatch at 081B523A reads
-    # that same halfword. Preserve the following two padding bytes verbatim.
-    return (type(words) is list and len(words) == 4
-        and all(type(word) is int and 0 <= word <= 0xFFFFFFFF for word in words)
-        and words[0] == 0x00412425 and words[1] & 0xFFFF == 0x157A
-        and words[2:] == [packet, 0])
 
 
 def _live_identifier(owner, packet):
