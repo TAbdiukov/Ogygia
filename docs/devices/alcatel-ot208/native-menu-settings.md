@@ -464,14 +464,20 @@ notification or readback credit. The firmware displays **Ingeschakeld** in
 both tested activation sequences. The assumption that every write at this
 store belongs to the active keytone pair is **DISPROVED**.
 
-**Follow-up limit.** With game audio enabled, F1 Race later requests a separate
-MIDI asset at `08268B04` (length `09AF`), after the first gameplay frame. The
-native request has a new handle and a drained zero register queue, and
-currently stops at its first FIR store (`080D97C4`). The gameplay frame does
-not establish support for the later music request.
-With **Instelling games → Geluid → Uit**, F1 Race continued drawing frames
-and accepted native Left and Right contacts beyond the normal music request
-point in the no-SIM replay.
+**CONFIRMED.** With game sound enabled, F1 Race sends MED `157A` after the
+first gameplay frame. Its new registered player uses the MIDI at `08268B04`
+(length `09AF`), and the old player allocation has become the new parameter
+block. The native path consumes an AM callback, sets AFE operation bit 0,
+writes gain `99` at `081AD114`, and consumes a single H16 `FF` power command
+at `080D8EAA`. The earlier delayed H16 zero belongs to the game-start
+cleanup. The assumption that this request must produce a new zero/FF pair
+is **DISPROVED**.
+
+The emulator requires the actual preceding stop, cleanup zero, registered
+player, and native request and first wait. It uses the existing virtual
+MIDI-start policy for the status reply, and the host audio bridge renders
+the original MIDI bytes. Physical DSP samples and analog behavior are
+**UNKNOWN**.
 
 For the headless regressions, set `OT208_NO_SIM_MENU_TRAPS_RUN` to the external
 replay root and `OT208_UNLOCKED_FIRMWARE` to the verified image. The

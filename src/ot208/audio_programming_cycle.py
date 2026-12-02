@@ -13,7 +13,8 @@ from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
 from .dsp_upsample_fir_copy import DSPUpsampleFIRCopy, DESTINATION, SOURCE, STORE_PC as FIR_PC, FRAME_SP as MED_SP
 from .afe_med_configuration_cycle import CONFIGURATION, OPERATION, STEPS as MED_STEPS, RETURN_PC as MED_RETURN
-from .opaque_afe_audio_operation_reassert import OpaqueAFEAudioOperationReassert, COPIES
+from .opaque_afe_audio_operation_reassert import (OpaqueAFEAudioOperationReassert, COPIES,
+    READ_PC, PATH, FRAME_SP as OP_FRAME_SP)
 from .vbi_pending_audio_notification import (PREFIX_OUTPUTS, IDLE_ROW, CODE_WINDOWS,
     PORT as VBI_PORT, STORE_PC as VBI_PC, FRAME_SP as VBI_SP)
 from . import programming_cycle_request as native_request
@@ -59,6 +60,48 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
     def _metadata(self):
         return self._program._operation_metadata()
 
+    def _starts_from_zero(self):
+        from .game_midi_request import KEY
+        return KEY in (getattr(self._program, '_request', None) or {})
+
+    def _read_from_zero(self, address, width, *, pc, sp, r2):
+        _guard(self._program._phase == 'operation' and self._program._dequeue is not None,
+              'new known-bit0=0 operation needs this actual consumed native audio token')
+        _guard(all(type(value) is int for value in (address,width,pc,sp))
+            and (address,width,pc,sp) == (OPERATION,2,READ_PC,OP_FRAME_SP),
+            'only the actual new halfword operation OR1 consumer is established')
+        entry = tuple(self._regs(n) for n in range(15))
+        expected = {0:0,1:OPERATION,2:0x80000320,3:4,4:0,5:2,6:64,7:64,
+                    13:OP_FRAME_SP,14:0x08184B37}
+        _guard(all(type(value) is int for value in entry) and self._regs(15) == pc
+            and all(entry[n] == value for n,value in expected.items())
+            and (r2 is None or type(r2) is int and r2 == entry[2]),
+            'native operation operands or callback return changed')
+        self._code();self._context()
+        parents = self._metadata()
+        self._entry,self._frame,self._parents = entry,self._ordinary(OP_FRAME_SP,0x48),parents
+        self._issued,self._step = True,0
+        return 0  # Only authored R/W bit0 is zero; upper15 remain opaque.
+
+    def _observe_from_zero(self, pc, r0, r1, r2, cpsr, sp):
+        step,expected = self._step,list(self._entry)
+        expected[2] = 0 if step < 2 else 1 if step < 4 else 0x240 if step == 5 else 0x900
+        if step >= 1:expected[3] = 1
+        if step >= 9:expected[0] = 0x900
+        flags = 0x40000033 if step in (7,8) else 0x33
+        _guard(all(type(value) is int for value in (pc,r0,r1,r2,cpsr,sp))
+            and pc == PATH[step] and self._regs(15) == pc
+            and tuple(self._regs(n) for n in range(15)) == tuple(expected)
+            and (r0,r1,r2,cpsr,sp) == (expected[0],OPERATION,expected[2],flags,OP_FRAME_SP),
+            'unknown operation lanes escaped the exact OR1/configuration/register/flags clobber path')
+        self._unchanged()
+        if step >= 3:_guard(self._board_op and self._global_op,'OP echo lacks both real store observations')
+        if step >= 4:_guard(self._config_read,'known configuration read did not clobber the opaque register')
+        if step >= 10:_guard(self._board_config and self._global_config,'configuration echo lacks both store observations')
+        self._last_pc = pc
+        if step == len(PATH)-1:self._completed,self._step = True,None
+        else:self._step += 1
+
     def _tone_configuration(self):
         if getattr(self, "_early_sos_tone", False):
             return True
@@ -66,6 +109,10 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
         return (isinstance(request,dict) and 'pending_native_tone_source' in request)
 
     def read_override(self,address,width,*,pc,sp=None,r2=None):
+        if self._starts_from_zero() and not self.sequence_pending and address == OPERATION:
+            if not self.enabled or self._issued:
+                return None
+            return self._read_from_zero(address, width, pc=pc, sp=sp, r2=r2)
         if not self._tone_configuration() or not self.sequence_pending:
             return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
         _guard(all(type(v)is int for v in(address,width,pc,sp))
@@ -77,6 +124,8 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
         return 0x93C
 
     def observe_instruction(self,pc,*,r0=None,r1=None,r2=None,cpsr=None,sp=None):
+        if self._starts_from_zero() and self.sequence_pending:
+            return self._observe_from_zero(pc, r0, r1, r2, cpsr, sp)
         if not self._tone_configuration() or not self.sequence_pending:
             return super().observe_instruction(pc,r0=r0,r1=r1,r2=r2,cpsr=cpsr,sp=sp)
         from .opaque_afe_audio_operation_reassert import PATH
@@ -107,8 +156,27 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
         self._unchanged()
         return operation
 
+    def _publish_from_zero(self):
+        if self._starts_from_zero() and self._board_op and self._global_op:
+            self.backing[OPERATION] = 1  # Authored bit0; unknown upper15 are still opaque.
+
+    def write_override(self, address, width, value, *, pc, sp=None):
+        accepted = super().write_override(address, width, value, pc=pc, sp=sp)
+        self._publish_from_zero()
+        return accepted
+
+    def observe_guest_write(self, address, size, value, *, pc):
+        accepted = super().observe_guest_write(address, size, value, pc=pc)
+        self._publish_from_zero()
+        return accepted
+
     def snapshot(self):
         state=super().snapshot()
+        if self._starts_from_zero():
+            published = self._board_op and self._global_op
+            state.update(policy='CPU OUTPUT CONFINEMENT: new known-bit0=0 OR1; upper15 opaque',
+                source_known_bit0=0, representative=1 if published else 0 if self._issued else None,
+                operation_partial_word=dict(representative=1, known_mask=1, unknown_mask=0xFFFE) if published else None)
         if self._tone_configuration():
             state['effects']='same-word partial echo and known93C configuration only; original pending-start history unchanged'
         return state
@@ -523,7 +591,10 @@ class NativeAudioProgrammingCycle:
             and self._enqueue.get('stores') == self._queue_stores
             and len(self._queue_stores) == 3,
             'native request, three queue stores or consumed-callback token changed')
-        return _digest((self._parents_hash, self._request, self._fir_snapshot(), self._med_snapshot(),
+        med = self._med_snapshot()
+        if self._operation._starts_from_zero():
+            med['shared_pending_operation_word'] = 0
+        return _digest((self._parents_hash, self._request, self._fir_snapshot(), med,
             self._enqueue, self._dequeue))
 
     def _callback_context(self):

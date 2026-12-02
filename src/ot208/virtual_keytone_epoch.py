@@ -14,7 +14,7 @@ from .virtual_keytone_start import (VirtualKeytoneStart, ADDRESS, REQUEST_PC, FR
 from .virtual_keytone_cycle import VirtualKeytoneCycle, _matches, _sha
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
-from . import keytone_pending_tone
+from . import game_midi_request, keytone_pending_tone
 from . import keytone_epoch_request
 
 
@@ -160,6 +160,21 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _analog_phase(self):
         analog = self._analog()
         _guard(isinstance(analog, dict), 'actual analog authority is unavailable')
+        game = game_midi_request.start_descriptor(self._program())
+        if game is not None:
+            source = game_midi_request.zero_view(analog)
+            _guard(_matches(source, dict(authored_configuration_word=0))
+                and source.get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
+                and _digest(source.get('captured_shutdown_zero')) == game['prior']['zero_sha256'],
+                'the native game start lost its actual cleanup zero')
+            power = analog.get('captured_game_midi_power')
+            if power is None:
+                return 'game-from-zero', source
+            _guard(_matches(power, dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA,
+                start_request_sha256=_digest(self._request), sleep_sha256=_digest(self._sleep_call)))
+                and self._sleep_call['device_tick'] < power['device_tick'] <= self._clock(),
+                'F1 power-on does not belong to this actual request and first wait')
+            return 'queued-ff', source
         source,voice_route=keytone_pending_tone.analog_source(self,analog,self._program())
         pending_tone=keytone_pending_tone.closure(self,analog=source)
         if pending_tone is not None:
@@ -211,7 +226,8 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _, analog = self._analog_phase()
         program, shutdown, stop, initial, afe = self._program(), self._shutdown(), self._wt(), self._initial(), self._afe()
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
-        analog_word = 0x1C
+        game = game_midi_request.start_descriptor(program)
+        analog_word = 0 if game is not None else 0x1C
         clears = self.cycle_serial - 2
         if pending_tone is not None:
             standalone = pending_tone['tag'] == keytone_pending_tone.VOICE_TAG
@@ -225,7 +241,9 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         for item in (*prior_stops, stop):
             _guard(_matches(item, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-                and _matches(item.get('invalidating_stop_write'), keytone_epoch_request.retirement(self, item, owned_request))
+                and ((item is not stop or _digest(item) == game['prior']['stop_sha256']) if game is not None
+                     else _matches(item.get('invalidating_stop_write'),
+                         keytone_epoch_request.retirement(self, item, owned_request)))
                 and isinstance(item.get('virtual_inputs'), list) and len(item['virtual_inputs']) == 7
                 and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
                     notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(item['virtual_inputs'])),
@@ -284,6 +302,12 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(isinstance(baseline, dict) and isinstance(baseline.get('register_queue_words'), list),
             'actual programming queue baseline is unavailable')
         words = list(baseline['register_queue_words'])
+        if current == 'game-from-zero':
+            _guard(phase not in ('sleep-return', 'reply')
+                and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
+                and self._ordinary(0x45B7C, 40) == struct.pack('<10I', *words),
+                'the F1 start lacks the drained game-start zero baseline')
+            return
         if current == 'standalone-voice-13':
             returned = phase in ('sleep-return', 'reply')
             if returned:
@@ -340,7 +364,10 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         stop = self._wt()
         catalog = wt_cycle_object.catalog_asset(self._image, stop)
         address, size = catalog or (0x082929AC, 0x84)
-        if catalog is not None:
+        game = game_midi_request.start_descriptor(self._program())
+        if game is not None:
+            live_source = game_midi_request.live_start(self, game, FRAME_SP)
+        elif catalog is not None:
             receipt = stop[wt_cycle_object.REPLACEMENT_PLAY]
             packet, parameter = (bytes.fromhex(receipt[key]) for key in ('packet', 'parameter'))
             local = int.from_bytes(packet[8:12], 'little')
@@ -357,7 +384,8 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
                 and keytone_epoch_request.live_context(self, owned_request)
                 and self._u32(0x1C54C+8) == 0x082929EE)
         _guard(all(self._u32(FRAME_SP+offset) == value for offset, value in SAVED_RETURNS)
-            and live_source and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
+            and live_source and (game is not None
+                or self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1))
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x6B63C, 2) == bytes(2) and self._ordinary(0x6B578, 8) == struct.pack('<4H', 1, 0, 6, 0),
             'active native MIDI source/null channels/ring or saved MED caller changed')

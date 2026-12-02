@@ -1055,6 +1055,10 @@ class OT208Board:
         if (shutdown_program is not None and shutdown_program.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):
             return
+        if address == 0x80500200:
+            power = self.machine.keytone_power_output_epoch
+            if power is not None and power.write_game_gain(address, width, value, pc=reg(15), sp=reg(13)):
+                return
         programming_epoch = getattr(self.machine, 'native_audio_programming_epoch', None)
         if (programming_epoch is not None and programming_epoch.write_override(address, width, value,
                 pc=reg(15), sp=reg(13))):

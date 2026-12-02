@@ -109,7 +109,7 @@ class NativeAudioBridge:
             resource_id=0x99,resource_name='Feeling_Off_mid',native_source='catalog-and-live-caller-frame',
             payload_sha256=expected,request_sha256=_digest(request),commit_sha256=_digest(commit)),payload
 
-    def _source(self, owner, *, archival=False, catalog_stop=None):
+    def _source(self, owner, *, archival=False, catalog_stop=None, game=None):
         request = owner.get('request') if isinstance(owner, dict) else None
         pre = owner.get('native_request_pre') if isinstance(owner, dict) else None
         commit = owner.get('native_request_commit') if isinstance(owner, dict) else None
@@ -135,11 +135,18 @@ class NativeAudioBridge:
         if (owner.get('phase') == 'native-feeling-off-start'
                 or request.get('source') == 'continuously-observed-native-feeling-off-start-store'):
             return self._shutdown_source(owner,request,commit)
-        if self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
-            raise ValueError('Native MIDI playing handle/format state changed')
+        from . import game_midi_request
         from .wt_cycle_object import catalog_asset
         catalog = catalog_asset(self._image, catalog_stop) if catalog_stop is not None else None
-        if catalog is not None:
+        parser_flag = 1
+        if game is not None:
+            if not game_midi_request.live_start(self, game, FRAME_SP):
+                raise ValueError('Native F1 MIDI frame differs from the admitted MED request')
+            address, size = game_midi_request.ASSET, game_midi_request.SIZE
+            flags, fmt, parser_flag = 0x240001, 0x7FFFFF11, 0
+        elif self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
+            raise ValueError('Native MIDI playing handle/format state changed')
+        elif catalog is not None:
             address, size = catalog
             flags, fmt = None, 0x11
             frame = struct.pack('<9I', address, size, 2, 0, 0xFFFFFFFF, 2, 0, fmt, 0x081B623F)
@@ -151,7 +158,7 @@ class NativeAudioBridge:
             flags_ok = flags in (0x240000, 0x240001) if archival else flags == 0x240001
             if not flags_ok or (zero, fmt, end) != (0, 0x11, 0) or not 0 < size <= (1 << 20):
                 raise ValueError('Native MediaParameters are not the evidenced bounded MIDI memory source')
-        if self._ordinary(0x1C9EC, 12) != struct.pack('<3I', address, size, 1):
+        if self._ordinary(0x1C9EC, 12) != struct.pack('<3I', address, size, parser_flag):
             raise ValueError('Native parser pointer/extent disagrees with MediaParameters')
         payload = self._ordinary(address, size)
         if not payload.startswith(b'MThd'):
@@ -170,11 +177,11 @@ class NativeAudioBridge:
         return render_payload(payload), dict(proof, classification='ARCHIVED native request audition; no guest execution/input',
             request_write_ordinal=request['write_ordinal'])
 
-    def observe_start(self, owner, *, catalog_stop=None):
+    def observe_start(self, owner, *, catalog_stop=None, game=None):
         """Call after the actual native MCU1 commit hook, never on discovery."""
         if self._regs(15) != START_COMMIT or self._regs(13) != FRAME_SP or self._u32(0x40006594) != MED_TCB:
             raise ValueError('Live audio start must be observed at the actual MED request commit')
-        request, proof, payload = self._source(owner, catalog_stop=catalog_stop)
+        request, proof, payload = self._source(owner, catalog_stop=catalog_stop, game=game)
         if request['write_ordinal'] <= self._last_ordinal:
             raise ValueError('A retained or repeated native request cannot replay host sound')
         if sha256(self._ordinary(FRAME_SP, 0x60)).hexdigest() != request['frame_sha256']:
@@ -309,9 +316,11 @@ def observe_native_start(machine, owner):
         if (not isinstance(request, dict) or not isinstance(commit, dict)
             or commit.get('device_tick') != machine.device_clock()
             or request.get('write_ordinal') != machine.board.sherif.counts['writes']): return
-        stop = (machine.virtual_wt_stop_cycle.snapshot()
-                if owner is getattr(machine, 'virtual_keytone_epoch', None) else None)
-        entry['bridge'].observe_start(state, catalog_stop=stop)
+        from .game_midi_request import start_descriptor
+        fresh = owner is machine.virtual_keytone_epoch
+        stop = machine.virtual_wt_stop_cycle.snapshot() if fresh else None
+        game = start_descriptor(machine.native_audio_programming_epoch.snapshot()) if fresh else None
+        entry['bridge'].observe_start(state, catalog_stop=stop, game=game)
     except Exception as error: _record_error(entry, error, notify=False)
 
 

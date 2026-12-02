@@ -178,9 +178,14 @@ class AnalogShutdownQueuedZero:
             check(self._sources is None and published is None,'unissued owner has published authority')
             return
         from .analog_shutdown_audio_ff import retained_zero_view
+        from .game_midi_request import zero_view
         try:
-            analog,physical_word=retained_zero_view(analog,self._word(),
-                self._successor_power() if self._successor_power is not None else None)
+            source=zero_view(analog)
+            if source is not analog:
+                analog,physical_word=source,0xFF
+            else:
+                analog,physical_word=retained_zero_view(analog,self._word(),
+                    self._successor_power() if self._successor_power is not None else None)
         except Trap as error:raise ValueError(str(error))from error
         check(type(self._request) is dict and self._request==published
             and type(self._sources) is dict and set(self._sources)=={'stop','off','shutdown','program','tone','analog','afe'},

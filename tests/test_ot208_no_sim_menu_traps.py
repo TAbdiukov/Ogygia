@@ -123,3 +123,58 @@ def test_no_sim_sos_early_confirm_waits_for_the_already_queued_voice_on(tmp_path
     save_state(machine, target)
     restored = load_state(OT208Machine(firmware, profile), target)
     assert restored.display.last_frame.raw == machine.display.last_frame.raw
+
+def test_f1_sound_on_renders_native_midi_after_game_start(monkeypatch, tmp_path):
+    from ot208.native_audio_bridge import configure_host, host_snapshot, service_host
+    from phoneemu.audio import HostAudio
+
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_NO_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('unlocked firmware and no-SIM menu replay checkpoints required')
+    seed = Path(directory) / 'menu0/pre-05-left_soft'
+    if not seed.with_suffix('.ppst').is_file():
+        pytest.skip('native F1 Race start-menu checkpoint required')
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+    clips = []
+
+    def accept_clip(self, pcm, sample_rate, *, channel, level):
+        clips.append((pcm, sample_rate, channel))
+        return True
+
+    monkeypatch.setattr(HostAudio, 'firmware_pcm_clip', accept_clip)
+    configure_host(machine, {'enabled': False, 'output_directory': tmp_path})
+    assert machine.read(0x712C6, 4) == bytes.fromhex('c2b0c2b0')
+    machine.set_contact(18, True)
+    _advance(machine, 500000)
+    machine.set_contact(18, False)
+    _advance(machine, 24000000)
+    service_host(machine)
+
+    row = machine.audio_runtime_epochs.active
+    assert machine.read(0x712C6, 4) == bytes.fromhex('c3b0c3b0')
+    assert row.program.snapshot()['completed']
+    assert row.tone.snapshot()['issued_start_replies'] == 1
+    analog = machine.analog_audio_power_request.snapshot()
+    assert analog['captured_shutdown_zero']['value'] == 0
+    assert analog['captured_game_midi_power']['value'] == 0xFF
+    assert row.power._zero is None and row.power._ff is None
+    host = host_snapshot(machine)
+    assert not host['errors'] and not host['bridge']['errors']
+    track = host['bridge']['history'][-1]
+    assert track['address'] == 0x08268B04 and track['size'] == 0x9AF
+    assert track['payload_sha256'] == sha256(machine.read(0x08268B04, 0x9AF)).hexdigest()
+    assert track['host_submitted'] and clips and any(clips[-1][0])
+    assert sha256(clips[-1][0]).hexdigest() == track['rendered']['pcm_sha256']
+    rendered_count = len(clips)
+    assert machine.read(0x42E38, 2) == b'\x0a\x0a' and not machine.keypad.pressed
+
+    target = tmp_path / 'f1-game-music.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    assert restored.display.last_frame.raw == machine.display.last_frame.raw
+    assert restored.analog_audio_power_request.snapshot() == analog
+    configure_host(restored, {'enabled': False, 'output_directory': tmp_path})
+    service_host(restored)
+    assert len(clips) == rendered_count

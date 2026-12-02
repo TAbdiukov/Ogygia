@@ -111,8 +111,19 @@ def validate_epochs(machine,ledger,power_ledger):
     fixed_stops=(machine.virtual_wt_stop_service,machine.virtual_second_wt_stop_service,machine.virtual_third_wt_stop_service)
     fixed_starts=(machine.virtual_keytone_start,machine.virtual_second_keytone_start,machine.virtual_keytone_cycle)
     fixed_offs=(machine.opaque_audio_off_control,machine.opaque_second_audio_off_control,machine.opaque_third_audio_off_control)
+    from . import game_midi_request as game
+    analog = machine.analog_audio_power_request
+    game_output = getattr(analog, '_game_midi_power', None)
+    game_owners = 0
     for index,row in enumerate(manager.epochs):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
+        midi = game.record(program)
+        gain = getattr(power, '_game_gain', None)
+        if midi is not None:
+            game_owners += 1
+            game.validate_saved(machine, row, midi, gain, game_output)
+        else:
+            require(gain is None, 'F1 gain lacks its native MIDI programming request')
         stop.validate_state()
         off.validate_state()
         shutdown.validate_state()
@@ -230,3 +241,5 @@ def validate_epochs(machine,ledger,power_ledger):
                 and (shutdown._low2_done or ready_for_followup(row,validate=True))
                 and program._phase=='complete' and tone._reply is not None,
                 'a new epoch bypassed an incomplete earlier native lifecycle')
+    require(game_owners <= 1 and (game_output is None or game_owners == 1),
+        'F1 power-on lacks a unique native MIDI request')

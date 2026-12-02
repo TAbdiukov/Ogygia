@@ -158,7 +158,7 @@ class AFEConfiguration:
         if address == 0x80400018 and self._vlb_unknown_mask:
             raise Trap('OT208 AFE VLB bit3 readback remains UNKNOWN after the retained MCU request')
         allowed = WRITES[address] + ((0,) if address in ZERO_RESETS else ())
-        if type(value) is not int or value not in allowed:
+        if type(value) is not int or value not in allowed and (address, value) != (0x80500200, 0x99):
             raise Trap(f'Unsupported retained OT208 AFE configuration: {address:#010x}, value={value!r}')
         return value
 

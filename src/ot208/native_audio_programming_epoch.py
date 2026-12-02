@@ -12,7 +12,7 @@ from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _dige
     AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
     ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import program_pending_tone,programming_epoch_request,wt_cycle_object
+from . import game_midi_request, program_pending_tone, programming_epoch_request, wt_cycle_object
 from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
 
 
@@ -51,6 +51,20 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return super()._known_configuration()
 
     def _parents(self):
+        game = game_midi_request.record(self)
+        if game is not None or self._request is None and game_midi_request.source(self) is not None:
+            source = game_midi_request.source(self)
+            analog = self._analog()
+            game_midi_request.require((game is None or game['prior'] == source)
+                and analog.get('authored_configuration_word') == 0
+                and analog.get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
+                and self.backing.get(OPERATION) == int(self._operation._board_op and self._operation._global_op)
+                and self.backing.get(CONFIGURATION) == self._known_configuration(),
+                'queued zero or known AFE command lanes changed before the native F1 start')
+            parents = _digest((source, analog))
+            game_midi_request.require(self._parents_hash is None or self._parents_hash == parents,
+                'the actual F1 MIDI predecessor changed')
+            return parents
         previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
             self._shutdown(), self._analog(), self._afe())
         pending_tone=program_pending_tone.source(self)
@@ -162,7 +176,11 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return result
 
     def _med_context(self):
-        if programming_epoch_request.initial_order(self):
+        game = (game_midi_request.record(self) is not None
+            or self._request is None and game_midi_request.source(self) is not None)
+        if game:
+            game_midi_request.live(self)
+        elif programming_epoch_request.initial_order(self):
             _guard(self._u32(0x40006594)==0x280AC
                 and self._ordinary(0x280AC+0xC,8)==struct.pack('<I',0x5441534B)+b'MED\0',
                 'original-order programming lacks its actual MED task')
@@ -208,11 +226,16 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         dequeue = self._wt().get('native_shutdown_dequeue')
         _guard(producer == consumer and _matches(dequeue, dict(cycle_serial=self.cycle_serial-1, cursor=consumer))
             and self._u16_am_state() == (2 if pending_tone else 0)
-            and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000'),
+            and self._ordinary(0x45B74, 8) == bytes.fromhex(
+                '0001000000000000' if game else '0001000001000000'),
             'fresh consumed native shutdown token or pending-start flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         words = struct.unpack('<10I', queue)
-        if pending_tone is not None and pending_tone['tag'] == program_pending_tone.VOICE_TAG:
+        if game:
+            source = game_midi_request.source(self)
+            _guard(list(words) == source['register_queue'] and producer == source['am_cursor'],
+                'the F1 MIDI request lost its fully drained hardware and AM queues')
+        elif pending_tone is not None and pending_tone['tag'] == program_pending_tone.VOICE_TAG:
             _guard(queue.hex() == pending_tone['register_queue_before_hex'],
                 'the native pending standalone13 producer changed')
         else:
@@ -236,6 +259,9 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         fresh = self._request is None
         pending_tone=(program_pending_tone.source(self) if self.enabled and fresh and pc==FIR_PC and self._ready() else None)
         proof=None
+        game = None
+        if self.enabled and fresh and pc == FIR_PC and self._ready() and game_midi_request.source(self) is not None:
+            game = game_midi_request.live(self)
         if self.enabled and fresh and pc==FIR_PC and self._ready() and programming_epoch_request.initial_order(self):
             self._med_context()
             proof=programming_epoch_request.capture(self,address=address,width=width,value=value,pc=pc,sp=sp,
@@ -245,6 +271,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             self._request.update(source='continuously-observed-native-programming-store', cycle_serial=self.cycle_serial)
             if pending_tone is not None:self._request[program_pending_tone.KEY]=pending_tone
             if proof is not None:self._request[programming_epoch_request.KEY]=proof
+            if game is not None:self._request[game_midi_request.KEY]=game
         return result
 
     def validate_state(self):
@@ -355,15 +382,19 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         if initial_order:
             programming_epoch_request.from_request(self)
             handle=programming_epoch_request.live_player(self)
+        game = game_midi_request.record(self)
         address, size = wt_cycle_object.catalog_asset(self._fir._image, self._wt()) or (0x082929AC, 0x84)
+        if game is not None:
+            handle = game['player']
+            game_midi_request.registered(self, handle)
         after = (self._native_am_cursor+1)&0xFFFFFFFF
         struct.pack_into('<2I', expected, 8, after, after)
         struct.pack_into('<2I', expected, self._native_am_slot-AM_BASE, 0x08184AF9, 0x20040)
         _guard(self._ordinary(AM_BASE, 80) == bytes(expected)
             and self._ordinary(0x45B74, 8) == bytes.fromhex('0001000000000000')
             and self._ordinary(0x45B7C, 40) == self._native_register_queue_before
-            and self._ordinary(handle, 4) == b'\x03\0\x01\x64'
-            and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
+            and (game is not None or self._ordinary(handle, 4) == b'\x03\0\x01\x64')
+            and (game is not None or self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1))
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
             and self._ordinary(0x40005C14+0x14, 20) == struct.pack('<5I', AM_BASE, 1, 0x580002A4, 0, 0x080D977F)
             and self._u32(0x40005C14+0x44) == 0x40003255,

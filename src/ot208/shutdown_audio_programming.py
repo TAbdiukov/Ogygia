@@ -14,8 +14,7 @@ from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .audio_programming_cycle import (AM_BASE, PRODUCER, CONSUMER, OPERATION,
     CONFIGURATION, MED_SP, FIR_PC, SOURCE, DESTINATION, _digest, _matches, _ProgrammingOperation,
     VBI_PORT,VBI_PC,VBI_SP,PREFIX_OUTPUTS,IDLE_ROW,CODE_WINDOWS,COPIES)
-from .opaque_afe_audio_operation_reassert import (PATH as OP_PATH, READ_PC as OP_READ_PC,
-    FRAME_SP as OP_SP)
+from .opaque_afe_audio_operation_reassert import FRAME_SP as OP_SP
 from .analog_shutdown_queued_zero import RELEASED_SHUTDOWN, shutdown_asset_player
 
 
@@ -30,75 +29,10 @@ def guard(condition, detail):
 
 
 class _ShutdownProgrammingOperation(_ProgrammingOperation):
-    """Separate, initially unissued operation owner; source bit0 is zero.
+    """The shutdown asset always starts after the authored AAFEON clear."""
 
-    The next actual consumer must be inspected before this owner admits an
-    echo. Its independently serialized future-stage fields are present now.
-    """
-    def read_override(self, address, width, *, pc, sp=None, r2=None):
-        if self.sequence_pending or address != OPERATION:
-            return super().read_override(address, width, pc=pc, sp=sp, r2=r2)
-        if not self.enabled or self._issued:
-            return None
-        guard(self._program._phase == 'operation' and self._program._dequeue is not None,
-              'new known-bit0=0 operation needs this actual consumed AM25 token')
-        guard(all(type(value) is int for value in (address,width,pc,sp))
-            and (address,width,pc,sp) == (OPERATION,2,OP_READ_PC,OP_SP),
-            'only the actual new halfword operation OR1 consumer is established')
-        entry = tuple(self._regs(n) for n in range(15))
-        expected = {0:0,1:OPERATION,2:0x80000320,3:4,4:0,5:2,6:64,7:64,
-                    13:OP_SP,14:0x08184B37}
-        guard(all(type(value) is int for value in entry) and self._regs(15) == pc
-            and all(entry[n] == value for n,value in expected.items())
-            and (r2 is None or type(r2) is int and r2 == entry[2]),
-            'native shutdown operation operands or callback return changed')
-        self._code();self._context()
-        parents = self._metadata()
-        self._entry,self._frame,self._parents = entry,self._ordinary(OP_SP,0x48),parents
-        self._issued,self._step = True,0
-        return 0  # Only authored R/W bit0 is zero; upper15 remain opaque.
-
-    def observe_instruction(self, pc, *, r0=None,r1=None,r2=None,cpsr=None,sp=None):
-        if not self.sequence_pending:return
-        step,expected = self._step,list(self._entry)
-        expected[2] = 0 if step < 2 else 1 if step < 4 else 0x240 if step == 5 else 0x900
-        if step >= 1:expected[3] = 1
-        if step >= 9:expected[0] = 0x900
-        flags = 0x40000033 if step in (7,8) else 0x33
-        guard(all(type(value) is int for value in (pc,r0,r1,r2,cpsr,sp))
-            and pc == OP_PATH[step] and self._regs(15) == pc
-            and tuple(self._regs(n) for n in range(15)) == tuple(expected)
-            and (r0,r1,r2,cpsr,sp) == (expected[0],OPERATION,expected[2],flags,OP_SP),
-            'unknown operation lanes escaped the exact OR1/configuration/register/flags clobber path')
-        self._unchanged()
-        if step >= 3:guard(self._board_op and self._global_op,'OP echo lacks both real store observations')
-        if step >= 4:guard(self._config_read,'known configuration read did not clobber the opaque register')
-        if step >= 10:guard(self._board_config and self._global_config,'configuration echo lacks both store observations')
-        self._last_pc = pc
-        if step == len(OP_PATH)-1:self._completed,self._step = True,None
-        else:self._step += 1
-
-    def _publish(self):
-        if self._board_op and self._global_op:
-            self.backing[OPERATION] = 1  # Representative only; upper15 stay unknown.
-
-    def write_override(self, address,width,value,*,pc,sp=None):
-        result = super().write_override(address,width,value,pc=pc,sp=sp)
-        self._publish()
-        return result
-
-    def observe_guest_write(self,address,size,value,*,pc):
-        result = super().observe_guest_write(address,size,value,pc=pc)
-        self._publish()
-        return result
-
-    def snapshot(self):
-        state = super().snapshot()
-        published = self._board_op and self._global_op
-        state.update(policy='CPU OUTPUT CONFINEMENT: new known-bit0=0 OR1; upper15 opaque',
-            source_known_bit0=0,representative=1 if published else 0 if self._issued else None,
-            operation_partial_word=dict(representative=1,known_mask=1,unknown_mask=0xFFFE) if published else None)
-        return state
+    def _starts_from_zero(self):
+        return True
 
 
 class NativeShutdownAudioProgramming(NativeAudioProgrammingEpoch):

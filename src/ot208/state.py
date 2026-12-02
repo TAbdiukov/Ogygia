@@ -1104,6 +1104,9 @@ def validate_archive(machine, manifest, blobs):
                 if '_shutdown_zero' in missing_analog_fields and '_shutdown_zero' in node.get('attrs',{}):
                     raise ValueError('Legacy OT208 archive cannot supply future shutdown-zero history')
                 required.difference_update(missing_analog_fields)
+                required.discard('_game_midi_power')  # Older states omit this optional receipt.
+            elif cls.__name__ == 'KeytonePowerOutputEpoch':
+                required.discard('_game_gain')
             elif cls.__name__ == 'AFEConfiguration' and legacy_voice_afe_clear:
                 if '_voice_audio_off_clear' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archive cannot supply future AFE clear authority')
@@ -1832,10 +1835,16 @@ def _validate_voice_afe_off_clear(machine, *, pristine=False):
             checked_clear_record(publication)
         except Trap as error:
             raise ValueError('OT208 AFE publication lost its typed clear receipt') from error
+    from .game_midi_request import record
+    from .virtual_wt_stop_service import _digest
+    program = machine.native_audio_programming_epoch
+    game = record(program) if program is not None else None
+    reenabled = (game is not None and game['prior']['clear_sha256'] == _digest(publication)
+        and program._operation._board_op and program._operation._global_op)
     if owner._published is not(publication is not None) or (publication is not None
             and (owner._receipt!=publication or not(owner._board_store and owner._global_store)
                 or type(machine.board.config.get(0x80400020)) is not int
-                or machine.voice_afe_off_authored_word()!=(0,1))):
+                or machine.voice_afe_off_authored_word()!=(int(reenabled),1))):
         raise ValueError('OT208 AFE clear lost its independent CPU store publication')
     producer=machine.opaque_vapdn_route_update
     queued=type(producer._source) is dict and 'queued_output' in producer._source

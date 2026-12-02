@@ -112,6 +112,7 @@ class AnalogAudioPowerRequest:
         self._keytone_cycle_outputs = None
         self._shutdown_zero = None
         self._shutdown_audio_ff = None
+        self._game_midi_power = None
         self._shutdown_audio_low2 = None
         self._shutdown_audio_final_zero = None
         self._second_shutdown_low2 = None
@@ -697,6 +698,10 @@ class AnalogAudioPowerRequest:
                 captured_voice_dac_shutdown_zero_request=deepcopy(voice_shutdown))
             if type(state['authored_configuration_word'])is int and state['authored_configuration_word']==0:
                 state['partial_control_word']=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0)
+        game_power = getattr(self, '_game_midi_power', None)
+        if game_power is not None:
+            state.update(captured_game_midi_power=deepcopy(game_power),
+                partial_control_word=dict(representative=31, known_mask=31, unknown_mask=0xFFE0))
         return state
 
     def trace_snapshot(self):
