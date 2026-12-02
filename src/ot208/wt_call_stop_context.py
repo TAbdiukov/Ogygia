@@ -314,12 +314,15 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         if wired_replacement(previous):
             previous_menu_count = previous[FIELD].get('completed_analog_shutdowns')
     menu = ordinary_menu or type(previous_menu_count) is int
-    play = frame_sp == FRAME_SP and (owner.cycle_serial == 6 or menu) and (owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live
-        else 'native_play_packet' in proof(owner))
+    play = frame_sp == FRAME_SP and (owner.cycle_serial in (4, 6) or menu) and (
+        owner._ordinary(ILM+4, 2) == b'\x7A\x15' if live else 'native_play_packet' in proof(owner))
+    original_play = play and owner.cycle_serial == 4
     packet = play_packet = None
     if play:
-        play_packet = _wired_play_packet(owner, live=live, menu=menu)
-        if ordinary_menu:
+        play_packet = _wired_play_packet(owner, live=live, menu=menu or original_play)
+        if original_play:
+            a, q = _wired_queues(owner, source, program, dequeue)
+        elif ordinary_menu:
             a, q = _menu_play_queues(owner, source, program, dequeue, analog)
             guard(tuple(a) == tuple(source['am_queue']) and tuple(q) == tuple(source['register_queue']),
                   'the owned VoiceOn receipt differs from the native replacement queues')
@@ -360,8 +363,8 @@ def _wired_receipt(owner, am, queue, *, live, frame_sp):
         receipt['native_packet'] = packet
     if play_packet is not None:
         receipt['native_play_packet'] = play_packet
-        if menu:
-            count = owner.cycle_serial-3 if ordinary_menu else previous_menu_count
+        if original_play or menu:
+            count = 1 if original_play else owner.cycle_serial-3 if ordinary_menu else previous_menu_count
             guard(not live or analog.get('mcu_shutdown_cycle_low2_clears') == count,
                   'menu playback cannot spend another analog shutdown while retaining VoiceOn')
             receipt['completed_analog_shutdowns'] = count

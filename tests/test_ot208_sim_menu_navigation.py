@@ -344,3 +344,45 @@ def test_copter_audio_off_controls_drained_both_native_callbacks():
     assert [(e['code'], e['kind'], e['handler']) for e in list(machine.native_key_events)[-2:]] == [
         (5, 0, 0x0808B5F9), (5, 1, 0x0808B651)]
     assert machine.virtual_sim_card.snapshot()['t0_commands'] == 139
+
+@pytest.mark.parametrize(('checkpoint','keys','expected_screen','expected_ring','pixels'), [
+    ('direct-dir/pre-02-left_soft', (18,), 'ed03ed03', '0404',
+        'e3d7bcda2f12355d277d05b17a42659e5eac77c0566d8485bb83cf7400ba111c'),
+    ('direct-fm/pre-04-select', (15,), '02000200', '0808', FM_SELECTION_FRAME),
+    ('later-fm/pre-01-select', (15,), '02000200', '0c0c', FM_SELECTION_FRAME),
+])
+def test_sim_directory_options_and_second_fm_ok(checkpoint, keys, expected_screen, expected_ring, pixels, tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('external unlocked image and SIM menu trap checkpoints required')
+    seed = Path(directory) / checkpoint
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+    card_before = machine.virtual_sim_card.snapshot()
+
+    for contact in keys:
+        start = machine.device_clock()
+        machine.set_contact(contact, True)
+        while machine.device_clock() < start + 500000:
+            assert machine.run(1, quantum=4096) == 'budget_exhausted'
+        machine.set_contact(contact, False)
+        end = machine.device_clock() + 6000000
+        while machine.device_clock() < end:
+            assert machine.run(1, quantum=4096) == 'budget_exhausted'
+
+    assert machine.read(0x712C6, 4).hex() == expected_screen
+    assert frame_hash(machine) == pixels
+    assert machine.read(0x42E38, 2).hex() == expected_ring and not machine.keypad.pressed
+    assert machine.virtual_sim_card.snapshot() == card_before
+    if checkpoint.startswith('direct-dir'):
+        descriptor = machine.dsp_third_upsample_fir_copy.snapshot()['initial_followup_request']
+        assert descriptor['ilm_words'][1] == 0x157A
+    else:
+        row = machine.audio_runtime_epochs.active
+        assert row.stop._native_state2 and row.stop._completed == 7
+        assert row.program.snapshot()['completed'] and row.tone.snapshot()['issued_start_replies'] == 1
+    saved = tmp_path / 'sim-menu-result.ppst'
+    save_state(machine, saved)
+    restored = load_state(OT208Machine(firmware, profile), saved)
+    assert compare(machine, restored)['equal']

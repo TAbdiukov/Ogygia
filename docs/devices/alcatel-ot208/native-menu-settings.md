@@ -10,6 +10,12 @@ own timer closes the prompt and restores the FM selection in screen
 `native-sim-fm-entry-20261125/1-ok.ppst` and
 `native-sim-fm-timeout-20261125/1-idle.ppst`.
 
+Two released OK presses on the FM selection enter and dismiss the headset
+prompt. From the cold TEST SIM path, the second press replaces a Wood tone
+while the already consumed VoiceOn callback owns the authored H16 `13`.
+An alternate timing reaches the same menu with ToneOn still pending at the
+WT stop. Both paths preserve their actual AM queue baselines.
+
 Explicit Back and End reach the native keytone/programming path at
 `080D97C4` before the prompt leaves. Inserting the virtual wired accessory
 from the main grid instead reaches its actual queued FF store at
@@ -47,6 +53,12 @@ with all 139 TEST SIM transactions retained.
 | Settings → Clock → Time/date | Native time/date fields and hour/minute editor draw | `native-sim-traverse-clock-time`, `native-sim-traverse-clock-edit` |
 | Settings → Clock → Local city | `330F` becomes active before the first city-list frame. The firmware finishes sorting and draws the list with Amsterdam selected. Down and Back scroll the list and return to Clock. | `native-sim-traverse-local-city-settle`, `native-sim-traverse-local-city-return` |
 | Standby or main grid → Directory | Both entry points open `03EB`. The grid route's Options action displays `The Dir. is empty!`. | `native-sim-traverse-directory-settle`, `native-sim-traverse-phonebook-options` |
+
+**CONFIRMED.** Directory → Options from the cold TEST SIM standby can
+dispatch the third Wood request with a zero halfword after MED message
+`157A`. The producer at `0810B726` and dispatcher at `081B523A` use the
+same halfword for the ID. The emulator retains both following bytes as
+observed padding. Native Options draws at `03ED` and the key ring drains.
 
 The Messages test originally stopped at `080E90CE` on Down. The live `157A`
 packet owned the same native Wood player, dispatcher frame and supported

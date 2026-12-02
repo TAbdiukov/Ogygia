@@ -412,12 +412,16 @@ def validate_retained(owner):
             'afe', 'vbi', 'analog', 'programming'}
         and all(_sha(value) for value in pre['parents'].values()),
         'the retained stop lost its actual typed pre-instruction source')
+    from . import wt_pending_tone
+    tone = wt_pending_tone.proof(owner)
+    if tone is not None:
+        wt_pending_tone.validate(owner)
     _guard(type(owner._am_cursor) is int and 0 <= owner._am_cursor <= 0xFFFFFFFF
         and type(owner._am_slot) is int and owner._am_slot == 0x45BAC + 16 + 8 * (owner._am_cursor & 7)
         and type(owner._am_before) is bytes and len(owner._am_before) == 80
         and type(owner._register_queue_before) is bytes and len(owner._register_queue_before) == 40
         and owner._am_before[:16] == struct.pack('<4I', 0x12 if play_stop or wired_string else 0x10,
-            0, owner._am_cursor, owner._am_cursor),
+            0, owner._am_cursor, (owner._am_cursor-int(tone is not None))&0xFFFFFFFF),
         'the retained actual AM baseline, cursor or shutdown slot changed')
     queue = struct.unpack('<10I', owner._register_queue_before)
     _guard(play_stop or wired_string or queue[0] == queue[1]

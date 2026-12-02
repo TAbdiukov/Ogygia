@@ -199,6 +199,8 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
         # The retained request determines the native frame. Cycle 7 can be a
         # regular replacement play or a separately owned stop-by-string.
         stop_byte = captured_stop_byte(stop)
+        tone = audio_off_pending_tone.completed(stop, self._image)
+        operand = (ADDRESS, 0x400, stop['am_cursor_before']+1) if tone else (ADDRESS, 0x45B74, 0x80320000)
         _guard(all(type(v) is bool for v in (self.enabled, self._issued, self._completed,
                 self._board_store, self._global_store))
             and self.enabled and self._completed and self._board_store and self._global_store
@@ -210,9 +212,9 @@ class OpaqueDSPAudioOffCycle(OpaqueDSPAudioOffControl):
             and all(_sha(v) for v in (self._request_hash, self._parents_hash, self._known_hash))
             and type(self._entry) is tuple and len(self._entry) == 15
             and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in self._entry)
-            and self._entry[:3] == (ADDRESS, 0x45B74, 0x80320000)
+            and self._entry[:3] == operand
             and self._entry[4:6] == (AM_BASE, 1) and self._entry[13] == self._sp
-            and self._entry[14] == 0x080D9853
+            and self._entry[14] == (0x080D983B if tone else 0x080D9853)
             and type(self._sp) is int and not self._sp & 3
             and 0x400054B0 <= self._sp < self._sp+40 <= 0x40005CB0
             and type(self._frame) is bytes and len(self._frame) == 40

@@ -102,7 +102,11 @@ def _previous(owner):
     # The getter already returns detached snapshots. Only copy the two maps
     # whose derived fields need normalization for the historical hash.
     stop = owner._wt()
-    shared_configuration_at_stop = 0x93C if wired_replacement(stop) else 0x900
+    tone = stop.get('pending_native_tone_on')
+    admission = tone.get('admission') if isinstance(tone, dict) else None
+    pending_tone = (_matches(admission, dict(configuration_word=0x93C))
+        and stop['request'].get('pending_tone_on_admission_sha256') == _digest(admission))
+    shared_configuration_at_stop = 0x93C if wired_replacement(stop) or pending_tone else 0x900
     view = dict(old, med=dict(med, shared_configuration_word=shared_configuration_at_stop))
     del view['observed_absolute_writes']
     parents = stop['request'].get('parents')
@@ -319,19 +323,21 @@ def validate_retained(owner):
         'the owned fifth producer lost its original clock, cursor or source hashes')
     cursor,slot=owner._native_am_cursor,owner._native_am_slot
     stop = owner._wt()
-    retained_voice = wired_replacement(stop)
+    from .program_pending_tone import retained_audio, standalone_voice
+    retained_voice = standalone_voice(stop)
+    pending_tone = retained_audio(stop) and not retained_voice
     _guard(type(cursor) is int and 0<=cursor<0xFFFFFFFF and type(slot) is int
         and slot==0x45BAC+16+8*(cursor&7)
         and _matches(stop.get('native_shutdown_dequeue'),dict(cycle_serial=owner.cycle_serial-1,cursor=cursor))
         and type(owner._native_am_before) is bytes and len(owner._native_am_before)==80
-        and owner._native_am_before[:16]==struct.pack('<4I',2 if retained_voice else 0,0,cursor,cursor)
+        and owner._native_am_before[:16]==struct.pack('<4I',2 if retained_voice or pending_tone else 0,0,cursor,cursor)
         and type(owner._native_register_queue_before) is bytes and len(owner._native_register_queue_before)==40,
         'the fifth request lost its actual captured queue baseline or consumed stop token')
     queue=struct.unpack('<10I',owner._native_register_queue_before)
     allowed_outputs = (0, 0xFF, 0x13) if retained_voice else (0, 0xFF)
-    _guard((queue[0]-queue[1])&0xFFFFFFFF==1
+    _guard((queue[0]-queue[1])&0xFFFFFFFF==(0 if pending_tone else 1)
         and all(queue[2+2*n]==0x80500208 and queue[3+2*n] in allowed_outputs for n in range(4))
-        and queue[3+2*((queue[0]-1)&3)]==(0x13 if retained_voice else 0),
+        and queue[3+2*((queue[0]-1)&3)]==(0x13 if retained_voice else 0xFF if pending_tone else 0),
         'the recorded producer baseline lost its actual queued analog output')
     if owner._enqueue is not None:
         _guard(owner._enqueue.get('request_sha256')==_digest(owner._request),

@@ -13,6 +13,7 @@ from .cold_first_tone_request import (FRAME,WORDS,COLD_WORDS,REQUEST_MASKS,
 from .dsp_upsample_fir_copy import SOURCE,DESTINATION,STORE_PC,WORD_COUNT,CALLER_RETURN
 from .variant import UNLOCKED_IMAGE_SHA256
 from .opaque_second_analog_audio_power_read import _source_history as _analog_history
+from .programming_epoch_request import _play_ilm
 
 TAG='initial-order-third-wood-med-request-v1'
 # The third actual native local_para retains the same ABI, with identifier3.
@@ -78,8 +79,7 @@ def validate(owner,proof,wt):
         and _words(proof.get('request_words'))
         and type(proof.get('frame_words'))is list and proof['frame_words']==_frame(handle,request,ilm)
         and all(type(v)is int for v in proof['frame_words'])
-        and type(proof.get('ilm_words'))is list and proof['ilm_words']==[0x00412425,0x0001157A,request,0]
-        and all(type(v)is int for v in proof['ilm_words'])
+        and _play_ilm(proof.get('ilm_words'),request)
         and _sha(proof.get('source_stop_request_sha256'))and proof['source_stop_request_sha256']==digest(wt['request'])
         and _exact(proof.get('native_open_write'),dict(address=handle+1,width=1,value=0,pc=0x080E8F50))
         and _sha(proof.get('source_history_sha256'))
@@ -104,11 +104,13 @@ def capture(owner,wt,*,address,width,value,pc,sp):
         'only the actual first third-FIR store may seal this fresh request')
     handle=handle_from_stop(wt);request=int.from_bytes(owner._ordinary(FRAME+0xA4,4),'little')
     ilm=int.from_bytes(owner._ordinary(FRAME+0xAC,4),'little')
-    _guard(type(request)is int and not request&3 and 0<request<request+36<=0x100000,
-        'saved MED request is outside bounded aligned ordinary memory')
+    _guard(not request&3 and 0<request<=0x100000-36
+        and not ilm&3 and 0<ilm<=0x100000-16,
+        'saved MED request or ILM is outside bounded aligned ordinary memory')
     proof=dict(tag=TAG,handle_address=handle,med_request_address=request,
         request_words=list(struct.unpack('<9I',owner._ordinary(request,36))),frame_sp=FRAME,
-        frame_words=_frame(handle,request,ilm),ilm_address=ilm,ilm_words=[0x00412425,0x0001157A,request,0],
+        frame_words=_frame(handle,request,ilm),ilm_address=ilm,
+        ilm_words=list(struct.unpack('<4I',owner._ordinary(ilm,16))),
         source_stop_request_sha256=digest(wt['request']),native_open_write=deepcopy(wt.get('invalidating_stop_write')),
         source_history_sha256=_source_history(owner),native_code_sha256=_hashes(owner,True),
         first_fir_store=dict(address=address,width=width,value=value,pc=pc,sp=sp),
