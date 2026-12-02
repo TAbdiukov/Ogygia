@@ -176,6 +176,23 @@ and returned status 200, class 41 and `audio/midi`, with the same
 SHA-256 as the factory source. This confirms that the directory and
 the way the test created the file were usable by Openwave.
 
+## What starts the copy in the RTOS
+
+The full GulosTale run used normal guest scheduling **after** the probe
+started the operation. The probe called the native resource wrapper
+and supplied the guest destination and loaded body to its transfer
+adapter. The RTOS then ran the original filesystem work and storage
+drains. This demonstrates an explicitly requested copy running under
+the RTOS.
+
+A stock guest trigger for that copy remains unverified. The two direct
+callers of the resource wrapper found in the supplied decompilation,
+`0x03EB0A64` and `0x03EF71BC`, use the returned body for browser
+resource handling. Neither supplies a destination to the filesystem.
+The direct GUI caller of the native media-copy routine uses the Album
+paths described above. The normal JAR navigation and Save As routes
+retain their separate results.
+
 ## Implication for an emulator save action
 
 A separate save action can pair the existing resource read with an
