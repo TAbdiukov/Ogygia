@@ -17,17 +17,34 @@ from . import programming_epoch_request as native_request
 from phoneemu.errors import Trap
 
 
+# The SRAM frame ISR can publish these H16 words during the actual MED wait.
+FRAME_ISR_STORES = ((0x58000040, 0x40002B80), (0x5000002A, 0x40002B98),
+    (0x50000028, 0x40002BF8), (0x58000022, 0x40002BFC))
+
+
 def _guard(condition, detail):
     if not condition: raise Trap('Unsupported OT208 fresh keytone power outputs: '+detail)
 
 
 class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
-    def __init__(self, firmware_data, *, cycle_serial, **kwargs):
+    def __init__(self, firmware_data, *, cycle_serial, sherif_snapshot=None, **kwargs):
         if type(cycle_serial) is not int or cycle_serial < 4:
             raise ValueError('Fresh keytone power outputs require a new integer descriptor after retained cycle3')
         super().__init__(firmware_data, cycle_serial=3, **kwargs)
         self.cycle_serial = cycle_serial
         self._game_gain = None
+        self._native_sherif = sherif_snapshot
+
+    def _frame_isr_during_wait(self, ordinal, total):
+        if total == ordinal:
+            return True
+        if total - ordinal != len(FRAME_ISR_STORES) or self._native_sherif is None:
+            return False
+        state = self._native_sherif()
+        recent = [row for row in state['recent'] if row.get('operation') == 'write']
+        expected = [dict(operation='write', address=ADDRESS, width=2, pc=REQUEST_PC)]
+        expected.extend(dict(operation='write', address=a, width=2, pc=pc) for a, pc in FRAME_ISR_STORES)
+        return state['counts']['writes'] == total and recent[-len(expected):] == expected
 
     def _sources(self):
         return dict(keytone=self._keytone(), programming=self._programming(), shutdown=self._shutdown(),
@@ -164,7 +181,8 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             source_analog_history_sha256=_digest(analog), native_timer_entry=timer, device_tick=tick, kernel_clock=kernel)
         prior_count = 2*(self.cycle_serial-3)
         if kind == 'zero':
-            _guard(kernel == sleep['kernel_clock'] and keytone['observed_absolute_writes'] == request['write_ordinal']
+            _guard(kernel == sleep['kernel_clock']
+                and self._frame_isr_during_wait(request['write_ordinal'], keytone['observed_absolute_writes'])
                 and _matches(analog, common | dict(authored_configuration_word=0x1C, mcu_keytone_cycle_outputs=prior_count,
                     mcu_shutdown_cycle_low2_clears=self.cycle_serial-2))
                 and isinstance(analog.get('captured_keytone_cycle_outputs'), list)

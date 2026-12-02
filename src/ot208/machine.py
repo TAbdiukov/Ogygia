@@ -4187,8 +4187,11 @@ class OT208Machine(CoreMachine):
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
 
-    def receive_audio_stop_snapshot(self):
-        """Actual first WT source and MCU-word metadata; no MMIO input/read."""
+    def receive_audio_stop_snapshot(self, *, current=False):
+        """Actual WT request and MCU-word metadata."""
+        if current:
+            from .receive_menu_audio import sources
+            return sources(self)
         return receive_audio_stop_source_snapshot(self.virtual_wt_stop_service)
 
     def receive_audio_program_snapshot(self):

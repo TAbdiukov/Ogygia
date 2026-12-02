@@ -1,13 +1,16 @@
-"""Read-only139-transfer cleanup proof; no status, card event or DMA mutation."""
+"""Read-only cleanup proof for the SIM startup and subsequent status polls."""
 from copy import deepcopy
 from hashlib import sha256
 import json
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .sim_dma import MAX_NATIVE_COMMANDS
 
 TAG = 'fully-retired-local-sim139-card-idle-v1'
+STATUS_TAG = 'fully-retired-local-sim-status-card-idle-v1'
 COMMANDS = 139
+STATUS_HEADER = 'a0f2000016'
 STATUS_ADDRESS, STATUS_PC, FENCE_PC = 0x80030000, 0x40000E9A, 0x40000ED0
 START, STOP_PC, ACK_PC = 0x80030518, 0x08187C48, 0x08187C4E
 READ_DISTANCE = 27
@@ -50,11 +53,11 @@ def payload(value, count):
 def retired_engine_source(*, dma, sim_dma, card, device_tick):
     guard(integer(device_tick,1) and all(type(s) is dict for s in (dma,sim_dma,card)),
         'actual source metadata/clock must be available')
-    n=COMMANDS
-    guard(same(sim_dma,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+    n=sim_dma.get('accepted_starts')
+    guard(integer(n,COMMANDS,MAX_NATIVE_COMMANDS) and same(sim_dma,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
         sequence_pending=False,configured=True,captured_configuration_writes=3*n,
         accepted_starts=n,active_transfer=None,next_deadline=None)),
-        'only the actual139 completed payload transfers with no engine work are supported')
+        'the startup and later actual status transfers must be finished with no engine work')
     guard(same(dma,dict(global_status_address=STATUS_ADDRESS,global_status_access_width=4,
         accepted_dma_starts=n,known_quiet=False,global_status=None,global_status_reads=188,
         quiet_stop_pending=False,quiet_stop_writes=4,quiet_ack_writes=4)),
@@ -63,10 +66,11 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
     guard(type(rows) is list and len(rows) == n and type(writes) is list and len(writes) == 3*n,
         'every payload and three native programming stores must remain present')
     last=rows[-1]
-    guard(same(last,dict(command_serial=n,transfer_kind='receive',control=0x40018,byte_count=176))
+    count=176 if n==COMMANDS else 22
+    guard(same(last,dict(command_serial=n,transfer_kind='receive',control=0x40018,byte_count=count))
         and 'next_command_setup' not in last
         and same(sim_dma.get('registers'),{'0x80030518':0,'0x80030514':0x40018,
-            '0x80030510':176,'0x8003052c':last.get('destination_address')}),
+            '0x80030510':count,'0x8003052c':last.get('destination_address')}),
         'the final received payload must retain its actual native STOP0 and exact descriptor')
     previous_completion=0
     for index,row in enumerate(rows):
@@ -103,7 +107,7 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
         'the local card must have no pending response, wire byte or interrupt')
     backend=card.get('card')
     guard(same(backend,dict(inserted=True,transactions=n,resets=2,selected='0x6f3c',pending_data=0,tx_header=''))
-        and backend.get('rx') == [], 'all139 local backend responses must already be consumed')
+        and backend.get('rx') == [], 'all local backend responses must already be consumed')
     request=card.get('dma_request');later=request.get('later_requests') if type(request) is dict else None
     guard(type(later) is list and len(later) == n-2, 'continuous native INS history is missing')
     first=dict(request)
@@ -138,23 +142,31 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
             before.update(phase='awaiting-payload',transferred_payload=None)
         guard(same(token,dict(command_serial=index+3,data_length=row['byte_count'],frame_sp=row['frame_sp']+8))
             and digest(before) == row['card_request_sha256'], 'native INS/header/caller/start digest changed')
-    guard(same(later[-1],dict(command_serial=n,header='a0b20504b0',data_length=176,phase='data-transferred')),
-        'this category ends at the actually consumed final SMS record')
+    guard(same(later[COMMANDS-3],dict(command_serial=COMMANDS,header='a0b20504b0',
+        data_length=176,phase='data-transferred')),
+        'the startup scan must have actually consumed its final SMS record')
+    for token,row in zip(later[COMMANDS-2:], rows[COMMANDS:]):
+        guard(same(token,dict(header=STATUS_HEADER,value=0xF2,data_length=22,phase='data-transferred'))
+            and same(row,dict(transfer_kind='receive',control=0x40018,byte_count=22))
+            and token.get('planned_response') == row['payload'],
+            'later fully cleaned transfers must belong to actual native STATUS work')
     recent=dma.get('recent')
     guard(type(recent) is list and len(recent) == 32, 'retained cumulative DMA ledger is missing')
     for serial,item in enumerate(recent,n-len(recent)+1):
         guard(same(item,dict(operation='external_sim_channel5_start',address=START,width=4,value=0x8000,
             command_serial=serial,native_request_sha256=rows[serial-1]['card_request_sha256'],
             native_configuration_writes=3*serial)), 'recent external-start continuity changed')
-    return dict(tag=TAG,command_serial=n,dma_idle_sha256=digest(dma),sim_dma_sha256=digest(sim_dma),
+    return dict(tag=TAG if n==COMMANDS else STATUS_TAG,command_serial=n,dma_idle_sha256=digest(dma),sim_dma_sha256=digest(sim_dma),
         card_sha256=digest(card),last_transfer_sha256=digest(last),last_request_sha256=last['card_request_sha256'],
         completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0,
         pending_card_response_deadline=None)
 
 
 def valid_source(source):
-    return (type(source) is dict and set(source) == SOURCE_KEYS
-        and same(source,dict(tag=TAG,command_serial=COMMANDS,completed_payload_transfers=COMMANDS,
-            native_cleaned_transfers=COMMANDS,retained_start_word=0,pending_card_response_deadline=None))
+    n=source.get('command_serial') if type(source) is dict else None
+    return (integer(n,COMMANDS,MAX_NATIVE_COMMANDS) and set(source) == SOURCE_KEYS
+        and same(source,dict(tag=TAG if n==COMMANDS else STATUS_TAG,command_serial=n,
+            completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0,
+            pending_card_response_deadline=None))
         and all(sha(source.get(k)) for k in ('dma_idle_sha256','sim_dma_sha256','card_sha256',
             'last_transfer_sha256','last_request_sha256')))

@@ -138,6 +138,10 @@ def _words(words):
     # complete bits remain owned in request_words and the evidence digest.
     expected=list(EXPECTED)
     expected[7]|=words[7]&0xFFFF0000
+    # MED tests this authored byte as nonzero (081B67CE, 081B67EA).
+    # Split timing uses C4 for the same Wood playback and dispatch path.
+    if (words[8] >> 16) & 0xFF == 0xC4:
+        expected[8] = 0xC40401
     return all(v&mask==wanted&mask for v,mask,wanted in zip(words,REQUEST_MASKS,expected))
 
 

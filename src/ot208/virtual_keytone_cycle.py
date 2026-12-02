@@ -394,6 +394,9 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
         _guard(self._frame_hash is None or frame == self._frame_hash, 'actual request frame changed')
         return frame
 
+    def _same_programming_map(self, state, proof):
+        return state.get('full_known_words_sha256') == proof['sherif_known_words_sha256']
+
     def _history(self, expected_word):
         word, state = self._word(), self._sherif()
         total = state.get('counts', {}).get('writes') if isinstance(state, dict) else None
@@ -408,7 +411,7 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
         else:
             proof = self._program()['captured_notification']['proof']
             _guard(total >= proof['native_prefix_final_write_count']+len(SETUP_WRITES)
-                and state.get('full_known_words_sha256') == proof['sherif_known_words_sha256']
+                and self._same_programming_map(state, proof)
                 and state.get('known_word_count') == proof['sherif_known_word_count']
                 and total > max(fn()['request']['write_ordinal'] for fn in self._prior_starts),
                 'idle test must follow the fresh actual programming/setup prefix')

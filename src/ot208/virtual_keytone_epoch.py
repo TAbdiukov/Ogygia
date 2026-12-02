@@ -49,6 +49,11 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _ready(self):
         return _matches(self._program(), dict(cycle_serial=self.cycle_serial+1, phase='complete', completed=True))
 
+    def _same_programming_map(self, state, proof):
+        audio_hash = proof.get('audio_map_sha256')
+        return super()._same_programming_map(state, proof) or (
+            _sha(audio_hash) and state.get('audio_map_sha256') == audio_hash)
+
     def _program_proof(self, program, analog, stop):
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop)
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)

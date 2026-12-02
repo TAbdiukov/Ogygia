@@ -12,6 +12,7 @@ from .audio_programming_cycle import (NativeAudioProgrammingCycle, _guard, _dige
     AM_BASE, PRODUCER, CONSUMER, ENQUEUE_PCS, ENQUEUE_COMMIT, DEQUEUE_PC, DEQUEUE_COMMIT,
     ENQUEUE_SP, MANAGER_SP, CONFIGURATION, OPERATION, VBI_PORT, VBI_PC, MED_SP, FIR_PC, SOURCE, DESTINATION)
 from .variant import UNLOCKED_IMAGE_SHA256
+from .sherif import audio_map_digest
 from . import game_midi_request, program_pending_tone, programming_epoch_request, wt_cycle_object
 from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
 
@@ -310,6 +311,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
     def _notification_proof(self, sp):
         proof = super()._notification_proof(sp)
         proof['cycle_serial'] = self.cycle_serial
+        proof['audio_map_sha256'] = audio_map_digest(self._words())
         return proof
 
     def observe_native_store(self, address, width, value, *, pc, sp=None):

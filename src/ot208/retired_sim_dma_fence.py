@@ -112,7 +112,7 @@ class NativeRetiredSIMDMAStatusReceipt:
             return False
 
     def snapshot(self):
-        return dict(policy='PASSIVE prospective fully-cleaned SIM139 status receipt; no supplied status',
+        return dict(policy='PASSIVE prospective fully-cleaned local SIM status receipt; no supplied status',
             enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False,
             observed_native_global_reads=self._observed,eligible_receipt=deepcopy(self._receipt),
             last_native_read=deepcopy(self._last_read),unavailable_reason=self._invalidated)
@@ -157,7 +157,7 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:
             return None
         engine,card=live_dma_snapshot(self._sim),live_card_snapshot(self._card)
-        if (type(engine) is not dict or engine.get('accepted_starts')!=COMMANDS
+        if (type(engine) is not dict or not integer(engine.get('accepted_starts'),COMMANDS)
                 or type(card) is not dict or card.get('pending_kind') is not None
                 or card.get('next_deadline') is not None):
             return None  # Earlier boot/pending-response owners keep their exact scopes.
@@ -205,8 +205,8 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
 
     def snapshot(self):
         state=super().snapshot()
-        state.update(policy='OPAQUE native IDLE discard after139 fully cleaned local SIM transfers',
-            dma_scope='139 genuine START/payload/STOP/ACK receipts; card idle; reset-owner uncertainty retained',
+        state.update(policy='OPAQUE native IDLE discard after fully cleaned local SIM transfers',
+            dma_scope='genuine START/payload/STOP/ACK receipts; card idle; reset-owner uncertainty retained',
             last_bus_proof=deepcopy(self._bus_proof))
         return state
 

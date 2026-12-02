@@ -4285,3 +4285,35 @@ external `slot1-source.ppst` (SHA-256
   `4/0`. The assumed cancellation-only handoff is **DISPROVED**. The
   [receive epoch guide](receive-job-epochs.md#standby-scan-after-normal-completion)
   records the native handoff and the bounded virtual input scope.
+
+## TEST SIM Stopwatch and late background work
+
+- **CONFIRMED:** The native IDLE discard at `40000ED0` can follow fully
+  retired STATUS commands after TEST SIM startup. At device tick
+  2,657,072,146, the controller and channel both recorded 141 completed
+  commands. The startup tail was the 176-byte SMS record. The next two
+  were native `A0 F2 00 00 16` receives, each covered by a 22-byte payload,
+  STOP0, and ACK8000. The firmware read the existing W32 status at
+  `40000E9A` 27 instructions before the H16 discard. The fence checks the
+  original cleanup chain and each additional STATUS receipt. Real DMA
+  latency and the physical discard word remain **UNKNOWN**.
+- **CONFIRMED:** At the first deferred receive read `0818365E`, the live
+  registered player's WT stop belonged to audio epoch 19. AM producer 38
+  and consumer 37 identified a pending `080D97F5` callback, with its three
+  native enqueue stores and retained MCU control3. The first-playback stop
+  receipt cannot attest to this later queue. The current stop and playback
+  receipts now identify the corresponding wrap slot. The existing
+  underflow remains an explicitly virtual input.
+- **CONFIRMED:** While Split timing was starting, native code refreshed
+  two eight-halfword frame tables after the playback notification. The
+  frame ISR also wrote four observed H16 words during the first MED
+  Sleep2, ahead of the native analog zero. The audio check keeps the
+  remainder of the authored map, exact playback setup and wait token,
+  and verifies the ordered ISR write suffix. The stopped-timer Wood
+  request used flag `C4` at byte 34. The MED dispatch uses it as a
+  nonzero condition, as it does for the earlier `2C` value. Both
+  packet values are retained in their actual request receipts.
+- **DISPROVED:** A fully retired local-card fence is unique to transfer
+  139, and a change to the entire shared-memory hash always invalidates
+  MED playback. The STATUS and native frame-table captures show both
+  assumptions break during ordinary Stopwatch use.

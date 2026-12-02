@@ -1,4 +1,4 @@
-"""Bounded observed CTIRQ1/2 recovery after cleaned local SIM139 transfers.
+"""Bounded observed CTIRQ1/2 recovery after cleaned local SIM transfers.
 
 Every observation joins actual49 status/IDLE and native sleep/wake receipts.
 No status, card data, publication, IRQ or DMA completion is supplied.
@@ -11,8 +11,10 @@ from phoneemu.errors import Trap
 from .opaque_idle_emi_fence import ADDRESS, FLASH_POLICIES
 from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead, READ_PC, CLOBBER_PC
 from .retired_sim_dma_fence import valid_receipt as _receipt_valid
-from .retired_sim_dma_quiescence import retired_engine_source, valid_source
+from .retired_sim_dma_quiescence import COMMANDS, retired_engine_source, valid_source
+from .sim_dma import live_dma_snapshot
 from .variant import UNLOCKED_IMAGE_SHA256
+from .virtual_sim_card import live_card_snapshot
 
 
 LIMIT=512
@@ -51,7 +53,7 @@ def _source_valid(s):
         'tdma_validation',count_key,'tdma_enabled','native_status_read_cpu',
         'native_status_read_tick','idle_request_store_tick'}|extra
     if(set(s)!=keys
-        or type(s.get('command_serial'))is not int or s['command_serial']!=139
+        or not _int(s.get('command_serial'),COMMANDS)
         or any(not _int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
             'wake_device_tick','tdma_validation',count_key,'native_status_read_cpu','native_status_read_tick'))
         or not _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
@@ -59,7 +61,8 @@ def _source_valid(s):
         or any(type(s.get(k))is not str or len(s[k])!=64
             or any(c not in '0123456789abcdef'for c in s[k])for k in hashes)):
         return False
-    if not valid_source(s['retired_engine_source']):return False
+    if (not valid_source(s['retired_engine_source'])
+            or s['command_serial']!=s['retired_engine_source']['command_serial']):return False
     pair=s['tdma_pulse'];pulse_keys={'kind','counter','total_qbits','instruction','logical_source','asserted'}
     if(type(pair)is not list or len(pair)!=2 or any(type(row)is not dict or set(row)!=pulse_keys for row in pair)):
         return False
@@ -81,12 +84,13 @@ def _gpt_source_valid(s):
         instructions_per_tick=34667,status=1,remaining=9,running=True,irq_asserted=True,
         expiry_phase_numerator=0)
     return(type(s)is dict and set(s)==keys and s.get('tag')==GPT0_V3
-        and type(s.get('command_serial'))is int and s['command_serial']==139
+        and _int(s.get('command_serial'),COMMANDS)
         and all(_int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
             'wake_device_tick','gpt_expiration_count','native_status_read_cpu','native_status_read_tick'))
         and _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
         and all(type(s.get(k))is str and len(s[k])==64 and all(c in '0123456789abcdef'for c in s[k])for k in hashes)
         and valid_source(s.get('retired_engine_source'))
+        and s['command_serial']==s['retired_engine_source']['command_serial']
         and _same(s.get('gpt_timer'),timer)and set(s['gpt_timer'])==set(timer))
 
 
@@ -160,7 +164,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         'the latest real accepted native global-status receipt must still be eligible')
     source=retired_engine_source(dma=dma,sim_dma=sim_dma,card=card,device_tick=device_tick)
     _guard(_digest(source)==_digest(receipt['source']),
-        'all139 cleaned transfers and the idle card must match the actual status source')
+        'all cleaned transfers and the idle card must match the actual status source')
     count=idle_fence.get('completed_discards');proof=idle_fence.get('last_bus_proof')
     _guard(_int(count,1) and _same(idle_fence,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
         sequence_pending=False,admitted_reads=count,native_known_stores=count,
@@ -259,14 +263,14 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
 
     def read_override(self,address,width,*,pc,sp,r2=None):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:return None
-        engine=self._sim()
-        if type(engine)is dict and type(engine.get('accepted_starts'))is int and engine['accepted_starts']!=139:return None
-        card=self._card()
+        engine=live_dma_snapshot(self._sim)
+        if type(engine)is dict and not _int(engine.get('accepted_starts'),COMMANDS):return None
+        card=live_card_snapshot(self._card)
         phase=card.get('pending_kind')if type(card)is dict else None
         if(type(card)is dict and 'pending_kind'in card
             and type(phase)is str and phase in('t0','reset','refill','off')):
             return None  # Other proved readers retain pending/response/reset/off categories.
-        _guard(len(self._records)<LIMIT,'the finite512 observed retired-SIM139 recovery budget is exhausted')
+        _guard(len(self._records)<LIMIT,'the finite512 observed retired-SIM recovery budget is exhausted')
         frame=self._frame
         try:return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
         except Exception:
@@ -287,7 +291,7 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
         sleep=self._sleep()
         wake=sleep.get('last_wake')if type(sleep)is dict else None
         gpt=type(wake)is dict and wake.get('hardware_lines')==[9]
-        source=retired_irq_source(dma=dma,sim_dma=self._sim(),card=self._card(),status=self._status(),
+        source=retired_irq_source(dma=dma,sim_dma=live_dma_snapshot(self._sim),card=live_card_snapshot(self._card),status=self._status(),
             idle_fence=self._idle(),idle_sleep=sleep,irq=self._irq(),tdma=self._tdma(),device_tick=self._clock(),
             timers=self._timers()if gpt and getattr(self,'_timers',None)is not None else None)
         if not self.sequence_pending:

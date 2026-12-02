@@ -277,16 +277,33 @@ def read(owner, address, width, *, pc, sp, r2=None):
     require(words(owner, 0xB9E44+8*((cursor-1)%16), 2) == current
         and all(words(owner, 0xB9E44+8*((cursor+i)%16), 2) == row for i, row in enumerate(tail)),
         'native callback FIFO does not own the expected result reader')
-    pending_off = voice = None
+    from . import receive_menu_audio
+    pending_off = voice = runtime_stop = None
     if (active, flags) == (2, 0x1002):
         am = words(owner, 0x45BAC, 12)
         if am[:4] == (0x10, 0, 4, 3) and am[10:12] == (0x08184E05, 0):
             voice = pending_voice(owner, am)
+        elif am[3] >= 4:
+            source = owner._audio_stop(current=True)
+            require(source is not None, 'the queued menu OFF lacks its current audio owner')
+            runtime_stop = receive_menu_audio.stop(owner, source)
         else:
             pending_off = view._audio_pending_off_proof()
-    stopped = (stopped_audio(view, prior) if (active, flags) == (0, 2)
-        and (rows == 2 or prior is not None and 'refresh_stopped_audio' in prior) else None)
-    pending_start = pending_audio_start(view, prior) if (active, flags) == (2, 2) else None
+    stopped = pending_start = None
+    if (active, flags) == (0, 2) and (rows == 2 or prior is not None and (
+            'refresh_stopped_audio' in prior or receive_menu_audio.STOP_KEY in prior)):
+        source = owner._audio_stop(current=True)
+        if source is not None:
+            runtime_stop = receive_menu_audio.stop(owner, source, consumed=True)
+            if prior is not None and receive_menu_audio.STOP_KEY in prior:
+                require(prior[receive_menu_audio.STOP_KEY] == runtime_stop,
+                    'the current menu OFF changed during its receive overlap')
+        else:
+            stopped = stopped_audio(view, prior)
+    if (active, flags) == (2, 2):
+        source = owner._audio_stop(current=True)
+        pending_start = (receive_menu_audio.pending_play(owner, source) if source is not None
+            else pending_audio_start(view, prior))
     now = owner._clock()
     timing = owner._input_timing()
     frame = now // 32 // 5000
@@ -306,6 +323,7 @@ def read(owner, address, width, *, pc, sp, r2=None):
         (stopped, 'refresh_stopped_audio', 'coexisting_native_stopped_audio'),
         (pending_start, 'refresh_pending_audio', 'coexisting_pending_mcu_audio_request'),
         (voice, 'refresh_pending_voice', 'coexisting_pending_native_voice_on'),
+        (runtime_stop, receive_menu_audio.STOP_KEY, 'coexisting_native_menu_stop'),
     ):
         if proof is not None:
             owner._input_triplet[proof_field] = proof

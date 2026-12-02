@@ -31,6 +31,16 @@ PARTIAL_ECHO_STORES = {
 }
 
 
+# The native frame-table writer at 080EA978 clears and repopulates these
+# paired eight-halfword tables independently of MED playback programming.
+FRAME_TABLE_WORDS = frozenset((*range(0x50000210, 0x50000220, 2), *range(0x580000B2, 0x580000C2, 2)))
+
+
+def audio_map_digest(words):
+    data = b''.join(struct.pack('<IH', a, v) for a, v in sorted(words.items()) if a not in FRAME_TABLE_WORDS)
+    return hashlib.sha256(data).hexdigest()
+
+
 class KnownMCUSherif:
     def __init__(self, firmware_data, *, enabled=False, peer_snapshot,
                  configuration_snapshot, audio_snapshot, opaque_snapshot,
@@ -352,14 +362,14 @@ class KnownMCUSherif:
                                 width=2, pc=pc, known_mask=mask, unknown_mask=0xFFFF ^ mask))
         return True
 
-    def snapshot(self):
+    def snapshot(self, *, audio_scope=False):
         fully_known = self.known_words
         encoded = b''.join(struct.pack('<IH', address, value) for address, value in sorted(fully_known.items()))
         full_hash = hashlib.sha256(encoded).hexdigest()
         partial = {address: dict(representative=value, known_mask=self._known_masks[address],
                                 unknown_mask=0xFFFF ^ self._known_masks[address])
                    for address, value in self._words.items() if self._known_masks[address] != 0xFFFF}
-        return dict(enabled=self.enabled, active=self.active, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+        state = dict(enabled=self.enabled, active=self.active, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             classification='STRONG INFERENCE: bounded software-defined SHERIF data memory',
             physical_capacity='UNKNOWN; observed slices are not a physical capacity claim',
             data_slices=[list(extent) for extent in DATA_SLICES],
@@ -372,3 +382,6 @@ class KnownMCUSherif:
             reset_values='not supplied; uninitialized reads are diagnostic',
             dsp_writes_acknowledgements_algorithm_results_and_irqs='not implemented',
             handoff='latest actual peer, configuration, audio stores; one authoritative map, no reseeding')
+        if audio_scope:
+            state['audio_map_sha256'] = audio_map_digest(fully_known)
+        return state
