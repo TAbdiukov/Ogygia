@@ -53,6 +53,15 @@ def test_actual_d0_d1_write_bank_configuration_is_retained_without_transfer_or_a
     assert bsi.passive_timed_slot_controls[4] == 0x1700
     assert 'no validation' in state['scope']
 
+    full = bsi.snapshot()
+    receive = bsi.receive_snapshot()
+    capture = receive.pop('passive_timed_slot_configuration')
+    assert receive == {key: full[key] for key in ('data_registers', 'control', 'pair_count', 'write_controls')}
+    assert capture == {key: full['passive_timed_slot_configuration'][key]
+                       for key in ('enabled', 'control_write_count', 'selected_bank')}
+    receive['data_registers'][BASE + 8] = 0
+    assert bsi.read(BASE + 8, 4) == 0x6184
+
 
 @pytest.mark.parametrize('banks', [None, {}, {ENABLE_ADDRESSES[0]: 0},
     {ENABLE_ADDRESSES[1]: 0}, {ENABLE_ADDRESSES[0]: False, ENABLE_ADDRESSES[1]: 0},

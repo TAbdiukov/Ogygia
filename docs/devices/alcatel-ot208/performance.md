@@ -1,5 +1,39 @@
 # OT-208 performance evidence
 
+## TEST SIM Stopwatch wall time, 2026-12-03
+
+**CONFIRMED.** A running Split timing replay on the external ALNL1 image
+advanced the screen from 0.48 to 1.45 seconds over 34,720,000 device ticks.
+That span is approximately 1.002 nominal guest seconds and contains exactly
+217 GSM frames. The native kernel counter at `40005ED8` advanced 217 times,
+with no change to the timer profile. The instrumented short replay observed
+the increment at `40000CCC` and the MMI task reading the counter via
+`40000C44` and `081D4328`. The displayed value was sampled on native LCD
+updates. The long run took 89.39 seconds of wall time while other local tasks
+were also running. The tested guest clock did not account for the reported
+30–40× wall-clock slowdown. Physical handset clock calibration remains
+**UNKNOWN**.
+
+A profile of the same saved Stopwatch highlighted stop-history copies on
+unrelated MMIO reads, full BSI diagnostic snapshots on native receive
+requests, and duplicate serialization of each accepted receive request.
+The replay now checks the configuration address before looking up the
+stop history, projects only the current BSI write-bank fields the existing
+proof reads, and reuses the just-computed request digest in that read.
+
+| Same 12,000,000-device-tick replay | Previous | Candidate |
+| --- | ---: | ---: |
+| Wall time | 33.10 s | 9.61 s |
+| Process CPU time | 31.59 s | 9.53 s |
+| Native kernel counter advance | 75 | 75 |
+| Visible stopwatch | 0.48 to 0.77 s | 0.48 to 0.77 s |
+
+Both runs used the 512-admission window budget and ended at the same device
+tick, CPU admission, and native RGB565 frame. The saved machine state
+matched apart from archive creation time. A separate earlier baseline took
+23.30 seconds for the same interval. These samples measure one saved route
+under local load. Real-time performance remains open.
+
 ## Cold startup to native standby, 2026-11-28
 
 **CONFIRMED:** A headless cold run of the external ALNL1 package, with

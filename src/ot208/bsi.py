@@ -320,6 +320,17 @@ class BSIRegisters:
         if self.on_transmit is not None:
             self.on_transmit(deepcopy(record))
 
+    def receive_snapshot(self):
+        """Report the live write-bank fields the native receive proof reads."""
+        return dict(
+            data_registers={self.base + offset: value for offset, value in self.registers.items()},
+            control=self.control, pair_count=self.pair_count,
+            write_controls={self.base + offset: value for offset, value in self.write_controls.items()},
+            passive_timed_slot_configuration=dict(
+                enabled=self.tdma_enable_snapshot is not None,
+                control_write_count=self.passive_timed_slot_write_count,
+                selected_bank='active' if self.control & 0x100 else 'write'))
+
     def snapshot(self):
         return dict(policy='EMULATOR POLICY: retained BSI data with configured virtual cold-boot inputs',
                     configured_boot_data=self.boot_data, configured_boot_aux=self.boot_aux,

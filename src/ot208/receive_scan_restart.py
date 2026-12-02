@@ -187,10 +187,11 @@ def read(owner, address, width, *, pc, sp, r2=None):
         and serial <= ready <= min(JOB_TARGET, 4 * (index//4 + (1 if immediate else 2))),
         'the next input lacks its committed native command and bounded batch')
     request, commit = owner._requests[index], owner._commits[index]
+    request_hash = digest(request)
     require(request['address'] == 0x5000008A + 4*slot
         and request['logical_serial'] == base + serial
         and request['native_job']['address'] == job_address
-        and commit['request_sha256'] == digest(request)
+        and commit['request_sha256'] == request_hash
         and commit['device_tick'] < owner._clock(),
         'the next test word lacks its own native command commit')
 
@@ -317,7 +318,7 @@ def read(owner, address, width, *, pc, sp, r2=None):
         device_tick=now, gain_table_digest=gain_table_digest,
         coexisting_active_audio_state=bool(flags & 0x1000), audio_marker_omitted=rows == 2)
     owner._input_latest = dict(job_logical_serial=serial, stage=stage, address=address, width=2, pc=pc,
-        value=0, device_tick=now, channel=channel, gain=gain, native_command_sha256=digest(request))
+        value=0, device_tick=now, channel=channel, gain=gain, native_command_sha256=request_hash)
     for proof, proof_field, latest_field in (
         (pending_off, 'pending_audio_off_proof', 'coexisting_pending_native_audio_off'),
         (stopped, 'refresh_stopped_audio', 'coexisting_native_stopped_audio'),

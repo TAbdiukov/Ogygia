@@ -300,12 +300,12 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         self._phase='await-enqueue' if len(self._med_records)==4 else 'med'
 
     def read_override(self,address,width,*,pc,sp=None,r2=None):
-        if self.enabled and self._request is not None and program_pending_tone.retained_audio(self._wt()):
-            if address==CONFIGURATION and len(self._med_records)<4:
-                value=(0x93C,0x13C,0x13C,0x93C)[len(self._med_records)]
-                _guard(r2 is None or type(r2)is int and r2==self._regs(2),'configuration read operands changed')
-                self._admit_med('read',address,width,value,pc,sp)
-                return value
+        if (address == CONFIGURATION and self.enabled and self._request is not None
+                and len(self._med_records) < 4 and program_pending_tone.retained_audio(self._wt())):
+            value = (0x93C, 0x13C, 0x13C, 0x93C)[len(self._med_records)]
+            _guard(r2 is None or type(r2) is int and r2 == self._regs(2), 'configuration read operands changed')
+            self._admit_med('read', address, width, value, pc, sp)
+            return value
         return super().read_override(address,width,pc=pc,sp=sp,r2=r2)
 
     def _notification_proof(self, sp):

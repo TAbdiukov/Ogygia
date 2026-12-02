@@ -2677,7 +2677,8 @@ class OT208Machine(CoreMachine):
                 for begin,end in receipt.ordinary_write_ranges]
             self.dsp_runtime_request_epoch = DSPRuntimeRequestEpoch(self.firmware.data,
                 memory_read=self.diagnostic_memory_read,registers=lambda n:self.cpu.reg(n),
-                peer_snapshot=self.board.dsp_peer.snapshot,bsi_snapshot=self.bsi.snapshot,bpi_snapshot=self.bpi.snapshot,
+                peer_snapshot=self.board.dsp_peer.snapshot,
+                bsi_snapshot=self.bsi.receive_snapshot, bpi_snapshot=self.bpi.snapshot,
                 tdma_enable_snapshot=lambda:{address:self.board.config.get(address) for address in(0x80200158,0x8020015C)},
                 original_request_snapshot=self.dsp_runtime_request.snapshot,
                 cancellation_snapshot=self.native_receive_job_cancellation.snapshot,
