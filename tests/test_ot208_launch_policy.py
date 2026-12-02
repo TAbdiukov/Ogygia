@@ -149,6 +149,38 @@ def test_explicit_frame_stop_still_applies_to_uncapped_images(tmp_path, monkeypa
     assert diagnostic['automatic_logo_cap'] is False
 
 
+@pytest.mark.parametrize('frame_number', [1, 38])
+def test_loaded_state_reports_first_frame_only_when_firmware_draws_frame_one(
+        tmp_path, monkeypatch, capsys, frame_number):
+    machines = stub_machine(monkeypatch, '2' * 64)
+    archive = tmp_path / 'phone.ppst'
+    raw = b'\x34\x12'
+
+    def restore(machine, path):
+        assert path == archive
+        return cli.OT208Machine(path, machine.profile, trace=None, stop_at=machine.stop_at)
+
+    def run(machine, quanta, *, quantum):
+        machine.executed += 1
+        machine.frames.append(SimpleNamespace(width=1, height=1, rgb=b'\x12\x34\x56',
+            raw=raw, metadata={'frame': frame_number}))
+        return 'budget_exhausted'
+
+    monkeypatch.setattr(cli, 'load_state', restore)
+    monkeypatch.setattr(cli.OT208Machine, 'run', run)
+    assert cli.main(arguments(tmp_path) + [
+        '--load-state', str(archive), '--max-quanta', '1']) == 2
+    assert [machine.executed for machine in machines] == [0, 1]
+    output = capsys.readouterr().out
+    assert ('First firmware frame:' in output) is (frame_number == 1)
+    diagnostic = json.loads((tmp_path / 'diagnostic.json').read_text())
+    captures = Path(diagnostic['frames_directory'])
+    assert (captures / 'first-frame.png').is_file() is (frame_number == 1)
+    assert (captures / 'first-frame.rgb565').is_file() is (frame_number == 1)
+    assert (captures / f'frame-{frame_number:06d}.png').is_file()
+    assert (captures / 'last-frame.rgb565').read_bytes() == raw
+
+
 @pytest.mark.parametrize('explicit_window', [False, True])
 def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, monkeypatch, explicit_window):
     import ot208.shared_window as window_module

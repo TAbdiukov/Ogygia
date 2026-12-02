@@ -391,12 +391,13 @@ def _main(argv=None, *, retain_machine=None):
                 for frame in machine.drain_frames():
                     frames_directory.mkdir(parents=True, exist_ok=True)
                     picture = Image.frombytes('RGB', (frame.width, frame.height), frame.rgb)
-                    if saved_frames == 0:
+                    number = frame.metadata['frame']
+                    if number == 1:
                         picture.save(frames_directory / 'first-frame.png')
                         (frames_directory / 'first-frame.rgb565').write_bytes(frame.raw)
                         print(f'First firmware frame: {frame.width}x{frame.height}; {frames_directory}')
                     if saved_frames < args.capture_limit:
-                        picture.save(frames_directory / f"frame-{frame.metadata['frame']:06d}.png")
+                        picture.save(frames_directory / f"frame-{number:06d}.png")
                     picture.save(frames_directory / 'last-frame.png')
                     (frames_directory / 'last-frame.rgb565').write_bytes(frame.raw)
                     with (frames_directory / 'frames.jsonl').open('a', encoding='utf8') as frame_log:

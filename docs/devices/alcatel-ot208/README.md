@@ -273,8 +273,10 @@ the shared Interfacing menu for Wired AT. Direct typing and portable NVRAM
 operations remain unavailable. Close normally, or use
 `--exit-on-stop` for automation.
 
-First/last PNG and raw RGB565 frames, numbered captures and frame metadata are
-saved under a unique `frames` subdirectory of the output. `--capture-limit`
+PNG and raw RGB565 captures are saved under a unique `frames` subdirectory.
+Only native frame 1 produces the first-frame announcement and `first-frame.*`
+files. A restored session keeps the firmware's frame numbering and continues
+saving numbered captures, metadata and `last-frame.*`. `--capture-limit`
 bounds numbered PNGs (default64). `--stop-at first-frame` returns0 after the
 actual guest store completes; a later unsupported access returns1 with the
 already-rendered frame retained. The default headless budget is1000quanta;
