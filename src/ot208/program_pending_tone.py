@@ -114,7 +114,8 @@ def source(owner):
     serial = owner.cycle_serial - 1
     voice = standalone_voice(stop)
     live_source = _source_record(stop, owner._fir._image, voice)
-    stop_byte = 0x127D9 if wired_replacement(stop) else 0x12749
+    from .wt_cycle_object import stop_byte as captured_stop_byte
+    stop_byte = captured_stop_byte(stop)
     word = 0x13 if voice else 0xFF
     off, shutdown, analog = owner._off(), owner._shutdown(), owner._analog()
     common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)

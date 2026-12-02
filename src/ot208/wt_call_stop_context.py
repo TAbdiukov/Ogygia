@@ -197,7 +197,7 @@ def _wired_packet(owner, *, live):
         except (ValueError, TypeError) as exc:
             raise Trap('Unsupported OT208 wired stop packet encoding') from exc
     from .wt_cycle_object import _string_packet_shape
-    guard(_string_packet_shape(ilm, para, frame, last_parameter_byte=1),
+    guard(_string_packet_shape(ilm, para, frame),
         'the native wired stop-by-string packet or frame changed')
     return dict(ilm=ilm.hex(), parameter=para.hex(), frame=frame.hex())
 
@@ -254,13 +254,13 @@ def _wired_play_queues(owner, source, program, dequeue):
 
 def _menu_play_queues(owner, source, program, dequeue, analog):
     """The menu's ordinary MIDI program, followed by one actual VoiceOn."""
-    from .wt_cycle_object import descriptor
+    from .wt_cycle_object import descriptor, legacy_wood_program
 
     player = descriptor(owner)
     serial = owner.cycle_serial
     baseline = program.get('native_queue_baseline')
-    guard(type(player) is dict and type(baseline) is dict
-        and matches(program, dict(cycle_serial=serial, phase='complete', completed=True))
+    guard((type(player) is dict or legacy_wood_program(owner) is not None)
+        and type(baseline) is dict and matches(program, dict(cycle_serial=serial, phase='complete', completed=True))
         and matches(dequeue, dict(cycle_serial=serial, callback=0x08184AF9, argument=0x20040,
             commit_pc=0x080D977C)), 'menu replacement lost its completed native playback')
     cursor = baseline.get('am_cursor')

@@ -223,8 +223,14 @@ def early_followup(owner, serial, *, live):
             packet, parameter, frame = (bytes.fromhex(native[k]) for k in ('ilm', 'parameter', 'frame'))
         except (KeyError, ValueError, TypeError) as error:
             raise Trap('Malformed OT208 early SOS stop-by-string receipt') from error
-    if not _string_packet_shape(packet, parameter, frame) or parameter[5] != 1:
+    # Only +4 is written by the producer; +5 is retained padding.
+    if not _string_packet_shape(packet, parameter, frame):
         return None
+    if live:
+        code, size = 0x0810B8A0, 0x22
+        offset = code - 0x08000000
+        if owner._ordinary(code, size) != owner._image[offset:offset + size]:
+            return None
     previous = machine.virtual_second_wt_stop_service if serial == 3 else machine.virtual_third_wt_stop_service
     voice = checked_analog_record(owner._analog()['captured_voice_dac_route_request'])
     source = voice['proof']

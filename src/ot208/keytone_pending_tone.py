@@ -3,7 +3,7 @@ from copy import deepcopy
 import struct
 
 from phoneemu.errors import Trap
-from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, shutdown_count, _source_record, wired_replacement
+from .program_pending_tone import KEY, TAG, VOICE_TAG, standalone_voice, shutdown_count, _source_record
 from .virtual_wt_stop_service import _digest
 from .variant import UNLOCKED_IMAGE_SHA256
 
@@ -87,7 +87,8 @@ def closure(owner,*,program=None,analog=None,stop=None,shutdown=None):
     shutdown=owner._shutdown() if shutdown is None else shutdown
     common=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False)
     live_source = _source_record(stop, owner._image, voice)
-    stop_byte = 0x127D9 if wired_replacement(stop) else 0x12749
+    from .wt_cycle_object import stop_byte as captured_stop_byte
+    stop_byte = captured_stop_byte(stop)
     _guard(live_source is not None
         and _matches(stop,common|dict(cycle_serial=owner.cycle_serial,recorded_native_stop_requests=1,
             issued_notifications=7,completed_native_tick_events=7,event_stage=7,native_state2_observed=True))

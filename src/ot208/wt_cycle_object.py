@@ -44,8 +44,11 @@ def stop_byte(snapshot):
     """Return the byte from an actual historical native request, never RAM."""
     request = snapshot.get('request') if type(snapshot) is dict else None
     address = request.get('address') if type(request) is dict else None
+    call = snapshot.get(CALL_STOP) if type(snapshot) is dict else None
     string_stop = (_matches(request, dict(frame_sp=STRING_SP))
-        and _sha(request.get('owned_stop_by_string_sha256')))
+        and (_sha(request.get('owned_stop_by_string_sha256'))
+            or _matches(call, dict(frame_sp=STRING_SP))
+                and request.get('native_call_stop_sha256') == _digest(call)))
     frame_sp = STRING_SP if string_stop else PREVIEW_STOP_SP if has_preview_stop(snapshot) else FRAME_SP
     _guard(type(address) is int and 0 < address - 1 < address + 0x33 <= 0x100000
         and not (address - 1) & 3 and _matches(request,
@@ -108,6 +111,30 @@ def descriptor(owner):
     return proof
 
 
+def legacy_wood_program(owner):
+    """Completed fixed-player programming retained independently of MED scratch RAM."""
+    program = owner._programming()
+    if type(program) is not dict:
+        return None
+    serial = owner.cycle_serial
+    request, dequeue, baseline = (program.get(k) for k in ('captured_native_request',
+        'captured_am_dequeue', 'native_queue_baseline'))
+    previous = owner._previous_stops[-1]()
+    if not (_matches(program, dict(cycle_serial=serial, phase='complete', completed=True,
+            invalidating_native_observation=None))
+            and _matches(previous, dict(issued_notifications=7, native_state2_observed=True))
+            and _matches(previous.get('request'), dict(address=LEGACY_OBJECT+1))
+            and type(request) is dict and type(baseline) is dict
+            and _matches(dequeue, dict(cycle_serial=serial, callback=0x08184AF9, argument=0x20040,
+                commit_pc=0x080D977C))):
+        return None
+    cursor = baseline.get('am_cursor')
+    if not (type(cursor) is int and 0 <= cursor < 0xFFFFFFFF
+            and _matches(dequeue, dict(producer=cursor+1, consumer_before=cursor, consumer_after=cursor+1))):
+        return None
+    return _digest(request)
+
+
 def object_address(owner):
     """Current registration before pre; sealed pre.R4 and request thereafter."""
     proof = descriptor(owner)
@@ -160,7 +187,8 @@ def admit_stop_by_string(owner):
     if packet[:6] != bytes.fromhex('252441007c15'):
         return None
     source = descriptor(owner)
-    _guard(source is not None, 'stop-by-string requires the owned preceding MED playback')
+    source_hash = source['evidence_sha256'] if source is not None else legacy_wood_program(owner)
+    _guard(source_hash is not None, 'stop-by-string requires the owned preceding MED playback')
     local = int.from_bytes(packet[8:12], 'little')
     _guard(0 < local and local + 6 <= 0x100000 and not local & 3,
         'stop-by-string parameter must be aligned ordinary RAM')
@@ -174,7 +202,7 @@ def admit_stop_by_string(owner):
     _guard(owner._ordinary(start, size) == owner._image[offset:offset+size],
         'native stop-by-string parameter producer changed')
     return dict(packet_hex=packet.hex(), parameter_hex=parameter.hex(), frame_hex=frame.hex(),
-        program_sha256=source['evidence_sha256'], code_sha256=string_code(owner, True))
+        program_sha256=source_hash, code_sha256=string_code(owner, True))
 
 
 def _replacement_shape(packet, parameter, frame):
@@ -271,16 +299,25 @@ def catalog_asset(image, stop):
     return struct.unpack_from('<2I', image, row)
 
 
-def _replacement_source(owner, catalog):
+def relocated_play_packet(receipt):
+    # This play packet and the registered player have different owners.
+    if type(receipt) is not dict:
+        return None
+    try:
+        packet, parameter, frame = (bytes.fromhex(receipt[key]) for key in ('packet', 'parameter', 'frame'))
+    except (KeyError, TypeError, ValueError):
+        return None
+    local = int.from_bytes(packet[8:12], 'little')
+    if local != 0x127D8 and _replacement_shape(packet, parameter, frame):
+        return local, packet, parameter
+    return None
+
+
+def _replacement_source(owner):
     source = descriptor(owner)
     if source is not None:
         return source['evidence_sha256']
-    if catalog:
-        program = owner._programming()
-        if (_matches(program, dict(cycle_serial=owner.cycle_serial, phase='complete', completed=True))
-                and type(program.get('captured_native_request')) is dict):
-            return _digest(program['captured_native_request'])
-    return None
+    return legacy_wood_program(owner)
 
 
 def admit_replacement_play(owner):
@@ -289,11 +326,15 @@ def admit_replacement_play(owner):
         return None
     packet = owner._ordinary(ILM, 16)
     catalog = packet[:6] == CATALOG_PLAY and owner._u32(FRAME_SP + 0x64) == CATALOG_STOP_RETURN
-    if not catalog and (packet[:6] != bytes.fromhex('252441007a15') or owner._u32(0x293E8) != 0):
-        return None
-    source = _replacement_source(owner, catalog)
-    _guard(source is not None, 'replacement play needs the preceding owned MED player')
     local = int.from_bytes(packet[8:12], 'little')
+    editor = owner._u32(0x293E8)
+    # The title editor can allocate the next play packet elsewhere while
+    # the original player and parser still own the previous MIDI.
+    if not catalog and (packet[:6] != bytes.fromhex('252441007a15')
+            or editor != 0 and (editor != 0x08030E65 or local == 0x127D8)):
+        return None
+    source = _replacement_source(owner)
+    _guard(source is not None, 'replacement play needs the preceding owned MED player')
     size = 10 if catalog else 36
     _guard(0 < local <= 0x100000 - size and not local & 3,
         'replacement play parameter must be aligned ordinary RAM')
@@ -319,7 +360,8 @@ def validate_retained(owner):
     replacement = owner._pre.get(REPLACEMENT_PLAY) if type(owner._pre) is dict else None
     preview = owner._pre.get(PREVIEW_STOP) if type(owner._pre) is dict else None
     catalog = is_catalog_replacement(replacement)
-    if proof is None and not catalog and preview is None:
+    string = owner._pre.get(STRING_STOP) if type(owner._pre) is dict else None
+    if proof is None and replacement is None and preview is None and string is None:
         return
     player = LEGACY_OBJECT if proof is None else proof['handle_address']
     if owner._pre is None:
@@ -330,7 +372,6 @@ def validate_retained(owner):
         return
     pre = owner._pre
     registers = pre.get('registers') if type(pre) is dict else None
-    string = pre.get(STRING_STOP) if type(pre) is dict else None
     call = pre.get(CALL_STOP) if type(pre) is dict else None
     play_stop = type(call) is dict and 'native_play_packet' in call
     wired_string = string is not None and wired_replacement(owner._previous_stops[-1]())
@@ -347,7 +388,7 @@ def validate_retained(owner):
                     and all(c in '0123456789abcdef' for c in replacement[k]) for k, length in fields.items())
             and shape(*(bytes.fromhex(replacement[k]) for k in fields))
             and _sha(replacement['program_sha256'])
-            and replacement['program_sha256'] == _replacement_source(owner, catalog),
+            and replacement['program_sha256'] == _replacement_source(owner),
             'retained replacement play lost the owned packet or program source')
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
@@ -356,7 +397,8 @@ def validate_retained(owner):
             and all(type(string[k]) is str and len(string[k]) == length
                     and all(c in '0123456789abcdef' for c in string[k]) for k, length in fields.items())
             and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields))
-            and proof is not None and string['program_sha256'] == proof['evidence_sha256']
+            and string['program_sha256'] == (
+                proof['evidence_sha256'] if proof is not None else legacy_wood_program(owner))
             and string['code_sha256'] == string_code(owner, False),
             'retained stop-by-string lost the owned native packet or program source')
     _guard(type(registers) is tuple and len(registers) == 16

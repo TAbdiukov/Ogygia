@@ -1,0 +1,90 @@
+"""No-SIM menu regressions against unmodified unlocked firmware.
+
+The supplied archives are native, released checkpoints immediately before the
+last contact. They and the original firmware remain outside the repository.
+"""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from ot208.machine import OT208Machine
+from ot208.profile import OT208Profile
+from phoneemu.savestates import load_state, save_state
+
+
+CASES = (
+    ('game', 'menu0/pre-05-left_soft', 'c2b0c2b0', 'c3b0c3b0',
+        '2eae4b02eca98efbbc8a22ac7fd9fd146c4e8202753bd3163e5f43e99901a9e6', 6),
+    ('score', 'score0/pre-04-left_soft', '5fb05fb0', 'fe2afe2a',
+        '0423df34afe5dbff82f9b7bedb8fa18fb181f02f45d592e6a8cc990c38c6a5e0', 8),
+    ('agenda', 'agenda-title/pre-04-left_soft', 'f213f213', 'f313f313',
+        '80da33cb830f06c81cd60dd850b5437beba011ef8f393b4f2b87c1a4398a1068', 11),
+    ('profile', 'profile0/pre-05-left_soft', '87568756', 'fe2afe2a',
+        '5ac26325438a14eeb32b978f4b531abae5d5f71676c3bf9a377f41c151f4851c', 6),
+    ('profile-alt', 'profile-alt/pre-03-left_soft', '87568756', 'fe2afe2a',
+        '5ac26325438a14eeb32b978f4b531abae5d5f71676c3bf9a377f41c151f4851c', 7),
+    ('sos-cold', 'sos-cold-direct/pre-02-left_soft', 'ee36ee36', '22272227',
+        'e292f96eac93802060df0801f533e13fe04f0bf21fa6f51276a8615e1e5a7f77', 4),
+    ('sos-warm', 'sos-obs/pre-03-left_soft', 'ee36ee36', '22272227',
+        'e292f96eac93802060df0801f533e13fe04f0bf21fa6f51276a8615e1e5a7f77', 4),
+)
+
+
+def _advance(machine, ticks):
+    deadline = machine.device_clock() + ticks
+    while machine.device_clock() < deadline:
+        assert machine.run(1, quantum=2048) == 'budget_exhausted'
+
+
+@pytest.mark.parametrize('route,checkpoint,before,after,pixels,serial', CASES, ids=[r[0] for r in CASES])
+def test_no_sim_menu_contact_drains_and_renders_native_pixels(route, checkpoint, before, after, pixels, serial, tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_NO_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('unlocked firmware and no-SIM menu replay checkpoints required')
+    seed = Path(directory) / checkpoint
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+    assert machine.virtual_sim_card is None
+    assert not machine.keypad.pressed
+    assert machine.read(0x712C6, 4).hex() == before
+    last_frame = machine.display.frame_count
+    machine.set_contact(18, True)
+    _advance(machine, 500000)
+    machine.set_contact(18, False)
+    _advance(machine, 6000000)
+    frame = machine.display.last_frame
+    assert machine.display.frame_count > last_frame
+    assert machine.read(0x712C6, 4).hex() == after
+    assert sha256(frame.raw).hexdigest() == pixels
+    ring = machine.read(0x42E38, 2)
+    assert ring[0] == ring[1] and not machine.keypad.pressed
+    active = machine.audio_runtime_epochs.active
+    assert active.serial == serial
+
+    if route == 'game':
+        assert active.stop._native_state2 and active.stop._completed == 7
+        assert machine.virtual_voice_audio_off_zero.snapshot()['captured_input']['tag'] == 'virtual-game-start-audio-idle-v1'
+    elif route == 'score':
+        assert active.stop._native_state2 and active.stop._request['address'] == 0x12749
+        assert 'native_call_stop_sha256' in active.stop._request
+    elif route == 'agenda':
+        assert active.stop._native_state2 and active.program.snapshot()['completed']
+        assert 'owned_replacement_play_sha256' in active.stop._request
+        assert machine.read(0x6B624, 4) == (0x12748).to_bytes(4, 'little')
+    elif route.startswith('profile'):
+        assert [active.power._zero['value'], active.power._ff['value']] == [0, 0xFF]
+        assert machine.analog_audio_power_request.snapshot()['mcu_keytone_cycle_outputs'] == 2 * (serial - 2)
+    else:
+        stop = machine.virtual_third_wt_stop_service
+        assert stop._native_state2 and stop._completed == 7
+        padding = '00' if route == 'sos-cold' else '01'
+        assert stop._pre['native_call_stop']['native_packet']['parameter'] == '0100060000' + padding
+    target = tmp_path / 'post-menu.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    assert restored.display.last_frame.raw == frame.raw
+    assert restored.read(0x42E38, 2) == ring

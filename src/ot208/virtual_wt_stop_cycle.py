@@ -73,7 +73,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             _guard(self._ordinary(start,size)==self._image[start-0x08000000:start-0x08000000+size],
                 'native AM consumer or evidenced MED stop caller changed')
 
-    def _registered(self):
+    def _registered(self, replacement=None):
         if wt_cycle_object.registered(self):
             return
         super()._registered()
@@ -83,10 +83,13 @@ class VirtualWTStopCycle(VirtualWTStopService):
             frame_sp == FRAME_SP and self._u32(frame_sp+0x64) == wt_cycle_object.CATALOG_STOP_RETURN)
         request_header=0x240000 if frame_sp in (FRAME_SP+8, wt_cycle_object.PREVIEW_STOP_SP) or catalog else 0x240001
         call_stop=wt_call_stop_context.current(self)
+        if self._pre is not None:
+            replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY)
         previous_catalog = wt_cycle_object.catalog_asset(self._image, self._previous_stops[-1]())
         address, size = previous_catalog or (0x082929AC, 0x84)
         _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
-            and (call_stop is not None or self._ordinary(0x127D8, 24) == struct.pack('<6I', request_header, 0, 0x082929AC, 0x84, 0x11, 0))
+            and (call_stop is not None or replacement is not None
+                or self._ordinary(0x127D8, 24) == struct.pack('<6I', request_header, 0, 0x082929AC, 0x84, 0x11, 0))
             and self._u32(0x1C54C+8) == address+(0x5F if previous_catalog else 0x42)
             and self._ordinary(0x1C54C+0x234, 64) == bytes(64),
             'current native MIDI source/parser/format or null channels changed')
@@ -237,7 +240,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and (call_stop is not None or string_stop is not None or replacement is not None or preview_stop is not None
                 or self._u32(0x46510) == 0x080E9195 and self._u32(0x293E8) == 0x08030E65),
             'actual MED native stop/caller/untouched ring differs; no GUI key supplies credit')
-        self._registered(); self._code(); self._known_control(1)
+        self._registered(replacement); self._code(); self._known_control(1)
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
         program = self._programming()
         dequeue = program.get('captured_am_dequeue') if isinstance(program, dict) else None
@@ -440,7 +443,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         call_stop=wt_call_stop_context.proof(self)
         if call_stop is not None:state['native_call_stop']=deepcopy(call_stop)
         replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY) if self._pre is not None else None
-        if self._request is not None and wt_cycle_object.is_catalog_replacement(replacement):
+        if self._request is not None and (wt_cycle_object.is_catalog_replacement(replacement)
+                or wt_cycle_object.relocated_play_packet(replacement) is not None):
             state[wt_cycle_object.REPLACEMENT_PLAY] = deepcopy(replacement)
         if self._request is not None and self._pre is not None and wt_cycle_object.PREVIEW_STOP in self._pre:
             state[wt_cycle_object.PREVIEW_STOP] = deepcopy(self._pre[wt_cycle_object.PREVIEW_STOP])

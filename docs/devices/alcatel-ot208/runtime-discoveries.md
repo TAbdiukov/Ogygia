@@ -4267,3 +4267,14 @@ external `slot1-source.ppst` (SHA-256
   No-SIM standby for No and outgoing SOS setup for Yes, including after a
   prior Down key. The live frames and reload evidence are recorded in
   [early no-SIM SOS choices](no-sim-sos-call.md#early-no-sim-sos-choices).
+
+- **CONFIRMED:** Fixed-player MED stop receipts survive a reused play buffer.
+  The no-SIM F1 Race start and reset, Agenda title options, and profile
+  activation reach their native frames. Later F1 Race music has a distinct
+  asset and open request that remains diagnostic. See
+  [no-SIM menu audio ownership](native-menu-settings.md#no-sim-menu-audio-ownership).
+- **DISPROVED:** A final byte of `01` identifies the early SOS stop packet.
+  The confirmed payload ends at offset 4; the allocator can leave `00` or
+  `01` in offset 5. The same observed stop sequence reaches the outgoing
+  screen with either padding value. See
+  [SOS confirmation with reused padding](no-sim-sos-call.md#sos-confirmation-with-reused-padding).

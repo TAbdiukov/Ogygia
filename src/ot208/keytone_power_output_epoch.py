@@ -208,10 +208,44 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
         proof['predecessor_history_sha256'] = _digest(parents)
         return proof, sources
 
+    def _profile_power_reassert(self, address, width, value, pc, sp):
+        """Accept the native profile-change queue's unchanged FF command."""
+        if (address, width, value, pc, sp) != (PORT, 2, 0xFF, STORE_PC, FRAME_SP):
+            return False
+        packet = self._ordinary(0x28078, 16)
+        if packet[:6] != bytes.fromhex('252441006c15') or packet[8:] != bytes(8):
+            return False
+        expected = (0xFF, PORT, 0, FRAME_SP, 0x45B24, 0x45B64, 0, 0, 0x13, 1,
+            0x400054B0, 0x40007BD4, 0x080D9651, FRAME_SP, 0x080D9785, STORE_PC)
+        analog = self._analog()
+        ledger = analog.get('captured_keytone_cycle_outputs')
+        queue = struct.unpack('<10I', self._ordinary(0x45B7C, 40))
+        cursor = queue[0]
+        slot = 2+2*((cursor-1)&3)
+        _guard(self._invalid is None and type(ledger) is list and ledger and ledger[-1] == self._ff
+            and analog.get('authored_configuration_word') == 0xFF
+            and analog.get('partial_control_word') == dict(representative=0x1F, known_mask=0x1F, unknown_mask=0xFFE0)
+            and self._clock() > self._ff['proof']['device_tick']
+            and tuple(self._regs(n) for n in range(16)) == expected
+            and cursor == queue[1] and cursor >= 2 and queue[slot:slot+2] == (PORT, 0xFF)
+            and queue[2+2*((cursor-2)&3):4+2*((cursor-2)&3)] == (PORT, 0xFF)
+            and self._ordinary(0x45B74, 8) == bytes(8)
+            and self._ordinary(0x45BAC, 16)[:8] == struct.pack('<2I', 0x10, 0)
+            and self._u32(0x45BB4) == self._u32(0x45BB8)
+            and self._ordinary(FRAME_SP+0x10, 24) == struct.pack('<6I', PORT, 0xFF, 0x45BAC, 1, 0x580002A4, 0x080D9785)
+            and self._u32(FRAME_SP+0x44) == 0x40003255,
+            'profile power reassert lost its same-value authority or consumed native queue entry')
+        for start, end in ((0x080D8E8E, STORE_PC+2), (0x081841DE, 0x081841E8), (0x081B523A, 0x081B523E)):
+            _guard(self._ordinary(start, end-start) == self._image[start-0x08000000:end-0x08000000],
+                'profile power queue or dispatcher code changed')
+        return True
+
     def write_override(self, address, width, value, *, pc, sp=None):
         if not self.enabled or address != PORT and pc != STORE_PC: return False
         keytone = self._keytone()
         if not isinstance(keytone, dict) or keytone.get('native_sleep_call') is None: return False
+        if self._ff is not None and self._profile_power_reassert(address, width, value, pc, sp):
+            return True
         kind = 'zero' if self._zero is None else 'ff'
         _guard(self._invalid is None and self._ff is None and all(type(v) is int for v in (address, width, value, pc))
             and (address, width, value, pc) == (PORT, 2, 0 if kind == 'zero' else 0xFF, STORE_PC),

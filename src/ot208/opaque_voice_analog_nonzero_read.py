@@ -48,7 +48,9 @@ class OpaqueVoiceAnalogNonzeroRead(OpaqueAnalogAudioPowerRead):
         play_stop = wired and 'native_play_packet' in call
         registered_string = (wired and serial == 7 and call['frame_sp'] == 0x27FEC
             and type(request) is dict and _sha(request.get('owned_stop_by_string_sha256')))
-        stop_byte = 0x127D9 if play_stop or registered_string else 0x12749
+        fixed_menu_player = (play_stop and type(call.get('completed_analog_shutdowns')) is int
+            and _matches(request, dict(address=0x12749)))
+        stop_byte = 0x127D9 if (play_stop and not fixed_menu_player) or registered_string else 0x12749
         string_stop = (_matches(call, dict(tag=CALL_TAG, frame_sp=0x27FEC, packet_address=0x28078))
             and all(_sha(call.get(key)) for key in LINEAGE_KEYS))
         if type(serial) is int and serial in (2, 3):

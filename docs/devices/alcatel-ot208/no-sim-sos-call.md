@@ -144,3 +144,28 @@ The regressions use `OT208_EARLY_NOSIM_SOS_RUN` to find the external
 `no-control` and `yes-control` archives and their matching profiles. The
 outgoing screen is local firmware behavior. Physical DSP completion and
 cellular call establishment remain **UNKNOWN**.
+
+### SOS confirmation with reused padding
+
+The later no-SIM **SOS → Ja** capture stopped at the native `jsmf.c:2019`
+timeout (`081D3EAC`, return `0821AE77`) with the playing state still 3,
+after the second request's earlier stop completed. Its new MED `157C`
+parameter held `01 00 06 00 00 00`; a verified earlier run held
+`01 00 06 00 00 01`. The unlocked producer at `0810B8A0` allocates six bytes
+and stores its only payload byte at `+4`; the reference C's stop helper
+and `sub_21AC28` corroborate why the unchanged firmware waits for state 2.
+The last byte is padding and stays in the receipt without selecting the
+handler. The stop still requires the prior owned VoiceOn, the seven-stage
+replacement start, the correct packet/frame, the native AM/register queues,
+and its own seven notifications. No assertion is bypassed.
+
+The fresh-reset replay used padding `00`, the same allocation `1092C`, and
+AM6/6 with register queue 7/6 at the third stop. The paired earlier replay used
+padding `01`. Both reach native screen `2722` and a drained key ring `04/04`.
+A much earlier Yes press, before the confirmation frame is rendered, has
+a separate pending VoiceOn request (AM4/3) and remains diagnostic.
+
+The same cold checkpoint and key hold on the preceding implementation
+(`d2451af`) leave the display at `36EE` and reproduce the exact assertion at
+device tick 292,590,834. With the fixed admission the unchanged firmware
+reaches `2722` by device tick 234,328,224.

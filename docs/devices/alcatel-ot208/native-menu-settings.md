@@ -430,3 +430,51 @@ their original identities. External fixtures use `OT208_NATIVE_MENU_RUN`,
 `OT208_NATIVE_SETTINGS_RUN`, `OT208_LANGUAGE_STORAGE_RUN`,
 `OT208_LANGUAGE_COLD_RUN`, `OT208_POST_SHUTDOWN_COLD_HOME_RUN` and
 `OT208_UNLOCKED_FIRMWARE`. Earlier test counts overlap this invocation.
+
+## No-SIM menu audio ownership
+
+**CONFIRMED.** No-SIM F1 Race start uses the fixed registered MIDI player at
+`12748` and sends MED `157C`. A continuously captured programming request and
+the matching AM dequeue establish the preceding playback even when the
+original-order allocated-player descriptor is absent. The firmware accepts
+the stop, reaches native state 2, drains the released key, and draws the race
+at `B0C3`. Its delayed H16 zero and no-SIM MMI frame match the existing
+virtual game-idle handler. The interactive compatibility policy can use
+that same single guarded sample; strict still stops on unknown full-word
+readback. This supplies no physical analog readback.
+
+**CONFIRMED.** Score reset takes the `157A` replacement path with independently
+active VoiceOn. It uses the fixed player's actual stop byte `12749`, while
+the previously verified wired route can use `127D9`. The retained stop,
+native clear, consumed AM callback, and observed reopen are used consistently
+through the programming and start checks. The firmware displays **Gereed**.
+For Agenda title editing, the native `157A` packet uses allocation `128B0` while
+the active player remains `12748`; `127D8` contains unrelated editor data. The
+packet, dispatcher frame, and live MED identifier are checked through
+programming and playback start. Agenda draws **Opties**, including **Opslaa.**,
+**Sjablonen**, **Invoermethode**, and **Talen**.
+
+**CONFIRMED.** Profile activation sends MED `156C`, then the native code writes
+the ring entry at `081841DE/1E0`, commits its producer at `081841E6`, and
+consumes it at `080D8EA2` before the H16 `FF` store at `080D8EAA`. The
+unlocked binary and the original reference C's `sub_D8E10` show the same
+drain-and-write mechanism. The third write reasserts the same authored low
+five bits after the keytone's zero/FF pair. It creates no new keytone
+notification or readback credit. The firmware displays **Ingeschakeld** in
+both tested activation sequences. The assumption that every write at this
+store belongs to the active keytone pair is **DISPROVED**.
+
+**Follow-up limit.** With game audio enabled, F1 Race later requests a separate
+MIDI asset at `08268B04` (length `09AF`), after the first gameplay frame. The
+native request has a new handle and a drained zero register queue, and
+currently stops at its first FIR store (`080D97C4`). The gameplay frame does
+not establish support for the later music request.
+With **Instelling games → Geluid → Uit**, F1 Race continued drawing frames
+and accepted native Left and Right contacts beyond the normal music request
+point in the no-SIM replay.
+
+For the headless regressions, set `OT208_NO_SIM_MENU_TRAPS_RUN` to the external
+replay root and `OT208_UNLOCKED_FIRMWARE` to the verified image. The
+[test](../../../tests/test_ot208_no_sim_menu_traps.py) lists the exact
+released checkpoints and verifies native screen IDs, complete RGB565
+hashes, drained key rings and save/restore.

@@ -4345,14 +4345,14 @@ class OT208Machine(CoreMachine):
         owner=self.opaque_vapdn_route_update
         from .sim_call_audio_idle import GAME_START, GAME_TAG, GAME_POLICY, POLICY, PREVIEW_END, PREVIEW_TAG, PREVIEW_POLICY
         policy = self.profile.voice_audio_off_policy
-        if policy in (GAME_POLICY, PREVIEW_POLICY):
-            purpose = GAME_START if policy == GAME_POLICY else PREVIEW_END
-            tag = GAME_TAG if policy == GAME_POLICY else PREVIEW_TAG
-            zero = self.analog_shutdown_queued_zero
-            receipt = zero._request if zero is not None else None
-            proof = receipt.get('proof') if type(receipt) is dict else None
-            if ((policy == PREVIEW_POLICY or self.virtual_sim_card is not None)
-                    and type(proof) is dict and proof.get('purpose') == purpose):
+        zero = self.analog_shutdown_queued_zero
+        receipt = zero._request if zero is not None else None
+        proof = receipt.get('proof') if type(receipt) is dict else None
+        game = type(proof) is dict and proof.get('purpose') == GAME_START
+        if policy in (GAME_POLICY, PREVIEW_POLICY) or (policy == 'virtual-post-voice-zero' and game):
+            purpose = PREVIEW_END if policy == PREVIEW_POLICY else GAME_START
+            tag = PREVIEW_TAG if policy == PREVIEW_POLICY else GAME_TAG
+            if type(proof) is dict and proof.get('purpose') == purpose:
                 zero.validate_state()
                 return dict(call_idle=receipt, analog=self.analog_audio_power_request.snapshot(), idle_tag=tag)
             return dict(call_idle=None, analog=None, idle_tag=tag)

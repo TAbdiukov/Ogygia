@@ -85,6 +85,20 @@ def retirement(owner, stop, proof):
 
 def live_context(owner, proof):
     if proof is None:
+        from . import wt_cycle_object
+        stop = owner._wt()
+        receipt = stop.get(wt_cycle_object.REPLACEMENT_PLAY)
+        relocated = wt_cycle_object.relocated_play_packet(receipt)
+        if relocated is not None:
+            local, packet, payload = relocated
+            return (stop['request'].get('owned_replacement_play_sha256') == _digest(receipt)
+                and owner._u32(0x6B624) == 0x12748
+                and owner._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
+                and owner._u32(0x27FA4 + 0x94) == local
+                and owner._u32(0x27FA4 + 0x9C) == wt_cycle_object.ILM
+                and owner._u32(0x27FA4 + 0xA4) == 0x081B67BB
+                and owner._ordinary(wt_cycle_object.ILM, 16) == packet
+                and owner._ordinary(local, 36) == payload)
         return (owner._ordinary(0x127D8, 24) == struct.pack('<6I', 0x240001, 0,
             0x082929AC, 0x84, 0x11, 0)
             and owner._ordinary(0x12748, 4) == b'\x03\0\x01\x64')
