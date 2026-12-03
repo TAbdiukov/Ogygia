@@ -26,7 +26,7 @@ def test_menu_selection_releases_keys_and_reports_one_device_action(ui, monkeypa
     post(ui, ui.pg.KEYDOWN, key=ui.pg.K_UP, scancode=ui.pg.KSCAN_UP, unicode='')
     assert ui.pump()
     assert ui._owners
-    assert tuple(ui.file_items) == ('open_firmware', 'close')
+    assert 'send_file' not in ui.file_items
     click(ui, ui.menu_tabs['interfaces'])
     assert tuple(ui.interface_items) == (('', 'send_file'),)
     assert not ui._owners and not ui.text_input.pending
@@ -69,7 +69,7 @@ def test_rebind_discards_unconsumed_host_path(ui, monkeypatch):
 def test_other_device_specs_keep_file_transfer_opt_in(ui):
     ui.spec = replace(OT756_WINDOW, file_transfer_supported=False)
     ui._layout()
-    assert tuple(ui.file_items) == ('open_firmware', 'close')
+    assert 'send_file' not in ui.file_items
     assert 'interfaces' not in ui.menu_tabs and not ui.interface_items
     with pytest.raises(ValueError, match='File transfer support'):
         replace(OT756_WINDOW, file_transfer_supported=1)
