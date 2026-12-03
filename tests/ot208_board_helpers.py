@@ -9,4 +9,5 @@ def board_machine(profile, *, registers=None, tdma_clock=None):
         _active_opaque_control=None, voice_dac_route_requests=None,
         headset_route_analog_ff_request=None, opaque_vapdn_route_update=None,
         voice_afe_requests=None, voice_analog_bias_request=None,
+        opaque_voice_analog_nonzero_read=None,
     )

@@ -5,13 +5,13 @@ import json
 import os
 from pathlib import Path
 import zipfile
-from types import SimpleNamespace
 
 import pytest
 
 from ot208.machine import OT208Machine
 from ot208.machine import OT208Board
 from ot208.profile import OT208Profile, load_profile
+from ot208_board_helpers import board_machine
 from phoneemu import savestates
 from tests.ot208_state_comparison import compare, fingerprint, _digest
 
@@ -29,9 +29,9 @@ def test_host_routing_preserves_width_and_only_a_claimed_read_precedes_retired_o
     class Retired:
         def read_override(self, *args, **kwargs):
             raise ValueError('ordinary retired owner remains diagnostic')
-    host = SimpleNamespace(profile=SimpleNamespace(), virtual_second_wt_stop_service=Candidate(),
-        virtual_keytone_start=Retired(), cpu=SimpleNamespace(reg=lambda n: 0x12340000 + n),
-        trace=lambda *args, **kwargs: None)
+    host = board_machine(OT208Profile(), registers=lambda n: 0x12340000 + n)
+    host.virtual_second_wt_stop_service = Candidate()
+    host.virtual_keytone_start = Retired()
     board = OT208Board.__new__(OT208Board)
     board.machine = host
     if width == 2:

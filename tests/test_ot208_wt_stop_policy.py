@@ -17,7 +17,14 @@ def test_intrinsic_default_is_strict_and_active_profile_selects_the_approved_pol
 
 
 def test_explicit_strict_override_still_disables_the_approved_active_input():
-    assert replace(active(), wt_stop_policy='strict', keytone_start_policy='strict').wt_stop_policy == 'strict'
+    standalone = OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first',
+                              dsp_policy='boot-peer', playback_ack_policy='virtual-initial-ack')
+    enabled = replace(standalone, wt_stop_policy='virtual-first-stop')
+    assert enabled.wt_stop_policy == 'virtual-first-stop'
+    assert replace(enabled, wt_stop_policy='strict') == standalone
+
+    with pytest.raises(ValueError, match='virtual-second-stop'):
+        replace(active(), wt_stop_policy='strict', keytone_start_policy='strict')
 
 
 @pytest.mark.parametrize('value', [None, True, 0, 'virtual', 'automatic', 'complete'])

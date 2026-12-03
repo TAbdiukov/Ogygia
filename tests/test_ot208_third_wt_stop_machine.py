@@ -4,14 +4,14 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
-from types import SimpleNamespace
 import zipfile
 
 import pytest
 
 from ot208.machine import OT208Machine, OT208Board
-from ot208.profile import load_profile
+from ot208.profile import OT208Profile, load_profile
 from ot208.virtual_wt_stop_service import STOP_PC, STOP_BYTE, CONTROL
+from ot208_board_helpers import board_machine
 from phoneemu import savestates
 from tests.ot208_state_comparison import compare
 
@@ -28,9 +28,9 @@ def test_third_read_routes_before_spent_second_tone_with_exact_width(width):
     class Spent:
         def read_override(self, *args, **kwargs):
             raise ValueError('spent second tone remains diagnostic')
-    host = SimpleNamespace(profile=SimpleNamespace(), virtual_third_wt_stop_service=Third(),
-        virtual_second_keytone_start=Spent(), cpu=SimpleNamespace(reg=lambda n: 0x12340000+n),
-        trace=lambda *args, **kwargs: None)
+    host = board_machine(OT208Profile(), registers=lambda n: 0x12340000 + n)
+    host.virtual_third_wt_stop_service = Third()
+    host.virtual_second_keytone_start = Spent()
     board = OT208Board.__new__(OT208Board)
     board.machine = host
     if width == 2:
@@ -64,11 +64,12 @@ def test_only_claimed_third_control3_bypasses_retired_owners_and_still_authors_e
         def write_override(self, address, size, value, **context):
             calls.append(('authority', address, size, value))
             return True
-    host = SimpleNamespace(virtual_third_wt_stop_service=Third(),
-        virtual_second_wt_stop_service=RetiredStop(), virtual_wt_stop_service=RetiredStop(),
-        virtual_keytone_start=RetiredTone(), virtual_second_keytone_start=RetiredTone(),
-        cpu=SimpleNamespace(reg=lambda n: 0x080DCCA8 if n == 15 else 0x40005C34),
-        trace=lambda *args, **kwargs: None)
+    host = board_machine(OT208Profile(), registers=lambda n: 0x080DCCA8 if n == 15 else 0x40005C34)
+    host.virtual_third_wt_stop_service = Third()
+    host.virtual_second_wt_stop_service = RetiredStop()
+    host.virtual_wt_stop_service = RetiredStop()
+    host.virtual_keytone_start = RetiredTone()
+    host.virtual_second_keytone_start = RetiredTone()
     board = OT208Board.__new__(OT208Board)
     board.machine, board.access, board.dsp_configuration, board.dma, board.sherif = (
         host, lambda *args: None, None, None, Authority())
