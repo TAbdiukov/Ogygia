@@ -90,6 +90,7 @@ def test_native_audio_ownership_diagnostics_stay_out_of_the_window(window, monke
     ui, machine = window
     machine.device_clock = lambda: 100
     machine.board = SimpleNamespace(sherif=SimpleNamespace(counts={'writes': 10}))
+    machine.virtual_keytone_epoch = None
     owner = SimpleNamespace(snapshot=lambda: {
         'request': {'write_ordinal': 10, 'commit_device_tick': 100},
         'native_request_commit': {'device_tick': 100},
