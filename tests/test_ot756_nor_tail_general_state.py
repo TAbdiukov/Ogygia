@@ -105,7 +105,10 @@ def test_old_v6_journal_and_selected_irq_restore_and_resave_without_mutation(con
     if stage.startswith('legacy-'):historical(m,aged=stage=='legacy-aged')
     elif stage.startswith('nested-'):
         historical(m);build_nested_source0(m,POLL)
-        if stage=='nested-retired':
+        if stage=='nested-selected':
+            # This active owner predates the separate native power-byte sample.
+            del m.board.source0_timer.handler['power_native_before']
+        else:
             finish(m)
             # finish retires its last instruction through direct cpu.run.
             # Observe a positive device epoch before projecting the dormant
