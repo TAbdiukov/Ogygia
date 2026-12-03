@@ -48,7 +48,7 @@ def host(monkeypatch):
     m.cpu = CPU(); m.read = read; m.write = write
     m.u32 = lambda address: int.from_bytes(read(address, 4), 'little')
     m.uc = SimpleNamespace(hook_add=hook_add, hook_del=hook_del, emu_stop=lambda: None)
-    m.pending = m.halted = m.device_transaction = None
+    m.pending = m.halted = m.device_transaction = m._startup_settings = None
     m.remapped = True; m.quanta = 12; m.irq_entries = 7
     m.board = SimpleNamespace(interrupts=SimpleNamespace(depth=0),
         timers=SimpleNamespace(elapsed_ticks=384, epochs=12), untouched_cause=0x200)

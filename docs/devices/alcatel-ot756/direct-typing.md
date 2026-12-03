@@ -9,7 +9,8 @@ the real **Enter address** form, and paired205 inserts `example.invalid` after
 its native `http://` prefix while the control remains unchanged. Original
 returns, complete CPU/frame/output restoration, real IRQs and native rendering
 are observed. A real native timer wakes an idle GUI before editing on its own
-stack. HTML toolkit fields retain separate controlled validation; arbitrary
+stack. The URL field also supports a wake while the NOR worker is scanning
+settings after the prefix has been cleared. HTML toolkit fields retain separate controlled validation; arbitrary
 custom fields and complete Unicode coverage remain unaccepted. The
 numeric-contact fallback is shelved.
 
@@ -511,6 +512,46 @@ These earlier captures did not establish URL direct typing. The later211/205
 acceptance below is a separate result; no profile, network result, GUI ownership
 flag, successful function return or editor buffer is fabricated.
 
+
+## Waking the URL editor after clearing the prefix
+
+After the original **Enter address** field was cleared with handset Back,
+the guest eventually put its GUI task into the original indefinite receive.
+The only other completed receive observed in the continuation occurred before
+the GUI blocked. All nine characters of `device:mt` remained queued through
+2,240 more opportunities. A physical cursor contact woke the GUI in the
+comparison run.
+
+**Native observation.** The NOR worker continued through the original
+lower-NOR read return at `00013AAE`, with LR `00013AAF`, a task-owned stack
+`[0314DB38, 0314DF20)` and saved continuation `03B6DBA1`. The copied wrapper
+`[00013A9C, 00013AB8)` matches raw `[00FD2FF8, 00FD3014)`. At the observed
+return the flash was in array mode, the GUI receive was blocked and its
+three animation receipts were `FFFFh`.
+
+**Virtual host-input policy.** When text is queued for native view 346,
+widget 109, the regular adapter may book the same original one-shot GUI
+timer at this NOR read return. It checks the copied wrapper, the caller,
+the worker's task-owned stack and saved return, the idle flash transaction,
+and the complete blocked GUI receive. The original guest timer and scheduler
+own delivery. The NOR worker's CPU and read frame are restored before the
+GUI runs the original insertion and redraw routines. The fallback requires
+no host cursor movement or injected guest text-buffer writes.
+
+The headless continuation uses the external supported image and the original
+Russian and Scarlet settings, with the local test SIM. The cleared editor
+checkpoint SHA-256 is
+`e0465f6718a794536f1dc74b59159a6aaad5e8f96f00ba3ef7e1ebc930d87ad6`.
+Its captured legacy clock uses 32 ticks per opportunity. The headless runner
+uses ordinary work allowances of 1,000 instructions in the NOR writer,
+4,000 elsewhere and 10,000 during active native typing. With this wake,
+the same checkpoint accepted all 9 characters of `device:mt` and all 13
+characters of `device:status` in separate runs. Each run used one original
+timer, completed all character calls and captured the exact editor text.
+The physical Select contact then passed the exact string to the native
+confirmation routine. Internal page rendering was outside these bounded
+confirmation checks. Logs and capture hashes are retained in
+`artifacts/devices/alcatel-ot756/openwave-device-pages-20261203/verified-original/`.
 
 ## Native211 actual URL form and paired205 direct typing
 

@@ -4,6 +4,7 @@ The shared fixture contains no firmware CPU execution. Return declarations
 below verify restoration and refusal, never a native wake/IRQ/UI claim.
 """
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
@@ -55,6 +56,82 @@ def returned_wake(h, timer_id=0x31):
     assert h.m.pending == ('stop', h.a._return_token)
     h.m.pending = None
     assert h.a.after_run(h.a._return_token) == 'budget_exhausted'
+
+
+@pytest.fixture
+def url_nor_return(sleeping_gui):
+    h = sleeping_gui
+    base = module.NOR_STACK
+    sp = base + 0x2F0
+    h.put(h.worker + 0x18, base)
+    h.put(h.worker + 0x1C, module.NOR_STACK_SIZE)
+    h.put(base, module.NOR_TASK_ENTRY)
+    h.put(sp, b'\0' * 4)
+    h.put(sp + 4, module.URL_NOR_CALLER)
+    h.put(sp - 8, b'WAKE-OLD')
+    h.m.cpu.set_reg(13, sp)
+    h.m.cpu.set_reg(14, module.URL_NOR_RETURN | 1)
+    h.m.cpu.set_reg(15, module.URL_NOR_RETURN)
+    h.m.flash = SimpleNamespace(mode='array', pending=None, phase=None)
+    address, offset, size = module.URL_NOR_WRAPPER
+    code = bytes(range(size))
+    h.put(address, code)
+    start, end = module.URL_NOR_CALLSITE
+    caller_offset = start - 0x03000000
+    caller = bytes(range(end - start))
+    h.put(start, caller)
+    image = bytearray(offset + size)
+    image[offset:] = code
+    image[caller_offset:caller_offset + len(caller)] = caller
+    h.a.image = bytes(image)
+    h.target.update(kind='native_editor', view=346, encoding_is_numeric=False)
+    h.worker_sp = sp
+    return h
+
+
+def test_url_nor_return_can_wake_idle_editor_with_original_timer(url_nor_return):
+    h = url_nor_return
+    assert h.a.queue_text('d')['accepted'] == [ord('d')]
+    origin = h.m.cpu.save()
+    frame = h.m.read(h.worker_sp - 8, 16)
+    h.a._boundary(h.m.uc, module.URL_NOR_RETURN, 2, None)
+    assert h.m.pending == ('stop', h.a._begin_token)
+    h.m.pending = None
+    assert h.a.after_run(h.a._begin_token) == 'budget_exhausted'
+    assert len(h.a.pending) == 1 and h.m.cpu.reg(15) == module.GUI_TIMER
+    returned_wake(h)
+    assert h.m.cpu.save() == origin
+    assert h.m.read(h.worker_sp - 8, 16) == frame
+    assert len(h.a.pending) == 1 and h.a.wake_pending == 0x31
+    assert h.a.recent[-1]['nor_read_frame_preserved']
+    assert h.a.counts['completed'] == 0
+
+
+@pytest.mark.parametrize('change', ('other-view', 'wrapper', 'caller-code', 'caller-frame',
+                                    'unreturned-call', 'busy-flash', 'gui-running', 'shallow-stack'))
+def test_url_nor_return_requires_native_read_and_sleeping_url_owner(url_nor_return, change):
+    h = url_nor_return
+    if change == 'other-view':
+        h.target['view'] = 93
+    elif change == 'wrapper':
+        h.put(module.URL_NOR_RETURN, b'\xff')
+    elif change == 'caller-code':
+        h.put(module.URL_NOR_CALLSITE[0], b'\xff')
+    elif change == 'caller-frame':
+        h.put(h.worker_sp + 4, module.URL_NOR_CALLER + 2)
+    elif change == 'unreturned-call':
+        h.m.cpu.set_reg(14, module.URL_NOR_RETURN - 2 | 1)
+    elif change == 'busy-flash':
+        h.m.flash.pending = object()
+    elif change == 'gui-running':
+        h.put(h.tcb + 0x29, 0, 1)
+    elif change == 'shallow-stack':
+        h.m.cpu.set_reg(13, module.NOR_STACK + 0x100)
+    assert h.a.queue_text('d')['accepted']
+    original = h.m.cpu.save()
+    assert not h.a.begin()
+    assert h.m.cpu.save() == original and not h.writes
+    assert h.a.active is None and len(h.a.pending) == 1
 
 
 def test_small_worker_borrows_only_original_timer_without_consuming_character(sleeping_gui):

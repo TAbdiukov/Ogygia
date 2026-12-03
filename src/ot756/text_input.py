@@ -4,7 +4,8 @@ Explicit host input compatibility, not an extra physical keypad. Calls run
 at the GUI task's completed original receive join, with its real task-owned
 frame and output preserved; this join need not have blocked in a wait. An idle
 GUI can receive an original one-shot timer message, produced on another proved
-task's completed receive, before editor APIs run on the GUI's larger stack.
+task's completed receive or the URL editor's proved NOR read continuation.
+Editor APIs still run on the GUI's larger stack.
 Browser text uses the original queued-character producer; its own native
 worker consumes and renders accepted guest-owned events. Custom editor mode
 ownership remains separate.
@@ -23,6 +24,8 @@ from phoneemu.firmware import FirmwareImage
 from phoneemu.savestates import CP15, export_context
 from .gui_wake import (GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS, GUI_TIMER_RECEIPTS, WAKE_CODE,
                        COPIED_TIMER_CODE, blocked_gui, timer_packet)
+from .nor_byte_tail import (ENTRY as NOR_TASK_ENTRY, STACK_BASE as NOR_STACK,
+                            STACK_SIZE as NOR_STACK_SIZE)
 from .text_targets import (_ram, focused_text_target, BROWSER_PRIORITY_QUEUE,
                            BROWSER_DISPATCH_BUSY)
 
@@ -31,6 +34,10 @@ BROWSER_POST = 0x03EC2710
 IMAGE_SHA256 = 'fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880'
 COMMIT, INSERT, REFRESH = 0x03E60E76, 0x03E62D4E, 0x03DF4A24
 BOUNDARY = 0x0001B930
+URL_NOR_RETURN = 0x00013AAE
+URL_NOR_CALLER = 0x03B6DBA1
+URL_NOR_CALLSITE = (0x03B6DB94, 0x03B6DBA4)
+URL_NOR_WRAPPER = (0x00013A9C, 0x00FD2FF8, 0x1C)
 TCB_CURRENT, NATIVE_DEPTH = 0x2D30, 0x2D35
 # Half-open original spans include literal pools and complete primary paths.
 # Selected descriptor, editor, receive, and timer paths are checked again before
@@ -113,6 +120,8 @@ class NativeTextInput:
                      + tuple((a, raw[offset:offset+size]) for a, offset, size in COPIED_CODE))
         self.boundary_hook = machine.uc.hook_add(UC_HOOK_CODE, self._boundary,
                                                 begin=BOUNDARY, end=BOUNDARY)
+        self.url_wake_hook = machine.uc.hook_add(UC_HOOK_CODE, self._boundary,
+                                                begin=URL_NOR_RETURN, end=URL_NOR_RETURN)
         _owners[machine] = ref(self)
 
     @property
@@ -193,10 +202,11 @@ class NativeTextInput:
 
     def _safe_boundary(self):
         m, cpu = self.machine, self.cpu
+        pc = cpu.reg(15)
         from .native_at import borrowed as at_borrowed
         from .file_transfer import borrowed as file_borrowed
         if (file_borrowed(m) or at_borrowed(m) or not self.supported or m.remapped is not True or m.halted is not None
-                or cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != BOUNDARY
+                or cpu.cpsr & 0x3F != 0x33 or pc not in (BOUNDARY, URL_NOR_RETURN)
                 or m.device_transaction is not None or m.pending is not None
                 or self._integer(NATIVE_DEPTH, 1) != 0
                 or self._integer(0x2D34, 1) != 0 or m.board.interrupts.depth != 0):
@@ -211,6 +221,8 @@ class NativeTextInput:
         size = int.from_bytes(tcb_bytes[0x1C:0x20], 'little')
         if not 0 < size <= 0x100000:
             return None
+        if pc == URL_NOR_RETURN:
+            return self._url_nor_wake(tcb, sp, base, size, pool, count, stride)
         gui_task = self._integer(base, 4) == GUI_ENTRY
         reserve = self.STACK_RESERVE if gui_task else self.WAKE_STACK_RESERVE
         if (base+reserve > sp
@@ -252,8 +264,46 @@ class NativeTextInput:
                     kind='editor' if gui_task else 'gui_wake', gui=gui,
                     timer_packet=packet)
 
+    def _url_nor_wake(self, tcb, sp, base, size, pool, count, stride):
+        # The URL task can go to sleep after the only other completed receive.
+        # A completed original NOR read gives the timer producer a short
+        # workspace while that worker continues scanning. The GUI still owns
+        # insertion and drawing, and its actual blocked receive is required.
+        if not self.pending or getattr(self, 'wake_pending', None) is not None:
+            return None
+        requested = self.pending[0]['target']
+        if (requested.get('kind'), requested.get('view'), requested['id']) != ('native_editor', 346, 109):
+            return None
+        m = self.machine
+        if ((base, size) != (NOR_STACK, NOR_STACK_SIZE)
+                or self._integer(base, 4) != NOR_TASK_ENTRY
+                or self.cpu.reg(14) != URL_NOR_RETURN | 1
+                or base + self.WAKE_STACK_RESERVE > sp or sp + 8 > base + size
+                or m.flash.mode != 'array' or m.flash.pending is not None or m.flash.phase is not None
+                or any(self._integer(a, 2) != 0xFFFF for a in GUI_TIMER_RECEIPTS)):
+            return None
+        if not self._url_nor_code_matches():
+            return None
+        frame = self._read(sp, 8, 4)
+        if int.from_bytes(frame[4:], 'little') != URL_NOR_CALLER:
+            return None
+        gui = self._blocked_gui(pool, count, stride)
+        if gui is None or gui['tcb'] == tcb:
+            return None
+        self._read(sp - self.WAKE_STACK_RESERVE, self.WAKE_STACK_RESERVE, 4)
+        return dict(tcb=tcb, sp=sp, base=base, size=size, frame=frame, output=None,
+                    reserve=self.WAKE_STACK_RESERVE, kind='gui_wake', gui=gui,
+                    timer_packet=None)
+
+    def _url_nor_code_matches(self):
+        address, offset, extent = URL_NOR_WRAPPER
+        start, end = URL_NOR_CALLSITE
+        raw_base = 0x03000000
+        return (self.machine.read(address, extent) == self.image[offset:offset + extent]
+                and self.machine.read(start, end - start) == self.image[start - raw_base:end - raw_base])
+
     def _retained_owner(self, owner):
-        """Reprove captured receive data without treating live API registers as it."""
+        """Reprove the interrupted task and its frame without the API registers."""
         m = self.machine
         if (self._integer(TCB_CURRENT, 4) != owner['tcb']
                 or self._integer(NATIVE_DEPTH, 1) != 0
@@ -261,9 +311,12 @@ class NativeTextInput:
                 or m.board.interrupts.depth != 0
                 or self._integer(owner['tcb']+0x18, 4) != owner['base']
                 or self._integer(owner['tcb']+0x1C, 4) != owner['size']
-                or self._read(owner['sp'], 32, 4) != owner['frame']
-                or self._read(owner['output'], 12, 4) != owner['native_output']):
-            raise Trap('OT756 native receive owner/frame/output changed during input')
+                or self._read(owner['sp'], len(owner['frame']), 4) != owner['frame']
+                or (owner['output'] is not None
+                    and self._read(owner['output'], 12, 4) != owner['native_output'])):
+            raise Trap('OT756 native owner/frame/output changed during input')
+        if owner['output'] is None and not self._url_nor_code_matches():
+            self._fail_active('OT756 original URL NOR continuation changed during input; reset required')
         packet = owner['timer_packet']
         if (packet is not None
                 and self._read(packet['address'], 24, 4) != packet['signature']):
@@ -386,10 +439,11 @@ class NativeTextInput:
     def _fail_active(self, reason):
         _unfinished[self.machine] = reason
         self.machine.halted = reason
-        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'guard_hook', None)):
+        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'url_wake_hook', None),
+                     getattr(self, 'guard_hook', None)):
             if hook is not None:
                 self.machine.uc.hook_del(hook)
-        self.return_hook = self.boundary_hook = self.guard_hook = None
+        self.return_hook = self.boundary_hook = self.url_wake_hook = self.guard_hook = None
         raise Trap(reason)
 
     def _wake_guard(self, uc, address, size, data):
@@ -558,8 +612,11 @@ class NativeTextInput:
         row = dict(kind=work['kind'], ticks=self.machine.board.timers.elapsed_ticks,
                    native_call_opportunities=self.machine.quanta-work['started_quanta'],
                    native_irq_entries=self.machine.irq_entries-work['started_irqs'],
-                   full_cpu_restored=True, receive_frame_preserved=True,
-                   receive_output_preserved=True)
+                   full_cpu_restored=True)
+        if work['owner']['output'] is not None:
+            row.update(receive_frame_preserved=True, receive_output_preserved=True)
+        else:
+            row['nor_read_frame_preserved'] = True
         if work['kind'] == 'gui_wake':
             row['native_timer_id'] = work['native_timer_id']
             self.counts['wake_completed'] += 1
@@ -608,9 +665,10 @@ class NativeTextInput:
             if self.machine.halted is None:
                 self.machine.halted = 'OT756 native typing interrupted before its real return; reset required'
         self.cancel_pending()
-        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'guard_hook', None)):
+        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'url_wake_hook', None),
+                     getattr(self, 'guard_hook', None)):
             if hook is not None: self.machine.uc.hook_del(hook)
-        self.return_hook = self.boundary_hook = self.guard_hook = None
+        self.return_hook = self.boundary_hook = self.url_wake_hook = self.guard_hook = None
         owner = _owners.get(self.machine)
         if owner is not None and owner() is self:
             del _owners[self.machine]
