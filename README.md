@@ -1,5 +1,7 @@
 # Original-firmware phone emulator
 
+[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/tabdiukov)
+
 Run original LG W5200 and Alcatel ARM/Thumb firmware, including its bootstrap,
 RTOS, menus and graphics. CPU execution and the host window are shared; each
 phone owns its hardware model and compatibility policies. Supply your own
