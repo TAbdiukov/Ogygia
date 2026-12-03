@@ -59,7 +59,11 @@ def test_grid_refuses_boolean_or_float_quantities(call,args):
 
 
 def test_legacy_snapshot_and_policy_identity_are_unchanged(controlled_library):
-    m=controlled_library;old=asdict(m.profile);del old['virtual_frame_timebase'];del old['virtual_sound'];del old['virtual_epoch_policy']
+    m = controlled_library
+    old = asdict(m.profile)
+    for key in ('virtual_frame_timebase', 'virtual_sound', 'virtual_epoch_policy',
+                'virtual_boot_accessory', 'virtual_voltage_adc', 'virtual_uart_clock_multiplier'):
+        del old[key]
     assert m.profile.snapshot()==old
     assert OT756Profile().snapshot()==OT756Profile(virtual_frame_timebase=LEGACY).snapshot()
     before=state.configuration(m);variants=state.configuration_variants(m)
