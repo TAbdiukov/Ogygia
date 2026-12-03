@@ -177,12 +177,15 @@ def test_clock_policy_binds_current_state_and_rejects_absent_or_other_factor():
     machine = SimpleNamespace(profile=profile, firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     config = state.configuration(machine)
-    assert state.configuration_variants(machine) == ()
-    for other in (1, 2, 64):
-        changed = deepcopy(config)
-        changed['profile'] = replace(profile, virtual_uart_clock_multiplier=other).snapshot()
-        identity = dict(_identity(machine, state), configuration_sha256=sha256(_json(changed)).hexdigest())
-        assert not _matches_identity(machine, state, identity)
+    previous, = state.configuration_variants(machine)
+    assert previous == state._before_baseline_jpeg_configuration(config)
+    assert previous['profile'] == config['profile']
+    for compatible in (config, previous):
+        for other in (1, 2, 64):
+            changed = deepcopy(compatible)
+            changed['profile'] = replace(profile, virtual_uart_clock_multiplier=other).snapshot()
+            identity = dict(_identity(machine, state), configuration_sha256=sha256(_json(changed)).hexdigest())
+            assert not _matches_identity(machine, state, identity)
 
 
 def test_scaled_clock_upper_bound_and_mistyped_live_policy_are_rejected(clock_board):
