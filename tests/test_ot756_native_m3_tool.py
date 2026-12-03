@@ -206,6 +206,9 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
         model_id = 'alcatel-ot756'
         milestones = {'RUNTIME_RELOCATION': True}
         def __init__(self, *args, **kwargs):
+            self.flash = SimpleNamespace(sectors={}, read_only=False)
+            self.uc = SimpleNamespace(hook_add=lambda *args, **kwargs: 1,
+                                      hook_del=lambda handle: None)
             calls.append(('construct', kwargs))
         def run(self, quanta):
             calls.append(('ordinary_run', quanta)); return 'RUNTIME_RELOCATION'
@@ -218,6 +221,7 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
     monkeypatch.setattr(at_module, 'at_requests', lambda *a, **k: [])
     monkeypatch.setattr(host_module, 'load_host_settings', lambda *a, **k:
         {'allow_any_input': False, 'timing_mode': 'deterministic'})
+    monkeypatch.setattr(cli.startup_settings, 'preference_path', lambda: tmp_path/'startup.json')
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
         SimpleNamespace(path=firmware, sha256='a'*64, data=b'not executable'))
     monkeypatch.setattr(cli, 'load_runtime_profile', lambda *a, **k:
