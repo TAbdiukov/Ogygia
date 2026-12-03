@@ -193,7 +193,7 @@ No playable frame, causal game input or clean game exit is claimed.
 at original `000164B4`: a unary `C0` on the second controller descriptor was
 incorrectly parsed as an ADC command. The [routing fix](serial-evidence.md#full-battery-routing-and-native147-blocker)
 passes focused controlled checks; native replay from healthy147p16 remains
-**NOT_RUN** at the user's requested stopping point. Full regression is deferred.
+**NOT_RUN** at the user's requested stopping point.
 
 Ignored `hle-investigation/native147-semantic-audit/closed-vm-p0-p16-proof.json`
 SHA-256 is `f310d56fcc73f4ee8d2266ba50001fa8d0b777fd116ecd47ce90e3ebbd22be7d`.
@@ -221,7 +221,7 @@ callback. No physical key is supplied by this leg.
 This establishes title display only. Causal gameplay input, a playable scene,
 audio behavior and native `destroyApp`/menu return remain unverified. Native
 quickening and loaded method identities do not establish the complete opened
-package's byte identity. M6 remains incomplete; full regression is deferred.
+package's byte identity. M6 remains incomplete.
 
 The ignored evidence is under `hle-investigation/`:
 

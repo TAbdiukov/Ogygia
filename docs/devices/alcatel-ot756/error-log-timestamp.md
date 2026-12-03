@@ -216,7 +216,7 @@ concerns only the separate finite-stack archive collision. The316 proof is
 SHA-256 `2f83f34f73846216b3d46fdc5f1df20258d8a31723508b0419da5d7eec78dcd4`.
 It distinguishes timestamp retirement from a standalone whole-wrapper return.
 Final power-off and durable storage evidence belong to the
-[physical shutdown record](runtime-errors-and-power.md). Full regression remains deferred.
+[physical shutdown record](runtime-errors-and-power.md).
 
 ## Source1 caller and corrected-clock continuation
 
@@ -237,7 +237,7 @@ wrapped an original-code guard rejection as `ValueError`. The two checks were
 corrected to retain that exception type and all protected-state assertions;
 115r2 passed both. All 153 distinct selected cases passed across those runs;
 they are not two independent complete runs. The original failure report is
-preserved. Full regression remains deferred.
+preserved.
 
 Native260 normally restored healthy native254 `progress-0003` at quantum84,992
 without contacts or retiming. Both original primary/ring pairs published frame
@@ -500,10 +500,8 @@ Summary SHA-256:
 `6fab6b843eb1a51dc64d379fc17d43aa4919558d0b36e493d9a697a615ebc592`;
 run-manifest SHA-256:
 `4eb5375306c2ed61ee99f30b88152d1540506d7587d55bfb2a09b0d0ccc253e7`.
-This is a restored continuation with virtual clock input, not a fresh complete
-boot, new LCD surface, No-SIM/Home/SIM result or G1 pass. Focused checks and
-incremental commits are authorized; full regressions are deferred for the next
-two milestones.
+This capture verifies the restored logger continuation with an explicit
+virtual clock input. [Verified boot scope](OT756_STATUS.md)
 
 Sources: [component](../../../src/ot756/error_log_timestamp.py),
 [Board](../../../src/ot756/board.py),

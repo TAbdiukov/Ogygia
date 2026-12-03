@@ -87,9 +87,8 @@ Its manifest, bounded trace and capture are under ignored model artifacts
 lineage, not a new cold-reset acceptance run.
 
 **UNKNOWN:** DSP job execution, further reply semantics, No-SIM/Home rendering
-and SIM insertion. The LCD remains the original logo. M4 remains partial.
-Full regression remains deferred at the user's request; selected validation
-is recorded with the completed batch, without promoting old skipped coverage.
+and SIM insertion in this mailbox capture. The LCD remains at the original
+logo. [Verified startup and SIM routes](OT756_STATUS.md)
 
 Later081's timer-node restriction and083's callback-LR restriction are repaired
 as described in [Source0 availability](source0-mailbox-availability.md). Normal

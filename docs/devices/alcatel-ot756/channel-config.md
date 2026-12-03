@@ -249,7 +249,7 @@ bounded polling optimization is enabled; actual entry counts are not comparable
 to an unoptimized run as completed work. There are144 completed native NOR
 operations, none pending, and no new LCD pixels or finalization errors.
 Neither these fixtures nor069 establish No-SIM, Home, SIM insertion or physical
-channel behavior. Full regression remains deferred.
+channel behavior.
 
 ## Later native C0/C4/D0 helper readback
 
@@ -326,4 +326,4 @@ The following035E/0300/00D0 trigger is accepted; whole **FAIL1** at37959Q is
 a separate mailbox queue-growth check, PC00010EA6/LR03B7EB09/SP0314C140.
 No new LCD samples or finalization errors occur. The other four helpers remain
 controlled-fragment coverage; no native C4/D0 use is claimed by073. No-SIM,
-Home and physical channel behavior remain unverified; full regression remains deferred.
+Home and physical channel behavior remain unverified.

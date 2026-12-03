@@ -47,7 +47,15 @@ Global tree stability is false because other work continued; endpoint/state and
 all three selected fixture hashes are unchanged in the scoped audit. Report
 SHA-256 `b10aac2f81960fd1ddc64b15ffd7b2cafe24ac1dcf96c18027092e16fe13a7d2`;
 scoped audit `1b861e4483547907e01a197a09ff9e7884195cc52e2e3340e470dcaac9aff74e`
-under ignored `artifacts/shared/ot756-port/`. Full regression remains deferred.State047 separately passes134 checks (11 new plus123 retained), no failures,errors or skips,192.49 console/193.1095 host seconds. Its original globalchanged-tree flag remains false for stability, with scoped model files fixed.The report SHA-256 is`34ad42ca3c79d4d362545324af15f4b92383fd066b62da6334da6592cbe72861`.These selections close212 distinct checks across separate78/134 runs, not arepository-wide gate. No old configuration or guest state is rewritten.
+under ignored `artifacts/shared/ot756-port/`.
+
+State047 separately passes134 checks (11 new plus123 retained), no failures,
+errors or skips,192.49 console/193.1095 host seconds. Its original global
+changed-tree flag remains false for stability, with scoped model files fixed.
+The report SHA-256 is
+`34ad42ca3c79d4d362545324af15f4b92383fd066b62da6334da6592cbe72861`.
+These selections close212 distinct checks across separate78/134 runs, not a
+repository-wide gate. No old configuration or guest state is rewritten.
 
 ## Historical v1 admission and evidence
 
@@ -158,9 +166,7 @@ errors or skips in6.6269588 host seconds, unchanged current fingerprint
 `m4-nor-property-selected-provenance.json` records those6 current passes and41
 prior byte-identical remaining checks. This is composed coverage, **not47
 newly rerun passes**, and the original failure remains evidence. Reports are
-ignored under `artifacts/shared/ot756-port/`; full regression was deferred at
-that checkpoint. These batches supply no completed full-suite result; see
-[validation status](OT756_STATUS.md) for the broader scope.
+external. [Firmware regression](validation.md) records the complete suite.
 
 ## Closed native003 and native004 continuation
 

@@ -105,8 +105,7 @@ reports are under `artifacts/shared/ot756-port/`. The model tests are
 Native051 is **BUDGET_EXHAUSTED exit2**, not an available-link pass. Native052
 continues its retained-NOR reset and **FAILS** on a bootstrap NOR-writer owner
 guard before the available probe.
-Full regression is user-deferred for the next three to four milestones. No
-reset-to-No-SIM, Home or physical timing result is established here.
+That reset capture ends at the NOR ownership guard. [Verified boot scope](OT756_STATUS.md)
 
 ## Native available initialization and the reply-clear repair
 
@@ -248,7 +247,7 @@ passes **44/0FAIL/0ERROR/0SKIP** (21 mode and23 transport) in51.0882196host
 seconds, unchanged fingerprint
 `6f5e828fa329a03abc666a6acf1df60fe686aa892146e60f7af29934c2edd0c8`.
 The13 state and100 NOR passes in006 retain their separate earlier fingerprint;
-they are not a fresh157-case run on007. Full regression remains deferred.
+they are not a fresh157-case run on007.
 
 ### Native causal-mode replay and later boundary
 

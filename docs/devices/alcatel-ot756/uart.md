@@ -220,7 +220,6 @@ Those early controlled fragments and TCP-byte checks predate the native AT
 acceptance below; they do not establish a fresh boot-to-UART or optical peer.
 The handler fixtures declare task/ring allocations, in-service masks and ARM
 frames; they do not claim a natural UART vector entry or architectural unwind.
-Full regression remains deferred.
 
 ## Native Infrared receive-drain admission
 
@@ -253,7 +252,7 @@ they do not establish completion of the full physical Infrared scenario.
 The combined runtime/test fingerprint stayed
 `efe0b75c139b5ffe56729f348058a10ee386b9d6dcf54444d4ed7468da79afee`.
 The report SHA-256 is
-`f0b02be264bd15fd606733a6561e287e28c1abfb19f0d3f1373a56d0b270c9ea`. Full regression remains deferred.
+`f0b02be264bd15fd606733a6561e287e28c1abfb19f0d3f1373a56d0b270c9ea`.
 
 
 ## Original wired AT and force-checkbox acceptance
@@ -339,5 +338,4 @@ The 253 executable fingerprint is
 the loaded native helper SHA-256 remains
 `2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
 The final metadata-only 110-r3 selection passes all five registry/adapter/channel
-checks with no failures, errors or skips. Full regression remains deferred for
-this milestone.
+checks with no failures, errors or skips. [Firmware regression](validation.md)

@@ -405,7 +405,7 @@ No-SIM/Home/new LCD pixels, physical DSP timing and complete boot remain unprove
 [Restricted idle-state compatibility](saved-boot-progress.md) permits the old
 pre-DSP checkpoint through the normal loader. New progress archives preserve
 the native publication, retired timer history and the complete guest state;
-they are not NOR-only persistence tests. Full regression is still deferred.
+[Durable settings](settings-evidence.md) has separate NOR-only reboot evidence.
 
 ## Native NOR exclusion wait and A8 reply evidence
 
@@ -604,7 +604,7 @@ sidecarSHA `570ef521b2985eee3cdf18baea6df3fcec39e632be40a11e225351179508536a`.
 Whole028 is **BUDGET_EXHAUSTED2**, not boot completion. Read-only029 normally
 loads it and captures the next port context without guest/time changes.
 LCD remains the20480-cell logo; No-SIM/Home, insertion and settings durability
-are unobserved. Full regression remains explicitly deferred.
+are unobserved in this capture.
 
 Selected retained validation `mailbox-selector-second-retained-003.json` passes
 **143PASS/0FAIL/0ERROR/0SKIP** in170.79 console/171.6120422 host seconds on
@@ -638,7 +638,7 @@ transaction and37 Source0 cases. The unchanged tested fingerprint is
 This overlaps previous selections. The initial one-case fixture used mode1929;
 the corrected original AFD2 entry selects192A and passes the complete14.
 Native032 predates the new fixture; its production sources are unchanged.
-Full regression remains deferred. No-SIM/Home and SIM insertion remain unproved.
+No-SIM/Home and SIM insertion remain unproved.
 
 ## Available-startup second enqueue ABI
 
@@ -691,8 +691,7 @@ has initialized. Whole066 FAILS on a host Trace keyword collision during the
 original external reset pin write; it is not a guest mailbox failure. The
 [trace-only repair and native067](external-link.md#native-reset-trace-and-later-register-boundary)
 continue through the reset callback and command67 reply. The hardware LCD
-remains the original logo. Full regression remains deferred; No-SIM/Home and
-insertion remain unobserved.
+remains at the original logo in this capture.
 
 ## Parameterized native035E transmission
 
@@ -772,8 +771,7 @@ as publication5/wire7, hardware header0306/strobe0101 and readyACK4; RX remains
 retired at2. The queue/native producer contract therefore progresses on the
 actual available startup path. Whole071 remains FAIL1 at a later channel C0
 read in B2BC78, with no finalization errors and an unchanged global fingerprint.
-The LCD still shows the original logo. Full regression remains deferred and
-No-SIM/Home/SIM insertion remain unproved.
+The capture ends with the original logo on the LCD.
 
 ## Native035E shadow-copy ABI
 
@@ -803,7 +801,7 @@ The global tree is unchanged at fingerprint
 `36c878f9e85416dc35dc345b0c9502baf05216347847e8703057eb1eacf61662`.
 Its exact command, source/test hashes and XML/log hashes are recorded in
 `artifacts/shared/ot756-port/mailbox-shadow-producer-focused-20261021-014.json`.
-This overlaps earlier selections; full regression remains deferred.
+This overlaps earlier selections.
 
 **CONFIRMED — native073:** ordinary071p1 continuation passes the later channel
 C0 route and accepts native generation5's035E/0300/00D0 trigger. At its stop,
@@ -872,7 +870,7 @@ unchanged at fingerprint
 `2862443e4879e6c4467158c4c7f3cd14e8207eeef4ebb3aa1f10ddcc618b5891`.
 Exact command/source hashes and XML/log hashes are recorded in
 `artifacts/shared/ot756-port/mailbox-committed-prefix-focused-20261021-015.json`.
-This overlaps earlier selections; full regression remains deferred.
+This overlaps earlier selections.
 
 **CONFIRMED — native075:** normal073p4 continuation supplies that missing
 runtime evidence. Native IRQ handling publishes and ACKs035E/0300/00D0 as

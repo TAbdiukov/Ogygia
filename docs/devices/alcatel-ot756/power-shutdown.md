@@ -89,7 +89,7 @@ Report095 runs **only that repaired case**, with **1PASS/0FAIL/0ERROR/0SKIP**
 and unchanged final fingerprint
 `aa12960690917d04b2835ac53a449c96d7da66cb2b64b533d93ec51b64769b48`.
 The other73 passes were retained, not rerun under a claimed final full gate.
-Full repository regression remains deferred.
+[Firmware regression](validation.md) records the complete suite.
 
 ## Evidence index
 

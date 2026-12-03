@@ -106,7 +106,7 @@ The keypad source SHA-256 is
 Policy `ot756-matrix-contact-edge-irq2-v2`, saved fields, profile and archive
 identity are unchanged; there is no migration, new event or load-time arming.
 Physical acknowledgement and fresh-storage full-boot acceptance remain
-separate. Full regression remains deferred.
+separate.
 
 **CONFIRMED — native fresh-reset run140 with virtual board policies:** the
 tested fix passes the earlier startup-release stop from actual PC zero/CPSR
@@ -202,8 +202,7 @@ leave a valid coalesced latch to save.
 
 **201 distinct selected checks pass**, with no errors, skips or unresolved
 failed identity: 96 keypad/startup checks, 42 current-state checks and 63
-historical catalog/archive checks. This is focused coverage; full repository
-regression remains deferred. Reports under ignored
+historical catalog/archive checks. Reports under ignored
 `artifacts/shared/ot756-port/` retain exact commands, external firmware path,
 selectors, source pins and associated XML identities. Pytest uses
 `-p no:faulthandler`.

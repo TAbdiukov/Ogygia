@@ -1,80 +1,68 @@
 # Alcatel OT-756
 
-Run the supported original OT-756 firmware through its native reset, RTOS,
-Home, menus and selected applications. This model is primarily for development
-and investigation: recorded routes can take multiple seconds per frame.
-Start here for operation; use [compatibility status](OT756_STATUS.md) for
-acceptance boundaries and the [evidence index](#evidence-index) for details.
-
 ## Status and scope
 
-| Feature | Evidenced behavior | Main limits |
-| --- | --- | --- |
-| Startup and menus | Original reset to Home, No-SIM output, local test SIM, physical menu navigation | Virtual board/HLE policies; incomplete application and timing coverage |
-| Display and input | Native LCD writes, 24 handset contacts, optional number/SMS/browser-URL typing | Physical panel/matrix wiring inferred; separate HTML-field input has controlled coverage only |
-| Settings and storage | Native language selection and NOR-only cold restart to English Home | Other settings need their own persistence evidence |
-| File import | Interfacing menu sends images, sounds and Java JARs through native APIs, with transfer progress and firmware rejection handling; nonblank JPEG displayed after NOR-only reboot | Bounded names/types; baseline JPEG decoding; [recorded native import/view and reboot scope](file-transfer.md); [JBlend protocol and evidence](jar-transfer-evidence.md) |
-| Java apps | Original installer registers Actraiser; independent NOR-only reboot retains it in JBlend's All view and reaches its title/New Game menu | At the recorded settings, level loading exhausts the original Java heap and returns to the catalogue; gameplay unavailable; [native OOM evidence](jar-transfer-evidence.md#confirmed-baseline-out-of-memory-exit) |
-| Games | Gulo's Tale first-level exit through native game logic with position/countdown shortcuts | Unassisted play, later levels and clean game exit unverified |
-| Photo and Video | Blank capture, native JPEG rendering or H.263 encoding, temporary-capture discard, exit and physical reopen | Saved-route evidence; album durability and general playback unverified; no host camera |
-| Sound | Best-effort MIDI/WAVE, original uploads/completions, direct auditions and track replacement | Approximate voices; phone sound-menu/Java-player starts unverified; no live MP3/AMR decoder or confirmed MP4 playback |
-| Serial and Infrared | Native wired AT basic/recovery sequence, raw UART ports, native Infrared controls | Broader AT commands and optical transfer unverified or unsupported |
-| Calls | Native no-SIM SOS screen and Hands-Free switch | No cellular service or speech audio |
-| Lifecycle | Save/load, reset retaining completed NOR, recorded physical-key shutdown with retained host window | Exhaustive lifecycle and uninterrupted cold-to-off acceptance unverified; active GIF snapshots refuse safely |
+The supported OT-756 firmware runs its original reset, RTOS, Home and selected
+applications. The emulator provides documented virtual board inputs and
+services. Some native screens take multiple host seconds to advance.
+[Compatibility status](OT756_STATUS.md) · [Performance evidence](performance.md)
 
-Acceptance belongs to the image, source revision, settings and scenario recorded
-in each evidence page. Historical reset-to-Home acceptance and corrected-clock
-lifecycle stages have different scopes. A saved camera continuation or a package
-smoke check does not establish a fresh full boot. No clean full-suite result covers
-all implemented changes; see [validation status](OT756_STATUS.md#validation-records).
+- **Home and input.** Native Home, menus with physical contacts and selected
+  returns have firmware-backed results. Optional direct typing uses the
+  original number, SMS and Openwave address editors.
+  [Home](home-acceptance.md) · [Menus](menu-leaf-type.md) · [Direct typing](direct-typing.md)
+- **Settings and media.** English selection, an imported nonblank JPEG and
+  Actraiser's catalogue registration each survive their verified NOR-only
+  restart. Playable Java titles need their own evidence.
+  [Language persistence](settings-evidence.md) · [File transfer](file-transfer.md) · [JBlend](jar-transfer-evidence.md)
+- **Camera and sound.** The virtual blank sensor supports the recorded native
+  Photo and Video capture, review, discard and reopen paths. MIDI and WAVE
+  playback are best effort. Live MP3/AMR decoding and MP4 playback are outside
+  the verified emulator routes.
+  [Photo](camera.md) · [Video](video-camera.md) · [Sound](sound.md)
+- **Communication and lifecycle.** The local test SIM supports its native
+  initialization routes. Wired AT, raw UART, Infrared controls, SOS and
+  Hands-Free have separate evidence. Cellular service, connected speech and
+  optical IrDA peers remain unsupported. Complete save states, reset and a native held-End
+  shutdown have recorded support.
+  [SIM](sim-card.md) · [UART](uart.md) · [Infrared](infrared.md) · [Calls](calls.md) · [Power](runtime-errors-and-power.md)
 
 ## Run and configuration
 
-Follow the [project setup instructions](../../../README.md#run-and-configuration)
-for 64-bit CPython 3.11+ or use a complete packaged distribution. Supply the
-external firmware; filenames and extensions do not select a device. The supported
-raw image is 16,777,216 bytes with SHA-256:
-
-```text
-fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880
-```
-
-From the repository root:
+Use 64-bit CPython 3.11 or later with the repository dependencies, or a complete
+packaged distribution. Supply the external original 16,777,216-byte image
+with SHA-256 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+Content detection selects the model automatically. The explicit selector is
+`--machine alcatel-ot756`. [Project setup](../../../README.md#quick-start)
 
 ```powershell
 $env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --output artifacts/devices/alcatel-ot756/my-phone
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --output C:\captures\ot756
 ```
 
-Exact-image detection selects OT-756 and its model-owned HLE defaults without a
-JSON file. `--machine alcatel-ot756` selects it explicitly. Omit `--sim` for
-no-SIM startup. **SIM** or F9 changes the local test card through a restart;
-card insertion does not provide cellular registration.
+Omit `--sim` to boot without a card. **SIM** or F9 changes the local card and
+restarts the phone. Use a separate `--nvram` path if you change the output
+directory and need to retain the same storage.
 
-Windowed runs have no work limit by default. Headless runs default to 10,000
-opportunities, which can end before Home. Use a named output directory to keep
-captures, and choose a longer budget when investigating startup:
+A windowed launch has no default work limit. Headless launches default to
+10,000 opportunities, which can end before Home. Use `--max-quanta 0` for an
+unlimited budget or choose a finite budget for a capture.
 
 ```powershell
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --headless --fresh-nvram --max-quanta 160000 --lcd-capture --output artifacts/devices/alcatel-ot756/cold-capture
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --headless --fresh-nvram --max-quanta 160000 --lcd-capture --output C:\captures\ot756-cold
 ```
 
-This captures a bounded run; it does not automatically classify Home acceptance.
-`--max-quanta 0` removes the limit. Console progress reports work and native stage
-notices, without inspecting the display. Exit 0 means the requested stop or
-completion, 1 a diagnostic, 2 budget exhaustion, and 130 interruption.
-When an uncaught Java exception stops JBlend, the terminal reports the
-exception and available VM context. See [JBlend console reporting](runtime-errors-and-power.md#jblend-exception-exits-in-the-console).
+That command captures a bounded run. Home acceptance requires observing the
+native initializer's return and stable LCD output. Exit 0 means the requested
+stop completed, 1 a diagnostic, 2 budget exhaustion and 130 interruption.
+[Home acceptance](home-acceptance.md) · [Console progress](console-progress.md)
 
-The runtime defaults use `counter32768`, `instruction-budget`, `quantum=2000`
-and four raw ticks per device epoch. These are virtual units, without a known
-physical oscillator frequency. Optional JSON `--config` fields override runtime
-defaults; explicit `--quantum` wins. `--legacy-clock` selects `legacy1024`,
-`legacy-yields`, `quantum=1000` and 32 ticks, with an explicit `--quantum` still
-taking precedence. Diagnostic constructors and the milestone validator use
-separate minimal defaults. See [launch defaults](launch-defaults.md) before
-reproducing old runs. Archives require their captured profile and clock; loading
-does not retime them.
+Ordinary launch uses `counter32768`, `instruction-budget`, a 2,000-instruction
+quantum and four raw ticks per device epoch. Partial JSON `--config` files
+override runtime settings. `--legacy-clock` selects `legacy1024`,
+`legacy-yields`, 1,000 instructions and 32 ticks. Explicit `--quantum` takes
+precedence over either configuration. Each save state retains its captured
+clock and compatible settings. [Launch defaults](launch-defaults.md) · [Virtual time](virtual-time.md)
 
 ## Controls and host features
 
@@ -85,144 +73,107 @@ does not retime them.
 | F5 / F6 | Left / right softkey |
 | F10 / F11 | Accept / Deny-End |
 | F7 / F8 | Personal-Camera / alternate Call-End contact |
-| F9 | Insert/eject local test SIM and restart |
+| F9 | Insert or eject the local test SIM and restart |
 | F2 / F3 / F4 | Save / next slot / load |
 
-The **Phone** numpad arrangement maps PC Numpad7 to phone digit 1; **Original**
-follows PC digit labels. Physical contacts pass through the native scanner and
-UI callbacks. Hold F11 for the [recorded normal shutdown route](runtime-errors-and-power.md).
-A short End contact follows a separate Home route.
+The **Phone** numpad arrangement maps PC Numpad7 to digit 1. **Original**
+follows PC digit labels. Physical keys follow the native scanner and UI
+callbacks. Hold F11 for normal shutdown. A short End contact follows a
+separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](runtime-errors-and-power.md)
 
-- **Phone → Reset** retains completed NOR data. **Change language** shows the
-  [native language route](language-instructions.md); it does not change settings.
-- **Emulation → Direct typing** enables original editor APIs for supported
-  number, SMS and browser URL fields. Sending messages is outside that scope.
-- The **Optimizations** slider in **Emulation** selects original defaults each startup,
-  no action, optimized defaults on new or reset NVRAM (the default), or
-  optimized defaults each startup. Choose **Apply** to save the selection.
-  The two every-startup modes ask **Yes** or **No** before rebooting the phone.
-  Optimized startup selects English, Latin, the factory Urban Bridge background,
-  Electric Blue and screen saver Off. See [startup optimizations](startup-optimizations.md).
-- **Interfacing → Wired AT / UART 0 / UART 1** selects console, command-line or
-  TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share one
-  peripheral and have exclusive ownership; UART 1 needs native initialization.
-- Launch with `--dcc-log` to forward native firmware debug packets to stderr.
-  It works in both headless and windowed mode.
-  [DCC logging and examples](debug-channel.md#command-line-logging)
-- **NVRAM** imports/exports portable phone storage or resets it to the image
-  baseline. See [shared window controls](../../shared/shared-host-window.md).
-- **Interfacing → Send file to phone…** imports supported image/sound files and
-  Java JARs using the original firmware's media and filesystem APIs. The panel
-  distinguishes accepted bytes, native storage cleanup, readback, installation
-  and firmware rejection. Wait for the saved or installed result; accepted
-  bytes alone do not establish durable storage. Open **Media Album → Images →
-  Pictures** for images. For installed JARs, open **JBlend → All**; the Games
-  and Applications tabs may exclude the imported app. See
-  [file transfer and JPEG limits](file-transfer.md) and
-  [Java installation and title-specific limits](jar-transfer-evidence.md).
+- **Phone → Reset** retains completed NOR data. **Change language** opens
+  instructions for making the selection in the original settings menu.
+  [Language instructions](language-instructions.md)
+- **Emulation → Direct typing** enables supported native number, SMS and
+  Openwave URL fields. Clear the URL field's prefix and let the native editor
+  finish inserting the address before confirming with Select. The original-settings replays verify
+  entry and native Select confirmation for `device:mt` and `device:status`.
+  Their bounded UI runs did not verify page rendering. Separate browser
+  dispatcher probes identify the Mike Tyler memorial and status documents.
+  [URL typing evidence](direct-typing.md#waking-the-url-editor-after-clearing-the-prefix) · [Device pages](openwave-mike-tyler.md)
+- **Emulation → Optimizations** has four positions. **Original firmware
+  defaults every startup** restores the recorded native values for the covered
+  settings. **No action** leaves those preferences to the guest.
+  **Optimized defaults on first startup only**, the default, applies when NOR
+  has no committed deltas. **Optimized defaults every startup** reapplies the
+  native English, Latin, Urban Bridge, Electric Blue and screen saver Off
+  settings. Choose **Apply** to save. The every-startup modes confirm before
+  restarting. Startup settings require writable storage and run independently
+  of the virtual clock profile. [Startup settings](startup-optimizations.md)
+- **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
+  or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
+  exclusive peripheral, and UART 1 requires its native initialization.
+  [Serial interfaces](uart.md)
+- **Interfacing → Send file to phone…** sends supported images, sounds and
+  JARs using native media and filesystem calls. Wait for the saved or
+  installed notice after the closing storage drain and exact byte readback.
+  Open images under **Media Album → Images → Pictures** and installed titles
+  under **JBlend → All**. The other JBlend views filter by native category.
+  [File transfer](file-transfer.md) · [JAR installation](jar-transfer-evidence.md)
+- `--dcc-log` forwards native debug packets to stderr during both headless
+  and windowed runs. [DCC logging](debug-channel.md#command-line-logging)
 
-[Photo](camera.md) and [Video](video-camera.md) document their capture controls
-and native loss-confirmation/discard routes. Wait for the actual question before
-confirming discard. Their blank sensor input is an explicit virtual policy.
+Use **NVRAM** to import, export or reset portable phone storage. The default
+storage file is `ot756.nv` beneath the output directory. `--fresh-nvram` starts
+at the firmware baseline. `--read-only-nvram` loads saved deltas and rejects
+guest writes, including writes needed to initialize fresh storage. The user
+volume and two factory policy slots have separate bounded write ownership.
+[Storage](storage-evidence.md) · [Factory slots](factory-policy-slots.md)
 
-Storage defaults to `ot756.nv` under the output directory; `--nvram` selects an
-independent path. Changing output changes the default storage location.
-`--fresh-nvram` restores the supplied image baseline. `--read-only-nvram` loads
-saved deltas but rejects guest program/erase, so fresh filesystem initialization
-can fail. The native user volume has 54 × 128-KiB sectors; two bounded
-[factory policy slots](factory-policy-slots.md) have separate write ownership.
-Code and calibration outside owned ranges remain protected.
-
-Save states retain CPU banks, mutable memory, devices, contacts, LCD, clocks,
-IRQs, sound and power state. They are separate from persistent NOR. Loading
-requires matching image/model and compatible settings/policies. Successful
-reset/load closes host serial endpoints; failed validation preserves the active
-session. The window remains available after guest power-off or a trap, with
-Reset/load controls and persistent error notices. See [save states](../../shared/save-states.md).
+Complete save states retain CPU, memory, devices, contacts, LCD, clocks, sound
+and power. Persistent NOR retains completed data across launches. A successful
+reset or load closes active serial endpoints, and a failed load keeps the
+active phone. The window retains the native display after power-off or a
+diagnostic stop, with Reset and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
 
 ### Local file access
 
-- Openwave's native `file:` loader reads named factory Java archives, media,
-  and built-in help pages. The report lists [short factory URLs for keypad
-  entry](openwave-file-access.md#short-factory-urls) and records which paths
-  returned the original file bytes.
-- The [WMLScript file-access report](openwave-wmlscript-file-access.md)
-  covers scripted local reads, MIME checks and a firmware-generated hex preview.
-- In JBlend, the tested MIDlet received `ClassNotFoundException` for
-  `javax.microedition.io.file.FileConnection` and
-  `ConnectionNotFoundException` for `Connector.open("file:///")`. See the
-  [JSR-75 FileConnection audit](jsr75-fileconnection-audit.md).
+Openwave's native `file:` loader reads the tested factory archives, media and
+help assets. The tested JBlend MIDlet reports separate class-loading and
+`file:` protocol errors for the JSR-75 probe.
+[Factory URLs](openwave-file-access.md#short-factory-urls) · [WMLScript reads](openwave-wmlscript-file-access.md) · [JSR-75 probe](jsr75-fileconnection-audit.md)
 
 ## Validation and limitations
 
-Firmware tests use external `OT756_FIRMWARE`; unset input causes skips, while a
-configured missing or wrong image fails. Other devices use `W5200_FIRMWARE` and
-`OT715_FIRMWARE`. The [project validation instructions](../../../README.md#validation-and-limitations)
-cover builds and the repository suite. Focused passes, skips, interrupted runs,
-and historical full-run failures retain separate results.
+Set `OT756_FIRMWARE` to the supported external image before firmware-backed
+tests. An unset input skips its cases. A configured missing or wrong image
+fails the corresponding check. [Build and test instructions](../../../README.md#build-and-validate) · [Regression record](validation.md)
 
-The milestone tool uses **diagnostic profiles**, rather than ordinary launch
-defaults. This small reset gate checks relocation only:
+The milestone validator uses diagnostic profiles. The reset gate verifies
+relocation with a finite budget.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario reset --max-quanta 10000 --output artifacts/devices/alcatel-ot756/reset-check
+.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario reset --max-quanta 10000 --output C:\captures\ot756-reset-check
 ```
 
-`startup-admission`, `lcd-startup` and `cold-off` check narrower boundaries with
-their documented [startup inputs](startup-inputs.md). `native-m3` has an
-[explicit profile and collector](native-m3.md). `all-supported` runs only the
-reset scenario and reports the others as NOT_RUN. `cold-home` has no positive
-Home classifier and cannot report PASS, regardless of visible output; use
-[Home acceptance evidence](home-acceptance.md) to assess that route.
-`menus`, `game`, `persistence` and `lifecycle` remain NOT_RUN tool stubs, even
-where separate native evidence exists.
+`startup-admission`, `lcd-startup`, `cold-off` and `native-m3` have specific
+diagnostic boundaries. `all-supported` executes reset and marks the other
+scenarios NOT_RUN. The tool's `cold-home` path has no positive Home classifier,
+and the `menus`, `game`, `persistence` and `lifecycle` paths are stubs. Use the
+linked firmware results for those routes. [Startup inputs](startup-inputs.md) · [Native M3](native-m3.md) · [Home acceptance](home-acceptance.md)
 
-The optimized save-slot-2 replay printed
-`[OT756] Native Home initialization stage reached` at quantum **54,506**.
-The replay resumed at 50,583. [Home notice evidence](console-progress.md#optimized-home-from-save-slot-2)
+Use `scripts/inspect_ot756.py` for vector and key-table inspection and
+`scripts/inspect_ot756_resources.py` for bounded resource metadata. The native
+UART acquisition client reads explicit ranges with checksums. The sound
+inspection and standalone MIDI tools have separate procedures.
+[UART acquisition](uart-dump.md) · [Sound resources](sound-resource-boundaries.md) · [Host MIDI](host-midi.md)
 
-`scripts/inspect_ot756.py` inspects vectors/key tables;
-`scripts/inspect_ot756_resources.py` inspects bounded resource metadata.
-The experimental [UART acquisition client](uart-dump.md) reads explicit ranges
-through native binary diagnostics with checksums and repeated reads; complete
-menu-to-UART activation and full-image acquisition remain unverified.
-[Sound inspection](sound-resource-boundaries.md), [menu measurement](menu-measurement.md)
-and [custom MIDI rendering](host-midi.md) have separate procedures. The
-[offline ringtone anthology](ringtone-anthology.md) uses ffmpeg for compressed
-tracks and does not add emulator codecs.
-
-For a reproducible issue, record firmware hash, source/package revision, full
-command/configuration, initial NOR or archive identity, requested/completed work,
-result and captures. Keep firmware, reference C, NVRAM, states and generated
-output outside commits. Runtime does not compile the supplied reference C.
+For a reproducible diagnostic, record the firmware hash, source or package
+revision, full command or profile, starting NOR or save state and the observed
+stop or output. Keep firmware, reference C, phone data and captures external.
+[Artifacts](../../shared/artifacts.md)
 
 ## Evidence index
 
 | Topic | Reference |
 | --- | --- |
-| Supported routes and open limits | [Compatibility status](OT756_STATUS.md) |
-| Launch, clocks and lifecycle | [Defaults](launch-defaults.md), [virtual time](virtual-time.md), [clock/lifecycle record](clock-lifecycle-2026-10-27.md), [power and errors](runtime-errors-and-power.md) |
-| Home, menus and games | [Home acceptance](home-acceptance.md), [menu routing](menu-leaf-type.md), [Gulo's Tale](games-evidence.md) |
-| Input and host window | [Keypad window](host-window.md), [native keypad](native-keypad.md), [direct typing](direct-typing.md) |
-| Settings and storage | [Language instructions](language-instructions.md), [persistence evidence](settings-evidence.md), [NOR](storage-evidence.md), [factory slots](factory-policy-slots.md) |
-| File import and nonblank JPEG | [Menu transfer, native storage and viewer evidence](file-transfer.md) |
-| Java installation and runtime | [JBlend protocol, persistent All-view registration and Actraiser limits](jar-transfer-evidence.md), [launch size and allocator limits](memory.md#jblend-launch-size-and-allocator-limits), [RMS storage and suite isolation evidence](java-rms-boundary.md), [OBEX export investigation and preservation sources](java-obex-export.md) |
-| Openwave local browsing | [Native Java, media and XHTML file reads](openwave-file-access.md) |
-| Openwave WMLScript | [Scripted local reads and hex preview](openwave-wmlscript-file-access.md) |
-| Openwave JAR saving | [Stock Save Items and guest filesystem tests](openwave-jar-guest-save.md) |
-| Openwave memorial page | [Mike Tyler URL checks](openwave-mike-tyler.md) |
-| Filesystem and Java storage audits | [Native path handling](native-filesystem-path-audit.md), [JSR-75 FileConnection probe and artifacts](jsr75-fileconnection-audit.md) |
-| Photo and Video | [Photo](camera.md), [Video](video-camera.md), [encoder](video-encoder-frame.md), [shared image layout](shared-image-widget-layout.md) |
-| Sound | [Playback/format scope](sound.md), [sound evidence](sound-evidence.md), [logical-file recovery](sound-resource-boundaries.md), [host MIDI](host-midi.md) |
-| SIM, calls and Infrared | [Local card](sim-card.md), [SOS/Hands-Free](calls.md), [Infrared](infrared.md) |
-| Serial, battery and identity | [UART/AT](uart.md), [battery](battery.md), [equipment identity](equipment-identity.md) |
-| Debug logging | [Command-line logging](debug-channel.md#command-line-logging), [MAYO marker and log routing](mayo-debug-marker.md) |
-| Reset, memory and resources | [Buffer, pool and heap sizes](memory.md), [reset mapping](reset-evidence.md), [resources](resources.md), [ROM imports](rom-library.md), [protected NOR execution](flash-execute.md), [runtime overlay](runtime-overlay.md) |
-| IRQs, timers and tasks | [IRQ evidence](irq-evidence.md), [timer evidence](timer-evidence.md), [Source0](source0-timer.md), [frame clock](frame-clock.md), [native contexts](native-contexts.md) |
-| Performance | [Measurements and state equivalence](performance.md), [fresh identity-scan measurements](nor-class-identity-performance.md), [PyPy comparison](pypy-and-performance.md) |
-| Validation and packaging history | [Validation records](OT756_STATUS.md#validation-records), [bring-up archive](status-history.md) |
-| Shared contracts | [Device definitions](../../shared/device-contracts.md), [CPU backend](../../shared/cpu-backend.md), [state format](../../shared/save-states.md), [artifact layout](../../shared/artifacts.md) |
-
-Evidence distinguishes native observations, controlled fixtures, inferred
-hardware and virtual policy. Dates, run IDs, hashes and counts identify fixed
-records. They do not make old blockers or results apply to another revision.
+| Accepted routes and regression | [Compatibility status](OT756_STATUS.md), [regression record](validation.md) |
+| Boot, clocks and lifecycle | [Defaults](launch-defaults.md), [clock and lifecycle evidence](clock-lifecycle-2026-10-27.md), [power and errors](runtime-errors-and-power.md) |
+| Home, input and games | [Native Home](home-acceptance.md), [menus](menu-leaf-type.md), [keypad](native-keypad.md), [direct typing](direct-typing.md), [Gulo's Tale](games-evidence.md) |
+| Settings and storage | [Language settings](settings-evidence.md), [startup settings](startup-optimizations.md), [NOR](storage-evidence.md), [factory slots](factory-policy-slots.md) |
+| Transfer and Java | [Native file and JPEG import](file-transfer.md), [JBlend installation](jar-transfer-evidence.md), [allocator](memory.md#jblend-launch-size-and-allocator-limits), [RMS](java-rms-boundary.md), [OBEX export](java-obex-export.md) |
+| Openwave | [File access](openwave-file-access.md), [WMLScript](openwave-wmlscript-file-access.md), [JAR guest storage](openwave-jar-guest-save.md), [memorial and status probes](openwave-mike-tyler.md) |
+| Photo, Video and sound | [Photo](camera.md), [Video](video-camera.md), [image layout](shared-image-widget-layout.md), [sound](sound.md), [offline ringtone anthology](ringtone-anthology.md) |
+| SIM, calls and ports | [SIM](sim-card.md), [SOS and Hands-Free](calls.md), [Infrared](infrared.md), [UART/AT](uart.md), [serial acquisition](uart-dump.md) |
+| Native platform and diagnostics | [Reset](reset-evidence.md), [IRQs](irq-evidence.md), [timers](timer-evidence.md), [native contexts](native-contexts.md), [ROM library](rom-library.md), [debug channel](debug-channel.md), [platform evidence](status-history.md) |
+| Performance and shared contracts | [Performance](performance.md), [device contracts](../../shared/device-contracts.md), [CPU](../../shared/cpu-backend.md), [save states](../../shared/save-states.md) |

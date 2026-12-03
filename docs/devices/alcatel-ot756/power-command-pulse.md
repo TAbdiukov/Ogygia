@@ -94,7 +94,7 @@ instruction entries/1430 IRQ entries before an independent Deadline latch
 limitation: native Source1 reprograms a same-frame expiry while an older due
 event is still pending. No-SIM remains unobserved and the LCD stays the camera
 startup frame. The write-only sink supplies no helper return, native flag or
-power status. Full regression remains deferred.
+power status.
 
 The earlier20/40/80 selection below is historical:
 

@@ -23,8 +23,10 @@ filesystem opens, or queued network requests.
 | `device:unregistered-audit` | Negative control. Returned the same unknown-action flag with no document. |
 | `device:status` | Positive control. Called its own handler at `0x03F363EC` and returned a 495-byte document. |
 
-The probe verified the document handoff before screen rendering.
-URL-bar entry and LCD appearance remain untested.
+The dispatcher probe verifies the document handoff. Separate headless runs
+entered `device:mt` and `device:status` through the native URL editor and
+confirmed the exact strings. A complete submission-to-LCD run remains
+unverified. [Native URL entry evidence](direct-typing.md#waking-the-url-editor-after-clearing-the-prefix)
 
 ## ROM evidence
 

@@ -77,7 +77,7 @@ digits, native check digit, bounds/callee registers, different old scratch
 bytes, repeated requests, save/load replacement and explicit old profile
 preservation, plus runtime-profile and retained NOR input/state checks.
 Separate missing-file and wrong-model firmware inputs each produce the expected
-setup error; they are not native passes or skips. Full regression is deferred.
+setup error; they are not native passes or skips.
 
 Ignored reports, logs and JUnit files are under `artifacts/shared/ot756-port/`.
 The 125 report SHA-256 is

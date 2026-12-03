@@ -230,4 +230,4 @@ Ignored artifacts are under `m3-context-observation-023/`; observer SHA-256 is
 The ordinary manifest retains its generic no-task-dispatch-pass limitation;
 these separate passive observations establish only their named native scope.
 M3 remains partial, with no Home, game, durable-settings or current-packaging
-acceptance. Full regressions remain deferred.
+acceptance.

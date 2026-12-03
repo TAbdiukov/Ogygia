@@ -116,7 +116,7 @@ is preserved there, with33092 quanta,33100000 requested instructions,
 are `1a47873ff809bf020e721dda43395b5db7ec39b96e18126aa2ca2ca4ebfc60ee` /
 `6e880b74b6dddc8fee7f889eaed19e7187b60a5309ae9ab0e7baa7836a04badf`.
 This is additional native progression, not No-SIM/Home, new pixels or a completed
-boot. Full regression remains deferred.
+boot.
 
 ## Historical finite caller scopes
 
@@ -166,7 +166,6 @@ The runtime summary/manifest SHA-256 values are
 `5cef54bc065a0ab1fe6738796a6f5fb09e095c78c1c4c9cb5b584fc328b78a32`/
 `53e4bbcb3a7e0539a3fae5e0011e840aa9a604b6684fd5c0728af52bb09a22d9`.
 No No-SIM/Home/new LCD surface, DSP reply or completed M4 follows.
-Full regression remains deferred by the user.
 
 ## Finite task5001 sender
 
@@ -259,8 +258,7 @@ The tree stayed unchanged at 2c083df0b6b1f7853cd0baa37dab908b0d0e3103c8a967ea5be
 443eae05e1bdd325834923ec458585d7e52a0c3d62853d20f1dc41b3e14df8f0. Native continuation after the receive assist is reported separately. Probe027
 is boundary evidence from the still-failing native path, distinct from these
 controlled tests. No new No-SIM/Home/SIM-insertion, DSP RX/completion, complete
-cold boot, M4 or G1 result follows from this extension. Full regression remains
-user-deferred for the next two milestones.
+cold boot, M4 or G1 result follows from this extension.
 
 Evidence pins: probe027
 `68fe5607f81a0845c7982c931ca0ae4899422a318b545a21e099500caf0f0344`;

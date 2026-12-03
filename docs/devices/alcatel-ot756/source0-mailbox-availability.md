@@ -125,7 +125,7 @@ Only those eight parameter cases were rerun in
 report SHA-256 is
 `b4d4c1ae70d3ce23ee3741c56a2b863a33d415e0ebac8c0eeb7deb82ae62fd93`.
 This closes the86 selected identities across the original run and targeted
-rerun, not a fresh86-case run. The full regression remains deferred.
+rerun, not a fresh86-case run.
 Controlled fragments and native continuations above do not establish DSP job
 success, a No-SIM display, or SIM insertion.
 
@@ -159,7 +159,7 @@ on ARM fetch0400193C, LR16785, SP36958, CPSR13. Original wrapper16714 calls
 this GIF-open-shaped import through11F50 and03C01664. This is the next missing
 library boundary, not a mailbox failure or completed boot. Native087's two
 text requests are Russian Personal/Professional category database labels;
-they do not establish a No-SIM screen. Full regression remains deferred.
+they do not establish a No-SIM screen.
 
 ## Simultaneous pending events
 
@@ -223,7 +223,7 @@ explicit state checks (new13 plus retained110), no failures/errors/skips,
 `78d8f63746a17746882621ade4114ad30d59b762cb55d5134f4aae65b065b746`.
 These separate final selections close152 distinct cases. Both retain original
 global changed-tree flags while scoped model source/fixture pins stay fixed.
-They are not a full repository regression; that remains deferred.
+[Firmware regression](validation.md) records the complete suite.
 
 
 ## Nested native dispatcher frames

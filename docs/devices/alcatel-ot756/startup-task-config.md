@@ -186,7 +186,7 @@ SHA-256 values are
 `785b413ee47a49e861143916d5420fa8c58462a51b5722851a2389a089601232`.
 This is bounded acceptance of the named1008 caller, not a generic task header
 service, complete cold boot, callback completion, No-SIM/SIM insertion, Home,
-new LCD surface, M4 or G1 pass. Full regressions remain deferred by the user.
+new LCD surface, M4 or G1 pass.
 
 ## Finite task5000 header-field caller
 
@@ -360,7 +360,7 @@ wholeFAIL1 is a separate halfword read0600081C at03B44B4A/LR03B43325/
 SP0314C1A8/CPSR60000033 in task1007's native status handler. Work38088quanta/
 38096000requested/12955278entries,1218816ticks/epoch38088. Native status7 was
 copied before this pin-configuration RMW; it is not a host-supplied SIM result.
-No No-SIM/Home or new LCD pixels are observed. Full regression remains deferred.
+No No-SIM/Home or new LCD pixels are observed.
 
 ## Native task9000 header ABI
 

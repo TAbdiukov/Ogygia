@@ -89,7 +89,7 @@ current-opcode identity, original previously unlisted PUSH/8001 prologue and
 bridges, top-boundary NOR+RAM rollback across direct CPU stop/exception/budget,
 foreign lease/owner isolation, pending-state rejection, canonical entire-tail
 archive validation and old-policy rejection. This is selected regression
-coverage; full regressions remain deferred. Original-reset025 results are recorded below.
+coverage. Original-reset025 results are recorded below.
 
 ## Original-reset026: corrected wait and bounded filesystem progress
 

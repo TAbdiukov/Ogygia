@@ -76,7 +76,7 @@ The global tree again changed during parallel work; the ROM component and all
 audit SHA-256 `108f36d8e60720e458f389698c567c3e5eecb7f90a8bbde48ca1cbdd0f618e1c`).
 The two selections provide 529 distinct passing checks after those diagnostic
 repairs, not one full regression. These are controlled ABI/native-fragment
-checks, not No-SIM, SIM insertion or Home evidence. Full regression is deferred.
+checks, not No-SIM, SIM insertion or Home evidence.
 
 ## Historical policies and binary evidence
 

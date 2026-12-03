@@ -1,14 +1,11 @@
 # Photo camera evidence
 
-This is the preserved investigation record through 29 October 2026.
-Use the [Photo camera reference](camera.md) for supported operation and policy.
-Run numbers, test totals, source identities and statements such as
-"current", "deferred" or "unaccepted" below describe their recorded
-source and scenario. They do not describe later revisions automatically.
-Earlier failed or partial runs are retained alongside the replacing
-evidence; their checkpoints must keep their captured runtime settings.
+The [accepted v2 Photo route](#v2-native-review-discard-exit-and-reopen039)
+starts from a saved native menu with the recorded source, image and profile.
+See the [Photo camera reference](camera.md) for operation and
+[firmware validation](validation.md) for the separate regression result.
 
-**Current v2 Photo lifecycle accepted:** the clean-Menu038/039 chain initializes
+The clean-Menu038/039 chain initializes
 Camera, displays a native black viewfinder, captures an exact246-byte black
 JPEG through original file-save return0, and completes visible native JPEG
 review and cleanup. Ordinary physical controls discard that isolated test shot,
@@ -33,16 +30,14 @@ reproduced Deny-to-Home low-vector corruption and passes bounded native
 Home/Menu/Back controls; absent wallpaper and the native stop/ownership timeout
 retain their documented limits.
 
-The dated v1 chain below remains historical evidence. It completed native
-capture, JPEG review and normal Back/reopen, but its one-shot preview left the
-reopened LCD showing the earlier Photo/Video list. That stale-composition result
-does not describe the inspected fresh and reopened v2 Camera checkpoints.
+The v1 one-shot preview completed native capture, JPEG review and normal
+Back/reopen while retaining earlier Photo/Video pixels at the settled LCD.
+The v2 route verifies both fresh and reopened black viewfinder composition.
 
 The current camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2`. It has no host-camera
 input. V2 adds a preview cadence with backpressure and the native128×96
-planar4:2:0 recording input described below. Dated native claims use v1 unless
-a v2 source is explicitly named; the v1 saved-state chain is preserved.
+planar4:2:0 recording input described below. The v1 and v2 captures retain their own policy and archive identities.
 The native still-camera application keeps its original initialization, image
 consumer, filesystem calls, display operations and exit behavior. The processor
 service supplies deterministic blank data through its original indexed bus.
@@ -231,12 +226,9 @@ That wrapper preservesR0/R1 inR6/R7 and forwards them to03E1BEF4. Original spans
 and `0bda1b1579207152f8ee9b6179189741bb0aa822ecd6db318d426a695408fdd1`.
 
 These controlled checks exercise original request, reply, event, Thumb/ARM read,
-FFFF ACK and0505 instructions under declared post-upload prerequisites. They do
-not establish the full native camera application, successful file save, fresh
-boot or full-regression acceptance. A prepared physical-key runner records the
-native open/preview/capture/file-save/exit sites and actual successful file
-returns, with checkpoints and independent clock/work/host-time measurements.
-The configurable Personal/Camera key is not assumed to be a camera shortcut.
+FFFF ACK and0505 instructions under declared post-upload prerequisites.
+The [native v2 application route](#v2-clean-source-photo-initialization-and-capture038)
+records the actual open, preview, capture and file-save calls separately.
 
 The 2026-10-27 static route review distinguishes the root subtype at header
 byte2 from the control kind in the first halfword. This corrects earlier ignored
@@ -389,8 +381,8 @@ old3F03 reads. The initial state selection had32 passes/34 skips because its
 firmware environment variable was missing; those skips are not passes. The
 configured rerun is `camera-zero-shadow-state-focused-20261028-002.xml`,
 SHA-256 `e8b2e123f43dd3414bcf39319ebf4247243d935d6080adb649af551e18507a71`.
-These are focused protocol/archive checks. The full native Camera lifecycle
-retry and final regression suite remain separate acceptance work.
+These are focused protocol and archive checks. The full native Camera
+lifecycle uses the separate [v2 route](#v2-native-review-discard-exit-and-reopen039).
 
 ## Native initialization and capture; later image-review stop
 
@@ -417,9 +409,9 @@ or visible viewfinder behavior.
 
 The subsequent exit/reopen portion stops at Q96573/T386292 with an unmapped
 ARM fetch at `040076E4`, LR `03B5511D`, SP `000369F0`. The current native GUI is
-control122/root36 in the image-review path. The absent JPEG/image ROM import
-has not been implemented or given a substitute return. Exit to the real parent
-and reopening are not accepted. The full failed CPU, pending trap, original
+control122/root36 in the image-review path. That runtime lacked the JPEG/image ROM import and stopped before the parent
+and reopen transitions. The [v2 route](#v2-native-review-discard-exit-and-reopen039)
+completes those transitions. The full failed CPU, pending trap, original
 reports and both healthy checkpoints remain preserved; the failed CPU is not
 saved for continuation. Failure record
 `camera014-jpeg-fetch-failure-preserved.json` has SHA-256
@@ -431,15 +423,12 @@ review finds32,768 zero bytes at native framebuffer `03199024`, with128x128
 geometry at x0/y16, SHA-256
 `c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479`.
 Native GRAM-write counts advance from319,488 at the source to360,752 at open
-and376,832 at capture. The ARM-side layer/update route exists; composition,
-visibility and source selection remain unresolved. No missing external overlay
-is established, and no host drawing is used to conceal the display limit.
+and376,832 at capture. That capture establishes the original layer/update writes and a black native
+buffer, while its LCD still shows the list. The later v2 route confirms visible
+black preview through the original display path.
 
 Ignored trial evidence is under
 `camera-draft-20261026/virtual-camera-photo-list-shadow025-native-014/`.
-At the user's end-of-day stop, further investigation, the remaining fresh-boot
-check and full regression are deferred. The focused checks above are not a
-completed final regression suite.
 
 ## Catalog-only virtual JPEG review, 28 October 2026
 
@@ -483,9 +472,8 @@ output and native source termination. Six exact-catalog cases execute the
 original RAM-source fill and its native memcpy; a modified-JPEG case rejects
 without header success. Nine negative cases retain target/code, allocation,
 version/size, scale, output-lease and completion guards. Their allocator/pool
-metadata are explicitly controlled fixtures, not executed allocation or phone
-boot evidence. Full application and final regression acceptance remain
-separate from these checks.
+metadata are controlled fixtures. The native application path and full-device
+regression have separate evidence. [Photo lifecycle](#v2-native-review-discard-exit-and-reopen039) · [Regression](validation.md)
 
 The focused archive selection retains213 distinct selected cases. Its first
 complete result is190PASS/23FAIL/0SKIP; all23 failures are historical fixture
@@ -678,8 +666,8 @@ the natural post-exit Home redraw already reaches the NULL-descriptor path. Full
 CPU, pre-effect writer registers, recent instructions, clocks, unchanged frozen
 runtime and ordinary RAM dumps are retained; neither failed CPU is saved or
 resumed. The surviving shared image-service handle at032D30E0 and its native
-release/busy state remain under investigation. Stable Home and reopen through
-that Deny route remain unaccepted.
+release/busy state is captured. That Deny route failed before stable Home or a
+reopen. The supported Back route has separate acceptance below.
 
 Trial024 traces the original release sites during another genuine Deny exit.
 Neither03E3C140 nor03B33DD0 executes, and the singleton does not change.
@@ -697,9 +685,8 @@ NULL-image layout safety policy. It does not clear the surviving singleton or
 claim that native stop/ownership failures are repaired. The failures above
 describe the original022–024 runtime before that layout policy.
 
-These ignored directories share the existing investigation root:
-`camera-jpeg-review-exit-reopen-native-019/` through `-023/`. Native MIDI work
-remains cancelled and the full regression remains deferred.
+The captures are in `camera-jpeg-review-exit-reopen-native-019/` through `-023/`
+under the external investigation directory.
 
 ## Normal Back exit and reopen accepted, 29 October 2026
 
@@ -757,9 +744,9 @@ writes increase499,712→516,096, yet the LCD RGB still equals the immediate
 Photo/Video-list capture, SHA-256
 `c48444b0db1d589387061d8b0dec11bee2943e1e8e8f20a69dff6c24d9fa8bf9`.
 The reopened viewfinder therefore has data/protocol and lifecycle acceptance,
-while visible live-preview composition remains unaccepted. The native black
-photo-review image from019 is separately visible and verified. No recurring
-preview work, new raster allocation or host overlay implements the result.
+while that v1 capture shows stale LCD composition. The native black review
+from019 is separately visible. The [v2 reopen](#v2-native-review-discard-exit-and-reopen039)
+verifies the visible viewfinder.
 
 Trial027 normally loads and resaves the settled026 archive without guest work.
 Full CPU/banks/CP15, execution adapter, complete graph, memory descriptors,
@@ -777,8 +764,7 @@ the resave is
 Acceptance covers the documented015 initialization/capture,017/019 JPEG
 review,025 discard/viewfinder and026 normal Back/reopen continuation chain
 under its captured clock/profile. Earlier failed CPUs are never resumed.
-Fresh final-tree cold-cycle validation and full regression remain deferred;
-Native MIDI remains cancelled. Evidence is under the ignored
+The archived evidence is under the ignored
 `camera-jpeg-confirm-back-reopen-native-025/`,
 `camera-jpeg-viewfinder-back-reopen-native-026/` and
 `camera-jpeg-settled-roundtrip-native-027/` directories in the same investigation
@@ -825,11 +811,8 @@ The original report, terminal CPU and RAM are preserved; this is not a camera
 transport Trap, and that terminal CPU is never saved or resumed. Completed
 cleanup, visible review, exit and reopen are not credited to038.
 
-The earlier037 run was host-cancelled before capture after a preflight observer
-review found deque slicing. Its healthy initialization/full-preview capture,
-last heartbeat and exact cancellation reason remain preserved. Corrected038
-starts afresh from the same clean Menu. Its production runtime and all inputs
-remain unchanged, with frozen manifest SHA-256
+The recorded capture starts from the clean Menu and keeps its production
+runtime and inputs unchanged. The frozen manifest SHA-256 is
 `bccf5d4142f3f1bc2db84fadb6b127d09223818ace5669da505ed10c5806b748`.
 
 Evidence remains under the ignored `photo-v2-native-038-20261029/` directory:

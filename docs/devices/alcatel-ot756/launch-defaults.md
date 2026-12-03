@@ -106,39 +106,12 @@ for validation gaps across these routes.
 
 ## Recorded default-adoption validation
 
-The results below describe the recorded source/profile identities. They are
-historical validation evidence, not an automatic pass for later revisions.
+The default-adoption checks cover profile and CLI precedence, explicit legacy
+clock selection, headless and windowed construction, instruction-budget
+epochs and shared image selection. With the supported external firmware, the
+unconfigured public launcher reaches the native kernel entry with either
+card setting. [Startup settings tests](../../../tests/test_ot756_startup_settings.py)
 
-The final default-adoption selection passes 146 checks in 15.59 seconds with
-all three external images and native/clock helpers configured, without failures
-or skips. It includes profile/CLI precedence, execution epochs and shared image
-selection. Its report is `default-adoption-focused-20261028-001.xml` under the
-shared artifact directory; it overlaps the earlier selections below.
-
-The recorded profile, explicit legacy opt-out, JSON/command-line
-precedence, headless/windowed construction, instruction-budget epochs and
-shared-launcher forwarding pass 109 focused checks without failures or skips
-in 15.57 seconds. All three external firmware paths and the native/clock
-backends are configured. These are focused construction and controlled
-execution checks, not a new native boot or a full regression. Their ignored
-result is `artifacts/shared/ot756-port/default-docs-review-focused-20261027-001.xml`.
-The earlier 87-case defaults selection overlaps these cases and is not added
-to this count.
-
-`cli-defaults-focused-20261024-059` records 85 PASS / 1 FAIL / 0 ERROR / 0 SKIP across 86
-risk-selected cases. The failure was a missing slot number in the new host
-mock; its assertions were preserved. After adding that mock field,
-`cli-defaults-repair-20261024-059-r2` passes all 26 affected host cases without
-failures/errors/skips. Production code is unchanged between those two checks.
-The 53 new cases cover runtime inputs and host scheduling; real-image routing,
-existing model rejection, diagnostic recipes and representative state/SIM
-contracts are separately selected.
-
-The unconfigured public launcher then auto-selects OT-756 and executes original
-reset/scatterload to KERNEL_ENTRY in both `auto-kernel-155-no-sim` and
-`auto-kernel-155-sim`, each STOPPED, exit 0. This verifies the public route and card
-selection, not another full boot, card initialization or playable game run.
-Full regression was deferred at that recorded 2026-10-24 checkpoint. The
-recorded batches do not supply a completed configured full regression.
-Reports are ignored under `artifacts/shared/ot756-port/` and
-`artifacts/devices/alcatel-ot756/`; no supplied firmware is bundled.
+The [firmware regression](validation.md) records the complete tested suite.
+[Native Home evidence](home-acceptance.md) records the separately verified
+display milestone and its profile.

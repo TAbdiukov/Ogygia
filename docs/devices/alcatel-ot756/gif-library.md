@@ -102,7 +102,6 @@ Exact commands and reports remain under ignored `artifacts/shared/ot756-port/`
 and `hle-investigation/gif-library-2026-10-21/`.043 report SHA-256 is
 `1f9badf0ac5d90020fe54090f40d22173e747fded6437981ef6340adf17cf093`;
 the state audit is `854ae339b6de58207a9124c10da46368d8784c2987a18ab8b351597991c97a24`.
-Full regression remains deferred at the user's request.
 
 **CONFIRMED — native saved continuation under virtual GIF policy:**090 normally
 loads089p3 and executes53 library operations/11187 native callback bytes, ending

@@ -85,4 +85,4 @@ Ignored evidence is in
 `artifacts/devices/alcatel-ot756/hle-investigation/queued-error-disable-20261025/native266-counter-disable-proof.json`,
 SHA-256`0f5f37bb3de10571a9aab27cc94ff12d0027583fae2ad2ed3892390b93837e2d`.
 It pins the native manifests, healthy source equality, implementation and
-focused result. Full regression remains deferred.
+focused result.

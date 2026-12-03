@@ -74,7 +74,7 @@ capture contains **6,615 samples**; its WAV SHA-256 is
 `f345bac7ef5f8207d02c80d92d06404fdb96c1cf480d6b8632b512e99762bf87`.
 Reports are ignored under `artifacts/shared/ot756-host-midi-20261026/`.
 This validates host playback/capture, not guest boot or native file/player
-execution. Full regression remains deferred.
+execution.
 
 The updated wheel, debug and release packages build successfully from the
 isolated source plus these tested feature files. Both Windows builds pass

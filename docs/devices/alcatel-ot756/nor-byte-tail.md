@@ -63,9 +63,9 @@ Validation closed on one unchanged source/test fingerprint
 | `nor-tail-general-state-focused-20261023-019` | 97 state/catalog checks |
 | `nor-tail-retained-focused-20261023-020` | 162 core/packed/FT17 checks |
 
-Those497 selected checks passed with no failures, errors or skips. This is focused
-coverage; the full suite remains deferred. Former caller/queue-catalog negatives
-now verify successful register/PC-only compatibility with unrelated data
+The focused checks cover this writer ABI and its ownership guards. Former
+caller/queue-catalog negatives now verify successful register/PC-only
+compatibility with unrelated data
 preserved. Real width, mode-branch, inner-argument, consumed-byte, image/code,
 bus, protection and completion-reproof failures remain tested.
 
@@ -308,8 +308,9 @@ settings change. The delta contains sector49 with one changed byte,
 `4ff3440a7a42212b51c580bf81cf884b784e8c74804dc11d6ec16d05e4f2be4b`.
 A separate host process reopens only this delta read-only with no CPU or
 save-state, confirms halfword1F14→1714 and the preserved neighbor14, and leaves
-the file unchanged. This is a durable primitive check; native queue retirement/
-reply, native cold-restart loading and M7 settings acceptance remain unproved.
+the file unchanged. The capture verifies durable backing for this primitive.
+[Settings evidence](settings-evidence.md) records the independent cold
+readback of native language settings.
 
 Whole028 is **FAILexit1** before another original ThumbLDRH at0003C54A,
 opcode8BC9/address0300608F/width2, LR03B70347/SP0314DCD8/CPSR20000033.
@@ -456,8 +457,7 @@ Work30,544returnedQ/30,553,000requested/10,400,485entries;
 imports23,370calls/978,409bytes.41 first-entry-plus-next paths and49 resumes
 plus next across32 contexts remain unchanged; IRQ/causes0, far alarm still
 armed/finalticks977408 and logo unchanged. See
-[native029](native-contexts.md#original-reset-observation-029). M3/Home/game/
-settings/full regression/current packaging acceptance remains unpassed/deferred.
+[native 029](native-contexts.md#original-reset-observation-029) for the captured writer path.
 
 ## V3: later even-target markers and request coherence
 
@@ -583,8 +583,8 @@ and marker-test SHA-256 is
 ```
 
 The170 earlier cases and native030 remain historical pre-repair evidence.
-No current170-pass/full-suite or repaired native-reset pass is claimed. Native
-cold restart, settings/Home, natural IRQ/wakeup and M7 acceptance remain unproved.
+The repaired guard has component evidence. The native-reset capture above
+uses the pre-repair source.
 
 ## V4: structured FT17 source ownership and byte lanes
 
@@ -711,8 +711,7 @@ next and49 noninitial resumes plus next across32 contexts. IRQ entries/causes0;
 far alarm generation1 remains armed at finalcounter980480. Transformed-overlay
 RAM entry remains unobserved and the startup logo is unchanged. Archived observer
 SHA-256 is`86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c`.
-See [native031](native-contexts.md#original-reset-observation-031). M3 natural
-IRQ/wakeup, Home, settings, native NOR-only cold restart and M7 remain unproved.
+See [native 031](native-contexts.md#original-reset-observation-031) for the captured writer path.
 
 ## V5: finite direct relocation-writer source contracts
 
@@ -855,8 +854,7 @@ contexts. IRQ entries/causes0; far alarm generation1 is still armed at
 finalcounter987168. The startup logo is unchanged; transformed-overlay RAM
 entry is unobserved. Archived observer SHA-256 is
 `18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9`.
-See [native032](native-contexts.md#original-reset-observation-032). M3 natural
-IRQ/wakeup, Home, native settings/NOR-only cold restart and M7 remain unproved.
+See [native 032](native-contexts.md#original-reset-observation-032) for the captured writer path.
 
 ## V6: separate EC40 record8 frame and source contracts
 
@@ -911,7 +909,7 @@ change after typed prepare/apply revalidation. Original source construction,
 merges, flags, commands/status/completion, returns, queues and scheduling remain
 instructions. Typed retired records use the family's0x1C8-byte extent and
 source/count scalars without reopening expired RAM. V5 state identities reject
-before replacement construction. Broader handset acceptance remains unproved.
+before replacement construction.
 
 ### V6 focused validation
 
@@ -988,8 +986,7 @@ contract. No status/readback value is supplied. Work31,051returnedQ/
 31,059,000requested/10,770,012entries; imports23,411calls/978,497bytes.
 Archived observer SHA-256 is
 `a9f53473d3411e2f8166d8ee06f96c5cd3373afd1f4dcbc5e52ba960aebed7e6`.
-See [native033](native-contexts.md#original-reset-observation-033). M3 natural
-IRQ/wakeup, Home, settings/native NOR-only cold restart and M7 remain unproved.
+See [native 033](native-contexts.md#original-reset-observation-033) for the captured writer path.
 
 ## Record-C native parent and first consumed byte
 
@@ -1027,8 +1024,9 @@ the correction preserves that unchanged old test and strict CPU behavior.
 record-C families, then stops at the second serial descriptor.037/038/039
 advance completed NOR operations189 -> 1012 -> 3376 -> 4526, pending none.
 These are program operations, not request counts or settings durability.
-039 ends FAIL at a distinct A800 channel; see [saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation).
-No-SIM/Home and M4 completion remain unproved; full regression is deferred.
+039 ends at a distinct A800 channel diagnostic. [Saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation)
+records that boundary, and [Home acceptance](home-acceptance.md) records the
+separate completed Home route.
 
 ## Bootstrap scanner: two direct marker callers
 
@@ -1158,6 +1156,6 @@ The run-manifest SHA-256 is
 `b241d65348ca2d213e06fc6638bb60f7d00f53c24eacef0ec90b12cdc1709fd0`;
 summary SHA-256 is
 `1d4cd90a03ba11e60b1e707bc9eabacf37c4a197dadc1bb77e07e3d8e36b6d75`.
-This validates the scoped retained-state repair, not completed boot, No-SIM,
-native settings, independent fresh-process settings persistence or M7.
-Full regression remains deferred.
+The result validates the scoped retained-state repair. [Settings evidence](settings-evidence.md)
+records independent persistent readback, and [validation](validation.md)
+records the full suite.

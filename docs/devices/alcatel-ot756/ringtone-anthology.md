@@ -102,7 +102,7 @@ documented option in 134r4. Nine adaptive/equality cases passed in 134r5.
 Six backend-specific cases passed without skips in 134r6 after adding portable
 unavailable-helper skip handling. **All 112 distinct selected checks have
 passing latest outcomes** (31 anthology, 26 inspection, 41 formats, 14 rate
-fallback). The full regression remains deferred.
+fallback).
 
 The first generated directory remains incomplete after ten tracks because a
 dense score exceeded the work cap in a two-second window. The second export

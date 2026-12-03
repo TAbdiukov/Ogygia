@@ -185,4 +185,4 @@ The tested executable fingerprint remains`5de61fa1…`; archived observer SHA-25
 is`81f347d05f947ac0a89b025d8c03fa85cb6c01d3e4e6092dbd9df199ecc06234`.
 Ignored artifacts are under`m3-context-observation-036/`. Timer apertures,
 complete handler/ACK poll, queued-timer expiry, causal wake, startup-barrier
-release and Home remain unproved. Full regressions/current packaging are deferred/not run.
+release and Home are outside this capture.

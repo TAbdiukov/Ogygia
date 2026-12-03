@@ -56,7 +56,7 @@ SHA-256 `a68340d0cac1ac877cc38c6dd96ca92de105a73d752162c2fbc7c1d6723010dd`.
 Global fingerprints changed during concurrent work; the endpoint, ROM service,
 state source and retained selected modules stayed unchanged. The intentional
 fixture repair and concurrent state-fixture metadata edits are preserved in
-the audit. Full regression remains deferred.
+the audit.
 
 ## Historical v1 evidence
 

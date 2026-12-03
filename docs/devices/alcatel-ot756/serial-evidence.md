@@ -1,5 +1,9 @@
 # OT-756 serial transmit-completion evidence
 
+These records cover native transport and bounded virtual reply contracts.
+[Wired AT and UART](uart.md) records the supported host endpoints and native
+parser results. [Regression coverage](validation.md) records the full suite.
+
 ## Retired-controller status reads after a task switch
 
 **CONFIRMED — binary and native diagnostic replay:** corrected-clock native244
@@ -105,9 +109,9 @@ The final affected-check fingerprint is
 the six-file run is `aa6f5a4c23d826d4bd6fc10b3ae8d14ee31d547f5e7c531c5a9dc2870d3306f2`.
 Only the affected test's expected diagnostic differs. SerialFIFO SHA-256 is
 `8ebf60723570bfdd873674a62ff9437a2d16131b357ecd616c71b77ae67e44ec`.
-These checks are not boot/game acceptance or a full regression. Native replay149
-is **NOT_RUN** at the user's requested stopping point; the last native game run
-remains FAIL147. Full regression stays deferred.
+This evidence covers the controlled transfer guards. Native 147 records the
+original blocker. The later [game acceptance](games-evidence.md) uses its
+own native input and completion proof.
 
 Ignored `hle-investigation/native147-semantic-audit/slot2-spi-blocker-proof.json`
 has SHA-256 `490dd1fce63f2b2db0dbccfe18c2992c636dbfcfef93dee269a9206df1e98ab9`.
@@ -164,10 +168,8 @@ The preceding restored native004 remains wholeFAIL at the first new task1008
 query. Fresh `first-boot-serial-v7-checkpoint-001` now saves a diagnostic
 checkpoint; its resume001 completes **only the first** new tail, with
 attempts/errors/cleanups17 and route`task1008-e0-first`, then FAILS at a new
-logger timestamp caller. The second tail is **NOT_REACHED**. No successful
-reply, Home, No-SIM or SIM insertion follows. [Day-wrap](day-wrap.md) keeps the
-native blocker and single full-suite result separate. The older v6 sections retain their original
-validation and runtime scope.
+logger timestamp caller, before the second tail or a reply. [Day-wrap](day-wrap.md)
+records the separate logger context.
 
 ## Virtual revision selection
 
@@ -543,9 +545,7 @@ source/test fingerprint
 79 EA cases, 43 F0 cases, 72 E0 cases, 38 TX cases and 13 serial-state cases.
 The two named shared manifests retain exact argv, environment identities,
 before/after fingerprints, per-file SHA-256 values, totals and hashed logs/XML.
-This is the initial batch followed by its affected repair batch; neither is the
-repository's full regression suite. Full regressions remain postponed for this
-and the next milestone at the user's instruction.
+These selections cover the initial guard cases and their focused repair.
 
 **CONFIRMED — CONTROLLED ORIGINAL ROUTINES:** the repaired multi-query case
 starts with original reset to the LCD seed, then explicitly enters original E0
@@ -652,8 +652,7 @@ regression. The combined original-routine fixture executes all fifteen errors,
 then the original tail, result, flag and busy stores and both outer returns.
 It saves/restores at separate native cleanup intervals and leaves NOR fields
 other than elapsed time unchanged. Its manual E0/CF0 entry after reset-to-LCD
-is controlled-routine evidence, not a complete boot. Full regressions remain
-postponed for this and the next milestone by user instruction.
+establishes the controlled-routine result.
 
 **CONFIRMED — NATIVE RESET RUN WITH HLE:** independent run 011 records all
 ten queued-entry/cleanup/return boundaries without observer errors, including
@@ -740,9 +739,8 @@ instructions. All sixteen transport errors, native F0 fallback, ten loop and
 two later EA values pass. Both jobs execute the original tail/result/flag/busy
 stores and public API returns, with save/load checks at distinct store intervals.
 Repeated synthetic jobs, fresh-TX/replay rejection, the 32-entry journal and
-older proof/anchor lifetime are separately covered. Neither these fixtures nor
-the IRQ fixtures establish native Home or a complete M3 reset-to-wakeup run.
-Full regressions remain postponed for this and the next milestone by the user.
+older proof/anchor lifetime are separately covered. [Native M3](native-m3.md)
+records independent reset-to-wakeup evidence.
 
 **CONFIRMED — NATIVE RESET RUN WITH HLE:** independent run 012 naturally
 executes both queued jobs' native cleanup/store/API-return boundaries and the
@@ -799,7 +797,7 @@ swaps, saved-channel/code/configuration/width corruption and expired reads
 reject. Initial serial001 preserves15 PASS/one fixture FAIL: the existing API
 can save malformed serial state, then rejects it during replacement loading.
 The corrected fixture checks direct validation and restore rejection with
-unchanged live state/storage. Full regression remains deferred.
+unchanged live state and storage.
 
 The distinct [A800 byte channel](a800-serial.md) now has its own disconnected
 endpoint. Native043 executes its original open/configure/close route; its

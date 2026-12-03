@@ -157,9 +157,7 @@ expiry or wake proof.
 Whole039 **FAILS exit1** at subsequent halfword write06000800=0080,
 PC03B429EE/LR16EEB/SP3C2D8/CPSR33. No source0 handler or final source1 poll/
 POP for generation387 is observed. No callback/task wake or complete M3
-acceptance follows. Full regressions remain deferred and
-the user requires milestones for the next four commits; the038 endpoint audit
-is preserved and no such commit has been used.
+acceptance follows from this endpoint.
 
 ## Historical known-disabled v1 contract
 
@@ -263,8 +261,8 @@ counters; journals retain32 records, not all operations. IRQentries385,
 NORcompleted144/pendingNone/deltaTRUE and unchanged logo are not settings or
 cold-restart verification. Archived observer SHA-256 is
 `c807479e56b121747886373a6d8c534d4a3ef0401b1da419f2dca1d66d145707`.
-M3 stays partial. No source0 expiry/callback/causal wake, startup release/Home
-or milestone acceptance follows; full regressions/current packaging remain deferred/not run.
+This capture establishes the stopped generation boundary. The subsequent
+original-reset observation below records the acknowledged expiry.
 
 ## Original-reset041: generation2 expiry acknowledged
 
@@ -337,4 +335,4 @@ These are controlled regression results, not new original-reset or restored
 native progress. Mailbox resume005's existing failure at06004008 is unchanged
 by this evidence; it does not become a callback, No-SIM/SIM/Home or milestone
 pass. Earlier selected runs and native039/041 observations above retain their
-own historical fingerprints. Full regression remains deferred.
+own historical fingerprints.

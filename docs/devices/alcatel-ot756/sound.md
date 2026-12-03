@@ -140,7 +140,7 @@ passing latest result; they were not all rerun under the final fingerprint.
 The closure report is
 `hle-investigation/sound-chip-2026-10-25/focused-validation-closure.json`, SHA-256
 `032633f727169f8275a8de98a543466a91a6297d0a561db960a0c4c0c0a0511c`.
-Full regression remains deferred. The original binary contracts and earlier
+The original binary contracts and earlier
 read-only limits remain in [sound evidence](sound-evidence.md).
 The ignored new raw contract report is
 `hle-investigation/sound-chip-2026-10-25/original-sound-contract.json`, SHA-256
@@ -357,7 +357,7 @@ The reviewed source was normalized from CRLF to LF after this run; compiled code
 objects and the full AST including positions are identical. That explicit
 byte-only certificate hashes to
 `58d9bbea46772c81faf8ef009221806f017278b9c9903a4fab67d8eeb198f513`.
-No repository-wide regression is implied; full regression remains deferred.
+No repository-wide regression is implied.
 
 The separate [offline ringtone anthology](ringtone-anthology.md) resolves all
 78 library entries to complete files and exports chaptered, lossless PCM.

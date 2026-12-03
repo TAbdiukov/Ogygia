@@ -114,4 +114,3 @@ passes five separate setup boundaries, including original RAM clear and POP.
 No observer errors occur. E2 and command/sample also finish naturally before
 the next strict hardware write. See [the original-reset context](native-contexts.md#original-reset-observation-014).
 This component supplies no task/IRQ/transfer behavior and establishes no M3/Home.
-Full regressions remain postponed by the user.

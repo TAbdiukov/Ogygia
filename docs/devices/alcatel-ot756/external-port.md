@@ -207,7 +207,7 @@ LCD counters remain10,240 wire words/20,480 pixels. The whole run is **FAIL1**
 at the next selector read (`PC03B725EE/LR03B725E1/SP0314C168`,
 R10`0314BC28`, CPSR`40000033`) after81,668 opportunities. This does not prove
 whole callback completion, settings transaction/reopen durability, NoSIM/Home
-or M4 completion. Full regression remains user-deferred.
+or M4 completion.
 
 Ignored closure evidence: `host-performance/native030-port-completion-closure-review.json`;
 controlled tests: [test_ot756_external_port_completion.py](../../../tests/test_ot756_external_port_completion.py).

@@ -87,7 +87,7 @@ fingerprint `df7d861d9ca161b17b7b63cc22a5c73fe51e5152bd7b35d0053efae9e11424ce`:
 
 The new file passes54 checks in29.82s; retained initializer53 and lifecycle20
 pass73 checks in111.71s. Neither run skips a case. These127 selected checks
-are not a full regression; full regressions remain deferred by the user.
+are not a full regression.
 Original-reset034 was **STOPPED** by host interruption during earlier EC40 NOR
 work. It has no final guest exit status, CPU context or completed observer
 report, and zero mailbox observations. Its interruption manifest and348 flushed
@@ -225,4 +225,4 @@ errors. Summary/manifest SHA-256 values are
 `21099f5d0bb416c36873d63ecff00c473bf1dc210b5f03fc089a132e2c4a3ffb`.
 This restored progress does not complete a cold boot, full callback, DSP
 operation, No-SIM/SIM insertion, Home, M4 or G1. Earlier005 and probe failures
-remain preserved; full regression remains deferred.
+remain preserved.

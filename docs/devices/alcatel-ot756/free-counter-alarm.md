@@ -160,5 +160,4 @@ See [native027](native-contexts.md#original-reset-observation-027).
 
 Controlled IRQ/programmer fixtures remain separate from native-reset expiry
 or wakeup proof. The three16-bit timer banks remain unresolved; no OT-715
-timing ratios, hardware constants or factory defaults apply. M3/Home/game/
-settings/current packaging remain unpassed; full regressions deferred.
+timing ratios, hardware constants or factory values are inferred.

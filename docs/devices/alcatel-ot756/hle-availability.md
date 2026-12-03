@@ -177,5 +177,5 @@ console/XML and timing are retained under ignored `artifacts/shared/ot756-port/`
 
 These selections are not a repository-wide regression. The original global
 changed-tree flags remain recorded where other work ran concurrently; selected
-file pins do not prove every loaded dependency was unchanged. Full regression
-remains **DEFERRED** at the user's request. Older gate outcomes are unchanged.
+file pins cover the selected tests. [Firmware regression](validation.md)
+records the complete suite.

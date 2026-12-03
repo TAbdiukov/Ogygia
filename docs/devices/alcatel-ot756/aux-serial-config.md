@@ -137,4 +137,4 @@ operation or delta; the native logo is unchanged. Artifacts remain ignored
 under `m3-context-observation-024/`, observer SHA-256
 `da03aa3740637dc188f1e0705a31007b678514bb60540d1936f50a3993d1e969`.
 Native023 is preserved unchanged. M3/Home/game/settings/current packaging remain
-unpassed; full regressions remain deferred. Fixed lower fills remain unreached.
+unpassed. Fixed lower fills remain unreached.

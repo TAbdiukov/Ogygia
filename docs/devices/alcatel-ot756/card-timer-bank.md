@@ -60,7 +60,7 @@ timer, assert an IRQ or modify guest memory.
 ## Validation
 
 **173 distinct selected checks pass**, with no skipped or unresolved failed
-identity. This is focused coverage; full repository regression remains deferred.
+identity. [Device regression](validation.md) records the complete suite.
 The final union is035:5,036:10+17,037:88+2 and038:51. The27 runtime cases
 exercise original programming and the full controlled handler, separate A/B
 acknowledgement, clock/fraction preservation, wrap crossing, read purity,
@@ -167,7 +167,7 @@ Reproduce with the reviewed ignored runner and exact source checkpoint:
 
 This is local investigation tooling, not a packaged dependency. The public
 [SIM launch and NOR-only persistence procedure](sim-card.md#reproduction-and-remaining-acceptance)
-remain separate. Full repository regression remains deferred.
+records the regular launcher route.
 
 ## Passive119: next nested source1 boundary
 

@@ -105,7 +105,7 @@ with the external image and no skips, including identical traps before and
 after successful Reset or load. Its isolated result is
 `artifacts/shared/ot756-port/console-recovery-20261028/focused.xml`; the final
 integrated check is `console-recovery-integrated-20261028.xml` in the same
-shared OT-756 artifacts directory. Full regression remains deferred.
+shared OT-756 artifacts directory.
 
 Focused **114 passes all 178 selected checks**, with zero failures, errors or
 skips: 19 new stopped-window/error cases and 159 retained host, input and power
@@ -289,8 +289,8 @@ Ignored closed evidence:
 - `artifacts/shared/ot756-port/focused-127-r2-shutdown-pin-20261026.json`,
   SHA-256 `06a28f9d572dc000dcc9d218e36d9b21638cb4478ef0286fb996093f54ea12f5`.
 
-Full regression is deferred for this milestone. See [host controls](host-window.md)
-and the preserved [normal shutdown scope](virtual-time.md) for related evidence.
+See [host controls](host-window.md) and [normal shutdown scope](virtual-time.md)
+for related evidence.
 
 ## Physical End-key normal shutdown, 2026-10-26
 

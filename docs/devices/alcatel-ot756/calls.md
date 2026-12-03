@@ -62,4 +62,4 @@ and212 each explicitly retain their final boundary as `progress-0100.ppst`.
 
 These saved-reset continuations use profile quantum1000 and32 virtual ticks
 per ordinary epoch. They do not establish a fresh-storage boot or full
-regression pass. Full regression remains deferred by the user.
+regression pass.

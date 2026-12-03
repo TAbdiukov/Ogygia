@@ -1,20 +1,13 @@
 # Corrected-clock lifecycle validation, 27 October 2026
 
-The three separately checked stages now reach visible cold Home, a physical
-native menu, and normal power-off. Cold Home retains its partial stability
-scope below; these results do not establish an uninterrupted final-tree cold
-cycle. Runtime defaults now select the corrected counter grid, instruction-budget
-epochs, q2000 and four raw ticks, with an explicit complete `--legacy-clock`
-opt-out. High cold-Home-to-menu host latency remains a documented limitation.
-The additional ready/array shortcut is rejected after its full-route regression;
-the previously validated implementation is restored. Native Camera application
-acceptance and the final regression remain outstanding. Native
-MIDI investigation remains cancelled.
-
-The user's repair workflow now has three independent stages: power-on to
-Home, Home to menu, and menu to shutdown. Shutdown repairs use nearby healthy
-checkpoints, then repeat only Menu264 to shutdown with a new physical End
-gesture. Earlier stages are not cold-restarted during this repair loop.
+The corrected-clock checks establish visible cold Home, a physical native
+menu and normal power-off in separate runs. The cold Home checkpoint has
+partial stability coverage, and menu and shutdown use complete state
+continuations. The default clock uses `counter32768`, instruction-budget
+epochs, 2,000 instructions and four raw ticks per epoch. The complete
+`--legacy-clock` option selects the documented legacy profile. High
+cold-Home-to-menu host latency remains a limitation. The ready/array shortcut
+was rejected after a route regression. [Launch defaults](launch-defaults.md) · [Verified device results](OT756_STATUS.md) · [Firmware regression](validation.md)
 
 ## Healthy cold and Home checkpoints
 

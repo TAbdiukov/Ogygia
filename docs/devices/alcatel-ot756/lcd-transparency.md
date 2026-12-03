@@ -113,4 +113,4 @@ Reproduce the run using the reviewed ignored runner, SHA256
 ```
 
 No frame-rate improvement is claimed from the155.67 host seconds, which include
-capture, diagnostics and concurrent focused tests. Full regression stays deferred.
+capture, diagnostics and concurrent focused tests.

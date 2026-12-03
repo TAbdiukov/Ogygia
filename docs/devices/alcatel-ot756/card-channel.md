@@ -58,7 +58,7 @@ its actual write boundary. The later native CLOCK8 RMW addresses `06000008`,
 not the old proposal's `06000808`: instructions `BB94DA..BB94E2` and the C agree.
 The historical proposal is retained; its address label is corrected here.
 Ready/FIFO/source8 delivery, missing-card detection, SIM insertion and physical
-timing remain unresolved. Full regression stays deferred.
+timing remain unresolved.
 
 ## Live configuration bank
 
@@ -85,7 +85,7 @@ ready flag, C318 receive byte, C320 count, source8 IRQ, ATR or card-presence
 input. Unknown callers and all unowned status/FIFO/reset accesses stay strict.
 The physical purpose and timing remain UNKNOWN. The controlled and restored-native results below establish these accesses;
 native005's A352 write remains a preserved pre-implementation failure. No-SIM, insertion,
-Home and M4 completion are not established; full regression remains deferred.
+Home and M4 completion are not established.
 
 Selected `card-channel-bank-focused-002` passes **165 checks, zero failures,
 errors or skips**: new bank10/state12, existing mailbox compatibility10,
@@ -233,7 +233,7 @@ it needs a separate live-bank caller contract. Work38088Q/38096000requested/
 12955928entries,1218816ticks/epoch38088. Probe038 corroborates the new gate0
 caller without guest repair (SHA-256
 `bc803082821fc829be2d27be400312d843a38fee114c8c79d49f0bead9dcb61b`).
-No No-SIM/Home/new LCD or insertion is established; full regression stays deferred.
+No No-SIM/Home/new LCD or insertion is established.
 
 ## Terminal clock clear and command pulse
 

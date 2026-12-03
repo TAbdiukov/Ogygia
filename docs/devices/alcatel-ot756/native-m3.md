@@ -198,7 +198,5 @@ acceptance joins this PASS to the20 earlier supporting cases whose hardware
 and test source closure is unchanged. The99 current host/tool cases validate
 the checker/repair. Those are separate fingerprints and evidence kinds; they
 are not119 tests executed on the current tree. M3 passes under the named
-virtual reset/import/timer/board policies. G1's full regression remains deferred
-by the user, and physical timing, Home/M4 completion, settings and current
-packaging are unproved. Historical040 interruption and041/042 failures remain
-preserved; no failed artifact is reclassified.
+virtual reset, import, timer and board policies. Physical timing remains
+unverified. [Home and settings results](OT756_STATUS.md) · [Firmware regression](validation.md)

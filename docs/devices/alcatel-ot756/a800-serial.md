@@ -68,6 +68,5 @@ complete-route evidence. Two archive checks are selected again in the later
 No-SIM/Home, SIM insertion and durable settings were unproved by these early
 runs. Later [Home acceptance](home-acceptance.md), [local SIM](sim-card.md) and
 [NOR-only language persistence](settings-evidence.md) have separate evidence.
-Full regression was deferred for this batch. Evidence is in ignored model-owned040/043 runs,
-the30-case shared validation report and the source operation table; supplied
-firmware/reference code is not packaged.
+The model-owned 040 and 043 runs establish the native operations above.
+[Device regression](validation.md) records the complete test result.

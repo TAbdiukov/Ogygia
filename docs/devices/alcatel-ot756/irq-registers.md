@@ -107,4 +107,3 @@ SHA256`f99677e6a506e40eaea0c8e74217021f20f159caa462cfb3ba10836b1131414f`:
 This evidence corrects the interrupt checks; it does not establish completed Home,
 physical input, a fresh-storage boot or a full regression result. See
 [nested Source1 frames](source1-nesting.md) and [SIM progress](sim-card.md).
-Full repository regression remains deferred by the user.

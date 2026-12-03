@@ -5,7 +5,10 @@ This evidence concerns the supported external image SHA-256
 Addresses below are runtime addresses; original upper-ROM backing is recorded
 separately in [reset evidence](reset-evidence.md). All offsets are hexadecimal
 and all ranges have exclusive ends. Binary confidence and observed execution
-coverage remain separate.
+coverage remain separate. Each numbered entry records its captured boundary.
+The [native M3 record](native-m3.md) establishes dispatch, wake and IRQ return.
+[Home](home-acceptance.md), [durable settings](settings-evidence.md) and the
+[regression record](validation.md) establish their own scopes.
 
 ## Native context blocks and register frames
 
@@ -333,7 +336,7 @@ Memory imports complete 15,336 calls / 282,525 bytes; 12,503 NOR-source
 candidates are observed. No observer error or IRQ entry occurs. Only bootstrap
 publication is observed, with no regular frame/enqueue/dispatch. Fresh writable
 NOR has no completed/pending operation or saved delta; the native logo is
-unchanged. M2/M3 and Home remain incomplete. Captured scripts, bounded frames
+unchanged. Captured scripts, bounded frames
 and reports remain ignored under `m3-context-observation-007/`.
 
 ## Original-reset observation 008
@@ -364,9 +367,9 @@ instructions / 6,413,367 pre-instruction entries. Imports remain 15,336 calls /
 282,525 bytes, with 12,503 NOR-source candidates. Only bootstrap-current
 publication is observed: no regular frame, enqueue, dispatch or IRQ entry.
 There are no observer errors or completed/pending NOR operations or delta file.
-The native logo is unchanged; M2/M3, Home and settings remain incomplete.
+The native logo is unchanged at this stop.
 Captured scripts and bounded frames remain ignored under
-`m3-context-observation-008/`. Full regressions remain deferred by the user.
+`m3-context-observation-008/`.
 
 ## Original-reset observations 009 and 010
 
@@ -416,9 +419,7 @@ quanta / 19,474,000 requested instructions / 6,448,397 pre-instruction entries.
 Imports remain 15,336 calls / 282,525 bytes, with 12,503 NOR-source candidates.
 Nine TX transfers total 19 bytes. Only bootstrap-current publication is observed;
 there is no regular frame, enqueue, dispatch or IRQ. No completed/pending NOR
-operation or delta file occurs; the native logo is unchanged. The implemented
-E2/sample services have not been reached naturally. M2/M3, Home and settings
-remain incomplete; full regressions stay deferred by user instruction.
+operation or delta file occurs; the native logo is unchanged. The run stops before natural E2/sample service entry.
 
 ## Original-reset observation 011
 
@@ -448,8 +449,8 @@ Overall **FAIL**, diagnostic exit 1, follows 19,476 returned quanta /
 Memory imports remain 15,336 calls / 282,525 bytes; no regular initialized
 task, enqueue, dispatch or IRQ is observed. Fresh writable NOR has no
 completed/pending operation or saved delta. The startup logo remains unchanged.
-E2/sample startup, native Home and settings are unverified. Full regressions
-remain deferred by the user. Run manifests, copied passive observer, bounded
+The capture ends before E2/sample startup or Home. Run manifests, copied
+passive observer, bounded
 stack/serial context and LCD capture remain ignored under
 `m3-context-observation-011/`.
 
@@ -481,8 +482,7 @@ has no completed/pending operation or saved delta. The same native logo remains
 visible. The separate controlled source-19 fixture is documented in
 [IRQ evidence](irq-evidence.md); it does not change this run's coverage.
 Manifests, copied passive observer, bounded terminal context and LCD capture
-remain ignored under `m3-context-observation-012/`. Full regressions remain
-postponed for this and the next milestone.
+remain ignored under `m3-context-observation-012/`.
 
 ## Original-reset observation 013
 
@@ -509,7 +509,7 @@ pre-instruction entries; completed instructions are unmeasured. Imports remain
 regular task, IRQ, NOR completion/pending operation or saved delta is observed.
 The native logo capture has the same SHA-256 as012. Manifests, copied passive
 observer, terminal context and LCD remain ignored in
-`m3-context-observation-013/`. Full regressions remain postponed by the user.
+`m3-context-observation-013/`.
 
 ## Original-reset observation 014
 
@@ -541,9 +541,7 @@ The passive observer now copies each event's host metadata when captured.
 The archived013 candidate ownership dictionary accumulated later pointer/handle
 metadata by host reference; its separately timestamped resource and handle
 events remain the execution evidence. This diagnostic correction writes no
-guest state. Physical mappings/peripheral values remain virtual or UNKNOWN;
-M2/M3, Home and native settings acceptance remain incomplete. Full regressions
-remain deferred for this and the next milestone.
+guest state. Physical mappings and peripheral values remain virtual or unknown. The capture ends before native window registration.
 
 ## Original-reset observation 015
 
@@ -561,8 +559,7 @@ runnable-state publication and context switch occur before the creator's
 public API returns. Original ARM code saves/restores registers, then the
 trampoline reaches saved entry`0x03B7FE1D` and its next original instruction.
 There is no pending-node or ready-queue enqueue event, public creator return,
-natural IRQ or wakeup/resumption proof. These are separate coverage facts;
-M3 acceptance remains incomplete.
+natural IRQ or wakeup/resumption proof in this capture.
 
 Two passive intermediate guards have errors: `0x03B80F22` and`0x03B80EEE`
 are four-byte Thumb BLs, while the observer expected two. Their full original
@@ -589,7 +586,7 @@ slice raised before returning; completed instructions remain unmeasured.
 NOR has no completed/pending operation or delta, and the same logo remains.
 Run artifacts are ignored under`m3-context-observation-015/`. This establishes
 essential platform startup under named virtual/HLE policies and partial native
-dispatch, not Home, completed M3 or settings. Full regressions remain deferred.
+dispatch within the observed resource path.
 
 ## Original-reset observation 016
 
@@ -629,8 +626,7 @@ The native logo SHA-256 remains
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 There is no completed/pending NOR operation, saved delta, execute-view repair
 or retry. Artifacts remain ignored under`m3-context-observation-016/`.
-Home, timer IRQ/wakeup, gameplay and durable native settings remain unproved.
-Full regressions remain deferred for this and the next milestone by the user.
+The run captures initial task execution and queue publication before a natural timer wake.
 
 ## Original-reset observation 017
 
@@ -655,8 +651,7 @@ pads to56 bytes, adds eight bytes, compresses the full block, then unconditional
 reaches its zero-byte tail copy. This is a real unavailable library contract,
 rather than evidence that metadata or a task was manufactured.
 
-No transform record retires, no generated RAM entry executes, and M3 remains
-partial with no natural IRQ/wake/resumption. Overall017 is **FAIL**, exit1,
+The capture ends before transform retirement, generated RAM entry or a natural IRQ wake. Overall017 is **FAIL**, exit1,
 after19,981 returned quanta /19,982,000 requested instructions /6,872,953
 pre-instruction entries; completed instructions are unknown. Memory imports
 total15,494 calls/287,551 bytes. The logo is unchanged and no NOR operation
@@ -699,7 +694,7 @@ creator calls, four original switch/save/restore/trampoline/saved-entry paths,
 four separately observed following instructions and two native ready-queue
 selector entries. The first creator remains unfinished after dispatching its
 task. Native pending-list publication, natural IRQ and task wake/resumption
-remain unobserved, so M3 is still partial.
+are outside this capture.
 
 All544 detailed events fit below the1024-event bound, with zero observer errors.
 The copied observer, source identity before/after, ordinary run manifest,
@@ -724,8 +719,7 @@ unmeasured. Memory imports total15,935 calls/302,607 bytes. Fresh writable NOR
 has zero completed operations, no pending operation and no saved delta.
 The native logo PNG remains
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
-Full regressions remain deferred for this and the next milestone; current
-packaging is NOT_RUN. Component acceptance is limited to the native copy,
+ Component acceptance is limited to the native copy,
 hash-finalizer and transform/return stages documented here.
 
 ## Original-reset observation 019
@@ -765,7 +759,7 @@ instructions execute. The seventh loaded pointer is02EEF535 for TCB1BFC;
 the protected-NOR fetch guard stops at02EEF534 before that instruction can
 execute or reach the entry observer. Do not call these seven executed tasks.
 The first creator remains unfinished. Natural pending-list publication, IRQ,
-task wake/resumption and generated-RAM execution remain unobserved; M3 is partial.
+task wake/resumption and generated-RAM execution are outside this capture.
 
 All606 detailed events fit below the1024-event limit, with zero observer errors.
 The earlier full RAM copy, four hash finalizers/80 native digest STRBs, four
@@ -790,8 +784,7 @@ zero completed operations, no pending operation or saved delta; execute-view
 repair/retry state is empty. The native128×160 logo PNG retains SHA-256
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 Artifacts are ignored under`m3-context-observation-019/`. Component acceptance
-is limited to the two owned fields and native checked/helper returns. Home,
-games, durable settings, full regressions and current packaging remain unpassed.
+is limited to the two owned fields and native checked/helper returns.
 
 ## Original-reset observation 020
 
@@ -840,7 +833,7 @@ The earlier five constructor returns, native RAM copy, four hash finalizers/
 80 digest STRBs, four transforms/loader return and both owned copied-data
 returns recur. No generated-RAM veneer/entry/next instruction is observed.
 Native pending-list publication remains absent and natural IRQ entries/causes
-are0; M3 remains partial. The ordinary CLI manifest's generic
+are zero at the stop. The ordinary CLI manifest's generic
 no-task-dispatch-pass limitation remains archived unchanged; the passive
 observer establishes only these scoped entries and initializer return.
 
@@ -860,8 +853,7 @@ retains SHA-256
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 Ignored artifacts are under `m3-context-observation-020/`; the separate component
 acceptance covers C000 entry, original interworking/zero-return instructions
-and initializer return only. Readiness/wait/resumption, Home, games, durable
-settings, full regressions and current packaging acceptance remain unpassed.
+and initializer return.
 
 ## Original-reset observation 021
 
@@ -935,8 +927,6 @@ is empty. The native128×160 logo retains SHA-256
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 Artifacts remain ignored under `m3-context-observation-021/`. Component PASS
 covers both owned zero-prefix imports and original free/publication returns.
-M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
-packaging acceptance remain unpassed.
 
 ## Original-reset observation 024
 
@@ -977,7 +967,6 @@ The initial focused314PASS/19FAIL remains retained;62 affected checks pass on
 this final tree, while278 existing risk checks passed only the initial5c958dd…
 tree. No full333-case final-tree claim follows. Ordinary generic manifest
 limits remain preserved; component PASS is bounded native configuration only.
-M3/Home/game/settings/current packaging remain unpassed; full regressions deferred.
 
 ## Original-reset observation 022
 
@@ -1019,7 +1008,7 @@ original scheduler return03B80F26 with matching captured CPU expectation.
 Those continuations are not new task starts or proof of IRQ-caused wakeup.
 The first creator is still unfinished; natural pending-list publication and
 IRQ entries/causes remain absent, as does generated-RAM entry. C000 readiness/
-group/context returns and native wait remain unobserved; M3 is partial.
+group/context returns and native wait are outside this capture.
 
 The25th loaded entry is odd02EC09D1 for TCB22FC, with stack
 [03156D80,03157580) and restored SP03157578. Protected fetch at02EC09D0,
@@ -1047,9 +1036,7 @@ has0 completed operations, no pending operation or saved delta; execute-view
 repair/retry is empty. The native128×160 logo retains SHA-256
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 Ignored artifacts are under `m3-context-observation-022/`. Component PASS covers
-the original3001 sequential initialization calls/returns under named policies;
-Home/game/settings, natural IRQ wakeup, full regressions and current packaging
-acceptance remain unpassed.
+the original 3001 sequential initialization calls and returns under the recorded policies.
 
 ## Original-reset observation 023
 
@@ -1075,9 +1062,9 @@ LR02EC0AD3 and SP03157548. Its original B6A0B4 call reaches indefinite wait
 observed once with exact original-byte/state/previous-instruction guards.
 The wait belongs to the group barrier, not the later receive loop. There is
 no barrier/initializer return, status12 store, receive1B838 or lower-fill
-candidate. The4002 entry/barrier-wait component passes; full initialization,
-receive, wakeup and application role remain unproved. The existing strict HLE
-caller guard has not yet been reached at ED1C4C.
+candidate. The 4002 entry and barrier wait are the accepted observations. The
+run ends before initialization return, receive, wakeup or the strict HLE
+caller guard at ED1C4C.
 
 There are43 distinct initialized new TCBs and55 runnable-state publications
 including readmissions,84 ready-list entries(one head/83 tail),42 creator
@@ -1115,9 +1102,7 @@ empty. The native128×160 logo retains SHA-256
 `a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
 Ignored artifacts remain under `m3-context-observation-023/`. The ordinary
 manifest's generic no-task-dispatch-pass limitation is retained; this passive
-observer establishes the named native entry/continuation/wait scope only.
-M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
-packaging acceptance remain unpassed.
+observer establishes the observed native entry, continuation and wait.
 
 ## Original-reset observation 025
 
@@ -1146,14 +1131,13 @@ loaded/actually-executed first entries plus next instructions.47 noninitial
 resumes plus next occur across31 started contexts, without IRQ wakeup proof.
 All1,648 detailed events fit below4,096; the one observer error is retained.
 NaturalIRQ/causes are0; generated-RAM entry and C000 readiness/wait remain
-unobserved. M3 stays PARTIAL/BUDGET_EXHAUSTED.
+outside the captured work budget.
 
 Work is29,992 returned quanta/30,000,000 requested instructions/10,303,240
 entries; imports22,878 calls/934,598 bytes. Fresh writable NOR has0 completed
 operations/no pending/delta, repair/retry is empty and the native128×160 logo
 is unchanged. Artifacts remain ignored under `m3-context-observation-025/`.
-The351 focused checks pass on the same tree; full regressions are deferred and
-current packaging/Home/game/settings remain unpassed. No source/test change or
+The focused checks use the same executable tree. No source/test change or
 rerun of025 repairs the archived observer evidence.
 
 ## Original-reset observation 026
@@ -1184,10 +1168,9 @@ resumes+next remain; no IRQ/generated-RAM execution is observed.
 All1,665 events fit below4,096 with zero observer errors. Work30,514returnedQ/
 30,522,000requested/10,377,903entries;imports23,366calls/978,336bytes.
 Fresh writable NOR has0completed/no pending/delta,logo unchanged. Artifacts
-remain ignored under`m3-context-observation-026/`. M3 is partial at this strict
-endpoint; full regressions remain deferred/current packaging NOT_RUN and no
-Home/game/settings pass follows. A timer endpoint is a future implementation,
-not part of these unchanged-code results.
+remain ignored under `m3-context-observation-026/`. The unchanged-code capture
+ends at this timer access. [Free counter and alarm](free-counter-alarm.md)
+records the supported timer contract.
 
 ## Original-reset observation 027
 
@@ -1229,8 +1212,8 @@ timer expiry. Work is30,530 returned quanta/30,539,000 requested instructions/
 Completed instructions and physical seconds remain unmeasured. Fresh writable
 NOR has0 completed/no pending operation/no delta, and the native128×160 logo
 is unchanged. Ignored artifacts remain under`m3-context-observation-027/`.
-M3 stays partial/blocked at this strict access; Home/game/settings, current
-packaging and full regressions remain unpassed/deferred.
+The run ends at this strict access. [NOR byte-tail evidence](nor-byte-tail.md)
+records the writer contract.
 
 ## Original-reset observation 028
 
@@ -1257,9 +1240,9 @@ sector49; the delta SHA-256 is
 `4ff3440a7a42212b51c580bf81cf884b784e8c74804dc11d6ec16d05e4f2be4b`.
 A separate host process reopens only the delta read-only, with no CPU or
 save-state, and confirms halfword1F14→1714/neighbor14 while the file remains
-unchanged. This durable boot-metadata primitive is not a user settings change.
-Native reply/queue retirement and native NOR-only cold restart remain unproved;
-M7 does not pass. No host program/data/status/native return is supplied.
+unchanged. The observed durability applies to boot metadata. The run ends
+before native reply or queue retirement. Native instructions own the program,
+data, status and return.
 
 Whole028 is **FAILexit1** at a different ThumbLDRH0003C54A/opcode8BC9,
 effective address0300608F/width2, LR03B70347/SP0314DCD8/CPSR20000033.
@@ -1274,8 +1257,7 @@ All1,713 events fit below4,096 with zero observer errors; archived observer
 SHA-256 is`e6813a7724639570a0ca0cd3fb71b420fddac8c167e8d7b23e8dc0e7dda92dc5`.
 Work30,532 returned quanta/30,541,000 requested instructions/10,393,873
 pre-instruction entries; imports23,370calls/978,409bytes. Logo is unchanged.
-Artifacts remain ignored under`m3-context-observation-028/`; M3/Home/game/
-settings/current packaging/full regression acceptance remains unpassed/deferred.
+Artifacts remain ignored under `m3-context-observation-028/`.
 
 ## Original-reset observation 029
 
@@ -1299,9 +1281,9 @@ effect, followed by one prefix/five payload merges, one last-byte mask, six
 count/source updates, six native program-command/data pairs and original POP
 return0 at03B70346. Including the earlier count1 write, the native NOR completes
 seven operations, no operation remains pending and a delta is present. The
-host supplies no program/status/return or request retirement. Boot metadata
-durability primitives do not establish a native settings change or M7. Native
-reply/queue retirement and native NOR-only cold restart remain unproved;
+host supplies no program/status/return or request retirement. The observed
+durability applies to boot metadata. This run ends before native reply or
+queue retirement.
 028's host-only reopen belongs to its separate earlier delta.
 
 Whole029 is **FAILexit1** on a new marker candidate at3C57A, CPSR33,
@@ -1322,8 +1304,7 @@ All1,752 events fit below4,096 with zero observer errors. Archived observer
 SHA-256 is`48fe98b909c224babbb8255756c1ebab66cffd221c1631b95a14e44231c3bdf1`.
 Work30,544returnedQ/30,553,000requested/10,400,485 pre-instruction entries;
 imports23,370calls/978,409bytes. Logo is unchanged. Artifacts remain ignored
-under`m3-context-observation-029/`. M3 stays partial/blocked, with Home/game/
-settings/current packaging/full regression acceptance unpassed/deferred.
+under `m3-context-observation-029/`.
 
 ## Original-reset observation 030
 
@@ -1341,7 +1322,7 @@ returns match, then the first Q03006080/H030058E8 enters native free, decrements
 outstanding11→10 and returns0; all recorded path matches are true. These are
 separate observed instructions, not a host callback or manufactured retirement.
 Optional reply is not observed; decrement/return do not prove natural IRQ or
-task wakeup. Native cold restart/Home/settings/M7 remain unproved.
+task wakeup.
 
 Whole030 is **FAILexit1** at next ThumbLDRH3C54A/opcode8BC9,
 CPSR20000033/LR03B70347/SP0314DCD8. The next Q03005884/id2D has count1,
@@ -1385,8 +1366,8 @@ inheriting those payload lengths.
 Original instructions complete19 NOR programs; no operation remains pending
 and a delta is written. Twelve outer returns and three native queue-free,
 outstanding-count and return paths match. Count falls11→10→9→8; each free
-returns0. All21 request-boundary observations match. Optional replies, a lock
-waiter wake and native cold restart are unobserved; this is not settings/M7.
+returns0. All21 request-boundary observations match. Optional replies and a
+lock-waiter wake are outside the observed writer scope.
 Native queue unlock or count changes alone do not prove IRQ/wakeup causality.
 
 Whole031 is **FAILexit1** before oddLDRH3C57A/8800,
@@ -1408,9 +1389,7 @@ caps are not reached. Work30,640returnedQ/30,649,000requested/
 10,478,963pre-instruction entries; imports23,381calls/978,437bytes.
 Archived observer SHA-256 is
 `86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c`.
-Artifacts remain ignored under`m3-context-observation-031/`. M3 natural
-IRQ/wakeup, Home, games, native settings/cold restart, current packaging and
-full regression acceptance remain unpassed/deferred.
+Artifacts remain ignored under`m3-context-observation-031/`.
 
 ## Original-reset observation 032
 
@@ -1458,8 +1437,7 @@ Archived observer SHA-256 is
 `18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9`.
 Its software-unlock observer uses9 of32 route slots, no pending route, and
 does not assert an automatic wake or Home pass. Artifacts stay ignored under
-`m3-context-observation-032/`; M3/IRQ-wakeup/Home/settings/M7/full regression/
-current packaging acceptance remain unpassed/deferred.
+`m3-context-observation-032/`.
 
 ## Original-reset observation 033
 
@@ -1514,9 +1492,7 @@ component supplies no unsupported readback/status value. Work31,051returnedQ/
 31,059,000requested/10,770,012entries;imports23,411calls/978,497bytes.
 Archived observer SHA-256 is
 `a9f53473d3411e2f8166d8ee06f96c5cd3373afd1f4dcbc5e52ba960aebed7e6`.
-Artifacts stay ignored under`m3-context-observation-033/`; native M3 IRQ/wakeup,
-Home, settings/NOR-only cold restart/M7, current packaging and full regression
-acceptance remain unpassed/deferred.
+Artifacts stay ignored under `m3-context-observation-033/`.
 
 ## Original-reset observation 034 (stopped)
 
@@ -1579,9 +1555,8 @@ The logo is unchanged and no transformed-overlay RAM entry is observed.
 Work31,992 returned quanta/32,000,000 requested/11,695,400 instruction entries;
 imports23,423calls/978,538bytes. Archived observer SHA-256 is
 `4625090aea4cb7fba61c4a0945f8c6ba10ec192e2032a6d77de89c2dc5e56e71`.
-Artifacts stay ignored under`m3-context-observation-035/`. Native mailbox
-consumption, IRQ wakeup, full M3/startup release/Home, settings verification after
-cold restart/M7, current packaging and full regression remain unpassed/deferred.
+Artifacts stay ignored under `m3-context-observation-035/`. The run captures
+native mailbox publication before consumption or IRQ wakeup.
 
 ## Original-reset observation 036
 
@@ -1615,8 +1590,7 @@ task-start comparison. Work19,551returnedQ/19,559,000requested/6,505,464entries;
 imports15,362calls/282,687bytes. One IRQ entry, finalcauses0, no NOR completed/
 pending/delta, logo unchanged. Archived observer SHA-256
 `81f347d05f947ac0a89b025d8c03fa85cb6c01d3e4e6092dbd9df199ecc06234`.
-Full timer apertures, startup-barrier release/Home/settings/M7, current
-packaging and full regressions remain unproved/deferred.
+The scope is the observed Source1 clock access.
 
 ## Original-reset observation 037
 
@@ -1648,8 +1622,7 @@ All336 detailed events fit below4096 with zero observer errors. Work19,551
 returnedQ/19,559,000requested/6,505,523entries; imports15,362calls/282,687bytes.
 IRQentries1, no NOR completed/pending/delta, logo unchanged. Archived observer
 SHA-256`d2a492abeec2d7878b0fbde6f2caf51d2eb29834b7f30d2608bfe183a9874eeb`.
-Full M3/startup release/Home/settings/M7, physical timing, current packaging
-and full regressions remain unproved/deferred.
+The scope is the owned native frame snapshot. Physical timing remains unknown.
 
 ## Original-reset observation 038
 
@@ -1683,8 +1656,7 @@ fit below4096. Work31,839returnedQ/31,847,000requested/11,181,763entries;
 imports23,411calls/978,497bytes. IRQentries385/NORcompleted144/pendingNone/
 deltaTRUE/logo unchanged. Archived observer SHA-256
 `c807479e56b121747886373a6d8c534d4a3ef0401b1da419f2dca1d66d145707`.
-M3 remains partial: no active source0 expiry/callback/causal wake, startup
-release/Home/settings/M7, full regression or current packaging acceptance.
+The capture ends before active Source0 expiry, callback or causal wake.
 
 ## Original-reset observation 039
 
@@ -1734,10 +1706,8 @@ The logo remains SHA-256
 Startup group counts remain11/12 and12/13, with event614/624flags0. Archived
 observer SHA-256
 `16077be2de000dd99633866289c9c49a7f227f19d7873d7acdc0cc628a6d3f54`.
-Native source0 expiry, source19 timer work, causal task resumption, startup
-release/Home/settings/M7 and complete M3 remain unproved. Full regressions
-are deferred; the next four commits require milestones, so no endpoint-only
-commit follows this result.
+The capture ends before native Source0 expiry, Source19 timer work and causal
+task resumption.
 
 ## Observation 040: instrumentation failure
 
@@ -1755,8 +1725,7 @@ guest CPU context and guest exit status are UNKNOWN. In particular, no new
 command80 store/delay/POP, source0 handler or M3 acceptance is established.
 The earlier039 result remains unchanged. The preserved interruption manifest
 pins the remaining file hashes and host traceback; last progress is not final
-guest state. The validated127 checks are not renamed as040
-boot evidence. Full regressions and milestone-only commit limits remain.
+guest state. The focused checks cover separate controlled paths.
 
 ## Original-reset observation 041
 
@@ -1801,8 +1770,8 @@ effects remain available, but no all-predecessors-match claim is made.
 The28 route events fit below64; global detail contains2,928 events below4096,
 with zero observer_errors. Generic passive trace copies cap at100; late joins
 use the detailed JSON. This observer does not capture the complete architectural
-IRQ return/banked CPU state. Complete M3 awaits production scenario checking
-and current supporting masked-pending/ACK/gate/FIQ-mask contracts.
+IRQ return or banked CPU state. [Native M3](native-m3.md) records the
+completed architectural return and supporting IRQ contracts.
 
 All43 created-context keys exactly equal the43 started TCBs, each with entry
 plus next. There are53 noninitial resumes plus next across35 contexts,
@@ -1820,8 +1789,7 @@ The later strict stop is a halfword read06006004 at03B72062,
 LR03B5CFB5/SP0314F538/CPSR40000033, currentTCB1FFC. This caller is outside
 the implemented source1-origin frame-snapshot contract. It does not undo the
 earlier observed callback chain or establish Home/settings/full boot.
-Observation040 remains a distinct instrumentation failure. M3 stays partial;
-the next four commits remain milestone-only and full regressions stay deferred.
+Observation 040 remains a distinct instrumentation failure.
 
 ## Production native-M3 observation 042
 
@@ -1865,9 +1833,8 @@ equals the earlier seed digest, but the manifest proves no seed was loaded.
 
 The later strict snapshot read is06006004 at03B72062/LR03B5CFB5/
 SP0314F538/CPSR40000033. Ordinary run and guest statuses remain1; this is not
-a diagnostic host success stop. Fresh043 validation after the collector-only
-repair is pending. M3 remains partial; no Home/settings/physical timing/full
-regression/current packaging or endpoint-only milestone commit is claimed.
+a diagnostic host success stop. The following 043 capture uses the repaired
+collector and records the complete M3 witness.
 
 ## Production native-M3 observation043 and composite acceptance
 
@@ -1927,5 +1894,6 @@ tool test differ among101 recorded paths. The99 current synthetic host/tool
 checks pass on f75f6da5… . These are distinct evidence kinds/fingerprints,
 not119 cases executed on the current tree. The native scenario deliberately
 keeps`complete_m3=false` because it does not itself execute supporting tests.
-Full G1 regression is deferred by the user; physical timing, Home/M4, settings
-and current packaging remain unproved. Historical040/041/042 are preserved.
+The architectural observations establish the selected virtual-policy result.
+Physical timing remains unknown. [Home acceptance](home-acceptance.md) and
+[regression coverage](validation.md) record their separate outcomes.

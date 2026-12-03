@@ -198,5 +198,4 @@ errors. Summary/manifest SHA-256 values are
 `2b3c0f33fdebec2fa5c04fce9f96cd171464cd759ce7a5835c41936de420baf1`/
 `29f4862db186867dbe8bcad3cb4865f3022a5166f1ac637b615468f773fba311`.
 This remains a restored diagnostic segment, not a complete cold boot, native
-No-SIM/SIM, Home, M4 or G1 acceptance. Full regression remains deferred for
-the user-authorized two milestones.
+No-SIM, SIM or Home acceptance. [Verified native routes](OT756_STATUS.md)

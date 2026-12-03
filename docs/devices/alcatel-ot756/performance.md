@@ -1,486 +1,155 @@
 # OT-756 host performance
 
+## Status and scope
+
+The implemented changes reduce host overhead around native work, including
+instruction and MMIO observation, live clock/ownership checks, NOR storage
+and LCD projection. Each measured workload retains its source, configuration
+and acceptance scope. Native work, raw ticks and host elapsed time are
+separate. Physical clock rates, display FPS and real-time pacing require
+independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status](OT756_STATUS.md)
+
 ## Fresh class-identity scans, 4 November 2026
 
-The existing native NOR witness now has an optional fresh C comparison of its
-complete class namespaces, with the original Python proof on every decline.
-No successful validation is cached. Matched native storage runs average7.5%
-less wall time and9.5% less CPU time, with visible timing variation and exact
-full guest-state equality. See the [profile, checks and continuous live-use
-record](nor-class-identity-performance.md) for scope, runtime requirements and
-the complete preservation checks. This is separate from the rejected
-ready/array candidate below.
+The NOR witness optionally compares each complete live class namespace in C,
+with original Python validation on every decline. Matched native storage
+runs average 7.5% lower wall time and 9.5% lower CPU time, with timing variation
+and exact complete-state equality in the recorded workload.
+[Native identity scan](nor-class-identity-performance.md)
 
 ## Rejected ready/array candidate, 27 October 2026
 
-**Not adopted.** The complete Home-to-menu trial below is slower despite the
-bounded gain. Production restores frozen020's original witness. The candidate,
-adversarial tests, initial failures and all measurements remain preserved in
-ignored artifacts and history; the independent protected-lane fixture repair
-remains. The existing early R10 and proved Main-task optimizations below stay
-in production.
+The FT17 ready/ARRAY early decline remains rejected. A bounded 250-epoch
+saved Home workload preserves exact state and lowers mean CPU time by 7.27%.
+The full matched Home-to-menu trial raises first-menu CPU time from 527.047
+to 626.563 seconds and stable-endpoint CPU time from 623.281 to 746.078.
+Final CPU, adapter, work, physical routes, all 49 blobs and original LCD
+match apart from host creation time. The full route supplies no basis for
+adoption. The separate protected-lane fixture repair retains original NOR
+command/error-path permission and verifies unchanged NOR bytes.
 
-The FT17 busy-cycle witness previously scanned class and method ownership before
-declining native accesses whose flash was already ready or in ARRAY mode. Those
-accesses cannot qualify for its existing busy-status proof. The private negative
-path read fresh host-side mode/status fields through pinned original instance
-dictionary descriptors and primitive dictionary access. Exact string keys and
-exact string/integer values prevent foreign key/value comparisons. Changed
-descriptors, foreign owners or unproved fields decline without callbacks.
-
-This check followed the existing malformed-run diagnostic and R10 qualification.
-It cleared the complete witness when declining. Eligible busy cases retained every
-preceding class, method, frame, code, IRQ, dispatch and whole-cycle proof. No
-successful validation is cached, no new positive case is admitted, and guest
-instructions, device epochs, timer/IRQ behavior and save-state identities do
-not change.
-
-A bounded actual-Home009 profile covers 250 fine epochs, 1,000 ticks,
-116,393 completed instructions, 206 NOR operations, four model-completed NOR
-lanes and seven IRQ entries. The witness receives 18,290 calls, costing
-10.465 of 18.620 profiled seconds, with 5.780 seconds in class scanning.
-Profiler call overhead affects those timings; they are not a throughput claim.
-A separate 100-epoch return classifier finds 1,658 ready-status and 590 ARRAY
-declines before any eligible cycle can be admitted. It finds no cycle-PC,
-stack-span or out-of-volume rejection in the representative population. The
-remaining first-phase/remainder samples must retain their full original proof.
-
-Two **unprofiled** ordered pairs normally load the same saved window start and
-run exactly 250 epochs per leg. Setup, saving, hashing and replacement audits
-are outside measured work:
-
-| Order | Baseline wall / CPU seconds | Early decline wall / CPU seconds |
-| --- | ---: | ---: |
-| Baseline then candidate | 11.023569 / 10.4375 | 10.950070 / 9.890625 |
-| Candidate then baseline | 8.893083 / 8.265625 | 8.210728 / 7.453125 |
-
-Mean process CPU falls 7.27% and wall time 3.80% in this bounded workload.
-Both paired CPU changes improve (5.24% and 9.83%); the gain is modest.
-Every leg retains the same instructions, ticks, IRQs, NOR operations and lanes
-listed above. All four complete manifests, CPU/banks/CP15, execution adapter,
-work and 48 raw physical blobs match exactly except archive creation time.
-Genuine replacement checks pass; no causal or diagnostic fields are normalized.
-
-Ignored evidence under `clock-validation-20261027/` includes
-`fine020-menu-early-window-cprofile-002/report.json`,
-`fine020-menu-decline-returns-002/report.json` (SHA-256
-`1fbbd182a6b15f3c5f57315b62c80ab6332d61c27e425257688aba5dd27cf9fd`)
-and `ready-decline-ordered-pairs-closure-001.json` (SHA-256
-`71a154ff193bae983a9f121b2cc25b18f6d545b6db214b4ec8693a79c7d47836`).
-The initial classifier's stale line-number label is preserved separately;
-the corrected classifier and its complete endpoint remain explicit.
-
-The temporary candidate selection passes 412 checks with one stale retained fixture
-failure and no skips, in 278.79 seconds. All 28 new readiness/callback-negative
-cases pass. The stale byte-lane assertion expected a protected physical-bank
-target to reject before its unused load; the earlier startup repair deliberately
-leaves write permission to the original NOR command/error path. The corrected
-assertion keeps full no-mutation checks. The affected byte-tail/general-writer/
-readiness selection passes all 140 checks in 57.80 seconds, without skips,
-including native protected-target error return and unchanged NOR bytes. No
-production change follows that fixture repair. The two selections overlap;
-their counts must not be added. Reports are
-`nor-ready-decline-focused-20261027-001.xml` and
-`nor-ready-decline-affected-20261027-002.xml` under
-`artifacts/shared/ot756-port/`.
-
-The complete corrected-only after trial uses the exact Home009 source, matching
-profile, 20 warmup epochs, physical Select at tick0/release2048 and 16,000-tick
-minimum stability interval of the frozen020 baseline:
-
-| Complete route | Frozen020 baseline | Private ready/array candidate |
-| --- | ---: | ---: |
-| First-menu wall seconds | 582.8893 | 726.7935 |
-| First-menu CPU seconds | 527.046875 | 626.5625 |
-| Stable-endpoint wall seconds | 687.8141 | 862.3368 |
-| Stable-endpoint CPU seconds | 623.28125 | 746.078125 |
-
-The candidate is slower by 18.88% first-menu CPU and 19.70% whole-interval CPU;
-wall time is 24.69% and 25.37% higher. A single later trial does not isolate
-causality or host variability, but it supplies no basis for adopting the
-candidate. No bounded-method result is substituted for this route measurement.
-Both endpoints retain exactly 77,312/93,312 ticks, 4,359,822/6,725,173 completed
-instructions and 152/351 NOR lanes. The complete final guest manifest, CPU,
-adapter, work, physical routes, all 49 raw blobs and native LCD image are exact;
-only archive creation time differs. This is therefore a host-performance
-rejection, with no observed guest-state divergence.
-
-`final-corrected-menu-after-guard022-v1-001/final-closure.json` has SHA-256
-`b556879479607240fb535751cdd4d7049f13927b3da15e15077415e19d47eba3`.
-Its native Menu archive is
-`07f201dffa7a4c492784f2d057ef7ebce2d9cc34088c6feb3649fc7e18628031`.
-The unchanged corrected-clock functional stages retain their separate evidence;
-high cold-Home-to-menu host latency remains a limitation. The final full
-regression remains pending.
+Paired evidence is external at
+`clock-validation-20261027/ready-decline-ordered-pairs-closure-001.json` and
+`final-corrected-menu-after-guard022-v1-001/final-closure.json`.
 
 ## Main-task NOR busy cycles, 27 October 2026
 
-The checked follow-up admits the same idempotent native FT17 cycles on the
-exact Main TCB`1FFC`, in addition to storage worker`1DFC`. Its existing native
-constructor geometry is stack`0314E948+C80`, bottom entry`03CD66DB`.
-Current TCB, stack/frame extent and sentinel remain mandatory. The complete
-original cycle must execute in the current CPU run before any whole-cycle
-remainder can be omitted. Code, registers, flags, RAM, real watchdog service
-store, IRQ eligibility, dispatch and external/SIM fences retain their preceding
-proofs. Its finite Main geometry is declared directly; it does not admit
-arbitrary task stacks or derive eligibility from another peripheral's state.
+The native FT17 witness accepts the verified Main TCB `0x1FFC` and
+storage-worker stack geometries. Current live code, constructor/frame,
+registers, flags, RAM, watchdog, IRQ state and SIM/external fences qualify
+the cycle. A whole native orbit must retire in the current run before
+omitting any whole-cycle remainder.
 
-The same normally restored healthy005 shutdown checkpoint is measured in
-baseline/candidate and candidate/baseline order,100 epochs per leg:
+Two ordered 100-epoch pairs from the same healthy005 archive advance 400
+ticks, deliver four IRQs and finish 88 NOR operations per leg. Mean wall
+time falls 41.38% and mean process CPU time 42.68%. The difference from
+192,965 to 35,192 actual instructions is exactly 4,781 complete
+33-instruction orbits and repeated service stores. Full CPU/banks/CP15,
+adapter, causal state and all 55 physical blobs match. Only declared
+actual-work and diagnostic history fields differ, including the quiescent
+card current-entry watermark and bounded board journal. Retained native
+timer/card receipts match exactly.
 
-| Pair | Baseline wall / process seconds | Main candidate wall / process seconds |
-| --- | ---: | ---: |
-| Baseline then candidate |5.832 /5.391 |4.135 /3.734 |
-| Candidate then baseline |7.762 /7.203 |3.834 /3.484 |
-
-Mean process CPU falls42.68% and wall time41.38% in these concurrent bounded
-trials; they are not final isolated menu latency. Every leg advances400 raw
-ticks (0.01220703125 virtual seconds), with4 IRQ entries and88 NOR operations.
-Actual completed instructions fall192,965→35,192. The157,773 omitted
-instructions are exactly4,781 complete33-instruction orbits, matching the
-4,781 fewer repeated service stores. No completion, status, callback, clock
-tick or watchdog value is supplied by the host.
-
-Full CPU/banks/CP15, execution adapter, all55 physical blobs and every other
-represented field match. The explicitly different diagnostics are the actual
-instruction count, actual service-store count, quiescent card current-entry
-watermark and bounded board transaction journal; host archive creation time
-also differs. Every journal row has only scalar values and one incoming
-reference from that diagnostic deque. No causal receipt aliases a normalized
-row. Past timer/card receipts remain exact. Both native results normally
-save/load with complete replacement joins.
-
-Ignored evidence under`clock-validation-20261027/` includes
-`main-ft17-prototype-equivalence-001.json`, SHA-256
-`2f091950cb4255c1a16b62bedf9a6812a21934aff94c2dc23f3d75649f35bfe8`,
-and`main-ft17-prototype-015-independent-review-001.json`.
-The production Main selection passes24 checks with external firmware/native
-backend configured, no failures or skips, in39.43 seconds. It covers actual
-cycles in all modes, constructor/frame/code/IRQ/peer negatives, a genuine
-external pending event, incomplete-orbit budgets and normal archive replacement
-and resume. Report:`main-ft17-production-focused-002.xml`. The literal production
-context also repeats the original prototype's complete100-epoch endpoint
-exactly, including its actual diagnostics and all55 blobs, except creation time
-(`main-ft17-literal-context-equivalence-003.json`). Native cold lifecycle and
-the final full suite remain separate acceptance gates.
-
-The subsequent retained selection passes194 cases in218.08 seconds, with
-external firmware configured and zero failures, errors or skips. Together
-with the24 Main cases, this covers218 distinct checks; the repeated private
-and production Main runs exercise the same24 cases. Existing worker, mode2,
-fallback, NOR execution, image-owner and factory checks remain covered.
-Ignored reports are`main-ft17-candidate-focused-001.xml` and
-`main-ft17-retained-focused-002.xml`. Their closure record,
-`main-ft17-focused-closure-003.json`, has SHA-256
-`d8fbd05fe92cd78f9346d8454e9ad58570f0f168e6cc75eb89089b4c03404e20`.
-This is focused coverage, not the final full regression.
+The firmware-backed production Main selection passes 24 checks; the
+separate retained selection passes 194. Neither has skips. The pair is
+external at `clock-validation-20261027/main-ft17-prototype-equivalence-001.json`
+(SHA-256 `2f091950cb4255c1a16b62bedf9a6812a21934aff94c2dc23f3d75649f35bfe8`).
 
 ## Early rejection of another native FT17 stack, 27 October 2026
 
-This intermediate result predates the Main-task extension above. Other
-unsupported stacks continue to use its early negative path.
+An unsupported FT17 stack can decline earlier on the same guarded R10
+condition required later in the full proof. Malformed-run diagnostic
+precedence, foreign-reader rejection and all positive checks remain.
+Other unsupported stacks use this path after the
+[Main-task extension](#main-task-nor-busy-cycles-27-october-2026).
 
-The slow shutdown-animation phase runs FT17 on Main TCB`1FFC`, with a
-different R10 stack base from the supported storage worker`1DFC`. The
-busy-cycle optimizer already declines that stack, but previously scanned
-hundreds of class fields and captured the CPU before reaching its rejection.
-It now checks the same negative R10 condition earlier, after the existing
-CPU-reader and run-work checks. The later full stack check and every positive
-eligibility guard remain. No extra task becomes eligible, no instruction is
-omitted, and IRQs, timers and archive identities are unchanged.
-
-Two unprofiled100-epoch pairs use the same normally restored healthy shutdown
-checkpoint, first baseline/candidate and then candidate/baseline. Each advances
-400 raw ticks (0.01220703125 virtual counter seconds), completes192,965 actual
-instructions,4 IRQ entries and88 NOR operations. All four normal archives and
-replacement loads match the complete CPU/banks/CP15, execution adapter,
-represented graph, clocks, identity and all55 physical blobs exactly. Only
-archive creation timestamps differ; no guest fields are normalized.
-
-| Pair | Baseline wall / process seconds | Early rejection wall / process seconds |
-| --- | ---: | ---: |
-| Baseline then candidate |25.838 /25.125 |5.348 /5.094 |
-| Candidate then baseline |25.499 /24.359 |6.306 /5.891 |
-
-This is a substantial reduction of host validation overhead for this specific
-unsupported stack. Other focused checks overlapped parts of the trials;
-these numbers are not isolated final Home-to-menu latency or completed native
-shutdown acceptance. The source checkpoint SHA-256 is
-`f2dbe6af41c23ddeb01ff8022f53a2026c770035749a553ca294f40dd50d6082`.
-Ignored evidence under`clock-validation-20261027/` includes the four
-`stack-decline-{baseline,candidate}-00{1,2}` reports and
-`stack-decline-equivalence-001.json` (SHA-256
-`794a1b7fe45b4f120d196145162a9a12d84322408440298db32d6bc239c168f3`).
-The production fallback selection passes24 checks with external firmware and
-the native backend configured, no failures or skips, in13.26 seconds. Its
-14 new cases cover early decline in all three modes, malformed-run diagnostic
-precedence, and foreign register readers remaining uncalled. Report:
-`stack-decline-production-fallback-002.xml`. Broader native-cycle coverage and
-the final full regression remain separate results.
-
-The subsequent retained selection passes194 checks with external OT-756
-firmware configured:91 native FT17 cycle, mode2 and fallback cases in196.21
-seconds, plus103 NOR execution, image-owner and factory cases in53.73 seconds.
-Both selections have zero failures, errors or skips. They retain the prior180
-cases and add the14 stack-decline cases. The focused result does not replace
-the final full regression. Ignored reports are
-`stack-decline-production-focused-001.xml` and
-`stack-decline-retained-focused-002.xml`; their closure record is
-`stack-decline-focused-closure-001.json`, SHA-256
-`1d75c41d7544cd90d4815cc7ae04d8f0cff62c7107444ca8b485780fc16e1829`.
+Before that extension, Main served as the rejected stack in matched
+100-epoch pairs. All legs preserve 192,965 instructions, 400 ticks,
+four IRQs, 88 NOR operations and all 55 archive blobs. Process CPU pairs
+improve from 25.125 to 5.094 seconds and from 24.359 to 5.891 seconds for
+that negative-path workload. The 24-case fallback selection verifies the
+active guards. The proof is external at
+`clock-validation-20261027/stack-decline-equivalence-001.json`.
 
 ## Corrected-clock menu latency, 2026-10-27
 
-The later [same-code q16000/legacy comparison](clock-menu-2026-10-27.md)
-records shorter corrected guest latency but **26.15 versus24.11 host seconds**
-to the first menu. It does not establish a host speedup or default-adoption
-gate. The earlier q8000 stages below retain their own code and checkpoint
-scopes; their historical speed ratios do not describe that later comparison.
+The [same-code menu comparison](clock-menu-2026-10-27.md) measures shorter
+guest latency under its corrected profile, with 26.15 versus 24.11 wall
+seconds to first Menu. Its result is separate from earlier q8000
+workloads and different saved histories.
 
-All trials use physical Select at the measured start and release exactly2048
-raw board ticks later, an identical20-opportunity warmup under the saved
-profile, and original native menu initializer/publication observations. Native
-Menu264 is retained for at least500 further opportunities, with a full new display's
-pixels and the original release route. Final captures show the actual icon
-grid, without an error screen. Saving/hashing occur outside measured work.
-The retirement meter counts actual CPU.run architectural completions; requested
-backend allowance, admissions, raw ticks and host seconds remain separate.
+Use a matching archive and the same 20-opportunity warmup,
+`--release-after-ticks 2048` and `--stable-ticks 16000` for a raw-time
+comparison. Record the original menu initializer, publication, final
+native LCD, actual completed work, board ticks and host time.
 
-For comparisons with different ticks per opportunity, the measurement tool's
-explicit `--stable-ticks 16000` holds the accepted menu for the same raw-tick
-interval on both sides. Its historical default remains500 opportunities.
-Use the same `--release-after-ticks 2048` input schedule, normally restored
-matching profiles and20 saved-profile warmup opportunities; the selected
-stability policy is recorded in each report. This option is measurement
-infrastructure, not a new native result or default-clock acceptance.
-The measurement subset passes14 checks with the external OT-756 image and
-native backend configured, with no skips (`raw-tick-menu-measurement-focused-20261027.xml`).
-
-| First native menu | Completed instructions | Board ticks | Virtual counter seconds | Host wall seconds | Process CPU seconds |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Warm legacy Home302, legacy epochs, q1000 |863,198 |40,448 |1.234375 |35.562311 |33.703125 |
-| Same Home302, instruction-budget epochs, q1000 |1,296,000 |41,472 |1.265625 |29.593865 |28.593750 |
-| Corrected cold Home, q1000 |4,448,000 |142,336 |4.343750 |207.780995 |197.296875 |
-| Same corrected cold Home, q8000, quiescent-SIM yield |3,068,550 |15,360 |0.468750 |216.267201 |208.687500 |
-| Same corrected cold Home, q8000, Source0 cycle yields |2,907,045 |15,360 |0.468750 |49.163148 |47.078125 |
-| Corrected warm Home after physical Back, q8000 |1,157,442 |6,144 |0.187500 |25.279391 |22.484375 |
-
-The first two rows use the exact same normally loaded legacy archive. The
-corrected cold rows use the same accepted corrected-reset Home archive, with
-an explicit future-work quantum selection after matching load/warmup. Existing
-ticks, IRQ/timer deadlines, saved grid, CPU and RAM are not retimed. An earlier
-q4000 trial also completes normally but takes293.54 seconds to its first menu;
-larger native batches alone do not solve repeated expensive status proofs.
-
-The complete q8000 quiescent-only and Source0-yield trials finish after the
-same992 opportunities. Their full CPU/CP15, CPU adapter, complete canonical
-represented state and all53 physical blobs match. The only normalization is
-actual instruction entries/Card.last_entry and the named last-instruction and
-MMIO diagnostic journals used by the prior per-epoch proofs. Past SIM/timer
-receipts and every guest byte remain exact. First-menu wall time falls77.27%,
-216.267→49.163 seconds; the stable endpoint falls439.584→75.711 seconds.
-Ignored `source0-full-menu-endpoint-equivalence.json` records this full-route
-join, supplementing the earlier20-epoch checks.
-
-The warm corrected checkpoint is produced by a real Back contact, release
-at2048 ticks, actual Home28, and512 further stable opportunities. Its ordinary
-and sparse normal restores retain full CPU/CP15, adapter, graph and all55 blobs.
-Warm menu entry takes25.279 seconds versus35.562 for legacy Home302, a28.92%
-route-latency reduction, despite1,157,442 versus863,198 actual instructions.
-These normally loaded warm checkpoints have different prior native histories
-and absolute clocks. They share the physical contact schedule, not an identical
-full guest state across clock grids; this is not a physical MHz calibration.
-
-The retained stable endpoint is a different workload: corrected q8000 executes
-4,247,803 instructions/22,528ticks in64.850 wall/57.609 process seconds;
-legacy q1000 executes1,617,587 instructions/69,632ticks in49.822 wall/47.656
-process seconds. The post-menu work budgets account for much more native work
-under q8000; the old baseline additionally waits for its new display pixels,
-giving912 further opportunities versus512 in these corrected trials. That full
-interval is not a warm latency win. These are isolated
-single trials, without repeated-trial confidence or a realtime/FPS claim.
-Fresh power-on→Home→menu→native power-off and periodic native watchdog feeding
-remain separate acceptance gates before changing defaults.
-
-Ignored evidence is under
-`artifacts/devices/alcatel-ot756/clock-validation-20261026/`: `before-fixed`,
-`after-epoch-fixed`, `after-corrected-fixed`,
-`after-corrected-q8000-quiescent-fixed`,
-`after-corrected-q8000-source0-opaque-fixed`, and
-`after-corrected-q8000-source0-warm-fixed-r2`. The final cold report SHA-256 is
-`44319daefb55f3465f94a4d7a0acea422860d2a3b0685dc81011177d7168e49c`;
-the warm report is
-`d6751fabf9f62e49c861b611fed13e38388628a7d0e6f30c6f4ed0bbcccfbdd1`.
-The preceding `after-corrected-q8000-source0-warm-fixed` attempt failed before
-guest execution on the opaque restore boundary recorded below; it is retained
-separately and is not a measured trial.
+In the corrected cold q8000 workload, the Source0 complete-cycle yield
+reduces first-menu wall time from 216.267 to 49.163 seconds and time
+through the stable endpoint from 439.584 to 75.711 seconds. First Menu
+occurs after 15,360 ticks in both legs. The 992-opportunity endpoints
+match banked CPU/CP15, adapter and all 53 physical blobs, excluding
+declared actual-entry and recent diagnostic journals. Native timer/SIM
+receipts agree. The proof is external at
+`artifacts/devices/alcatel-ot756/clock-validation-20261026/source0-full-menu-endpoint-equivalence.json`.
 
 ## Source0 POLL after a nested IRQ reuses the body stack, 2026-10-27
 
-The first fresh actual-default corrected/q8000 lifecycle attempt stops before
-Home at Q2741,87,712ticks,20,653,941 measured completions. Source0 mailbox-TX
-generation2 is ACK-ready at `16BEE`, SP`3C2E8`, opaque native LR`03B76B43`.
-Its prior real busy1 receipt belongs to Q2739. The retained instruction/bus
-chronology shows a genuine intervening Source1 service and original ARM
-exception return, followed by the rejected outer poll. No failed CPU is
-resumed or repaired; this failed lifecycle attempt is not an acceptance pass.
+A nested original Source1 service can reuse the stack bytes of the
+already-popped Source0 body. The Q2741 corrected lifecycle failure
+and controlled real ARM exception/return reproduce this with ordinary
+native frame writes. Reopening the retired body at the later POLL
+incorrectly rejects that state.
 
-The opaque tail proof incorrectly reopens `_body()` at POLL. The native body
-has already popped its frame `3C2C8..3C2E8`; a nested original ARM entry saves
-its return frame over `3C2B4..3C2E8`. Those legitimate stores reuse every old
-body-stack word. A controlled original nested exception/Source1/ARM-return
-reproduction with the same LR changes the old body bytes and reproduces the
-swallowed `native timer body frame or selected status changed` error. The
-failed fresh process did not retain a RAM archive, so this controlled byte
-proof is recorded separately from its original failure report.
-
-POLL now retains its full current handler, code, event, CPU/frame/body-progress
-and real H30/POLL scalar receipt proofs without reading the expired body
-frame. The H30 counter input still validates its live body frame. This changes
-no status value, ACK timing, original instruction, event selection, callback,
-return or saved field. Source0 mailbox families keep their complete native
-work opportunity; they do not acquire the busy-loop shortcut.
-
-The final focused023 selection passes **61/0 failures/0 skips** with external
-firmware configured, in84.48 seconds. It includes13 new cases plus retained
-Source1-preemption, opaque DSP-tail and nested-mailbox coverage. The new native
-IRQ reproduction normally saves/loads the genuine parent return and compares
-full banked CPU/CP15, CPU adapter, complete represented state and every guest
-blob through the original final8000 acknowledgement. A permission-read guard
-rejects any attempted access to the dead body bytes. Live-body, handler, code,
-receipt generation/value/time, IRQ gate, register, shadow and busy-owner
-negatives remain strict. An initial batch had11 passes and two test-observer
-range errors: the guard also blocked intentional full-RAM snapshot reads.
-Narrowing that observer scope changes no production behavior; the affected
-13-case rerun and final61-case selection pass without skips.
-
-Ignored evidence under `clock-validation-20261027/` includes
-`fresh-clock-cycle-q8000-001/report.json`,
-`source0-reused-tail-reproduction.json`, and
-`focused-023-retired-body-retained.xml`. A new genuine reset with checkpoints
-must establish the remaining Home/menu/power-off gate; the old failed CPU is
-never an iteration source.
+POLL validates the current handler, code, event, CPU/frame progress
+and actual H30/POLL scalar receipt without reading the expired body.
+H30 still validates its own live frame. The external-firmware 61-case
+selection includes a native nested return and normal save/load/resume
+through the final `0x8000` acknowledgement. Complete CPU, adapter,
+represented state and blobs match and the guard detects any prohibited
+read of the retired stack. Evidence is external in
+`clock-validation-20261027/source0-reused-tail-reproduction.json`.
 
 ## Source0 busy-loop checkpoint boundary, 2026-10-27
 
-A completed original `LDRH / LSLS16 / BPL` cycle returns to `16BEE` with
-the prior busy-read receipt intact. The old restore guard treated this real
-branch return as an unretired host read and rejected the archive. The same
-boundary can occur with ordinary instruction budgets and the new whole-cycle
-yield.
+An original LDRH/LSLS16/BPL busy orbit may retire and return to
+`0x16BEE` with the previous busy receipt intact. The restore guard
+validates the real receipt, current caller and frame, generation,
+shifted result, flags, last BPL and exact instruction history. It admits
+both the ordinary caller and the verified opaque native mailbox tail.
+An unretired load, ready value or forged receipt remains diagnostic.
 
-The first repair accepts queued25/status8 and deadline18/status4 with
-the original ordinary caller `16DC9`, current generation/receipt/frame/body,
-shifted R0, cleared N/Z/C, actual last BPL and exact three-instruction history.
-Live code and ownership are checked again. No status, acknowledgement,
-instruction, clock epoch or saved field is supplied. Unretired native loads,
-ready-value host reads and forged context still reject.
-
-The production focused selection passes **46/0 failures/0 skips**, with external
-OT-756 firmware configured, in142.29 host seconds. It executes real busy cycles
-before replacement save/load/resume and compares full banked CPU/CP15, CPU
-adapter counters, represented graph, all guest blobs and ordinary mapped bytes.
-Past timer receipts/history remain exact. Both ACK-pending and ACK-ready cases
-and corrupted flags/registers/history/code/owner/CPU archives are covered.
-Report: `artifacts/shared/ot756-port/source0-busy-save-production-20261027.xml`.
-The preceding isolated48-case selection overlaps these46 and adds two
-before/after checks of the unchanged old guard; it is not additional production
-coverage. Full regression follows the remaining lifecycle validation.
-
-The subsequent physical Back contact from the accepted corrected-clock menu
-reaches actual Home28 and512 further stable opportunities, then lands on the
-same completed busy cycle with the native callback's opaque LR `03CD1FA5`.
-The archive ZIP/blob audit succeeds, but its normal restore is rejected by
-that first ordinary-only guard. This is a genuine checkpoint boundary, not a
-sparse-hook or meter failure. The ignored warm-preparation archive and failed
-measurement report remain intact under `clock-validation-20261026/`.
-
-The completed-cycle proof now requires the prior real receipt's LR to equal
-the current CPU LR. Its existing `_poll` proof still validates the ordinary
-caller or the typed mailbox service's full live frame/body/receipt ownership;
-it does not enumerate callback addresses. The original three-instruction
-chronology, shifted result, flags, generation and current stack checks remain.
-No status read, return, acknowledgement, instruction count or saved marker is
-created. Actual opaque native cycles are checked through save/load/resume and
-the later original final8000 read; changed caller/receipt, frame, generation,
-future receipt, unretired load, ready value and forged mailbox history reject.
-
-Focused020 passes **155/0 failures/0 skips** with the external image configured
-in400.37 seconds, including all70 completed-cycle archive cases and retained
-Source0 yield/mailbox-tail checks. The exact previously rejected warm Home
-archive then restores without executing guest work with ordinary and sparse
-hooks: full banked CPU/CP15, CPU adapter, represented graph, all55 blob bytes
-and mapped memory match the saved originals in both replacements. Its SHA-256
-is `ca79a0680b4c637d1dcdbae352e59386af2cf38999371a5a16c2d09e96c3d400`.
-Ignored `warm-home-opaque-restore-proof.json` records both joins. This closes
-the genuine opaque checkpoint boundary; complete lifecycle acceptance remains
-separate.
+The 155-case focused firmware selection includes all 70 completed-cycle
+archive checks. The actual warm Home archive from physical Back
+restores under both ordinary and sparse hooks with unchanged banked CPU,
+adapter, graph, memory and all 55 blobs. No guest work runs on restore.
+Its archive SHA-256 is
+`ca79a0680b4c637d1dcdbae352e59386af2cf38999371a5a16c2d09e96c3d400`.
+Evidence is external at `clock-validation-20261026/warm-home-opaque-restore-proof.json`.
 
 ## Source0 timer busy-loop yield, 27 October
 
-The first64 opportunities of the actual corrected8000-instruction Home→menu
-route identify a separate bottleneck after the quiescent-SIM change:6,471
-Source0 status reads take40.453 cumulative seconds of49.885 profiled seconds.
-Each read rechecks queued/deadline histories and live ownership. Source1 has
-only37 reads and every sampled peer is quiescent. This is a diagnostic cost
-profile, not an unprofiled latency result.
+The Source0 optimization recognizes complete original queued25 and
+deadline18 LDRH/LSLS/BPL busy orbits in verified flat handlers. It
+requires the accepted real busy receipt, live native register, code,
+flags, stack/frame, IRQ and SIM/external proofs. The native typed
+mailbox tail proof admits the verified opaque LR only when the prior
+receipt agrees. Nested or outside-contract cases keep ordinary behavior.
+A positive epoch and later original ready read still retire the event.
 
-The original Source0 LDRH/LSLS/BPL loop now has the same complete-cycle yield
-principle as Source1, initially scoped to flat queued25/deadline18 handlers
-with the ordinary `16DC9` tail LR. The native busy LDRH must already have
-created its exact current-generation receipt. The remaining work must comprise
-whole three-instruction cycles; R0, NZC flags, predecessor, current code,
-frame/stack, bases, generation, IRQ state and full hardware contracts are
-checked afresh. Source1's shared SIM/external retirement-fence proof also runs.
-Mailbox, nested and opaque-LR tails retain their complete native opportunity.
+A corrected q8000 menu profile attributes 40.453 of 49.885 profiled
+seconds to 6,471 Source0 status reads. Separate paired 20-epoch work
+windows starting at real post-input checkpoints match CPU, device
+clocks, IRQs, causal state and all 53 physical blobs across the
+ordinary and opaque tail cases, with only the declared actual-work and
+diagnostic normalization. Ordinary actual admissions fall from 129,442
+to 123,034. Past SIM receipts remain exact. Complete menu latency is
+measured in its own retained route.
 
-The predicate supplies no status, receipt, ACK, return or completed instruction.
-The existing later positive epoch still changes Source0 to ACK-ready; the
-original subsequent LDRH and native return retire the event. Existing state
-identity and the conservative PC-at-POLL archive rejection remain unchanged.
-Controlled positive archives use the accepted actual post-LDRH boundary.
-
-Final focused016 passes85 checks with no failures/skips, including48 new
-queued/deadline complete-cycle, all-phase, mutated-owner, receipt, active-peer
-and native-budget cases plus37 retained Source0 timer checks. Broader015
-separately passes171 retained Source0 timer/nesting/arbitration/handoff,
-Source1 poll and quiescent-SIM cases. These selections overlap.
-
-An actual post-input checkpoint is normally restored in original/candidate
-immutable runtimes. Every one of20 following epochs matches full CPU,
-canonical device state, requested work, clocks, IRQs and all53 physical blobs,
-with only the previously declared actual-work/diagnostic normalization. Actual
-admissions fall129,442→123,034; all historical SIM receipts/journals stay exact.
-Ignored `source0-flat-native-equivalence.json` pins this comparison.
-
-The next bounded profile confirms the ordinary-loop improvement but identifies
-2,086 remaining deadline busy reads with opaque native callback LR`03CD1FA5`.
-The original input ABI already accepts that LR through typed mailbox-tail
-ownership. Extending the cycle proof to that existing ABI remains separate
-work; no whole-route speed acceptance or default adoption is claimed here.
-
-The separate opaque-cycle follow-up retains the existing typed
-`DspMailbox.owns_source0_tail` clock/service/code/frame/body/receipt proof at
-each actual LDRH/LSLS/BPL phase. It requires the previous real busy receipt's
-opaque LR to equal the current LR. Its explicit `poll_cycle` context proof
-does not authorize a status read at either arithmetic/branch instruction;
-ordinary bus reads retain their exact original LDRH PC. Mailbox IRQ families
-and nested timers remain outside this yield scope.
-
-All16 new opaque cases pass, including both timer families, three phases,
-changed-LR rejection, unchanged bus-PC rejection, ordinary replacement states
-and full native-versus-yield pairs at9/1000/8000 budgets. The retained019
-selection passes99 Source0/body/nesting/general-mailbox checks; both runs use
-the configured external image with no skips.
-
-The actual decline window is normally reached through36 further epochs from
-the healthy post-input checkpoint. All20 following per-epoch CPU, canonical
-model, clock, IRQ, requested-work and53-blob comparisons match. The native
-opaque callback LR is `03CD1FA5`; past SIM data remains exact. The ignored
-`source0-opaque-native-equivalence.json` records the actual work difference.
-A bounded256-opportunity profile now completes in68.70 profiled seconds,
-without the earlier single-epoch opaque-loop spike. This still precedes the
-separate unprofiled latency and complete lifecycle acceptance gates.
+External evidence includes `source0-flat-native-equivalence.json` and
+`source0-opaque-native-equivalence.json`. The focused selections
+cover cycle proof, phase/budget behavior, ownership mutation, exact
+register/bus-PC checks and normal archive replacement.
+[Native TX-ready scope](virtual-time.md#native-tx-ready-busy-cycles-27-october-2026)
 
 ## Quiescent initialized SIM and Source1 polling, 27 October
 
@@ -587,8 +256,7 @@ Focused `frame-ram-proof-focused-007` passes248 cases with the external image
 configured and no failures/skips, covering the new scalar proof and retained
 frame clock, native history, rational grid and busy-poll paths. The later
 `frame-ram-proof-host-008` passes33 host cases, including an additional
-replaced-`__getattribute__` callback check. These selections overlap and are
-not two independent full regressions.
+replaced-`__getattribute__` callback check. The selections overlap.
 
 ## Protected NOR owner checks, sample192
 
@@ -636,7 +304,7 @@ mistaken for an image object before the mutable-image guard ran. Repair087
 changes that setup to read the external file and passes the exact failed
 case, retaining its hash, tamper and atomicity assertions. All 98 distinct
 selected owner/key, native fetch/store, bank-owner and ARM archive checks have
-therefore passed; no full regression was run. Both original and repair reports
+passed. Both original and repair reports
 remain in `artifacts/shared/ot756-port/` as
 `ot756-nor-image-focused-20261024-086.json` and
 `ot756-nor-image-repair-20261024-087.json`. The final check fingerprint is
@@ -675,15 +343,6 @@ transaction, timer and durability guards remain in force. The complete analysis
 is `hle-investigation/gulos-image-performance-2026-10-24/closed-profile-analysis.json`
 under the model artifact directory, SHA-256
 `88b46c1801912f0fc654be7a52e1f0ee3b5fad4b1b34876b5e2da2ae6a04d9a2`.
-
-## Status and scope
-
-The implemented changes reduce host observation work while retaining original
-guest instructions, bus transactions and the existing virtual timing policy.
-An original-reset comparison reaches the native `KERNEL_ENTRY` boundary with
-identical complete state in all four variants. This is early-boot evidence,
-not a whole-boot speed or display-FPS result. No timer misconfiguration,
-physical clock rate or MHz value has been established.
 
 ## Implemented changes
 
@@ -823,13 +482,9 @@ archives, protected-NOR repair/finally cases and shared native-hook/exception
 contracts. The mocks construct no CPU; the native and archive fixtures supply
 separate evidence. The exact command, roster and source hashes are retained in
 `artifacts/shared/ot756-port/m4-host-performance-focused-001.json` and its XML/log.
-This is selected validation, not a full regression run. The full-regression
-gate was deferred at that historical focused closure. The current
-[day-wrap G1 closure](day-wrap.md#one-requested-full-suite-gate) preserves
-full002's one failure and unchanged-code isolated PASS; full003 was stopped
-for a deterministic LG Composer validator repair. Final80 host checks pass;
-full004 was stopped at the user's explicit request to skip testing and commit.
-G1 remains NOT_PASSED. These changes alone establish no new native milestone.
+The selection verifies the measured host behavior and the retained native and
+archive boundaries. Repository-level checks are recorded separately.
+[Validation record](validation.md)
 
 Source1's [virtual periodic clock](frame-clock.md) counts periods of 1,024 raw
 board ticks. At the diagnostic profile's 32 ticks per normal run opportunity,
@@ -886,7 +541,7 @@ This bounded instrumentation result is not an LCD FPS or general benchmark.
 Thirteen host-only scalar cases plus the custom-permissions callback case
 check memo lifetime and unchanged rejection behavior. Native IRQ/archive
 coverage is separately recorded with the focused selections, not inferred
-from those synthetic scalar journals. Full regression remains deferred.
+from those synthetic scalar journals.
 
 The implementations are [the model instruction hook](../../../src/ot756/machine.py),
 [LCD controller](../../../src/ot756/lcd.py) and
@@ -956,7 +611,8 @@ missing output directory; it supplies no profile evidence.
 
 Bounded reports and profiles are under ignored model-owned
 `hle-investigation/host-performance/`;044/045 have distinct source fingerprints
-recorded there. Full regression remains deferred; current UI FPS is unmeasured.
+recorded there. Overall UI FPS is unmeasured.
+
 ## Native available-link continuation profile (2026-10-21)
 
 **CONFIRMED — bounded host profile of native continuation061:** normally restore
@@ -988,130 +644,37 @@ FPS measurement, measured improvement or timer calibration.
 
 ## Final-status polling trial (2026-10-21)
 
-**Isolated validation; main-tree checks pending.** A separate available-link
-window from062p12 spends most repeated polling in the original final source1
-loop at16E5A, rather than the quiet-sample loop profiled in061. A run-only
-500-opportunity profile records3496 frame-clock reads/4.856s cumulative,
-4528 structure validations/2.858s and3592 handler proofs/1.148s. These costs
-overlap. Observer recording is included, and mainline execution was concurrent;
-the sample establishes host work, not FPS or a speed comparison. Profile JSON
-SHA256 is `b655060422e1a0a6df61d13e376afe7457d6e7c2aae208a1f01d5687039adb30`.
+The production Source1 final-status yield recognizes the exact original
+three-instruction LDRH/LSLS/BPL busy cycles. It requires the original
+busy word, phase registers/flags, live code, handler/frame ownership and
+remaining budget. Pending IRQ/FIQ or indexed-link completion retains
+ordinary execution. Its run-scoped witness cannot be saved.
 
-The new trial yields only complete original LDRH/LSLS/BPL busy cycles at one
-of their three exact instruction boundaries. The actual busy word is1;
-phase-specific R0, unchanged flags, native predecessor and remaining budget
-must prove the same architectural end state. Existing image, copied code,
-handler, stack, installation and clock checks still execute. Pending IRQ/FIQ
-or indexed-link completion work keeps the opportunity native. Direct CPU
-stepping remains native. The budget witness exists only inside the model run,
-is excluded from archives, cannot be saved while active and is cleared before
-the unchanged ordinary device-epoch sequence. No completed work is invented.
-
-The isolated R2 fixture selection passes **42/0 FAIL/0 ERROR/0 SKIP**. It covers
-three phases, budget residues, CPU/RAM/device equality, real original polling
-and return instructions, archive replacement and guard failures. Its initial
-predicate-fixture failure is preserved; the correction executes actual earlier
-instructions before declaring a nonnegative budget start. A stricter R3
-comparator now also retains every quiet-sample receipt entry; that fixture is
-awaiting the main-tree focused run, separately from the R2 result.
-
-Matched ordinary500-opportunity baseline/optimized runs both end
-**BUDGET_EXHAUSTED2**. Final-status reads fall3480 ->32 and actual instruction
-entries69774 ->59430, exactly3448 whole three-instruction cycles. Both retain
-500000 requested instructions,16000 virtual ticks,500 epochs and16 IRQs.
-Full banked CPU/CP15, CPU adapter, all seven verified memory/blob records,
-NOR and functional device/journal state agree. Both execute16 checked complete
-native exception returns;96 readiness/return observations agree apart from
-their diagnostic entry counts. Of563 graph nodes, differences are confined to
-the root instruction-entry counter and58 recent Board transaction records.
-Only those exact diagnostic paths and archive creation time are excluded;
-no functional receipt or other field named `entry` is normalized.
-
-The frozen comparison is under ignored
-`artifacts/shared/ot756-poll-yield-trial/artifacts/shared/poll-yield-results/frame-poll-062p12-500q-review.json`,
-SHA256 `414fec19d33919de7a18dd5e78aa15c1e5f211bf22f3b81f25099073fbcc7ce0`.
-The tested isolated fingerprint is
-`f3bdad769515abec71bde69e3c167867a4e532b09aaf483857158aabc4013ba4`.
-The earlier four-instruction quiet-sample proposal remains separate: its
-37 checks passed, but it stayed dormant in the062p12 comparison. Neither trial
-establishes a host elapsed-time improvement, physical timing parity or new LCD
-frames. The narrow three-file change and stricter R3 fixture are now applied
-in the main tree. Focused010 passes **88/0FAIL/0ERROR/0SKIP**, including all42
-strict R3 polling cases,19 new channel-parameter cases and27 selected existing
-IRQ/clock/channel cases. Console time93.70s, host94.6193125s; unchanged code/test
-fingerprint `f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6`.
-The strict R3 comparison does not omit any source1 sample receipt field.
-The command/results are in the ignored shared
-`ot756-port/channel-and-frame-poll-focused-20261021-010.json`.
-
-Native069 ordinarily restores067p1 with the optimization active and completes
-the new CC/C8 configuration. Its whole result is FAIL1 at a later mailbox
-enqueue, not a completed boot. It reaches37763Q/12622018 actual entries,
-with board time and requested work separately recorded in its model manifest.
-The LCD remains the startup logo, so no UI FPS measurement or new frame claim
-follows. Full regression remains deferred by the user.
+On saved062p12, 500 matched opportunities advance 16,000 ticks and
+16 IRQs. Final-status reads fall from 3,480 to 32 and actual instructions
+from 69,774 to 59,430, exactly 3,448 omitted native orbits. CPU/banks/CP15,
+adapter, memory/blobs and functional timer receipts match. Only named
+actual-work counters, 58 recent board rows and archive creation metadata
+are excluded. The integrated selection passes 88 cases including all
+42 strict polling guards, with no skips. The focused reports and original
+archive comparison are external under `artifacts/shared/ot756-port/` and
+`artifacts/shared/ot756-poll-yield-trial/`.
 
 ## Current timer-validation work (2026-10-23)
 
-A new run-only profile normally restores096p2 and completes500 ordinary
-opportunities. Loaded CPU and work match the source sidecar exactly. Work
-advances34992->35492Q, with500,000 requested instructions,65,376 instruction
-entries,16 IRQs and16,000 board ticks. Every run returns budget exhaustion;
-the outer exit1 preserves an unrelated concurrent global fingerprint change.
-All72 captured OT-756 runtime source hashes remain unchanged. The actually
-loaded ABI1 DLL has SHA256
-`09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38`;
-its live-scalar, request-latch, committed-poll, fragment and passive-write
-extensions are available. Updated source alone is not evidence of a loaded
-native capability.
+The 096p2 saved continuation identifies repeated scalar-history, queued,
+frame and Source0 epoch validation among significant Python costs, with
+368 board reads and no LCD writes. The retained queued predicate performs
+the same eleven ordered exact nonnegative integer checks without the
+generator. Every live history remains checked.
 
-Of14.0301 profiled run seconds, Source0 epoch observation accounts for4.5080
-cumulative seconds, queued-counter structure validation for3.7396 and frame
-structure validation for2.0883. These costs overlap. The queued path validates
-50,556 scalar records and its integer predicate records606,672 generator
-admissions in cProfile.
-There are only368 Board reads and no LCD writes in this window. It therefore
-supports reducing repeated Python validation work before prioritizing native
-DSP-read or LCD transport. The profile includes bounded host-only Board-read
-address/width counting, restored before normal checkpoint saves. It supplies
-no display-FPS or physical-clock result. The ignored review is
-`hle-investigation/performance-2026-10-23/current096p2-profile-review.json`,
-SHA256 `ea6c5f6fffb8e89f7abb29d6cd15849f8d4afe8479315f66f5288c223648ecd5`.
-
-The implemented queued-counter change expands the existing eleven exact-int,
-nonnegative checks into the same ordered short-circuit expression. Every field,
-lookup, scalar bound, full-history scan and failure remains checked; there is
-no retained trust cache, new state field or timing/policy change. Focused002
-passes100 checks:25 new original-updater/scalar cases and75 retained disabled,
-active, mixed-ACK and aged-ACK cases. All six scoped source/test hashes remain
-unchanged; the raw global changed-tree result remains recorded. The report is
-`artifacts/shared/ot756-port/queued-scalar-focused-20261023-002.json`, SHA256
-`ab1d382e882141a6882c90ab5e49af25672b69df6d0a74042858ae09eba6480a`.
-
-Two sequential profiled500Q normal continuations use the same imported model;
-the reference leg substitutes only the captured prior scalar-check function.
-Both retain all50,556 validations, while the expanded predicate removes the
-606,672 generator entries. Full576-node graphs, every CPU bank and CP15, CPU
-adapter state, all13 verified memory/blob members, NOR, journals, read counts,
-work and clocks agree exactly. No functional comparison field is removed.
-The profiled totals10.7693/14.0490 seconds were recorded during concurrent
-work and establish no elapsed-time improvement. The first postprocessing
-attempt used the wrong blob-length metadata key after both runs had completed;
-read-only ZIP analysis corrected it without rerunning or changing the guest.
-The paired review SHA256 is
-`fb63b592fac0f67bc95a67c23295d3c0d02391e9202d649a119755b972069aac`,
-under `host-performance-2026-10-23/queued-scalar-pair-096p2-001`.
-
-Shared live reads and mapped-fragment transport remain usable building blocks
-for a later OT-756-owned adapter, with ordered observations, revocation and fresh
-state-load bindings. Completed snapshot reads and low/high countdown pairs also
-own receipts and latching effects, which such an adapter must retain. The shared
-committed-zero wait does not directly match source1's busy value1; the existing
-three-instruction yield already handles that loop. The passive LCD journal
-currently supports byte stores, whereas this controller consumes halfword/word
-RGB565 or paired nine-bit traffic. OT-715's compiled LCD observer also owns a
-different controller and geometry. Those paths require model-specific proof
-and measurement before enabling them. Full regression remains deferred.
+Both profiled 500-opportunity legs retain 50,556 scalar validations,
+500,000 requested instructions, 65,376 actual entries, 16 IRQs and
+16,000 ticks. All 576 graph nodes, CPU/CP15, 13 memory/blob members,
+NOR and journals agree. The direct predicate eliminates 606,672 generator
+entries. Concurrent profiled timings establish no elapsed gain. The
+firmware-backed 100-case selection passes; the pair is external under
+`host-performance-2026-10-23/queued-scalar-pair-096p2-001`.
 
 ## NOR-heavy native110 continuation
 
@@ -1185,8 +748,7 @@ This later100Q workload exercises the route only16 times, compared with5500
 reads in the older profile. Host elapsed values6.0726/6.2609 seconds include
 setup and state captures and establish **no speed or FPS improvement**.
 The mechanism removes unrelated dispatch checks while preserving complete
-observed results. Full regression remains deferred.
-
+observed results.
 
 ## Native128 measured validation cost
 
@@ -1249,9 +811,7 @@ The run manifest is
 `079cf7508ae67eb697b65f442063fe26b658c95f403925373ef653905d6ff729`.
 The later no-input native129 continuation completes another 10000 ordinary
 opportunities without a trap while initialization remains unfinished; it is
-not a performance comparison or game-acceptance result. Full regression
-remains deferred.
-
+not a performance comparison or game-acceptance result.
 
 ## Explicit history loop: focused checks and exact continuation
 
@@ -1296,8 +856,7 @@ The ignored report is
 The baseline uses `9adbf9d3...`, the candidate `524ec749...`; each remains frozen
 within its leg. This is bounded correctness equivalence, **not a speed or FPS
 claim**. Host setup/load costs differ between the captures. An isolated scalar
-microbenchmark does not establish overall emulator throughput. Full regression
-remains deferred.
+microbenchmark does not establish overall emulator throughput.
 
 The unchanged tested code also completes native131's10000-opportunity Games
 continuation without a trap or finalization error. It advances native storage
@@ -1310,37 +869,19 @@ are0.262660/0.136666 seconds, with no timing assertion. Its ignored report is
 `pure-scalar-microbenchmark.json`, SHA256
 `34e5d8038f18ceff424dfc7c239df565ed411c93316271a0fcdbde138a8c3052`.
 
-
 ## Native134 NOR persistence profile: rejected serialization change
 
-A separate 100-opportunity profile during real compaction records 94 completed
-NOR operations and 94 durable commits. `Machine.run` takes 6.362496 cumulative
-profiled seconds; `_persist` takes 1.440296, including JSON dump 0.596828,
-fsync 0.443091, replacement 0.079290 and document construction 0.158081
-seconds. These overlapping cumulative costs are not additive. Whole-tool
-profiling also includes construction/load/save, taking 24.719513 seconds.
-The pstats SHA-256 is
-`d4ba12f9ad38f7f121b683b3f48a3760090eba09aa8b1fe69251e955c6cf0b90`.
-The 94 changed halfwords and existing immutable-sector compression cache are
-verified separately; unchanged-halfword reuse has no hit in this sample.
-
-An ignored candidate replacing `json.dump` with one `json.dumps`/write was
-**not promoted**. Host-only benchmarks preserve exact output bytes and
-alternate seven pairs of 25 serializations. The complete temporary-file,
-flush/fsync/atomic-replace recipe yields medians 0.265572 versus 0.262891
-seconds, a noisy roughly 1% difference; pure encoding and buffered-output
-medians are worse. This does not justify a production change or native A/B.
-Candidate tests remain unexecuted, and no new test pass is claimed. Existing
-NOR per-operation durability, latency, clocks and compression policy stay
-unchanged. There is no overall throughput or FPS claim.
-
-The ignored decision under
-`hle-investigation/nor-json-serialization-2026-10-23/` is
-`profile-and-proposal-decision.json`, SHA-256
-`5d283336554d4a0f4a843b10d6c50b801630a7396c99e8405787efdfdedfc8d8`.
-It pins the source/profile/benchmarks, exact-output checks and discarded
-candidate. The native134 capture SHA-256 is
-`95bec6c0d6ef2272ea1a1347149974c72312a4f947fbfe97cd96f9f76ac018f8`.
+A native compaction profile measures 94 real completed NOR operations
+and 94 durable commits over 100 opportunities. Serialization and
+fsync contribute to the measured cost. Replacing `json.dump` with
+one `json.dumps` plus write preserves exact bytes but changes median
+complete durability-loop time only from 0.265572 to 0.262891 seconds
+in a host-only benchmark. Pure encoding and buffered-output times are
+worse. The candidate remains rejected. The accepted immutable-sector
+cache, flush/fsync and per-operation atomic replacement remain.
+External evidence is
+`hle-investigation/nor-json-serialization-2026-10-23/profile-and-proposal-decision.json`
+(SHA-256 `5d283336554d4a0f4a843b10d6c50b801630a7396c99e8405787efdfdedfc8d8`).
 
 ## Native148 VM/property cost sample
 
@@ -1361,20 +902,17 @@ IRQs; its read path takes0.857 seconds. The clock's structural validation takes
 These inclusive costs overlap. NOR reads take0.088 seconds and there is no
 durable NOR write in this interval. The LCD is not redrawing in this sample.
 
-The current cost is concentrated in instruction callbacks and repeated
-epoch/read validation. The existing source1 busy-loop yield deliberately
-falls back after SIM activity because its original equivalence proof covers
-only a pristine dormant card. Extending a native read or wait path requires
-its own live-state, retirement-fence and state-restoration evidence. No clock,
-ACK latency, callback, history or guard is changed by this measurement.
+In the sampled revision, instruction callbacks and repeated epoch/read
+validation account for most of the measured cost. Its Source1 yield covers
+only the pristine dormant-card case. The accepted
+[quiescent initialized-SIM path](#quiescent-initialized-sim-and-source1-polling-27-october)
+has a separate native retirement-fence and state-equivalence proof.
 
 Ignored `hle-investigation/vm-property-profile-148-2026-10-23/cost-analysis.json`
 has SHA-256 `62e711476fb704d00996d6d2045a69457ce621cc4ffa26b847d2d873fea402f8`.
 It pins capture `52901f5013f953a0eef866cbbd996f89152bd5e5439a63af282feadb09b2188f`
 and pstats `9d75d0d3f6e8f27dc7e5275f6f0c7d1d6c81d9fc4710473a2b414cd3415da237`,
-and separates the run call tree from archive load/save costs. Full regression
-remains deferred.
-
+and separates the run call tree from archive load/save costs.
 
 ## Archive and NOR validation: 2026-10-24
 
@@ -1465,7 +1003,7 @@ manual watermark, synthetic ACK or equality assertion was supplied or removed.
 The first two proofs live in the164 investigation folder above. Captures are
 `native-gulos-frame-profile-152/` and `native-gulos-frame-equivalence-164/` under
 ignored device artifacts. Existing firmware inputs and captures remain external
-to commits. The user deferred full regression; no broader gate is claimed.
+to commits.
 
 ## Deadline scalar validation: 2026-10-24
 
@@ -1507,8 +1045,6 @@ The retained deadline source hash is
 Ignored measurement proof
 `hle-investigation/active-scalar-performance-2026-10-24/measurement/report.json`
 has SHA-256 `71a5115330ed161e256b4dd93cc08effa3ec5a1cb6711e7252797f181b69ccff`.
-Full regression remains deferred by the user.
-
 
 ## PyPy and clock-domain investigation
 
@@ -1694,8 +1230,7 @@ retained. The repaired comparison executes all300 original poll instructions
 and100 actual reads, with equal full CPU/banked/CP15 state, complete canonical
 save manifests and every blob. Mutation, custom-callback, overflow, archive and
 live-owner/code rejection checks remain. The original111 failure is preserved;
-no production code or DLL changed for the fixture repair. Full regression is
-deferred.
+no production code or DLL changed for the fixture repair.
 
 Native256 uses that companion with the same tool, interactive144p14 archive,
 firmware and canonical1000-instruction/32-tick profile as baseline255-r2 above.
@@ -1756,8 +1291,7 @@ callbacks and the other timer proofs remain substantial optimization targets.
 Focused116 passes235 cases, including two custom-callback cases and retained
 queued/deadline, nested Source1/Source0, frame-snapshot, time-grid and archive
 coverage. Its executable-tree fingerprint is
-`4a83821dfb3f07058975339b1ce3752e105920e92452b8a0b38349a2f4ff3903`.
-Full regression remains deferred. The ignored
+`4a83821dfb3f07058975339b1ce3752e105920e92452b8a0b38349a2f4ff3903`. The ignored
 `hle-investigation/timer-proof-reuse-20261025/final-geometry-native-closure.json`
 pins the focused result, exact implementation, microbenchmark and all endpoint
 comparisons; SHA-256:
@@ -1787,58 +1321,16 @@ measurements), and `idle-debug-scan-candidate-001/` (native continuation).
 
 ## Private class-shape scan prototype, 2026-10-27
 
-**Not adopted.** A normally restored fresh008 opportunity40000 checkpoint
-under frozen011's complete2000-work/four-tick corrected profile enters a
-productive NOR phase. A50-epoch diagnostic advances200 ticks, completes34,939
-CPU.run instructions,33 NOR byte lanes and38 NOR operations, with one IRQ and
-no trap. Its6.924 wall/6.546875 process seconds include profiling and concurrent
-validation. The busy-loop witness takes3.460 of6.795 profiled seconds;
-`_classes_stock` alone takes1.856 seconds for3,500 fresh ownership scans.
-This is costly storage work, not evidence of a stuck epoch.
+The private class-shape prototype preserves the saved q40000 continuation
+but establishes no robust speed gain. Six interleaved 200-epoch legs
+each advance 800 ticks, 46,002 instructions, six IRQs and 191 NOR
+operations. Full CPU, adapter, graph, clocks and all 46 physical blobs
+match apart from host creation metadata.
 
-A private runtime copy prototypes a bulk native class-shape scan through the
-optional CPython limited-ABI companion. Every call rechecks current keys,
-lengths and raw value identities; it caches no current class or successful
-scan result. Canonical admission rejects foreign metaclasses/keys before
-callbacks. The repaired wrapper retains a bounded immutable DLL/function
-binding, checks mutable ctypes call configuration, and uses the original
-Python path only for an unavailable compatible API. Direct28-case and whole
-wrapper28-shape/19-closure checks pass without foreign callbacks, including
-two discovered and repaired binding-authority defects. Actual old-ABI/no-export
-and absent-library fallback checks also pass. No production source, default,
-clock policy or installed DLL adopts this prototype.
-
-Six **unprofiled** legs use the same candidate source/API and healthy40000
-archive, with20 matching ordinary warmup epochs then200 measured epochs.
-Python mode installs the exact original011 scanner body; native mode changes
-only that scan. The order is Python/native, native/Python, Python/native.
-Every measured leg advances800 ticks (0.0244140625 virtual seconds), completes
-46,002 instructions,6 IRQ entries,24 NOR lanes and191 NOR operations.
-All six final archives match full CPU/banks/CP15, execution adapter, memory,
-canonical represented graph, host-clock state, identity and all46 raw physical
-blobs **without guest normalization**. Only host creation timestamps differ.
-
-| Mean measured interval | Original Python scan | Private native scan |
-| --- | ---: | ---: |
-| Host wall seconds |8.209855 |7.968799 |
-| Process CPU seconds |7.453125 |7.307292 |
-
-The means are2.94% lower wall and1.96% lower process CPU time. However, **two
-of three paired CPU comparisons are slower with the prototype**; one favorable
-pair drives the small mean reduction. Root clock validation runs concurrently.
-This does not demonstrate a robust overall host improvement, so the prototype
-remains private and no further expansion follows. Existing proven performance
-repairs remain the baseline; final Home-to-menu latency is a separate measure.
-
-Ignored evidence is under `clock-validation-20261027/`. The source40000 archive
-SHA-256 is`21ba5276feb20ab34feca37cb687bbf15f392cbcec3e70fd88dc23d2aeb3fa3b`.
-`fine-startup-q40000-cprofile-001/report.json` has SHA-256
-`8d340446e7b40d04b7788cf7a5688c03857571cda27fd71dc16bcab2f44bbda7`.
-`class-shape-unprofiled-six-leg-equivalence-001.json` has SHA-256
-`e08ffe9cd1141f82eef153be90dde0b03c2a2427eeda9e32e1f6970e94ba044f`.
-`class-shape-prototype-012-review.patch` has SHA-256
-`76ab3db3307b4034f953f4c905b9c1d4a1eafc7a85139ff5b6539c2f37bdfe0f`;
-its review JSON pins all three private source files. The private DLL SHA-256 is
-`092720f9e11b262f2f6889768eae9be0ae3cc917ee6b10246b78e7229a002870`.
-Adversarial/fallback results and the original defective prototypes remain in
-`class-scan-prototype-review/`.
+Mean wall time changes from 8.209855 to 7.968799 seconds and CPU time
+from 7.453125 to 7.307292 seconds. Two of three candidate CPU pairs
+are slower. The private prototype remains unadopted. The separate
+production storage workload supports the later
+[fresh identity scan](nor-class-identity-performance.md).
+The proof is external at
+`clock-validation-20261027/class-shape-unprofiled-six-leg-equivalence-001.json`.

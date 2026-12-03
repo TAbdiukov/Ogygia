@@ -159,209 +159,79 @@ sources. Active native JPEG continuations and active file imports refuse saving.
 
 ## Validation evidence
 
-External image SHA-256:
-`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+The complete device suite covers transfer-menu delivery, native call ownership,
+interruption and save refusal, and supported JPEG input and archive layouts.
+Controlled return fixtures and native firmware runs establish different parts
+of that contract. [Firmware regression](validation.md) · [Transfer tests](../../../tests/test_ot756_file_push_session.py)
 
-Focused tests cover menu dispatch, input/name/size rejection, exact creator
-arguments, streaming and short writes, native readback/EOF, full CPU/workspace
-restoration, retained-frame/code guards, interrupt-return provenance, mutually
-exclusive borrowers, save refusal and reset ownership. Separate JPEG tests
-exercise actual native source-refill callbacks, nonzero rows, cleanup and
-external-source archive compatibility. Their declared host-return fixtures are
-separate from executable file-import and cold-reboot evidence.
+<a id="native-menu-import-4-november-2026"></a>
 
-### Storage contention before the first byte, 19 November 2026
+### Native menu import
 
-A headless replay of the reported local slot uses the original 2,000
-instructions/four ticks profile and the selected external 64,985-byte
-`SCell.jar`. It starts at Q56254 with 43 native storage jobs. On both
-versions, the timer wake reaches the GUI at Q56784 and enters the original
-file creator, with 50 jobs and storage reclamation state 3.
-
-The captured creator frame joins `03C43648 → 03C41120 → 03B2DD5C`. The
-cache close calls the original lock wait for `0316084C`. The blocked task is
-linked through `03160850` to the waiter node on the owned stack. The NOR
-worker runs while this task is suspended. The old panel says it is accepting
-file data while the accepted count stays at zero. The new panel shows the
-storage wait and its completed flash operations with the same accepted count.
-
-At Q59654 both runs have completed 26,997 NOR operations, including 2,761
-since entering the creator. Both have identical persistent NVRAM bytes,
-SHA-256 `2afec15f4dd39ab0e20260d94163ecf4ec5a003d2539eee92e6ee081b4c75884`.
-The candidate remains live beyond a reduced 256-opportunity test watchdog.
-This bounded replay ends during creation and does not establish installation.
-The default watchdog was not exhausted in the control.
-
-A separate replay of the same JAR from the queue-empty Home archive at
-Q124062 observes the native creator return and the first native write accept
-512 bytes at Q124131. The check stops there. Byte verification and Java
-installation require their own native completion evidence.
-
-NOR writes reuse the exact compact JSON record for each unchanged immutable
-sector. Each native completion still waits for its fsync and atomic replace
-before the emulator publishes the new sector. In an alternating four-leg
-host comparison, 150 commits to the same approximately 887 kB image take on
-average 3.88 s before and 2.62 s after, with byte-identical readable output.
-This is a persistence measurement. The native replay runs also finish their
-identical 3,400-opportunity sample in 177.0 s and 132.4 s, respectively, with
-other workloads running. Reports are under `transfer-stall-20261119/` in
-the device artefacts.
-
-### Idle wake and storage progress, 18 November 2026
-
-Both idle runs restore the same original-firmware idle number editor archive
-`native-editor-api-171-input/progress-0001.ppst` at Q152178. Its SHA-256 is
-`1462059a94611891cf67e9bc80185f311f7dad5b1feaaf005d1e41a93dc96b23`.
-Each run uses separate writable NOR and selects the same generated 633-byte
-JPEG through the headless transfer adapter, with no handset input. The old
-adapter is still waiting after 600 opportunities. The updated adapter calls
-the native timer producer at +52, observes its return and complete CPU
-restoration at +53, then sees the actual GUI packet for timer ID
-`071E` and starts file creation at +181. It is still in creation at its
-9,000-opportunity stop while the existing storage queue drops from 63 to 57,
-so this archive establishes the wake and admission, with transfer completion
-covered by the separate Home run.
-
-The Home run uses the same archive, profile and 3,282-byte JPEG as the
-4 November native menu import, with its own backing file and headless adapter.
-The candidate completes 11,358 NOR operations, observes both native drains,
-and verifies all 3,282 bytes and EOF at Q124099. It restores the full CPU and
-produces the same NVRAM SHA-256 as the unmodified control at Q124062. The
-two runs overlap other workloads, so they provide no host-speed comparison.
-Reports are under `transfer-followup-20261118/` in the device artefacts.
-
-The host panel uses only the NOR model's completed-operation counter. Tests
-check both views, coarse updates, and the distinction between commits and
-successful native readback. The drain allowance, native sleeps and durable
-success checks retain their previous values.
-
-### Native menu import, 4 November 2026
-
-The actual shared File action, chooser-path handoff, window pump and session
-executed the complete native import. SDL dummy video/audio supplied the host
-test surface; no desktop, cursor, focus or operating-system key automation ran.
-The selected input was a generated 96×80 baseline JPEG with a white border and
-nonuniform colored gradient/checker pattern, 3,282 bytes, SHA-256:
-
+The shared File action and chooser handoff complete a native import on an
+initialized Home guest with the test SIM. A generated 96 × 80 baseline JPEG
+contains 3,282 bytes and has SHA-256
 `8dee4a0ce45daa97aa3e854d50343feda48f2dcb4252c011be163d3e8ff1cddb`.
+The run uses `counter32768`, `instruction-budget`, 2,000 instructions and
+four raw ticks per epoch. The initial storage queue is empty.
 
-The full source is the normally saved, fully initialized Home archive
-`camera-draft-20261026/shared-home-widget-roundtrip-native-035/native033-final-Home-resaved.ppst`
-(SHA-256 `bed0b2bb7b99e7bf5ea86928e6152c4b04266f315b1445f8f0a5bba63d4cd7f9`),
-with `virtual-camera-menu-restored023-native-012-source-profile.json`,
-`counter32768`, `instruction-budget`, quantum2,000 and four raw ticks per epoch.
-The local test SIM is inserted. Source queue count is0, GC state5 and completed
-NOR operations58,875. CPU, native queues and previous camera histories come
-from this complete state; nothing is reconstructed from a RAM dump.
-
-The creator, seven writes and first close finish in131 opportunities after
-admission. The first drain observes13 busy replies and13 real Sleep100 returns,
-then idle at Q124040. Native reopen/read/EOF/close and the second idle query finish
-at Q124062. Result: file ID`80000677`, exact3,282-byte readback, restored full CPU,
-12,424 native-call opportunities,328 IRQs and11,358 additional native NOR operations.
-The complete menu run takes745.1 host seconds; this model remains slow.
-Native filename and JPEG prefix are present in committed flash, at physical
-image offsets32,190 and33,816 respectively.
-
-The final NVRAM container SHA-256 is
+The native creator, seven writes and first close complete, followed by native
+sleep and storage drain, reopen/read/EOF/close, then a second drain. The row
+for file ID `0x80000677` survives exact 3,282-byte readback. 11,358 native NOR
+operations complete and the interrupted CPU is restored. The committed NVRAM
+container SHA-256 is
 `823d1fc3764661d03eff080b3145e41143ddbeed73e908312f2d74c1c2ff5f93`.
-The post-import complete-state SHA-256 is
-`ac830606e3d14c8f467b52721790156a68f3e272fe151e7490caaf0cf97b9d6a`.
-Ignored receipts, report, state and backing storage are under
-`artifacts/devices/alcatel-ot756/file-push-20261104/shared-menu-success-001/`.
 
-### Native viewer and earlier checkpoints
+<a id="storage-contention-before-the-first-byte-19-november-2026"></a>
+<a id="idle-wake-and-storage-progress-18-november-2026"></a>
 
-A separate genuine saved continuation opens the same file bytes in native
-Pictures/viewer296, using original handset contacts. Its file ID is`80000674`;
-it is an earlier independent phone instance. All80 native JPEG rows consume the
-exact payload SHA above. Native screen crop16,38,96,80 matches decoded input
-with mean RGB error1.0848/255, consistent with the native RGB565 conversion.
-The visible file has5,420 distinct screen colors. Captures and the complete
-state are in `imported-native-view-002/04-target-viewer.{png,ppst}` and its
-`progress.json`.
+### Idle GUI and storage contention
 
-The initial early-Home archive still had70 queued startup storage jobs. Its
-first import took12,718 creator opportunities and reached cached-only readback;
-that receipt is explicitly not durable acceptance. A subsequent native wait
-was cancelled in favor of the independent queue-empty Home above, preserving
-all evidence. Its worker was alive and progressing, not deadlocked. Separate
-binary inspection confirms queued jobs own their bytes; no missing event40
-kick, task restart, cached-return shortcut or host NOR insertion was added.
-The original first attempt's IRQ epilogue guard failure is retained alongside
-the narrowly checked correction described above.
+The idle-editor JPEG replay wakes the blocked GUI with an actual native
+one-shot timer. The worker returns and restores the CPU before the GUI
+receives its timer packet and enters the native file creator. This replay
+demonstrates wake and admission. The complete Home import above establishes
+readback and durability.
 
-The focused combined run passes478 checks, with no skips, using external
-`OT756_FIRMWARE`. Three additional original durability-path mutation guards
-bring the file-transfer selection to78 passes; the five session tests pass after
-adding receipts to host diagnostics. A final128-check JPEG selection passes
-after correcting grayscale input-color metadata: actual native source-refill
-callbacks supply both grayscale and RGB payloads, while output remains RGB and
-every returned row matches the decoder. All these selections use the external
-firmware and have no skips; overlapping counts are not added.
-A release package built from a clean
-committed base plus only this batch passes its runtime self-test. The freezer's
-445 project module paths all resolve inside that isolated source tree, including
-both new modules. The first build attempt lacked an explicitly selected compiler;
-the successful build uses installed Zig0.14.1. An optional guard optimization was
-reverted because its paired run never entered a native call and could not
-establish a measured speedup. No performance improvement is claimed.
+While a JAR creator is blocked in the native queue, the panel can show no
+accepted bytes while the flash worker progresses. The observed call chain
+`0x03C43648 → 0x03C41120 → 0x03B2DD5C` waits on lock `0x0316084C`, with the
+waiter linked through `0x03160850`. The two compared runs preserve identical
+guest NVRAM and complete 2,761 flash operations after entering the creator.
+A separate queue-empty Home run reaches the first 512-byte native write.
+Those JAR runs verify the storage wait and early write, with installation
+covered by [native JBlend evidence](jar-transfer-evidence.md).
+
+The compact sector-record cache preserves readable and byte-identical
+persistent output. In an alternating four-leg host-only comparison, 150
+commits to the same roughly 887 kB image take 3.88 seconds before and
+2.62 seconds after. The native runs provide no isolated host-speed claim.
+
+<a id="native-viewer-and-earlier-checkpoints"></a>
+
+### Native viewer
+
+An independent warm guest opens the same JPEG bytes with original handset
+contacts and decodes all 80 rows in viewer 296. The 96 × 80 native crop
+contains 5,420 distinct colors with mean RGB error of about 1.085/255
+against the decoded input, consistent with RGB565 conversion.
 
 ### Independent cold restart
 
-The durable menu import's exact NVRAM container above starts a new machine at
-ARM PC0, CPSR`D3`, Q0. No complete-state archive supplies CPU, RAM, tasks,
-filesystem caches or request history to that constructor. The local test SIM
-is selected. The explicit existing work allowance is16,000 instructions and
-32 raw ticks per epoch, retaining `counter32768` and `instruction-budget`.
-Its500 instructions/raw tick match the default ratio, but its epoch granularity
-differs; this is not a measured speedup or physical timing claim.
+The exact committed NVRAM from the native menu import starts a new guest
+at ARM PC 0, CPSR `0xD3` and Q0. It uses the local test SIM and `counter32768`
+with the explicit 16,000-instruction and 32-raw-tick epoch allowance.
+Native Home returns through `0x03DF4350` after initializer `0x03D91C30`.
+The later navigation starts from that same cold-origin Home state.
 
-Native Home initializer `03D91C30` executes at Q12741, and the Home/header28
-checkpoint is saved at Q12842. The original matching caller return `03DF4350`
-is subsequently observed at Q12845. The complete Home archive SHA-256 is
-`a2c5540d26172bbf817e96eeb293cc2feb228e5aafabc12ad6c35b33a73b0f98`.
-That archive accelerates only the later native navigation; its origin is the
-independent NOR-only reboot. The source reboot and child navigation have
-separate owned storage paths. The optional host verifier in the parent is
-cancelled after this checkpoint in favor of the original phone viewer.
-
-A separate default2,000/four-tick cold run stops at Q42225 on an unsupported
-`50` during the original suspended-erase cleanup. The bounded endpoint repair
-and original-instruction regression are documented in
-[NOR evidence](storage-evidence.md#suspended-erase-status-clearing--4-november-2026).
-The141-check flash/factory/execution selection passes with external firmware;
-it does not establish a completed default-profile cold rerun. A further1,001-
-opportunity saved continuation never reaches that command and is explicitly
-inconclusive. No missing native event or queue completion is supplied.
-
-The cold-origin phone follows original handset contacts through Home, Media
-Album and Images. Its Pictures tab returns after native storage work at
-Q30884. At Q30915 its original metadata lists `TestPhoto.JPG`,3,282 bytes,
-file ID`80000677`, row28 of49. Actual Down press/release pairs select that row.
-The original Select opens native viewer296. A thumbnail consumes the exact
-payload at denominator4; a new full-resolution decode consumes the same
-SHA-256 and advances all80 rows at Q33539–33547, denominator1.
-
-At Q33818 the original LCD shows the nonblank image, filename and3K size.
-Its96×80 crop at16,38 matches the original decoded JPEG with mean absolute
-RGB error1.084809/255 and5,420 distinct screen colors. This is the same native
-RGB565 rounding seen in the independent warm viewer, without a host screen
-substitution. The final complete-state archive SHA-256 is
-`c627d26a32f69c541400a76c1827b3e02206a2aa70411c50ff690f1a7ecdf1ef`.
-The PNG SHA-256 is
+Original handset contacts select **Media Album → Images → Pictures**,
+then `TestPhoto.JPG`, 3,282 bytes, ID `0x80000677`. The thumbnail and
+full-resolution decode consume the original payload, and full-resolution
+viewer 296 completes all 80 rows. The native LCD shows the nonblank image,
+filename and size. The final native PNG SHA-256 is
 `1315001b0d30006fda3f49eee50cb9ef5d54921db88d091e046a72e07a26b162`.
-The final owned NVRAM SHA-256 is
-`cea039c30a2acdcec78aba6446759e186f9c1634cd0eb3deed7ecbd391ee9dbc`.
 
-Result: **PASS_COLD_NATIVE_FILE_VIEW**. The report, native LCD and complete
-viewer state are under `file-push-20261104/cold-native-view-001/` as
-`cold-native-view-report.json` and `07-cold-native-testphoto-viewer.{png,ppst}`.
-Report SHA-256:
-`baeab3346360d2346ecf9017e2dd764c37ea447b2dac1039d4b035cf30d88b31`.
-Its2,669.5 host seconds include waiting for the source cold Home checkpoint;
-this is not a standalone browsing-time or speedup measurement. No desktop,
-cursor, focus or OS key automation runs. No guest CPU/RAM patch, reconstructed
-history, direct file insertion, clock retiming or synthetic completion supplies
-the result. The accepted durability/view case is this one baseline JPEG;
-other media playback and camera-capture Save remain separate scopes.
+The result is **PASS_COLD_NATIVE_FILE_VIEW** for this baseline JPEG and
+epoch allowance. [Native NOR evidence](storage-evidence.md#suspended-erase-status-clearing--4-november-2026)
+records the distinct suspended-erase behavior observed under the smaller
+epoch. Other media formats and camera-capture saving have separate evidence.

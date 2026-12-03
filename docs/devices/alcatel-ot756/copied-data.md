@@ -170,10 +170,7 @@ CPSR20000033, width2, backing raw6EF534. Whole019 is **FAIL**, exit1, after
 21,808 returned quanta /21,808,000 requested instructions /8,419,433 entries.
 There is no natural IRQ, task wake/resumption or generated-RAM execution.
 
-NOR has no completed/pending operation or saved delta, and the native logo is
-unchanged. Native Home, menus, game execution and durable settings receive no
-additional acceptance. The two-field component pass is not whole initializer,
-complete M3 or boot acceptance. Full regressions remain deferred by the user;
-current packaging is NOT_RUN. [Status](OT756_STATUS.md) and
-[native contexts](native-contexts.md#original-reset-observation-019) retain the
-exact current blocker and the historical018 failure.
+At this boundary the NOR operation count and saved delta are empty and the
+native logo is unchanged. This run establishes the two copied fields.
+[Native contexts](native-contexts.md#original-reset-observation-019) preserves
+the first unsupported access in the capture. [Verified boot scope](OT756_STATUS.md)

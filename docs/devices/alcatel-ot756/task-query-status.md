@@ -159,7 +159,6 @@ The normal timer-create path performs native RAM list insertion, so this
 feature does not widen the source1-only queued25 programmer permission.
 
 Only the first native positive-query cleanup was observed in this continuation;
-the second remained pending after preemption. Full regression was deferred at
-that checkpoint, whose G1 status was NOT_PASSED. Those failures/stops remain
-closed history; [validation status](OT756_STATUS.md) tracks the broader scope.
+the second remained pending after preemption. [Firmware regression](validation.md)
+records the complete suite.
 Reference C is evidence only and is not compiled.

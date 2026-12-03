@@ -53,16 +53,14 @@ Executable/test fingerprint is
 `2d19f3d898775be11569488c6eb450d4100c992c31606b27a39f5646b7a5a9c2`;
 actual native helper SHA-256 is
 `09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38`.
-Source, tool and backend identities remain unchanged during execution. The
-manifest records the actual dirty tree, including preserved unrelated work.
+The run manifest pins the executable source, test tool and backend.
 
 Whole-run status is **STOPPED0**, result
 `observed_normal_home_init_plus10000_host_stop`, with no firmware trap or
 finalization error. The separately reviewed native/display joins satisfy M4;
 the host stop does not imply later menus, gameplay, settings persistence or a
-full regression pass. No guest register, callback, readiness flag, message or
-device time is supplied by the observer. Expensive GUI checks start only after
-the observed normal return. This run supplies no full regression result.
+full regression pass. The observer records guest activity after the native
+return. The complete suite result is recorded separately. [Firmware validation](validation.md)
 
 Ignored evidence under `artifacts/devices/alcatel-ot756/`:
 
@@ -88,13 +86,11 @@ For an ordinary capture with model-owned launch defaults:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --headless --fresh-nvram --output artifacts/devices/alcatel-ot756/home-cold --max-quanta 160000 --lcd-capture
 ```
 
-To retain the earlier investigation's legacy clock instead, use its explicit
-profile and `--legacy-clock` together:
-
-Use the explicit JSON profile in the [SIM reproduction guide](sim-card.md),
-including its virtual periodic clock, startup contact, service inputs and
-full battery. These are declared virtual inputs, not recovered factory values.
-Supply the supported image through `OT756_FIRMWARE` and choose a new output:
+The native144 comparison uses the explicit JSON profile in the
+[SIM reproduction guide](sim-card.md) together with `--legacy-clock`. The
+profile declares the periodic clock, startup contact, service and battery
+inputs as virtual board policy. Supply the supported image through
+`OT756_FIRMWARE` and choose a new output directory.
 
 ```powershell
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-sim.json --legacy-clock --sim --fresh-nvram --output artifacts/devices/alcatel-ot756/home-legacy --max-quanta 160000 --lcd-capture --trace bootstrap,assertion,cpu

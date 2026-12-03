@@ -177,4 +177,4 @@ registration is supplied. Native task creation/direct dispatch follows, then
 a protected lower-NOR fetch stops execution. Two unrelated observer width
 errors are retained in [the run context](native-contexts.md#original-reset-observation-015).
 No transfer/IRQ/completion behavior, complete M3, Home or settings pass follows
-from this configuration endpoint. Full regressions remain deferred by the user.
+from this configuration endpoint.

@@ -118,7 +118,7 @@ proof reads, local zero/FFFF comparison, state boundaries and real
 architectural write-bridge rejection. They do not replace callbacks or alone
 establish a complete menu traversal. The two selected reports below contain
 127 distinct passing identities with zero failures, errors or skips, on their
-first attempts. This is focused coverage; full regression remains deferred.
+first attempts. This is focused coverage.
 
 | Report under `artifacts/shared/ot756-port/` | Scope/result | Host seconds | SHA-256 |
 | --- | --- | ---: | --- |
@@ -335,8 +335,7 @@ report is `game-native-launch/native131-compaction-bound.json`, SHA-256
 `c25dcf71187d5732ffa9d2a075924f5a27c7921c05582ea88721610959255279`.
 No device latency, busy response, callback or GUI completion is replaced.
 Image format and decoder type are assigned only from actual returned native
-bytes/results, not an asset filename. Full regression remains deferred; no
-additional focused test pass is claimed for this read-only assessment.
+bytes and results. This was a read-only assessment.
 
 ## Native138: physical application selection and Java Powered display
 
@@ -400,7 +399,7 @@ new output directory on the recorded tree:
 
 Use `--no-navigation` and a separate new output directory for the paired control.
 This saved-reset continuation is not fresh-storage boot or durable-settings
-acceptance. Full regression remains deferred; no new unit-test result is added.
+acceptance. [Durable settings](settings-evidence.md) documents the independent reboot.
 
 ## Reproduce the saved menu route
 

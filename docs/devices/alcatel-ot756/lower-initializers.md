@@ -132,7 +132,7 @@ Focused v3 checks pass within the selection below; native022 records the exact
 initializer sequence separately. Native021's
 43-context/21-first-entry/nine-noninitial-resume observations retain their
 original fingerprint and scope; they do not validate these permission changes.
-Full regressions remain deferred. M3 natural IRQ/wakeup, Home, game, durable
+M3 natural IRQ/wakeup, Home, game, durable
 settings and current packaging acceptance remain unproved.
 
 ## Focused validation

@@ -100,4 +100,4 @@ audits; no production Deadline repair was needed after its reviewed candidate.
 
 These fragments prove their native handler/body/collector/POP boundaries, not
 a reset-to-No-SIM run. No No-SIM, Home, inserted-SIM or complete boot claim
-follows. Full regression remains deferred.
+follows.

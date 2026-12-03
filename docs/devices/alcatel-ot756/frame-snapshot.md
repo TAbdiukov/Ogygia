@@ -141,7 +141,7 @@ The tested executable fingerprint is the repaired`e70efc35…` above. Actual
 artifacts stay ignored under`m3-context-observation-037/`; neither a ready value
 nor a timer/callback/task result is supplied after the strict boundary. Expiry,
 causal wake, startup release/Home/settings and physical-clock interpretation
-remain unproved. Full regressions/current packaging remain deferred/not run.
+remain outside this capture.
 
 ## Repeat the original-reset diagnostic
 

@@ -1,16 +1,14 @@
 # Video camera evidence
 
-This is the preserved investigation record through 29 October 2026.
-Use the [Video camera reference](video-camera.md) for supported operation and policy.
-Run numbers, test totals, source identities and statements such as
-"current", "deferred" or "unaccepted" below describe their recorded
-source and scenario. They do not describe later revisions automatically.
-Earlier failed or partial runs are retained alongside the replacing
-evidence; their checkpoints must keep their captured runtime settings.
+The [accepted Video recording, review and reopen route](#retained-recording-discard-exit-and-reopen018019)
+uses the original firmware with a deterministic virtual blank sensor. Each
+capture retains its firmware, source, clock and profile identity. For operation
+and test scope, see the [Video camera reference](video-camera.md) and
+[firmware validation](validation.md).
 
 ## Current status and scope
 
-The current v2 policy completes native Video initialization, deterministic
+The v2 policy completes native Video initialization, deterministic
 blank RGB/YUV frames, six original encoded frames over a positive recording
 duration, physical Stop into retained review136, real discard confirmation,
 ordinary Back to Photo/Video and physical reopen. Trial019 then runs2,000
@@ -18,9 +16,8 @@ settled epochs and exactly restores/resaves the complete native archive. Its
 inspected final LCD shows native Video/MMS, a black image area and
 Record/Options controls. No host camera supplies the result.
 
-This is a saved native route under the captured profile and explicit2000/4
-future invocation allowances, not a new uninterrupted cold-reset acceptance.
-It deliberately discards the retained test recording. Permanent album3GP save
+This saved native route uses the captured profile and explicit 2000/4
+invocation allowances. It discards the retained test recording. Permanent album3GP save
 and playback remain unverified. The immediate Stop-review LCD still carries
 the earlier Stop/timer image; the actual review C handler draws the retained
 video warning and the later reopened viewfinder is visibly correct.
@@ -92,14 +89,14 @@ does not duplicate it, real later CPU/epoch work admits it, and command27 stops
 recurrence. Tests also consume real RGB→YUV→RGB streams without command22,
 verify neutral chroma under halfword/word reads, and reject an overfull combined
 reply/event batch before camera effects. These are scoped transport checks;
-native recording/capture acceptance is documented separately when completed.
+the [recording route](#positive-duration-recording-and-retained-review014017)
+records separate native capture acceptance.
 
 The binary span audit is preserved as
 `video-record-stream-static-audit-20261029.json`, SHA-256
 `b964f3e815efc95f6610ad04c35348055f7d27ab95048e1fdcd9226c5c6475f4`.
 Focused JUnit results are `video-camera-v2-cadence-wire.xml` and
-`video-camera-v2-epoch.xml` under the investigation directory below. Full
-regression remains deferred and native MIDI investigation remains cancelled.
+`video-camera-v2-epoch.xml` under the investigation directory below.
 
 Archive checks separately pass81 camera-video/JPEG/image-layout cases and20
 existing Camera state cases, with no failures or skips. The results are
@@ -202,13 +199,10 @@ The short013 Stop ultimately returns native Video131, rather than retained-clip
 review. Descriptor03160B78+72 remains0 both before and after Stop, despite the
 separate325-byte encoder result. The physical Stop occurs less than one virtual
 second after encoder success; this result does not establish a retained clip.
-Once native131 is established, the host observation is cancelled rather than
-spending its remaining133/136-only budget. Its exact last heartbeat,
-Q50500/T594896, healthy Stop archive and cancellation reason remain in
-`video-native-013-20261029/cancelled-observation.json`; no guest Trap occurs or
-failed CPU is resumed. A longer recording starts independently from healthy011,
-and the ordinary Back/reopen continuation starts from the healthy013 Stop
-archive.
+The host stops at native131. Its bounded observation records Q50500/T594896
+and a healthy Stop archive in `video-native-013-20261029/cancelled-observation.json`.
+The longer recording starts independently from healthy011, and the ordinary
+Back/reopen continuation starts from the healthy013 Stop archive.
 
 ## Positive-duration recording and retained review014/017
 
@@ -381,16 +375,9 @@ blobs, including the six memory blobs and the remaining graph/data entries.
 All326 files listed by the frozen runtime manifest retain their original
 hashes. The firmware, source, profile and observer inputs remain unchanged.
 
-The preceding008 attempt rejects a host-only key-name error before any
-contact or guest execution: the keypad API names the C contact `back`, not
-`c`. Its original report and healthy source capture are retained. Corrected009
-starts again from the same intact003 source; it never resumes a failed CPU.
-Its nine passive native entry records stay below the256-record bound. No
-native recording initializer is invoked by009's C/parent-Select route.
-
-The new preview transition uses original guest initialization, bus metadata,
-stream consumption, UI operations and teardown. Full regression remains
-deferred. Native MIDI investigation remains cancelled.
+Trial009 starts from the intact003 source. Its nine passive native entry
+records stay within the 256-record bound. The C/parent-Select route exercises
+original preview initialization, transport, UI and teardown.
 
 ## Preserved evidence
 
