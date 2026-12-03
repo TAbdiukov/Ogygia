@@ -263,16 +263,20 @@ def test_original_machine_keeps_identification_only_flash(tmp_path):
     assert machine.flash.writable_regions == ()
 
 
+def board_machine(profile):
+    return SimpleNamespace(
+        profile=profile, cpu=SimpleNamespace(reg=lambda index: 0),
+        tdma_clock=TDMAClock(lambda: 0), trace=lambda *args, **kwargs: None,
+        _active_opaque_control=None, voice_dac_route_requests=None,
+        headset_route_analog_ff_request=None, opaque_vapdn_route_update=None,
+        voice_afe_requests=None, voice_analog_bias_request=None,
+    )
+
+
 def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_board():
-    def board(variant_name):
-        machine = SimpleNamespace(profile=OT208Profile(variant=variant_name, ram_size=0xA000,
-                                                        downloads=False),
-                                  cpu=SimpleNamespace(reg=lambda n: 0),
-                                  tdma_clock=TDMAClock(lambda: 0),
-                                  trace=lambda *a, **kw: None)
-        return OT208Board(machine)
-    unlocked = board('alnl1-unlocked')
-    original = board('original')
+    unlocked = OT208Board(board_machine(OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
+                                                     downloads=False)))
+    original = OT208Board(board_machine(OT208Profile(downloads=False)))
     for address in variant.UNLOCKED_TIMING_LATCHES:
         assert unlocked.read(address, 2) == 0
         unlocked.write(address, 2, 0)
@@ -374,8 +378,7 @@ def test_real_active_profile_completes_native_dsp_boot_control():
 
 
 def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw():
-    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False),
-                              cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *a, **kw: None)
+    machine = board_machine(OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False))
     board = OT208Board(machine)
     assert board.read(0x80000300, 2) == 0xB04D
     assert board.read(0x80000304, 2) == 0x4DF7
@@ -394,8 +397,7 @@ def test_unlocked_canonical_power_gates_preserve_seed_trigger_and_native_dsp_rmw
 
 
 def test_native_uart_zero_powerdown_set_is_noop_and_keeps_exact_width():
-    machine = SimpleNamespace(profile=OT208Profile(downloads=False), cpu=SimpleNamespace(reg=lambda n: 0),
-                              trace=lambda *args, **kwargs: None)
+    machine = board_machine(OT208Profile(downloads=False))
     board = OT208Board(machine)
     board.write(0x80000314, 2, 0x80)
     board.write(0x80000314, 2, 0)
@@ -406,9 +408,7 @@ def test_native_uart_zero_powerdown_set_is_noop_and_keeps_exact_width():
 
 
 def test_unlocked_pll_config_read_requires_native_write_and_halfword_width():
-    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
-                                                  downloads=False),
-                              cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *a, **kw: None)
+    machine = board_machine(OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False))
     board = OT208Board(machine)
     with pytest.raises(Trap, match='Unknown essential MMIO read'):
         board.read(0x80000100, 2)
@@ -424,9 +424,7 @@ def test_unlocked_pll_config_read_requires_native_write_and_halfword_width():
 
 
 def test_emi50_readback_requires_native_write_remap_and_exact_word_access():
-    machine = SimpleNamespace(profile=OT208Profile(downloads=False),
-                              cpu=SimpleNamespace(reg=lambda n: 0),
-                              trace=lambda *a, **kw: None)
+    machine = board_machine(OT208Profile(downloads=False))
     board = OT208Board(machine)
     with pytest.raises(Trap):
         board.read(0x80010050, 4)
