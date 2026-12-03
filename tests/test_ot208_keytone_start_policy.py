@@ -13,9 +13,18 @@ def active():
 
 def test_intrinsic_strict_and_approved_active_selection_are_explicit():
     assert OT208Profile().keytone_start_policy == 'strict'
-    assert active().keytone_start_policy == 'virtual-first-keytone-start'
-    assert replace(active(), keytone_start_policy='strict').keytone_start_policy == 'strict'
-    assert replace(active(), keytone_start_policy='virtual-first-keytone-start').keytone_start_policy == 'virtual-first-keytone-start'
+    current = active()
+    assert current.keytone_start_policy == 'virtual-first-keytone-start'
+    with pytest.raises(ValueError, match='virtual-second-stop'):
+        replace(current, keytone_start_policy='strict')
+
+    standalone = OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, mode='ui-first',
+                              dsp_policy='boot-peer', playback_ack_policy='virtual-initial-ack',
+                              wt_stop_policy='virtual-first-stop')
+    assert standalone.keytone_start_policy == 'strict'
+    enabled = replace(standalone, keytone_start_policy='virtual-first-keytone-start')
+    assert enabled.keytone_start_policy == 'virtual-first-keytone-start'
+    assert replace(enabled, keytone_start_policy='strict') == standalone
 
 
 @pytest.mark.parametrize('value', ['', 'virtual', 'virtual-initial-ack', True, None, 0])
