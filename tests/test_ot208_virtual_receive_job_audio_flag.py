@@ -39,7 +39,9 @@ def test_exact_pending_cpu_audio_entry_allows_existing_immediate_and_deferred_co
 def test_pending_audio_queue_state_order_callback_and_argument_provenance_are_exact(context, address):
     pending_audio(context)
     context['low'][address] ^= 1
-    with pytest.raises(Trap, match='actual pending native audio request'):
+    message = ('actual pending native audio request' if address == 0xBB4C0
+               else 'actual job2 programming source')
+    with pytest.raises(Trap, match=message):
         issue(context)
     assert context['policy'].snapshot()['issued_test_words'] == 0
 
