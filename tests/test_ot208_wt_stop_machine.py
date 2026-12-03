@@ -18,7 +18,9 @@ from tests.test_ot208_receive_policy_machine import create_machine
 def strict_stop_machine(create_machine):
     base = create_machine()
     return OT208Machine(base.firmware.path, replace(base.profile, wt_stop_policy='strict',
-        keytone_start_policy='strict'))
+        keytone_start_policy='strict', second_wt_stop_policy='strict',
+        second_keytone_start_policy='strict', third_wt_stop_policy='strict',
+        keytone_cycle_policy='strict'))
 
 
 def test_explicit_strict_constructor_installs_only_disabled_continuous_stop_observation(create_machine):

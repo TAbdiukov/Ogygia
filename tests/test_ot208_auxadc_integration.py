@@ -12,6 +12,7 @@ from ot208.machine import OT208Board, OT208Machine
 from ot208.profile import OT208Profile
 from ot208.tdma_clock import TDMAClock, BASE as TDMA
 from ot208.variant import load_unlocked
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
@@ -37,9 +38,8 @@ def board_fixture(*, timers=True, policy='virtual-input'):
         pytest.skip('OT208_UNLOCKED_FIRMWARE external scatter directory is not configured')
     now, records, irq_edges = [0], [], []
     machine = object.__new__(OT208Machine)
-    machine.profile = profile(timers=timers, policy=policy)
+    vars(machine).update(vars(board_machine(profile(timers=timers, policy=policy))))
     machine.firmware = SimpleNamespace(data=load_unlocked(path)[0].data)
-    machine.cpu = SimpleNamespace(reg=lambda n: 0)
     machine.deadline_gate = SimpleNamespace(arm=lambda: None)
     machine.trace = lambda category, event, **fields: records.append((category, event, fields))
     machine.instruction_clock = lambda: now[0]
