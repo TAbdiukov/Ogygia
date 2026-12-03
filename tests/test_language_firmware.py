@@ -12,13 +12,14 @@ def test_original_language_confirmation_and_saved_english_reboot(tmp_path):
     firmware=os.environ.get('W5200_FIRMWARE')
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to an external runtime firmware image')
+    wall_budget = 120  # The realtime menu sequence shares the host with other regression workers.
     def run(name,extra=()):
         output=tmp_path/name
         output.mkdir()
         args=[sys.executable,str(ROOT/'scripts/validate_language_ui.py'),firmware,
-              '--output',str(output),*map(str,extra)]
+              '--output',str(output),'--seconds',str(wall_budget),*map(str,extra)]
         with (output/'process.txt').open('w',encoding='utf-8') as log:
-            completed=subprocess.run(args,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,timeout=100)
+            completed=subprocess.run(args,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,timeout=wall_budget+30)
         result=json.loads((output/'validation.json').read_text(encoding='utf-8'))
         assert completed.returncode==0,result
         assert result['error'] is None and result['language']==result['language_mirror']==1
