@@ -13,7 +13,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot756.interrupts import SOURCE_MASK
 from ot756.machine import OT756Machine
-from test_ot756_instruction_irq_precheck import CountedCPU, CountedIRQ, CountedStop, NoImport, NoGifImport
+from test_ot756_instruction_irq_precheck import CountedCPU, CountedIRQ, CountedStop, NoImport, NoImageImport
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
 
@@ -27,11 +27,13 @@ from test_ot756_rom_library import controlled_library  # noqa: F401
 ], ids=('thumb16', 'thumb-bl32', 'arm32', 'unknown-thumb', 'unknown-arm'))
 def test_history_width_shortcut_uses_live_cpsr_for_four_or_unknown_bytes(width, cpsr, reads, state):
     cpu, irq, stop = CountedCPU(cpsr), CountedIRQ(0, SOURCE_MASK, 0), CountedStop()
-    rom, tail, gif = NoImport(), NoImport(), NoGifImport()
+    rom, tail, gif = NoImport(), NoImport(), NoImageImport()
     previous = (0x03887F00, 4)
     initial = [dict(address=previous[0], width=4, state='ARM')]
     machine = SimpleNamespace(cpu=cpu, board=SimpleNamespace(interrupts=irq),
+        flash_execute=SimpleNamespace(_poll_witness=SimpleNamespace(active=False)),
         pending=None, rom_library=rom, nor_byte_tail=tail, gif_library=gif,
+        jpeg_library=NoImageImport(),
         memory=SimpleNamespace(descriptors=()), instruction_entries=7,
         last_instruction=previous, recent_instructions=deque(deepcopy(initial), maxlen=32),
         milestones={})

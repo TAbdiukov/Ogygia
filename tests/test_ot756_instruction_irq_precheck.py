@@ -45,7 +45,7 @@ class NoImport:
         return None
 
 
-class NoGifImport:
+class NoImageImport:
     def __init__(self):
         self.calls = []
 
@@ -77,11 +77,13 @@ def test_instruction_irq_precheck_preserves_boundary_history_and_avoids_unused_c
         causes, mask, depth, cpsr, stops, cpsr_reads, eligibility_calls):
     cpu = CountedCPU(cpsr)
     irq = CountedIRQ(causes, mask, depth)
-    rom, tail, gif, uc = NoImport(), NoImport(), NoGifImport(), CountedStop()
+    rom, tail, gif, uc = NoImport(), NoImport(), NoImageImport(), CountedStop()
     previous = (0x03887F00, 4)
     old_history = [dict(address=previous[0], width=previous[1], state='ARM')]
     machine = SimpleNamespace(cpu=cpu, board=SimpleNamespace(interrupts=irq),
+        flash_execute=SimpleNamespace(_poll_witness=SimpleNamespace(active=False)),
         pending=None, rom_library=rom, nor_byte_tail=tail, gif_library=gif,
+        jpeg_library=NoImageImport(),
         memory=SimpleNamespace(descriptors=()), instruction_entries=7,
         last_instruction=previous, recent_instructions=deque(deepcopy(old_history), maxlen=32),
         milestones={})
