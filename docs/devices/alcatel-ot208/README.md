@@ -324,6 +324,7 @@ the current virtual-board identity and deterministic seed inputs.
 - [Resource99 shutdown stop and partial analog-control clear](shutdown-analog-low2.md)
 - [Bounded host work and measured performance scope](performance.md)
 - [Authentic startup-frame acceptance](first-frame.md)
+- [Locked and unlocked firmware boot comparison](locked-unlocked-boot-report.md)
 - [Verified native post-logo animation image](post-logo-animation.md)
 - [Native no-SIM standby and input-readiness evidence](no-sim-standby.md)
 - [Verified native keypad routing](keypad-route-and-native-buffer-evidence.md)
