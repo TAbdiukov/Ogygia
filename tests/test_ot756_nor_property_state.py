@@ -54,7 +54,10 @@ def retired_wrapper(m):
 def test_complete_previous_policy_loads_without_migration_or_lifetime_repair(controlled_library,tmp_path,stage):
     m=controlled_library
     if stage=='old-wrapper-record':retired_wrapper(m)
-    elif stage=='active-source0':selected(m,'first')
+    elif stage=='active-source0':
+        selected(m,'first')
+        # This historical handler predates the separate native power-byte sample.
+        del m.board.source0_timer.handler['power_native_before']
     elif stage=='completed-GIF':controlled_session(m)
     manifest,blobs=capture(m,tmp_path/'current.ppst');previous_identity(m,manifest)
     path=tmp_path/'CONTROLLED-NORv1.ppst';write_fixture(path,manifest,blobs)

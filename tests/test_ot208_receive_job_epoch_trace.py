@@ -23,6 +23,7 @@ def epoch(count=548, inputs=True):
         _requests=LatestOnly([None] * (count - 1) + [deepcopy(record)]) if count else LatestOnly(),
         _pre_stores=LatestOnly([None] * (count - 1) + [deepcopy(record)]) if count else LatestOnly(),
         _commits=LatestOnly([None] * (count - 1) + [deepcopy(record)]) if count else LatestOnly(),
+        _normal_restart=False,
         _input_enabled=inputs, _input_serial=549, _input_stage=0,
         _input_latest={'value': 0, 'provenance': {'request': 712}},
         _input_first_tick=100, _input_last_tick=200, _native_end={'completed': True},
