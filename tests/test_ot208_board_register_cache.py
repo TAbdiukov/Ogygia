@@ -12,6 +12,7 @@ import pytest
 from ot208.machine import OT208Board
 from ot208.profile import OT208Profile
 from ot208.tdma_clock import TDMAClock
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
@@ -90,9 +91,10 @@ def populated_board():
         mode='strict', analog_revision=None, poll_limit=2)
     log, traces, clock = [], [], [0]
     cpu = CountingCPU()
-    machine = SimpleNamespace(profile=settings, cpu=cpu,
-        trace=lambda *a, **k: traces.append((a, k)),
-        downloads=SimpleNamespace(handles=lambda address: False))
+    machine = board_machine(settings)
+    machine.cpu = cpu
+    machine.trace = lambda *args, **kwargs: traces.append((args, kwargs))
+    machine.downloads = SimpleNamespace(handles=lambda address: False)
     for name in dict.fromkeys((*EARLY_READ, *CONTROLS, 'opaque_dsp_word',
                               'vbi_second_audio_notification', 'dsp_second_upsample_fir_copy',
                               'dsp_upsample_fir_copy', 'virtual_frame_marker')):
