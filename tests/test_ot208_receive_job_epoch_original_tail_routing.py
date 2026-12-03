@@ -84,12 +84,22 @@ def test_original_owner_still_rejects_wrong_width_before_any_credit(evidence):
     assert parents(m) == before and m.virtual_receive_job_underflow.snapshot() == old
 
 
-@pytest.mark.parametrize('words', range(9))
-@pytest.mark.parametrize('address,pc,_value', READS)
-def test_synthetic_routing_only_before_own_first9_never_calls_own_deferred(monkeypatch, words, address, pc, _value):
+@pytest.fixture
+def synthetic_owner():
     # Explicit synthetic dispatch fixture: no firmware input or acceptance claim.
     owner = object.__new__(DSPRuntimeRequestEpoch)
-    owner._input_enabled = True; owner._requests = [object()]
+    owner._normal_restart = False
+    owner._input_enabled = True
+    owner._requests = [object()]
+    owner._input_timing = owner._input_marker = None
+    return owner
+
+
+@pytest.mark.parametrize('words', range(9))
+@pytest.mark.parametrize('address,pc,_value', READS)
+def test_synthetic_routing_only_before_own_first9_never_calls_own_deferred(
+        monkeypatch, synthetic_owner, words, address, pc, _value):
+    owner = synthetic_owner
     owner._input_words = words; owner._input_serial = 1 + words // 3
     def unexpected(*args, **kwargs):
         pytest.fail('unissued job2 deferred handler stole the original consumer')
@@ -98,11 +108,10 @@ def test_synthetic_routing_only_before_own_first9_never_calls_own_deferred(monke
 
 
 @pytest.mark.parametrize('address,pc,_value', READS)
-def test_synthetic_routing_only_after_own_first9_keeps_own_strict_handler(monkeypatch, address, pc, _value):
-    owner = object.__new__(DSPRuntimeRequestEpoch)
-    owner._input_enabled = True; owner._requests = [object()]
+def test_synthetic_routing_only_after_own_first9_keeps_own_strict_handler(
+        monkeypatch, synthetic_owner, address, pc, _value):
+    owner = synthetic_owner
     owner._input_words = 9; owner._input_serial = 4
-    owner._input_timing = owner._input_marker = None
     calls = []
     def own(actual, *args, **kwargs):
         calls.append((actual, args, kwargs)); return 'synthetic-dispatch-sentinel'
