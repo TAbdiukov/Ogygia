@@ -58,5 +58,4 @@ report the persistent known/unknown masks and separate known clobber value.
 
 Validation:46 checks passed, including both callback orders, IRQ divergence,
 unknown/changed AFE values, source/frame guards, final register/flag checks and
-the196,608-execution proof. Full-machine acceptance is separate. Work remains
-unstaged and uncommitted under the user's milestone hold.
+the 196,608-execution proof. Full-machine acceptance is separate.

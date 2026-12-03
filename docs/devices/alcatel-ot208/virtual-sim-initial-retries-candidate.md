@@ -88,8 +88,8 @@ callers or repeated probes remain unsupported.
 The proposal supplies no ATR/RX byte, successful card operation, RTOS or queue
 call, guest RAM patch, forced PC, assertion patch, fourth additional activation
 or generic successful external call. Firmware-authored parameter writes and
-cleanup remain native. Other SIM behavior stays diagnostic. Home and physical
-key acceptance remain open.
+cleanup remain native. SIM behavior outside the verified request remains
+diagnostic. [Verified native input and standby routes](runtime-feature-milestones.md)
 
 ## Implementation and checks
 
@@ -144,5 +144,5 @@ a separate SHERIF same-word update while MMI FM initialization progresses.
 [Runtime discoveries](runtime-discoveries.md#native-sim-completion-and-twelve-fm-commands)
 record the immutable capture hashes, observer/model upgrades and exact scope.
 This is actual controlled firmware acceptance, not an uninterrupted corrected
-source-cold run through every new policy. The screen remains one native
-startup-logo frame and UI key callbacks0. Home/key acceptance remains OPEN.
+source-cold run through every new policy. The capture ends at the native
+startup logo with zero UI-key callbacks. [Native TEST SIM standby](sim-native-standby.md)

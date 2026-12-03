@@ -127,5 +127,4 @@ pixels and one-million-admission continuation are documented in
 two-output ledger remain spent and intact; physical DSP/audio claims remain
 unknown.
 
-Firmware, reference C, runtime archives and captures remain external; all
-changes remain uncommitted under the user's commit pause.
+Firmware, reference C, runtime archives and captures remain external.

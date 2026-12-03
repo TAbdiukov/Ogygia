@@ -96,5 +96,5 @@ inputs, then run:
 .venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot208_native_star_one.py -q
 ```
 
-Validation: **15 passed, 0 skipped**. Firmware, runtime pixels and archives remain
-external. The commit hold and prohibition on desktop automation remain in force.
+Validation: **15 passed, 0 skipped**. Firmware, runtime pixels and archives
+remain external.

@@ -1,67 +1,31 @@
 # Runtime feature milestones
 
-The active input is the external ALNL1 unlocked package. The locked image stays
-capped at its native logo. The user lifted the commit hold on2026-11-04 and
-requests coherent groups of important checked fixes. Desktop cursor and key
-automation remain disabled. The expanded scope authorizes labelled virtual SIM, audio,
-storage and power policies; it does not establish physical chip behavior.
+The locked flash image supports its native startup logo. The ALNL1 package
+supports the routes below under their documented compatibility profiles.
+Native observations here establish firmware behavior and rendered results.
+Virtual inputs, complete state restores and host audio have the scope stated
+in their respective evidence.
+[Locked and unlocked boot comparison](locked-unlocked-boot-report.md) · [Compatibility policy](bring-up-policy.md)
 
-| Milestone | Current evidence | Acceptance still required |
+| Area | Verified result | Open boundary |
 | --- | --- | --- |
-| Home/keypad | No-SIM Home, `*`, `*1`, End back to Home, further `*#06#` keys; user-confirmed on-screen Star; exact persisted cold Home and first cold `*` with complete large state; warm Menu-opties/Settings/Display | Current-source reset-to-key lineage, shared physical keyboard acceptance and further menu leaves |
-| `*#06#` | Five actual matrix keys, original secret handler/response and native identity frame47 | Physical keyboard sequence remains separate |
-| Local test SIM | Native ATR/BCCH,139 transactions, Idle/Searching with Radio/Dir.; allocated stop, cleaned DMA/IDLE and observed CTIRQ1/2; native `*` with correct packet padding/enable bits and complete109250-node state | Buffered release and further SIM-present keys; physical keyboard and RF/network registration unsupported |
-| Audio | Reusable budgets, native key tones and Feeling_Off via host PCM; cold and SIM-present allocated stop/receive/programming, native0/1/poll/wait/2 and visible editor | Further formats/routes; physical DSP unknown |
-| Persistence | Atomic NOR/records, native protected-file operations, exact cold Home from a persisted seed; single-source post-shutdown reset→Home; native English selection, changed-data export and English Home after fresh cold boot | Other settings and additional storage/reboot routes |
-| Interfaces | Shared raw UART endpoints and bounded loopback transport | Native receive IRQ and AT activation/exchange |
-| Shutdown | Native cancellation, Feeling_Off cleanup, masked SIM return, NV/FS returns, RTC request, virtual power-off/frozen state, durable commit and full persisted reboot to Home | Other shutdown sequences; physical PMIC behavior unknown |
-| Performance | Measured write-dispatch, RGB projection and bounded event traces; busy T0 trace bytes fall about89%; private request lookup uses31.964% less process CPU in its measured native window, with exact states/events | Further workload-specific measurements preserving clocks and diagnostics |
+| Startup | Both variants draw the native logo. ALNL1 completes its native animation and reaches no-SIM Home. A continuous reset-to-Home run also completes with the observed post-shutdown storage. [No-SIM standby](no-sim-standby.md) · [Post-shutdown cold Home](post-shutdown-cold-home.md) | Original secure-boot decryption and progression beyond its logo |
+| No-SIM keypad | Native Star and `*1` editor, End to Home and native `*#06#` with a labelled virtual identity. The shared-window on-screen Star reaches the native editor. A separate persisted cold boot reaches the first Star editor and its complete archive resumes. [Audio request cycles](request-audio-cycles.md) · [Shared window](shared-host-window.md) · [Cold Star archive](persisted-cold-star-archive.md) | General physical keyboard routes |
+| Local TEST SIM | Native card traffic reaches Idle/Searching, cleared keys, native `112` entry and the outgoing SOS screen. The observed route reports a connection failure. [Native standby](sim-native-standby.md) · [Native `112` release](native-sim-112-release.md) · [SOS outcomes](sos-test-matrix.md) | Cellular registration and connected calls |
+| Menus and settings | Native Settings/Display and tested TEST SIM paths including Messages, Calculator, Clock and Directory. English selection is retained by native storage across a fresh boot. [Native menus](native-menu-settings.md) · [Persisted language](native-menu-settings.md#confirmed-changed-setting-cold-reboot) | Additional leaves and settings persistence |
+| Games | With the local TEST SIM and the selected compatibility policy, F1 Race renders steering and handles release and Back. Copter handles the native flight control with game audio off. [Gameplay evidence](native-menu-settings.md#native-gameplay-frames-with-the-test-sim) | Copter's audio-enabled waveform start and further game routes |
+| Audio and accessories | Bounded native audio requests support key tones, shutdown sound and a ringtone preview through approximate host PCM. The virtual wired headset reaches native classification. No-SIM SOS tests cover speakerphone controls and Cancel. [Host MIDI audio](host-midi-audio.md) · [Native request cycles](request-audio-cycles.md) · [SOS outcomes](sos-test-matrix.md) | Physical DSP execution, connected speech and additional formats or routes |
+| Persistence | Atomic external NOR/record storage and complete state restoration. Native protected-file operations use scoped virtual encoding for firmware-created records. The observed durable volume reaches cold Home. [Durable storage](persistent-storage.md) · [Complete states](save-states.md) · [Cold Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home) | Imported ciphertext, factory data and other persistence routes |
+| Interfaces | Wired AT returns native replies at no-SIM Home and NTS Searching. Raw UART1 receives native IRQ-driven bytes and supports guest polled transmit. [Serial interfaces](serial-interfaces.md) | UART1 DMA transmit and physical serial timing |
+| Shutdown | Native cancellation, audio cleanup, storage calls and RTC command lead to the virtual board cut on the observed routes. Native TEST SIM shutdown deactivates the virtual card. The no-SIM off state restores frozen and the durable container boots from reset. [Native shutdown](virtual-rtc-power-off.md) · [Post-shutdown cold Home](post-shutdown-cold-home.md) | Physical PMIC behavior and other call or shutdown sequences |
+| Performance | Bounded native trace and request-lookup improvements preserve the compared firmware events and states. [Performance evidence](performance.md) | Transfer of measured gains to other workloads |
 
-Each new WT stop has its own request and budget. Native software executes the
-eight-slot AM and four-slot register-queue wraps, same-word partial clears and
-first sleep. Consumed slots retain stale bytes; native fresh stores, rather
-than assumed zero-filled slots, prove new tokens. Five new epochs reach the
-native IMEI screen without resetting old budgets. Native shutdown has a distinct
-verified caller frame; work on that path continues separately.
+The unlocked firmware can render Home with background receive commands still
+pending. Native request receipts and virtual data remain distinct across sleep,
+IRQ delivery, save/restore and reboot. A consumed audio stop budget or occupied
+ring slot cannot stand in for a new request. The emulator requires fresh native
+ownership and leaves essential unknown peripheral output diagnostic.
+[Receive job evidence](receive-job-epochs.md) · [Request-scoped audio policy](bring-up-policy.md#profile-input-limits)
 
-See [fresh audio requests](fresh-audio-request-cycles.md),
-[host MIDI audio](host-midi-audio.md), [persistent storage](persistent-storage.md),
-[serial wires](serial-interfaces.md), [shutdown lookahead](shutdown-lookahead.md)
-and [performance](performance.md). The [local TEST SIM Idle](sim-native-standby.md)
-is confirmed by original pixels, raw/C screen identity and complete-state
-continuation. Component tests do not establish the pending
-complete firmware acceptance routes.
-
-The persisted cold boot reaches the exact native no-SIM Home checkpoint with
-1124 pending new scan commands and3357 deliberately virtual words. A separate
-later continuation reaches1644 pending commands/4929 words before input1644.
-The original164 commands also remain pending as DSP work; test words are not
-physical RF measurements or DSP completion. **DISPROVED:** this background
-job must finish before Home. See [receive job epochs](receive-job-epochs.md)
-and [cold Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home).
-That seed is distinct from the later accepted post-shutdown container.
-
-The current SIM and shutdown frontiers use
-[CPU control confinement](cpu-control-confinements-v38.md): native code can
-discard unknown lanes or prove nonzero from already known low bits without
-inventing an entire peripheral word. Essential unknown behavior still stops
-diagnostically. The [interrupt-safe continuation](fm-irq-spill-evidence.md)
-preserves unknown saved copies while the native timer, SIM logger and FM
-extractor execute. The first NVRAM caller context now joins its native saved
-register frame without inventing a BPI setup history. Its separately proved
-deferred caller executes the selected triplet; later original-job words pass
-the completed-DMA IDLE fence after an actual native status read. No pending
-card reply is consumed to pass it. The reply later wakes the separately proved
-IRQ-side fence; a subsequent CTIRQ1 wake is independently checked while the
-next card reply remains pending. A later published response requires another
-prospectively observed source, rather than reconstruction from current bytes.
-The shutdown branch passes its
-[final analog/AFE cleanup](shutdown-final-cleanup.md) and separate
-[SIM masked return](shutdown-sim-off-probe.md), then executes its native
-NV/FS and RTC path. The [virtual board cut](virtual-rtc-power-off.md) and one
-external durable commit are accepted for this observed route. The explicit
-`profiles/ot208-unlocked-shutdown.toml` matches its captured settings; this
-does not establish other key/shutdown sequences. The observed route's exact
-storage now also passes a continuous fresh reset→Home run; the native English
-selection survives a separate cold restart. See [reboot evidence](post-shutdown-cold-home.md)
-and [native menu persistence](native-menu-settings.md).
+The [paired boot regression](locked-unlocked-boot-report.md#regression-evidence)
+records firmware-backed outcomes and reports missing external inputs as skips.

@@ -141,8 +141,7 @@ no SLEEP_CON read/zero clear yet. The common native IRQ clear described above
 is still future at this boundary. A preliminary assumption that it had already
 cleared was rejected by the actual request shadow and access log.
 The displayed frame is still the first startup logo. No new GUI frame or
-host-key UI transition is claimed. All changes remain uncommitted under the
-user's visible-milestone hold.
+host-key UI transition is recorded by this capture.
 
 **CONFIRMED subsequent fresh source-cold verification:** session75676,
 saved externally at `runs/cold-unlocked-native-sleep-20261102`, reaches the

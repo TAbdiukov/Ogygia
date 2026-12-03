@@ -119,8 +119,7 @@ native dispatch or frame. See [the recorded chronology](native-star-ui-transitio
 Use the selected compatibility profile and preserve the separate finite audio
 input limits. This test establishes one key-caused transition; later audio
 operations, SIM-present Home and arbitrary continued interaction have their
-own unsupported boundaries. Firmware remains external and unchanged, and
-the current commit hold remains in force.
+own unsupported boundaries. Firmware remains external and unchanged.
 
 ## Probe validation
 

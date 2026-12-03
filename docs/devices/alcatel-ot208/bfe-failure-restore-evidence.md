@@ -90,4 +90,4 @@ before the next state12 cleanup callback. No guest state or assertion is patched
 
 Validation:108 focused checks passed with the external unlocked input configured
 (43 new restore checks,4 new machine integration checks and61 existing backup
-checks). The changes remain uncommitted under the user's milestone freeze.
+checks).

@@ -217,6 +217,5 @@ metadata, rejection of changed or unconsumed epochs, no repeated retirement,
 and no guest state or event changes. They do not enable a deactivation policy.
 
 No firmware instructions or supplied reference C are embedded or compiled.
-The component, tests and documentation remain uncommitted under the user's
-visible-milestone hold. Later full-register reads and deactivation remain
-diagnostic; no Home or physical-key milestone is implied by this acceptance.
+Full-register reads and deactivation outside the verified request remain
+diagnostic. [Native TEST SIM standby](sim-native-standby.md) records the verified UI result.

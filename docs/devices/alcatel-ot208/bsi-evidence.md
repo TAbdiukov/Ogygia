@@ -205,7 +205,7 @@ native execution of all four stores, no hardware reads, unchanged ROM,
 strict defaults/activation, separate banks, exact widths, context/owner failure
 guards, stale active-read/IMOD rejection and held initialization. Compile and
 whitespace checks pass. This is further boot configuration, not a new GUI/key
-acceptance milestone. No commit is made under the user's major-milestone hold.
+acceptance milestone.
 
 ## Complete bounded native receive batch
 
@@ -305,4 +305,3 @@ continuing real runtime has already completed later groups. Four additional
 native executions stop at the alternate branch's exact reserved controls.
 Checks also cover strict field/slot/width/default boundaries, missing prior
 controls, TDMA reactivation, held history and existing immediate regressions.
-Compile and whitespace checks pass. No commit is made under the user's hold.

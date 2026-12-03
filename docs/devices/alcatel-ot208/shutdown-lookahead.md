@@ -1,7 +1,9 @@
-# Native long-End shutdown lookahead
+# Native long-End shutdown call chain
 
-This is read-only binary/C evidence for the next executable shutdown probe.
-It does not claim a completed shutdown, storage drain or physical power state.
+The native long-End handler starts the observed software shutdown route.
+The call chain below is corroborated by the Home capture, firmware binary
+and reference C. The completed native cleanup and virtual power cut are
+verified separately. [Native shutdown results](virtual-rtc-power-off.md)
 
 **CONFIRMED captured Home registration:** in the genuine
 `native-home-return-20261103-202222/home-stable.ppst`, End UI code17 has
@@ -31,31 +33,13 @@ around lines78598–625, corroborates this shape. Matching family
 timers. Family source supports the software purpose; it does not establish
 this image's final power-register protocol.
 
-**Next runtime observers:** `08052C10`, `08054178`, `08009B48`, `0803A260`,
-LCD-disable `08138E3C`, native queue09D0/09D1 and subsequent L4C/MMIO behavior.
-Publish only a normal held/released contact; do not call the handlers, write
-flags, fabricate a response message or force a power register. The native
-audio cleanup, filesystem/NVRAM activity, protocol responses and final control
-request remain separate acceptance boundaries.
-
-The [persistent-storage host attachment](persistent-storage.md) can flush at a
-safe host boundary once native operations are quiescent. Neither a successful
-host flush nor message09D0 alone proves the firmware drained its files or
-reached its off loop. Physical timing, power/RTC retention and any essential
-hardware status remain UNKNOWN until actual runtime evidence supplies a narrow
-contract.
+The native contact drives the handler and the original queue and timer code.
+Acceptance requires the observed native audio cleanup, filesystem and NVRAM
+returns, protocol responses and final RTC control request. The host storage
+flush is a separate condition. Physical cut timing and RTC retention remain
+unknown. [Native shutdown flow](native-shutdown-progress.md) · [Durable storage](persistent-storage.md)
 
 ## Interface follow-up
 
-OT-208 already has two ROM-selected halfword UART models at80130000/80180000,
-explicit `feed_rx`, ordered native TX capture and strict unknown interrupt
-causes. Shared `ATInterfaceManager` adapters require `unavailable_reason`,
-`receive` returning an accepted byte count, bounded `drain_tx`, and lifecycle
-rebinding without resetting guest queues. OT-756's raw UART adapters provide
-the applicable transport pattern. Its native AT service activation must not
-be transplanted: OT-208 needs its own parser/driver/caller evidence.
-
-Raw endpoints must remain labelled raw, preserve one endpoint owner, hold
-bytes when the native receiver is unavailable and retain UART cause traps.
-There is no evidence here for synthesized AT replies, UART IRQ delivery,
-modem registration or cellular service.
+Wired AT and raw UART channels have separate ownership and validation.
+[Verified serial routes and limits](serial-interfaces.md)

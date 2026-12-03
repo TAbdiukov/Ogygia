@@ -136,7 +136,6 @@ Native power-on message`09D2` and Home remain separate, unobserved milestones.
 
 Only the startup logo has rendered and native UI key callbacks remainzero.
 The observer supplies no task, message, queue state or return value to firmware.
-The user's major-visible-milestone commit hold remains in effect.
 
 ## Later native power-on transfer
 

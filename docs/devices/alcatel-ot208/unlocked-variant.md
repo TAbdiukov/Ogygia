@@ -1,9 +1,9 @@
 # Explicit ALNL1 unlocked scatter variant
 
-The user's separate `OT208_ALNL1_Unlocked` package can execute its own bootstrap
-and render the original 128x128 ALCATEL startup logo. It is a **different image**
-from the original encrypted 4 MiB input. The launcher distinguishes them by
-their content hashes. The locked image retains its native-logo support limit.
+The verified `OT208_ALNL1_Unlocked` scatter package boots to native no-SIM Home
+with the default ALNL1 compatibility profile. The launcher identifies the
+scatter package and original encrypted 4 MiB dump by their content hashes.
+The locked dump's supported milestone is the native startup logo. [Boot comparison](locked-unlocked-boot-report.md)
 
 ## Run and input identity
 
@@ -51,11 +51,10 @@ inside every diagnostic snapshot.
 
 ## Native bootstrap and observers
 
-**CONFIRMED:** reset still executes the low window and native remap copy, but
-code relocation starts at file offset `1A4`. For example, boot BLX destinations
-are now `08192A1C`, `081002B0` and `081927C0`. Keeping the original fixed-PC
-assertion observer at `081D4108` falsely classifies ordinary unlocked code as an
-assertion. The unlocked observer instead uses raw-confirmed `081D3EAC`.
+**CONFIRMED:** reset executes the low window and native remap copy. Code
+relocation starts at file offset `1A4`. Observed boot BLX destinations include
+`08192A1C`, `081002B0` and `081927C0`. The ALNL1 native assertion observer
+uses `081D3EAC`, the assertion handler in this image.
 
 Original instructions produce the following copies before PC `08001450`:
 
@@ -92,60 +91,25 @@ invent TDMA events or timing completion.
 
 ## Recorded acceptance and first continuation blocker
 
-The2026-11-01 controlled run used the original supplied sections, the selected
-unlocked profile, held-power boot policy and SRAM size `A000`. It returned0 at
-PC `081A2AD4`, immediately after the actual LCD transfer store at `081A2AD2`.
-The firmware's buffer at `59CE0` contains32768RGB565bytes. Source/canvas SHA-256:
+The first-frame check with the supplied sections, held-power boot and SRAM size
+`A000` exits at PC `081A2AD4`, immediately after the native LCD transfer
+store at `081A2AD2`. The firmware's buffer at `59CE0` contains 32,768 RGB565
+bytes with source and canvas SHA-256
 
 `00685ba3d45332ca9a5d6c459a643ab70e38b2f2618361d21a4b56812c837885`.
 
-The runner retained the128x128PNG/raw capture and metadata. No Security Engine
-seed, source or output operation occurred before that stop. This establishes
-this variant's authentic startup frame, **not** permanent avoidance of the
-Security Engine or authenticity of its SECURE_RO relative to the encrypted
-original image.
+The startup frame matches the locked image's frame. ALNL1 proceeds through the
+guest-copied NOR helper at `0000222E`, whose store comes from `0826F8BE`. The
+unlocked profile supports halfword programming at flash offsets
+`3A0000..3F8000`. The original profile keeps identification-only NOR. The
+helper's word read at `80010050`, PC `000003BA`, requires a prior native
+word write and remap state 3. [Native NOR evidence](flash-evidence.md)
 
-Continuing the first-frame checkpoint originally reached PC `0000222E`, a
-halfword `AA` command at `083A0AAA`, and stopped at the native user-storage NOR command.
-The low-PC block at `2200` exactly matches this variant's ROM offset `26F890`;
-the store corresponds to source `0826F8BE`. This is a guest-copied flash helper,
-not application code originally located at file offset `222E`. Erased absent
-user storage is consistent with native initialization, but filesystem or
-persistence acceptance is still open.
-
-The explicit unlocked profile now permits the supported in-memory halfword
-program protocol only at flash offsets `3A0000..3F8000`, bounded by the scatter
-user-storage allocation and the supplied STUDYPARA section. The original profile
-keeps identification-only NOR. The copied helper also reads retained word
-`80010050` at PC `000003BA`; readback requires a prior native word write and
-remap state3. No reset value, adjacent-register read or access-width fallback is
-created. See [native NOR evidence](flash-evidence.md).
-
-**Historical strict-profile checkpoint:** the integrated continuation performs801 native halfword
-programs, then stops at `080D68DC` on the first enabled Security Engine mode14
-output (`C0E`, seed `FEDCBA98`). Source writes1, output reads0; no cipher result
-is supplied. Both this variant and the original image retain the same first
-frame SHA above. The original still stops at its separate mode2 output at
-`080D6A4C`. The external section files remain unchanged; storage updates exist
-only in the emulator's independent volatile array.
-
-The unlocked bytes skip the earlier mode2 metadata operation because SECINFO's
-preceding size word is `77777777`, larger than the native `1400` limit. The
-normal feature flag remains `8000`; no emulator-side flag transition is used.
-The final SECRO reader still selects enabled mode14 for the supplied
-`SECURE_RO` input hash listed above. Native calls
-`081A9D68 -> 080D6944 -> 080D6924 -> 080D6900 -> 080D685C` derive source
-`083FA000`, length `0x808`, destination `1E5A8` and seed `FEDCBA98`.
-The cipher wrapper explicitly clears DIS bit0 before its control store; passing
-an odd mode would not produce passthrough. **No legitimate clear-data reader
-was observed in this native path.** See the complete
-[Security Engine call-chain evidence](security-engine.md#unlocked-package-still-requests-mode14).
-The package name therefore does not establish that its sections can reach Home
-without hardware-supported SECRO processing. The active
-[unlocked compatibility profile](unlocked-progress.md) explicitly supplies the
-package's exact clear provisioning data and virtual encoding for native-created
-runtime storage. Those policies pass this boundary without implementing the
-hardware cipher; unknown/imported ciphertext remains diagnostic.
+With strict Security Engine behavior, ALNL1 stops at `080D68DC` on the
+first enabled mode-14 output read. The default unlocked profile supplies
+the verified provisioning bytes for that request and uses virtual encoding
+for firmware-created runtime storage. It reaches native no-SIM Home at
+`0801C642`. Unknown or imported ciphertext remains diagnostic. [Security Engine call chain](security-engine.md#unlocked-package-still-requests-mode14) · [Boot regression evidence](locked-unlocked-boot-report.md#regression-evidence)
 
 Regression coverage includes synthetic external-section assembly/hash/mapping
 failures, explicit variant selection, exact-width configuration boundaries,

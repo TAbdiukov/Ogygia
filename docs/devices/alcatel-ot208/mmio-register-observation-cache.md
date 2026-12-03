@@ -35,5 +35,5 @@ measured separately; these ratios are not boot-time estimates.
 The native helper remains the previously loaded DLL with SHA256
 `3d20f38fbc8c9ae44ba746c40cdcc46d9388f0ac0131c26d1e89dc764aad73ff`.
 No CPU frequency, instruction-admission count, hardware time or input policy
-changes. Full-reset validation continues with frozen source hashes. No commits
-or desktop automation occur under the user hold.
+changes. [Full-boot performance results](performance.md) separate runtime
+measurements from the component cache measurements.

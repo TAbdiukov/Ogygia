@@ -139,5 +139,4 @@ test executing the actual `08187C40` helper: exactly two W32 stores at
 `08187C48/4E`, no DMA device reads, one stop/ACK pair, accepted_dma_starts0,
 and unchanged global-status0. Independent inputs check both value/width guards,
 unknown control reads, ordering, known-quiet preconditions and a held old
-object's preserved counters. Source, tests and this evidence remain uncommitted
-under the user's visible-milestone hold.
+object's preserved counters.

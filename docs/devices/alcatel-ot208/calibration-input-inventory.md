@@ -66,4 +66,4 @@ application was closed to access them. This is a stated inspection limit.
 This inventory adds no compatibility policy, imported ciphertext support,
 provisioning substitution or generated measurement. Firmware, archives,
 reference C, databases and captures remain external; no input bytes or copies
-are included in Git. The document remains uncommitted under the milestone hold.
+are included in Git.

@@ -1,10 +1,10 @@
 # Native SIM editor11
 
-The native SIM editor now renders `11`, with Save/Clear softkeys, after one
+The native SIM editor renders `11`, with Save/Clear softkeys, after one
 second-`1` DOWN and its actual UP. Both the native buffer and two rendered
 glyphs are confirmed. All contacts are released and the native key ring is
-drained. This is headless internal-matrix acceptance, not physical keyboard
-acceptance, cellular registration or a completed112/SOS route.
+drained. This capture verifies the headless internal-matrix transition for
+the second digit. The following captures verify [native digit 2 and `112`](native-sim-112-release.md) and [the outgoing SOS screen](native-sim-sos-outgoing.md).
 
 The second contact used the documented digit1/contact11 mapping, DOWN edge9
 and UP edge10. It was not pressed or released again while the native audio

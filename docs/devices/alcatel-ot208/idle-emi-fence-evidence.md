@@ -140,8 +140,7 @@ off, page/width strictness, copied code/literals/veneer, source/frame changes,
 bus quiescence, rejected active/pending work, exact store ordering, actual RAM
 commit, register/flag divergence, and fresh-context repeats. The tests supply
 no physical bus data, DMA result or clock response. No full-machine acceptance
-or GUI/input milestone is inferred from these component checks. No files are
-committed during the user's visible-milestone hold.
+or GUI/input milestone is inferred from these component checks.
 
 **CONFIRMED controlled continuation:** parent wiring passes the actual ED0
 read through ED6 with the known native state1 store and unchanged unknown-data

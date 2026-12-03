@@ -1,16 +1,14 @@
 # Approved identified receive-job underflow continuation
 
-The user has **separately approved** `VirtualReceiveJobUnderflowInputs` for
-bounded unlocked bring-up. Intrinsic defaults remain off; the active unlocked
-profile explicitly selects `receive_job_policy="virtual-underflow"`. The policy
+The bundled unlocked profile selects `receive_job_policy="virtual-underflow"`
+for its verified receive job. Intrinsic defaults keep the policy off. The policy
 supplies exactly one deliberately virtual raw `0/0/0` triplet per verified
 logical request 5..2740 of the identified native job `444CC`. This is at most
 2736 further triplets/8208 halfwords. It does not
 extend the two finite providers implicitly: their approved first nine words and
 separate deferred triplet must already be complete and remain unchanged.
-Approval and selection do not establish a live continuation outcome. The
-pre-selection runtime boundary below remains the latest acceptance recorded
-here; terminal behavior, Home and the physical-key transition remain open.
+The [native Home checkpoint](no-sim-standby.md) is compatible with this
+job's pending DSP requests. The policy's terminal guard has separate coverage.
 
 All three fields, including the companion words, are explicit virtual test data.
 Their physical meanings and real DSP producers remain **UNKNOWN**. Raw zero is
@@ -132,10 +130,8 @@ Terminal scheduling-slot clearing at issued2740 is permitted under the known
 native rule. It is distinct from consumed2740 and does not claim job completion.
 After logical2740 no further test triplet is supplied. Other jobs, consumers,
 status ports, DSP algorithms, RF success and future jobs remain unsupported.
-The user has now given the separate whole-job approval, and the active unlocked
-profile selects this bounded policy. Intrinsic and strict profiles remain off.
-Other jobs and unsupported terminal contexts retain their diagnostic boundary;
-selection supplies no live-outcome claim.
+Other jobs and unsupported terminal contexts retain their diagnostic boundary.
+The bounded policy requires explicit selection in the unlocked profile.
 
 ## Validation
 
@@ -162,16 +158,15 @@ at terminal2740. Any different real context remains diagnostic.
 External tests use `OT208_UNLOCKED_FIRMWARE`, `OT208_RECEIVE_JOB_CHECKPOINT`
 and `OT208_RECEIVE_JOB_CHARACTERIZATION`. Missing optional evidence skips its
 check and is not a pass. Firmware, supplied C, captures and numerical artifacts
-remain external. Home and a physical-key visible transition remain open.
+remain external.
 
 The final focused union passes556 checks with0 skips in38.13 seconds. It includes
 these83 component cases,15 profile/Machine cases, the finite receive regressions,
 and launch/other-policy/device checks, with both external images, all three
 receive checkpoints and the numerical artifact configured. This is focused
 candidate validation, distinct from the earlier frozen full OT-208 regression.
-That candidate validation did not establish live whole-phone continuation.
-The subsequent approval permits explicit selection within the guarded bounds;
-its runtime outcome must be recorded from the continuing firmware execution.
+These tests validate the component contract. The native runs below validate
+separate capture and replay boundaries.
 
 ## Confirmed first credit boundary
 
@@ -231,14 +226,13 @@ guard case. The actual native548 regression executes all three reads unchanged,
 advances the native result queue to548/547, changes filter671 from−608 to−885,
 preserves all548 pending requests and keeps ROM unchanged. The disabled request
 lane remains at138 assertions/138 withdrawals. The additional external input
-is selected with`OT208_RECEIVE_JOB_CREDIT_CHECKPOINT`. Home, the physical-key
-transition and actual terminal arrival remain open.
+is selected with `OT208_RECEIVE_JOB_CREDIT_CHECKPOINT`. This case ends at the
+first credit boundary. Live terminal arrival remains unverified.
 
 The combined boundary validation passes116 checks with0 skips in16.67 seconds:
 the original83 component cases,17 new boundary cases,12 profile cases and4 Board
 cases, including native548 routing with the actual exported host state. Compilation
-and explicit whitespace checks pass. This validates the narrow boundary change;
-the continuing live run and an updated cold launch are separate runtime evidence.
+and explicit whitespace checks pass. This group validates the narrow boundary.
 
 ## Pending MCU audio request and coexisting receive flag
 

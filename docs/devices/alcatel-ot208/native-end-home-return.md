@@ -97,5 +97,5 @@ equal, with the same Home pixels, contacts, callbacks and spent budgets.
 The shared-window checks are separate headless host-transport tests; they
 do not replace the firmware pixels, native callback or coherent archive
 evidence above. Firmware, reference C, PNG captures and state archives stay
-external. No reference C is compiled, no desktop/cursor/focus/OS-key automation
-is used, and the commit pause remains in force.
+external. The reference C is for inspection. The runtime checks use headless
+internal matrix contacts.

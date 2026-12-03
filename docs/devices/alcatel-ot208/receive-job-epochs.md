@@ -6,9 +6,9 @@ any later virtual test inputs require separate owners. The original164 DSP
 commands remain pending. At the first replacement command boundary, the
 original continuation has supplied477 words through logical163. The subsequent
 tested continuation supplies its final old logical164 triplet, reaching480
-words, then stops before any replacement-job input.
-See [the cold-boot evidence](persistent-cold-boot-evidence.md) for the complete
-original cancellation and in-flight FIFO receipts.
+words, then stops before any replacement-job input. The accepted cold boot
+reaches native no-SIM Home while both jobs still have pending DSP requests.
+[Cold boot and ownership evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
 
 ## Standby scan after normal completion
 
@@ -216,8 +216,8 @@ nine-read execution, missing/stale/history/width/caller/frame/timing/marker
 negatives, no-state-change prospective selection and normal complete selected
 archive roundtrips. Configure `OT208_JOB2_FIRST_INPUT_STATE` to the genuine
 pre-new-input archive and `OT208_UNLOCKED_FIRMWARE` to the external package.
-Cold Home, later request/deferred/control phases, terminal callbacks and changed
-settings persistence remain open; the work continues from the actual169 store.
+This capture ends at the actual 169 store. The later phases below retain the
+same source history.
 
 ## Next native output batch and cancelled-job software end
 
@@ -276,8 +276,8 @@ transposed proofs, partial-entry and complete-state roundtrips, and256 native
 no-input continuations. Set `OT208_JOB2_SECOND_BATCH_STATE` and
 `OT208_JOB2_OLD_END_STATE` to the genuine archives above. This is software
 cleanup after deliberately virtual underflow data. All164 original and eight
-new DSP command records remain pending; physical DSP/RF completion, cold Home
-and changed-setting persistence are not established here.
+new DSP command records remain pending. Physical DSP/RF completion remains
+unknown.
 
 ## First own deferred triplet
 
@@ -384,7 +384,7 @@ save/load/graph-fingerprint equality. The related output/end/deferred/pipeline
 group passes152 distinct checks with zero skips (151 grouped, then the new
 actual548 case). Use `OT208_JOB2_PIPELINE_STATE` for the
 pre-own5 archive and `OT208_JOB2_CREDIT_STATE` for the actual first-credit
-archive. Full cold Home and changed-setting persistence remain open.
+archive.
 
 ## First empty-credit triplet and genuine native credit-call boundary
 
@@ -572,9 +572,8 @@ boundary cases pass with zero skips in62.93seconds: full normal-archive
 save/load graph equality and strict rejection of the next unvisited triplet
 without changing prior request/input receipts. Set
 `OT208_JOB2_SECOND_CREDIT_STATE` to the final archive above for these cases.
-The next empty1096 triplet
-and later native credit store remain diagnostic until separately checked;
-full cold Home and changed-setting persistence remain open.
+This archive ends before the empty 1096 triplet. The following sections record
+the actual publication and credit-call boundary.
 
 ## Second exhausted interval: native publication and credit-call entry
 
@@ -670,7 +669,7 @@ post-return next-command archive. The root-owned bounded trace helper passes10 c
 including detached latest-tail, pending-tail and missing-return behavior. The
 following CPU-output/input protocol remains strict at this captured boundary;
 observing the native1644 store alone has not enabled more virtual inputs.
-Full cold Home and changed-setting persistence remain open.
+The matched-credit receive interval below has separate input ownership.
 
 ## Fresh request packet and matched second-credit receive interval
 

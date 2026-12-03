@@ -62,8 +62,7 @@ Its original report's planned-contact description is corrected explicitly by
 `contact-scope-amendment.json`: actual edges remain28, no RSK event occurred.
 The clean pre-store capture above is a separate read-only continuation.
 
-These observations confirm the native speakerphone UI action and selected
-software route2 with the initial disconnected-accessory state. Coefficient
-completion, physical routing, audible speech, network connection, the connected
-headset cases and cancellation back to Home remain open. No success or off
-event is inferred from this popup.
+This capture confirms the native speakerphone UI action and software route 2
+with the accessory disconnected. The complete [SOS test results](sos-test-matrix.md)
+record the verified wired-headset and Cancel routes. Physical routing, audible
+speech and network connection remain unverified.

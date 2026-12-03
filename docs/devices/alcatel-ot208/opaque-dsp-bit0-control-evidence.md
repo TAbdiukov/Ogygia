@@ -111,7 +111,7 @@ register/flag escape, direct-write bypass and premature knowledge.
 These fixtures declare prior boot metadata independently; they are not a
 whole-phone reset or GUI acceptance claim. Runtime acceptance of Machine wiring
 is separate. Firmware and reference C remain external and are never compiled
-into the emulator. The major-visible-milestone commit hold remains active.
+into the emulator.
 
 ## Native controlled acceptance
 

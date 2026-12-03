@@ -72,4 +72,4 @@ Validation:165 BFE/setup/backup checks passed with the external image
 configured, including the unchanged helper through all three windows,
 stopping before`080EBC20`, and independent strict/provenance/overlap/hook-order
 tests. Physical calibration, DSP request completion and GUI progress are not
-claimed. Changes remain uncommitted under the user's milestone freeze.
+claimed.

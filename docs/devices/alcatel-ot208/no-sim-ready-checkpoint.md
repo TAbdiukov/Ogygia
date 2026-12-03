@@ -35,12 +35,9 @@ The existing frame RGB565/RGB hashes are
 and `723ab9a92cf111cb722d0fcadbfd6325f212fef15d115a93cfb06e9ecd21b290`.
 See [native standby evidence](no-sim-standby.md) for the original cold run.
 
-Twenty-four focused checks pass with zero skips when
-`OT208_UNLOCKED_FIRMWARE` and `OT208_NO_SIM_READY_CHECKPOINT` point to those
-external inputs. The positive native replay loads the matching ROM/RAM/SRAM
-and registers, proves the hook stops before the return executes, and checks
-that no guest write, register change, contact or IRQ modification occurs.
-Negative fixtures are explicitly labelled deliberate corruptions of captured
-metadata or memory. These checks are not another cold boot or physical-key
-acceptance run. Unconfigured optional external evidence skips rather than
-passing.
+Configure `OT208_UNLOCKED_FIRMWARE` and `OT208_NO_SIM_READY_CHECKPOINT` for the
+capture-backed tests. The positive replay loads matching ROM, RAM, SRAM and
+registers, then verifies that the hook stops before the native return. It
+checks that guest memory, registers, contacts and IRQ state stay unchanged.
+Negative fixtures deliberately corrupt captured metadata or memory. Unset
+optional evidence skips the corresponding test. [Checkpoint tests](../../../tests/test_ot208_no_sim_checkpoint.py) · [Verified cold boot](locked-unlocked-boot-report.md#regression-evidence)

@@ -143,6 +143,4 @@ Live identity windows:
 
 The composed image SHA256 is
 `4aa032ae600760f8f38b653b5f8ad38cd251696da97f9acd8684c6615a5dcccb`.
-Firmware, reference inputs and runtime captures remain external. No SIM owner
-or machine code is changed by this component, and no staging/commits occur
-under the user's visible-milestone hold.
+Firmware, reference inputs and runtime captures remain external.

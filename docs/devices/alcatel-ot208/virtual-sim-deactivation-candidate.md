@@ -251,5 +251,5 @@ same explicit8,000-tick policy. Its native cleanup retires this owner.
 
 The approval covers only this first exact request/two read conventions/single
 virtual40 input. Further response cycles, card bytes and other unknown outputs
-remain strict. Home and native key transition remain OPEN. The user's
-major-visible-milestone commit hold remains in effect.
+remain strict. [Native TEST SIM standby](sim-native-standby.md) records the
+UI milestone reached with the broader selected profile.

@@ -474,6 +474,5 @@ unlocked scatter loader; no instruction bytes are embedded in the test.
 Other checks cover reset/readback, repeated disables, nonzero/reserved values,
 widths/alignment, invalid diagnostic metadata, strict control/status/data/FIFO
 registers and unrelated-page delegation. Rejected writes leave component
-counts/state unchanged. Compile and whitespace checks pass. Firmware, supplied
-reference inputs and runtime captures remain external; no staging or commits
-are made under the user's visible-milestone hold.
+counts and state unchanged. Firmware, supplied reference inputs and runtime
+captures remain external.

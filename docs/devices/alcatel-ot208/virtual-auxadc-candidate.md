@@ -118,5 +118,4 @@ admissions. Native RAM retains averages684.0/294.0, converted values3,801,700/
 823,650, voltage/temperature bracket1/1 and flags11. It records183 validated
 task dispatches and125,598 native flash program halfwords. Later unselected
 timer events do not republish the samples. Physical accuracy remains UNKNOWN.
-Only the original startup logo is rendered; Home and physical-key acceptance
-remain OPEN. Changes remain uncommitted under the user's hold.
+This capture ends at the native startup logo. [Native UI results](runtime-feature-milestones.md) record the verified unlocked routes.

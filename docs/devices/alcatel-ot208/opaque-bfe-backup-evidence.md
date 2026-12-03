@@ -78,5 +78,4 @@ two stores; the persistent observer never learns the initial opaque lanes.
 Validation: focused component tests include both hook orders, disabled and
 strict cases, live code/source/caller changes, every consumption route, known
 overwrites and the unchanged external native tail. No physical calibration,
-RF result, DSP result, restore exception or GUI milestone is claimed. Changes
-remain uncommitted under the user's milestone freeze.
+RF result, DSP result, restore exception or GUI milestone is claimed.

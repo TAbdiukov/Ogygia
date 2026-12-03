@@ -176,7 +176,6 @@ An explicit archive audition can be reproduced without running the guest:
 
 Omit `--playback` for WAV capture without opening an audio device. The output
 directory must be new. Desktop/cursor/focus/OS-key automation remains disabled.
-The user lifted the commit hold on2026-11-04.
 
 ## Distinct native shutdown score — 2026-11-04
 

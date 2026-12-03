@@ -45,5 +45,4 @@ delegate. Snapshots contain counts, hashes and policy metadata.
 Validation:28 checks passed, including execution of the unchanged external
 helper through the header and17 original parameter stores and its native
 return, with no device reads. Full-machine acceptance beyond the first store
-is a separate runtime check. Work remains uncommitted under the user's
-milestone freeze.
+is a separate runtime check.

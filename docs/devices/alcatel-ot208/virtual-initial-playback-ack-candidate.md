@@ -1,12 +1,11 @@
 # Approved single virtual initial playback reply
 
-The user separately approved one deliberate H16 test value `2` to the initial
-playback-control consumer after a fresh native request and first wait are
-verified. The active unlocked profile explicitly selects this policy; intrinsic
-defaults remain disabled. The supplied material does not recover the physical
-DSP response, and this approval authorizes no other reply, samples or engine
-execution. Controlled runtime has now consumed its one approved value; the
-MCU-authored storage word remains1 and later reply consumers stay diagnostic.
+The bundled unlocked profile selects one virtual H16 value `2` for the
+initial playback-control consumer after a fresh native request and its first
+wait are verified. Intrinsic defaults keep the policy disabled. The observed
+native consumer uses the one test value while the MCU-authored word stays at
+`1`. Physical DSP execution and unrelated reply consumers remain outside
+this policy.
 
 ## Observed request and native consumer
 
@@ -108,17 +107,15 @@ virtual acknowledgement to consume in that configuration.
 Four Machine checks and twelve profile checks pass without skips, including
 the actual strict native read1 and unchanged rejection of lost held history.
 The broader playback/analog/AFE/VBI/guard union passes481 configured checks
-without skips in43.66 seconds. Compilation, whitespace and independent review
-pass. A fresh headless reset with an input-disabled request observer has
-started; its actual request/eligibility outcome is still pending.
+without skips in43.66 seconds. The live headless request and first-wait proof below records the native
+eligibility boundary.
 
 Enabled startup also preserves the exact native pre-request H16 read at
 `081880E6`, delegating the already authored MCU value without a test value,
 token or input credit. Other pre-request consumers and widths remain strict.
-The current suite passes60 checks, including unchanged native execution from
-that precondition through request1, initial poll1 and the sleep2 callsite.
-Its earlier-entry registers/control0 are explicit isolated test fixtures;
-this does not claim that the new source-cold run has reached that point.
+The precondition suite passed 60 checks, including native execution from
+isolated entry fixtures through request1, initial poll1 and the sleep2
+callsite.
 
 After the approval and startup-precondition change, the broader playback/
 analog/AFE/VBI/guard union passes489 checks without skips in37.01 seconds.
@@ -182,4 +179,5 @@ external `approved-reply-to-frame4-checkpoint` has diagnostic SHA256
 `ca916a8b46a97d0839cf3bc08fee6c417e8557f0a3e26b2780dd81b612d0e84a`.
 Every pixel equals encoded GIF frame1, raw SHA256
 `6924f232084d4f83c6939d921680abcf514b381316f1dbf4d93cc51879d8341c`.
-This confirms animation advancement; Home and host-key acceptance remain open.
+This capture confirms native animation advancement. The accepted Home and input
+routes use the [runtime milestone evidence](runtime-feature-milestones.md).

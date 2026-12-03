@@ -91,9 +91,7 @@ Validation:495 configured TDMA checks pass with no skips, including the
 unchanged native ten-store fragment, exact external-ROM payloads/destinations,
 zero hardware reads, unchanged ROM, no generated off-chip events/results,
 strict activation/read boundaries, bias/error cases, unchanged existing timed
-chronology and idempotent held-state initialization. Compile and whitespace
-checks pass. This historical slice was completed under the user's then-active
-major-milestone commit hold, subsequently lifted.
+chronology and idempotent held-state initialization.
 
 ### Remaining finite receive-setup groups
 
@@ -421,7 +419,6 @@ Validation:335 configured TDMA checks pass, including the actual native first
 bias store, zero device reads in that isolated fragment, exact widths/fields,
 signed in-range additions, rejected wrap/underflow, collision checks after
 addition, unchanged interrupt/counter semantics and held-object initialization.
-Source and evidence remain uncommitted under the user's milestone hold.
 
 ## Native receive-window0 position programming
 
@@ -495,7 +492,7 @@ Validation:362 configured TDMA checks pass. New checks cover validation delay,
 request/deadline chronology at208/880, no repetitive request at the623 interval,
 single-shot OFF requests, multi-frame advance, disable gating, invalid mode/
 geometry/prefix rejection, held upgrades and original native3046 programming.
-All firmware/source/capture inputs remain external; no commits were made.
+Firmware, reference source and captures remain external.
 
 ## DTIRQ digital DSP timing request
 

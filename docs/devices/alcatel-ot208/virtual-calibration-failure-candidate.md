@@ -83,4 +83,3 @@ completes without releasing that lane. Native state12 is reached, but before its
 next cleanup callback a separate frame-control consumer asserts because its
 MCU-written marker remains1. No DSP completion is invented to satisfy that
 consumer. This is not full cleanup, physical calibration or a GUI/input milestone.
-All changes remain uncommitted under the user's major-visible-milestone hold.

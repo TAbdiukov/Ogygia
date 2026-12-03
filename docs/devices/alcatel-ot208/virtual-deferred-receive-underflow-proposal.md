@@ -144,8 +144,8 @@ no live word was enabled; the approved continuation is recorded below.
 
 ## Approved live continuation
 
-The user approved this exact deferred triplet. A controlled selection at the
-frozen read preserves CPU/CPSR, clocks, RAM and all eight request records.
+The selected policy at the deferred read preserves CPU/CPSR, clocks, RAM
+and all eight request records.
 Native firmware reads all three test words, performs its own conversion and
 channel3 filter update, and writes the fourth six-byte result record. The
 initial nine-word provider remains at9 issued words, and the deferred provider
@@ -153,10 +153,11 @@ finishes at3. Every captured DSP request remains pending.
 
 Execution continues279 admissions to the next immediate consumer at081835CE,
 CPU96,903,784/device108,428,866. The initial provider stops at its original
-nine-word limit before any next-batch value. Later immediate/deferred words
-remain unsupported; this approval does not silently broaden either provider.
+nine-word limit before any next-batch value. The later identified-job provider has a separate budget and native guards.
+[Identified-job policy](virtual-receive-job-underflow-proposal.md)
 The external `approved-deferred-triplet-next-immediate-checkpoint/diagnostic.json`
 SHA256 is `219fa5b4e46e0e463fcac3ad8866321d0d6320d8b845a031e5c736c2e6c5468c`.
 The post-selection deferred/profile/Machine/request suites pass159 cases with
 no skips. Device-definition validation also passes56 checks. The only frame is
-still the native startup logo and UI key callbacks0; Home/input acceptance OPEN.
+the native startup logo in this capture. Its key callback count is zero.
+[Native Home and input results](runtime-feature-milestones.md)

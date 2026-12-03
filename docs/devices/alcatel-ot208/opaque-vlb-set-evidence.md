@@ -133,5 +133,4 @@ byte at offset10A, after73,969,508 CPU admissions and85,494,588 device ticks.
 The displayed frame is still the original logo; this acceptance does not claim
 a Home frame or key transition.
 
-Firmware, reference inputs and captures remain
-external. No staging or commits are made under the user's milestone hold.
+Firmware, reference inputs and captures remain external.

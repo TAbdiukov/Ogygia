@@ -199,7 +199,6 @@ The final power/keytone/AFE union passes373 checks with zero skips. The
 original normal-launch logo-cap regression passes separately. Unlocked and
 original window mapping checks pass64 cases with zero skips using dummy SDL;
 these simulated SDL tests do not establish physical keyboard acceptance.
-No commits, staging, pushes or desktop automation occur under the user hold.
 
 ## Fresh-reset finding: analog cleanup can run later
 
@@ -243,4 +242,4 @@ Its271-check restart/keytone/analog/dispatch union passes without skips.
 
 This second controlled result includes labelled host-model upgrades. The
 completed normal-profile reset above independently confirms the combined source.
-Physical host-key acceptance remains open and no commits have been made.
+The [shared-window evidence](shared-host-window.md) records the on-screen Star route.

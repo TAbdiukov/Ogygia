@@ -166,5 +166,4 @@ outputs and the independently guarded first Sleep2 return/start2. That later
 GUI result supplies no physical audio or DSP completion.
 
 Firmware, reference C, archives and runtime captures stay external. The
-reference C is not compiled. All work remains uncommitted under the user's
-commit pause.
+reference C is for inspection.

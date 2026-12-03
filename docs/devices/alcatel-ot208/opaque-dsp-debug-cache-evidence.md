@@ -127,7 +127,6 @@ IRQ/order/frame divergence, known-register clobbers, unexpected stores,
 all-width cache consumption and byte-granular known overwrites. Compilation
 and scoped diff checks also pass. This component's checks do not claim a new
 cold full-machine acceptance, rendered Home Screen or physical key event.
-It remains subject to the user's milestone commit freeze.
 
 ## Second descriptor: first command-port debug sample
 
@@ -387,7 +386,7 @@ separate `58000172` read at `080ED5C8`, at63,149,523 admissions. This proves
 the repeated visits in that continuation, not a Home Screen, second TDMA
 frame, physical DSP response or host-key event. The option remains default
 off; the parent machine enables it only with its explicit virtual frame-input
-policy. No files have been committed during the user-directed hold.
+policy.
 
 ### Nonzero R1 in the repeated command observer
 

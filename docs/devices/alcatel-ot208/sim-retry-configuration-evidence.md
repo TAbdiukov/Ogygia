@@ -116,5 +116,4 @@ The user subsequently approved the separate bounded virtual20/40 extension
 for exactly three remaining initial attempts. Its finite passive ledger keeps
 cumulative counts and immutable cleanup records, enabled only by explicit
 selection; it supplies no event by itself. See
-[the retry policy](virtual-sim-initial-retries-candidate.md). Home and a
-physical-key transition remain OPEN; the user-directed commit hold remains active.
+[the retry policy](virtual-sim-initial-retries-candidate.md). [The native TEST SIM standby run](sim-native-standby.md) records the broader verified UI outcome.

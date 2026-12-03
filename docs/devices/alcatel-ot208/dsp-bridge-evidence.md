@@ -285,6 +285,4 @@ a synthetic continuation around preceding initialization or DSP algorithms.
 These isolated checks do not establish whole-run copy completion, DSP operation,
 a Home screen or a GUI key event.
 
-No firmware, source-table bytes or runtime captures are committed. The new
-component, tests and evidence remain in the working tree under the user's
-milestone commit hold.
+Firmware, source-table bytes and runtime captures remain external.

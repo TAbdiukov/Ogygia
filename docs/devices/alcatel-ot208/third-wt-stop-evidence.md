@@ -270,4 +270,4 @@ $env:OT208_THIRD_WT_STOP_STATE='C:\captures\end-from-star-one-20261103-182931\ne
 ```
 
 Firmware, supplied reference C, state archives and runtime captures remain
-external. No reference C is compiled. The commit pause remains in force.
+external. The reference C is for inspection.

@@ -105,7 +105,7 @@ Initial validation:41 checks passed, including two external native-code executio
 the isolated12-store helper, and its real parent through all30 combined stores
 and three device reads, stopping before`60100000` is executed. This proves
 neither a physical DSP result nor full-machine acceptance of the remaining
-parent stage. Files remain uncommitted under the user's milestone freeze.
+parent stage.
 
 ## Later audio interrupt-enable configuration
 
@@ -151,9 +151,7 @@ Validation:68 component checks passed with the supplied external unlocked
 package, including the earlier two native-code tests and the original two-RMW
 audio-control sequence. Negative checks cover width, order, prior value,
 bootstrap/audio/bridge completion, changed live code/data, source hashes and
-caller frames. Full native continuation beyond the new stage remains the
-parent runner's next check. All changes remain uncommitted under the user's
-milestone freeze.
+caller frames. [Integrated DSP bridge evidence](dsp-bridge-evidence.md) records native continuation.
 
 ## Repeated native frame zero-mode setter
 
@@ -217,9 +215,7 @@ twice, preserves the prior upper bits, and performs exactly the one known
 read and four ordered halfword stores per call. Negative checks cover changed
 live source/caller code, each saved return, mode/branch guards, unknown prior
 data, widths/values/PCs/order and a changed frame. The unit fixture also proves
-that later authoritative data supersedes stale configuration shadows. This
-component test is distinct from the parent runner's next cold native check.
-Changes remain uncommitted under the user's milestone freeze.
+that later authoritative data supersedes stale configuration shadows.
 
 ## Repeated native SHARE APB requests
 
@@ -293,6 +289,5 @@ and both ordinary counter stores twice for each known prior shared word
 `0000`, `D5B7`, and `FFFF`. Native signed-source values and all ten later
 stores match the captured sequence; no hardware read is supplied by this APB
 stage. Focused negative checks verify source/caller changes, order, widths,
-values, unknown readback and held-state initializer restrictions. Full-machine
-continuation is reported separately by the parent runner. No files are staged
-or committed under the user's milestone freeze.
+values, unknown readback and held-state initializer restrictions. [Integrated
+DSP bridge evidence](dsp-bridge-evidence.md) records native continuation.

@@ -96,9 +96,8 @@ without skips, including native reads/publication, original budget retention,
 complete archive roundtrip, width rejection and pre/post-nine dispatch.
 
 The first replacement consumer has a different genuine native timing/FIFO
-position from the earlier persisted seed. That is a separate validation gate;
-no replacement input is supplied by this routing fix. At that boundary full
-post-shutdown Home and changed-setting durability remained open.
+position from the earlier persisted seed. This routing phase retains the old
+owner's history and ends before any replacement input.
 
 ## Replacement inputs retain their actual native context
 
@@ -177,12 +176,12 @@ archive roundtrips, partial inputs,256 deterministic native steps, retained
 history checks and changed/missing source/FIFO/timing negatives. New external
 fixtures use `OT208_POST_SHUTDOWN_JOB2_FIRST_STATE` and
 `OT208_POST_SHUTDOWN_JOB2_DEFERRED_STATE`, with the external unlocked image.
-Full post-shutdown native Home and changed-setting durability remained
-separate acceptance work at this boundary.
+The continuation below records native Home from the observed post-shutdown
+container. [Native language persistence](native-menu-settings.md#confirmed-changed-setting-cold-reboot)
 
 ## Confirmed native Home after the post-off cold reset
 
-The subsequent genuine cold-reset lineage now reaches native no-SIM Home:
+The genuine cold-reset lineage reaches native no-SIM Home:
 `runs/post-shutdown-cold-home-after-credit-20261104-100500/cold-home-ready.ppst`,
 SHA-256 `394f821c636659bc87691f052f4dfdd2580536e7bfd70e116ea7da8783460388`,
 CPU85199092/device146931997 at0801C642. All17 stock readiness guards pass;
@@ -196,10 +195,8 @@ are implemented; it is not a single final-source uninterrupted reset run.
 [The complete Home evidence](post-shutdown-cold-home.md) records each prefix,
 the actual native548/1096/1644 credit path, unchanged source manifests,
 native file operations and full-archive/pixel tests. All164 original and1128
-new DSP requests remain pending, with3369 new virtual words consumed. No job
-is skipped or marked physically complete. This lineage result is followed
-by the independent single-source reset below. Changed-setting durability is
-documented separately.
+new DSP requests remain pending, with3369 new virtual words consumed. Both jobs retain their actual native
+histories through the accepted Home boundary.
 
 ## Independent final-source clocks0-to-Home acceptance
 

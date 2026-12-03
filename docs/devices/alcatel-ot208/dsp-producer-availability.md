@@ -98,4 +98,4 @@ command7 algorithm and physical samples therefore remain **UNKNOWN**.
 Validation for this finding was read-only inspection of external inputs,
 native access paths, public family artifacts and primary documentation.
 No firmware/reference payload was added to the source tree and no runtime
-response was enabled. Changes remain uncommitted under the milestone freeze.
+response was enabled.

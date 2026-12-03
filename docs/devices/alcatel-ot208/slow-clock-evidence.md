@@ -107,8 +107,7 @@ Full-machine continuation is separate from these component checks. The later
 fresh run`cold-unlocked-failure-restore-20261102` confirms phase`requested`,
 one actual start request and invalidated old outputs at63,148,761 admissions;
 it reaches the separate frame-control assertion without consuming a new slow-
-clock status/result or receiving its completion IRQ. Changes
-remain uncommitted under the user's milestone freeze.
+clock status/result or receiving its completion IRQ.
 
 ## Counter relation and a possible nominal digital model
 

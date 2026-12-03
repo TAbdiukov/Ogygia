@@ -94,8 +94,7 @@ These isolated tests do not establish full-machine continuation.
 This option does not establish physical DSP completion or a periodic frame
 handshake. It does not claim that one virtual input reaches Home, enables radio
 operation or completes the GUI/key milestones. Further essential dependencies
-remain diagnostic. Approval came separately from the user; the tests establish
-the bounded behavior only. No commits are made under the user's visible-milestone hold.
+remain diagnostic. The tests establish the bounded behavior only.
 
 ## Optional reuse requires another observed native request
 
@@ -189,7 +188,7 @@ barrier71. A pure preflight on a deep copy, with the prepared reuse option
 enabled, accepts the existing input1234. The live original still has exactly
 one issued input; this is not acceptance of a repeated live response.
 
-The source now exposes a separate selector:
+The separate selector is:
 
 ```toml
 # Approved explicit selection; the intrinsic reuse default remains strict.
@@ -197,8 +196,8 @@ frame_control_repeat_policy = "verified-requests"
 ```
 
 Its intrinsic value is`strict`, retaining the initial one-input limit even
-when`frame_control_policy="virtual-input"` is selected. The active unlocked
-TOML now explicitly selects this separately approved reuse policy. `verified-requests`
+when`frame_control_policy="virtual-input"` is selected. The bundled unlocked
+profile explicitly selects this reuse policy. `verified-requests`
 requires the already explicit unlocked virtual-input policy and its validation
 chain. Only that explicit selection makes the Machine constructor call
 `configure_repeated_requests(enabled=True)` on the existing guarded component.
@@ -211,12 +210,9 @@ unconsumed token and every original consumer-state/code/frame guard. No timer,
 held word1 or repeated read can generate an input credit. Strict and absent
 selection retain their diagnostic second-consumer boundary.
 
-The option was prepared for review with the user's earlier approval covering
-the initial input; preparation retained the one-input limit pending separate
-selection/approval. Its scope is one explicit virtual accepted value per
-verified native request, not a recovered physical DSP completion, a periodic
-automatic response or command3 algorithm execution. The received-data policy
-and unrelated unknown hardware remain separate.
+The policy admits one virtual value per verified native request. It leaves
+physical DSP completion, command3 execution and unrelated device behavior
+unsupported. Receive data has its own selected policy.
 
 `tests/test_ot208_frame_control_repeat_policy.py` covers defaults, active-file
 preservation, invalid selector types/values, dependency validation, external
@@ -226,15 +222,13 @@ their per-store guards, original assertion behavior and unknown RAM protection.
 
 Configured validation with the external unlocked image passes135 checks:
 27 new selector/constructor checks plus108 existing frame-input, verified-store
-reuse, native Machine integration and strict handshake checks. There are no
-skips. Whitespace validation passes. This validation enables no repeated input
-in the continuing live run or active TOML.
+reuse, native Machine integration and strict handshake checks. These checks
+record zero skips.
 
 ## Approved verified-request reuse
 
-The user separately approved one existing test value per independently verified
-new native request. Intrinsic reuse defaults remain strict; the active unlocked
-profile explicitly selects `verified-requests`. The guard does not replay
+The bundled unlocked profile selects `verified-requests` for one test value per
+verified fresh native request. Intrinsic reuse defaults remain strict. The guard does not replay
 superseded requests or create credit from a timer or retained word.
 
 **CONFIRMED controlled runtime:** the second input consumes actual request283
@@ -250,5 +244,5 @@ receive-input approval. No deferred receiver word is supplied.
 The external `fresh-frame-reuse-next-request-checkpoint/diagnostic.json`
 SHA256 is `2640426add914766b215fe0bf32fdb9549276ba293567c0d8b9090f7c4272b0f`.
 The post-selection frame-input/selector/reuse/Machine suites pass130 checks
-with no skips. The startup logo is still the only frame and native UI key
-callbacks remain0. Home/key acceptance remains open.
+with no skips. The capture ends with the native startup logo and zero key
+callbacks. [Native Home and input results](runtime-feature-milestones.md)

@@ -65,4 +65,4 @@ ordinary accesses delegate to the partial-aware SHERIF owner.
 Validation:34 checks passed, including both callback orders, missing/duplicate
 store observations, IRQ divergence, code/source/caller guards, final register
 and flag checks, and the65,536-value external raw proof. Full-machine acceptance
-is separate. No files are staged or committed under the user's milestone hold.
+is separate.

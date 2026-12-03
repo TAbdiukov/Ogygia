@@ -62,6 +62,6 @@ as a source-frozen full reset. No contact was injected in this SIM lane.
 Validation covers the actual native START, retained STR after positive-time
 transfer, strict access/caller/source/clock checks, old-owner retirement,
 original native STOP/ACK and next receive programming, and complete normal
-save/load comparisons. Isolated controller/clock doubles are explicitly
-labelled in the tests. SIM-present Home remains open; second-command receive
-transport is still a separate essential boundary.
+save/load comparisons. Isolated controller and clock doubles are explicitly
+labelled in the tests. Subsequent transfers have separate [receive evidence](sim-later-receive.md)
+and the full observed route reaches [native TEST SIM standby](sim-native-standby.md).

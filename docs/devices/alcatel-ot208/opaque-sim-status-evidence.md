@@ -160,5 +160,3 @@ and controller accesses stay diagnostic until their own evidence supports them.
 No new physical input is supplied by this continuation.
 
 Firmware, cached reference inputs, renderings and reports remain external.
-No source outside this new guard/test/evidence component is changed, and no
-staging or commits occur under the user's visible-milestone hold.

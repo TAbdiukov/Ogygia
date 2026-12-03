@@ -82,5 +82,4 @@ A second external-image test runs the tail through the actual guard/AFE
 callbacks and confirms that subsequent generic VLB readback stays diagnostic.
 These are bounded-path checks, not evidence of a Home screen or key event.
 
-Firmware, reference C and captures remain external. This component, its tests
-and this evidence remain uncommitted under the user's milestone hold.
+Firmware, reference C and captures remain external.

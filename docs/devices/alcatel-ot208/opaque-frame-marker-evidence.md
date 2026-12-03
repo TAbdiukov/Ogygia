@@ -97,5 +97,4 @@ magic/nonmagic path-count regression. In controlled continuation, Board and
 global observations both corroborate the native full1 store; SHERIF reports
 known word1 and the final register/flag guard passes. The following stop is a
 separate fresh-mode-word read at080ED3DA. Capture:
-`runs/live-unlocked-cal-setup-20261102`. Home/key acceptance remains open and
-all changes remain uncommitted under the user's milestone freeze.
+`runs/live-unlocked-cal-setup-20261102`. [Native UI results](runtime-feature-milestones.md) record the verified unlocked routes.

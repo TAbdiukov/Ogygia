@@ -1,14 +1,10 @@
 # Authentic first-frame acceptance
 
 The original external 4 MiB image renders the **ALCATEL mobile phones** startup
-logo and its website as a 128x128 frame. The emulator captures the firmware's
-RAM pixels at its original LCD transfer; it does not redraw the logo in host code.
-This establishes the startup frame, not Home, task-message exchange or an
-interactive key transition.
-
-The corrected normal feature-bit policy8000 produces this same frame before
-its later enabled mode2 cipher boundary. The former flag0 policy is disproved
-for full boot and is retained only as historical/negative evidence.
+logo and its website as a 128 × 128 frame. The emulator captures the firmware's
+RAM pixels at its original LCD transfer. This is the locked image's supported
+milestone. Strict execution beyond the logo reaches the enabled mode-2 cipher
+read with the normal feature flag set to `0x8000`. [Boot comparison](locked-unlocked-boot-report.md)
 
 ## Reproduction
 
@@ -57,12 +53,9 @@ controller identity/orientation and oscillator calibration remain unproved.
 
 Real-image regressions assert the exact framebuffer hash, completed-store
 boundary, empty MMIO transaction, PNG export and native RTC initialization.
-Independent decoder/capture/window tests cover colors, stride, source bounds,
-partial updates and host scancodes. The milestone slice passed131 relevant
-tests with the external image; unset-input skips are not passes.
+Independent decoder, capture and window checks cover colors, stride, source
+bounds, partial updates and host scancodes. [OT-208 regression result](locked-unlocked-boot-report.md#regression-evidence)
 
 Continuing the same image proceeds through backlight/PWM setup, a native
 24-bit timestamp read via a word register, and a later halfword watchdog
-refresh. It then reaches the Security Engine. The strict runner stops rather
-than invent transformed data. [Runtime discoveries](runtime-discoveries.md)
-retain that blocker and all preceding disproved hypotheses.
+refresh. It then reaches the unresolved Security Engine output read. [Security Engine boundary](security-engine.md#normal-bootstrap-operation-still-missing-verified-output)

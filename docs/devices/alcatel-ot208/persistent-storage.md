@@ -17,8 +17,8 @@ external firmware package:
 
 `--nvram` aliases `--storage`. `--storage-read-only`/`--read-only-nvram` loads
 the existing container but diagnoses any attempted durable change. It requires
-an explicit storage path. Locked-image launches retain their native logo cap
-and reject this unlocked-only storage capability.
+an explicit storage path. The launcher lists and ignores storage options for
+the recognized locked image, which stops at its native logo.
 
 Cold startup and shared-window Reset restore storage into a fresh phone before
 its first instruction. Reset flushes the previous phone first. A complete
@@ -41,11 +41,10 @@ the container is not a generic imported-phone NVRAM format.
 
 The [verified virtual shutdown](virtual-rtc-power-off.md) reaches the native
 NV/disk/FS returns and both RTC commands before the virtual cut. The host then
-commits the completed NOR/virtual-record pair once. A fresh reset restores
-identical mapped filesystem bytes and all four registered records/two paths
-with clocks0. This establishes durable data at reset, not a complete second
-boot or changed-setting persistence. A required flush failure retains its
-separate storage error even when the native power-off request is accepted.
+commits the completed NOR and virtual records together. A fresh reset restores
+the mapped filesystem and record ownership before the first CPU instruction.
+A required flush failure retains a separate storage error even when the native
+power-off request is accepted. Independent native boots verify [post-shutdown Home](post-shutdown-cold-home.md) and [changed-language durability](native-menu-settings.md#confirmed-changed-setting-cold-reboot).
 
 ## Format and ownership
 
@@ -84,37 +83,17 @@ hash, trailing data, duplicate sectors and duplicate JSON fields.
 
 ## Current evidence
 
-**CONFIRMED component and actual native-data restoration:** the genuine
-`native-home-return-20261103-202222/home-stable.ppst` archive, SHA256
-`5b4a1f139b0d2fc8e650700834d67fedd16c95551a9624c42e69056f544c46af`,
-supplies all nine native filesystem sectors and four protected blocks belonging
-to two paths (15,200 registry bytes). Export and fresh cold restore preserve
-the complete native ARRAY, mapped volume, registry and path geometry exactly.
-A stored protected block then passes the unchanged codec's read/transform/
-checksum checks; arbitrary ciphertext remains rejected. No guest instruction
-or input is supplied by this restoration test. This original component result
-is distinct from the later native cold-Home acceptance below.
+Export and cold restore preserve all nine native filesystem sectors and the
+four registered blocks from two native paths in the verified Home state.
+The native cold run reads, decodes and checksums the stored protected files,
+updates them with the same bytes, and reaches the exact native Home
+checkpoint. The filesystem contents and registry identities match the source
+container. [Native cold-Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
 
-The external review artifact is
-`research/persistent-home-native-20261103/phone-storage.json`, 50,152 bytes,
-SHA256 `eeeb4fceeab81f191cf809c2bf3e4ff47d2da48000a170468e5c4c41f4618409`.
-Its `proof.json` explicitly retains `native_cold_boot_acceptance=False`:
-restoring native-created data is not yet evidence that a full cold restart has
-consumed every native filesystem/NVRAM path successfully.
-
-**CONFIRMED native cold restart:** the later immutable-source cold run consumes
-the stored protected files through two native read/decrypt/checksum operations
-and two same-byte update/encrypt operations. ARRAY contents, registry ownership
-and the original container remain unchanged. Subsequent guarded continuation
-of this persisted seed reaches the exact native Home checkpoint and original
-pixels; see [cold-Home evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home).
-The separate later post-shutdown container now reaches the same Home through
-an independent single-source clocks0→Home run; see its
-[native reboot receipts](post-shutdown-cold-home.md). The original Languages
-menu also selects English and exports a changed container. A separate new
-machine consumes that exact container from clocks0 and renders native
-**Insert SIM / Options / SOS**, with all17 no-SIM guards passing. This proves
-durability for that setting; see [native language evidence](native-menu-settings.md).
+An independently verified post-shutdown container reaches the same Home from a
+fresh reset. A container exported after choosing English in the native
+Languages menu cold boots a separate phone to **Insert SIM / Options / SOS**,
+with all 17 no-SIM checkpoint guards passing. [Post-shutdown reboot](post-shutdown-cold-home.md) · [Changed-setting run](native-menu-settings.md#confirmed-changed-setting-cold-reboot)
 
 Regression coverage includes coupled volume/registry readback, unknown
 ciphertext, failed `fsync`/replace with retry, malformed metadata/checksums,

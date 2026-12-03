@@ -101,7 +101,6 @@ That replay is separate from live continuation acceptance.
 Native cleanup span `0817EEF6+20h` has SHA256
 `b0bfdc860b2e6e7ab814562993d74091da1c9a21621e44e7e214709ca17d8e2f`.
 No supplied firmware instructions or decompiler C are embedded or compiled.
-No staging or commit is made under the user's visible-milestone hold.
 
 ## Actual cleanup continuation
 
@@ -124,8 +123,9 @@ its stale shutdown proof no longer blocks legitimate subsequent execution.
 The new checkpoint has86,276,339 CPU admissions/device97,801,421, SP`246D4`,
 LR`0817F239` and CPSR33. The authoritative owner records three controller
 writes, three FIFO flushes (latest`0817EEFC`), unknown occupancy and three
-RETRY reads/two prior writes. The display remains one logo and zero native
-UI key callbacks; Home and physical-key transition acceptance remain open.
+RETRY reads/two prior writes. The capture ends with the startup logo and zero
+native UI-key callbacks. [Native TEST SIM standby](sim-native-standby.md) records
+the broader verified route.
 
 External `retry-limit-write-checkpoint/diagnostic.json` has SHA256
 `932c8fa4dcc64924b6d72988447f15f45a0a6874d578681e641efa5dc58d840f`.
