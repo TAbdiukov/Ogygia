@@ -107,7 +107,9 @@ class SharedPhoneWindow:
         host_settings = host_settings or {}
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
-        if 'allow_any_input' in host_settings:
+        if 'allow_any' not in spec.menu_names:
+            self.controls_config['allow_any'] = False
+        elif 'allow_any_input' in host_settings:
             self.controls_config['allow_any'] = host_settings['allow_any_input']
         self.keymap = spec.keymap_factory(self.controls_config)
         self._validate_direction_keys()

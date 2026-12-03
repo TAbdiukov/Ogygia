@@ -422,6 +422,19 @@ def test_no_direct_typing_sim_shortcut_or_hidden_storage_effect(window):
     assert machine.pending_requests == ('still-pending',)
 
 
+@pytest.mark.parametrize('variant', ['alnl1-unlocked', 'original'])
+def test_global_direct_typing_preference_keeps_ot208_keypad_input(make_window, variant):
+    ui, machine = make_window(variant=variant, host_settings={'allow_any_input': True})
+    assert 'allow_any' not in ui.menu_items and ui.allow_any is False
+    assert ui.keymap.config['allow_any'] is False
+    assert not ui.notice
+    key(ui, '1', True)
+    key(ui, '1', False)
+    post(ui, ui.pg.TEXTINPUT, text='123')
+    assert machine.edges == [(11, True), (11, False)]
+    assert not ui.host_commands
+
+
 def test_reset_is_a_host_action_and_still_available_after_guest_stops(window):
     ui, machine = window
     ui.set_input_enabled(False)

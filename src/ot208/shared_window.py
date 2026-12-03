@@ -194,8 +194,6 @@ class OT208SharedWindow(SharedPhoneWindow):
             if getattr(self.machine, 'powered_off', False) is True:
                 self.set_input_enabled(False)
                 self.set_status('Phone is off — Reset to restart')
-            if (host_settings or {}).get('allow_any_input', False):
-                self.set_notice('Direct typing is not supported for OT-208. Use its keypad.', timeout=None)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT208 display initialization failed: {error}') from error

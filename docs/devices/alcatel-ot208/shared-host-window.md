@@ -53,6 +53,8 @@ send no phone contacts, setting writes or SIM actions.
 available. `--host-config FILE.json|FILE.toml` and repeated `--host-set key=value`
 use the common validated host preferences. Hardware policies remain in
 `--config` and `--set`, including the required explicit ALNL1 unlocked profile.
+Both firmware variants use native keypad input. The window silently ignores the
+global `allow_any_input` preference.
 
 ```powershell
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --window --host-set rotation=0 --output C:\captures\ot208-shared

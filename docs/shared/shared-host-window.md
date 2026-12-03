@@ -115,7 +115,8 @@ numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
 is omitted. LG, OT-715 and OT-756 expose the common NVRAM import/export/reset actions
 and use the shared Interfacing menu for
-their declared serial services. **Direct typing** has a global opt-in preference.
+their declared serial services. The global `allow_any_input` preference applies
+to phones that expose **Direct typing** in the Emulation menu.
 LG calls its original semantic-character producer; OT-715 uses guarded native text
 insertion, cursor commit and view rendering in supported edit fields. Main
 keyboard digits supply text when enabled; numpad, Backspace and Enter retain

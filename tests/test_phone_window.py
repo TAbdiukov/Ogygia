@@ -220,6 +220,28 @@ def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions
     assert not ui.host_commands
 
 
+@pytest.mark.parametrize('direct_typing', [False, True])
+def test_direct_typing_preference_follows_the_menu_capability(ui, direct_typing):
+    from dataclasses import replace
+
+    menu_names = ('scale', 'allow_any') if direct_typing else ('scale',)
+    spec = replace(ui.spec, menu_names=menu_names, text_input_supported=True)
+    window = SharedPhoneWindow(fixture_display(), {'allow_any': False}, spec=spec,
+                               host_settings={'allow_any_input': True})
+    try:
+        window.pg.event.clear()
+        assert ('allow_any' in window.menu_items) is direct_typing
+        assert window.allow_any is direct_typing
+        assert window.controls_config['allow_any'] is direct_typing
+        assert post(window, window.pg.TEXTINPUT, text='Hello') == []
+        assert list(window.host_commands) == ([('text_input', 'Hello')] if direct_typing else [])
+        window.host_commands.clear()
+        window.rebind_display(fixture_display(), {'input': {'allow_any': True}})
+        assert window.controls_config['allow_any'] is direct_typing
+    finally:
+        window.close()
+
+
 def test_hack_metadata_is_immutable_validated_and_absent_without_model_capability(ui):
     assert not ui.spec.hack_options and not ui.hack_items and 'hack' not in ui.menu_items
     options = [PhoneHackOption('fixture', 'Enable fixture', 'enable_fixture', 'disable_fixture')]
