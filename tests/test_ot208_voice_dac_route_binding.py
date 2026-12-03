@@ -26,6 +26,7 @@ def phone():
     machine.audio_runtime_epochs = SimpleNamespace(active=later, epochs=[original, later])
     machine.voice_afe_requests = Source({'voice': 1})
     machine.opaque_voice_limiter_bit0 = Source({'limiter': 1})
+    machine.opaque_voice_limiter_bit0._source = None
     machine.voice_dac_route_requests = SimpleNamespace(
         _route={'proof': {'tone_request_sha256': _digest(original.tone._request)}})
     return machine, original, later

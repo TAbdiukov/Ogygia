@@ -14,6 +14,9 @@ def machine_fixture(monkeypatch, *, variant='original', installed=True, bootstra
     now, slices, exceptions, reads = [0], [], [], []
     machine = object.__new__(OT208Machine)
     machine.profile = OT208Profile(variant=variant, ram_size=0xA000)
+    machine.virtual_rtc_power_off = None
+    machine.uarts = SimpleNamespace(channels=())
+    machine.virtual_headset = None
     machine.flash_bus = None
     machine.trace = lambda *args, **kwargs: None
     machine.milestones = {'native_scatterload_complete': bootstrap}

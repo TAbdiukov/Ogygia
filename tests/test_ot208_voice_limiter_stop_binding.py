@@ -30,7 +30,7 @@ def test_missing_or_duplicated_original_request_never_falls_back_to_the_active_a
         _source=dict(stop_request_sha256=_digest(original._request))),
         virtual_wt_stop_cycle=latest,
         audio_runtime_epochs=SimpleNamespace(epochs=[SimpleNamespace(stop=original)] * count))
-    with pytest.raises(Trap, match='unique originally captured'):
+    with pytest.raises(Trap, match='unique captured native stop history'):
         OT208Machine.voice_limiter_stop_snapshot(phone)
 
 

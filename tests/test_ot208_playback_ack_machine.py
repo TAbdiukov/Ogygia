@@ -26,7 +26,9 @@ def playback_machine(create_machine):
     def create(*, selected=False, captured=False):
         machine = OT208Machine(os.environ['OT208_UNLOCKED_FIRMWARE'],
             replace(base_profile, playback_ack_policy='virtual-initial-ack' if selected else 'strict',
-                wt_stop_policy='strict', keytone_start_policy='strict'))
+                wt_stop_policy='strict', keytone_start_policy='strict', second_wt_stop_policy='strict',
+                second_keytone_start_policy='strict', third_wt_stop_policy='strict',
+                keytone_cycle_policy='strict'))
         if not captured:
             return machine
         capture = os.environ.get('OT208_PLAYBACK_ACK_CHECKPOINT')

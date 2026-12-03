@@ -10,7 +10,7 @@ import pytest
 from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_WRITE
 
 from ot208.virtual_shutdown_wt_stop import (
-    OPEN_WRITE,checked_retirement,retained_stop_view,retained_start_view,
+    checked_retirement,retained_stop_view,retained_start_view,
 )
 from ot208.virtual_wt_stop_service import STOP_PC,STOP_COMMIT_PC,STOP_BYTE,CONTROL,_digest
 from ot208.virtual_shutdown_wt_stop import FRAME_SP
@@ -136,7 +136,8 @@ def test_helper_does_not_accept_numeric_aliases_or_unrecorded_native_payloads(re
 
 def test_stop_validation_view_changes_only_the_actual_later_invalidation(f,receipt):
     historical=deepcopy(f.stops[-1]);current=deepcopy(historical)
-    assert historical['invalidating_stop_write']==OPEN_WRITE
+    opened = dict(address=historical['request']['address'], width=1, value=0, pc=0x080E8F50)
+    assert historical['invalidating_stop_write'] == opened
     current['invalidating_stop_write']=dict(STOP)
     before=deepcopy(current);source_receipt=deepcopy(receipt)
     assert retained_stop_view(current,receipt)==historical

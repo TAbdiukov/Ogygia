@@ -80,7 +80,9 @@ def run_until(m, pc):
 
 def test_explicit_strict_constructor_keeps_candidate_disabled_and_binds_real_parents(create_machine):
     base = create_machine()
-    m = OT208Machine(base.firmware.path, replace(base.profile, keytone_start_policy='strict'))
+    m = OT208Machine(base.firmware.path, replace(base.profile, keytone_start_policy='strict',
+        second_wt_stop_policy='strict', second_keytone_start_policy='strict',
+        third_wt_stop_policy='strict', keytone_cycle_policy='strict'))
     owner = m.virtual_keytone_start
     assert m.profile.keytone_start_policy == 'strict' and not owner.enabled
     assert owner._read == m.read

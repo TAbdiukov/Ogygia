@@ -4,13 +4,13 @@ import json
 import os
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from unicorn import UC_HOOK_CODE
 
 from ot208.machine import OT208Machine,OT208Board
 from ot208.profile import OT208Profile
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state,save_state
 from tests.ot208_state_comparison import compare
@@ -37,11 +37,14 @@ def synthetic_board():
             # retained start at the same already-accepted write ordinal.
             if any(owner.cursor!=cursor['value'] for owner in observers):raise Trap('stale predecessor cursor')
             order.append('manager')
-    m=SimpleNamespace(cpu=SimpleNamespace(reg=lambda n:0x08188108 if n==15 else 0x27FA4 if n==13 else 0),
-        trace=lambda *args,**kw:None,audio_runtime_epochs=Manager(),
-        native_audio_programming_cycle=Observer('program'),virtual_initial_playback_ack=Observer('ack'),
-        virtual_keytone_start=Observer('start1'),virtual_second_keytone_start=Observer('start2'),
-        virtual_keytone_cycle=Observer('start3'))
+    registers = {15: 0x08188108, 13: 0x27FA4}
+    m = board_machine(OT208Profile(), registers=lambda n: registers.get(n, 0))
+    m.audio_runtime_epochs = Manager()
+    m.native_audio_programming_cycle = Observer('program')
+    m.virtual_initial_playback_ack = Observer('ack')
+    m.virtual_keytone_start = Observer('start1')
+    m.virtual_second_keytone_start = Observer('start2')
+    m.virtual_keytone_cycle = Observer('start3')
     b=Board.__new__(Board);b.machine=m;b.sherif=Sherif();b.access=lambda *args:None
     return b,order,observers
 
