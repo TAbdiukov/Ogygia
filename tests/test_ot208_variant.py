@@ -12,6 +12,7 @@ from ot208 import firmware, variant
 from ot208.machine import OT208Machine, OT208Board
 from ot208.profile import OT208Profile, load_profile
 from ot208.tdma_clock import TDMAClock
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
@@ -263,19 +264,9 @@ def test_original_machine_keeps_identification_only_flash(tmp_path):
     assert machine.flash.writable_regions == ()
 
 
-def board_machine(profile):
-    return SimpleNamespace(
-        profile=profile, cpu=SimpleNamespace(reg=lambda index: 0),
-        tdma_clock=TDMAClock(lambda: 0), trace=lambda *args, **kwargs: None,
-        _active_opaque_control=None, voice_dac_route_requests=None,
-        headset_route_analog_ff_request=None, opaque_vapdn_route_update=None,
-        voice_afe_requests=None, voice_analog_bias_request=None,
-    )
-
-
 def test_unlocked_config_extensions_are_exact_width_and_do_not_relax_original_board():
-    unlocked = OT208Board(board_machine(OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
-                                                     downloads=False)))
+    profile = OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False)
+    unlocked = OT208Board(board_machine(profile, tdma_clock=TDMAClock(lambda: 0)))
     original = OT208Board(board_machine(OT208Profile(downloads=False)))
     for address in variant.UNLOCKED_TIMING_LATCHES:
         assert unlocked.read(address, 2) == 0

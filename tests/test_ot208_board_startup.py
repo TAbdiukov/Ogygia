@@ -1,22 +1,19 @@
 """Board integration preserves configuration widths and unsupported operations."""
-from types import SimpleNamespace
 
 import pytest
 
 from ot208.machine import OT208Board
 from ot208.profile import OT208Profile
-from ot208.startup_config import DMA_LIMITERS
+from ot208.startup_config import DMA_LIMITERS, SIM_BYTE_LIMITER
 from ot208.tdma_clock import TDMAClock
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
 def board_fixture():
     now = [0]
-    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
-                                                   downloads=False),
-                              cpu=SimpleNamespace(reg=lambda n: 0),
-                              trace=lambda *args, **kwargs: None,
-                              tdma_clock=TDMAClock(lambda: now[0]))
+    profile = OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False)
+    machine = board_machine(profile, tdma_clock=TDMAClock(lambda: now[0]))
     return OT208Board(machine), now
 
 
@@ -39,11 +36,13 @@ def test_documented_limiters_do_not_enable_transfer_or_status_fallbacks():
         assert board.read(address, 4) == 0
         board.write(address, 4, 255)
         assert board.read(address, 4) == 255
-        for width in (1, 2):
+        for width in ((2,) if address == SIM_BYTE_LIMITER else (1, 2)):
             with pytest.raises(Trap):
                 board.write(address, width, 0)
         with pytest.raises(Trap):
             board.write(address, 4, 256)
+    board.write(SIM_BYTE_LIMITER, 1, 0)
+    assert board.read(SIM_BYTE_LIMITER, 4) == 0
     with pytest.raises(Trap):
         board.write(0x80030118, 4, 1)
     with pytest.raises(Trap):

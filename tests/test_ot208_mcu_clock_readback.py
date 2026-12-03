@@ -1,13 +1,13 @@
 """MCUCLK_CON reads actual prior MCU configuration, never the IDLE comparison."""
 import os
 import struct
-from types import SimpleNamespace
 
 import pytest
 
 from ot208.machine import OT208Board
 from ot208.profile import OT208Profile
 from ot208.variant import load_unlocked
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
@@ -18,9 +18,7 @@ def board(*, clock_setup=True, variant='alnl1-unlocked', registers=None):
     settings = OT208Profile(variant=variant, ram_size=0xA000 if variant == 'alnl1-unlocked' else 0x4000,
         mode='ui-first', clock_setup=clock_setup, startup_config=False, timers=False,
         security_engine=False, interrupts=False, boot_power=False, boot_inputs=False, downloads=False)
-    machine = SimpleNamespace(profile=settings, cpu=SimpleNamespace(reg=registers or (lambda n: 0)),
-                              trace=lambda *args, **kwargs: None)
-    return OT208Board(machine)
+    return OT208Board(board_machine(settings, registers=registers))
 
 
 def test_no_prior_native_write_is_still_diagnostic_not_the_firmware_expected_word():

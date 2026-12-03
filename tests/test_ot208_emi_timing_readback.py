@@ -1,13 +1,13 @@
 """Dynamic clock code preserves actual authored EMI words, not reset guesses."""
 import os
 import struct
-from types import SimpleNamespace
 
 import pytest
 
 from ot208.machine import OT208Board
 from ot208.profile import OT208Profile
 from ot208.variant import load_unlocked
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 
 
@@ -18,9 +18,7 @@ def board(*, memory_controller=True, variant='alnl1-unlocked', remap_state=3, re
     settings = OT208Profile(variant=variant, ram_size=0xA000 if variant == 'alnl1-unlocked' else 0x4000,
         mode='ui-first', memory_controller=memory_controller, clock_setup=True, startup_config=False,
         timers=False, security_engine=False, interrupts=False, boot_power=False, boot_inputs=False, downloads=False)
-    machine = SimpleNamespace(profile=settings, cpu=SimpleNamespace(reg=registers or (lambda n: 0)),
-                              trace=lambda *args, **kwargs: None)
-    result = OT208Board(machine)
+    result = OT208Board(board_machine(settings, registers=registers))
     result.remap_state = remap_state
     return result
 

@@ -1,13 +1,13 @@
 """A native runtime measurement cannot read an older bootstrap completion."""
 import os
 import struct
-from types import SimpleNamespace
 
 import pytest
 
 from ot208.machine import OT208Board, OT208Machine
 from ot208.profile import OT208Profile
 from ot208 import slow_clock as sm
+from ot208_board_helpers import board_machine
 from phoneemu.errors import Trap
 from unicorn import UC_HOOK_CODE
 
@@ -26,9 +26,7 @@ def initial_seed(board):
 
 
 def test_plain_board_lifecycle_keeps_existing_duration0_seed_without_external_guard_input():
-    machine = SimpleNamespace(profile=OT208Profile(variant='alnl1-unlocked', ram_size=0xA000,
-                                                   downloads=False),
-                              cpu=SimpleNamespace(reg=lambda n: 0), trace=lambda *args, **kwargs: None)
+    machine = board_machine(OT208Profile(variant='alnl1-unlocked', ram_size=0xA000, downloads=False))
     board = OT208Board(machine)
     assert board.slow_clock is None
     initial_seed(board)
