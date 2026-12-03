@@ -8,6 +8,7 @@ import pytest
 from ot756.board import (Board, PIN_MODE, WRITE_ONLY_PIN_SITES, WRITE_ONLY_PIN_GUARDS,
                          COPIED_PIN_START, COPIED_PIN_RAW, COPIED_PIN_SIZE)
 from ot756.firmware import IMAGE_SHA256, load_ot756
+from ot756.profile import OT756Profile
 from ot756.pwm import CODE_GUARDS, READ_SITES, WRITE_SITES, SIGNAL
 from phoneemu.errors import Trap
 from test_ot756_machine import firmware  # noqa:F401
@@ -30,6 +31,7 @@ def original_bytes():
 
 class SignalMachine:
     def __init__(self, original_bytes):
+        self.profile = OT756Profile()
         self.firmware = SimpleNamespace(sha256=IMAGE_SHA256, data=original_bytes)
         self.pc, self.cpsr = 0x03B706F8, 0x33
         self.overrides = {}
