@@ -162,16 +162,20 @@ def main():
                 # Keep waiting within the existing wall budget for that frame.
                 if machine.display.frames['main'].digest == pending['digest_before']:
                     continue
+                if pending['name'].startswith('ringtone'):
+                    # The firmware can draw an hourglass and finish the key
+                    # callbacks before the file reply and native audio stop.
+                    tolerated = len(trace.tolerated)
+                    if (tolerated <= pending['tolerated_before']
+                            or not any(sent['tolerated_count'] == tolerated
+                                       for sent in observer.completed())):
+                        continue
                 pending.update(digest_after=capture(f'{len(steps)+1:02d}-'+pending['name']),
                     callbacks_after=machine.callbacks.completed_keys,
                     tolerated_after=len(trace.tolerated), cleanup_completed=observer.snapshot()['completed'])
                 pending['changed'] = pending['digest_after'] != pending['digest_before']
                 assert pending['callbacks_after'] == pending['callbacks_before'] + 2, pending
                 assert pending['changed'], ('Original LCD did not change after input', pending)
-                if pending['name'].startswith('ringtone'):
-                    assert pending['tolerated_after'] > pending['tolerated_before'], pending
-                    assert any(sent['tolerated_count'] == pending['tolerated_after']
-                               for sent in observer.completed()), 'Original task8 audio stop was not received'
                 steps.append(pending)
                 print('RINGTONE_STEP', json.dumps(pending), flush=True)
                 pending = None
