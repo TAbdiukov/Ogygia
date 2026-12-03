@@ -49,15 +49,14 @@ def test_explicit_sample_has_exact_state_identity_without_historical_adoption(fu
     config = state.configuration(m)
     assert 'serial_adc_policy' in config
     assert ('battery_factory_policy' in config) is full
-    assert state.configuration_variants(m) == ()
-    for other in (None, 501):
-        altered = deepcopy(config)
-        if other is None:
-            altered['profile'].pop('virtual_voltage_adc')
-        else:
-            altered['profile']['virtual_voltage_adc'] = other
-        identity = dict(_identity(m, state), configuration_sha256=sha256(_json(altered)).hexdigest())
-        assert not _matches_identity(m, state, identity)
+    previous, = state.configuration_variants(m)
+    assert previous == state._before_baseline_jpeg_configuration(config)
+    assert previous['profile'] == config['profile']
+    for compatible in (config, previous):
+        for other in (None, 501):
+            altered = dict(compatible, profile=replace(p, virtual_voltage_adc=other).snapshot())
+            identity = dict(_identity(m, state), configuration_sha256=sha256(_json(altered)).hexdigest())
+            assert not _matches_identity(m, state, identity)
 
 
 def test_retained_wire_records_bind_to_configured_samples():
