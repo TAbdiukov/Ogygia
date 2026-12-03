@@ -1854,8 +1854,7 @@ class OT208Machine(CoreMachine):
             if p.mode == 'ui-first' and p.startup_config:
                 self.install_wt_stop_service(VirtualWTStopService(self.firmware.data,
                     memory_read=self.read, registers=lambda n: self.cpu.reg(n),
-                    initial_ack_snapshot=lambda: (self.virtual_initial_playback_ack.snapshot()
-                        if self.virtual_initial_playback_ack is not None else None),
+                    initial_ack_snapshot=self.initial_playback_ack_snapshot,
                     afe_start_snapshot=lambda: self.afe_pending_audio_start.snapshot(),
                     vbi_snapshot=lambda: self.vbi_pending_audio_notification.snapshot(),
                     analog_power_snapshot=lambda: self.analog_audio_power_request.snapshot(),
@@ -1953,8 +1952,7 @@ class OT208Machine(CoreMachine):
                 med_cycle_snapshot=self.afe_med_configuration_cycle.snapshot,
                 second_fir_snapshot=self.dsp_second_upsample_fir_copy.snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
-                initial_ack_snapshot=lambda: (self.virtual_initial_playback_ack.snapshot()
-                    if self.virtual_initial_playback_ack is not None else None),
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 wt_stop_snapshot=self.virtual_wt_stop_service.snapshot,
                 device_clock=self.device_clock,
                 sherif_write_count=lambda: self.board.sherif.counts['writes'],
@@ -1996,7 +1994,7 @@ class OT208Machine(CoreMachine):
                 memory_read=self.read, registers=lambda n: self.cpu.reg(n),
                 first_wt_snapshot=self.virtual_wt_stop_service.snapshot,
                 keytone_snapshot=self.virtual_keytone_start.snapshot,
-                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
                 vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
                 analog_power_snapshot=self.analog_audio_power_request.snapshot,
@@ -2087,7 +2085,7 @@ class OT208Machine(CoreMachine):
                 analog_power_snapshot=self.analog_audio_power_request.snapshot,
                 second_low2_snapshot=self.opaque_second_analog_audio_power_low2_clear.snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
-                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 first_wt_snapshot=self.virtual_wt_stop_service.snapshot,
                 second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
                 first_keytone_snapshot=self.virtual_keytone_start.snapshot,
@@ -2131,7 +2129,7 @@ class OT208Machine(CoreMachine):
                 second_wt_snapshot=self.virtual_second_wt_stop_service.snapshot,
                 first_keytone_snapshot=self.virtual_keytone_start.snapshot,
                 second_keytone_snapshot=self.virtual_second_keytone_start.snapshot,
-                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
                 vbi_snapshot=self.vbi_pending_audio_notification.snapshot,
                 analog_power_snapshot=self.analog_audio_power_request.snapshot,
@@ -2196,7 +2194,7 @@ class OT208Machine(CoreMachine):
                                       self.virtual_second_wt_stop_service.snapshot),
                 prior_start_snapshots=(self.virtual_keytone_start.snapshot,
                                        self.virtual_second_keytone_start.snapshot),
-                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
                 device_clock=self.device_clock,
                 enabled=p.keytone_cycle_policy == 'virtual-cycle3-start'))
@@ -2219,7 +2217,7 @@ class OT208Machine(CoreMachine):
                     self.virtual_second_wt_stop_service.snapshot, self.virtual_third_wt_stop_service.snapshot),
                 completed_start_snapshots=(self.virtual_keytone_start.snapshot,
                     self.virtual_second_keytone_start.snapshot, self.virtual_keytone_cycle.snapshot),
-                initial_ack_snapshot=self.virtual_initial_playback_ack.snapshot,
+                initial_ack_snapshot=self.initial_playback_ack_snapshot,
                 programming_snapshot=self.native_audio_programming_cycle.snapshot,
                 analog_power_snapshot=self.analog_audio_power_request.snapshot,
                 afe_start_snapshot=self.afe_pending_audio_start.snapshot,
@@ -4187,6 +4185,10 @@ class OT208Machine(CoreMachine):
         # Pre-instruction admissions are deterministic virtual ticks, not cycles.
         return (self.instruction_meter.instruction_entries if self.instruction_meter is not None
                 else self._instruction_entries)
+
+    def initial_playback_ack_snapshot(self):
+        ack = self.virtual_initial_playback_ack
+        return ack.snapshot() if ack is not None else None
 
     def receive_audio_stop_snapshot(self, *, current=False):
         """Actual WT request and MCU-word metadata."""

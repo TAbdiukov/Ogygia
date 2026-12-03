@@ -103,6 +103,8 @@ The intrinsic profile keeps `playback_ack_policy="strict"`. Following separate
 user approval, the active unlocked profile explicitly selects
 `virtual-initial-ack`, restricted to the unlocked ui-first boot-peer startup
 profile. The earlier prepared checkpoint3c65bc3 retained strict selection.
+Boot-peer can also run with strict playback. Its audio observers have no
+virtual acknowledgement to consume in that configuration.
 Four Machine checks and twelve profile checks pass without skips, including
 the actual strict native read1 and unchanged rejection of lost held history.
 The broader playback/analog/AFE/VBI/guard union passes481 configured checks

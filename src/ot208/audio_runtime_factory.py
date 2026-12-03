@@ -50,7 +50,7 @@ def followup_resources(machine, *, serial, stop, off, previous_shutdowns,
         analog_power_snapshot=m.analog_audio_power_request.snapshot, stop_snapshot=stop.snapshot,
         prior_stop_snapshots=tuple(item.snapshot for item in previous_stops),
         prior_start_snapshots=tuple(item.snapshot for item in previous_starts),
-        initial_ack_snapshot=m.virtual_initial_playback_ack.snapshot,
+        initial_ack_snapshot=m.initial_playback_ack_snapshot,
         afe_start_snapshot=m.afe_pending_audio_start.snapshot, device_clock=m.device_clock,
         enabled=m.profile.audio_cycle_policy == 'virtual-request-cycles')
     power = KeytonePowerOutputEpoch(m.firmware.data, cycle_serial=serial,

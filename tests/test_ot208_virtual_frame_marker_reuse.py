@@ -244,6 +244,7 @@ def test_new_instance_receiving_old_first_use_state_keeps_first_proof_count_and_
 
 def test_external_native_new_store_then_consumer_reuses_only_with_explicit_option(native_machine):
     machine, _ = native_machine()
+    assert machine.virtual_initial_playback_ack is None
     model, memory = machine.virtual_frame_marker, machine.board.sherif
     run_to(machine, virtual.CONSUMER, virtual.SAVED_RETURN & ~1, 'first_input')
     model.configure_repeated_requests()  # Passive observation is active, reuse is not.
