@@ -16,6 +16,8 @@ import zipfile
 import pytest
 
 from ot208.machine import OT208Board
+from ot208.profile import OT208Profile
+from ot208_board_helpers import board_machine
 
 
 @pytest.fixture(scope='module')
@@ -194,9 +196,9 @@ def test_claimed_second_shutdown_output_precedes_retired_vbi_provider(width, pc,
         def write_override(self, *args, **kwargs):
             calls.append(('retired',))
             raise ValueError('retired VBI remains diagnostic')
-    host = SimpleNamespace(profile=SimpleNamespace(), virtual_second_wt_stop_service=Candidate(),
-        vbi_second_audio_notification=Retired(), cpu=SimpleNamespace(reg=lambda n: pc if n == 15 else 0x40005C34),
-        trace=lambda *args, **kwargs: None)
+    host = board_machine(OT208Profile(), registers=lambda n: pc if n == 15 else 0x40005C34)
+    host.virtual_second_wt_stop_service = Candidate()
+    host.vbi_second_audio_notification = Retired()
     board = OT208Board.__new__(OT208Board)
     board.machine = host
     board.access = lambda *args: None
