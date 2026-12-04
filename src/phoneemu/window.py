@@ -400,14 +400,20 @@ class SharedPhoneWindow:
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
         self.hack_items = {option.name: self.menu_items['hack:' + option.name]
                            for option in self.spec.hack_options}
-        sy = self.menu_items.get("scale", pg.Rect(0, -100, 0, 0)).centery - 15
-        self.scale_auto_rect = pg.Rect(mx + 75, sy, 52, 30)
-        self.scale_minus_rect = pg.Rect(mx + 133, sy, 28, 30)
-        self.scale_edit_rect = pg.Rect(mx + 167, sy, 76, 30)
-        self.scale_plus_rect = pg.Rect(mx + 249, sy, 28, 30)
-        ny = self.menu_items.get("numpad", pg.Rect(0, -100, 0, 0)).centery - 15
-        self.numpad_original_rect = pg.Rect(mx + 79, ny, 93, 30)
-        self.numpad_phone_rect = pg.Rect(mx + 178, ny, 108, 30)
+        control_left, control_right = mx + 80, self.menu_rect.right - 16
+        control_gap, control_height = 6, self.EMULATION_ROW_HEIGHT
+        hidden_row = pg.Rect(0, -100, 0, 0)
+        sy = self.menu_items.get("scale", hidden_row).top
+        self.scale_auto_rect = pg.Rect(control_left, sy, 52, control_height)
+        self.scale_minus_rect = pg.Rect(self.scale_auto_rect.right + control_gap, sy, 28, control_height)
+        self.scale_plus_rect = pg.Rect(control_right - 28, sy, 28, control_height)
+        edit_left = self.scale_minus_rect.right + control_gap
+        self.scale_edit_rect = pg.Rect(edit_left, sy, self.scale_plus_rect.left - control_gap - edit_left,
+                                       control_height)
+        ny = self.menu_items.get("numpad", hidden_row).top
+        self.numpad_original_rect = pg.Rect(control_left, ny, 94, control_height)
+        phone_left = self.numpad_original_rect.right + control_gap
+        self.numpad_phone_rect = pg.Rect(phone_left, ny, control_right - phone_left, control_height)
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)

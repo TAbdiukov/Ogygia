@@ -122,6 +122,18 @@ def test_opening_menu_releases_held_controls_and_blocks_phone_and_sim_input(ui):
     assert not ui.keymap.pressed
 
 
+def test_scale_and_numpad_controls_share_column_edges(ui):
+    assert ui.scale_auto_rect.left == ui.numpad_original_rect.left
+    assert ui.scale_plus_rect.right == ui.numpad_phone_rect.right
+    assert ui.scale_plus_rect.right == ui.state_slot_buttons[-1].right
+    for row, controls in (
+        ("scale", (ui.scale_auto_rect, ui.scale_minus_rect, ui.scale_edit_rect, ui.scale_plus_rect)),
+        ("numpad", (ui.numpad_original_rect, ui.numpad_phone_rect)),
+    ):
+        assert all(ui.menu_items[row].contains(rect) for rect in controls)
+        assert all(left.right < right.left for left, right in zip(controls, controls[1:]))
+
+
 def test_dropdown_scale_editor_applies_numeric_value_without_guest_input(ui):
     pg = ui.pg
     click(ui, ui.menu_button)
