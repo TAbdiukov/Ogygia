@@ -91,6 +91,7 @@ class PhoneWindowSpec:
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
+    EMULATION_MENU_TOP = 38
     EMULATION_ROW_HEIGHT = 30
     EMULATION_ROW_GAP = 5
     HACK_HEADING_HEIGHT = 18
@@ -107,7 +108,7 @@ class SharedPhoneWindow:
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
         hack_names = tuple('hack:' + option.name for option in spec.hack_options)
-        self._emulation_inline_heights = {'state_slot': 110, **dict.fromkeys(hack_names, 42)}
+        self._emulation_inline_heights = {'state_slot': 123, **dict.fromkeys(hack_names, 42)}
         if spec.startup_optimizations:
             self._emulation_inline_heights['optimizations'] = 158
         self.MENU_NAMES = (spec.menu_names + ('rotation',)
@@ -272,7 +273,7 @@ class SharedPhoneWindow:
                 max(bottom + 88,
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
                     48 + self._keypad_height() + 80,
-                    55 + self._emulation_menu_height(), interface_height))
+                    self.EMULATION_MENU_TOP + self._emulation_menu_height() + 10, interface_height))
 
     def _emulation_rows_height(self):
         return sum(self._emulation_inline_heights.get(name, self.EMULATION_ROW_HEIGHT) + self.EMULATION_ROW_GAP
@@ -281,7 +282,7 @@ class SharedPhoneWindow:
 
     def _emulation_menu_height(self):
         hack_heading = self.HACK_HEADING_HEIGHT if self.spec.hack_options else 0
-        footer = 30 if self.spec.startup_optimizations else 46
+        footer = 24 if self.spec.startup_optimizations else 46
         return self._emulation_rows_height() + hack_heading + footer
 
     def _keypad_height(self):
@@ -366,7 +367,7 @@ class SharedPhoneWindow:
         self.help_items = {name: pg.Rect(self.help_menu_rect.left + 8, 48 + index * 43, 288, 36)
                            for index, name in enumerate((*self.help_links, 'about'))}
         self.menu_button = self.menu_tabs['emulation']
-        self.menu_rect = pg.Rect(70, 38, 304, self._emulation_menu_height())
+        self.menu_rect = pg.Rect(70, self.EMULATION_MENU_TOP, 304, self._emulation_menu_height())
         mx, my = self.menu_rect.topleft
         self.menu_rows = []
         self.hack_heading_rect = None
@@ -385,15 +386,15 @@ class SharedPhoneWindow:
                 left, right = rect.left + 8, rect.right - 8
                 gap = 8
                 slot_size = (right - left - 4 * gap) // 5
-                slot_top = rect.top + 24
+                slot_top = rect.top + 29
                 self.state_slot_buttons = tuple(
                     pg.Rect(left + index * (slot_size + gap), slot_top, slot_size, slot_size)
                     for index in range(5))
-                action_top = self.state_slot_buttons[0].bottom + 6
+                action_top = self.state_slot_buttons[0].bottom + 10
                 action_width = (right - left - gap) // 2
                 self.state_action_buttons = {
-                    'save_state': pg.Rect(left, action_top, action_width, 30),
-                    'load_state': pg.Rect(right - action_width, action_top, action_width, 30),
+                    'save_state': pg.Rect(left, action_top, action_width, 32),
+                    'load_state': pg.Rect(right - action_width, action_top, action_width, 32),
                 }
             row_y += height + self.EMULATION_ROW_GAP
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
@@ -1710,10 +1711,10 @@ class SharedPhoneWindow:
         pg.draw.line(self.screen, (67, 82, 99), (section.left + 8, section.top + 1),
                      (section.right - 8, section.top + 1))
         title = self.small.render('Save states · F3 to cycle', True, muted)
-        self.screen.blit(title, (section.left + 8, section.top + 6))
+        self.screen.blit(title, (section.left + 8, section.top + 8))
         saved = self.state_slot in self.occupied_state_slots
         status = self.small.render(f'Slot {self.state_slot} · {"Saved" if saved else "Empty"}', True, muted)
-        self.screen.blit(status, status.get_rect(topright=(section.right - 8, section.top + 6)))
+        self.screen.blit(status, status.get_rect(topright=(section.right - 8, section.top + 8)))
         for slot, rect in enumerate(self.state_slot_buttons, 1):
             occupied = slot in self.occupied_state_slots
             pg.draw.rect(self.screen, (44, 105, 104) if occupied else (65, 78, 94), rect, border_radius=8)
