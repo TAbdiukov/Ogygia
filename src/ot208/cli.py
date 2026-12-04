@@ -1,5 +1,6 @@
 """Diagnostic runner; authentic display/input are accepted only from firmware."""
 import argparse
+from contextlib import ExitStack
 from dataclasses import replace
 import json
 import math
@@ -225,6 +226,7 @@ def _main(argv=None, *, retain_machine=None):
     window = None
     storage = None
     interfaces = None
+    checkpoint = None
     try:
         explicit_fields = {item.partition('=')[0] for item in args.overrides}
         automatic_unlocked = args.config is None and 'variant' not in explicit_fields and is_unlocked(args.firmware)
@@ -366,7 +368,6 @@ def _main(argv=None, *, retain_machine=None):
                 return storage_error is None
             # Host endpoint handles never enter the coherent phone state.
             interfaces = ATInterfaceManager(machine, host_settings)
-            checkpoint = None
             if args.stop_at == 'no-sim-ready':
                 from .checkpoints import NoSIMReadyCheckpoint
                 checkpoint = NoSIMReadyCheckpoint(machine)
@@ -632,27 +633,28 @@ def _main(argv=None, *, retain_machine=None):
                 if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
                     code = 1
                 _save_diagnostic(machine, diagnostic, args.output, profile)
-            if checkpoint is not None:
-                checkpoint.close()
-            if window:
-                window.close()
             return code
     except (ValueError, OSError) as error:
         print(f'OT-208: {error}', file=sys.stderr)
         return 1
     finally:
-        try:
+        with ExitStack() as cleanup:
+            if window is not None:
+                cleanup.callback(window.close)
             if interfaces is not None:
-                interfaces.close()
-        finally:
-            if window:
-                window.close()
+                cleanup.callback(interfaces.close)
+            if checkpoint is not None:
+                cleanup.callback(checkpoint.close)
 
 
 def main(argv=None, *, retain_machine=None):
     from phoneemu.at_stdio import stdio_output
-    with stdio_output(argv):
-        return _main(argv, retain_machine=retain_machine)
+    try:
+        with stdio_output(argv):
+            return _main(argv, retain_machine=retain_machine)
+    except KeyboardInterrupt:
+        print('OT-208 interrupted.', file=sys.stderr)
+        return 130
 
 
 if __name__ == '__main__':

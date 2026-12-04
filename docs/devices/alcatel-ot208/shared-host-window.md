@@ -72,8 +72,9 @@ the support limit”; the diagnostic retains the full support-limit message.
 After a milestone, work budget or diagnostic stop, the LCD and host chrome
 remain available, while host keypad forwarding and guest execution stop.
 This prevents late host edges from changing an already saved diagnostic.
-Reset remains usable. `--exit-on-stop` closes immediately, and headless work
-budgets and exit codes retain their existing behavior.
+Reset remains usable. `--exit-on-stop` closes immediately. Ctrl+C in the
+terminal closes the session with exit status 130 and retains any trap
+diagnostics already written.
 
 Live SIM insertion, native AT, direct typing and portable NVRAM operations remain
 unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with

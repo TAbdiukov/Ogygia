@@ -4,6 +4,7 @@ These tests do not claim physical input acceptance or firmware execution.
 The existing external-image launcher regression covers the authentic logo.
 """
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -119,6 +120,70 @@ def test_unlimited_window_uses_short_cooperative_steps(tmp_path, monkeypatch, wi
         launch += ['--max-quanta', limit]
     assert cli.main(launch) == 0
     assert observed == [(1, expected)]
+
+
+def test_ctrl_c_after_trap_preserves_capture_and_closes_session(tmp_path, monkeypatch, capsys):
+    from ot208 import checkpoints
+
+    machines = stub_machine(monkeypatch, 'a5' * 32)
+    windows = install_window(monkeypatch, [None, None])
+    closed_checkpoints = []
+    closed_interfaces = []
+    close_interfaces = cli.ATInterfaceManager.close
+
+    class Checkpoint:
+        def __init__(self, machine):
+            self.machine = machine
+
+        def snapshot(self):
+            return {'ready': False}
+
+        def close(self):
+            closed_checkpoints.append(self.machine)
+
+    def close_manager(manager):
+        closed_interfaces.append(manager)
+        close_interfaces(manager)
+
+    captured = {}
+
+    def interrupt(delay):
+        for name in ('diagnostic.json', 'reset-window.bin'):
+            captured[name] = (tmp_path / name).read_bytes()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(checkpoints, 'NoSIMReadyCheckpoint', Checkpoint)
+    monkeypatch.setattr(cli.ATInterfaceManager, 'close', close_manager)
+    monkeypatch.setattr(cli, 'time', SimpleNamespace(monotonic=cli.time.monotonic, sleep=interrupt))
+
+    launch = arguments(tmp_path, window=True, variant='alnl1-unlocked', stop_at='no-sim-ready')
+    assert cli.main(launch) == 130
+    window, = windows
+    machine, = machines
+    assert machine.executed == 1
+    assert window.closed
+    assert closed_checkpoints == [machine]
+    assert closed_interfaces == [window.at_interfaces]
+    assert captured.keys() == {'diagnostic.json', 'reset-window.bin'}
+    for name, data in captured.items():
+        assert (tmp_path / name).read_bytes() == data
+    diagnostic = json.loads(captured['diagnostic.json'])
+    assert diagnostic['result'] == 'diagnostic_stop'
+    assert diagnostic['error'] == 'Independent second-stage test blocker'
+    out, err = capsys.readouterr()
+    assert '[trap]' in out and f'Diagnostics: {tmp_path}' in out
+    assert err.strip() == 'OT-208 interrupted.'
+
+
+def test_ctrl_c_during_headless_execution_returns_interrupt_status(tmp_path, monkeypatch, capsys):
+    stub_machine(monkeypatch, 'a5' * 32)
+
+    def interrupt(machine, *args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.OT208Machine, 'run', interrupt)
+    assert cli.main(arguments(tmp_path)) == 130
+    assert capsys.readouterr().err.strip() == 'OT-208 interrupted.'
 
 
 def test_cli_host_preferences_are_separate_from_hardware_profile(tmp_path, monkeypatch):
