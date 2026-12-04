@@ -113,11 +113,15 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
             and set(record) == {'address', 'width', 'value', 'pc', 'proof'},
             'the actual queued-' + kind + ' record is not its exact native H16 output')
         proof = record.get('proof')
-        waiting = self._waiting_view()
         expected = dict(keytone_request_sha256=_digest(self._request),
             keytone_sleep_call_sha256=_digest(self._sleep_call),
             keytone_request_write_ordinal=self._request['write_ordinal'])
         if kind == 'zero':
+            observed = self._request['write_ordinal']
+            if isinstance(proof, dict) and 'keytone_observed_write_count' in proof:
+                observed = proof['keytone_observed_write_count']
+                expected['keytone_observed_write_count'] = observed
+            waiting = self._waiting_view(observed)
             expected['source_analog_history_sha256'] = _digest(source)
             expected['predecessor_history_sha256'] = _digest((waiting, self._low2(), self._wt(),
                 self._vbi(), self._fir(), self._cycle(), self._operation(), self._afe()))
@@ -435,8 +439,11 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
                    'continuous accepted-write observation was lost or this token was invalidated')
         else:
             proof = self._vbi()['captured_request']['proof']
+            same_parameters = (state.get('audio_map_sha256') == proof['audio_map_sha256']
+                if 'audio_map_sha256' in proof
+                else state.get('full_known_words_sha256') == proof['sherif_known_words_sha256'])
             _guard(total >= proof['native_prefix_final_write_count']+len(SETUP_WRITES)
-                and state.get('full_known_words_sha256') == proof['sherif_known_words_sha256']
+                and same_parameters
                 and state.get('known_word_count') == proof.get('sherif_known_word_count')
                 and total > self._first_keytone()['request']['write_ordinal'],
                 'new setup must follow the third838 absolute cursor and actual same-parameter MCU map')

@@ -2076,7 +2076,7 @@ class OT208Machine(CoreMachine):
                 memory_read=self.read, registers=lambda n: self.cpu.reg(n),
                 authored_word=lambda: (self.board.sherif.known_words.get(0x5800041C),
                     self.board.sherif.word_known_mask(0x5800041C)),
-                sherif_snapshot=self.board.sherif.snapshot,
+                sherif_snapshot=lambda: self.board.sherif.snapshot(audio_scope=True),
                 sherif_write_count=lambda: self.board.sherif.counts['writes'],
                 third_vbi_snapshot=self.vbi_third_audio_notification.snapshot,
                 third_operation_snapshot=self.opaque_third_afe_audio_operation_reassert.snapshot,
@@ -4190,15 +4190,22 @@ class OT208Machine(CoreMachine):
         ack = self.virtual_initial_playback_ack
         return ack.snapshot() if ack is not None else None
 
-    def receive_audio_stop_snapshot(self, *, current=False):
+    def receive_audio_stop_snapshot(self, *, current=False, second=False):
         """Actual WT request and MCU-word metadata."""
+        if second:
+            return receive_audio_stop_source_snapshot(self.virtual_second_wt_stop_service, second=True)
         if current:
             from .receive_menu_audio import sources
             return sources(self)
         return receive_audio_stop_source_snapshot(self.virtual_wt_stop_service)
 
-    def receive_audio_program_snapshot(self):
-        """Actual independent first-tone CPU-output metadata, never MMIO."""
+    def receive_audio_program_snapshot(self, *, third=False):
+        """Actual independent tone CPU-output metadata, never MMIO."""
+        if third:
+            return dict(stop=self.receive_audio_stop_snapshot(second=True),
+                fir=self.dsp_third_upsample_fir_copy.snapshot(),
+                med=self.afe_third_med_configuration_cycle.snapshot(),
+                vbi=self.vbi_third_audio_notification.snapshot())
         from .cold_first_tone_request import source_snapshot
         return source_snapshot(self)
 

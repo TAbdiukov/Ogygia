@@ -7,6 +7,10 @@ from .native_receive_job_cancellation import digest
 QUEUE = 0x45BAC
 PLAY, OFF = (0x08184AF9, 0x20040), (0x080D97F5, 0)
 STOP_KEY = 'runtime_shutdown_sha256'
+SECOND_QUEUED_OFF = (0x10, 0, 4, 3)
+SECOND_CONSUMED_OFF = (0, 0, 4, 4)
+SECOND_CALLBACKS = (*PLAY, *OFF, *PLAY, *OFF)
+THIRD_PENDING_PLAY = (0, 0, 5, 4)
 
 
 def require(ok, detail):
@@ -84,6 +88,74 @@ def stop(owner, source, *, consumed=False):
     for pc,size in ((0x080D9F48,0x54),(0x080D9740,0x40),(0x080D97F4,0x84)):
         owner._code(pc,size)
     return digest((request_hash,digest(enqueue)))
+
+
+def second_stop(owner, source, *, consumed=False):
+    """Join the periodic reader to the separate, fixed second WT stop."""
+    from .receive_pending_audio_off import _source, _prefix
+
+    address, last_event = _source(source, live=True, second=True, consumed=consumed)
+    header = SECOND_CONSUMED_OFF if consumed else SECOND_QUEUED_OFF
+    flags = bytes.fromhex('0001000101000000' if consumed else '0001000000000000')
+    state = b'\x02\0\x01\x64' if consumed else b'\x05\0\x01\x64'
+    require(last_event < owner._clock()
+        and queue(owner) == (*header, *SECOND_CALLBACKS, *([0] * 8))
+        and owner._ordinary(0x45B74, 8) == flags
+        and owner._ordinary(0xBB4C0, 1) == bytes([consumed])
+        and owner._ordinary(0x6B624, 4) == address.to_bytes(4, 'little')
+        and owner._ordinary(address, 4) == state
+        and owner._ordinary(address + 8, 0x20) == struct.pack('<8I', 0, 0, 0x7FFFFFFF,
+            0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
+        and owner._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1),
+        'the actual second OFF callback, live registered player or phase flags changed')
+    for pc, size in ((0x080D9F48, 0x54), (0x080D9740, 0x40), (0x080D97F4, 0x84)):
+        owner._code(pc, size)
+    return digest(_prefix(source))
+
+
+def pending_third_play(view, prior):
+    """Bind the pending fifth AM entry to the sealed third FIR/MED request."""
+    from . import third_tone_native_request
+    from .afe_med_configuration_cycle import CONFIGURATION, STEPS
+    from .receive_pending_audio_off import _prefix, _source
+
+    owner = view.owner
+    source = owner._audio_program(third=True)
+    stop_data, fir, med, vbi = (source[k] for k in ('stop', 'fir', 'med', 'vbi'))
+    handle, last_event = _source(stop_data, live=True, second=True, consumed=True, reopened=True)
+    request, descriptor = third_tone_native_request.from_fir(view, stop_data['service'], fir)
+    require(descriptor is not None
+        and matches(fir, dict(enabled=True, captured_halfwords=16, mcu_copy_stores_complete=True))
+        and len(fir['captured_writes']) == 16
+        and matches(med, dict(enabled=True, completed=True, mcu_configuration_reads=2,
+            mcu_configuration_writes=2, shared_configuration_word=0x900, shared_pending_operation_word=1,
+            initial_followup_request=descriptor))
+        and med['captured_accesses'] == [dict(direction=d, address=CONFIGURATION, width=2, value=v, pc=p)
+            for d, p, v in STEPS]
+        and matches(vbi, dict(mcu_notification_requests=0, pending_notification=False))
+        and last_event < owner._clock(),
+        'the native third FIR/MED must retain its sealed request after the actual second stop')
+    prefix = digest(_prefix(stop_data))
+    pending = digest((prefix, descriptor['evidence_sha256']))
+    require(isinstance(prior, dict) and (prior.get('refresh_pending_audio') == pending
+        or not view._stage and prior.get(STOP_KEY) == prefix and prior.get('audio_marker_omitted') is True),
+        'the queued third playback lost its preceding second-stop receive')
+    register_queue = (4, 3, 0x80500208, 0xFF, 0x80500208, 0,
+        0x80500208, 0xFF, 0x80500208, 0)
+    require(queue(owner) == (*THIRD_PENDING_PLAY, *SECOND_CALLBACKS, *PLAY, *([0] * 6))
+        and owner._ordinary(0x45B74, 8) == bytes.fromhex('0001000001000000')
+        and owner._ordinary(0x45B7C, 40) == struct.pack('<10I', *register_queue)
+        and owner._ordinary(0xBB4C0, 1) == b'\0'
+        and owner._ordinary(0x6B624, 4) == struct.pack('<I', handle)
+        and owner._ordinary(handle, 4) == b'\x03\0\x01\x64'
+        and owner._ordinary(handle + 0x14, 12) == struct.pack('<3I', 0x1C54C, 0x081B58D9, 0x1C9EC)
+        and owner._ordinary(0x1C9EC, 12) == struct.pack('<3I', 0x082929AC, 0x84, 1)
+        and third_tone_native_request.request_matches(view, request, descriptor)
+        and owner._ordinary(descriptor['ilm_address'], 16) == struct.pack('<4I', *descriptor['ilm_words']),
+        'the actual pending third playback lost its queue, registered player, MED packet or ILM')
+    owner._code(0x080D9740, 0x52)
+    owner._code(0x080D9F48, 0x54)
+    return pending
 
 
 def pending_play(owner, source):

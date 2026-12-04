@@ -45,6 +45,46 @@ directory containing `receive-refresh/post-01-idle.ppst`, and set
 the first refresh request, checks the original and new counters, and
 restores a retained state with the new command and input histories.
 
+### Second WT stop and the following keypad tone
+
+On unlocked no-SIM standby, opening the menu with OK and then pressing Down
+can reach the deferred H16 result read at `0818365E` from `50000110`
+while AM producer/consumer `4/3` owns a second OFF callback
+`080D97F5/0`. The first WT owner has already observed state 2. The
+second owner has issued its seven virtual test notifications and observed
+the native stop-flag clear and MCU control `3`. Its native `839` write
+and state 2 follow the actual dequeue at `4/4`. The receive reader can
+use its existing underflow request at either boundary, with the live queue
+and registered player tied to the second owner's history.
+
+The next overlap is AM `5/4`, which holds the native playback callback
+`08184AF9/20040` and the third playback's sealed FIR/MED packet and ILM.
+The pending register queue still contains its own zero. The reader checks
+that packet and the preceding second-stop receive receipt. The two native
+`838` notifications retain their full authored SHERIF map digests.
+Between them, the replay updates 16 halfwords in the paired receive frame
+tables while the playback map stays identical. Playback uses the
+frame-table-excluded digest for this comparison. Older notification
+receipts with only a full-map digest still require full-map equality.
+Native receive writes can also advance the continuously observed
+SHERIF cursor during MED's first Sleep2. The queued zero seals that
+actual cursor for validation at the following FF and Sleep2 return.
+
+The headless replay reproduces the old trap at the reported device tick
+`1822508595`. With the fix, it reaches the native Down callback (key
+`13`), redraws the menu, and continues scanning. Both sets of seven
+WT notifications remain separately spent. The existing second-tone
+idle/start policy supplies its original virtual inputs. The receive join and
+the bookkeeping changes add no notification, input credit, or guest write.
+
+For the shorter regression, set `OT208_SECOND_WT_RECEIVE_RUN` to the
+external directory containing `near-pre-second-838.ppst` and
+`near-second-off.json`, with the verified image in
+`OT208_UNLOCKED_FIRMWARE`. The archive begins before the second
+`838` store at CPU/device `216888098/945072288` with SHA-256
+`9082c4aaedcdf3eff2192dba0628b15d92b814b39979d715e2b73bdd13afd46c`.
+The regression runs both overlaps and round-trips the state after Down.
+
 ## Confirmed native boundary
 
 `runs/persistent-cancel-newjob-boundary-20261104-005056/pre-newjob-command.ppst`

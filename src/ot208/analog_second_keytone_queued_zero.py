@@ -200,7 +200,8 @@ class AnalogSecondKeytoneQueuedZeroRequest:
             and _sha(request.get('predecessor_history_sha256'))
             and pre.get('predecessor_history_sha256') == request['predecessor_history_sha256']
             and type(request.get('write_ordinal')) is int
-            and request['write_ordinal'] == keytone.get('observed_absolute_writes')
+            and type(keytone.get('observed_absolute_writes')) is int
+            and request['write_ordinal'] <= keytone['observed_absolute_writes']
             and _matches(keytone.get('idle_input'), dict(address=ADDRESS, width=2, value=0, pc=0x081880E6))
             and type(keytone['idle_input'].get('write_baseline')) is int
             and request['write_ordinal'] == keytone['idle_input']['write_baseline'] + 1
@@ -222,7 +223,8 @@ class AnalogSecondKeytoneQueuedZeroRequest:
             original_successor=0x2F5DC),
             'actual other task/current kernel or MED Sleep2 timer changed before the queued output')
         return dict(keytone_request_sha256=_digest(request), keytone_sleep_call_sha256=_digest(sleep),
-            keytone_request_write_ordinal=request['write_ordinal'], source_analog_history_sha256=_digest(analog),
+            keytone_request_write_ordinal=request['write_ordinal'],
+            keytone_observed_write_count=keytone['observed_absolute_writes'], source_analog_history_sha256=_digest(analog),
             predecessor_history_sha256=_digest((keytone, low2, wt, vbi, fir, med, operation, afe)))
 
     def write_override(self, address, width, value, *, pc, sp=None):

@@ -14,6 +14,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 
 TAG = 'job2-first-wt-pending-off-v1'
 SOURCE_TAG = 'actual-first-wt-pending-off-source-v1'
+SECOND_SOURCE_TAG = 'actual-second-wt-off-source-v1'
 SOURCE_KEYS = {'tag', 'service', 'pre', 'authored_control'}
 PROOF_KEYS = {'tag', 'job_serial', 'logical_serial', 'captured_device_tick', 'first_sp',
     'object_address', 'source', 'source_sha256', 'source_prefix_sha256', 'flags_hex',
@@ -45,46 +46,56 @@ def _fields(row, expected):
     return type(row) is dict and all(type(row.get(k)) is type(v) and row[k] == v for k, v in expected.items())
 
 
-def source_snapshot(service):
-    """Copy the real first owner and authoritative MCU word; never read MMIO."""
+def source_snapshot(service, *, second=False):
+    """Copy the selected fixed WT owner's real source and authoritative MCU word."""
     from .virtual_wt_stop_service import VirtualWTStopService, CONTROL
     if service is None:
         return None
-    _guard(type(service) is VirtualWTStopService, 'source is not the independent first WT owner')
+    owner = VirtualWTStopService
+    if second:
+        from .virtual_second_wt_stop_service import VirtualSecondWTStopService
+        owner = VirtualSecondWTStopService
+    _guard(type(service) is owner, 'source is not the selected independent WT owner')
     pre = deepcopy(service._pre)
     if pre is not None:
         pre['registers'] = list(pre['registers'])
     word = service._word(CONTROL)
     _guard(type(word) in (tuple, list) and len(word) == 2 and all(type(n) is int for n in word),
         'authoritative MCU control metadata is unavailable')
-    return dict(tag=SOURCE_TAG, service=service.snapshot(), pre=pre, authored_control=list(word))
+    return dict(tag=SECOND_SOURCE_TAG if second else SOURCE_TAG, service=service.snapshot(),
+        pre=pre, authored_control=list(word))
 
 
-def _source(source, *, live):
-    _guard(type(source) is dict and set(source) == SOURCE_KEYS and source.get('tag') == SOURCE_TAG,
-        'actual first-owner source is missing or malformed')
+def _source(source, *, live, second=False, consumed=False, reopened=False):
+    tag = SECOND_SOURCE_TAG if second else SOURCE_TAG
+    _guard(type(source) is dict and set(source) == SOURCE_KEYS and source.get('tag') == tag,
+        'actual fixed-stop source is missing or malformed')
     state, pre, control = (source[k] for k in ('service', 'pre', 'authored_control'))
     _guard(_fields(state, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
         recorded_native_stop_requests=1, issued_notifications=7, completed_native_tick_events=7,
         event_stage=7, sequence_pending=False)) and state.get('next_deadline') is None,
-        'the seven continuously observed first-stop notifications must be complete')
+        'the seven continuously observed stop notifications must be complete')
     request = state.get('request')
     _guard(type(pre) is dict and type(pre.get('registers')) is list and len(pre['registers']) == 16
         and all(_int(n, 0, 0xFFFFFFFF) for n in pre['registers'])
         and _int(pre.get('device_tick')) and _int(pre.get('kernel_tick'), 0, 0xFFFFFFFF),
-        'the first native pre-store registers and clock receipt are missing')
+        'the native pre-store registers and clock receipt are missing')
     registers = pre['registers']; address = registers[4]
+    request_source = ('continuously-observed-second-native-store' if second
+                      else 'continuously-observed-native-store')
     _guard(_int(address, 4, 0x100000 - 0x34) and not address & 3
         and all(registers[n] == value for n, value in ((0, 1), (5, 0x1C54C), (6, 0),
             (7, 0x082482D8), (13, 0x27FE4), (15, 0x080E90CE)))
-        and _fields(request, dict(source='continuously-observed-native-store', address=address + 1,
+        and _fields(request, dict(source=request_source, address=address + 1,
             width=1, value=1, pc=0x080E90CE, frame_sp=0x27FE4))
         and request.get('parents') == pre.get('parents') and type(pre.get('parents')) is dict
         and _int(request.get('store_device_tick')) and _int(request.get('commit_device_tick'))
         and request['store_device_tick'] == pre['device_tick'] <= request['commit_device_tick'],
-        'native first-stop request lost its actual pre-store object/caller/parent source')
+        'native stop request lost its actual pre-store object/caller/parent source')
     parents = pre['parents']
-    _guard(set(parents) == {'initial_ack_request', 'initial_ack_input', 'afe', 'vbi', 'analog'}
+    required_parents = ({'first_stop', 'first_keytone', 'initial_reply', 'afe', 'vbi', 'analog'} if second
+                        else {'initial_ack_request', 'initial_ack_input', 'afe', 'vbi', 'analog'})
+    _guard(set(parents) == required_parents
         and all(type(value) is str and len(value) == 64
             and all(c in '0123456789abcdef' for c in value) for value in parents.values()),
         'actual initial reply and CPU-output predecessor digests are incomplete')
@@ -105,9 +116,15 @@ def _source(source, *, live):
         previous = event['device_tick']
     _guard(type(control) is list and len(control) == 2 and all(type(n) is int for n in control),
         'authoritative control metadata is untyped')
-    _guard(control == [3, 0xFFFF] and state.get('invalidating_stop_write') is None
-        and state.get('captured_pending_vbi839') is None and state.get('native_state2_observed') is False,
-        'the captured source must precede native shutdown dequeue/state2 and retain authored control3')
+    vbi = state.get('captured_pending_vbi839')
+    invalidation = state.get('invalidating_stop_write')
+    _guard(control == [3, 0xFFFF]
+        and (_fields(invalidation, dict(address=address + 1, width=1, value=0, pc=0x080E8F50))
+             if reopened else invalidation is None)
+        and state.get('native_state2_observed') is consumed
+        and (_fields(vbi, dict(address=0x80320004, width=2, value=0x839, pc=0x080D9844))
+             if consumed else vbi is None),
+        'the captured stop must match the native OFF phase and retain authored control3')
     return address, previous
 
 

@@ -282,7 +282,12 @@ def read(owner, address, width, *, pc, sp, r2=None):
     pending_off = voice = runtime_stop = None
     if (active, flags) == (2, 0x1002):
         am = words(owner, 0x45BAC, 12)
-        if am[:4] == (0x10, 0, 4, 3) and am[10:12] == (0x08184E05, 0):
+        if am[:4] == receive_menu_audio.SECOND_QUEUED_OFF and am[10:12] == receive_menu_audio.OFF:
+            runtime_stop = receive_menu_audio.second_stop(owner, owner._audio_stop(second=True))
+            if stage:
+                require(prior.get(receive_menu_audio.STOP_KEY) == runtime_stop,
+                    'the second queued OFF changed during its receive triplet')
+        elif am[:4] == (0x10, 0, 4, 3) and am[10:12] == (0x08184E05, 0):
             voice = pending_voice(owner, am)
         elif am[3] >= 4:
             source = owner._audio_stop(current=True)
@@ -293,18 +298,25 @@ def read(owner, address, width, *, pc, sp, r2=None):
     stopped = pending_start = None
     if (active, flags) == (0, 2) and (rows == 2 or prior is not None and (
             'refresh_stopped_audio' in prior or receive_menu_audio.STOP_KEY in prior)):
-        source = owner._audio_stop(current=True)
-        if source is not None:
-            runtime_stop = receive_menu_audio.stop(owner, source, consumed=True)
-            if prior is not None and receive_menu_audio.STOP_KEY in prior:
-                require(prior[receive_menu_audio.STOP_KEY] == runtime_stop,
-                    'the current menu OFF changed during its receive overlap')
+        if words(owner, receive_menu_audio.QUEUE, 4) == receive_menu_audio.SECOND_CONSUMED_OFF:
+            runtime_stop = receive_menu_audio.second_stop(owner, owner._audio_stop(second=True), consumed=True)
         else:
-            stopped = stopped_audio(view, prior)
+            source = owner._audio_stop(current=True)
+            if source is not None:
+                runtime_stop = receive_menu_audio.stop(owner, source, consumed=True)
+            else:
+                stopped = stopped_audio(view, prior)
+        if runtime_stop is not None and prior is not None and receive_menu_audio.STOP_KEY in prior:
+            require(prior[receive_menu_audio.STOP_KEY] == runtime_stop,
+                'the current menu OFF changed during its receive overlap')
     if (active, flags) == (2, 2):
         source = owner._audio_stop(current=True)
-        pending_start = (receive_menu_audio.pending_play(owner, source) if source is not None
-            else pending_audio_start(view, prior))
+        if source is not None:
+            pending_start = receive_menu_audio.pending_play(owner, source)
+        elif words(owner, receive_menu_audio.QUEUE, 4) == receive_menu_audio.THIRD_PENDING_PLAY:
+            pending_start = receive_menu_audio.pending_third_play(view, prior)
+        else:
+            pending_start = pending_audio_start(view, prior)
     now = owner._clock()
     timing = owner._input_timing()
     frame = now // 32 // 5000

@@ -119,12 +119,12 @@ class AnalogSecondKeytoneQueuedFFRequest:
             'the preceding zero proof belongs to another native request/wait or lacks captured provenance')
         # Compare the actual zero's immutable proof with its current predecessors.
         # No owner history is edited, reset, accepted or reconstructed here.
-        _guard(type(keytone.get('observed_absolute_writes')) is int
-            and keytone['observed_absolute_writes'] >= request['write_ordinal'],
-            'the continuously observed native write cursor regressed before this FF')
-        # The zero guard required its live cursor to equal this actual request
-        # ordinal. Later unrelated accepted writes remain in the live owner.
-        zero_keytone = dict(keytone, observed_absolute_writes=request['write_ordinal'])
+        zero_cursor = proof.get('keytone_observed_write_count', request['write_ordinal'])
+        _guard(type(keytone.get('observed_absolute_writes')) is int and type(zero_cursor) is int
+            and request['write_ordinal'] <= zero_cursor <= keytone['observed_absolute_writes'],
+            'the continuously observed write cursor at zero regressed or is missing')
+        # Compare the zero's sealed history at its actual observed cursor.
+        zero_keytone = dict(keytone, observed_absolute_writes=zero_cursor)
         parents = (keytone, low2, wt, vbi, fir, med, operation, afe)
         _guard(_digest((zero_keytone, *parents[1:])) == proof['predecessor_history_sha256'],
                'the previously proved zero predecessors changed before this FF')

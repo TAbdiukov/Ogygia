@@ -10,6 +10,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .sherif import audio_map_digest
 from .wt_stop_object import followup_object
 from .cold_first_tone_request import from_fir as cold_med_request,request_matches
 from .vbi_pending_audio_notification import PORT, STORE_PC, FRAME_SP, IDLE_ROW, CODE_WINDOWS, PREFIX_OUTPUTS
@@ -211,7 +212,8 @@ class VBISecondAudioNotification:
         _guard(type(writes) is int and writes >= 9 and type(words.get(0x5800041C)) is int and words[0x5800041C] == 3,
                'the actual absolute output cursor or retained MCU control3 changed; no virtual0/2 is authority')
         return dict(native_parameter_prefix=prefix, sherif_known_words_sha256=digest,
-                    sherif_known_word_count=len(words), native_prefix_final_write_count=writes,
+                    audio_map_sha256=audio_map_digest(words), sherif_known_word_count=len(words),
+                    native_prefix_final_write_count=writes,
                     retained_mcu_playback_control=3)
 
     def write_override(self, address, width, value, *, pc, sp=None):

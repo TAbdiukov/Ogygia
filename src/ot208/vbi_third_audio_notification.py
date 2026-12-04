@@ -5,6 +5,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .sherif import audio_map_digest
 from .vbi_second_audio_notification import VBISecondAudioNotification, COPIES, _digest
 from .vbi_pending_audio_notification import PORT, STORE_PC, FRAME_SP, IDLE_ROW, CODE_WINDOWS, PREFIX_OUTPUTS
 from .dsp_upsample_fir_copy import DESTINATION, SOURCE, STORE_PC as FIR_STORE_PC
@@ -217,14 +218,17 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
             and type(v) is int and 0 <= v <= 0xFFFF for a, v in words.items()),
             'the full known MCU-authored map is missing or ill-typed')
         digest = hashlib.sha256(b''.join(struct.pack('<IH', a, v) for a, v in sorted(words.items()))).hexdigest()
-        # Repeating the same clip legitimately restores the SAME213 values. A
-        # changed map is not freshness: native parents, suffix and cursors are.
+        # The receive job updates the native frame tables between playbacks.
+        # Older proofs contain only the full map digest and still require equality.
+        audio_digest = audio_map_digest(words)
+        same_parameters = (previous['audio_map_sha256'] == audio_digest if 'audio_map_sha256' in previous
+            else previous.get('sherif_known_words_sha256') == digest)
         _guard(type(state.get('known_word_count')) is int and state['known_word_count'] == len(words)
             and state.get('full_known_words_sha256') == digest
+            and _sha(previous.get('sherif_known_words_sha256'))
             and type(previous.get('sherif_known_word_count')) is int
-            and previous['sherif_known_word_count'] == len(words)
-            and previous.get('sherif_known_words_sha256') == digest,
-            'the actual full map differs from its authoritative or retained same-parameter proof')
+            and previous['sherif_known_word_count'] == len(words) and same_parameters,
+            'the actual map differs from its authoritative or retained same-parameter proof')
         row = struct.unpack_from('<3H', self._image, IDLE_ROW - 0x08000000)
         prefix, recent_prefix = [], []
         for n, (address, value, pc) in enumerate(PREFIX_OUTPUTS):
@@ -248,7 +252,7 @@ class VBIThirdAudioNotification(VBISecondAudioNotification):
             and type(words.get(0x5800041C)) is int and words[0x5800041C] == 3,
             'fresh absolute MCU output cursor or retained control3 changed; no reply0/2 is authority')
         return dict(native_parameter_prefix=prefix, sherif_known_words_sha256=digest,
-            sherif_known_word_count=len(words), native_prefix_final_write_count=writes,
+            audio_map_sha256=audio_digest, sherif_known_word_count=len(words), native_prefix_final_write_count=writes,
             previous_prefix_final_write_count=old_cursor, retained_mcu_playback_control=3)
 
     def write_override(self, address, width, value, *, pc, sp=None):
