@@ -125,7 +125,7 @@ def lifecycle(monkeypatch, tmp_path):
             self.profile = kwargs['profile']
             self.model_id = 'alcatel-ot715'
             self.at_interfaces = None
-            self.display = SimpleNamespace(capture_if_dirty=self.capture)
+            self.display = SimpleNamespace(capture_if_dirty=self.capture, frames={})
             self.keypad = object()
             self.sim_card = SimpleNamespace(inserted=kwargs['profile'].sim_inserted,
                                             operator_name=kwargs['profile'].sim_operator_name)

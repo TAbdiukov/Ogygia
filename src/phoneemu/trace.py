@@ -64,6 +64,7 @@ class Trace:
         self.counts = Counter()
         self.suppressed = Counter()
         self.categories = set(categories.split(",")) if categories else None
+        self.on_lcd_frame = None
 
     def __call__(self, category, event, **fields):
         self.seq += 1
@@ -77,6 +78,8 @@ class Trace:
             self.file.write(json.dumps(row, sort_keys=True) + "\n")
         if category in {"assertion", "bootstrap", "poll"} or event in {"trap", "milestone", "create_task"}:
             print_trace_event(category, event, fields)
+        if category == "lcd" and event == "frame" and self.on_lcd_frame is not None:
+            self.on_lcd_frame(fields)
 
     def close(self):
         self.file.close()

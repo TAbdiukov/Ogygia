@@ -26,6 +26,7 @@ def stub_machine(monkeypatch, digest):
             self.board = SimpleNamespace(remap_state=0)
             self.cpu = SimpleNamespace(reg=lambda register: 0x100)
             self.frames = []
+            self.display = SimpleNamespace(last_frame=None)
             self.executed = 0
             instances.append(self)
 

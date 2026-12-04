@@ -96,6 +96,12 @@ load. This is the configured host mapping. Matrix and shared on-screen
 contacts have verified native routes, while general physical keyboard
 acceptance remains open. [Host controls](shared-host-window.md) · [Native key map](unlocked-keypad-mapping.md)
 
+The command line reports display transitions such as
+`[OT208] Display: No-SIM Home -> No-SIM menu` in both windowed and headless
+runs. It reads the native screen ID when a frame changes. Unidentified
+screens appear by ID, and successive redraws of the same screen produce
+no additional notice.
+
 The unlocked firmware offers an opt-in **Emulation → Optimizations** slider.
 The presets select English, switch **Auto keylock** off and increase the
 interactive execution batch when the user is not holding a phone key.

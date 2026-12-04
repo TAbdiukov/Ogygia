@@ -102,6 +102,13 @@ restores the settings managed by the profile to the supplied image's values.
 For a one-session override, use `--startup-settings optimized-first` (also
 available headlessly). See [native startup settings](startup-optimizations.md).
 
+The command line reports display transitions such as
+`[OT715] Display: Home -> Main menu` in both windowed and headless runs.
+It follows changed frames and uses the active native view descriptor.
+The Tools and Settings labels also use the native list entries because both
+lists share one view ID. Unidentified views appear by ID. Redrawing the
+current view does not produce another notice.
+
 **Enable Cyberpoint game** is in the **Hacks** section above **Save states** in
 the **Emulation** menu. It adds the embedded game to Games and starts off.
 Changing it restarts the phone and retains storage.

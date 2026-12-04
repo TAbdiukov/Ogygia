@@ -104,14 +104,14 @@ def test_failed_shared_load_keeps_the_old_phone_and_native_capture(tmp_path, mon
     assert len(list((tmp_path / 'frames').glob('*/frames.jsonl'))) == 1
 
 
-def test_loading_a_saved_locked_logo_cannot_resume_its_shelved_boot(tmp_path, monkeypatch):
+def test_loading_a_saved_locked_logo_cannot_resume_its_shelved_boot(tmp_path, monkeypatch, capsys):
     machines = stub_machine(monkeypatch, FIRMWARE_SHA256)
     windows = install_window(monkeypatch, [None, 'load_state_requested', 'close'])
     from phoneemu.savestates import SlotStore
     monkeypatch.setattr(SlotStore, 'path', property(lambda self: tmp_path / 'slot1.ppst'))
     def restore(machine, path):
         other = type(machine)(path, machine.profile, trace=None, stop_at=None)
-        other.display = SimpleNamespace(last_frame=object())
+        other.display = SimpleNamespace(last_frame=SimpleNamespace(metadata={'canvas_sha256': 'saved-frame'}))
         return other
     monkeypatch.setattr(cli, 'load_state', restore)
     assert cli.main(arguments(tmp_path, window=True)) == 0
@@ -121,6 +121,7 @@ def test_loading_a_saved_locked_logo_cannot_resume_its_shelved_boot(tmp_path, mo
     assert window.rebindings == [machines[1]] and window.gates == [False, False]
     assert window.savestates.machine is machines[1]
     assert json.loads((tmp_path / 'diagnostic.json').read_text())['support_limit'] == cli.LOCKED_SUPPORT_LIMIT
+    assert capsys.readouterr().out.count('[OT208] Display: No frame -> Startup logo') == 1
 
 
 @pytest.mark.parametrize('name', ['trace.jsonl', 'diagnostic.json', 'low-ram.bin', 'reset-window.bin'])
@@ -172,7 +173,7 @@ def test_host_rebind_failure_keeps_execution_window_and_store_on_one_paused_phon
     monkeypatch.setattr(SlotStore, 'path', property(lambda self: tmp_path / 'slot1.ppst'))
     def restore(machine, path):
         other = type(machine)(path, machine.profile, trace=None, stop_at=None)
-        other.display = SimpleNamespace(last_frame=object())
+        other.display = SimpleNamespace(last_frame=SimpleNamespace(metadata={'canvas_sha256': 'saved-frame'}))
         return other
     monkeypatch.setattr(cli, 'load_state', restore)
     def fail_after_partial_rebind(self, machine):

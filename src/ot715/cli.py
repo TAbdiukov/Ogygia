@@ -9,6 +9,7 @@ import stat
 import time
 from dataclasses import replace
 from pathlib import Path
+from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
 from phoneemu import startup_settings as startup_prefs
@@ -16,6 +17,7 @@ from phoneemu.trace import Trace
 from phoneemu.artifacts import device_artifact_root
 from .machine import OT715Machine
 from .display import OT715Window
+from .display_views import display_view
 from .profile import load_profile
 from . import startup_settings
 
@@ -232,6 +234,13 @@ def _main(argv=None):
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram,
                               audio_config={'enabled': not args.mute, 'playback': not args.headless,
                                             **({'volume': args.volume} if args.volume is not None else {})})
+        display = DisplayTransitions('OT715', display_view)
+
+        def report_frame(fields):
+            if fields['display'] == 'main' and fields['changed']:
+                display.observe(machine, fields['digest'])
+
+        trace.on_lcd_frame = report_frame
         startup_settings.arm(machine, startup_mode)
         machine.configure_host(host_settings)
         interfaces = ATInterfaceManager(machine, host_settings)
@@ -296,6 +305,9 @@ def _main(argv=None):
                         if ui is not None:
                             ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
+                        frame = machine.display.frames.get('main')
+                        if frame is not None:
+                            display.observe(machine, frame.digest)
                         dispose(old)
                         stopped_reason = None
                         powered_off = False
@@ -454,6 +466,7 @@ def _main(argv=None):
             else:
                 shutdown_succeeded = not errors
         finally:
+            trace.on_lcd_frame = None
             trace.close()
     print(json.dumps(dict(result=result, milestones=summary.get('milestones', {}),
                           output_directory=str(output.resolve())), indent=2))

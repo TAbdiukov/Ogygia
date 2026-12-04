@@ -11,6 +11,7 @@ import uuid
 import time
 
 from phoneemu import startup_settings as startup_prefs
+from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
 from phoneemu.host_actions import show_action_error
@@ -18,6 +19,7 @@ from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
 from . import startup_settings
+from .display_views import display_view
 from .firmware import is_original
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
@@ -307,8 +309,11 @@ def _main(argv=None, *, retain_machine=None):
         args.output.mkdir(parents=True, exist_ok=True)
         frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
         categories = set(args.trace.split(','))
+        display = DisplayTransitions('OT208', display_view)
         with (args.output / 'trace.jsonl').open('w', encoding='utf8') as stream:
             def trace(category, event, **fields):
+                if category == 'lcd' and event == 'native_frame':
+                    display.observe(machine, fields['canvas_sha256'])
                 if not stream.closed and (category in categories or 'all' in categories):
                     stream.write(json.dumps(dict(category=category, event=event, **fields)) + '\n')
                     if category == 'assertion' and event == 'native_two_task_message_exchange':
@@ -374,6 +379,9 @@ def _main(argv=None, *, retain_machine=None):
                 # A saved logo must not resume the shelved original-image boot.
                 if locked_logo_cap:
                     machine.stop_at = 'first_native_frame'
+                frame = machine.display.last_frame
+                if frame is not None:
+                    display.observe(machine, frame.metadata['canvas_sha256'])
                 trace('boot', 'host_state_loaded', path=str(args.load_state), startup=True)
             storage_error = None
             last_storage_flush = time.monotonic()
@@ -548,6 +556,9 @@ def _main(argv=None, *, retain_machine=None):
                                         window.set_input_enabled(False)
                                         _save_diagnostic(machine, diagnostic, args.output, profile)
                                         report_locked_logo()
+                                frame = machine.display.last_frame
+                                if frame is not None:
+                                    display.observe(machine, frame.metadata['canvas_sha256'])
                                 trace('boot', 'host_state_loaded', path=str(states.path), startup=False)
                                 if locked_logo_cap:
                                     window.set_status(LOCKED_WINDOW_STATUS if stopped else STARTING_WINDOW_STATUS)
