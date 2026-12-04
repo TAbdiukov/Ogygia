@@ -10,6 +10,7 @@ from .resources import FLASH_BASE
 BOUNDARY = 0x03DE0D28
 BOOT_CALLER = 0x03DAD699
 READ, WRITE = 0x03C127C6, 0x03C12968
+SET_INPUT_FLAG = 0x03DD99A6
 CURRENT_TASK, UI_ENTRY = 0x25D4, 0x03DF07DD
 SCRATCH_SIZE = 16
 
@@ -18,9 +19,11 @@ SCRATCH_SIZE = 16
 SETTINGS = (
     (0x622B, b'\x01', b'\x01'),  # Explicit language selection
     (0x6205, b'\x90', b'\x04'),  # Chinese S / English
+    (0x62C5, b'\x00', b'\x01'),  # Native input selector uses 62C6 / 62C7
+    (0x62C6, b'\x01', b'\x00'),  # PinYin / cleared by Latin
+    (0x62C7, b'\x00', b'\x00'),  # Latin on the alternate input selector
     (0x6277, b'\x01', b'\x00'),  # Automatic / Manual keypad lock
     (0xB100, bytes((15, 13, 11, 17, 14)), bytes((11, 17, 13, 15, 14))),
-    (0xB103, b'\x01', b'\x00'),  # Games Sound
 )
 
 
@@ -115,3 +118,6 @@ class StartupSettings:
                 raise Trap(f'OT715 startup record {selector:#06x} write returned {status:#x}')
             m.trace('host', 'startup_setting_queued', selector=selector,
                     previous=current.hex(), value=target.hex())
+        # The firmware initializes this flag before our hook. Refresh it
+        # through the same native setter used when closing the Input mode menu.
+        yield SET_INPUT_FLAG, (int(self.original),)

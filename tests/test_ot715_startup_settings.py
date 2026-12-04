@@ -28,7 +28,7 @@ def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path)
         pytest.skip('Set OT715_FIRMWARE to the external raw image')
     storage = tmp_path / 'phone.nv'
 
-    def boot(mode, ticks):
+    def boot(mode, ticks, input_flag):
         directory = tmp_path / mode
         trace = Trace(directory, 'host')
         machine = OT715Machine(firmware, profile=OT715Profile(sim_inserted=True), trace=trace,
@@ -40,6 +40,7 @@ def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path)
             arm(machine, mode)
             assert machine.run(ticks) == 'budget_exhausted'
             assert machine._startup_settings is None
+            assert machine.read(0x030D51D1, 1) == input_flag
             assert machine.flash.save()
         finally:
             dispose(machine)
@@ -48,13 +49,15 @@ def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path)
         return {row['selector']: (row['previous'], row['value']) for row in rows
                 if row['event'] == 'startup_setting_queued'}
 
-    changes = boot(load_preferences(tmp_path / 'startup-settings.json'), 11500)
+    changes = boot(load_preferences(tmp_path / 'startup-settings.json'), 11500, b'\x00')
     assert changes[0x6205] == ('90', '04')
     assert changes[0x6277] == ('01', '00')
+    assert changes[0x62C5] == ('00', '01')
+    assert changes[0x62C6] == ('01', '00')
     assert changes[0xB100] == ('0f0d0b110e', '0b110d0f0e')
-    assert changes[0xB103] == ('01', '00')
+    assert 0xB103 not in changes  # Games Sound remains a guest preference.
     # Original defaults must observe the preceding bytes via the genuine
     # reader after opening only the committed NOR file from the first boot.
-    assert boot('original-always', 2900) == {
+    assert boot('original-always', 2900, b'\x01') == {
         selector: (optimized, original) for selector, (original, optimized) in changes.items()
     }

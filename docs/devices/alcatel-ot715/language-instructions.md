@@ -8,6 +8,8 @@ From the phone's main screen:
 
 **Strongly recommended:** also set **Tools → Settings → Input mode** to
 **Latin**. Changing the display language is a separate choice from text input.
+The [optimized startup profile](startup-optimizations.md) selects English
+and Latin together.
 
 Use the clicked phone digits, since the default PC numpad follows phone geometry.
 Wait for each screen to finish opening. Other languages can be selected with
@@ -30,15 +32,10 @@ Ignored captures and machine-readable evidence are under
 `artifacts/shared/menu-guides-20261005/shortcut-probe.json`; these continuation
 trials establish shortcuts, not a new fresh-reset persistence result.
 
-The Input mode route was checked against the original image on 2026-10-06.
-The native Settings cycle includes entry85 (parent24), title resource0255,
-action2E, following Dictionary. In the captured SIM-present list above it is
-the sixth visible item. Executing the unchanged native English text decoder
-`03E53458` with external tag74 data returns `Input mode` for0255 and `Latin`
-for0236. The original action switch maps2E to its native group5D. This verifies
-the menu name and available wording; no additional numeric shortcut or Input
-mode persistence result is claimed. The private decoder evidence is under
-`artifacts/devices/alcatel-ot715/language-guide-20261006/input-mode-native-text.json`.
+**Input mode** is the sixth Settings item in the verified SIM-present menu.
+With PinYin checked, press **Up → Enter → Backspace (C)** to select and save
+Latin. The original menu writes the Input mode records on exit.
+[Native record evidence](startup-optimizations.md#native-evidence)
 
 **Phone → Change language** displays these instructions inside the emulator;
 it sends no keys or settings to the phone. The bundled guide is kept separately
