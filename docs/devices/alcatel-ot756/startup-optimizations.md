@@ -1,8 +1,9 @@
 # OT-756 startup optimizations
 
 Open **Emulation** and click a mark or drag the slider under **Optimizations**.
-The thumb snaps to one of the four marks. With no saved preference, it starts
-at the third mark, **Optimized defaults on first startup only**.
+The thumb snaps to one of the four marks. With no saved mode, including a
+missing preference file or an empty JSON object, it starts at the third
+mark, **Optimized defaults on first startup only**.
 With the slider focused, use Left and Right to move between its four stops.
 Choose **Apply** or press Enter on the slider to save the selection.
 The two every-startup positions show **Yes** and **No** in the same menu

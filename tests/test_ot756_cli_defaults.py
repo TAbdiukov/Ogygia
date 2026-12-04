@@ -72,6 +72,7 @@ def test_default_runtime_profile_and_sim_are_separate_constructor_inputs(launch,
     machine, = launch.machines
     assert machine.profile == load_runtime_profile()
     assert machine.options['sim_inserted'] is inserted
+    assert launch.startup == ['optimized-first']
     manifest = json.loads((launch.output / 'run-manifest.json').read_text())
     assert manifest['profile'] == machine.profile.snapshot()
     assert 'sim_inserted' not in manifest['profile']
@@ -99,10 +100,19 @@ def test_positive_headless_budget_retains_single_native_run_and_exit2(launch, bu
     assert json.loads((launch.output / 'run-manifest.json').read_text())['status'] == 'BUDGET_EXHAUSTED'
 
 
-def test_headless_loads_selected_optimization_mode(launch):
-    startup_settings.save_preferences(launch.preferences, 'optimized-always')
+@pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
+def test_empty_startup_preferences_use_first_startup_default(launch, headless):
+    launch.preferences.write_text('{}', encoding='utf8')
+    options = ['--headless'] if headless else []
+    assert cli.main(launch.arguments + options) == (2 if headless else 0)
+    assert launch.startup == ['optimized-first']
+
+
+@pytest.mark.parametrize('mode', ('no-action', 'original-always', 'optimized-always'))
+def test_headless_loads_selected_optimization_mode(launch, mode):
+    startup_settings.save_preferences(launch.preferences, mode)
     assert cli.main(launch.arguments + ['--headless']) == 2
-    assert launch.startup == ['optimized-always']
+    assert launch.startup == [mode]
 
 
 @pytest.mark.parametrize('headless', [False, True])

@@ -79,9 +79,9 @@ def load_preferences(path):
     if type(settings) is dict and set(settings) == {'mode'}:
         return validate_mode(settings['mode'])
     legacy = {'english', 'latin', 'static_images', 'light_grey', 'no_screensaver'}
-    if (type(settings) is dict and settings and settings.keys() <= legacy
+    if (type(settings) is dict and settings.keys() <= legacy
             and all(type(value) is bool for value in settings.values())):
-        # A subset of former options cannot opt the user into the whole pack.
+        # Empty and legacy preferences contain no explicit mode selection.
         return DEFAULT_MODE
     raise ValueError('Invalid OT756 startup settings preferences')
 
