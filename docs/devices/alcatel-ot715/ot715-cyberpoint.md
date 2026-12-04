@@ -1,13 +1,13 @@
 # OT-715 Cyberpoint Games hack
 
-**Enable Cyberpoint game**, directly in **Emulation** under the **Hack** section,
+**Enable Cyberpoint game**, directly in **Emulation** under the **Hacks** section,
 exposes Cyberpoint as a visible choice in the supported OT-715 firmware's game
 chooser. Select Cyberpoint and
 press OK to open its native menu. Changing this
 option resets the phone through its original reset vector and retains committed
 phone storage and SIM files.
 The option is off by default and can be disabled through the same menu.
-The Hack heading and option appear only for OT-715; LG's Emulation menu does
+The Hacks heading and option appear only for OT-715; LG's Emulation menu does
 not include them. The heading is not an action or a separate window/submenu.
 Headless runs can select it in the OT hardware profile with
 `{"enable_cyberpoint": true}`.

@@ -229,8 +229,9 @@ def test_cyberpoint_hack_is_opt_in_and_checkmark_follows_successful_machine(wind
     assert window.hack_enabled == {'cyberpoint': False}
     open_hacks(window)
     rect = window.hack_items['cyberpoint']
-    post(window, window.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
-    post(window, window.pg.MOUSEBUTTONUP, button=1, pos=rect.center)
+    detail_pos = (rect.left + 48, rect.bottom - 10)
+    post(window, window.pg.MOUSEBUTTONDOWN, button=1, pos=detail_pos)
+    post(window, window.pg.MOUSEBUTTONUP, button=1, pos=detail_pos)
     assert window.take_action() == 'enable_cyberpoint_requested'
     assert not window.menu_open and not window.hack_enabled['cyberpoint']
     assert not window.keypad.pressed
@@ -353,8 +354,10 @@ def test_cyberpoint_hack_caption_and_reset_storage_explanation(window, monkeypat
     open_hacks(window)
     window.dirty = True
     window.present()
-    assert 'Enable Cyberpoint game' in rendered
-    assert 'Restarts phone. Keeps saved data.' in rendered
+    heading = rendered.index('Hacks')
+    option = rendered.index('Enable Cyberpoint game')
+    note = rendered.index('Restarts phone. Keeps saved data.')
+    assert heading < option < note
     with pytest.raises(ValueError, match='boolean'):
         window.set_cyberpoint_enabled(1)
 

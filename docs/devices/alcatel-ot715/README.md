@@ -102,7 +102,7 @@ restores the settings managed by the profile to the supplied image's values.
 For a one-session override, use `--startup-settings optimized-first` (also
 available headlessly). See [native startup settings](startup-optimizations.md).
 
-**Enable Cyberpoint game** is in the **Hack** section above **Save states** in
+**Enable Cyberpoint game** is in the **Hacks** section above **Save states** in
 the **Emulation** menu. It adds the embedded game to Games and starts off.
 Changing it restarts the phone and retains storage.
 At rotation 0°, select it with Down after Killer Expo and Run Run Run. At 270°,

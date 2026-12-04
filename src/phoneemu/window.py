@@ -93,6 +93,7 @@ class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
     EMULATION_ROW_HEIGHT = 30
     EMULATION_ROW_GAP = 5
+    HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
@@ -105,11 +106,12 @@ class SharedPhoneWindow:
         self._optimization_request = None
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
-        self._emulation_inline_heights = {'state_slot': 110}
+        hack_names = tuple('hack:' + option.name for option in spec.hack_options)
+        self._emulation_inline_heights = {'state_slot': 110, **dict.fromkeys(hack_names, 42)}
         if spec.startup_optimizations:
             self._emulation_inline_heights['optimizations'] = 158
         self.MENU_NAMES = (spec.menu_names + ('rotation',)
-                           + tuple('hack:' + option.name for option in spec.hack_options)
+                           + hack_names
                            + ('state_slot',) + self.SAVE_STATE_ACTIONS
                            + (('optimizations',) if spec.startup_optimizations else ()))
         self.hack_enabled = {option.name: False for option in spec.hack_options}
@@ -278,7 +280,7 @@ class SharedPhoneWindow:
                    if name not in self.SAVE_STATE_ACTIONS)
 
     def _emulation_menu_height(self):
-        hack_heading = 26 if self.spec.hack_options else 0
+        hack_heading = self.HACK_HEADING_HEIGHT if self.spec.hack_options else 0
         footer = 30 if self.spec.startup_optimizations else 46
         return self._emulation_rows_height() + hack_heading + footer
 
@@ -364,7 +366,6 @@ class SharedPhoneWindow:
         self.help_items = {name: pg.Rect(self.help_menu_rect.left + 8, 48 + index * 43, 288, 36)
                            for index, name in enumerate((*self.help_links, 'about'))}
         self.menu_button = self.menu_tabs['emulation']
-        hack_heading_height = 26 if self.spec.hack_options else 0
         self.menu_rect = pg.Rect(70, 38, 304, self._emulation_menu_height())
         mx, my = self.menu_rect.topleft
         self.menu_rows = []
@@ -375,8 +376,8 @@ class SharedPhoneWindow:
                 self.menu_rows.append(self.state_action_buttons[name])
                 continue
             if name.startswith('hack:') and self.hack_heading_rect is None:
-                self.hack_heading_rect = pg.Rect(mx + 8, row_y, 288, hack_heading_height)
-                row_y += hack_heading_height
+                self.hack_heading_rect = pg.Rect(mx + 8, row_y, 288, self.HACK_HEADING_HEIGHT)
+                row_y += self.HACK_HEADING_HEIGHT
             height = self._emulation_inline_heights.get(name, self.EMULATION_ROW_HEIGHT)
             rect = pg.Rect(mx + 8, row_y, 288, height)
             self.menu_rows.append(rect)
@@ -1650,11 +1651,8 @@ class SharedPhoneWindow:
                             for option in self.spec.hack_options})
         if self.hack_heading_rect is not None:
             rect = self.hack_heading_rect
-            color = (178, 192, 209)
-            heading = self.small.render('Hack', True, color)
-            note = self._fit_text('Restarts phone. Keeps saved data.', rect.width - heading.get_width() - 24, color)
-            self.screen.blit(heading, (rect.left + 8, rect.top + 3))
-            self.screen.blit(note, note.get_rect(topright=(rect.right - 8, rect.top + 3)))
+            heading = self.small.render('Hacks', True, (178, 192, 209))
+            self.screen.blit(heading, heading.get_rect(midleft=(rect.left + 8, rect.centery)))
         for index, name in enumerate(self.MENU_NAMES):
             rect = self.menu_rows[index]
             if name == 'state_slot':
@@ -1668,15 +1666,22 @@ class SharedPhoneWindow:
             label, enabled = menu_labels[name]
             if index == self.menu_focus:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+            text = self.small.render(label, True, (238, 242, 249))
+            text_left = rect.left + (36 if enabled is not None else 8)
+            text_rect = text.get_rect(midleft=(text_left, rect.centery))
+            if name.startswith('hack:'):
+                note = self._fit_text('Restarts phone. Keeps saved data.', rect.right - text_left - 8,
+                                      (178, 192, 209))
+                text_rect.y -= (note.get_height() + 2) // 2
+                self.screen.blit(note, (text_left, text_rect.bottom + 2))
             if enabled is not None:
-                box = pg.Rect(rect.left + 8, rect.centery - 8, 16, 16)
+                box = pg.Rect(rect.left + 8, text_rect.centery - 8, 16, 16)
                 pg.draw.rect(self.screen, (102, 203, 191) if enabled else (81, 95, 111), box, 0 if enabled else 2, border_radius=3)
                 if enabled:
                     pg.draw.lines(self.screen, (22, 44, 48), False,
                                   [(box.left + 3, box.top + 8), (box.left + 7, box.top + 12),
                                    (box.left + 13, box.top + 4)], 2)
-            text = self.small.render(label, True, (238, 242, 249))
-            self.screen.blit(text, (rect.left + (36 if enabled is not None else 8), rect.centery - text.get_height() // 2))
+            self.screen.blit(text, text_rect)
         controls = [
                 (self.scale_auto_rect, "Auto", self.scale_mode == "auto"),
                 (self.scale_minus_rect, "-", False),
