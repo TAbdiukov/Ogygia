@@ -250,7 +250,7 @@ def test_unavailable_state_shortcuts_remain_host_only_persistent_notice(window, 
 ])
 def test_attached_state_store_exposes_actions_without_serializing_or_contact(window, scan, action):
     ui, machine = window
-    ui.set_savestates(SimpleNamespace(slot=3))
+    ui.set_savestates(SimpleNamespace(slot=3, occupied_slots=frozenset))
     key(ui, scan, True)
     key(ui, scan, True, repeat=True)
     key(ui, scan, False)
@@ -328,7 +328,7 @@ def test_freeze_retains_actual_host_owners_across_release_disable_and_save_refus
     key(ui, 'RETURN', True)
     key(ui, 'KP_ENTER', True)
     assert ui.has_held_host_contacts and machine.edges == [(15, True)]
-    ui.set_savestates(SimpleNamespace(slot=1))
+    ui.set_savestates(SimpleNamespace(slot=1, occupied_slots=frozenset))
     ui.set_input_enabled(False)
     proof = dict(ui._frozen_host_contacts)
     assert proof == {15: frozenset({'Enter', 'NumpadEnter'})}

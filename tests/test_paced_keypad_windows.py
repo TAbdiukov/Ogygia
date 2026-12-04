@@ -239,7 +239,7 @@ def test_closing_drops_queued_taps_and_releases_delivered_contact(phone, boundar
 @pytest.mark.parametrize('function,action', ((2, 'save_state_requested'), (4, 'load_state_requested')))
 def test_state_shortcut_cancels_taps_and_remains_latched_until_keyup(phone, function, action):
     ui, pg = phone.window, phone.window.pg
-    ui.set_savestates(SimpleNamespace(slot=1))
+    ui.set_savestates(SimpleNamespace(slot=1, occupied_slots=frozenset))
     queue_clicks(ui, '123')
     assert ui.pump() and phone.held == {'1'}
     fields = dict(key=getattr(pg, 'K_F' + str(function)),

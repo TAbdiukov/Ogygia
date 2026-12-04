@@ -297,6 +297,8 @@ class OT208SharedWindow(SharedPhoneWindow):
             action = command if isinstance(command, str) else command[0]
             if action == 'reset':
                 self._action = 'reset_requested'
+            elif action == 'select_state_slot':
+                self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'load_state', 'next_state_slot'):
                 if self.savestates is None:
                     self.set_notice('OT-208 save states are not available yet.', timeout=None)

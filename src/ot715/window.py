@@ -222,6 +222,9 @@ class OT715Window(SharedPhoneWindow):
                 self._optimization_request = command[1]
                 self._action = 'optimization_apply_requested'
                 continue
+            elif action == 'select_state_slot':
+                self.apply_state_slot_selection(command[1])
+                continue
             elif action == "reset":
                 self._action = "reset_requested"
             elif action in ("attach_at_cable_requested", "detach_at_cable_requested",

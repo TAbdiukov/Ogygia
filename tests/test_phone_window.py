@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
+from phoneemu.savestates import SlotStore
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
 
@@ -46,6 +47,12 @@ def fixture_display(size=(50, 80)):
     return SimpleNamespace(config={'scale': 2}, frames={'main': SimpleNamespace(image=image, digest='fixture')},
                            screen=lambda name: descriptor if name == 'main' else None,
                            trace=lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def slot_store(tmp_path):
+    machine = SimpleNamespace(model_id='alcatel-ot715', firmware=SimpleNamespace(sha256='a' * 64))
+    return SlotStore(machine, tmp_path / 'states')
 
 
 @pytest.fixture
@@ -212,7 +219,7 @@ def test_spec_freezes_rows_labels_and_capability_lists():
 def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions(ui):
     assert set(ui.toolbar_actions) == {'reset', 'sim'}
     assert ui.delete_button == ui.nvram_items['delete_nvram']
-    assert ui.MENU_NAMES == ('scale', 'rotation', 'save_state', 'state_slot', 'load_state')
+    assert ui.MENU_NAMES == ('scale', 'rotation', 'state_slot', 'save_state', 'load_state')
     assert set(ui.menu_items) == set(ui.MENU_NAMES)
     assert [(key, label) for _, key, label in ui.buttons] == [('accept', 'OK'), ('cancel', 'C')]
     accept, cancel = [rect for rect, _, _ in ui.buttons]
@@ -285,7 +292,7 @@ def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):
         window.close()
 
 
-def test_save_state_shortcuts_are_host_actions_and_repeat_is_suppressed(ui):
+def test_save_state_shortcuts_are_host_actions_and_repeat_is_suppressed(ui, slot_store):
     pg = ui.pg
     ui.menu_open = True
     assert post(ui, pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2) == []
@@ -300,7 +307,8 @@ def test_save_state_shortcuts_are_host_actions_and_repeat_is_suppressed(ui):
         post(ui, pg.KEYUP, key=pg.K_F3, scancode=pg.KSCAN_F3)
     assert ui.state_slot == 1
     assert list(ui.host_commands)[2:] == [('next_state_slot', None)] * 5
-    ui.set_savestates(SimpleNamespace(slot=4))
+    slot_store.select_slot(4)
+    ui.set_savestates(slot_store)
     assert ui.state_slot == 4
     with pytest.raises(ValueError, match='slot'):
         ui.set_state_slot(6)
@@ -315,13 +323,46 @@ def test_save_state_releases_only_owned_host_keys_and_discards_pending_duplicate
     assert ui.release_state_inputs() == []
 
 
-@pytest.mark.parametrize('name, action', [('save_state', 'save_state'),
-                                        ('load_state', 'load_state'), ('state_slot', 'next_state_slot')])
-def test_save_state_menu_items_emit_the_same_boundary_actions(ui, name, action):
+@pytest.mark.parametrize('action', ['save_state', 'load_state'])
+def test_save_state_menu_items_emit_the_same_boundary_actions(ui, slot_store, action):
+    slot_store.path.parent.mkdir(parents=True)
+    slot_store.path.write_bytes(b'archive presence')
+    ui.set_savestates(slot_store)
     ui.menu_open = True
-    assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_items[name].center) == []
+    assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.state_action_buttons[action].center) == []
     assert list(ui.host_commands) == [(action, None)]
     assert not ui.menu_open and not ui.keymap.pressed
+
+
+def test_compact_slots_select_and_show_current_firmware_archive_presence(ui, slot_store):
+    ui.set_savestates(slot_store)
+    directory = slot_store.path.parent
+    directory.mkdir(parents=True)
+    (directory / 'slot4.ppst').write_bytes(b'archive presence')
+    (directory / 'slot2.ppst').mkdir()
+    foreign = directory.parent / ('b' * 64)
+    foreign.mkdir()
+    (foreign / 'slot3.ppst').write_bytes(b'foreign archive')
+    pg = ui.pg
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    assert ui.occupied_state_slots == {4}
+    assert len(ui.state_slot_buttons) == 5
+    assert all(rect.width == rect.height for rect in ui.state_slot_buttons)
+    ui.present()
+    empty, full = ui.state_slot_buttons[2:4]
+    assert ui.screen.get_at((empty.left + 6, empty.centery)) != ui.screen.get_at((full.left + 6, full.centery))
+    for slot in (1, 3, 5, 2, 4):
+        button = ui.state_slot_buttons[slot - 1]
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=button.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=button.center)
+        assert ui.menu_open and ui.state_slot == slot
+    assert list(ui.host_commands) == [('select_state_slot', slot) for slot in (3, 5, 2, 4)]
+    (directory / 'slot4.ppst').unlink()
+    ui.set_savestates(slot_store)
+    assert ui.state_slot == 4 and not ui.occupied_state_slots
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.state_action_buttons['load_state'].center)
+    assert ui.menu_open and all(command[0] == 'select_state_slot' for command in ui.host_commands)
 
 
 def test_rotation_is_optional_and_changes_only_host_image(ui):

@@ -353,6 +353,8 @@ class LGW5200Machine(CoreMachine):
                 while getattr(ui,"host_commands",None):
                     command=ui.host_commands.popleft()
                     if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
+                    elif isinstance(command, tuple) and command[0] == 'select_state_slot':
+                        ui.apply_state_slot_selection(command[1])
                     elif isinstance(command,tuple) and command[0] in (
                             'reset','delete_nvram','import_nvram','export_nvram',
                             'save_state','load_state','next_state_slot'):

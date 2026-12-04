@@ -1,10 +1,14 @@
 # Resumable save states
 
-LG W5200, Alcatel OT-208, OT-715 and OT-756 use the same five-slot controls: **F2** saves the current slot,
-**F3** cycles slots 1 through 5 and wraps to 1, and **F4** loads the current
-slot. The shared Emulation menu provides the same actions and displays the
-selected slot. Handset call and softkey bindings remain model-specific; LG's Phone/Call uses F10
-and its right softkey/Back uses F11.
+LG W5200, Alcatel OT-208, OT-715 and OT-756 share five slots. In **Emulation →
+Save states**, click a numbered square or focus the slot row and use Left or
+Right. An outline marks the selected slot, and saved slots are teal with a dot.
+**Save** writes to the selected slot. **Load** is available when that slot has a
+save.
+
+**F2** saves the selected slot, **F3** cycles through slots 1 to 5 and wraps to 1,
+and **F4** loads the selected slot. The LG W5200 uses F10 for Phone/Call and F11
+for its right softkey/Back.
 
 The default directory is
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`.

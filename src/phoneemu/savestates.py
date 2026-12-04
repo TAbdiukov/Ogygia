@@ -506,14 +506,19 @@ def load_state(machine, path):
 class SlotStore:
     def __init__(self, machine, directory='savestates', slot=1, *, protected_inputs=()):
         self.machine, self.directory = machine, Path(directory)
-        if type(slot) is not int or not 1 <= slot <= 5: raise ValueError('Save-state slot must be 1..5')
-        self.slot = slot
+        self.select_slot(slot)
         self.protected_inputs = tuple(Path(path) for path in protected_inputs if path is not None)
 
     @property
     def path(self):
         adapter = adapter_for(self.machine)
         return self.directory / adapter.MODEL / self.machine.firmware.sha256 / f'slot{self.slot}.ppst'
+
+    def occupied_slots(self):
+        """List this firmware's slots with an archive on disk."""
+        directory = self.path.parent
+        return frozenset(slot for slot in range(1, 6)
+                         if os.path.isfile(directory / f'slot{slot}.ppst'))
 
     def save(self): return save_state(self.machine, self.path, slot=self.slot,
                                     protected_inputs=self.protected_inputs)
@@ -522,5 +527,10 @@ class SlotStore:
         self.machine = replacement
         return replacement
     def cycle_slot(self):
-        self.slot = self.slot % 5 + 1
+        return self.select_slot(self.slot % 5 + 1)
+
+    def select_slot(self, slot):
+        if type(slot) is not int or not 1 <= slot <= 5:
+            raise ValueError('Save-state slot must be 1..5')
+        self.slot = slot
         return self.slot

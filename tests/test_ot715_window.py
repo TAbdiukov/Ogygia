@@ -8,6 +8,7 @@ import pytest
 from ot715.display import OT715Window as CompatibilityWindow
 from ot715.input import KEY_CONTACTS, Keypad
 from ot715.window import OT715Window
+from phoneemu.savestates import SlotStore
 from phoneemu.window import SharedPhoneWindow
 
 
@@ -179,7 +180,7 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
     assert labels['phone'] == '📞'
     assert set(window.toolbar_actions) == {'reset', 'sim'}
     assert set(window.menu_items) == {'scale', 'numpad', 'allow_any', 'hack:cyberpoint', 'rotation',
-                                      'save_state', 'state_slot', 'load_state'}
+                                      'save_state', 'state_slot', 'load_state', 'optimizations'}
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
     post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
@@ -198,6 +199,30 @@ def open_hacks(window):
     post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
     assert window.menu_open and window.menu_group == 'emulation'
     assert window.hack_items['cyberpoint'] == window.menu_items['hack:cyberpoint']
+
+
+def test_keyboard_slot_selection_keeps_earlier_save_and_retargets_later_load(window, tmp_path):
+    machine = SimpleNamespace(model_id='alcatel-ot715', firmware=SimpleNamespace(sha256='a' * 64))
+    store = SlotStore(machine, tmp_path)
+    store.path.parent.mkdir(parents=True)
+    (store.path.parent / 'slot5.ppst').write_bytes(b'archive presence')
+    window.set_savestates(store)
+    pg = window.pg
+    post(window, pg.KEYDOWN, key=pg.K_F2)
+    open_hacks(window)
+    window.menu_focus = window.MENU_NAMES.index('state_slot')
+    post(window, pg.KEYDOWN, key=pg.K_LEFT)
+    assert window.state_slot == 5
+    post(window, pg.KEYDOWN, key=pg.K_RETURN)
+    assert window.MENU_NAMES[window.menu_focus] == 'save_state'
+    post(window, pg.KEYDOWN, key=pg.K_DOWN)
+    post(window, pg.KEYDOWN, key=pg.K_RETURN)
+    assert window.take_action() == 'save_state_requested' and store.slot == 1
+    window.set_savestates(store)
+    assert window.state_slot == 5
+    assert window.pump()
+    assert window.take_action() == 'load_state_requested' and store.slot == 5
+    assert not window.menu_open and not window.keypad.pressed
 
 
 def test_cyberpoint_hack_is_opt_in_and_checkmark_follows_successful_machine(window):
@@ -264,14 +289,20 @@ def test_cyberpoint_section_keyboard_skips_heading_and_never_presses_phone(windo
     open_hacks(window)
     assert not window.keypad.pressed
     assert 'hack' not in window.MENU_NAMES
-    window.menu_focus = window.MENU_NAMES.index('load_state')
+    window.menu_focus = window.MENU_NAMES.index('rotation')
     for key in (pg.K_DOWN, pg.K_TAB):
         post(window, pg.KEYDOWN, key=key)
         post(window, pg.KEYUP, key=key)
         assert window.menu_open and window.MENU_NAMES[window.menu_focus] == 'hack:cyberpoint'
         post(window, pg.KEYDOWN, key=pg.K_UP)
         post(window, pg.KEYUP, key=pg.K_UP)
-        assert window.MENU_NAMES[window.menu_focus] == 'load_state'
+        assert window.MENU_NAMES[window.menu_focus] == 'rotation'
+    post(window, pg.KEYDOWN, key=pg.K_DOWN)
+    post(window, pg.KEYUP, key=pg.K_DOWN)
+    post(window, pg.KEYDOWN, key=pg.K_DOWN)
+    post(window, pg.KEYUP, key=pg.K_DOWN)
+    assert window.MENU_NAMES[window.menu_focus] == 'state_slot'
+    assert window.hack_items['cyberpoint'].bottom < window.menu_items['state_slot'].top
     post(window, pg.KEYDOWN, key=pg.K_ESCAPE)
     post(window, pg.KEYUP, key=pg.K_ESCAPE)
     assert not window.menu_open
@@ -323,8 +354,7 @@ def test_cyberpoint_hack_caption_and_reset_storage_explanation(window, monkeypat
     window.dirty = True
     window.present()
     assert 'Enable Cyberpoint game' in rendered
-    assert 'Changing a hack restarts the phone.' in rendered
-    assert 'Saved phone data is retained.' in rendered
+    assert 'Restarts phone. Keeps saved data.' in rendered
     with pytest.raises(ValueError, match='boolean'):
         window.set_cyberpoint_enabled(1)
 
@@ -622,7 +652,7 @@ def test_reset_mouse_latch_survives_rebind_until_real_release(window):
 def test_rebind_releases_old_phone_and_retains_zoom_size_notice_independence(window):
     pg = window.pg
     window.set_scale('auto')
-    window.resize((640, 480))
+    window.resize((640, 600))
     post(window, pg.KEYDOWN, key=pg.K_1, unicode='1')
     old = window.keypad
     window.set_notice('Cannot save phone storage')
@@ -632,7 +662,7 @@ def test_rebind_releases_old_phone_and_retains_zoom_size_notice_independence(win
     replacement = Keypad()
     window.rebind(SimpleNamespace(frames={}), replacement, sim=window.sim)
     assert not old.pressed and not replacement.pressed
-    assert window.screen.get_size() == (640, 480) and window.scale_mode == 'auto'
+    assert window.screen.get_size() == (640, 600) and window.scale_mode == 'auto'
     assert not window.notice and not window.display.frames
     post(window, pg.KEYDOWN, key=pg.K_1, unicode='1', repeat=True)
     assert not replacement.pressed

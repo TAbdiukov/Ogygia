@@ -92,6 +92,7 @@ class PhoneWindowSpec:
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
     OPTIMIZATION_THUMB_SIZE = (16, 22)
+    SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
@@ -102,10 +103,13 @@ class SharedPhoneWindow:
         self._optimization_request = None
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
-        self._emulation_inline_heights = {'optimizations': 158} if self.optimization_mode is not None else {}
-        self.MENU_NAMES = (spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
-                           + tuple(self._emulation_inline_heights)
-                           + tuple('hack:' + option.name for option in spec.hack_options))
+        self._emulation_inline_heights = {'state_slot': 66}
+        if spec.startup_optimizations:
+            self._emulation_inline_heights['optimizations'] = 158
+        self.MENU_NAMES = (spec.menu_names + ('rotation',)
+                           + tuple('hack:' + option.name for option in spec.hack_options)
+                           + ('state_slot',) + self.SAVE_STATE_ACTIONS
+                           + (('optimizations',) if spec.startup_optimizations else ()))
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
@@ -126,6 +130,7 @@ class SharedPhoneWindow:
         self.numpad_arrangement = self.controls_config.get("numpad_arrangement", "phone")
         self.state_slot = 1
         self.savestates = None
+        self.occupied_state_slots = frozenset()
         self._state_keys_held = set()
         self._state_key_by_scancode = {getattr(pygame, f"KSCAN_F{n}"): n for n in (2, 3, 4)}
         self._state_key_by_symbol = {getattr(pygame, f"K_F{n}"): n for n in (2, 3, 4)}
@@ -266,12 +271,13 @@ class SharedPhoneWindow:
                     55 + self._emulation_menu_height(), interface_height))
 
     def _emulation_rows_height(self):
-        return sum(self._emulation_inline_heights.get(name, 36) + 7 for name in self.MENU_NAMES)
+        return sum(self._emulation_inline_heights.get(name, 36) + 7 for name in self.MENU_NAMES
+                   if name not in self.SAVE_STATE_ACTIONS)
 
     def _emulation_menu_height(self):
-        if self.spec.hack_options:
-            return self._emulation_rows_height() + 26 + 65
-        return self._emulation_rows_height() + (30 if self._emulation_inline_heights else 46)
+        hack_heading = 26 if self.spec.hack_options else 0
+        footer = 30 if self.spec.startup_optimizations else 46
+        return self._emulation_rows_height() + hack_heading + footer
 
     def _keypad_height(self):
         return ((len(self.rows) - 1) * self.spec.row_pitch + self.spec.row_height
@@ -362,11 +368,22 @@ class SharedPhoneWindow:
         self.hack_heading_rect = None
         row_y = my + 10
         for name in self.MENU_NAMES:
+            if name in self.SAVE_STATE_ACTIONS:
+                self.menu_rows.append(self.state_action_buttons[name])
+                continue
             if name.startswith('hack:') and self.hack_heading_rect is None:
                 self.hack_heading_rect = pg.Rect(mx + 8, row_y, 288, hack_heading_height)
                 row_y += hack_heading_height
             height = self._emulation_inline_heights.get(name, 36)
-            self.menu_rows.append(pg.Rect(mx + 8, row_y, 288, height))
+            rect = pg.Rect(mx + 8, row_y, 288, height)
+            self.menu_rows.append(rect)
+            if name == 'state_slot':
+                self.state_slot_buttons = tuple(pg.Rect(rect.left + 8 + 35 * index, rect.top + 26, 30, 30)
+                                                for index in range(5))
+                self.state_action_buttons = {
+                    'save_state': pg.Rect(rect.left + 186, rect.top + 26, 44, 30),
+                    'load_state': pg.Rect(rect.left + 236, rect.top + 26, 44, 30),
+                }
             row_y += height + 7
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
         self.hack_items = {option.name: self.menu_items['hack:' + option.name]
@@ -567,7 +584,33 @@ class SharedPhoneWindow:
 
     def set_savestates(self, store):
         self.savestates = store
-        self.set_state_slot(store.slot)
+        self._refresh_state_slots()
+        slot = store.slot
+        # Keep the selection already shown for slot changes queued behind a
+        # save, load or cycle that the model has just processed.
+        for command in self.host_commands:
+            if not isinstance(command, tuple):
+                continue
+            if command[0] == 'select_state_slot':
+                slot = command[1]
+            elif command[0] == 'next_state_slot':
+                slot = slot % 5 + 1
+        self.set_state_slot(slot)
+
+    def _refresh_state_slots(self):
+        occupied = self.savestates.occupied_slots() if self.savestates is not None else frozenset()
+        if occupied != self.occupied_state_slots:
+            self.occupied_state_slots = occupied
+            self.dirty = True
+
+    def _queue_state_slot(self, slot):
+        if self.state_slot != slot:
+            self.set_state_slot(slot)
+            self.host_commands.append(('select_state_slot', slot))
+
+    def apply_state_slot_selection(self, slot):
+        if self.savestates is not None:
+            self.savestates.select_slot(slot)
 
     def set_hack_enabled(self, name, enabled):
         """Reflect the active machine only after its change has succeeded."""
@@ -867,6 +910,8 @@ class SharedPhoneWindow:
     def _select_menu_group(self, group):
         if group != 'emulation':
             self._reset_optimization_draft()
+        else:
+            self._refresh_state_slots()
         self.menu_group = group
         self.menu_focus = 0
 
@@ -907,9 +952,16 @@ class SharedPhoneWindow:
             self.set_option("display.rotation_controls", not self.rotation_controls)
         elif name.startswith('hack:'):
             self._activate_hack(tuple(self.hack_enabled).index(name.removeprefix('hack:')))
-        elif name in ("save_state", "load_state", "state_slot"):
-            self._state_action("next_state_slot" if name == "state_slot" else name)
+        elif name == 'state_slot':
+            self.menu_focus = self.MENU_NAMES.index('save_state')
+            self.dirty = True
+        elif name in self.SAVE_STATE_ACTIONS and self._state_action_available(name):
+            self._state_action(name)
             self._close_menu()
+
+    def _state_action_available(self, name):
+        return self.savestates is not None and (
+            name == 'save_state' or self.state_slot in self.occupied_state_slots)
 
     def _activate_hack(self, index):
         option = self.spec.hack_options[index]
@@ -983,7 +1035,20 @@ class SharedPhoneWindow:
         if not self.menu_rect.collidepoint(pos):
             self._close_menu()
             return
-        if self.scale_auto_rect.collidepoint(pos):
+        if self.menu_items['state_slot'].collidepoint(pos):
+            self.scale_editing = False
+            self.scale_error = ''
+            self._sync_text_input()
+            for slot, rect in enumerate(self.state_slot_buttons, 1):
+                if rect.collidepoint(pos):
+                    self.menu_focus = self.MENU_NAMES.index('state_slot')
+                    self._queue_state_slot(slot)
+                    break
+            for action, rect in self.state_action_buttons.items():
+                if rect.collidepoint(pos):
+                    self._activate_menu_row(self.MENU_NAMES.index(action))
+                    break
+        elif self.scale_auto_rect.collidepoint(pos):
             self.scale_editing = False
             self.scale_error = ""
             self.set_option("display.scale", "auto")
@@ -1086,6 +1151,10 @@ class SharedPhoneWindow:
             else:
                 self._close_menu()
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
+            if self.menu_group == 'emulation' and self.MENU_NAMES[self.menu_focus] == 'state_slot':
+                delta = -1 if key == pg.K_LEFT else 1
+                self._queue_state_slot((self.state_slot - 1 + delta) % 5 + 1)
+                return
             if self.menu_group == 'interfaces' and self._uses_interface_submenus():
                 if key == pg.K_LEFT and self.interface_channel is not None:
                     self._activate_interface(('', 'back'))
@@ -1566,19 +1635,24 @@ class SharedPhoneWindow:
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Direct typing", self.allow_any),
                        'numpad': ("Numpad", None),
-                       'rotation': ("Screen and D-pad rotation", self.rotation_controls),
-                       'save_state': ("Save state (F2)", None),
-                       'state_slot': (f"State slot: {self.state_slot} / 5 (F3)", None),
-                       'load_state': ("Load state (F4)", None)}
+                       'rotation': ("Screen and D-pad rotation", self.rotation_controls)}
         menu_labels.update({'hack:' + option.name: (option.label, self.hack_enabled[option.name])
                             for option in self.spec.hack_options})
         if self.hack_heading_rect is not None:
-            heading = self.small.render('Hack', True, (178, 192, 209))
-            self.screen.blit(heading, (self.hack_heading_rect.left + 8,
-                                      self.hack_heading_rect.top + 3))
+            rect = self.hack_heading_rect
+            color = (178, 192, 209)
+            heading = self.small.render('Hack', True, color)
+            note = self._fit_text('Restarts phone. Keeps saved data.', rect.width - heading.get_width() - 24, color)
+            self.screen.blit(heading, (rect.left + 8, rect.top + 3))
+            self.screen.blit(note, note.get_rect(topright=(rect.right - 8, rect.top + 3)))
         for index, name in enumerate(self.MENU_NAMES):
             rect = self.menu_rows[index]
-            if name in self._emulation_inline_heights:
+            if name == 'state_slot':
+                self._draw_save_states(rect, self.MENU_NAMES[self.menu_focus])
+                continue
+            if name in self.SAVE_STATE_ACTIONS:
+                continue
+            if name == 'optimizations':
                 self._draw_optimization(rect, index == self.menu_focus)
                 continue
             label, enabled = menu_labels[name]
@@ -1607,17 +1681,42 @@ class SharedPhoneWindow:
             rendered = self.small.render(text, True, (242, 244, 248))
             self.screen.blit(rendered, rendered.get_rect(center=rect.center))
         hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice)
+        if not hint and not self.spec.startup_optimizations and not self.spec.hack_options:
+            hint = 'Changes apply immediately.'
         if hint:
-            lines = (hint,)
-        elif self.spec.hack_options:
-            lines = ('Changing a hack restarts the phone.', 'Saved phone data is retained.')
-        else:
-            lines = () if self._emulation_inline_heights else ('Changes apply immediately.',)
-        for index, line in enumerate(lines):
-            rendered = self._fit_text(line, self.menu_rect.width - 32,
+            rendered = self._fit_text(hint, self.menu_rect.width - 32,
                                       (255, 183, 143) if self.scale_error else (178, 192, 209))
-            self.screen.blit(rendered, (self.menu_rect.left + 16,
-                                        self.menu_rect.bottom - 26 - (len(lines) - index - 1) * 19))
+            self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+
+    def _draw_save_states(self, section, focused):
+        pg = self.pg
+        muted = (178, 192, 209)
+        bright = (242, 244, 248)
+        pg.draw.line(self.screen, (67, 82, 99), (section.left + 8, section.top + 1),
+                     (section.right - 8, section.top + 1))
+        title = self.small.render('Save states', True, muted)
+        self.screen.blit(title, (section.left + 8, section.top + 6))
+        saved = self.state_slot in self.occupied_state_slots
+        status = self.small.render(f'Slot {self.state_slot} · {"Saved" if saved else "Empty"}', True, muted)
+        self.screen.blit(status, status.get_rect(topright=(section.right - 8, section.top + 6)))
+        for slot, rect in enumerate(self.state_slot_buttons, 1):
+            occupied = slot in self.occupied_state_slots
+            pg.draw.rect(self.screen, (44, 105, 104) if occupied else (65, 78, 94), rect, border_radius=6)
+            if occupied:
+                pg.draw.circle(self.screen, (131, 222, 204), (rect.right - 6, rect.top + 6), 2)
+            if slot == self.state_slot:
+                outline = (238, 242, 249) if focused == 'state_slot' else (143, 180, 248)
+                pg.draw.rect(self.screen, outline, rect, 2, border_radius=6)
+            label = self.small.render(str(slot), True, bright)
+            self.screen.blit(label, label.get_rect(center=rect.center))
+        for action, label in (('save_state', 'Save'), ('load_state', 'Load')):
+            rect = self.state_action_buttons[action]
+            enabled = self._state_action_available(action)
+            pg.draw.rect(self.screen, (54, 106, 130) if enabled else (49, 60, 74), rect, border_radius=6)
+            if action == focused:
+                pg.draw.rect(self.screen, (238, 242, 249), rect, 2, border_radius=6)
+            text = self.small.render(label, True, bright if enabled else (142, 153, 169))
+            self.screen.blit(text, text.get_rect(center=rect.center))
 
     def _layout_optimization(self):
         section = self.menu_items['optimizations']
