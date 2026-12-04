@@ -1,14 +1,15 @@
 # OT-715 startup optimizations
 
-**Emulation → Optimizations** stores a separate OT-715 preference. The same
-mode applies to windowed and headless launches. `--startup-settings` overrides
-it for one session.
+**Emulation → Optimizations** stores a separate OT-715 preference. Missing
+or empty preferences select **Optimized defaults on first startup only**.
+An explicitly saved mode applies to windowed and headless launches.
+`--startup-settings` overrides it for one session.
 
 | Mode | Behavior |
 | --- | --- |
 | Original firmware defaults every startup | Restores the managed settings to the values in the supported KK188451 image. Applying this selection asks before rebooting. |
-| No action | Leaves the guest settings to the original firmware. This is the default. |
-| Optimized defaults on first startup only | Applies the optimized values when the committed NOR is still at its baseline, including after an NVRAM reset. |
+| No action | Leaves the guest settings to the original firmware. |
+| Optimized defaults on first startup only | Applies the optimized values when the committed NOR is still at its baseline, including after an NVRAM reset. This is the default. |
 | Optimized defaults every startup | Reapplies the optimized values at startup. Applying this selection asks before rebooting. |
 
 Saved phone data remains in the normal NVRAM file. **No action** keeps any

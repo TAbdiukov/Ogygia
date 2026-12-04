@@ -83,6 +83,8 @@ def lifecycle(monkeypatch, tmp_path):
                             window_actions=[], machines=[], serial_ports=[], serial_bridge=None,
                             serial_open_error=None, serial_close_error=None, on_run=None)
     output = tmp_path / 'output'
+    state.preferences = tmp_path / 'startup-settings.json'
+    monkeypatch.setattr(cli.startup_prefs, 'preference_path', lambda device: state.preferences)
 
     class Trace:
         def __init__(self, directory, categories):
@@ -128,7 +130,7 @@ def lifecycle(monkeypatch, tmp_path):
             self.sim_card = SimpleNamespace(inserted=kwargs['profile'].sim_inserted,
                                             operator_name=kwargs['profile'].sim_operator_name)
             self.flash_bus = SimpleNamespace(restore=lambda: events.append('flash_restore'))
-            self.flash = SimpleNamespace(save=self.save)
+            self.flash = SimpleNamespace(save=self.save, data=b'used', _baseline=b'fresh')
 
         def configure_host(self, settings):
             state.host_settings = dict(settings)
@@ -170,6 +172,8 @@ def lifecycle(monkeypatch, tmp_path):
         def set_at_interfaces(self, manager): self.at_interfaces = manager
 
         def set_cyberpoint_enabled(self, enabled): self.cyberpoint_enabled = enabled
+
+        def set_optimization_mode(self, mode): self.optimization_mode = mode
 
         def release_state_inputs(self): return []
 
@@ -249,6 +253,25 @@ def lifecycle(monkeypatch, tmp_path):
     state.invoke = lambda *extra: cli.main(['external.dat', '--output', str(output), *extra])
     state.summary = lambda: json.loads((output / 'summary.json').read_text(encoding='utf8'))
     return state
+
+
+@pytest.mark.parametrize('saved, override, expected', [
+    (None, None, 'optimized-first'),
+    ({}, None, 'optimized-first'),
+    ({'mode': 'no-action'}, None, 'no-action'),
+    ({'mode': 'no-action'}, 'optimized-first', 'optimized-first'),
+], ids=['missing', 'empty', 'explicit', 'override'])
+@pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
+def test_ot715_startup_optimization_precedence(lifecycle, saved, override, expected, headless):
+    if saved is not None:
+        lifecycle.preferences.write_text(json.dumps(saved), encoding='utf8')
+    options = ['--headless'] if headless else []
+    if override is not None:
+        options += ['--startup-settings', override]
+    assert lifecycle.invoke(*options) == 0
+    assert lifecycle.machines[0].startup_optimization_mode == expected
+    if not headless and expected == 'no-action':
+        assert lifecycle.ui.optimization_mode == expected
 
 
 def test_ot_host_settings_apply_before_execution(lifecycle):

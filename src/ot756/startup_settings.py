@@ -4,11 +4,10 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
 from phoneemu import startup_settings as preferences
-from phoneemu.startup_settings import MODES, restarts_now, validate_mode
+from phoneemu.startup_settings import DEFAULT_MODE, MODES, restarts_now, validate_mode
 from .flash import replace_storage_file
 
 
-DEFAULT_MODE = 'optimized-first'
 BOUNDARY = 0x03DF6248  # GUI startup, before its first language and skin loads.
 GUI_RETURN = 0x03DF4351
 READ, WRITE = 0x03B35E70, 0x03B36050
@@ -55,7 +54,7 @@ def preference_path():
 
 
 def load_preferences(path):
-    return preferences.load_preferences(path, DEFAULT_MODE,
+    return preferences.load_preferences(path,
         legacy=('english', 'latin', 'static_images', 'light_grey', 'no_screensaver'))
 
 
@@ -67,7 +66,7 @@ def arm(machine, mode):
     """Choose first-run defaults from the committed array before executing reset."""
     validate_mode(mode)
     startup = {'original-always': 'original', 'optimized-always': 'optimized'}.get(mode)
-    if mode == DEFAULT_MODE and not machine.flash.sectors:
+    if mode == 'optimized-first' and not machine.flash.sectors:
         startup = 'optimized'
     if machine.flash.read_only:
         if startup is not None:

@@ -10,7 +10,7 @@ from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from .startup_settings import MODE_LABELS, MODES, restarts_now, validate_mode
+from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ class PhoneWindowSpec:
     hack_options: tuple[PhoneHackOption, ...] = ()
     interface_submenus: bool = False
     file_transfer_supported: bool = False
-    startup_optimization_mode: str | None = None
+    startup_optimizations: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -83,8 +83,8 @@ class PhoneWindowSpec:
             raise ValueError("Interface submenus must be a boolean")
         if type(self.file_transfer_supported) is not bool:
             raise ValueError("File transfer support must be a boolean")
-        if self.startup_optimization_mode is not None and self.startup_optimization_mode not in MODES:
-            raise ValueError("Invalid default startup optimization mode")
+        if type(self.startup_optimizations) is not bool:
+            raise ValueError("Startup optimization support must be a boolean")
         if type(self.rotation_controls) is not bool:
             raise ValueError("Host rotation controls must be a boolean")
 
@@ -98,7 +98,7 @@ class SharedPhoneWindow:
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
-        self.optimization_mode = spec.startup_optimization_mode
+        self.optimization_mode = DEFAULT_MODE if spec.startup_optimizations else None
         self._optimization_request = None
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
@@ -1763,7 +1763,7 @@ class SharedPhoneWindow:
         return mode
 
     def set_optimization_mode(self, mode):
-        if self.spec.startup_optimization_mode is None:
+        if not self.spec.startup_optimizations:
             raise ValueError('Startup optimizations are unavailable for this phone')
         self.optimization_mode = validate_mode(mode)
         self.dirty = True

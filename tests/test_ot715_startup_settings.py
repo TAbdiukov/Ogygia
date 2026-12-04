@@ -1,6 +1,7 @@
 """Cold-start and NOR readback of the native settings behind the slider."""
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,7 +9,17 @@ from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.startup_settings import arm
 from ot715.state import dispose
+from phoneemu.startup_settings import load_preferences
 from phoneemu.trace import Trace
+
+
+def test_first_startup_default_skips_unrecognized_firmware(tmp_path):
+    machine = SimpleNamespace(flash=SimpleNamespace(data=b'', _baseline=b'', read_only=False),
+                              firmware=SimpleNamespace(sha256='unrecognized'),
+                              _startup_settings=None)
+    arm(machine, load_preferences(tmp_path / 'startup-settings.json'))
+    assert machine.startup_optimization_mode == 'optimized-first'
+    assert machine._startup_settings is None
 
 
 def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path):
@@ -37,7 +48,7 @@ def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path)
         return {row['selector']: (row['previous'], row['value']) for row in rows
                 if row['event'] == 'startup_setting_queued'}
 
-    changes = boot('optimized-first', 11500)
+    changes = boot(load_preferences(tmp_path / 'startup-settings.json'), 11500)
     assert changes[0x6205] == ('90', '04')
     assert changes[0x6277] == ('01', '00')
     assert changes[0xB100] == ('0f0d0b110e', '0b110d0f0e')

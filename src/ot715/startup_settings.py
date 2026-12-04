@@ -7,7 +7,6 @@ from .display import GUI_IMAGE_SHA256
 from .resources import FLASH_BASE
 
 
-DEFAULT_MODE = 'no-action'
 BOUNDARY = 0x03DE0D28
 BOOT_CALLER = 0x03DAD699
 READ, WRITE = 0x03C127C6, 0x03C12968
@@ -28,12 +27,14 @@ SETTINGS = (
 def arm(machine, mode):
     """Choose the startup operation before the original reset is executed."""
     validate_mode(mode)
-    if (mode != DEFAULT_MODE
+    if (mode != 'no-action'
             and (mode != 'optimized-first' or machine.flash.data == machine.flash._baseline)):
         if machine.flash.read_only:
             print('[OT715] Startup settings skipped because NVRAM is read-only.', flush=True)
         elif machine.firmware.sha256 != GUI_IMAGE_SHA256:
-            raise ValueError('OT715 startup optimizations require the supported KK188451 firmware')
+            if mode != 'optimized-first':
+                raise ValueError('OT715 startup optimizations require the supported KK188451 firmware')
+            print('[OT715] First-startup settings skipped for this firmware image.', flush=True)
         else:
             machine._startup_settings = StartupSettings(machine, mode == 'original-always')
     machine.startup_optimization_mode = mode

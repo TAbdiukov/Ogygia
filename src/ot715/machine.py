@@ -30,7 +30,6 @@ from .profile import OT715Profile
 from .resources import inspect_directory
 from .flash import NorFlash
 from .flash_bus import FlashBus
-from .startup_settings import DEFAULT_MODE as DEFAULT_STARTUP_MODE
 
 
 class OT715Machine(CoreMachine):
@@ -58,7 +57,8 @@ class OT715Machine(CoreMachine):
         self.native_repeat_writes = native_repeat_writes
         self._input_trace = trace
         self._startup_settings = None
-        self.startup_optimization_mode = DEFAULT_STARTUP_MODE
+        # The launcher selects its startup policy separately from the raw machine.
+        self.startup_optimization_mode = 'no-action'
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
                          registers=(None,) * 15 + (0,)), trace=trace,

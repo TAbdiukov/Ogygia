@@ -14,7 +14,6 @@ from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
-from .startup_settings import DEFAULT_MODE
 
 
 def report_error(reason):
@@ -95,7 +94,7 @@ OT756_WINDOW = PhoneWindowSpec(
     pace_keyboard=True,
     interface_submenus=True,
     file_transfer_supported=True,
-    startup_optimization_mode=DEFAULT_MODE,
+    startup_optimizations=True,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )

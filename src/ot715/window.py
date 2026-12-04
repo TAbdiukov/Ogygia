@@ -8,7 +8,6 @@ from collections import deque
 from types import SimpleNamespace
 
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
-from .startup_settings import DEFAULT_MODE
 from phoneemu.controls import numpad_digit
 from .input import KEY_LOGICAL_CODES
 
@@ -125,7 +124,7 @@ OT715_WINDOW = PhoneWindowSpec(
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True, rotation_controls=True,
     direction_keys=('up', 'right', 'down', 'left'),
-    startup_optimization_mode=DEFAULT_MODE,
+    startup_optimizations=True,
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',
                                  'enable_cyberpoint_requested', 'disable_cyberpoint_requested'),),
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Call | F9: SIM")

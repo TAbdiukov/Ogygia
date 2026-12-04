@@ -205,8 +205,7 @@ def _main(argv=None):
     closed_after_trap = False
     shutdown_succeeded = False
     try:
-        startup_mode = args.startup_settings or startup_prefs.load_preferences(
-            startup_preferences, startup_settings.DEFAULT_MODE)
+        startup_mode = args.startup_settings or startup_prefs.load_preferences(startup_preferences)
         profile = load_profile(args.config)
         from phoneemu.device_definition import load_host_settings
         host_settings = load_host_settings('alcatel-ot715', args.host_config, args.host_set)
@@ -243,7 +242,7 @@ def _main(argv=None):
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
-            if startup_mode != startup_settings.DEFAULT_MODE:
+            if startup_mode != startup_prefs.DEFAULT_MODE:
                 ui.set_optimization_mode(startup_mode)
             ui.set_savestates(states)
             ui.set_at_interfaces(interfaces)

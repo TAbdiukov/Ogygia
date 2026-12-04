@@ -6,6 +6,7 @@ import tempfile
 
 
 MODES = ('original-always', 'no-action', 'optimized-first', 'optimized-always')
+DEFAULT_MODE = 'optimized-first'
 MODE_LABELS = ('Original firmware defaults every startup', 'No action',
                'Optimized defaults on first startup only', 'Optimized defaults every startup')
 
@@ -25,16 +26,16 @@ def restarts_now(mode):
     return mode in ('original-always', 'optimized-always')
 
 
-def load_preferences(path, default, *, legacy=()):
+def load_preferences(path, *, legacy=()):
     try:
         settings = json.loads(path.read_text(encoding='utf8'))
     except FileNotFoundError:
-        return default
+        return DEFAULT_MODE
     if type(settings) is dict and set(settings) == {'mode'}:
         return validate_mode(settings['mode'])
     if (type(settings) is dict and settings.keys() <= set(legacy)
             and all(type(value) is bool for value in settings.values())):
-        return default
+        return DEFAULT_MODE
     raise ValueError('Invalid startup settings preferences')
 
 

@@ -89,8 +89,9 @@ visible screen while native pixels/captures retain their orientation. See the
 [language instructions](language-instructions.md) and [save states](../../shared/save-states.md).
 
 **Emulation → Optimizations** selects which native settings to apply at
-startup. OT-715 starts at **No action**. The optimized profile selects English,
-turns automatic keypad lock off, maps game Up/Down/Left/Right/Action to
+startup. The default is **Optimized defaults on first startup only**. The
+optimized profile selects English, turns automatic keypad lock off, maps
+game Up/Down/Left/Right/Action to
 **2/8/4/6/5**, and turns Games Sound off to avoid the game's music and sound
 requests. Use **Original** in the Emulation numpad row if you want those PC
 numpad labels to send the matching phone digits.

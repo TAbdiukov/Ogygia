@@ -252,14 +252,14 @@ def test_ot715_window_opted_into_startup_slider(tmp_path, monkeypatch):
         window.menu_open = True
         window._select_menu_group('emulation')
         window.menu_focus = window.MENU_NAMES.index('optimizations')
-        assert window.optimization_mode == 'no-action'
+        assert window.optimization_mode == 'optimized-first'
         assert window.screen.get_rect().contains(window.menu_rect)
-        for key in (pg.K_RIGHT, pg.K_RETURN):
+        for key in (pg.K_LEFT, pg.K_RETURN):
             pg.event.post(pg.event.Event(pg.KEYDOWN, key=key))
         assert window.pump()
         assert window.take_action() == 'optimization_apply_requested'
-        assert window.take_optimization_request() == 'optimized-first'
-        assert window.optimization_mode == 'no-action'
+        assert window.take_optimization_request() == 'no-action'
+        assert window.optimization_mode == 'optimized-first'
     finally:
         window.close()
 
