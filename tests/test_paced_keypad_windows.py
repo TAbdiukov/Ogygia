@@ -11,6 +11,7 @@ from ot208.shared_window import OT208SharedWindow
 from ot715.input import Keypad
 from ot715.window import OT715Window
 from ot756 import window as ot756_window
+from phoneemu.savestates import SlotStore
 from test_ot208_shared_window import HostOnlyMachine, native_frame
 from test_ot715_window import frame_display
 
@@ -258,6 +259,40 @@ def test_state_shortcut_cancels_taps_and_remains_latched_until_keyup(phone, func
     pg.event.post(pg.event.Event(pg.KEYUP, **fields))
     pg.event.post(pg.event.Event(pg.KEYDOWN, **fields))
     assert ui.pump() and ui.take_action() == action
+
+
+def test_f3_and_save_state_menu_share_the_active_slot(phone, tmp_path):
+    ui, pg = phone.window, phone.window.pg
+    machine = SimpleNamespace(model_id=ui.spec.device_id, firmware=SimpleNamespace(sha256='a' * 64))
+    store = SlotStore(machine, tmp_path, slot=5)
+    ui.set_savestates(store)
+
+    def click(rect):
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            pg.event.post(pg.event.Event(kind, button=1, pos=rect.center))
+        assert ui.pump()
+
+    def cycle(expected):
+        queue_keyboard_taps(ui, ('F3',))
+        assert ui.pump() and ui.take_action() == 'next_state_slot_requested'
+        assert ui.state_slot == expected
+        store.cycle_slot()
+        ui.set_savestates(store)
+        assert ui.state_slot == store.slot == expected
+
+    cycle(1)
+    click(ui.menu_button)
+    assert ui.menu_open and ui.state_slot == 1
+    click(ui.state_slot_buttons[3])
+    assert ui.state_slot == store.slot == 4
+    cycle(5)
+    click(ui.state_action_buttons['save_state'])
+    assert ui.take_action() == 'save_state_requested' and store.slot == 5
+    click(ui.menu_button)
+    click(ui.state_slot_buttons[2])
+    queue_keyboard_taps(ui, ('F2',))
+    assert ui.pump() and ui.take_action() == 'save_state_requested' and store.slot == 3
+    assert not phone.history
 
 
 def test_rotation_discards_already_released_clicks_in_old_direction_mapping(phone):

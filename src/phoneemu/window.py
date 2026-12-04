@@ -91,6 +91,8 @@ class PhoneWindowSpec:
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
+    EMULATION_ROW_HEIGHT = 30
+    EMULATION_ROW_GAP = 5
     OPTIMIZATION_THUMB_SIZE = (16, 22)
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
@@ -103,7 +105,7 @@ class SharedPhoneWindow:
         self._optimization_request = None
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
-        self._emulation_inline_heights = {'state_slot': 66}
+        self._emulation_inline_heights = {'state_slot': 110}
         if spec.startup_optimizations:
             self._emulation_inline_heights['optimizations'] = 158
         self.MENU_NAMES = (spec.menu_names + ('rotation',)
@@ -271,7 +273,8 @@ class SharedPhoneWindow:
                     55 + self._emulation_menu_height(), interface_height))
 
     def _emulation_rows_height(self):
-        return sum(self._emulation_inline_heights.get(name, 36) + 7 for name in self.MENU_NAMES
+        return sum(self._emulation_inline_heights.get(name, self.EMULATION_ROW_HEIGHT) + self.EMULATION_ROW_GAP
+                   for name in self.MENU_NAMES
                    if name not in self.SAVE_STATE_ACTIONS)
 
     def _emulation_menu_height(self):
@@ -374,17 +377,24 @@ class SharedPhoneWindow:
             if name.startswith('hack:') and self.hack_heading_rect is None:
                 self.hack_heading_rect = pg.Rect(mx + 8, row_y, 288, hack_heading_height)
                 row_y += hack_heading_height
-            height = self._emulation_inline_heights.get(name, 36)
+            height = self._emulation_inline_heights.get(name, self.EMULATION_ROW_HEIGHT)
             rect = pg.Rect(mx + 8, row_y, 288, height)
             self.menu_rows.append(rect)
             if name == 'state_slot':
-                self.state_slot_buttons = tuple(pg.Rect(rect.left + 8 + 35 * index, rect.top + 26, 30, 30)
-                                                for index in range(5))
+                left, right = rect.left + 8, rect.right - 8
+                gap = 8
+                slot_size = (right - left - 4 * gap) // 5
+                slot_top = rect.top + 24
+                self.state_slot_buttons = tuple(
+                    pg.Rect(left + index * (slot_size + gap), slot_top, slot_size, slot_size)
+                    for index in range(5))
+                action_top = self.state_slot_buttons[0].bottom + 6
+                action_width = (right - left - gap) // 2
                 self.state_action_buttons = {
-                    'save_state': pg.Rect(rect.left + 186, rect.top + 26, 44, 30),
-                    'load_state': pg.Rect(rect.left + 236, rect.top + 26, 44, 30),
+                    'save_state': pg.Rect(left, action_top, action_width, 30),
+                    'load_state': pg.Rect(right - action_width, action_top, action_width, 30),
                 }
-            row_y += height + 7
+            row_y += height + self.EMULATION_ROW_GAP
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
         self.hack_items = {option.name: self.menu_items['hack:' + option.name]
                            for option in self.spec.hack_options}
@@ -1694,22 +1704,22 @@ class SharedPhoneWindow:
         bright = (242, 244, 248)
         pg.draw.line(self.screen, (67, 82, 99), (section.left + 8, section.top + 1),
                      (section.right - 8, section.top + 1))
-        title = self.small.render('Save states', True, muted)
+        title = self.small.render('Save states · F3 to cycle', True, muted)
         self.screen.blit(title, (section.left + 8, section.top + 6))
         saved = self.state_slot in self.occupied_state_slots
         status = self.small.render(f'Slot {self.state_slot} · {"Saved" if saved else "Empty"}', True, muted)
         self.screen.blit(status, status.get_rect(topright=(section.right - 8, section.top + 6)))
         for slot, rect in enumerate(self.state_slot_buttons, 1):
             occupied = slot in self.occupied_state_slots
-            pg.draw.rect(self.screen, (44, 105, 104) if occupied else (65, 78, 94), rect, border_radius=6)
+            pg.draw.rect(self.screen, (44, 105, 104) if occupied else (65, 78, 94), rect, border_radius=8)
             if occupied:
-                pg.draw.circle(self.screen, (131, 222, 204), (rect.right - 6, rect.top + 6), 2)
+                pg.draw.circle(self.screen, (131, 222, 204), (rect.right - 9, rect.top + 9), 3)
             if slot == self.state_slot:
                 outline = (238, 242, 249) if focused == 'state_slot' else (143, 180, 248)
-                pg.draw.rect(self.screen, outline, rect, 2, border_radius=6)
-            label = self.small.render(str(slot), True, bright)
+                pg.draw.rect(self.screen, outline, rect, 2, border_radius=8)
+            label = self.font.render(str(slot), True, bright)
             self.screen.blit(label, label.get_rect(center=rect.center))
-        for action, label in (('save_state', 'Save'), ('load_state', 'Load')):
+        for action, label in (('save_state', 'Save state (F2)'), ('load_state', 'Load state (F4)')):
             rect = self.state_action_buttons[action]
             enabled = self._state_action_available(action)
             pg.draw.rect(self.screen, (54, 106, 130) if enabled else (49, 60, 74), rect, border_radius=6)

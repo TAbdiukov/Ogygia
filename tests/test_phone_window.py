@@ -348,7 +348,11 @@ def test_compact_slots_select_and_show_current_firmware_archive_presence(ui, slo
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
     assert ui.occupied_state_slots == {4}
     assert len(ui.state_slot_buttons) == 5
-    assert all(rect.width == rect.height for rect in ui.state_slot_buttons)
+    assert all(rect.width == rect.height == 48 for rect in ui.state_slot_buttons)
+    save, load = (ui.state_action_buttons[name] for name in ('save_state', 'load_state'))
+    assert save.top == load.top > max(rect.bottom for rect in ui.state_slot_buttons)
+    assert save.left == ui.state_slot_buttons[0].left and load.right == ui.state_slot_buttons[-1].right
+    assert all(ui.menu_items['state_slot'].contains(rect) for rect in (save, load))
     ui.present()
     empty, full = ui.state_slot_buttons[2:4]
     assert ui.screen.get_at((empty.left + 6, empty.centery)) != ui.screen.get_at((full.left + 6, full.centery))
