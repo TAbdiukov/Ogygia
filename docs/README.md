@@ -26,8 +26,9 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
 - [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
 - [OT-715 current status](devices/alcatel-ot715/OT715_STATUS.md): supported routes, compatibility policies and open issues.
-- [v0.2.0 release notes](releases/v0.2.0.md) and
-  [historical v0.1.0 release](releases/v0.1.0.md): builds and validation recorded at publication.
+- [v0.4.0 changelog](releases/v0.4.0.md) covers the changes since v0.2.0.
+- [v0.2.0 release notes](releases/v0.2.0.md) and the
+  [v0.1.0 release notes](releases/v0.1.0.md) record their builds and validation.
 
 ## Documentation ownership
 

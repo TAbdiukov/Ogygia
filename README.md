@@ -177,7 +177,7 @@ See [firmware test inputs](docs/README.md#reading-evidence).
 [Documentation index](docs/README.md) ·
 [Shared architecture](docs/shared/architecture.md) ·
 [Device contracts](devices/) ·
-[Release notes](docs/releases/v0.2.0.md) ·
+[Release notes](docs/releases/v0.4.0.md) ·
 [License](LICENSE) · [Dependency notices](THIRD_PARTY_NOTICES.md)
 
 With 🩶 by Tim Abdiukov
