@@ -50,6 +50,28 @@ The variant is limited to the original finite cycle4 owner with the retained
 actual third-programming descriptor. Later reusable programming epochs and
 the separate NoSIM tone-configuration path keep their existing logic.
 
+### MED message ID width
+
+The 2026-12-04 no-SIM Phonebook capture stopped at the first FIR store
+(`080D97C4`). MED still owned the complete 36-byte packet at `127D8` and
+the 16-byte ILM at `28078`. The ILM was
+`00412425 0000157A 000127D8 00000000`. The older capture used `0001157A`
+in the second word. The producer at `0810B726` writes a halfword at
+ILM offset 4 and the dispatcher at `081B523A` reads that halfword.
+Offsets 6 and 7 are alignment bytes. Cycle4 now checks message ID `157A`
+using the shared MED ILM validator and seals all 16 actual bytes. Subsequent
+FIR/MED accesses require the same sealed bytes for the live request.
+
+A native no-SIM replay reached the same Phonebook selection, player and
+packet. The replay checkpoint has SHA-256
+`6c110c5b9c2616d11e5e62f8850c59162ee7de5581bab1539af3bbbbd13e3ff2`.
+An isolated test copy substituted the two reported alignment bytes at
+the first FIR store. The firmware completed the original programming,
+released OK and rendered the empty Phonebook. The restored state retained
+the complete request and native frame. Set
+`OT208_PROGRAMMING4_PHONEBOOK_STATE` to the pre-FIR archive with its
+same-name JSON profile for the firmware regression.
+
 ## Actual continuation
 
 All paths below are external `runs` artifacts. Every run has a complete

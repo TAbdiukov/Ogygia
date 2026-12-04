@@ -10,8 +10,9 @@ import pytest
 from ot208 import programming_cycle_request as request
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile
+from ot208.shared_window import UNLOCKED_CONTACTS
 from phoneemu.errors import Trap
-from phoneemu.savestates import load_state
+from phoneemu.savestates import load_state, save_state
 from tests import test_ot208_audio_programming_cycle as old
 
 
@@ -70,7 +71,21 @@ def test_preallocation_padding_is_owned_exactly_without_assuming_zero(f,offset):
     with pytest.raises(Trap): f.owner._med_context()
 
 
+@pytest.mark.parametrize('padding', [b'\0\0', b'\xA5\x5A'])
+def test_ilm_alignment_padding_is_captured_verbatim_and_stays_owned(f, padding):
+    f.low[0x2807E:0x28080] = padding
+    assert old.issue_first(f)
+    proof = f.owner._request['initial_followup_request']
+    assert proof['ilm_words'][1].to_bytes(4, 'little') == b'\x7A\x15' + padding
+    request.validate_retained(f.owner)
+    f.low[0x2807E] ^= 1
+    with pytest.raises(Trap, match='complete cycle4 packet/ILM'):
+        f.owner._med_context()
+    request.validate_retained(f.owner)
+
+
 @pytest.mark.parametrize('bad',['queue','registry','handle','request-pointer','ilm-pointer','ilm-body',
+    'ilm-message-id','ilm-parameter','ilm-peer',
     'open','third-request','previous-descriptor','source','frame','width','boolean'])
 def test_live_actual_frame_and_native_ancestry_are_required_atomically(f,bad):
     args = {}
@@ -80,6 +95,9 @@ def test_live_actual_frame_and_native_ancestry_are_required_atomically(f,bad):
     elif bad == 'request-pointer': f.low[0x27F94+0xA4] ^= 1
     elif bad == 'ilm-pointer': f.low[0x27F94+0xAC] ^= 1
     elif bad == 'ilm-body': f.low[0x28078] ^= 1
+    elif bad == 'ilm-message-id': f.low[0x2807C] ^= 1
+    elif bad == 'ilm-parameter': f.low[0x28080] ^= 4
+    elif bad == 'ilm-peer': f.low[0x28084] ^= 1
     elif bad == 'open': f.wt['invalidating_stop_write']['address'] = 0x12749
     elif bad == 'third-request': f.wt['request']['address'] = 0x12749
     elif bad == 'previous-descriptor': f.previous['fir'][2]['initial_followup_request']['handle_address'] = 0x12748
@@ -129,6 +147,49 @@ def test_later_owner_subclass_cannot_inherit_this_finite_request_scope():
     owner=object.__new__(LaterEpoch)
     owner._previous=lambda:pytest.fail('later epoch inspected finite cycle4 ancestry')
     assert request.initial_order(owner) is False
+
+
+def test_reported_ilm_padding_replays_the_native_phonebook_entry(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    value = os.environ.get('OT208_PROGRAMMING4_PHONEBOOK_STATE')
+    if not firmware or not value:
+        pytest.skip('external unlocked firmware and the native pre-FIR Phonebook state required')
+    archive = Path(value)
+    assert sha256(archive.read_bytes()).hexdigest() == (
+        '6c110c5b9c2616d11e5e62f8850c59162ee7de5581bab1539af3bbbbd13e3ff2'
+    )
+    profile = OT208Profile(**json.loads(archive.with_suffix('.json').read_text()))
+    machine = load_state(OT208Machine(firmware, profile), archive)
+    owner = machine.native_audio_programming_cycle
+    assert machine.cpu.reg(15) == old.STORE_PC and owner._request is None
+    assert machine.keypad.pressed == {UNLOCKED_CONTACTS['select']}
+    assert machine.read(0x28078, 16) == bytes.fromhex('252441007a150100d827010000000000')
+
+    # Reproduce the reported alignment bytes in a disposable replay clone.
+    machine.uc.mem_write(0x2807E, b'\0\0')
+    assert machine.run(1, quantum=1) == 'budget_exhausted'
+    proof = owner._request['initial_followup_request']
+    assert proof['ilm_words'] == [0x00412425, 0x157A, 0x127D8, 0]
+
+    def advance(ticks):
+        deadline = machine.device_clock() + ticks
+        while machine.device_clock() < deadline:
+            assert machine.run(1, quantum=8192) == 'budget_exhausted'
+
+    advance(500000)
+    machine.set_contact(UNLOCKED_CONTACTS['select'], False)
+    advance(3700000)
+    assert owner.snapshot()['completed'] and not machine.keypad.pressed
+    assert machine.read(0x712C6, 4) == bytes.fromhex('eb03eb03')
+    assert sha256(machine.display.last_frame.raw).hexdigest() == (
+        '51a6fbeaa021f1711fe9b1d0cfae5ac7d4f7b842d6d0b9c01db0d020b9aa4a1e'
+    )
+
+    saved = tmp_path / 'after-phonebook.ppst'
+    save_state(machine, saved)
+    restored = load_state(OT208Machine(firmware, profile), saved)
+    assert restored.native_audio_programming_cycle.snapshot() == owner.snapshot()
+    assert restored.display.last_frame.raw == machine.display.last_frame.raw
 
 
 def _load_actual(env,name,expected):

@@ -5,7 +5,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .native_receive_job_cancellation import digest
-from .cold_first_tone_request import FRAME, COLD_WORDS, REQUEST_MASKS, WINDOWS, _frame
+from .cold_first_tone_request import FRAME, COLD_WORDS, REQUEST_MASKS, WINDOWS, _frame, _play_ilm
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC, CALLER_RETURN
 
 
@@ -99,8 +99,7 @@ def validate_descriptor(image, stop, proof):
         and type(proof.get('frame_sp')) is int and proof['frame_sp']==FRAME and _words(proof.get('request_words'))
         and type(proof.get('frame_words')) is list and proof['frame_words']==_frame(player,request,ilm)
         and all(type(v) is int for v in proof['frame_words'])
-        and type(proof.get('ilm_words')) is list and proof['ilm_words']==[0x00412425,0x0001157A,request,0]
-        and all(type(v) is int for v in proof['ilm_words'])
+        and _play_ilm(proof.get('ilm_words'), request)
         and _sha(proof.get('source_stop_request_sha256'))
         and proof['source_stop_request_sha256']==digest(source)
         and _exact(proof.get('native_open_write'),dict(address=player+1,width=1,value=0,pc=0x080E8F50))
@@ -130,6 +129,7 @@ def request_matches(owner, address, proof):
 def live_med_context(owner):
     """Inspect the actual owned MED lifetime, without publishing a receipt."""
     player=handle(owner)
+    proof = None
     if owner._request is None:
         request,ilm=owner._u32(FRAME+0xA4),owner._u32(FRAME+0xAC)
         _guard(type(request) is int and not request&3 and 0<request<request+36<=0x100000 and request!=player
@@ -140,11 +140,13 @@ def live_med_context(owner):
         request,proof=from_request(owner)
         ilm=proof['ilm_address'];valid=request_matches(owner,request,proof)
     words=_frame(player,request,ilm)
+    ilm_words = list(struct.unpack('<4I', owner._ordinary(ilm, 16)))
     _guard(valid and owner._ordinary(FRAME+0x14,28)==struct.pack('<7I',*words[:7])
         and owner._ordinary(FRAME+0x8C,20)==struct.pack('<5I',*words[7:12])
         and owner._u32(FRAME+0xA4)==request and owner._u32(FRAME+0xAC)==ilm
         and owner._u32(FRAME+0xB4)==0x081B67BB
-        and owner._ordinary(ilm,16)==struct.pack('<4I',0x00412425,0x0001157A,request,0),
+        and _play_ilm(ilm_words, request)
+        and (proof is None or ilm_words == proof['ilm_words']),
         'live MED no longer owns the actual complete cycle4 packet/ILM')
 
 
@@ -153,11 +155,13 @@ def capture(owner, *, address,width,value,pc,sp,predecessor_history_sha256):
         and type(sp) is int and sp==FRAME and owner._regs(13)==FRAME and owner._regs(15)==STORE_PC,
         'only the actual first cycle4 FIR store can seal its original-order request')
     player=handle(owner);request=owner._u32(FRAME+0xA4);ilm=owner._u32(FRAME+0xAC)
-    _guard(type(request) is int and not request&3 and 0<request<request+36<=0x100000,
-        'actual saved local_para is outside aligned ordinary RAM')
+    _guard(type(request) is int and not request&3 and 0<request<request+36<=0x100000
+        and type(ilm) is int and not ilm&3 and 0<ilm<ilm+16<=0x100000,
+        'actual saved local_para or ILM is outside aligned ordinary RAM')
     proof=dict(tag=TAG,cycle_serial=4,handle_address=player,med_request_address=request,
         request_words=list(struct.unpack('<9I',owner._ordinary(request,36))),frame_sp=FRAME,
-        frame_words=_frame(player,request,ilm),ilm_address=ilm,ilm_words=[0x00412425,0x0001157A,request,0],
+        frame_words=_frame(player,request,ilm),ilm_address=ilm,
+        ilm_words=list(struct.unpack('<4I', owner._ordinary(ilm, 16))),
         source_stop_request_sha256=digest(owner._wt()['request']),native_open_write=deepcopy(owner._wt().get('invalidating_stop_write')),
         source_history_sha256=predecessor_history_sha256,native_code_sha256=_hashes(owner,True),
         first_fir_store=dict(address=address,width=width,value=value,pc=pc,sp=sp),
