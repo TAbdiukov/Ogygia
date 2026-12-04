@@ -37,6 +37,31 @@ are allocation receipts, not an allowed-address list. The first WT's seven
 notifications/42 reads, native839/state2 and later080E8F50 new-open append all
 remain recorded. Earlier stopped and pending-OFF source hashes are unchanged.
 
+## Fixed-address first-tone request
+
+The 2026-12-05 no-SIM capture stopped at `0818365E` while the first tone's
+START was queued. FIR16 and MED4 had completed for player `12748`.
+This path used the established 24-byte packet prefix and left both
+snapshots without a complete descriptor. The saved MED frame still pointed
+to the full 36-byte request at `127D8` and the ILM at `28078`, whose
+message halfword was `157A`.
+
+The fixed-address path now seals the actual packet and ILM at the first
+FIR store when both pointers, the whole packet, the MED frame, and the
+firmware code match. FIR and MED carry one shared request record through
+the existing receive checks. Older states without a descriptor retain
+their existing prefix validation and do not acquire a past capture.
+
+A headless replay from the user's earlier complete save reached the same
+player, packet, and pending receive trap at logical request 756. The
+revised run crossed the first pending triplet, continued through the
+native keytone wait, and rendered Menu-opties with both contacts released.
+The pre-FIR archive SHA-256 is
+`4b0a7255a96893e0f5e84d195857cee9403820bf421ad15821676100b56f8a74`.
+Set `OT208_FIXED_FIRST_TONE_FIR_STATE` to that archive with its same-name
+JSON profile. The regression restores the complete descriptor and the native
+menu in the resulting save.
+
 ## Closed context proof
 
 `receive_pending_first_tone.py` requires the actual descriptor,16 exact

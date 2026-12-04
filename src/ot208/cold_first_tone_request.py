@@ -9,6 +9,7 @@ from .wt_stop_object import LEGACY_OBJECT, followup_object
 
 TAG='cold-first-wood-med-request-v1'
 FRAME=0x27F94
+FIXED_REQUEST, FIXED_ILM = 0x127D8, 0x28078
 WORDS=(0x240001,0,0x082929AC,0x84,0x11,0)
 COLD_WORDS=(*WORDS,0,0x20002,0x2C0401)
 # The native36-byte local_para has U8/U16/U32 alignment padding. The
@@ -70,9 +71,12 @@ def request_matches(owner,address,proof):
 
 def validate(owner,proof,wt):
     handle=followup_object(wt,live=False)
-    if handle==LEGACY_OBJECT:
-        _guard(proof is None,'the original fixed-allocation history cannot import a cold descriptor')
-        return 0x127D8
+    if handle == LEGACY_OBJECT:
+        if proof is None:
+            return FIXED_REQUEST
+        _guard(type(proof) is dict and proof.get('med_request_address') == FIXED_REQUEST
+            and proof.get('ilm_address') == FIXED_ILM,
+            'the fixed-allocation descriptor must retain its own packet and ILM')
     _guard(type(proof) is dict and set(proof)==KEYS and proof.get('tag')==TAG
         and type(proof.get('handle_address')) is int and proof['handle_address']==handle
         and type(proof.get('med_request_address')) is int
@@ -95,28 +99,34 @@ def validate(owner,proof,wt):
 
 def capture(owner,wt):
     handle=followup_object(wt)
-    if handle==LEGACY_OBJECT:return None
+    request=int.from_bytes(owner._ordinary(FRAME+0xA4,4),'little')
+    ilm=int.from_bytes(owner._ordinary(FRAME+0xAC,4),'little')
+    fixed_allocation = handle == LEGACY_OBJECT
+    if fixed_allocation and (request, ilm) != (FIXED_REQUEST, FIXED_ILM):
+        return None
     _guard(owner._parents is None and not owner._copy._writes
         and owner._regs(13)==FRAME and owner._regs(15)==0x080D97C4,
         'only the actual first FIR store may seal a new cold descriptor')
-    request=int.from_bytes(owner._ordinary(FRAME+0xA4,4),'little')
-    ilm=int.from_bytes(owner._ordinary(FRAME+0xAC,4),'little')
     _guard(0<request<=0x100000-36 and not request&3 and 0<ilm<=0x100000-16 and not ilm&3,
         'the saved MED request or ILM is outside aligned ordinary memory')
-    words=list(struct.unpack('<9I',owner._ordinary(request,36)))
+    words = list(struct.unpack('<9I', owner._ordinary(request, 36)))
+    ilm_words = list(struct.unpack('<4I', owner._ordinary(ilm, 16)))
+    frame_words = _frame(handle, request, ilm)
+    complete = (_request_words_valid(words) and _play_ilm(ilm_words, request)
+        and owner._ordinary(FRAME+0x14,28) == struct.pack('<7I', *frame_words[:7])
+        and owner._ordinary(FRAME+0x8C,20) == struct.pack('<5I', *frame_words[7:12])
+        and owner._ordinary(FRAME+0xB4,4) == struct.pack('<I', 0x081B67BB))
+    if fixed_allocation and not complete:
+        # The older prefix remains usable by its original consumers. Only a
+        # complete packet and frame can give the receive join a sealed source.
+        return None
+    _guard(complete, 'the actual suspended MED caller does not point to this complete Wood request')
     proof=dict(tag=TAG,handle_address=handle,med_request_address=request,request_words=words,
-        frame_sp=FRAME,frame_words=_frame(handle,request,ilm),ilm_address=ilm,
-        ilm_words=list(struct.unpack('<4I',owner._ordinary(ilm,16))),
+        frame_sp=FRAME,frame_words=frame_words,ilm_address=ilm,ilm_words=ilm_words,
         source_stop_request_sha256=digest(wt['request']),
         native_code_sha256=_hashes(owner,True))
     proof['evidence_sha256']=digest(proof)
     validate(owner,proof,wt)
-    _guard(owner._ordinary(FRAME+0x14,28)==struct.pack('<7I',*proof['frame_words'][:7])
-        and owner._ordinary(FRAME+0x8C,20)==struct.pack('<5I',*proof['frame_words'][7:12])
-        and owner._ordinary(FRAME+0xB4,4)==struct.pack('<I',0x081B67BB)
-        and request_matches(owner,request,proof)
-        and owner._ordinary(ilm,16)==struct.pack('<4I',*proof['ilm_words']),
-        'the actual suspended MED caller does not point to this complete Wood request')
     return deepcopy(proof)
 
 

@@ -60,6 +60,51 @@ def test_actual_deferred_three_reads_preserve_all_previous_histories_and_restore
     assert clone.dsp_runtime_request_epoch._audio_program.__self__ is clone
 
 
+def test_fixed_allocation_first_fir_owns_the_packet_through_native_receive(tmp_path):
+    image = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    value = os.environ.get('OT208_FIXED_FIRST_TONE_FIR_STATE')
+    if not image or not value:
+        pytest.skip('external unlocked image and genuine fixed-allocation pre-FIR state required')
+    archive = Path(value)
+    assert sha256(archive.read_bytes()).hexdigest() == (
+        '4b0a7255a96893e0f5e84d195857cee9403820bf421ad15821676100b56f8a74'
+    )
+    profile = OT208Profile(**json.loads(archive.with_suffix('.json').read_text()))
+    m = savestates.load_state(OT208Machine(image, profile), archive)
+    assert m.cpu.reg(15) == 0x080D97C4
+    fir = m.dsp_second_upsample_fir_copy
+    assert fir._cold_followup_request is None and not fir._copy._writes
+    packet = m.diagnostic_memory_read(0x127D8, 36)
+    ilm = m.diagnostic_memory_read(0x28078, 16)
+    assert ilm == bytes.fromhex('252441007a150000d827010000000000')
+
+    assert m.run(1, quantum=1) == 'budget_exhausted'
+    descriptor = fir.snapshot()['cold_first_tone_request']
+    assert descriptor['handle_address'] == 0x12748
+    assert b''.join(word.to_bytes(4, 'little') for word in descriptor['request_words']) == packet
+    assert b''.join(word.to_bytes(4, 'little') for word in descriptor['ilm_words']) == ilm
+
+    epoch = m.dsp_runtime_request_epoch
+    assert (epoch._input_serial, epoch._input_words) == (756, 2265)
+
+    while m.device_clock() < 948088224:
+        assert m.run(1, quantum=8192) == 'budget_exhausted'
+    assert epoch._input_words > 2268
+    assert m.afe_med_configuration_cycle.snapshot()['cold_first_tone_request'] == descriptor
+    assert not m.keypad.pressed and m.native_key_event_count == 2
+    assert m.read(0x712C6, 4) == bytes.fromhex('e436e436')
+    assert sha256(m.display.last_frame.raw).hexdigest() == (
+        '54a3bb9f6b44c9cc762483252ffe3bc2913fa3fb2d5404acac47de6eca671163'
+    )
+
+    target = tmp_path / 'fixed-first-tone-receive.ppst'
+    savestates.save_state(m, target)
+    restored = savestates.load_state(OT208Machine(image, profile), target)
+    assert restored.dsp_runtime_request_epoch._input_triplet == epoch._input_triplet
+    assert restored.dsp_second_upsample_fir_copy.snapshot() == fir.snapshot()
+    assert restored.display.last_frame.raw == m.display.last_frame.raw
+
+
 @pytest.fixture(scope='module')
 def main_source():
     image,root=os.environ.get('OT208_UNLOCKED_FIRMWARE'),os.environ.get('OT208_PENDING_FIRST_TONE_MAIN_RUN')
