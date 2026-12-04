@@ -117,12 +117,20 @@ is omitted. LG, OT-715 and OT-756 expose the common NVRAM import/export/reset ac
 and use the shared Interfacing menu for
 their declared serial services. The global `allow_any_input` preference applies
 to phones that expose **Direct typing** in the Emulation menu.
+
 LG calls its original semantic-character producer; OT-715 uses guarded native text
 insertion, cursor commit and view rendering in supported edit fields. Main
 keyboard digits supply text when enabled; numpad, Backspace and Enter retain
 their physical phone mappings. Unicode BMP characters remain limited by original
 glyph coverage; OT-715 number fields retain their native supported characters. See
 [OT-715's native typing path](../devices/alcatel-ot715/ot715-direct-typing.md).
+
+**Optimizations** is available on OT-715 and OT-756. The shared slider
+handles selection and restart confirmation. Each phone applies its own
+native settings and stores its preference separately.
+[OT-715 startup settings](../devices/alcatel-ot715/startup-optimizations.md) ·
+[OT-756 startup settings](../devices/alcatel-ot756/startup-optimizations.md)
+
 The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
 to the OT-715 session. The confirmed OK and C contacts retain their existing

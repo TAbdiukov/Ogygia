@@ -1,0 +1,49 @@
+"""Cold-start and NOR readback of the native settings behind the slider."""
+import json
+import os
+
+import pytest
+
+from ot715.machine import OT715Machine
+from ot715.profile import OT715Profile
+from ot715.startup_settings import arm
+from ot715.state import dispose
+from phoneemu.trace import Trace
+
+
+def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path):
+    firmware = os.environ.get('OT715_FIRMWARE')
+    if not firmware:
+        pytest.skip('Set OT715_FIRMWARE to the external raw image')
+    storage = tmp_path / 'phone.nv'
+
+    def boot(mode, ticks):
+        directory = tmp_path / mode
+        trace = Trace(directory, 'host')
+        machine = OT715Machine(firmware, profile=OT715Profile(sim_inserted=True), trace=trace,
+                               output_dir=directory, nvram=storage,
+                               audio_config={'enabled': True, 'playback': False})
+        try:
+            machine.display.dump_frames = False
+            assert machine.cpu.reg(15) == machine.time == 0
+            arm(machine, mode)
+            assert machine.run(ticks) == 'budget_exhausted'
+            assert machine._startup_settings is None
+            assert machine.flash.save()
+        finally:
+            dispose(machine)
+            trace.close()
+        rows = map(json.loads, (directory / 'trace.jsonl').read_text(encoding='utf8').splitlines())
+        return {row['selector']: (row['previous'], row['value']) for row in rows
+                if row['event'] == 'startup_setting_queued'}
+
+    changes = boot('optimized-first', 11500)
+    assert changes[0x6205] == ('90', '04')
+    assert changes[0x6277] == ('01', '00')
+    assert changes[0xB100] == ('0f0d0b110e', '0b110d0f0e')
+    assert changes[0xB103] == ('01', '00')
+    # Original defaults must observe the preceding bytes via the genuine
+    # reader after opening only the committed NOR file from the first boot.
+    assert boot('original-always', 2900) == {
+        selector: (optimized, original) for selector, (original, optimized) in changes.items()
+    }

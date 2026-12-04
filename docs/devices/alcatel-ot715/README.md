@@ -88,6 +88,20 @@ visible screen while native pixels/captures retain their orientation. See the
 [host window](ot715-host-window.md), [typing](ot715-direct-typing.md),
 [language instructions](language-instructions.md) and [save states](../../shared/save-states.md).
 
+**Emulation → Optimizations** selects which native settings to apply at
+startup. OT-715 starts at **No action**. The optimized profile selects English,
+turns automatic keypad lock off, maps game Up/Down/Left/Right/Action to
+**2/8/4/6/5**, and turns Games Sound off to avoid the game's music and sound
+requests. Use **Original** in the Emulation numpad row if you want those PC
+numpad labels to send the matching phone digits.
+
+**Optimized defaults on first startup only** applies to new or reset phone
+storage. The two **every startup** modes ask before rebooting when selected
+and then apply on each startup. **Original firmware defaults every startup**
+restores the settings managed by the profile to the supplied image's values.
+For a one-session override, use `--startup-settings optimized-first` (also
+available headlessly). See [native startup settings](startup-optimizations.md).
+
 **Emulation → Enable Cyberpoint game**, under the **Hack** section, adds the
 embedded game's visible Games choice. It starts off; changing it resets the phone
 and retains storage.

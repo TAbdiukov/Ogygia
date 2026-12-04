@@ -1,0 +1,116 @@
+"""Apply selected startup defaults through the original OT-715 record APIs."""
+from unicorn.arm_const import UC_ARM_REG_CPSR
+
+from phoneemu.errors import Trap
+from phoneemu.startup_settings import validate_mode
+from .display import GUI_IMAGE_SHA256
+from .resources import FLASH_BASE
+
+
+DEFAULT_MODE = 'no-action'
+BOUNDARY = 0x03DE0D28
+BOOT_CALLER = 0x03DAD699
+READ, WRITE = 0x03C127C6, 0x03C12968
+CURRENT_TASK, UI_ENTRY = 0x25D4, 0x03DF07DD
+SCRATCH_SIZE = 16
+
+# Selector, original bytes, optimized bytes. Game directions are in the order
+# used by the native Keypad editor, and digits are its translated action codes.
+SETTINGS = (
+    (0x622B, b'\x01', b'\x01'),  # Explicit language selection
+    (0x6205, b'\x90', b'\x04'),  # Chinese S / English
+    (0x6277, b'\x01', b'\x00'),  # Automatic / Manual keypad lock
+    (0xB100, bytes((15, 13, 11, 17, 14)), bytes((11, 17, 13, 15, 14))),
+    (0xB103, b'\x01', b'\x00'),  # Games Sound
+)
+
+
+def arm(machine, mode):
+    """Choose the startup operation before the original reset is executed."""
+    validate_mode(mode)
+    if (mode != DEFAULT_MODE
+            and (mode != 'optimized-first' or machine.flash.data == machine.flash._baseline)):
+        if machine.flash.read_only:
+            print('[OT715] Startup settings skipped because NVRAM is read-only.', flush=True)
+        elif machine.firmware.sha256 != GUI_IMAGE_SHA256:
+            raise ValueError('OT715 startup optimizations require the supported KK188451 firmware')
+        else:
+            machine._startup_settings = StartupSettings(machine, mode == 'original-always')
+    machine.startup_optimization_mode = mode
+
+
+class StartupSettings:
+    def __init__(self, machine, original):
+        self.machine, self.original = machine, original
+        self.work = None
+        self.hook = machine._code_hook(self.boundary, BOUNDARY)
+
+    def close(self):
+        self.machine.uc.hook_del(self.hook)
+        self.machine._startup_settings = None
+
+    def boundary(self, uc, address, width, _):
+        m, cpu = self.machine, self.machine.cpu
+        if m.pending is not None:
+            return
+        tcb, sp, lr = m.u32(CURRENT_TASK), cpu.reg(13), cpu.reg(14)
+        if self.work is None and lr != BOOT_CALLER:
+            return
+        offset = address - FLASH_BASE
+        if (width != 2 or cpu.cpsr & 0x3F != 0x33 or m.irq.gate_depth
+                or m.read(address, 8) != m.firmware.data[offset:offset + 8]):
+            raise Trap(f'Unexpected OT715 startup context at {address:#010x}, '
+                       f'width={width}, CPSR={cpu.cpsr:#x}, IRQ depth={m.irq.gate_depth}, LR={lr:#010x}')
+        if self.work is None:
+            task = next((entry for entry in m.tasks
+                         if entry['tcb'] == tcb and entry['entry'] == UI_ENTRY
+                         and entry['handle'] == 7), None)
+            self.scratch = (sp - SCRATCH_SIZE) & ~7
+            if (task is None or sp % 4
+                    or not task['stack_base'] + 0x400 <= self.scratch < sp
+                    < task['stack_base'] + task['stack_size']):
+                raise Trap('Startup settings require the original OT715 UI stack')
+            self.tcb, self.cpsr = tcb, cpu.cpsr
+            self.registers = tuple(cpu.reg(i) for i in range(15))
+            self.backup = m.read(self.scratch, sp - self.scratch)
+            self.work = self.apply()
+            operation = next(self.work)
+        else:
+            if tcb != self.tcb or sp != self.scratch:
+                raise Trap('Startup settings returned on a foreign OT715 stack')
+            try:
+                operation = self.work.send(cpu.reg(0))
+            except StopIteration:
+                m.write(self.scratch, self.backup)
+                for i, value in enumerate(self.registers):
+                    cpu.set_reg(i, value)
+                uc.reg_write(UC_ARM_REG_CPSR, self.cpsr)
+                self.close()
+                return
+        pc, args = operation
+        for i, value in enumerate(args):
+            cpu.set_reg(i, value)
+        cpu.set_reg(13, self.scratch)
+        cpu.set_reg(14, BOUNDARY | 1)
+        cpu.branch(pc | 1)
+
+    def apply(self):
+        m = self.machine
+        # Resolve every record before queueing any changes. Original NOR
+        # completion and ordinary firmware reads still own the stored values.
+        changes = []
+        for selector, original, optimized in SETTINGS:
+            target = original if self.original else optimized
+            status = yield READ, (selector, self.scratch, len(target))
+            if status:
+                raise Trap(f'OT715 startup record {selector:#06x} read returned {status:#x}')
+            current = m.read(self.scratch, len(target))
+            if current != target:
+                changes.append((selector, current, target))
+        for selector, current, target in changes:
+            m.write(self.scratch, target)
+            status = yield WRITE, (selector, self.scratch, len(target))
+            if status:
+                raise Trap(f'OT715 startup record {selector:#06x} write returned {status:#x}')
+            m.trace('host', 'startup_setting_queued', selector=selector,
+                    previous=current.hex(), value=target.hex())

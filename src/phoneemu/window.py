@@ -10,6 +10,8 @@ from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
+from .startup_settings import MODE_LABELS, MODES, restarts_now, validate_mode
+
 
 @dataclass(frozen=True)
 class PhoneHackOption:
@@ -52,6 +54,7 @@ class PhoneWindowSpec:
     hack_options: tuple[PhoneHackOption, ...] = ()
     interface_submenus: bool = False
     file_transfer_supported: bool = False
+    startup_optimization_mode: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -80,23 +83,29 @@ class PhoneWindowSpec:
             raise ValueError("Interface submenus must be a boolean")
         if type(self.file_transfer_supported) is not bool:
             raise ValueError("File transfer support must be a boolean")
+        if self.startup_optimization_mode is not None and self.startup_optimization_mode not in MODES:
+            raise ValueError("Invalid default startup optimization mode")
         if type(self.rotation_controls) is not bool:
             raise ValueError("Host rotation controls must be a boolean")
 
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
-    EMULATION_INLINE_ROWS = ()
+    OPTIMIZATION_THUMB_SIZE = (16, 22)
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
-        self._emulation_inline_heights = dict(self.EMULATION_INLINE_ROWS)
+        self.optimization_mode = spec.startup_optimization_mode
+        self._optimization_request = None
+        self.optimization_confirm_yes = False
+        self._reset_optimization_draft()
+        self._emulation_inline_heights = {'optimizations': 158} if self.optimization_mode is not None else {}
         self.MENU_NAMES = (spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
-                           + tuple('hack:' + option.name for option in spec.hack_options)
-                           + tuple(self._emulation_inline_heights))
+                           + tuple(self._emulation_inline_heights)
+                           + tuple('hack:' + option.name for option in spec.hack_options))
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
@@ -254,13 +263,15 @@ class SharedPhoneWindow:
                 max(bottom + 88,
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
                     48 + self._keypad_height() + 80,
-                    43 + self._emulation_rows_height() + self._emulation_footer_height() + 12, interface_height))
+                    55 + self._emulation_menu_height(), interface_height))
 
     def _emulation_rows_height(self):
         return sum(self._emulation_inline_heights.get(name, 36) + 7 for name in self.MENU_NAMES)
 
-    def _emulation_footer_height(self):
-        return 30 if self._emulation_inline_heights else 46
+    def _emulation_menu_height(self):
+        if self.spec.hack_options:
+            return self._emulation_rows_height() + 26 + 65
+        return self._emulation_rows_height() + (30 if self._emulation_inline_heights else 46)
 
     def _keypad_height(self):
         return ((len(self.rows) - 1) * self.spec.row_pitch + self.spec.row_height
@@ -345,9 +356,7 @@ class SharedPhoneWindow:
                            for index, name in enumerate((*self.help_links, 'about'))}
         self.menu_button = self.menu_tabs['emulation']
         hack_heading_height = 26 if self.spec.hack_options else 0
-        menu_footer_height = 65 if self.spec.hack_options else self._emulation_footer_height()
-        self.menu_rect = pg.Rect(70, 38, 304,
-                                self._emulation_rows_height() + menu_footer_height + hack_heading_height)
+        self.menu_rect = pg.Rect(70, 38, 304, self._emulation_menu_height())
         mx, my = self.menu_rect.topleft
         self.menu_rows = []
         self.hack_heading_rect = None
@@ -399,6 +408,8 @@ class SharedPhoneWindow:
                                       if name == 'delete_nvram' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
         self._layout_interfaces()
+        if self.optimization_mode is not None:
+            self._layout_optimization()
         self.import_button = self.nvram_items['import_nvram']
         self.export_button = self.nvram_items['export_nvram']
         self.delete_button = self.nvram_items['delete_nvram']
@@ -839,6 +850,7 @@ class SharedPhoneWindow:
             self.pg.key.stop_text_input()
 
     def _close_menu(self):
+        self._reset_optimization_draft()
         self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
         self.no_sim_help_open = False
         self.about_open = False
@@ -853,6 +865,8 @@ class SharedPhoneWindow:
         self.dirty = True
 
     def _select_menu_group(self, group):
+        if group != 'emulation':
+            self._reset_optimization_draft()
         self.menu_group = group
         self.menu_focus = 0
 
@@ -887,6 +901,8 @@ class SharedPhoneWindow:
             self.set_option("input.allow_any", not self.allow_any)
         elif name == 'numpad':
             self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
+        elif name == 'optimizations':
+            self._apply_optimization()
         elif name == 'rotation':
             self.set_option("display.rotation_controls", not self.rotation_controls)
         elif name.startswith('hack:'):
@@ -917,6 +933,13 @@ class SharedPhoneWindow:
         return path
 
     def _menu_click(self, pos):
+        self._optimization_drag_offset = None
+        if self.menu_group == 'emulation' and self.optimization_mode is not None:
+            if self.menu_items['optimizations'].collidepoint(pos):
+                self._click_optimization(pos)
+                return
+            if self.optimization_confirmation:
+                return
         if self.socket_editing:
             if self.socket_save_rect.collidepoint(pos):
                 self._save_socket_settings()
@@ -988,10 +1011,16 @@ class SharedPhoneWindow:
         self.dirty = True
 
     def _menu_is_modal(self):
-        return self.delete_confirmation
+        return self.delete_confirmation or self.optimization_confirmation
 
     def _menu_drag(self, pos):
-        pass
+        if self._optimization_drag_offset is None:
+            return
+        x = pos[0] - self._optimization_drag_offset
+        selected = min(range(len(MODES)), key=lambda index: abs(self.optimization_stops[index] - x))
+        if selected != self.optimization_draft:
+            self.optimization_draft = selected
+            self.dirty = True
 
     def _host_menu_items(self):
         return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items,
@@ -1006,6 +1035,8 @@ class SharedPhoneWindow:
         if event.type != pg.KEYDOWN or getattr(event, "repeat", False):
             return
         key = getattr(event, "key", None)
+        if self._optimization_key(key):
+            return
         if self.socket_editing:
             if key == pg.K_ESCAPE:
                 self.socket_editing = None
@@ -1548,7 +1579,7 @@ class SharedPhoneWindow:
         for index, name in enumerate(self.MENU_NAMES):
             rect = self.menu_rows[index]
             if name in self._emulation_inline_heights:
-                self._draw_emulation_inline_row(name, rect, index == self.menu_focus)
+                self._draw_optimization(rect, index == self.menu_focus)
                 continue
             label, enabled = menu_labels[name]
             if index == self.menu_focus:
@@ -1588,8 +1619,154 @@ class SharedPhoneWindow:
             self.screen.blit(rendered, (self.menu_rect.left + 16,
                                         self.menu_rect.bottom - 26 - (len(lines) - index - 1) * 19))
 
-    def _draw_emulation_inline_row(self, name, rect, focused):
-        pass
+    def _layout_optimization(self):
+        section = self.menu_items['optimizations']
+        self.optimization_slider = self.pg.Rect(section.left + 12, section.top + 31,
+                                                section.width - 24, 44)
+        inset = self.OPTIMIZATION_THUMB_SIZE[0] // 2
+        travel = self.optimization_slider.width - 2 * inset
+        self.optimization_stops = tuple(self.optimization_slider.left + inset + index * travel // (len(MODES) - 1)
+                                        for index in range(len(MODES)))
+        self.optimization_buttons = (
+            self.pg.Rect(section.left + 8, section.bottom - 35, 128, 33),
+            self.pg.Rect(section.right - 136, section.bottom - 35, 128, 33),
+        )
+
+    @property
+    def _optimization_index(self):
+        return MODES.index(self.optimization_mode) if self.optimization_draft is None else self.optimization_draft
+
+    def _optimization_thumb(self):
+        thumb = self.pg.Rect((0, 0), self.OPTIMIZATION_THUMB_SIZE)
+        thumb.center = self.optimization_stops[self._optimization_index], self.optimization_slider.centery
+        return thumb
+
+    def _reset_optimization_draft(self):
+        self.optimization_draft = None
+        self.optimization_confirmation = False
+        self._optimization_drag_offset = None
+
+    def _click_optimization(self, pos):
+        self.menu_focus = self.MENU_NAMES.index('optimizations')
+        if self.scale_editing:
+            self.scale_editing = False
+            self.scale_error = ''
+            self._sync_text_input()
+        if self.optimization_buttons[0].collidepoint(pos):
+            if self.optimization_confirmation:
+                self._cancel_optimization_reboot()
+            else:
+                self._close_menu()
+        elif self.optimization_buttons[1].collidepoint(pos):
+            self._apply_optimization()
+        elif not self.optimization_confirmation and self.optimization_slider.collidepoint(pos):
+            thumb = self._optimization_thumb()
+            self._optimization_drag_offset = pos[0] - thumb.centerx if thumb.collidepoint(pos) else 0
+            self._menu_drag(pos)
+        self.dirty = True
+
+    def _cancel_optimization_reboot(self):
+        self.optimization_confirmation = False
+        self.dirty = True
+
+    def _apply_optimization(self):
+        mode = MODES[self._optimization_index]
+        if mode == self.optimization_mode:
+            return
+        if restarts_now(mode) and not self.optimization_confirmation:
+            self.optimization_confirmation = True
+            self._optimization_drag_offset = None
+            self.optimization_confirm_yes = False
+            self.dirty = True
+        else:
+            self.host_commands.append(('optimization_apply', mode))
+            self._close_menu()
+
+    def _optimization_key(self, key):
+        pg = self.pg
+        if self.optimization_confirmation:
+            if key == pg.K_ESCAPE:
+                self._cancel_optimization_reboot()
+            elif key in (pg.K_LEFT, pg.K_RIGHT, pg.K_TAB):
+                self.optimization_confirm_yes = (not self.optimization_confirm_yes if key == pg.K_TAB
+                                                 else key == pg.K_RIGHT)
+            elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                if self.optimization_confirm_yes:
+                    self._apply_optimization()
+                else:
+                    self._cancel_optimization_reboot()
+        elif (key in (pg.K_LEFT, pg.K_RIGHT) and self.menu_group == 'emulation' and not self.scale_editing
+                and self.optimization_mode is not None
+                and self.MENU_NAMES[self.menu_focus] == 'optimizations'):
+            self._optimization_drag_offset = None
+            step = -1 if key == pg.K_LEFT else 1
+            self.optimization_draft = max(0, min(len(MODES) - 1, self._optimization_index + step))
+        else:
+            return False
+        self.dirty = True
+        return True
+
+    def _draw_optimization(self, section, focused):
+        pg = self.pg
+        muted = (178, 192, 209)
+        accent = (143, 180, 248)
+        heading = self.small.render('Optimizations', True, muted)
+        self.screen.blit(heading, (section.left + 8, section.top + 12))
+        pg.draw.line(self.screen, (67, 82, 99),
+                     (section.left + 8, section.top + 2), (section.right - 8, section.top + 2))
+
+        def line(text, y, color):
+            label = self._fit_text(text, section.width - 16, color)
+            self.screen.blit(label, label.get_rect(midtop=(section.centerx, section.top + y)))
+
+        index = self._optimization_index
+        changed = MODES[index] != self.optimization_mode
+        if self.optimization_confirmation:
+            line(MODE_LABELS[index], 48, accent)
+            line('Reboot the phone to apply this mode?', 78, (238, 242, 249))
+            line('Unsaved phone changes may be lost.', 102, muted)
+            labels = ('No', 'Yes')
+        else:
+            thumb = self._optimization_thumb()
+            first, last = self.optimization_stops[0], self.optimization_stops[-1]
+            y = thumb.centery
+            track = pg.Rect(first, y - 2, last - first + 1, 4)
+            pg.draw.rect(self.screen, (95, 110, 136), track, border_radius=2)
+            progress = pg.Rect(first, track.top, thumb.centerx - first, track.height)
+            pg.draw.rect(self.screen, accent, progress, border_radius=2)
+            for position, x in enumerate(self.optimization_stops):
+                color = accent if position == index else muted
+                pg.draw.line(self.screen, color, (x, y + 14), (x, y + 20))
+            pg.draw.rect(self.screen, accent, thumb, border_radius=6)
+            if focused:
+                pg.draw.rect(self.screen, (226, 237, 255), thumb, 2, border_radius=6)
+            line(MODE_LABELS[index], 80, accent)
+            if not changed:
+                status = 'Current selection'
+            elif restarts_now(MODES[index]):
+                status = 'Apply asks before rebooting.'
+            else:
+                status = 'Applies to future startups.'
+            line(status, 100, muted)
+            labels = ('Cancel', 'Apply')
+        for i, (rect, text) in enumerate(zip(self.optimization_buttons, labels)):
+            enabled = i == 0 or self.optimization_confirmation or changed
+            color = (54, 115, 133) if i and enabled else (65, 78, 94)
+            pg.draw.rect(self.screen, color, rect, border_radius=4)
+            if self.optimization_confirmation and i == int(self.optimization_confirm_yes):
+                pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
+            label = self.small.render(text, True, (242, 244, 248) if enabled else (144, 155, 172))
+            self.screen.blit(label, label.get_rect(center=rect.center))
+
+    def take_optimization_request(self):
+        mode, self._optimization_request = self._optimization_request, None
+        return mode
+
+    def set_optimization_mode(self, mode):
+        if self.spec.startup_optimization_mode is None:
+            raise ValueError('Startup optimizations are unavailable for this phone')
+        self.optimization_mode = validate_mode(mode)
+        self.dirty = True
 
     def _fit_text(self, text, width, color):
         text = str(text)

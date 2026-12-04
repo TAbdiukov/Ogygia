@@ -68,6 +68,13 @@ def open_phone(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "phone", 0
 
 
+def test_startup_optimization_slider_is_opt_in(ui):
+    assert 'optimizations' not in ui.menu_items
+    assert not hasattr(ui, 'optimization_slider')
+    with pytest.raises(ValueError, match='unavailable'):
+        ui.set_optimization_mode('optimized-first')
+
+
 def open_nvram(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "nvram", 0
 

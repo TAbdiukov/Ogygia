@@ -2,7 +2,10 @@
 import copy
 from dataclasses import replace
 
+from phoneemu.startup_settings import save_preferences
+
 from .machine import OT715Machine
+from . import startup_settings
 
 
 def restart_with_sim(machine, inserted):
@@ -18,10 +21,11 @@ def restart_with_sim(machine, inserted):
     return _restart(machine, inserted, sim_action=True)
 
 
-def restart_phone(machine):
+def restart_phone(machine, *, startup_mode=None, startup_preferences=None):
     """Restart through the original vector with the current card and NOR state."""
     inserted = machine.sim_card.inserted if machine.sim_card is not None else False
-    return _restart(machine, inserted, sim_action=False)
+    return _restart(machine, inserted, sim_action=False, startup_mode=startup_mode,
+                    startup_preferences=startup_preferences)
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -66,6 +70,7 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
             for field in ('files', 'records', 'invalidated', 'pin', 'pin_required', 'retries'):
                 setattr(replacement.sim_card, field, copy.deepcopy(getattr(machine.sim_card, field)))
             replacement.sim_card.pin_verified = not replacement.sim_card.pin_required
+        startup_settings.arm(replacement, machine.startup_optimization_mode)
         # Recheck aliases after construction and immediately before mutation.
         target = local_nvram_target(machine, protected_inputs=protected_inputs)
         if bundle is None:
@@ -125,7 +130,8 @@ def restart_with_cyberpoint(machine, enabled):
     return _restart(machine, inserted, sim_action=False, enable_cyberpoint=enabled)
 
 
-def _restart(machine, inserted, *, sim_action, serial_cable=None, enable_cyberpoint=None):
+def _restart(machine, inserted, *, sim_action, serial_cable=None, enable_cyberpoint=None,
+             startup_mode=None, startup_preferences=None):
     machine.flash_bus.restore()
     machine.flash.save()
     machine.display.capture_if_dirty(machine.read)
@@ -148,6 +154,14 @@ def _restart(machine, inserted, *, sim_action, serial_cable=None, enable_cyberpo
         for field in ('files', 'records', 'invalidated', 'pin', 'pin_required', 'retries'):
             setattr(replacement.sim_card, field, copy.deepcopy(getattr(machine.sim_card, field)))
         replacement.sim_card.pin_verified = not replacement.sim_card.pin_required
+    try:
+        startup_settings.arm(replacement, startup_mode or machine.startup_optimization_mode)
+        if startup_preferences is not None:
+            save_preferences(startup_preferences, startup_mode)
+    except (ValueError, OSError):
+        from .state import dispose
+        dispose(replacement)
+        raise
     machine.trace('sim' if sim_action else 'host', 'phone_restarted', inserted=inserted,
                   operator_name=(replacement.sim_card.operator_name if replacement.sim_card else None),
                   policy='original reset; committed NOR and card files retained')
@@ -161,6 +175,8 @@ def _restart(machine, inserted, *, sim_action, serial_cable=None, enable_cyberpo
             endpoint.close()
     if hasattr(machine, 'text_input'):
         machine.text_input.close()
+    if machine._startup_settings is not None:
+        machine._startup_settings.close()
     machine.poll_reads.close()
     machine.flash_bus.close()
     machine._frame_return_gate.close()

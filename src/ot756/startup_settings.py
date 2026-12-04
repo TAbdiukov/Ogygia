@@ -1,20 +1,14 @@
 """OT-756 startup preferences written through the original settings APIs."""
-import json
-import os
-from pathlib import Path
-import tempfile
-
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
+from phoneemu import startup_settings as preferences
+from phoneemu.startup_settings import MODES, restarts_now, validate_mode
 from .flash import replace_storage_file
 
 
-MODES = ('original-always', 'no-action', 'optimized-first', 'optimized-always')
 DEFAULT_MODE = 'optimized-first'
-MODE_LABELS = ('Original firmware defaults every startup', 'No action',
-               'Optimized defaults on first startup only', 'Optimized defaults every startup')
 BOUNDARY = 0x03DF6248  # GUI startup, before its first language and skin loads.
 GUI_RETURN = 0x03DF4351
 READ, WRITE = 0x03B35E70, 0x03B36050
@@ -57,49 +51,16 @@ VALUE_LABELS = {
 
 
 def preference_path():
-    root = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.config')
-    return root / 'w5200emu' / 'ot756' / 'startup-settings.json'
-
-
-def validate_mode(mode):
-    if type(mode) is not str or mode not in MODES:
-        raise ValueError('Invalid OT756 optimization mode')
-    return mode
-
-
-def restarts_now(mode):
-    return mode in (MODES[0], MODES[3])
+    return preferences.preference_path('ot756')
 
 
 def load_preferences(path):
-    try:
-        settings = json.loads(path.read_text(encoding='utf8'))
-    except FileNotFoundError:
-        return DEFAULT_MODE
-    if type(settings) is dict and set(settings) == {'mode'}:
-        return validate_mode(settings['mode'])
-    legacy = {'english', 'latin', 'static_images', 'light_grey', 'no_screensaver'}
-    if (type(settings) is dict and settings.keys() <= legacy
-            and all(type(value) is bool for value in settings.values())):
-        # Empty and legacy preferences contain no explicit mode selection.
-        return DEFAULT_MODE
-    raise ValueError('Invalid OT756 startup settings preferences')
+    return preferences.load_preferences(path, DEFAULT_MODE,
+        legacy=('english', 'latin', 'static_images', 'light_grey', 'no_screensaver'))
 
 
 def save_preferences(path, mode):
-    validate_mode(mode)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = tempfile.NamedTemporaryFile(mode='w', encoding='utf8', dir=path.parent, delete=False)
-    temporary = Path(stream.name)
-    try:
-        with stream:
-            json.dump({'mode': mode}, stream, indent=2)
-            stream.write('\n')
-            stream.flush()
-            os.fsync(stream.fileno())
-        replace_storage_file(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    preferences.save_preferences(path, mode, replace_file=replace_storage_file)
 
 
 def arm(machine, mode):

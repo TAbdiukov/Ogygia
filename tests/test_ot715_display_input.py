@@ -243,6 +243,27 @@ def test_ot715_window_numeric_input_and_close_releases_keys(tmp_path, monkeypatc
         window.close()
 
 
+def test_ot715_window_opted_into_startup_slider(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    window = OT715Window(OT715Display(tmp_path, dump_frames=False), Keypad(), scale=1)
+    try:
+        pg = window.pg
+        window.menu_open = True
+        window._select_menu_group('emulation')
+        window.menu_focus = window.MENU_NAMES.index('optimizations')
+        assert window.optimization_mode == 'no-action'
+        assert window.screen.get_rect().contains(window.menu_rect)
+        for key in (pg.K_RIGHT, pg.K_RETURN):
+            pg.event.post(pg.event.Event(pg.KEYDOWN, key=key))
+        assert window.pump()
+        assert window.take_action() == 'optimization_apply_requested'
+        assert window.take_optimization_request() == 'optimized-first'
+        assert window.optimization_mode == 'no-action'
+    finally:
+        window.close()
+
+
 @pytest.mark.parametrize('failure', ['init', 'set_mode', 'set_caption'])
 def test_ot715_window_initialization_failure_releases_display(monkeypatch, failure):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')

@@ -11,11 +11,13 @@ from dataclasses import replace
 from pathlib import Path
 from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
+from phoneemu import startup_settings as startup_prefs
 from phoneemu.trace import Trace
 from phoneemu.artifacts import device_artifact_root
 from .machine import OT715Machine
 from .display import OT715Window
 from .profile import load_profile
+from . import startup_settings
 
 
 def _file_identity(path):
@@ -34,13 +36,19 @@ def _capture_filename(name):
     return bool(match and int(match[1]) > 0 and match[1] == f'{int(match[1]):06d}')
 
 
-def _validate_paths(firmware, nvram, output, config=None, host_config=None):
+def _validate_paths(firmware, nvram, output, config=None, host_config=None, startup_preferences=None):
     """Reject destructive aliases before opening any generated output file."""
     inputs = [('firmware input', Path(firmware))]
     if config is not None:
         inputs.append(('profile input', Path(config)))
     if host_config is not None:
         inputs.append(('host settings input', Path(host_config)))
+    if startup_preferences is not None:
+        resolved, identity = startup_preferences.resolve(), _file_identity(startup_preferences)
+        if any(path.resolve() == resolved or identity is not None and identity == _file_identity(path)
+               for _, path in inputs):
+            raise ValueError('OT715 startup preferences must not replace a protected input')
+        inputs.append(('startup settings preferences', startup_preferences))
     nvram_resolved, nvram_identity = nvram.resolve(), _file_identity(nvram)
     protected_paths = {}
     protected_ids = {}
@@ -122,6 +130,8 @@ def build_parser():
     parser.add_argument('--nvram', help='Sparse NOR delta state; defaults to output/ot715.nv')
     parser.add_argument('--fresh-nvram', action='store_true', help='Start from supplied image without saved deltas')
     parser.add_argument('--read-only-nvram', action='store_true')
+    parser.add_argument('--startup-settings', choices=startup_prefs.MODES,
+                        help='Override the saved startup optimization mode for this session')
     parser.add_argument('--factory-resource-fallback', action=argparse.BooleanOptionalAction,
                         default=None,
                         help='Use guarded factory-resource HLE (enabled by default for OT-715)')
@@ -176,8 +186,9 @@ def _main(argv=None):
     budget = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
+    startup_preferences = startup_prefs.preference_path('ot715')
     try:
-        _validate_paths(args.firmware, nvram, output, args.config, args.host_config)
+        _validate_paths(args.firmware, nvram, output, args.config, args.host_config, startup_preferences)
         trace = Trace(output, args.trace)
     except (ValueError, OSError) as error:
         # There may be no safe diagnostics path, so leave files untouched and
@@ -194,6 +205,8 @@ def _main(argv=None):
     closed_after_trap = False
     shutdown_succeeded = False
     try:
+        startup_mode = args.startup_settings or startup_prefs.load_preferences(
+            startup_preferences, startup_settings.DEFAULT_MODE)
         profile = load_profile(args.config)
         from phoneemu.device_definition import load_host_settings
         host_settings = load_host_settings('alcatel-ot715', args.host_config, args.host_set)
@@ -220,15 +233,18 @@ def _main(argv=None):
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram,
                               audio_config={'enabled': not args.mute, 'playback': not args.headless,
                                             **({'volume': args.volume} if args.volume is not None else {})})
+        startup_settings.arm(machine, startup_mode)
         machine.configure_host(host_settings)
         interfaces = ATInterfaceManager(machine, host_settings)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
-                           protected_inputs=(args.config, args.host_config))
+                           protected_inputs=(args.config, args.host_config, startup_preferences))
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
+            if startup_mode != startup_settings.DEFAULT_MODE:
+                ui.set_optimization_mode(startup_mode)
             ui.set_savestates(states)
             ui.set_at_interfaces(interfaces)
         interfaces.start_requests(requests)
@@ -275,6 +291,7 @@ def _main(argv=None):
                         replacement = states.load()
                         from .state import dispose
                         old, machine = machine, replacement
+                        machine.startup_optimization_mode = startup_mode
                         interfaces.rebind(machine)
                         machine.configure_host(host_settings)
                         if ui is not None:
@@ -299,7 +316,7 @@ def _main(argv=None):
                 from phoneemu.nvram import export_nvram
                 try:
                     path = export_nvram(machine, ui.take_nvram_path(),
-                                        protected_inputs=(args.config, args.host_config))
+                                        protected_inputs=(args.config, args.host_config, startup_preferences))
                     ui.set_notice(f'Exported NVRAM to {path}')
                 except (Trap, ValueError, OSError) as error:
                     ui.set_notice(f'NVRAM export failed: {error}', timeout=None)
@@ -307,25 +324,39 @@ def _main(argv=None):
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
                           'attach_at_cable_requested', 'detach_at_cable_requested',
                           'enable_cyberpoint_requested', 'disable_cyberpoint_requested',
-                          'import_nvram_requested', 'delete_nvram_requested'):
+                          'import_nvram_requested', 'delete_nvram_requested', 'optimization_apply_requested'):
                 from .session import (restart_phone, restart_with_sim, restart_with_serial_cable,
                                       restart_without_serial_cable, restart_with_cyberpoint,
                                       restart_with_nvram)
-                reset = result == 'reset_requested'
+                optimization = result == 'optimization_apply_requested'
+                reset = result == 'reset_requested' or optimization
                 attach_cable = result == 'attach_at_cable_requested'
                 detach_cable = result == 'detach_at_cable_requested'
                 inserted = result == 'insert_sim_requested'
                 cyberpoint = result in ('enable_cyberpoint_requested', 'disable_cyberpoint_requested')
                 nvram_action = result in ('import_nvram_requested', 'delete_nvram_requested')
                 try:
-                    if nvram_action:
+                    if optimization:
+                        selection = startup_prefs.validate_mode(ui.take_optimization_request())
+                        if not startup_prefs.restarts_now(selection):
+                            startup_prefs.save_preferences(startup_preferences, selection)
+                            machine.startup_optimization_mode = startup_mode = selection
+                            ui.set_optimization_mode(selection)
+                            ui.set_notice('Saved optimization mode for future startups.')
+                            continue
+                        if machine.flash.read_only:
+                            raise ValueError('Startup settings require writable NVRAM')
+                        replacement = restart_phone(machine, startup_mode=selection,
+                                                    startup_preferences=startup_preferences)
+                        startup_mode = selection
+                    elif nvram_action:
                         from phoneemu.nvram import read_nvram
                         path = ui.take_nvram_path() if result == 'import_nvram_requested' else None
                         if result == 'import_nvram_requested' and path is None:
                             raise ValueError('Choose an NVRAM file to import')
                         bundle = read_nvram(machine, path) if path is not None else None
                         replacement = restart_with_nvram(machine, bundle,
-                            protected_inputs=(args.config, args.host_config, path))
+                            protected_inputs=(args.config, args.host_config, path, startup_preferences))
                     else:
                         replacement = (restart_with_cyberpoint(machine, result == 'enable_cyberpoint_requested')
                                    if cyberpoint else restart_with_serial_cable(machine) if attach_cable else
@@ -362,6 +393,8 @@ def _main(argv=None):
                     ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                     ui.set_savestates(states)
                     ui.set_at_interfaces(interfaces)
+                    if optimization:
+                        ui.set_optimization_mode(startup_mode)
                     if nvram_action:
                         ui.set_notice('Imported NVRAM. Restarting phone.'
                                       if result == 'import_nvram_requested' else

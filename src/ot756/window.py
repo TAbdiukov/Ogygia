@@ -14,7 +14,7 @@ from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
-from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now
+from .startup_settings import DEFAULT_MODE
 
 
 def report_error(reason):
@@ -95,6 +95,7 @@ OT756_WINDOW = PhoneWindowSpec(
     pace_keyboard=True,
     interface_submenus=True,
     file_transfer_supported=True,
+    startup_optimization_mode=DEFAULT_MODE,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -102,26 +103,18 @@ OT756_WINDOW = PhoneWindowSpec(
 
 class OT756Window(SharedPhoneWindow):
     """Shared host controls; the OT-756 keypad retains contact ownership."""
-    EMULATION_INLINE_ROWS = (('optimizations', 158),)
-    OPTIMIZATION_THUMB_SIZE = (16, 22)
 
     def __init__(self, machine, *, host_settings=None, scale='auto'):
         validate_scale(scale)
         self.machine = machine
         self._owners = {}
         self._action = None
-        self._optimization_request = None
         self._icons = {}
         self._resources_closed = False
         self._view = _WindowDisplay(machine, scale)
         self.text_input = None
         self.native_errors = None
         self._input_cancelled_during_poll = False
-        self.optimization_mode = DEFAULT_MODE
-        self.optimization_draft = None
-        self.optimization_confirmation = False
-        self.optimization_confirm_yes = False
-        self._optimization_drag_offset = None
         import pygame
         try:
             super().__init__(self._view, spec=OT756_WINDOW,
@@ -137,179 +130,6 @@ class OT756Window(SharedPhoneWindow):
     @property
     def lcd_rect(self):
         return self.main_rect
-
-    def _layout(self):
-        super()._layout()
-        section = self.menu_items['optimizations']
-        self.optimization_slider = self.pg.Rect(section.left + 12, section.top + 31,
-                                                section.width - 24, 44)
-        inset = self.OPTIMIZATION_THUMB_SIZE[0] // 2
-        travel = self.optimization_slider.width - 2 * inset
-        self.optimization_stops = tuple(self.optimization_slider.left + inset + index * travel // (len(MODES) - 1)
-                                        for index in range(len(MODES)))
-        self.optimization_buttons = (
-            self.pg.Rect(section.left + 8, section.bottom - 35, 128, 33),
-            self.pg.Rect(section.right - 136, section.bottom - 35, 128, 33),
-        )
-
-    @property
-    def _optimization_index(self):
-        return MODES.index(self.optimization_mode) if self.optimization_draft is None else self.optimization_draft
-
-    def _optimization_thumb(self):
-        thumb = self.pg.Rect((0, 0), self.OPTIMIZATION_THUMB_SIZE)
-        thumb.center = self.optimization_stops[self._optimization_index], self.optimization_slider.centery
-        return thumb
-
-    def _activate_menu_row(self, row):
-        if self.MENU_NAMES[row] == 'optimizations':
-            self._apply_optimization()
-        else:
-            super()._activate_menu_row(row)
-
-    def _reset_optimization_draft(self):
-        self.optimization_draft = None
-        self.optimization_confirmation = False
-        self._optimization_drag_offset = None
-
-    def _select_menu_group(self, group):
-        if group != 'emulation':
-            self._reset_optimization_draft()
-        super()._select_menu_group(group)
-
-    def _close_menu(self):
-        self._reset_optimization_draft()
-        super()._close_menu()
-
-    def _menu_is_modal(self):
-        return self.optimization_confirmation or super()._menu_is_modal()
-
-    def _menu_click(self, pos):
-        self._optimization_drag_offset = None
-        if self.menu_group != 'emulation' or not self.menu_items['optimizations'].collidepoint(pos):
-            if self.optimization_confirmation:
-                return
-            return super()._menu_click(pos)
-        self.menu_focus = self.MENU_NAMES.index('optimizations')
-        if self.scale_editing:
-            self.scale_editing = False
-            self.scale_error = ''
-            self._sync_text_input()
-        if self.optimization_buttons[0].collidepoint(pos):
-            if self.optimization_confirmation:
-                self._cancel_optimization_reboot()
-            else:
-                self._close_menu()
-        elif self.optimization_buttons[1].collidepoint(pos):
-            self._apply_optimization()
-        elif not self.optimization_confirmation and self.optimization_slider.collidepoint(pos):
-            thumb = self._optimization_thumb()
-            self._optimization_drag_offset = pos[0] - thumb.centerx if thumb.collidepoint(pos) else 0
-            self._menu_drag(pos)
-        self.dirty = True
-
-    def _menu_drag(self, pos):
-        if self._optimization_drag_offset is None:
-            return
-        x = pos[0] - self._optimization_drag_offset
-        selected = min(range(len(MODES)), key=lambda index: abs(self.optimization_stops[index] - x))
-        if selected != self.optimization_draft:
-            self.optimization_draft = selected
-            self.dirty = True
-
-    def _cancel_optimization_reboot(self):
-        self.optimization_confirmation = False
-        self.dirty = True
-
-    def _apply_optimization(self):
-        mode = MODES[self._optimization_index]
-        if mode == self.optimization_mode:
-            return
-        if restarts_now(mode) and not self.optimization_confirmation:
-            self.optimization_confirmation = True
-            self._optimization_drag_offset = None
-            self.optimization_confirm_yes = False
-            self.dirty = True
-        else:
-            self.host_commands.append(('optimization_apply', mode))
-            self._close_menu()
-
-    def _menu_key(self, event):
-        pg = self.pg
-        if event.type != pg.KEYDOWN or getattr(event, 'repeat', False):
-            return
-        key = getattr(event, 'key', None)
-        if self.optimization_confirmation:
-            if key == pg.K_ESCAPE:
-                self._cancel_optimization_reboot()
-            elif key in (pg.K_LEFT, pg.K_RIGHT, pg.K_TAB):
-                self.optimization_confirm_yes = (not self.optimization_confirm_yes if key == pg.K_TAB
-                                                 else key == pg.K_RIGHT)
-            elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
-                if self.optimization_confirm_yes:
-                    self._apply_optimization()
-                else:
-                    self._cancel_optimization_reboot()
-        elif (key in (pg.K_LEFT, pg.K_RIGHT) and self.menu_group == 'emulation' and not self.scale_editing
-                and self.MENU_NAMES[self.menu_focus] == 'optimizations'):
-            self._optimization_drag_offset = None
-            step = -1 if key == pg.K_LEFT else 1
-            self.optimization_draft = max(0, min(len(MODES) - 1, self._optimization_index + step))
-        else:
-            return super()._menu_key(event)
-        self.dirty = True
-
-    def _draw_emulation_inline_row(self, name, section, focused):
-        pg = self.pg
-        muted = (178, 192, 209)
-        accent = (143, 180, 248)
-        heading = self.small.render('Optimizations', True, muted)
-        self.screen.blit(heading, (section.left + 8, section.top + 12))
-        pg.draw.line(self.screen, (67, 82, 99),
-                     (section.left + 8, section.top + 2), (section.right - 8, section.top + 2))
-
-        def line(text, y, color):
-            label = self._fit_text(text, section.width - 16, color)
-            self.screen.blit(label, label.get_rect(midtop=(section.centerx, section.top + y)))
-
-        index = self._optimization_index
-        changed = MODES[index] != self.optimization_mode
-        if self.optimization_confirmation:
-            line(MODE_LABELS[index], 48, accent)
-            line('Reboot the phone to apply this mode?', 78, (238, 242, 249))
-            line('Unsaved phone changes may be lost.', 102, muted)
-            labels = ('No', 'Yes')
-        else:
-            thumb = self._optimization_thumb()
-            first, last = self.optimization_stops[0], self.optimization_stops[-1]
-            y = thumb.centery
-            track = pg.Rect(first, y - 2, last - first + 1, 4)
-            pg.draw.rect(self.screen, (95, 110, 136), track, border_radius=2)
-            progress = pg.Rect(first, track.top, thumb.centerx - first, track.height)
-            pg.draw.rect(self.screen, accent, progress, border_radius=2)
-            for position, x in enumerate(self.optimization_stops):
-                color = accent if position == index else muted
-                pg.draw.line(self.screen, color, (x, y + 14), (x, y + 20))
-            pg.draw.rect(self.screen, accent, thumb, border_radius=6)
-            if focused:
-                pg.draw.rect(self.screen, (226, 237, 255), thumb, 2, border_radius=6)
-            line(MODE_LABELS[index], 80, accent)
-            if not changed:
-                status = 'Current selection'
-            elif restarts_now(MODES[index]):
-                status = 'Apply asks before rebooting.'
-            else:
-                status = 'Applies to future startups.'
-            line(status, 100, muted)
-            labels = ('Cancel', 'Apply')
-        for i, (rect, text) in enumerate(zip(self.optimization_buttons, labels)):
-            enabled = i == 0 or self.optimization_confirmation or changed
-            color = (54, 115, 133) if i and enabled else (65, 78, 94)
-            pg.draw.rect(self.screen, color, rect, border_radius=4)
-            if self.optimization_confirmation and i == int(self.optimization_confirm_yes):
-                pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
-            label = self.small.render(text, True, (242, 244, 248) if enabled else (144, 155, 172))
-            self.screen.blit(label, label.get_rect(center=rect.center))
 
     def _apply_keys(self, events):
         names = {code: name for name, code in KEY_LOGICAL_CODES.items()}
@@ -464,14 +284,6 @@ class OT756Window(SharedPhoneWindow):
         if action is not None:
             self.restart_requested = None
         return action
-
-    def take_optimization_request(self):
-        mode, self._optimization_request = self._optimization_request, None
-        return mode
-
-    def set_optimization_mode(self, mode):
-        self.optimization_mode = mode
-        self.dirty = True
 
     def release_state_inputs(self):
         if self.text_input is not None:

@@ -1,0 +1,59 @@
+# OT-715 startup optimizations
+
+**Emulation → Optimizations** stores a separate OT-715 preference. The same
+mode applies to windowed and headless launches. `--startup-settings` overrides
+it for one session.
+
+| Mode | Behavior |
+| --- | --- |
+| Original firmware defaults every startup | Restores the managed settings to the values in the supported KK188451 image. Applying this selection asks before rebooting. |
+| No action | Leaves the guest settings to the original firmware. This is the default. |
+| Optimized defaults on first startup only | Applies the optimized values when the committed NOR is still at its baseline, including after an NVRAM reset. |
+| Optimized defaults every startup | Reapplies the optimized values at startup. Applying this selection asks before rebooting. |
+
+Saved phone data remains in the normal NVRAM file. **No action** keeps any
+settings saved previously. Original and optimized modes require writable
+NVRAM. A session that opens existing read-only storage skips the selected
+startup changes.
+
+## Managed settings
+
+| Native setting | Supplied image | Optimized |
+| --- | --- | --- |
+| Display language | Chinese S | English |
+| Settings → Keypad lock | Automatic | Manual |
+| Games → Keypad (Up / Down / Left / Right / Action) | 6 / 4 / 2 / 8 / 5 | 2 / 8 / 4 / 6 / 5 |
+| Games Sound | On | Off |
+
+Manual keypad lock prevents automatic locking and keeps the manual lock
+available. Turning Games Sound off avoids the game's native music and sound
+requests. The host numpad arrangement is independent. Select **Original** in
+the Emulation numpad row for PC keys whose digits match the phone digits.
+
+## Native evidence
+
+The startup hook runs on the original UI task's stack at
+`03DE0D28`, from boot caller `03DAD699`, before the firmware selects its
+language. It reads the settings with `03C127C6`, submits changed values with
+`03C12968`, and resumes the original language callback. The firmware owns
+the NOR commits and subsequent settings reads.
+
+- Explicit language selection uses `622B = 01`. Record `6205` selects Chinese
+  S (`90`) or English (`04`). [Native language evidence](ot715-native-settings-persistence.md)
+- The automatic keypad-lock view uses `6277`. The native Settings entry
+  showed Automatic selected at `01` and wrote Manual (`00`) after keypad input.
+- The five native game key codes are stored in `B100`. The firmware loads
+  them in direction order at `030DA119`. Its Games Sound switch writes
+  `B103`, whose value participates in the native game-audio gate at
+  `030DA10B`. [Game input evidence](ot715-games-ui-progress.md) ·
+  [Game-audio request evidence](ot715-game-audio-resources.md)
+
+The firmware-backed startup check applies the optimized values from reset
+and opens a separate cold session with only the committed NOR file. The
+original-default mode reads back the optimized bytes before restoring the
+supplied image's values.
+
+A separate NOR-only cold boot entered native Killer Expo and reproduced
+Up, Down, Left and Right movement with physical digits 2, 8, 4 and 6.
+Physical digit 5 fired a native projectile. The game loaded Games Sound Off
+from the same storage.

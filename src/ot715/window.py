@@ -8,6 +8,7 @@ from collections import deque
 from types import SimpleNamespace
 
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
+from .startup_settings import DEFAULT_MODE
 from phoneemu.controls import numpad_digit
 from .input import KEY_LOGICAL_CODES
 
@@ -124,6 +125,7 @@ OT715_WINDOW = PhoneWindowSpec(
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True, rotation_controls=True,
     direction_keys=('up', 'right', 'down', 'left'),
+    startup_optimization_mode=DEFAULT_MODE,
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',
                                  'enable_cyberpoint_requested', 'disable_cyberpoint_requested'),),
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Call | F9: SIM")
@@ -216,6 +218,10 @@ class OT715Window(SharedPhoneWindow):
             elif action in ('import_nvram', 'export_nvram', 'delete_nvram'):
                 self._action = action + '_requested'
                 self._nvram_path = command[1]
+                continue
+            elif action == 'optimization_apply':
+                self._optimization_request = command[1]
+                self._action = 'optimization_apply_requested'
                 continue
             elif action == "reset":
                 self._action = "reset_requested"
