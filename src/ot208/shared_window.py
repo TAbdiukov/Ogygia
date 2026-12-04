@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from phoneemu.controls import numpad_digit
 from phoneemu.display import Frame
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
-from . import native_audio_bridge
+from . import native_audio_bridge, startup_settings
 
 
 UNLOCKED_CONTACTS = {
@@ -182,6 +182,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         spec = PhoneWindowSpec(title='Alcatel OT-208', keymap_factory=OT208HostKeyMap,
             rows=UNLOCKED_ROWS if unlocked else ORIGINAL_ROWS, labels=LABELS,
             validate_scale=validate_scale, menu_names=('scale', 'numpad'),
+            startup_optimizations=startup_settings.available(machine),
             toolbar_actions=('reset',), max_scale=12, device_id='alcatel-ot208',
             direction_keys=('up', 'right', 'down', 'left') if unlocked else (),
             help_text='F5/F6: softkeys | F7/F8: */# | Enter: OK | F10/F11: Send/End')
@@ -189,6 +190,8 @@ class OT208SharedWindow(SharedPhoneWindow):
         import pygame
         try:
             super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
+            if spec.startup_optimizations:
+                self.set_optimization_mode(startup_settings.DEFAULT_MODE)
             self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:
@@ -297,6 +300,9 @@ class OT208SharedWindow(SharedPhoneWindow):
             action = command if isinstance(command, str) else command[0]
             if action == 'reset':
                 self._action = 'reset_requested'
+            elif action == 'optimization_apply' and self.spec.startup_optimizations:
+                self._optimization_request = command[1]
+                self._action = 'optimization_apply_requested'
             elif action == 'select_state_slot':
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'load_state', 'next_state_slot'):

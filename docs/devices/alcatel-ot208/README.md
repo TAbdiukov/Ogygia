@@ -96,6 +96,11 @@ load. This is the configured host mapping. Matrix and shared on-screen
 contacts have verified native routes, while general physical keyboard
 acceptance remains open. [Host controls](shared-host-window.md) · [Native key map](unlocked-keypad-mapping.md)
 
+The unlocked firmware offers an opt-in **Emulation → Optimizations** slider.
+The presets select English, switch **Auto keylock** off and increase the
+interactive execution batch when the user is not holding a phone key.
+[Startup optimizations](startup-optimizations.md)
+
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.
 Reset starts a fresh native boot and reloads explicitly configured external
 storage. The Interfacing menu opens Wired AT. Direct typing and portable

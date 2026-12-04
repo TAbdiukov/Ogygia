@@ -13,6 +13,8 @@ import pytest
 from ot208 import native_audio_bridge
 from ot208.display import LCDFrame
 from ot208.shared_window import OT208SharedWindow
+from ot208.variant import UNLOCKED_IMAGE_SHA256
+from phoneemu.startup_settings import MODES
 from phoneemu.window import SharedPhoneWindow
 
 
@@ -68,8 +70,11 @@ def make_window(monkeypatch):
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     windows = []
 
-    def make(*, variant='alnl1-unlocked', frame=None, **kwargs):
+    def make(*, variant='alnl1-unlocked', frame=None, verified=False, **kwargs):
         machine = HostOnlyMachine(variant, native_frame() if frame is None else frame)
+        if verified:
+            machine.firmware_sha256 = UNLOCKED_IMAGE_SHA256
+            machine.profile.nvram_policy = 'virtual'
         ui = OT208SharedWindow(machine, scale=2, **kwargs)
         ui.pg.event.clear()
         windows.append(ui)
@@ -469,3 +474,22 @@ def test_cross_variant_rebind_is_rejected_before_old_guest_changes(window):
     with pytest.raises(ValueError, match='same selected firmware variant'):
         ui.rebind(HostOnlyMachine('original', native_frame()))
     assert ui.machine is old and old.edges == [(15, True)] and old.held == {15}
+
+
+def test_verified_unlocked_slider_requires_confirmed_restart(make_window):
+    ui, machine = make_window(verified=True)
+    assert ui.optimization_mode == 'no-action'
+    ui.optimization_draft = MODES.index('optimized-always')
+    ui._apply_optimization()
+    assert ui.optimization_confirmation
+    assert ui.pump() and ui.take_action() is None
+    ui._apply_optimization()
+    assert ui.pump() and ui.take_action() == 'optimization_apply_requested'
+    assert ui.take_optimization_request() == 'optimized-always'
+    assert ui.take_optimization_request() is None
+    assert machine.edges == []
+
+
+def test_locked_slider_is_unavailable(make_window):
+    ui, _ = make_window(variant='original')
+    assert ui.optimization_mode is None

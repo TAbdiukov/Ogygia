@@ -244,3 +244,37 @@ tick 408,108,224 and frame 75. The completed-send observer first classifies a
 final cleaned DMA row. The retired observer still walks the complete
 history. Digest construction copies maps whose outer keys change. Both
 observers preserve guest status values and clocks.
+
+## Opt-in window execution batching
+
+An alternating dummy-SDL benchmark resumed the same unlocked no-SIM Home
+archive and delivered the same emulator-native OK contact for 250,000
+admissions. Each run completed 2,000,000 admissions and reached the same
+instruction and device clocks, CPU PC, two native key callbacks and RGB565
+menu frame. The loop serviced the same window, display, audio and serial
+interfaces. Each candidate ran three times.
+
+| Cap | Median wall time | Median process CPU time | Window polls | Median run p95 poll gap |
+| ---: | ---: | ---: | ---: | ---: |
+| 512 | 5.19 s | 5.06 s | 4,002 | 6.9 ms |
+| 1,024 | 4.78 s | 4.73 s | 2,086 | 12.9 ms |
+| 2,048 | 4.57 s | 4.52 s | 1,112 | 29.2 ms |
+| 4,096 | 4.31 s | 4.30 s | 685 | 28.5 ms |
+
+The 2,048 cap reduced median wall time by 12% in this workload. The 4,096
+candidate saved another 0.26 seconds, with a maximum measured poll gap of
+138 ms across its runs versus 97 ms at 2,048. The larger single requests
+changed the saved quantum count, so the preset groups existing 512-admission
+steps between window polls. The complete state matched the baseline in the
+2,000,000-admission no-SIM menu replay and a 300,000-admission TEST SIM
+replay with grouped steps.
+
+The preset checks a 16 ms elapsed budget before each extra step and groups
+at most four steps. It polls after one step while a phone key is held. A
+second three-run comparison advanced 1,400,000 admissions from the same
+archive with the same OK contact. Median wall time was 4.70 seconds with
+the preset and 6.05 seconds in the original loop. Median window polls fell
+from 2,777 to 1,110. Median run p95 poll gaps were 5.7 ms and 16.3 ms,
+respectively. One comparison ran more slowly with the preset. Host load
+and the cost of a single native step affect the poll gap. The tuning applies
+to the unbounded window loop.

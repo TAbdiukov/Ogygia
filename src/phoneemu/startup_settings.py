@@ -26,16 +26,17 @@ def restarts_now(mode):
     return mode in ('original-always', 'optimized-always')
 
 
-def load_preferences(path, *, legacy=()):
+def load_preferences(path, *, legacy=(), default=DEFAULT_MODE):
+    validate_mode(default)
     try:
         settings = json.loads(path.read_text(encoding='utf8'))
     except FileNotFoundError:
-        return DEFAULT_MODE
+        return default
     if type(settings) is dict and set(settings) == {'mode'}:
         return validate_mode(settings['mode'])
     if (type(settings) is dict and settings.keys() <= set(legacy)
             and all(type(value) is bool for value in settings.values())):
-        return DEFAULT_MODE
+        return default
     raise ValueError('Invalid startup settings preferences')
 
 

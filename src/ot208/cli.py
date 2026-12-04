@@ -10,12 +10,14 @@ import sys
 import uuid
 import time
 
+from phoneemu import startup_settings as startup_prefs
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
+from . import startup_settings
 from .firmware import is_original
 from .machine import OT208Machine
 from .profile import FIRMWARE_SHA256, load_profile
@@ -28,11 +30,24 @@ LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
 STARTING_WINDOW_STATUS = 'Starting original firmware'
 POWER_OFF_WINDOW_STATUS = 'Phone is off — Reset to restart'
 INTERACTIVE_QUANTUM = 512
+OPTIMIZED_WINDOW_QUANTA = 4
+OPTIMIZED_WINDOW_SLICE = 0.016
 
 
 def _poll_interfaces(interfaces, machine):
     if getattr(machine, 'powered_off', False) is not True:
         interfaces.poll()
+
+
+def _run_window_batch(machine, interfaces, quantum):
+    """Amortize host window work without changing individual VM steps."""
+    deadline = time.monotonic() + OPTIMIZED_WINDOW_SLICE
+    for _ in range(OPTIMIZED_WINDOW_QUANTA - 1):
+        result = machine.run(1, quantum=quantum)
+        if result != 'budget_exhausted' or time.monotonic() >= deadline:
+            return result
+        _poll_interfaces(interfaces, machine)
+    return machine.run(1, quantum=quantum)
 
 
 def _stopped_window_status(locked_logo_cap, result):
@@ -75,6 +90,8 @@ def build_parser():
         help='External durable native NOR and virtual-NVRAM container (unlocked only)')
     parser.add_argument('--storage-read-only', '--read-only-nvram', action='store_true',
         help='Load durable storage without committing changes')
+    parser.add_argument('--startup-settings', choices=startup_prefs.MODES,
+                        help='Override the saved startup optimization mode for this session')
     parser.add_argument('--max-quanta', type=int)
     parser.add_argument('--output', type=Path, default=Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'w5200emu/ot208/latest')
     parser.add_argument('--trace', default='boot,mmio,assertion,cpu,lcd,input')
@@ -98,10 +115,11 @@ def _ignore_locked_options(args):
         '--storage/--nvram' if args.storage is not None else None,
         '--storage-read-only/--read-only-nvram' if args.storage_read_only else None,
         '--stop-at no-sim-ready' if args.stop_at == 'no-sim-ready' else None,
+        '--startup-settings' if args.startup_settings is not None else None,
     ) if option is not None)
     if not ignored or not is_original(args.firmware):
         return ()
-    args.sim = args.operator_name = args.storage = None
+    args.sim = args.operator_name = args.storage = args.startup_settings = None
     args.storage_read_only = False
     if args.stop_at == 'no-sim-ready':
         args.stop_at = None
@@ -319,6 +337,18 @@ def _main(argv=None, *, retain_machine=None):
                 print(LOCKED_SUPPORT_LIMIT, flush=True)
                 trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
                       automatic=args.stop_at is None)
+            startup_mode = startup_settings.DEFAULT_MODE
+            preference_file = None
+            if startup_settings.available(machine):
+                preference_file = startup_prefs.preference_path('ot208')
+                if args.startup_settings is not None:
+                    startup_mode = args.startup_settings
+                elif not args.headless:
+                    startup_mode = startup_prefs.load_preferences(
+                        preference_file, default=startup_settings.DEFAULT_MODE)
+            elif args.startup_settings not in (None, startup_settings.DEFAULT_MODE):
+                raise ValueError('Startup optimizations require the verified ALNL1 unlocked profile')
+            running_mode = startup_mode
             protected_inputs = _protected_state_inputs(machine, args)
             if args.storage is not None:
                 from .persistence import OT208PersistentStorage
@@ -332,6 +362,9 @@ def _main(argv=None, *, retain_machine=None):
                 print(f'Durable phone storage: {storage.path}')
             states = SlotStore(machine, host_settings['save_state_directory'], protected_inputs=protected_inputs)
             loaded_state = args.load_state is not None
+            if not loaded_state:
+                startup_settings.arm(machine, startup_mode,
+                                     existing_storage=storage is not None and storage.loaded)
             if loaded_state:
                 replacement = _load_state_with_audio_profile(machine, args.load_state, automatic_profiles)
                 from .state import dispose
@@ -384,6 +417,8 @@ def _main(argv=None, *, retain_machine=None):
                     (window.machine.profile.tdma_divisor * 13_000_000), owner=window)
                 window.set_savestates(states)
                 window.set_at_interfaces(interfaces)
+                if preference_file is not None:
+                    window.set_optimization_mode(startup_mode)
                 if locked_logo_cap:
                     window.set_status(STARTING_WINDOW_STATUS)
             interfaces.start_requests(interface_requests)
@@ -525,7 +560,20 @@ def _main(argv=None, *, retain_machine=None):
                             show_action_error(window, f'Save state failed: {error}', error)
                             print(f'Save state failed: {error}')
                         continue
-                    if action == 'reset_requested':
+                    selection = None
+                    if action == 'optimization_apply_requested':
+                        selection = startup_prefs.validate_mode(window.take_optimization_request())
+                        if not startup_prefs.restarts_now(selection):
+                            try:
+                                startup_prefs.save_preferences(preference_file, selection)
+                            except OSError as error:
+                                show_action_error(window, f'Could not save optimization mode: {error}', error)
+                            else:
+                                startup_mode = selection
+                                window.set_optimization_mode(selection)
+                                window.set_notice('Saved optimization mode for future startups.')
+                            continue
+                    if action == 'reset_requested' or selection is not None:
                         if not flush_storage(required=True):
                             continue
                         # Retain the old CPU/frames before adopting a fresh reset.
@@ -536,6 +584,7 @@ def _main(argv=None, *, retain_machine=None):
                             automatic_logo_cap=locked_logo_cap and args.stop_at is None)
                         archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
                         _save_diagnostic(machine, previous, archive, profile)
+                        next_mode = startup_mode if selection is None else selection
                         try:
                             replacement = OT208Machine(args.firmware, profile, trace=trace,
                                 stop_at='first_native_frame' if frame_stop or locked_logo_cap else None)
@@ -543,9 +592,16 @@ def _main(argv=None, *, retain_machine=None):
                                 raise ValueError('External firmware changed; launch it as a new session')
                             if storage is not None:
                                 storage.restore(replacement)
+                            startup_settings.arm(replacement, next_mode,
+                                                 existing_storage=storage is not None and storage.loaded)
+                            if selection is not None:
+                                startup_prefs.save_preferences(preference_file, selection)
                         except (ValueError, OSError, Trap) as error:
                             window.set_notice(f'Reset failed: {error}', timeout=None)
                             continue
+                        startup_mode = running_mode = next_mode
+                        if selection is not None:
+                            window.set_optimization_mode(startup_mode)
                         previous_machine = machine
                         machine = replacement
                         interfaces.rebind(machine)
@@ -580,7 +636,11 @@ def _main(argv=None, *, retain_machine=None):
                         time.sleep(0.02)
                         continue
                 try:
-                    result = machine.run(1, quantum=quantum)
+                    if (window and not budget and running_mode in startup_settings.OPTIMIZED_MODES
+                            and not window.has_held_host_contacts):
+                        result = _run_window_batch(machine, interfaces, quantum)
+                    else:
+                        result = machine.run(1, quantum=quantum)
                     _poll_interfaces(interfaces, machine)
                     if storage is not None and time.monotonic() - last_storage_flush >= 1.0:
                         flush_storage()

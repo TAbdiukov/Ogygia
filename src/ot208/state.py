@@ -232,7 +232,8 @@ EXCLUDED.update({
         '_receive_request_epoch_code_hooks',
         '_shutdown_lifecycle_code_hooks',
         '_virtual_rtc_power_off_code_hook',
-        '_native_transaction_state', '_native_transaction_devices', '_state_restore_contract'),
+        '_native_transaction_state', '_native_transaction_devices', '_state_restore_contract',
+        '_startup_settings'),
     'FlashBus': ('gate', 'read_gate', 'write_hook'),
     'DSPRuntimeRequestCapture': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation'),
     'DSPRuntimeRequestEpoch': ('_image', '_mode_callbacks', '_mode_binding_at_request', '_cancellation',
@@ -768,6 +769,8 @@ def _objects(machine):
 
 
 def _boundary(machine):
+    if getattr(machine, '_startup_settings', None) is not None:
+        raise ValueError('Wait for OT208 startup settings to finish before saving a state')
     if machine.pending is not None and not (
             type(machine.pending) is tuple and len(machine.pending) == 2
             and machine.pending[0] == 'stop' and type(machine.pending[1]) is str):
