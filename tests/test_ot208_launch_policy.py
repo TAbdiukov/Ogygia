@@ -90,6 +90,33 @@ def test_native_queue_assertion_prints_label_padded_sequence_and_hash(
     assert dict(category='assertion', event=event, **fields) in rows
 
 
+def test_key_callback_successes_stay_in_trace_without_console_spam(tmp_path, monkeypatch, capsys):
+    stub_machine(monkeypatch, FIRMWARE_SHA256)
+    init = cli.OT208Machine.__init__
+    event = 'native_key_callback_table'
+    callbacks = [
+        dict(passed=True, code=20, kind=0, handler=0x08037F21),
+        dict(passed=True, code=20, kind=1, handler=0x08037EF9),
+        dict(passed=False, code=13, kind=0, handler=0x08068861),
+    ]
+
+    def init_with_callbacks(self, path, profile, *, trace, stop_at):
+        init(self, path, profile, trace=trace, stop_at=stop_at)
+        for callback in callbacks:
+            trace('assertion', event, **callback)
+
+    monkeypatch.setattr(cli.OT208Machine, '__init__', init_with_callbacks)
+    assert cli.main(arguments(tmp_path)) == 0
+    prefix = f'[assertion] {event} '
+    console_events = [json.loads(line[len(prefix):]) for line in capsys.readouterr().out.splitlines()
+                      if line.startswith(prefix)]
+    assert console_events == [dict(callbacks[-1], handler='0x08068861')]
+    rows = [json.loads(line) for line in (tmp_path / 'trace.jsonl').read_text().splitlines()]
+    assert [row for row in rows if row['event'] == event] == [
+        dict(category='assertion', event=event, **callback) for callback in callbacks
+    ]
+
+
 @pytest.mark.parametrize(('options', 'expected'), [
     ([], 'virtual-request-cycles'),
     (['--set', 'audio_cycle_policy=strict'], 'strict'),

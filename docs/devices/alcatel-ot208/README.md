@@ -137,6 +137,8 @@ Exit 0 means the requested stop completed, exit 1 means a diagnostic and exit
 record the stop. `reset-window.bin`, `low-ram.bin` and `sram.bin` retain the
 applicable memory windows. The full queue record is in `trace.jsonl`. The
 console reports the send sequence and payload SHA-256.
+When assertion tracing is enabled, `trace.jsonl` records successful native
+key callback checks. The console reports failed checks.
 
 The regression record distinguishes native execution from explicitly virtual
 inputs and accounts for skipped checks separately.

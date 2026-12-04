@@ -296,7 +296,9 @@ def _main(argv=None, *, retain_machine=None):
                     if category == 'assertion' and event == 'native_two_task_message_exchange':
                         print(f"[OT-208 queue transfer] {fields['send_sequence']:06d} {fields['sha256']}",
                               flush=True)
-                    elif category == 'assertion':
+                    elif category == 'assertion' and (
+                        event != 'native_key_callback_table' or fields.get('passed') is not True
+                    ):
                         print_trace_event(category, event, fields)
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if frame_stop else None)
