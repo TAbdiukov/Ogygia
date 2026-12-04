@@ -11,7 +11,7 @@ from .keytone_power_output_cycle import KeytonePowerOutputCycle, _digest, _match
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .virtual_keytone_cycle import _sha
 from .virtual_keytone_start import ADDRESS, REQUEST_PC, SLEEP_CALL, FRAME_SP as MED_SP, MED_TCB, SETUP_WRITES
-from .analog_audio_power_request import CODE_WINDOWS
+from .analog_audio_power_request import CODE_WINDOWS, med_sleep_successor_inserted
 from .variant import UNLOCKED_IMAGE_SHA256
 from . import programming_epoch_request as native_request
 from phoneemu.errors import Trap
@@ -208,10 +208,14 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
                 and zero_program == self._source_programming
                 and _digest((zero_keytone, zero_program, shutdown, stop, afe)) == zero_proof.get('predecessor_history_sha256')
                 and zero_proof.get('source_analog_history_sha256') == _digest(self._source_analog)
-                and zero_proof.get('native_timer_entry') == timer
                 and kernel == (sleep['kernel_clock']+1)&0xFFFFFFFF
                 and tick > zero_proof['device_tick'] > sleep['device_tick'],
-                'preceding actual zero/source/cursor/first-wait timer or chronology changed')
+                'preceding actual zero/source/cursor or chronology changed')
+            zero_timer = zero_proof.get('native_timer_entry')
+            if timer != zero_timer:
+                _guard(med_sleep_successor_inserted(self._ordinary, self._u32, timer, zero_timer),
+                    'first-wait timer link changed without a live application timer insertion')
+                proof['native_timer_inserted_before'] = zero_timer
             expected = deepcopy(self._source_analog)
             rows = deepcopy(expected['captured_keytone_cycle_outputs'])+[deepcopy(self._zero)]
             expected.update(authored_configuration_word=0, mcu_keytone_cycle_outputs=prior_count+1,

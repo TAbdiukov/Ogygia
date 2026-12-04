@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 from .audio_runtime_epochs import AudioEpoch,ALIASES
+from .analog_audio_power_request import keytone_wait_timer_pair_matches
 from .virtual_wt_stop_service import _digest
 from .wt_tone_off_completion import validate_pending_tone_completion
 from .wt_call_stop_context import ready_for_followup
@@ -234,7 +235,7 @@ def validate_epochs(machine,ledger,power_ledger):
                 'power publication has another request or invalid native first-wait timer')
         if len(records)==2:
             require(records[1]['proof'].get('zero_request_sha256')==_digest(records[0])
-                and records[1]['proof']['native_timer_entry']==records[0]['proof']['native_timer_entry'],
+                and keytone_wait_timer_pair_matches(records[0]['proof'], records[1]['proof']),
                 'queued zero/FF no longer share their actual timer and source')
         if index<len(manager.epochs)-1:
             require(stop._event==stop._completed==7 and stop._native_state2 is True and off._completed

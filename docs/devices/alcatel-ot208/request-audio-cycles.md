@@ -203,3 +203,39 @@ The selected generic policy must match the archive configuration; tests use
 an explicit profile copy selecting `virtual-request-cycles`. A mismatching
 archive is rejected normally. No request age, accepted-store cursor or spent
 input is reconstructed from RAM, JSON or a retained word.
+
+## Application timer insertion during Settings keytone
+
+The 2026-12-04 TEST SIM run stopped at the second queued H16 store
+(`80500208` at `080D8EAA`) while opening Settings. The zero at kernel tick
+2482 recorded `2F548` (MMI_Base) as the successor of the embedded MED
+Sleep2 node `28124`. At the FF store on tick 2483, MED was still active
+and headed the delta list with one tick remaining. Application timer
+`2F8A4` now followed MED with delta zero and linked to the previous
+successor `2F548`. The previous guard mistook the changed successor for
+a change of the MED wait.
+
+A headless replay from the user's complete save reproduced the link change.
+The unchanged firmware reached the timer insertion routine `08101CEC` at
+tick 2483 with node `2F8A4` and delay one at CPU admission 220390822.
+That routine inserts the node and writes both neighboring links. The
+live guard requires the same MED head, one remaining tick, a zero-delta
+application timer with an active TIME owner, and reciprocal links through
+the application timer that the zero receipt recorded. Other changed
+timer layouts still stop. The FF receipt retains its observed successor
+and the old successor it was inserted before. The analog authority,
+keytone receipt, and save-state validator join both stores to the same
+native request and first wait. The existing idle and start replies
+remain bounded to that request.
+
+The original guard stops at the FF store in the replay. The revised guard
+accepts the native write, the original Sleep2 return, and a released OK
+contact. The firmware renders the Settings list with Display selected.
+Its RGB565 SHA-256 is
+`bcc6765cf9ead1ee36f3750d43f6118d19556362db5be7e8ffa54ee221cddf75`.
+The external pre-OK checkpoint has SHA-256
+`dd21900feb6e7d12c6d492e6735511bc4f940ba3297d69c38fe3624cda9de605`.
+Set `OT208_KEYTONE_TIMER_INSERTION_STATE` to that archive with its
+same-name JSON profile and `OT208_UNLOCKED_FIRMWARE` to the external image
+for the firmware regression. The regression restores the completed state
+and checks both timer observations, the request history, and native pixels.

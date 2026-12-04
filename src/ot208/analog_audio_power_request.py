@@ -85,6 +85,41 @@ def med_sleep_head_links_match(read, read_word, successor, *, delay=2):
             and read(owner + 0xC, 4) == b'EMIT' and read_word(owner + 0x20) == 1)
 
 
+def med_sleep_successor_inserted(read, read_word, successor, previous_successor):
+    """Check one live application timer inserted directly after waiting MED."""
+    if not (type(previous_successor) is int and 0x30 < previous_successor <= 0x100000 - 20
+            and not previous_successor & 3
+            and previous_successor not in (MED_TCB + 0x78, successor)):
+        return False
+    previous_owner = previous_successor - 0x30
+    following = read_word(previous_successor + 0x0C)
+    return (0 < following <= 0x100000 - 20 and not following & 3
+            and following not in (previous_successor, successor)
+            and read_word(following + 0x10) == previous_successor
+            and med_sleep_head_links_match(read, read_word, successor, delay=1)
+            and read_word(successor + 4) == 0
+            and read_word(successor + 0x0C) == previous_successor
+            and read_word(previous_successor) == 1
+            and read_word(previous_successor + 8) == previous_owner
+            and read_word(previous_successor + 0x10) == successor
+            and read(previous_owner + 0x0C, 4) == b'EMIT'
+            and read_word(previous_owner + 0x20) == 1)
+
+
+def keytone_wait_timer_pair_matches(zero_proof, ff_proof):
+    """Join the observed FF timer link to the same zero/first-wait receipt."""
+    zero_link = zero_proof.get('native_timer_entry')
+    ff_link = ff_proof.get('native_timer_entry')
+    if 'native_timer_inserted_before' not in ff_proof:
+        return zero_link == ff_link
+    inserted_before = ff_proof['native_timer_inserted_before']
+    return (type(inserted_before) is int and inserted_before == zero_link and ff_link != zero_link
+            and all(type(link) is int and 0x30 < link <= 0x100000 - 20
+                    and not link & 3 and link != MED_TCB + 0x78 for link in (zero_link, ff_link))
+            and type(zero_proof.get('kernel_clock')) is int
+            and ff_proof.get('kernel_clock') == (zero_proof['kernel_clock'] + 1) & 0xFFFFFFFF)
+
+
 def _guard(condition, detail):
     if not condition:
         raise Trap('Unsupported OT208 pending analog audio power request: ' + detail)
@@ -468,6 +503,8 @@ class AnalogAudioPowerRequest:
         if cycle_serial >= 4:
             scalar += ('native_timer_entry',)
         expected_keys = set(hashes) | set(scalar) | ({'zero_request_sha256', 'known_gain_word'} if kind == 'ff' else set())
+        if kind == 'ff' and cycle_serial >= 4 and 'native_timer_inserted_before' in proof:
+            expected_keys.add('native_timer_inserted_before')
         _guard(set(proof) == expected_keys
             and all(type(proof.get(k)) is str and len(proof[k]) == 64
                 and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)
@@ -519,7 +556,7 @@ class AnalogAudioPowerRequest:
                      and proof['known_gain_word'] == self.backing.get(0x80500200) == 0x77)
                 and all(proof[k] == previous[-1]['proof'].get(k) for k in
                     ('cycle_serial', 'keytone_request_sha256', 'keytone_sleep_call_sha256', 'keytone_request_write_ordinal'))
-                and (cycle_serial==3 or proof['native_timer_entry']==previous[-1]['proof'].get('native_timer_entry')),
+                and (cycle_serial == 3 or keytone_wait_timer_pair_matches(previous[-1]['proof'], proof)),
                 'new FF requires the exact earlier zero and same native request/first-wait timer')
         _guard(proof['source_analog_history_sha256'] == digest(self.snapshot()),
                'keytone cycle output source does not match the current untouched analog authority')

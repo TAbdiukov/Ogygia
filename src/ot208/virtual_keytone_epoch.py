@@ -9,6 +9,7 @@ import struct
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .analog_audio_power_request import keytone_wait_timer_pair_matches
 from .virtual_keytone_start import (VirtualKeytoneStart, ADDRESS, REQUEST_PC, FRAME_SP,
     MED_TCB, CODE_WINDOWS, SAVED_RETURNS, _digest)
 from .virtual_keytone_cycle import VirtualKeytoneCycle, _matches, _sha
@@ -148,7 +149,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
             _guard(isinstance(zero, dict) and isinstance(zero.get('captured_request'), dict)
                 and proof.get('zero_request_sha256') == _digest(zero['captured_request'])
                 and type(proof.get('known_gain_word')) is int and proof['known_gain_word'] == gain
-                and proof['native_timer_entry'] == zero['captured_request']['proof'].get('native_timer_entry'),
+                and keytone_wait_timer_pair_matches(zero['captured_request']['proof'], proof),
                 'native FF does not retain this actual zero, source gain and same first-wait timer')
             parents = (zero, *parents)
         _guard(proof.get('predecessor_history_sha256') == _digest(parents), 'actual power-output full predecessor chain changed')
