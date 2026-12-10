@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from itertools import count
-from math import isfinite
+from math import isfinite, pi
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
@@ -228,6 +228,7 @@ class SharedPhoneWindow:
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
         self.palette_font = HostFont(pygame, None, 16)
+        self._rotation_icons = None
         self.splash = spec.splash_factory(pygame) if spec.splash_factory and display.config.get("startup_logo", True) else None
         configured_rows = (controls_config or {}).get("virtual_rows")
         self.rows = [list(row) for row in (configured_rows or spec.rows)]
@@ -2228,13 +2229,25 @@ class SharedPhoneWindow:
         self.screen.blit(after, (x + heart_width, y - after.get_height() // 2))
 
     def _draw_rotation(self):
+        if self.rotation_label_rect is None:
+            return
+        pg = self.pg
+        if self._rotation_icons is None:
+            # Draw the icon to avoid relying on a curved-arrow glyph in the SDL font.
+            size, scale = 22, 4
+            symbol = pg.Surface((size * scale, size * scale), pg.SRCALPHA)
+            color = (242, 244, 248)
+            arc = pg.Rect(4 * scale, 4 * scale, 14 * scale, 14 * scale)
+            pg.draw.arc(symbol, color, arc, pi / 4, 7 * pi / 4, 2 * scale)
+            pg.draw.polygon(symbol, color, [(x * scale, y * scale) for x, y in ((19, 10), (13, 8), (17, 4))])
+            clockwise = pg.transform.smoothscale(symbol, (size, size))
+            self._rotation_icons = {"left": pg.transform.flip(clockwise, True, False), "right": clockwise}
         for name, rect in self.rotation_buttons.items():
-            self.pg.draw.rect(self.screen, (48, 59, 74), rect, border_radius=4)
-            text = self.small.render("Rotate " + ("<" if name == "left" else ">"), True, (242, 244, 248))
-            self.screen.blit(text, text.get_rect(center=rect.center))
-        if self.rotation_label_rect is not None:
-            text = self.small.render(f"{self.rotation} deg", True, (177, 187, 201))
-            self.screen.blit(text, text.get_rect(center=self.rotation_label_rect.center))
+            pg.draw.rect(self.screen, (48, 59, 74), rect, border_radius=4)
+            icon = self._rotation_icons[name]
+            self.screen.blit(icon, icon.get_rect(center=rect.center))
+        angle = self.small.render(f"{self.rotation}°", True, (177, 187, 201))
+        self.screen.blit(angle, angle.get_rect(center=self.rotation_label_rect.center))
 
     def _display_geometry(self):
         return tuple((name, descriptor.size if descriptor is not None else None,

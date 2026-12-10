@@ -88,6 +88,35 @@ def test_rotation_releases_both_direction_owners_before_accepting_new_press(phon
     assert key_event(phone, 'up', False) == [(new[0], 0, new[2])]
 
 
+def test_rotation_buttons_draw_mirrored_arrows_and_angles_in_degrees(phone, monkeypatch):
+    pg = phone.pg
+    rendered = []
+    render = phone.small.render
+
+    def record_text(text, *args, **kwargs):
+        rendered.append(text)
+        return render(text, *args, **kwargs)
+
+    monkeypatch.setattr(phone.small, 'render', record_text)
+    phone.set_option('display.rotation_controls', True, notify=False)
+    phone.present()
+    assert '0°' in rendered
+    left, right = (phone.rotation_buttons[name] for name in ('left', 'right'))
+    left_icon, right_icon = (phone.screen.subsurface(pg.Rect(0, 0, 22, 22).move(
+        rect.centerx - 11, rect.centery - 11)) for rect in (left, right))
+    assert pg.image.tobytes(left_icon, 'RGB') == pg.image.tobytes(
+        pg.transform.flip(right_icon, True, False), 'RGB')
+    assert pg.image.tobytes(left_icon, 'RGB') != pg.image.tobytes(right_icon, 'RGB')
+
+    for direction, angle in (('left', 270), ('right', 0), ('right', 90)):
+        rect = phone.rotation_buttons[direction]
+        assert post(phone, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center) == []
+        assert post(phone, pg.MOUSEBUTTONUP, button=1, pos=rect.center) == []
+        rendered.clear()
+        phone.present()
+        assert phone.rotation == angle and f'{angle}°' in rendered
+
+
 def test_rotation_in_same_event_batch_preserves_press_release_order(phone):
     pg = phone.pg
     phone.set_option('display.rotation_controls', True, notify=False)
