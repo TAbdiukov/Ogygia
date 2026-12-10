@@ -27,21 +27,42 @@ def native_frame(number=1, salt=0):
                     128, 128, {'frame': number, 'native-test-double': True})
 
 
-def test_local_card_indicator_follows_selected_policy_without_hotplug_or_guest_events(make_window):
-    ui, machine = make_window()
-    machine.profile.sim_policy = 'virtual-card'
-    ui.rebind(machine)
-    assert ui.sim_inserted is True and ui.sim_available is False
-    assert machine.edges == []
-    ui._activate_host_action('sim')
-    assert 'launching' in ui.notice and 'insertion' in ui.notice
-    assert machine.edges == []
+@pytest.mark.parametrize('method', ['menu', 'f9'])
+def test_sim_toggle_requests_restart_and_rebinds_the_indicator_without_guest_keys(make_window, method):
+    ui, machine = make_window(sim_policy='virtual-no-atr')
+    before = machine.guest_memory, machine.pending_requests
+    assert ui.sim_available and ui.sim_label == 'Insert SIM (F9)'
+
+    def toggle():
+        if method == 'menu':
+            for rect in (ui.menu_tabs['sim'], ui.sim_items['sim']):
+                post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
+                post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center)
+        else:
+            key(ui, 'F9', True)
+            key(ui, 'F9', False)
+        assert ui.pump()
+        assert ui.take_action() == 'sim_toggle_requested'
+        assert ui.take_action() is None
+
+    toggle()
+    assert ui.sim_label == 'Insert SIM (F9)'
+    replacement = HostOnlyMachine()
+    replacement.profile.sim_policy = 'virtual-card'
+    replacement.profile.startup_config = True
+    replacement.virtual_sim_card = SimpleNamespace(card=SimpleNamespace(operator_name='Lab'))
+    ui.rebind(replacement)
+    assert ui.sim_inserted and ui.sim_label == 'Eject SIM (F9)'
+    assert ui.sim_operator_name == 'Lab'
+    toggle()
+    assert not machine.edges and not replacement.edges
+    assert before == (machine.guest_memory, machine.pending_requests)
 
 
 class HostOnlyMachine:
     """Only the adapter's legitimate presentation/contact interface exists."""
     def __init__(self, variant='alnl1-unlocked', frame=None):
-        self.profile = SimpleNamespace(variant=variant)
+        self.profile = SimpleNamespace(variant=variant, sim_policy='strict', startup_config=False)
         self.display = SimpleNamespace(last_frame=frame, frame_count=0 if frame is None else frame.metadata['frame'])
         self.edges = []
         self.held = set()
@@ -70,8 +91,10 @@ def make_window(monkeypatch):
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     windows = []
 
-    def make(*, variant='alnl1-unlocked', frame=None, verified=False, **kwargs):
+    def make(*, variant='alnl1-unlocked', frame=None, verified=False, sim_policy='strict', **kwargs):
         machine = HostOnlyMachine(variant, native_frame() if frame is None else frame)
+        machine.profile.sim_policy = sim_policy
+        machine.profile.startup_config = sim_policy != 'strict'
         if verified:
             machine.firmware_sha256 = UNLOCKED_IMAGE_SHA256
             machine.profile.nvram_policy = 'virtual'
@@ -396,7 +419,7 @@ def test_release_state_inputs_releases_once_without_mutating_guest_data(window):
     assert len(machine.edges) == 4 and before == (machine.guest_memory, machine.pending_requests)
 
 
-@pytest.mark.parametrize('action', ['sim', 'import_nvram', 'export_nvram', 'delete_nvram', 'open_firmware'])
+@pytest.mark.parametrize('action', ['import_nvram', 'export_nvram', 'delete_nvram', 'open_firmware'])
 def test_unimplemented_menu_services_remain_notices_without_machine_effects(window, monkeypatch, action):
     ui, machine = window
     from phoneemu import host_actions
@@ -414,10 +437,12 @@ def test_unimplemented_menu_services_remain_notices_without_machine_effects(wind
     assert before == (machine.guest_memory, machine.pending_requests)
 
 
-def test_no_direct_typing_sim_shortcut_or_hidden_storage_effect(window):
+def test_strict_profile_blocks_sim_toggle_and_hidden_storage_effects(window):
     ui, machine = window
     assert ui.spec.text_input_supported is False
-    assert 'allow_any' not in ui.MENU_NAMES and not ui.sim_available
+    assert 'allow_any' not in ui.MENU_NAMES and ui.sim_label == 'SIM unavailable'
+    ui._activate_host_action('sim')
+    assert not ui.host_commands
     post(ui, ui.pg.TEXTINPUT, text='*secret123#')
     key(ui, 'F9', True)
     key(ui, 'F9', False)

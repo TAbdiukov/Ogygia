@@ -14,17 +14,17 @@ For interactive use:
 .\.venv\Scripts\python.exe run.py --machine alcatel-ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked-interactive.toml --window
 ```
 
-**Phone → Start without SIM…**, immediately above **Change language…**, displays
-the same short guide inside the shared window. Both guides only show text and
-leave key presses and settings to the phone. Instructions are bundled in
+**SIM → Start without SIM…** displays the short guide in the shared window.
+If the local test card is inserted, choose **SIM → Eject SIM (F9)** to restart
+the unlocked phone without it. Opening the guide leaves the running phone
+alone. Instructions are bundled in
 [no-sim-guide.json](../../../devices/alcatel-ot208/no-sim-guide.json).
 
 The [native warm Home/menu evidence](native-menu-settings.md) confirms the
 no-SIM standby frame, released OK contact, native key callbacks and the rendered
 menu. This establishes menu access for the supported ALNL1 image, not every
 application or a general bypass code for other firmware. The locked image
-retains its startup-logo support limit. No SIM implementation or startup policy
-is changed by this guide.
+retains its startup-logo support limit.
 
 The recommendation avoids the local card's native transaction/DMA workload;
 it does not claim a measured speedup. The earlier [`*1` capture](native-star-one-transition.md)

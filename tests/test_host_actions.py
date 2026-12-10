@@ -240,8 +240,8 @@ def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(
     else:
         ui.no_sim_steps = long_names
         ui._layout()
-        click(ui, ui.menu_tabs['phone'])
-        click(ui, ui.phone_items['no_sim'])
+        click(ui, ui.menu_tabs['sim'])
+        click(ui, ui.sim_items['no_sim'])
     ui.resize((100, 100))
     ui.present()
     rect = ui.about_rect if dialog == 'about' else ui.language_help_rect

@@ -421,9 +421,8 @@ class SharedPhoneWindow:
         self.file_menu_rect = pg.Rect(12, 38, 304, len(file_actions) * 43 + 20)
         self.file_items = {name: pg.Rect(20, 48 + index * 43, 288, 36)
                            for index, name in enumerate(file_actions)}
-        phone_actions = (tuple(name for name in self.spec.toolbar_actions
-                               if name not in ('sim', 'delete_nvram'))
-                         + (('no_sim',) if self.no_sim_steps else ()) + ('language',))
+        phone_actions = tuple(name for name in self.spec.toolbar_actions
+                              if name not in ('sim', 'delete_nvram')) + ('language',)
         self.phone_menu_rect = pg.Rect(186, 38, 304, len(phone_actions) * 43 + 20)
         if self.phone_menu_rect.right > self.screen.get_width() - 12:
             self.phone_menu_rect.right = self.screen.get_width() - 12
@@ -434,11 +433,14 @@ class SharedPhoneWindow:
             self.nvram_menu_rect.right = self.screen.get_width() - 12
         self.nvram_items = {name: pg.Rect(self.nvram_menu_rect.left + 8, 48 + index * 43, 288, 36)
                             for index, name in enumerate(('import_nvram', 'export_nvram', 'delete_nvram'))}
-        self.sim_menu_rect = pg.Rect(350, 38, 304, 63)
+        sim_actions = ()
+        if 'sim' in self.spec.toolbar_actions:
+            sim_actions = ('sim', 'no_sim') if self.no_sim_steps else ('sim',)
+        self.sim_menu_rect = pg.Rect(350, 38, 304, len(sim_actions) * 43 + 20)
         if self.sim_menu_rect.right > self.screen.get_width() - 12:
             self.sim_menu_rect.right = self.screen.get_width() - 12
-        self.sim_items = ({'sim': pg.Rect(self.sim_menu_rect.left + 8, 48, 288, 36)}
-                          if 'sim' in self.spec.toolbar_actions else {})
+        self.sim_items = {name: pg.Rect(self.sim_menu_rect.left + 8, 48 + index * 43, 288, 36)
+                          for index, name in enumerate(sim_actions)}
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.nvram_items
                                       if name == 'delete_nvram' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}

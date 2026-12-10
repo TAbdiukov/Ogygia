@@ -12,6 +12,7 @@ from phoneemu.controls import numpad_digit
 from phoneemu.display import Frame
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from . import native_audio_bridge, startup_settings
+from .profile import sim_selection_available
 
 
 UNLOCKED_CONTACTS = {
@@ -183,7 +184,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             rows=UNLOCKED_ROWS if unlocked else ORIGINAL_ROWS, labels=LABELS,
             validate_scale=validate_scale, menu_names=('scale', 'numpad'),
             startup_optimizations=startup_settings.available(machine),
-            toolbar_actions=('reset',), max_scale=12, device_id='alcatel-ot208',
+            toolbar_actions=('reset', 'sim'), max_scale=12, device_id='alcatel-ot208',
             direction_keys=('up', 'right', 'down', 'left') if unlocked else (),
             help_text='F5/F6: softkeys | F7/F8: */# | Enter: OK | F10/F11: Send/End')
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
@@ -192,7 +193,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
             if spec.startup_optimizations:
                 self.set_optimization_mode(startup_settings.DEFAULT_MODE)
-            self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
+            self._sync_sim_state()
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:
                 self.set_input_enabled(False)
@@ -275,11 +276,14 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._owners.clear()
         return []
 
+    def _sync_sim_state(self):
+        profile = self.machine.profile
+        controller = getattr(self.machine, 'virtual_sim_card', None)
+        operator = controller.card.operator_name if controller is not None else ''
+        self.set_sim_state(profile.sim_policy == 'virtual-card', operator,
+                           available=sim_selection_available(profile))
+
     def _activate_host_action(self, action):
-        if action == 'sim':
-            self._close_menu()
-            self.set_notice('Choose the local test SIM when launching the phone. Live insertion and removal are not available.', timeout=None)
-            return
         if action in ('import_nvram', 'export_nvram', 'delete_nvram'):
             self._close_menu()
             self.set_notice('Phone data uses the external storage file selected at launch.', timeout=None)
@@ -300,6 +304,8 @@ class OT208SharedWindow(SharedPhoneWindow):
             action = command if isinstance(command, str) else command[0]
             if action == 'reset':
                 self._action = 'reset_requested'
+            elif action == 'sim_toggle' and self.sim_available:
+                self._action = 'sim_toggle_requested'
             elif action == 'optimization_apply' and self.spec.startup_optimizations:
                 self._optimization_request = command[1]
                 self._action = 'optimization_apply_requested'
@@ -310,7 +316,7 @@ class OT208SharedWindow(SharedPhoneWindow):
                     self.set_notice('OT-208 save states are not available yet.', timeout=None)
                 else:
                     self._action = action + '_requested'
-            elif action in ('text_input', 'sim_toggle', 'import_nvram', 'export_nvram', 'delete_nvram'):
+            elif action in ('text_input', 'import_nvram', 'export_nvram', 'delete_nvram'):
                 self.set_notice('This OT-208 host service is not implemented.', timeout=None)
         if self.closed:
             self.close()
@@ -341,7 +347,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._view = _WindowDisplay(machine, self.scale_mode, self.output_dir)
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         super().rebind_display(self._view, {'input': controls})
-        self.set_sim_state(getattr(machine.profile, 'sim_policy', 'strict') == 'virtual-card', available=False)
+        self._sync_sim_state()
         self._configure_audio(audio_settings)
         if getattr(self.machine, 'powered_off', False) is True:
             self.set_input_enabled(False)

@@ -92,8 +92,9 @@ locked image stops at its native logo. See
 
 The window exposes [raw UART0/1 endpoints](../devices/alcatel-ot208/serial-interfaces.md).
 Unlocked sessions can use [durable storage](../devices/alcatel-ot208/persistent-storage.md)
-through `--storage`. Live SIM insertion, native AT, direct typing, portable
-NVRAM and Open ROM are unavailable. A stopped guest blocks further phone
+through `--storage`. The SIM menu changes the local card selection through a
+fresh reset. Native AT, direct typing, portable NVRAM and Open ROM are
+unavailable. A stopped guest blocks further phone
 contacts and refuses a save while a host contact is held.
 
 The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
@@ -193,8 +194,8 @@ Host menu shortcuts never emit phone contacts. See
   follow the running manager. See [AT interfaces](at-interfaces.md).
 - **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
   without a SIM host action omit this menu; an unavailable local card interface
-  shows a disabled action. Changing the menu does not change either device's
-  card transition or restart behavior.
+  shows a disabled action. OT-208 applies the selection on a fresh reset and
+  places its **Start without SIM…** guide here.
 - **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
   confirmed **Reset NVRAM…** for LG, OT-715 and OT-756; OT-208 reports those
   actions as unavailable. Import/export use a platform file

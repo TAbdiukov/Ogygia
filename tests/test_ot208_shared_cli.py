@@ -56,6 +56,9 @@ def install_window(monkeypatch, actions):
         def release_state_inputs(self):
             return []
 
+        def set_optimization_mode(self, mode):
+            self.optimization_mode = mode
+
         def set_status(self, text):
             self.statuses.append(text)
 
@@ -96,6 +99,36 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
     assert previous['result'] == 'first_native_frame'
     assert previous['frames_directory'] != diagnostic['frames_directory']
     assert len(list((tmp_path / 'frames').glob('*/frames.jsonl'))) == 2
+
+
+@pytest.mark.parametrize('launch_with_sim', [False, True])
+def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, monkeypatch, launch_with_sim):
+    from pathlib import Path
+
+    machines = stub_machine(monkeypatch, '1' * 64)
+    windows = install_window(monkeypatch, [None, 'sim_toggle_requested', 'reset_requested',
+                                          'sim_toggle_requested', 'close'])
+    config = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
+    args = arguments(tmp_path, window=True, stop_at='first-frame')
+    args += ['--config', str(config), '--sim' if launch_with_sim else '--no-sim',
+             '--operator-name', 'Lab']
+    assert cli.main(args) == 0
+
+    assert [machine.profile.sim.inserted for machine in machines] == [
+        launch_with_sim, not launch_with_sim, not launch_with_sim, launch_with_sim]
+    assert all(machine.profile.sim.operator_name == 'Lab' for machine in machines)
+    assert machines[0].profile == machines[-1].profile
+    assert machines[1].profile == machines[2].profile
+    assert all(machine.executed == 1 for machine in machines)
+    window, = windows
+    assert window.rebindings == machines[1:]
+    assert window.savestates.machine is machines[-1]
+    assert [notice for notice, _ in window.notices if 'Local test SIM' in notice] == [
+        'Local test SIM ejected. Restarting phone.' if launch_with_sim
+        else 'Local test SIM inserted. Restarting phone.',
+        'Local test SIM inserted. Restarting phone.' if launch_with_sim
+        else 'Local test SIM ejected. Restarting phone.',
+    ]
 
 
 @pytest.mark.parametrize(('window', 'limit', 'expected'), [

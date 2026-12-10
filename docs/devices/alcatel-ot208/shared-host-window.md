@@ -44,10 +44,13 @@ remain separate from real physical-key acceptance.
 
 ## Configuration and lifecycle
 
-The **Phone** menu places [Start without SIM…](no-sim-instructions.md) directly
-above [Change language…](language-instructions.md). These device guides share
-the existing scrollable text dialog. They consume host input while open and
-send no phone contacts, setting writes or SIM actions.
+The **SIM** menu offers **Insert SIM** or **Eject SIM** for unlocked ALNL1
+sessions with the local SIM startup profile. F9 toggles the same selection.
+The phone restarts using the configured local test card or no-card profile.
+The menu also contains [Start without SIM…](no-sim-instructions.md), including
+on the locked image where insertion and ejection are disabled. The **Phone**
+menu contains [Change language…](language-instructions.md). Both guides use
+the scrollable text dialog and consume host input while open.
 
 `--scale auto` is the normal shared-window default; explicit1–12 scales remain
 available. `--host-config FILE.json|FILE.toml` and repeated `--host-set key=value`
@@ -60,9 +63,10 @@ global `allow_any_input` preference.
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --window --host-set rotation=0 --output C:\captures\ot208-shared
 ```
 
-Reset constructs a fresh machine from that same external input and selected
-profile. It archives the previous diagnostic and RAM under `sessions/<id>` and
-uses a new frame directory. Without an explicit storage path, runtime storage
+Reset and SIM selection construct a fresh machine from the same external
+firmware. A normal Reset keeps the selected SIM state. Both actions archive
+the previous diagnostic and RAM under `sessions/<id>` and use a new frame
+directory. Without an explicit storage path, runtime storage
 is volatile. With [external storage](persistent-storage.md), Reset flushes and
 cold-restores the selected native NOR/virtual-record timeline; this alone does
 not prove a complete second boot or changed-setting durability. The exact locked-image logo cap is reapplied
@@ -76,8 +80,8 @@ Reset remains usable. `--exit-on-stop` closes immediately. Ctrl+C in the
 terminal closes the session with exit status 130 and retains any trap
 diagnostics already written.
 
-Live SIM insertion, native AT, direct typing and portable NVRAM operations remain
-unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with
+SIM changes take effect at the fresh reset. Native AT, direct typing and
+portable NVRAM operations remain unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with
 their stated limits. Unsupported actions report an unavailable notice and do not
 modify the phone. Open ROM is unavailable in this OT-208 session: a separate
 launch is required, so a selected ALNL1 package cannot silently lose its

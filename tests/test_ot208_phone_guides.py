@@ -21,10 +21,12 @@ def menu_key(ui, name):
 
 
 @pytest.mark.parametrize('variant', ['alnl1-unlocked', 'original'])
-def test_ot208_has_no_sim_instructions_immediately_above_language(make_window, variant):
+def test_ot208_has_no_sim_instructions_in_the_sim_menu(make_window, variant):
     ui, machine = make_window(variant=variant)
-    assert tuple(ui.phone_items) == ('reset', 'no_sim', 'language')
-    assert ui.phone_items['no_sim'].bottom < ui.phone_items['language'].top
+    assert tuple(ui.phone_items) == ('reset', 'language')
+    assert tuple(ui.sim_items) == ('sim', 'no_sim')
+    assert ui.sim_items['sim'].bottom < ui.sim_items['no_sim'].top
+    assert ui.sim_menu_rect.contains(ui.sim_items['no_sim'])
     assert ui.language_steps and ui.no_sim_steps
     assert any('Recommended for performance' in step and 'without a SIM' in step
                for step in ui.no_sim_steps)
@@ -38,11 +40,12 @@ def test_ot208_has_no_sim_instructions_immediately_above_language(make_window, v
 def test_ot208_guides_block_contacts_and_state_actions_and_close(window, topic, method):
     ui, machine = window
     before = (machine.guest_memory, machine.pending_requests)
-    click(ui, ui.menu_tabs['phone'])
+    tab, items = ('sim', ui.sim_items) if topic == 'no_sim' else ('phone', ui.phone_items)
+    click(ui, ui.menu_tabs[tab])
     if method == 'mouse':
-        click(ui, ui.phone_items[topic])
+        click(ui, items[topic])
     else:
-        for _ in range(tuple(ui.phone_items).index(topic)):
+        for _ in range(tuple(items).index(topic)):
             menu_key(ui, 'DOWN')
         menu_key(ui, 'RETURN')
     ui.present()
@@ -64,8 +67,8 @@ def test_ot208_guides_block_contacts_and_state_actions_and_close(window, topic, 
     assert ui.state_slot == 1 and not machine.held
     assert before == (machine.guest_memory, machine.pending_requests)
     # Reopening starts a fresh modal; both dismissal routes work.
-    click(ui, ui.menu_tabs['phone'])
-    click(ui, ui.phone_items[topic])
+    click(ui, ui.menu_tabs[tab])
+    click(ui, items[topic])
     if method == 'mouse':
         click(ui, ui.language_close_rect)
     else:

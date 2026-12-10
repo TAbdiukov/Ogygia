@@ -22,7 +22,7 @@ from . import startup_settings
 from .display_views import display_view
 from .firmware import is_original
 from .machine import OT208Machine
-from .profile import FIRMWARE_SHA256, load_profile
+from .profile import FIRMWARE_SHA256, load_profile, select_sim
 from .variant import is_unlocked
 
 
@@ -262,6 +262,7 @@ def _main(argv=None, *, retain_machine=None):
             interactive = replace(profile, audio_cycle_policy='virtual-request-cycles')
             automatic_profiles = (profile, interactive)
             profile = interactive
+        launch_profile, launch_automatic_profiles = profile, automatic_profiles
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=args.headless)
@@ -413,7 +414,8 @@ def _main(argv=None, *, retain_machine=None):
             interfaces = ATInterfaceManager(machine, host_settings)
             if args.stop_at == 'no-sim-ready':
                 from .checkpoints import NoSIMReadyCheckpoint
-                checkpoint = NoSIMReadyCheckpoint(machine)
+                if machine.profile.sim_policy != 'virtual-card':
+                    checkpoint = NoSIMReadyCheckpoint(machine)
             if retain_machine is not None:
                 retain_machine(machine)
             if not args.headless:
@@ -536,7 +538,8 @@ def _main(argv=None, *, retain_machine=None):
                                 saved_frames = completed = 0
                                 stopped, diagnostic, code = False, None, 0
                                 if args.stop_at == 'no-sim-ready':
-                                    checkpoint = NoSIMReadyCheckpoint(machine)
+                                    checkpoint = (NoSIMReadyCheckpoint(machine)
+                                                  if machine.profile.sim_policy != 'virtual-card' else None)
                                 if presentation_error is not None:
                                     stopped, code = True, 1
                                     diagnostic = machine.diagnostic('host_presentation_failed', presentation_error)
@@ -584,7 +587,8 @@ def _main(argv=None, *, retain_machine=None):
                                 window.set_optimization_mode(selection)
                                 window.set_notice('Saved optimization mode for future startups.')
                             continue
-                    if action == 'reset_requested' or selection is not None:
+                    sim_toggle = action == 'sim_toggle_requested'
+                    if action == 'reset_requested' or selection is not None or sim_toggle:
                         if not flush_storage(required=True):
                             continue
                         # Retain the old CPU/frames before adopting a fresh reset.
@@ -596,8 +600,16 @@ def _main(argv=None, *, retain_machine=None):
                         archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
                         _save_diagnostic(machine, previous, archive, profile)
                         next_mode = startup_mode if selection is None else selection
+                        next_profile, next_automatic_profiles = profile, automatic_profiles
+                        replacement = None
+                        from .state import dispose
                         try:
-                            replacement = OT208Machine(args.firmware, profile, trace=trace,
+                            if sim_toggle:
+                                inserted = machine.profile.sim_policy != 'virtual-card'
+                                next_profile = select_sim(launch_profile, inserted)
+                                next_automatic_profiles = tuple(select_sim(candidate, inserted)
+                                    for candidate in launch_automatic_profiles)
+                            replacement = OT208Machine(args.firmware, next_profile, trace=trace,
                                 stop_at='first_native_frame' if frame_stop or locked_logo_cap else None)
                             if replacement.firmware_sha256 != machine.firmware_sha256:
                                 raise ValueError('External firmware changed; launch it as a new session')
@@ -608,8 +620,11 @@ def _main(argv=None, *, retain_machine=None):
                             if selection is not None:
                                 startup_prefs.save_preferences(preference_file, selection)
                         except (ValueError, OSError, Trap) as error:
+                            if replacement is not None:
+                                dispose(replacement)
                             window.set_notice(f'Reset failed: {error}', timeout=None)
                             continue
+                        profile, automatic_profiles = next_profile, next_automatic_profiles
                         startup_mode = running_mode = next_mode
                         if selection is not None:
                             window.set_optimization_mode(startup_mode)
@@ -623,12 +638,13 @@ def _main(argv=None, *, retain_machine=None):
                         window.set_savestates(states)
                         if checkpoint is not None:
                             checkpoint.close()
-                            checkpoint = NoSIMReadyCheckpoint(machine)
+                        if args.stop_at == 'no-sim-ready':
+                            checkpoint = (NoSIMReadyCheckpoint(machine)
+                                          if profile.sim_policy != 'virtual-card' else None)
                         resets += 1
                         frames_directory = args.output / 'frames' / uuid.uuid4().hex[:12]
                         saved_frames = completed = 0
                         stopped, diagnostic, code = False, None, 0
-                        from .state import dispose
                         dispose(previous_machine)
                         if presentation_error is not None:
                             stopped, code = True, 1
@@ -642,6 +658,10 @@ def _main(argv=None, *, retain_machine=None):
                         trace('boot', 'host_reset', generation=resets,
                               policy=('fresh native reset with external durable phone storage' if storage is not None
                                       else 'fresh native reset from external firmware; volatile storage is not persisted'))
+                        if sim_toggle:
+                            trace('boot', 'host_sim_selected', inserted=inserted, generation=resets)
+                            window.set_notice('Local test SIM inserted. Restarting phone.' if inserted
+                                              else 'Local test SIM ejected. Restarting phone.')
                         window.set_status(STARTING_WINDOW_STATUS)
                     if stopped:
                         time.sleep(0.02)

@@ -1,5 +1,5 @@
 """Explicit OT-208 hypotheses and overrideable virtual-board policies."""
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 import json
 from pathlib import Path
 from phoneemu.sim_card import LocalSIMProfile
@@ -359,6 +359,35 @@ class OT208Profile:
         return settings
 
 
+def _sim_policies(policy, inserted):
+    if inserted:
+        return dict(sim_policy='virtual-card', sim_shutdown_policy='strict', sim_retry_policy='strict')
+    if policy == 'virtual-card':
+        return dict(sim_policy='virtual-no-atr', sim_shutdown_policy='virtual-completion',
+                    sim_retry_policy='virtual-no-response')
+    return {}
+
+
+def sim_selection_available(profile):
+    return (profile.variant == 'alnl1-unlocked' and profile.startup_config
+            and profile.sim_policy in ('virtual-no-atr', 'virtual-card'))
+
+
+def select_sim(profile, inserted):
+    """Select the local card controller for the next cold reset."""
+    if type(inserted) is not bool or not sim_selection_available(profile):
+        raise ValueError('SIM selection requires the unlocked virtual SIM startup profile')
+    if inserted == (profile.sim_policy == 'virtual-card'):
+        return profile
+    card = replace(profile.sim or LocalSIMProfile(), inserted=inserted)
+    options = _sim_policies(profile.sim_policy, inserted)
+    if not inserted:
+        from .sim_call_audio_idle import IDLE_POLICIES, PREVIEW_POLICY
+        if profile.voice_audio_off_policy in IDLE_POLICIES and profile.voice_audio_off_policy != PREVIEW_POLICY:
+            options['voice_audio_off_policy'] = 'strict'
+    return replace(profile, sim=card, **options)
+
+
 def load_profile(path=None, overrides=(), *, sim_inserted=None, operator_name=None):
     values = {}
     if path:
@@ -402,9 +431,5 @@ def load_profile(path=None, overrides=(), *, sim_inserted=None, operator_name=No
             sim['operator_name'] = operator_name
         sim.setdefault('inserted', values.get('sim_policy') == 'virtual-card')
         values['sim'] = card = LocalSIMProfile.from_settings(sim)
-        if card.inserted:
-            values.update(sim_policy='virtual-card', sim_shutdown_policy='strict', sim_retry_policy='strict')
-        elif values.get('sim_policy') == 'virtual-card':
-            values.update(sim_policy='virtual-no-atr', sim_shutdown_policy='virtual-completion',
-                          sim_retry_policy='virtual-no-response')
+        values.update(_sim_policies(values.get('sim_policy'), card.inserted))
     return OT208Profile(**values)
