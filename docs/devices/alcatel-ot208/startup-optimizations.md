@@ -21,6 +21,9 @@ record read finishes. Headless runs can opt in explicitly
 with `--startup-settings optimized-first` or `--startup-settings optimized-always`.
 The locked startup-logo session has no slider.
 
+The terminal reports changes when the preset writes the native settings
+record. For example, `Auto keylock: 1 minute (0x02) -> Off (0x00)`.
+
 ## Native settings evidence
 
 The native **Languages** and **Auto keylock** menus write byte offsets `0x0E`

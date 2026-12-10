@@ -2,7 +2,7 @@
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
-from phoneemu.startup_settings import validate_mode
+from phoneemu.startup_settings import report_change, validate_mode
 from .display import GUI_IMAGE_SHA256
 from .resources import FLASH_BASE
 
@@ -13,6 +13,9 @@ READ, WRITE = 0x03C127C6, 0x03C12968
 SET_INPUT_FLAG = 0x03DD99A6
 CURRENT_TASK, UI_ENTRY = 0x25D4, 0x03DF07DD
 SCRATCH_SIZE = 16
+INPUT_MODE_RECORDS = (0x62C5, 0x62C6, 0x62C7)
+ORIGINAL_GAME_KEYS = bytes((15, 13, 11, 17, 14))
+OPTIMIZED_GAME_KEYS = bytes((11, 17, 13, 15, 14))
 
 # Selector, original bytes, optimized bytes. Game directions are in the order
 # used by the native Keypad editor, and digits are its translated action codes.
@@ -23,8 +26,16 @@ SETTINGS = (
     (0x62C6, b'\x01', b'\x00'),  # PinYin / cleared by Latin
     (0x62C7, b'\x00', b'\x00'),  # Latin on the alternate input selector
     (0x6277, b'\x01', b'\x00'),  # Automatic / Manual keypad lock
-    (0xB100, bytes((15, 13, 11, 17, 14)), bytes((11, 17, 13, 15, 14))),
+    (0xB100, ORIGINAL_GAME_KEYS, OPTIMIZED_GAME_KEYS),
 )
+SETTING_CAPTIONS = {
+    0x622B: ('Language selection', {b'\x00': 'Automatic', b'\x01': 'Explicit'}),
+    0x6205: ('Language', {b'\x90': 'Simplified Chinese', b'\x04': 'English'}),
+    0x6277: ('Keypad lock', {b'\x01': 'Automatic', b'\x00': 'Manual'}),
+    0xB100: ('Games keypad (Up / Down / Left / Right / Action)',
+             {ORIGINAL_GAME_KEYS: '6 / 4 / 2 / 8 / 5', OPTIMIZED_GAME_KEYS: '2 / 8 / 4 / 6 / 5'}),
+}
+INPUT_MODE_CAPTIONS = {b'\x00\x01\x00': 'PinYin', b'\x01\x00\x00': 'Latin'}
 
 
 def arm(machine, mode):
@@ -102,22 +113,30 @@ class StartupSettings:
         m = self.machine
         # Resolve every record before queueing any changes. Original NOR
         # completion and ordinary firmware reads still own the stored values.
-        changes = []
+        values = {}
         for selector, original, optimized in SETTINGS:
             target = original if self.original else optimized
             status = yield READ, (selector, self.scratch, len(target))
             if status:
                 raise Trap(f'OT715 startup record {selector:#06x} read returned {status:#x}')
-            current = m.read(self.scratch, len(target))
-            if current != target:
-                changes.append((selector, current, target))
-        for selector, current, target in changes:
+            values[selector] = m.read(self.scratch, len(target)), target
+        for selector, (current, target) in values.items():
+            if current == target:
+                continue
             m.write(self.scratch, target)
             status = yield WRITE, (selector, self.scratch, len(target))
             if status:
                 raise Trap(f'OT715 startup record {selector:#06x} write returned {status:#x}')
             m.trace('host', 'startup_setting_queued', selector=selector,
                     previous=current.hex(), value=target.hex())
+            if selector not in INPUT_MODE_RECORDS:
+                name, captions = SETTING_CAPTIONS[selector]
+                report_change('OT715', f'{name} ({selector:#06x})', current, target,
+                              original=self.original, captions=captions)
         # The firmware initializes this flag before our hook. Refresh it
         # through the same native setter used when closing the Input mode menu.
         yield SET_INPUT_FLAG, (int(self.original),)
+        previous = b''.join(values[selector][0] for selector in INPUT_MODE_RECORDS)
+        target = b''.join(values[selector][1] for selector in INPUT_MODE_RECORDS)
+        report_change('OT715', 'Input mode (0x62c5-0x62c7)', previous, target,
+                      original=self.original, captions=INPUT_MODE_CAPTIONS)

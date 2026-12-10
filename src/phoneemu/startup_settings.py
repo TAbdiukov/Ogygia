@@ -11,6 +11,22 @@ MODE_LABELS = ('Original firmware defaults every startup', 'No action',
                'Optimized defaults on first startup only', 'Optimized defaults every startup')
 
 
+def report_change(device, setting, previous, value, *, original, captions=None, width=1):
+    """Print an observed startup change with its raw record value."""
+    if previous == value:
+        return
+
+    def display(raw_value):
+        raw = ('0x' + raw_value.hex() if isinstance(raw_value, bytes)
+               else f'{raw_value:#0{2 + width * 2}x}')
+        caption = captions.get(raw_value) if captions else None
+        return f'{caption} ({raw})' if caption else raw
+
+    preset = 'original defaults' if original else 'optimized defaults'
+    print(f'[{device}] Startup optimization ({preset}) | '
+          f'{setting}: {display(previous)} -> {display(value)}', flush=True)
+
+
 def preference_path(device):
     root = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.config')
     return root / 'w5200emu' / device / 'startup-settings.json'

@@ -54,7 +54,7 @@ def test_window_batch_preserves_vm_step_size_and_yields(monkeypatch, results, cl
     assert len(polls) == expected_calls - 1
 
 
-def test_native_settings_and_english_home_on_cold_start(tmp_path):
+def test_native_settings_and_english_home_on_cold_start(tmp_path, capsys):
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     seed = os.environ.get('OT208_OPTIMIZATION_STORAGE_SEED')
     profile = os.environ.get('OT208_OPTIMIZATION_PROFILE')
@@ -79,6 +79,12 @@ def test_native_settings_and_english_home_on_cold_start(tmp_path):
     events = (json.loads(line) for line in (output / 'trace.jsonl').read_bytes().splitlines())
     applied = [event for event in events if event['event'] == 'startup_settings_applied']
     assert len(applied) == 1 and applied[0]['previous'] == [255, 2] and applied[0]['value'] == [0, 0]
+    prefix = '[OT208] Startup optimization (optimized defaults) | '
+    assert [line.removeprefix(prefix) for line in capsys.readouterr().out.splitlines()
+            if line.startswith(prefix)] == [
+        'Language: Automatic (0xff) -> English (0x00)',
+        'Auto keylock: 1 minute (0x02) -> Off (0x00)',
+    ]
     assert diagnostic['persistent_storage']['durable_commits'] >= 1
     saved = json.loads(storage.read_bytes())
     assert any(record in _unpack(sector['data'], sector['size']) for sector in saved['sectors'])

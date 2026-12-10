@@ -35,11 +35,12 @@ Optimized startup applies these native settings:
 - **Screen saver Off** to avoid idle animation. A currently selected animated
   screen saver file is also replaced with Urban Bridge before disabling it.
 
-The terminal prints each accepted native write with the old and new values and
-the exact selector. The firmware's normal storage worker commits those queued
-writes. Startup skips writes for values that already match. Removing animation
-reduces image work on those routes. The boot progress display reports in steps
-up to about 70,000 quanta, independently of the guest clock and work budget.
+The terminal prints a **Startup optimization** line for each accepted native
+write with the selector and the old and new values. The firmware's normal
+storage worker commits those queued writes. Startup skips writes for values that
+already match. Removing animation reduces image work on those routes. The boot
+progress display reports in steps up to about 70,000 quanta, independently of
+the guest clock and work budget.
 
 ## Firmware evidence
 

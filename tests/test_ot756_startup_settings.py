@@ -193,8 +193,13 @@ def test_optimized_only_replaces_animated_power_media_and_original_restores_exac
                       0x6115: settings.STATIC_IMAGE, 0x6114: 2}
     assert applied[0x603B] == 0x5678 and applied[0x4444] == 99
     assert {t['selector']: t['previous'] for t in traces} == {key: inputs[key] for key in writes}
-    assert 'Russian (0x99) -> English (0x05)' in capsys.readouterr().out
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == len(writes)
+    prefix = '[OT756] Startup optimization (optimized defaults) | '
+    assert prefix + 'Language (0x6073): Russian (0x99) -> English (0x05)' in lines
+    assert prefix + 'Power-on image (0x603a): 0x00001234 -> Urban_Bridge.GIF (0x90a2a208)' in lines
     assert not simulate_native_calls('optimized', applied)[1]
+    assert capsys.readouterr().out == ''
     restored, restore_writes, _ = simulate_native_calls('original', applied)
     assert restored == factory | {0x4444: 99}
     assert set(restore_writes) == set(writes) | {0x603B}

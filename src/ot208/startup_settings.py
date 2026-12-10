@@ -2,7 +2,7 @@
 from unicorn import UC_HOOK_CODE
 
 from phoneemu.errors import Trap
-from phoneemu.startup_settings import validate_mode
+from phoneemu.startup_settings import report_change, validate_mode
 from .variant import UNLOCKED_IMAGE_SHA256, UNLOCKED_VARIANT
 
 
@@ -15,6 +15,10 @@ RECORD_ID = 0xD8
 RECORD_SIZE = 0x100
 # Offsets in the native 256-byte record, as used by Languages and Auto keylock.
 LANGUAGE, AUTO_KEYLOCK = 0x0E, 0xC3
+SETTING_CAPTIONS = {
+    LANGUAGE: ('Language', {0xFF: 'Automatic', 0: 'English'}),
+    AUTO_KEYLOCK: ('Auto keylock', {2: '1 minute', 0: 'Off'}),
+}
 
 
 def available(machine):
@@ -58,10 +62,13 @@ class StartupSettings:
         buffer = sp + 12
         offsets = (LANGUAGE, AUTO_KEYLOCK)
         previous = [m.read(buffer + offset, 1)[0] for offset in offsets]
-        target = [0, 0] if self.mode in OPTIMIZED_MODES else [0xFF, 2]
+        optimized = self.mode in OPTIMIZED_MODES
+        target = [0, 0] if optimized else [0xFF, 2]
         for offset, old, value in zip(offsets, previous, target):
             if old != value:
                 m.write(buffer + offset, bytes([value]))
+                name, captions = SETTING_CAPTIONS[offset]
+                report_change('OT208', name, old, value, original=not optimized, captions=captions)
         m.trace('boot', 'startup_settings_applied', mode=self.mode,
                 record=RECORD_ID, previous=previous, value=target)
         self._finish()

@@ -130,6 +130,8 @@ glyph coverage; OT-715 number fields retain their native supported characters. S
 defaults to **Optimized defaults on first startup only** until a mode is
 explicitly saved.
 Each phone applies its own native settings and stores its preference separately.
+The terminal prints a **Startup optimization** line for each change as the
+preset is applied. Each line shows the old and new values with the raw codes.
 [OT-715 startup settings](../devices/alcatel-ot715/startup-optimizations.md) ·
 [OT-756 startup settings](../devices/alcatel-ot756/startup-optimizations.md) ·
 [OT-208 startup settings](../devices/alcatel-ot208/startup-optimizations.md)

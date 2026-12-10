@@ -22,7 +22,7 @@ def test_first_startup_default_skips_unrecognized_firmware(tmp_path):
     assert machine._startup_settings is None
 
 
-def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path):
+def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path, capsys):
     firmware = os.environ.get('OT715_FIRMWARE')
     if not firmware:
         pytest.skip('Set OT715_FIRMWARE to the external raw image')
@@ -56,8 +56,20 @@ def test_external_ot715_startup_defaults_round_trip_through_native_nor(tmp_path)
     assert changes[0x62C6] == ('01', '00')
     assert changes[0xB100] == ('0f0d0b110e', '0b110d0f0e')
     assert 0xB103 not in changes  # Games Sound remains a guest preference.
+    prefix = '[OT715] Startup optimization (optimized defaults) | '
+    assert [line.removeprefix(prefix) for line in capsys.readouterr().out.splitlines()
+            if line.startswith(prefix)] == [
+        'Language (0x6205): Simplified Chinese (0x90) -> English (0x04)',
+        'Keypad lock (0x6277): Automatic (0x01) -> Manual (0x00)',
+        'Games keypad (Up / Down / Left / Right / Action) (0xb100): '
+        '6 / 4 / 2 / 8 / 5 (0x0f0d0b110e) -> 2 / 8 / 4 / 6 / 5 (0x0b110d0f0e)',
+        'Input mode (0x62c5-0x62c7): PinYin (0x000100) -> Latin (0x010000)',
+    ]
     # Original defaults must observe the preceding bytes via the genuine
     # reader after opening only the committed NOR file from the first boot.
     assert boot('original-always', 2900, b'\x01') == {
         selector: (optimized, original) for selector, (original, optimized) in changes.items()
     }
+    assert ('[OT715] Startup optimization (original defaults) | '
+            'Input mode (0x62c5-0x62c7): Latin (0x010000) -> PinYin (0x000100)'
+            in capsys.readouterr().out)

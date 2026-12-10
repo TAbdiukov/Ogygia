@@ -17,6 +17,10 @@ settings saved previously. Original and optimized modes require writable
 NVRAM. A session that opens existing read-only storage skips the selected
 startup changes.
 
+The terminal reports each change accepted by the native settings API.
+The three input-mode records appear together as one change, for example
+`Input mode (0x62c5-0x62c7): PinYin (0x000100) -> Latin (0x010000)`.
+
 ## Managed settings
 
 | Native setting | Supplied image | Optimized |
