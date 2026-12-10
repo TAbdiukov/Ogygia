@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 from phoneemu.controls import numpad_digit
+from phoneemu.display import PixelFormat
 from .input import KEY_LOGICAL_CODES
 
 
@@ -100,6 +101,8 @@ class OT715HostKeyMap:
 
 class _WindowDisplay:
     """Read-only LCD view plus independent host presentation preferences."""
+    pixel_format = PixelFormat(layout="packed", bpp=2, bit_order="msb")
+
     def __init__(self, source, scale):
         self.source = source
         self.output_dir = getattr(source, 'output_dir', None)
@@ -115,7 +118,8 @@ class _WindowDisplay:
             return None
         frame = self.frames.get("main")
         width, height = frame.image.size if frame is not None else (100, 150)
-        return SimpleNamespace(width=width, height=height, size=(width, height))
+        return SimpleNamespace(width=width, height=height, size=(width, height),
+                               format=self.pixel_format)
 
 
 OT715_WINDOW = PhoneWindowSpec(

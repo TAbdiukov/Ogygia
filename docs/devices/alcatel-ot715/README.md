@@ -90,7 +90,9 @@ visible screen while native pixels/captures retain their orientation. See the
 
 **Screen** applies a palette to the LCD, starting with **OT-715 Blue**. The
 [palette guide](../../shared/screen-palettes.md) records the original handset
-evidence and the RGB approximation used by the emulator.
+evidence and the RGB approximation used by the emulator. The [OT-715 palette
+verification](ot715-display-input.md#ot-715-blue-palette-verification) compares
+the four shades on a native firmware frame with the rendered colors.
 
 **Emulation → Optimizations** selects which native settings to apply at
 startup. The default is **Optimized defaults on first startup only**. The

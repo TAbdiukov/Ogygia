@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
+from phoneemu.display import PixelFormat, ScreenDescriptor
 from phoneemu.savestates import SlotStore
 from phoneemu.screen_palettes import SCREEN_PALETTES, palette_swatches, tint_lcd
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
@@ -277,6 +278,63 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
             assert frame.image.mode == 'L' and frame.image.getpixel((0, 0)) == 255
             with Image.open(tmp_path / f'{name}-latest.png') as capture:
                 assert capture.mode == 'L' and capture.tobytes() == frame.image.tobytes()
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize('layout', ['vertical-bitplanes', 'packed'])
+def test_monochrome_format_gives_new_models_the_shared_palettes(ui, layout):
+    main = ScreenDescriptor('main', 0, 64, 80, PixelFormat(layout=layout))
+    display = fixture_display(size=main.size)
+    display.screen = {'main': main}.get
+    display.frames.clear()
+    window = SharedPhoneWindow(display, spec=ui.spec)
+    try:
+        assert window.screen_palette == 'grayscale'
+        assert 'screen' in window.menu_tabs
+        assert tuple(window.palette_buttons) == tuple(SCREEN_PALETTES)
+        assert window.palette_menu_rect.contains(window.palette_buttons['grayscale'])
+        assert window.palette_buttons['lg-blue'].top < window.palette_buttons['grayscale'].top
+    finally:
+        window.close()
+
+
+def test_mixed_formats_tint_only_the_monochrome_lcd_and_follow_descriptor_changes(ui):
+    rgb = PixelFormat(layout='rgb565', bpp=16)
+    mono = PixelFormat(layout='packed', bpp=2)
+    descriptors = {
+        'main': ScreenDescriptor('main', 0, 64, 80, rgb),
+        'secondary': ScreenDescriptor('secondary', 10240, 32, 24, mono),
+    }
+    display = fixture_display(size=descriptors['main'].size)
+    display.screen = descriptors.get
+    display.frames['secondary'] = SimpleNamespace(
+        image=Image.new('L', descriptors['secondary'].size, 255), digest='secondary')
+    window = SharedPhoneWindow(display, spec=ui.spec, host_settings={'screen_palette': 'siemens-c45'})
+    try:
+        pg = window.pg
+        pg.event.clear()
+        assert 'screen' in window.menu_tabs
+        assert tuple(window.screen.get_at(window.main_rect.topleft))[:3] == (30, 50, 70)
+        assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (246, 193, 85)
+
+        assert post(window, pg.MOUSEBUTTONDOWN, pos=window.menu_tabs['screen'].center, button=1) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_DOWN) == []
+        window.present()
+        assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (255, 255, 255)
+        assert post(window, pg.KEYDOWN, key=pg.K_UP) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_RETURN) == []
+        window.present()
+        assert window.screen_palette == 'ot311'
+        assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (239, 166, 47)
+
+        old = descriptors['secondary']
+        descriptors['secondary'] = ScreenDescriptor(old.name, old.framebuffer, *old.size, rgb)
+        window.present()
+        assert 'screen' not in window.menu_tabs
+        assert not window.menu_open
+        assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (255, 255, 255)
     finally:
         window.close()
 

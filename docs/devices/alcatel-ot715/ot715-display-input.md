@@ -241,6 +241,37 @@ This is a display peripheral observation boundary. Original firmware still
 executes panel initialization, drawing, mask calculation and source transfers.
 No UI or application drawing HLE is involved.
 
+## OT-715 Blue palette verification
+
+Alcatel's user manual documents four gray levels for its Picture Maker.
+Independent launch coverage identifies a blue backlight on the 100 × 150
+display, and a period hands-on review describes the light as dark blue.
+[Alcatel user manual, p. 53](https://manualzz.com/doc/6934644/alcatel-lucent-ot-715-owner-manual) ·
+[Redes&Telecom](https://www.redestelecom.es/comunicaciones/alcatel-muestra-su-nuevo-one-touch-715/) ·
+[Mobile-review](https://mobile-review.com/review/alcatel-715.shtml)
+
+A headless deterministic run with a fresh NOR overlay and the local test SIM
+used the supported external BF51 image (SHA-256
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`).
+A 100 × 150 frame from native LCD GRAM was captured at quantum 3,749. Its
+3,750-byte normalized framebuffer SHA-256 was
+`d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558`.
+The shared window and its PNG screenshot mapped all four grayscale levels
+to the following RGB values:
+
+| Decoded grayscale | Pixels in the native frame | OT-715 Blue |
+| --- | ---: | --- |
+| 0 | 1,318 | `#111842` |
+| 85 | 3,417 | `#32457C` |
+| 170 | 3,306 | `#5472B5` |
+| 255 | 6,959 | `#759FEF` |
+
+The rendering check compared the rendered pixel positions with the firmware
+frame, checked the four color counts in the native-resolution screenshot,
+and verified the original grayscale frame. The source descriptions support
+the preset's blue appearance. Exact panel chromaticity and contrast remain
+unmeasured. [Shared palette settings](../../shared/screen-palettes.md)
+
 ## Key matrix and IRQ
 
 Original Thumb `0x0320A656` writes halfwords to `0x06000824` and reads halfwords

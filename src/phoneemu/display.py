@@ -51,6 +51,10 @@ class PixelFormat:
             object.__setattr__(self, "palette", palette)
 
     @property
+    def is_monochrome(self):
+        return self.layout in ("vertical-bitplanes", "packed")
+
+    @property
     def grayscale_palette(self):
         return self.palette if self.palette is not None else ((255, 0) if self.bpp == 1 else (255, 170, 85, 0))
 

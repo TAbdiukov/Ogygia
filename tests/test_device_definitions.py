@@ -110,10 +110,10 @@ def test_host_config_allowlist_is_enforced(tmp_path, custom):
 
 def test_palette_config_can_set_a_startup_preference(tmp_path):
     path = tmp_path / 'host.toml'
-    path.write_text('screen_palette = "amber"\n', encoding='utf8')
-    assert definitions.load_host_settings('lg-w5200', path)['screen_palette'] == 'amber'
+    path.write_text('screen_palette = "siemens-c45"\n', encoding='utf8')
+    assert definitions.load_host_settings('lg-w5200', path)['screen_palette'] == 'siemens-c45'
     assert definitions.load_host_settings(
-        'alcatel-ot715', path, ['screen_palette=green'])['screen_palette'] == 'green'
+        'alcatel-ot715', path, ['screen_palette=ot311'])['screen_palette'] == 'ot311'
 
 
 def test_explicit_host_values_override_legacy_model_preferences(tmp_path):

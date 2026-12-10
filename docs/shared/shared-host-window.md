@@ -172,7 +172,7 @@ Host menu shortcuts never emit phone contacts. See
 
 ## Menu bar
 
-On the W5200 and OT-715, **Screen** offers five rounded color swatches. Hover or
+On devices with a monochrome LCD, **Screen** offers rounded color swatches. Hover or
 use the arrow keys to preview a palette on the live LCD. Click a swatch or
 press Enter to apply it. Esc closes the menu and discards a pending preview.
 The choice lasts for the open window, including phone resets. Set

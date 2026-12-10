@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from itertools import count
-from math import isfinite
+from math import ceil, isfinite
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
@@ -60,7 +60,7 @@ class PhoneWindowSpec:
     interface_submenus: bool = False
     file_transfer_supported: bool = False
     startup_optimizations: bool = False
-    default_screen_palette: str | None = None
+    default_screen_palette: str = "grayscale"
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -93,7 +93,7 @@ class PhoneWindowSpec:
             raise ValueError("Startup optimization support must be a boolean")
         if type(self.rotation_controls) is not bool:
             raise ValueError("Host rotation controls must be a boolean")
-        if self.default_screen_palette is not None and self.default_screen_palette not in SCREEN_PALETTES:
+        if self.default_screen_palette not in SCREEN_PALETTES:
             raise ValueError("Unknown default screen palette")
 
 
@@ -104,6 +104,8 @@ class SharedPhoneWindow:
     EMULATION_ROW_GAP = 5
     HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
+    PALETTE_COLUMNS = 4
+    PALETTE_CELL = (76, 80)
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
@@ -131,8 +133,7 @@ class SharedPhoneWindow:
         self._screenshot_key_held = False
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
-        self.screen_palette = (host_settings.get('screen_palette', spec.default_screen_palette)
-                               if spec.default_screen_palette is not None else None)
+        self.screen_palette = host_settings.get('screen_palette', spec.default_screen_palette)
         self._palette_preview = None
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
@@ -222,6 +223,7 @@ class SharedPhoneWindow:
         from .host_font import HostFont
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
+        self.palette_font = HostFont(pygame, None, 16)
         self.splash = spec.splash_factory(pygame) if spec.splash_factory and display.config.get("startup_logo", True) else None
         configured_rows = (controls_config or {}).get("virtual_rows")
         self.rows = [list(row) for row in (configured_rows or spec.rows)]
@@ -320,7 +322,7 @@ class SharedPhoneWindow:
 
     def _menu_bar_min_width(self):
         return (350 + (58 if 'sim' in self.spec.toolbar_actions else 0)
-                + (72 if self.spec.default_screen_palette is not None else 0)
+                + (72 if any(mono for _, _, mono in self._display_geometry()) else 0)
                 + (104 if self._has_interfaces() else 0)
                 + 64 + 12)  # Help tab and right margin.
 
@@ -329,6 +331,8 @@ class SharedPhoneWindow:
 
     def _layout(self):
         pg, scale = self.pg, self.scale
+        self._geometry = self._display_geometry()
+        self._monochrome_screens = frozenset(name for name, _, mono in self._geometry if mono)
         main, secondary = self.display.screen("main"), self.display.screen("secondary")
         main_width, main_height = self._screen_size("main")
         self.main_rect = pg.Rect(20, 48, main_width * scale, main_height * scale)
@@ -371,14 +375,20 @@ class SharedPhoneWindow:
             self.menu_tabs['sim'] = pg.Rect(350, 4, 58, 32)
         self.palette_buttons = {}
         self.palette_menu_rect = None
-        if self.spec.default_screen_palette is not None:
+        if self._monochrome_screens:
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['screen'] = pg.Rect(right, 4, 72, 32)
-            width = 326
+            cell_width, cell_height = self.PALETTE_CELL
+            width = self.PALETTE_COLUMNS * cell_width + 16
+            height = ceil(len(SCREEN_PALETTES) / self.PALETTE_COLUMNS) * cell_height + 38
             left = min(max(right, 24 + panel_width), self.screen.get_width() - width - 12)
-            self.palette_menu_rect = pg.Rect(left, 38, width, 118)
-            self.palette_buttons = {name: pg.Rect(left + 8 + index * 62, 66, 62, 80)
-                                    for index, name in enumerate(SCREEN_PALETTES)}
+            self.palette_menu_rect = pg.Rect(left, 38, width, height)
+            for index, name in enumerate(SCREEN_PALETTES):
+                row, column = divmod(index, self.PALETTE_COLUMNS)
+                self.palette_buttons[name] = pg.Rect(left + 8 + column * cell_width,
+                    66 + row * cell_height, cell_width, cell_height)
+        elif self.menu_open and self.menu_group == 'screen':
+            self._close_menu()
         if self._has_interfaces():
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
@@ -482,7 +492,6 @@ class SharedPhoneWindow:
         self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, self.spec.keypad_width, 24)
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
-        self._geometry = self._display_geometry()
         self.dirty = True
 
     def _set_window_size(self, size):
@@ -1218,8 +1227,15 @@ class SharedPhoneWindow:
             if key in (pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN, pg.K_TAB):
                 palettes = tuple(self.palette_buttons)
                 current = palettes.index(self._palette_preview or self.screen_palette)
-                delta = -1 if key in (pg.K_LEFT, pg.K_UP) else 1
-                self._preview_screen_palette(palettes[(current + delta) % len(palettes)])
+                if key in (pg.K_UP, pg.K_DOWN):
+                    row, column = divmod(current, self.PALETTE_COLUMNS)
+                    rows = ceil(len(palettes) / self.PALETTE_COLUMNS)
+                    row = (row + (-1 if key == pg.K_UP else 1)) % rows
+                    index = min(row * self.PALETTE_COLUMNS + column, len(palettes) - 1)
+                else:
+                    step = -1 if key == pg.K_LEFT else 1
+                    index = (current + step) % len(palettes)
+                self._preview_screen_palette(palettes[index])
             elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
                 self._select_screen_palette(self._palette_preview or self.screen_palette)
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
@@ -1343,7 +1359,7 @@ class SharedPhoneWindow:
                 frame = self.display.frames.get(name)
                 if frame is None:
                     continue
-                image = tint_lcd(frame.image, self.screen_palette)
+                image = self._lcd_image(name, frame.image, self.screen_palette)
                 if self.rotation:
                     image = image.rotate(-self.rotation, expand=True)
                 png = BytesIO()
@@ -1793,7 +1809,7 @@ class SharedPhoneWindow:
             if previewed or selected:
                 outline = (238, 242, 249) if previewed else (143, 180, 248)
                 pg.draw.rect(self.screen, outline, tile, 2, border_radius=8)
-            label = self.small.render(SCREEN_PALETTES[name][0], True, (242, 244, 248))
+            label = self.palette_font.render(SCREEN_PALETTES[name][0], True, (242, 244, 248))
             self.screen.blit(label, label.get_rect(midtop=(rect.centerx, tile.bottom + 6)))
 
     def _draw_save_states(self, section, focused):
@@ -2190,9 +2206,13 @@ class SharedPhoneWindow:
             self.screen.blit(text, text.get_rect(center=self.rotation_label_rect.center))
 
     def _display_geometry(self):
-        return tuple((name, descriptor.size if descriptor is not None else None)
+        return tuple((name, descriptor.size if descriptor is not None else None,
+                      getattr(getattr(descriptor, 'format', None), 'is_monochrome', False))
                      for name in ('main', 'secondary')
                      for descriptor in (self.display.screen(name),))
+
+    def _lcd_image(self, name, image, palette):
+        return tint_lcd(image, palette) if name in self._monochrome_screens else image
 
     def _draw_status(self):
         transfer = self.file_transfer_panel
@@ -2252,7 +2272,7 @@ class SharedPhoneWindow:
             frame = self.display.frames.get(name)
             if frame is not None:
                 palette = self._palette_preview or self.screen_palette
-                rgb = tint_lcd(frame.image, palette)
+                rgb = self._lcd_image(name, frame.image, palette)
                 if rgb.mode != "RGB":
                     rgb = rgb.convert("RGB")
                 surface = pg.image.frombytes(rgb.tobytes(), rgb.size, "RGB")
