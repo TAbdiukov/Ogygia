@@ -1,6 +1,6 @@
 # Repository workflow
 
-- Use `origin` (`https://github.com/TAbdiukov/w5200emu.git`) and its default
+- Use `origin` (`https://github.com/TAbdiukov/ogygia.git`) and its default
   branch, `main`. Group related changes into checked commits and push each
   finished batch. Preserve existing history and unrelated workspace changes.
   Do not force-push. Use the `codex/` prefix when a separate branch is needed.
