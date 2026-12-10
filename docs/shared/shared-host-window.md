@@ -172,11 +172,18 @@ Host menu shortcuts never emit phone contacts. See
 
 ## Menu bar
 
+On the W5200 and OT-715, **Screen** offers five rounded color swatches. Hover or
+use the arrow keys to preview a palette on the live LCD. Click a swatch or
+press Enter to apply it. Esc closes the menu and discards a pending preview.
+The choice lasts for the open window, including phone resets. Set
+`--host-set screen_palette=green` or use a host config for a startup preference.
+See the [palette evidence and RGB values](screen-palettes.md).
+
 - **File** offers **Take screenshot (F12)** alongside opening another ROM
   and closing the emulator. Each visible LCD with a firmware frame gets a
-  PNG at native resolution in the current rotation. The W5200's secondary
-  LCD gets a separate file with the same timestamp and a `-secondary`
-  suffix. The File menu closes before capture. PNGs are saved in
+  PNG at native resolution with the current rotation and selected palette. The
+  W5200's secondary LCD gets a separate file with the same timestamp and a
+  `-secondary` suffix. The File menu closes before capture. PNGs are saved in
   `screenshots` under the run output folder with local timestamps in their
   filenames, including when emulation is stopped. The status row shows the
   saved filename for five seconds and indicates when a secondary PNG was

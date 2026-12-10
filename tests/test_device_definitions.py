@@ -93,6 +93,7 @@ def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, e
     'timing_mode=turbo', 'timing_mode=true', 'native_poll_cache=1', 'allow_any_input=1',
     'at_socket_host=localhost', 'at_socket_host=', 'at_socket_port=true',
     'at_socket_port=-1', 'at_socket_port=65536',
+    'screen_palette=sepia', 'screen_palette=null', 'screen_palette=["green"]',
 ])
 def test_invalid_or_hardware_host_overrides_are_rejected(override):
     with pytest.raises(ValueError):
@@ -105,6 +106,14 @@ def test_host_config_allowlist_is_enforced(tmp_path, custom):
     path.write_text(json.dumps(custom), encoding='utf8')
     with pytest.raises(ValueError):
         definitions.load_host_settings('lg-w5200', path)
+
+
+def test_palette_config_can_set_a_startup_preference(tmp_path):
+    path = tmp_path / 'host.toml'
+    path.write_text('screen_palette = "amber"\n', encoding='utf8')
+    assert definitions.load_host_settings('lg-w5200', path)['screen_palette'] == 'amber'
+    assert definitions.load_host_settings(
+        'alcatel-ot715', path, ['screen_palette=green'])['screen_palette'] == 'green'
 
 
 def test_explicit_host_values_override_legacy_model_preferences(tmp_path):

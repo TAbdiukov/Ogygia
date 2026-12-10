@@ -141,7 +141,7 @@ def test_lcd_scale_all_controls_and_footer_fit(tmp_path, monkeypatch, scale, sec
     display.capture(lambda address, size: bytes(size))
     if secondary:
         display.capture(lambda address, size: bytes(size), secondary=True)
-    ui = PygameUI(display)
+    ui = PygameUI(display, host_settings={"screen_palette": "grayscale"})
     try:
         assert_render_geometry(ui)
     finally:
@@ -160,7 +160,7 @@ def render_host_qa(frame_path, output_path):
     output_path.parent.mkdir(parents=True, exist_ok=True)
     display = Display({"scale": 4, "dump_frames": False}, output_path.parent)
     display.capture(lambda address, size: raw)
-    ui = PygameUI(display)
+    ui = PygameUI(display, host_settings={"screen_palette": "grayscale"})
     try:
         assert_render_geometry(ui)
         ui.pg.image.save(ui.screen, str(output_path))

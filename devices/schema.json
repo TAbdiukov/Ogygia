@@ -41,6 +41,7 @@
         "numpad_arrangement": {"enum": ["phone", "original"]},
         "rotation_controls": {"type": "boolean"},
         "rotation": {"type": "integer", "enum": [0, 90, 180, 270]},
+        "screen_palette": {"enum": ["lg-blue", "ot715-blue", "green", "amber", "grayscale"]},
         "save_state_directory": {"type": "string", "minLength": 1},
         "timing_mode": {"enum": ["auto", "realtime", "deterministic"]},
         "native_poll_cache": {"type": "boolean"},

@@ -227,7 +227,7 @@ def test_ot715_window_numeric_input_and_close_releases_keys(tmp_path, monkeypatc
     display = OT715Display(tmp_path, dump_frames=False)
     display.observe_write(CANDIDATE_FRAMEBUFFER, 1)
     display.capture_if_dirty(lambda address, width: bytes([0x1b]) * width)
-    window = OT715Window(display, keypad, scale=1)
+    window = OT715Window(display, keypad, scale=1, host_settings={"screen_palette": "grayscale"})
     try:
         pg = window.pg
         pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_1, unicode="1"))

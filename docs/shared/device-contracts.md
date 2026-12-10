@@ -55,6 +55,7 @@ existing model preferences, host file, then repeated host overrides.
 | `numpad_arrangement` | `"phone"` | `"phone"` maps PC Numpad7 to phone 1; `"original"` follows printed PC digits |
 | `rotation_controls` | `true` on OT-715, `false` on other models | Boolean; show Screen and D-pad rotation buttons |
 | `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
+| `screen_palette` | `"lg-blue"` on W5200, `"ot715-blue"` on OT-715 | `"lg-blue"`, `"ot715-blue"`, `"green"`, `"amber"`, `"grayscale"` for monochrome LCDs |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
 | `native_poll_cache` | `true` | Boolean; enable OT-715's guarded DSP/IRQ reads and repeated-store acceleration when the helper supports them |

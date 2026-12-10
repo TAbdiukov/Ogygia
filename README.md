@@ -105,6 +105,7 @@ The shared menu bar provides these actions where the device supports them:
 - **Phone**: reset and device-specific startup/language instructions.
 - **SIM**: insert/eject the local test card; **F9** is the shortcut where supported.
 - **Emulation**: scale, numpad layout, rotation, save states and optional direct typing.
+- **Screen** previews and applies LCD palettes on monochrome phones.
 - **Interfacing**: AT/serial channels and Console, command-line or TCP endpoints.
 - **Help**: project community links and About.
 
@@ -115,8 +116,9 @@ display instructions only; they do not send keys or change phone settings.
 See the [shared-window guide](docs/shared/shared-host-window.md).
 
 Screenshots save a PNG for each visible LCD with a firmware frame, at its
-native resolution in the current rotation. They go in the `screenshots`
-subdirectory of the run's output folder. Filenames use the local date and time.
+native resolution with the current rotation and selected palette. They go in
+the `screenshots` subdirectory of the run's output folder. Filenames use the
+local date and time.
 
 Save slots live at
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`,

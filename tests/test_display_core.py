@@ -238,7 +238,7 @@ def test_existing_ui_uses_declared_non_handset_dimensions_and_optional_secondary
         secondary_framebuffer=None, scale=1, show_secondary=True, startup_logo=False,
         dump_frames=False), tmp_path)
     display.capture(lambda address, length: b'\x01' + bytes(length - 1))
-    ui = PygameUI(display)
+    ui = PygameUI(display, host_settings={"screen_palette": "grayscale"})
     try:
         assert ui.main_rect.size == (160, 80) and ui.secondary_rect is None
         assert not ui.show_secondary and ui.fit_scale((1024, 768)) == 4

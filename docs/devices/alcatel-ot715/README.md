@@ -88,6 +88,10 @@ visible screen while native pixels/captures retain their orientation. See the
 [host window](ot715-host-window.md), [typing](ot715-direct-typing.md),
 [language instructions](language-instructions.md) and [save states](../../shared/save-states.md).
 
+**Screen** applies a palette to the LCD, starting with **OT-715 Blue**. The
+[palette guide](../../shared/screen-palettes.md) records the original handset
+evidence and the RGB approximation used by the emulator.
+
 **Emulation → Optimizations** selects which native settings to apply at
 startup. The default is **Optimized defaults on first startup only**. The
 optimized profile selects English and Latin input, turns automatic keypad

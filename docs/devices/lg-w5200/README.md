@@ -67,6 +67,10 @@ hidden by default; enable it there or with `--host-set rotation_controls=true`.
 Keyboard arrows and the on-screen D-pad follow the rotated view, while digits
 keep their meanings and native captures keep their original orientation.
 
+**Screen** applies a palette to both LCDs, starting with **LG Blue**. The
+[palette guide](../../shared/screen-palettes.md) records the original handset
+evidence and the RGB approximation used by the emulator.
+
 Overlapping keyboard/keypad contacts follow the original scanner's single-key
 selection and release ordering, including during boot. See
 [boot key rollover](boot-key-rollover.md) for the firmware evidence and checks.

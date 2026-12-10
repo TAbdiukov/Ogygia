@@ -7,6 +7,7 @@ from PIL import Image
 import pytest
 
 from phoneemu.savestates import SlotStore
+from phoneemu.screen_palettes import SCREEN_PALETTES, palette_swatches, tint_lcd
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
 
@@ -173,7 +174,7 @@ def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
             f'{stamp}-2-secondary.png', f'{stamp}-2.png', existing.name]
         assert existing.read_bytes() == b'existing screenshot'
         for name, suffix in (('main', ''), ('secondary', '-secondary')):
-            expected = display.frames[name].image.rotate(-90, expand=True).convert('RGB')
+            expected = tint_lcd(display.frames[name].image, 'lg-blue').rotate(-90, expand=True)
             with Image.open(folder / f'{stamp}-2{suffix}.png') as image:
                 assert image.format == 'PNG' and image.size == expected.size
                 assert image.convert('RGB').tobytes() == expected.tobytes()
@@ -185,6 +186,99 @@ def test_f12_captures_each_visible_w5200_lcd_at_native_resolution(
         assert len(list(folder.iterdir())) == 4
     finally:
         ui.close()
+
+
+@pytest.mark.parametrize('palette', SCREEN_PALETTES)
+def test_palette_swatch_matches_the_four_rendered_intensities(palette):
+    image = Image.new('L', (4, 1))
+    image.putdata((255, 170, 85, 0))
+    colors = tuple(tint_lcd(image, palette).convert('RGB').get_flattened_data())
+    assert colors == palette_swatches(palette)
+    assert len(set(colors)) == 4
+    assert tuple(image.get_flattened_data()) == (255, 170, 85, 0)
+
+
+@pytest.mark.parametrize('model,default,background', [
+    ('lg', 'lg-blue', (170, 224, 244)),
+    ('ot715', 'ot715-blue', (117, 159, 239)),
+])
+def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
+        model, default, background, tmp_path, monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    if model == 'lg':
+        from w5200.display import Display, PygameUI
+
+        display = Display({'scale': 1, 'startup_logo': False}, tmp_path)
+        display.capture(lambda _, size: bytes(size))
+        display.capture(lambda _, size: bytes(size), secondary=True)
+        window = PygameUI(display)
+    else:
+        from ot715.display import CANDIDATE_FRAMEBUFFER, OT715Display
+        from ot715.input import Keypad
+        from ot715.window import OT715Window
+
+        display = OT715Display(tmp_path)
+        display.observe_write(CANDIDATE_FRAMEBUFFER, 1)
+        display.capture_if_dirty(lambda _, size: bytes(size))
+        window = OT715Window(display, Keypad(), scale=1)
+
+    def lcd_background():
+        window.present()
+        return [tuple(window.screen.get_at(rect.topleft))[:3]
+                for rect in (window.main_rect, window.secondary_rect) if rect is not None]
+
+    def click(pos):
+        assert post(window, pg.MOUSEBUTTONDOWN, pos=pos, button=1) == []
+        assert post(window, pg.MOUSEBUTTONUP, pos=pos, button=1) == []
+
+    try:
+        pg = window.pg
+        pg.event.clear()
+        screens = len(display.frames)
+        assert window.screen_palette == default
+        assert lcd_background() == [background] * screens
+
+        click(window.menu_tabs['screen'].center)
+        assert window.main_rect.right <= window.palette_menu_rect.left
+        hover = window.palette_buttons['green']
+        assert post(window, pg.MOUSEMOTION, pos=hover.center) == []
+        assert lcd_background() == [(177, 207, 112)] * screens
+        assert window.screen_palette == default
+        swatch_pixel = (hover.centerx - 18, hover.centery)
+        assert tuple(window.screen.get_at(swatch_pixel))[:3] == (177, 207, 112)
+        assert post(window, pg.MOUSEMOTION, pos=(0, 200)) == []
+        assert lcd_background() == [background] * screens
+
+        click(window.palette_buttons['amber'].center)
+        assert lcd_background() == [(255, 179, 72)] * screens
+        assert window.screen_palette == 'amber'
+        assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
+        assert lcd_background() == [(255, 255, 255)] * screens
+        assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
+        assert lcd_background() == [(255, 179, 72)] * screens
+
+        click(window.menu_tabs['screen'].center)
+        assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_RETURN) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
+        assert window.screen_palette == 'grayscale'
+        assert lcd_background() == [(255, 255, 255)] * screens
+        assert not window.host_commands and not window.keymap.pressed
+
+        if model == 'lg':
+            window.rebind_display(display, {})
+        else:
+            window.rebind(display, Keypad())
+        assert window.screen_palette == 'grayscale'
+        assert lcd_background() == [(255, 255, 255)] * screens
+
+        for name, frame in display.frames.items():
+            assert frame.image.mode == 'L' and frame.image.getpixel((0, 0)) == 255
+            with Image.open(tmp_path / f'{name}-latest.png') as capture:
+                assert capture.mode == 'L' and capture.tobytes() == frame.image.tobytes()
+    finally:
+        window.close()
 
 
 def test_screenshot_waits_for_an_lcd_frame(ui, tmp_path):
