@@ -228,7 +228,8 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
 
 @pytest.mark.parametrize('dialog', ['about', 'language', 'no_sim'])
 def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(ui, monkeypatch, dialog):
-    long_names = tuple('Another supported phone ' + str(index) for index in range(35))
+    # About wraps a single comma-separated paragraph, which needs more entries than a step-by-step guide.
+    long_names = tuple(f'Another supported phone {index}' for index in range(128))
     if dialog == 'about':
         monkeypatch.setattr(host_actions, 'about_details', lambda: ('test', long_names))
         click(ui, ui.menu_tabs['help'])
