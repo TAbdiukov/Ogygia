@@ -60,6 +60,10 @@ def test_optimization_slider_draws_inline_and_drags_between_four_stops(window):
     thumb = ui._optimization_thumb()
     assert thumb.center == (thumb_x, y)
     assert (thumb.width, thumb.height) == (16, 22)
+    post(ui, pg.KEYDOWN, key=pg.K_UP)
+    assert ui.MENU_NAMES[ui.menu_focus] == 'optimizations'
+    ui.present()
+    assert ui.screen.get_at(thumb.midtop)[:3] == (255, 255, 255)
     mark_y = y + 17
     for x in ui.optimization_stops:
         assert ui.screen.get_at((x, mark_y)) != ui.screen.get_at((x + 1, mark_y))

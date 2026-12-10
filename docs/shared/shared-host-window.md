@@ -126,11 +126,13 @@ their physical phone mappings. Unicode BMP characters remain limited by original
 glyph coverage; OT-715 number fields retain their native supported characters. See
 [OT-715's native typing path](../devices/alcatel-ot715/ot715-direct-typing.md).
 
-**Optimizations** is available on OT-715 and OT-756. The slider defaults to
-**Optimized defaults on first startup only** until a mode is explicitly saved.
+**Optimizations** is available on OT-715, OT-756 and unlocked OT-208. The slider
+defaults to **Optimized defaults on first startup only** until a mode is
+explicitly saved.
 Each phone applies its own native settings and stores its preference separately.
 [OT-715 startup settings](../devices/alcatel-ot715/startup-optimizations.md) ·
-[OT-756 startup settings](../devices/alcatel-ot756/startup-optimizations.md)
+[OT-756 startup settings](../devices/alcatel-ot756/startup-optimizations.md) ·
+[OT-208 startup settings](../devices/alcatel-ot208/startup-optimizations.md)
 
 The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests

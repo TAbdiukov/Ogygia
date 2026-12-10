@@ -13,13 +13,6 @@ from ot208 import cli
 from ot208.persistence import _unpack
 from ot208.startup_settings import AUTO_KEYLOCK, CACHE, LANGUAGE, RECORD_SIZE
 from ot208.variant import UNLOCKED_IMAGE_SHA256
-from phoneemu.startup_settings import load_preferences
-
-
-def test_ot208_missing_preference_is_opt_in(tmp_path):
-    path = tmp_path / 'settings.json'
-    assert load_preferences(path, default='no-action') == 'no-action'
-    assert load_preferences(path) == 'optimized-first'
 
 
 @pytest.mark.parametrize(('mode', 'existing_storage', 'applies'), [

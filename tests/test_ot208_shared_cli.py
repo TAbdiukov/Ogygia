@@ -4,12 +4,14 @@ These tests do not claim physical input acceptance or firmware execution.
 The existing external-image launcher regression covers the authentic logo.
 """
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from ot208 import cli
 from ot208.profile import FIRMWARE_SHA256
+from ot208.variant import UNLOCKED_IMAGE_SHA256
 from tests.test_ot208_launch_policy import arguments, stub_machine
 
 
@@ -27,6 +29,8 @@ def install_window(monkeypatch, actions):
             self.statuses, self.notices, self.gates, self.rebindings = [], [], [], []
             self.closed = False
             self.has_held_host_contacts = False
+            self.optimization_mode = (cli.startup_prefs.DEFAULT_MODE
+                                      if cli.startup_settings.available(machine) else None)
             instances.append(self)
 
         def pump(self):
@@ -103,8 +107,6 @@ def test_shared_reset_reapplies_locked_cap_and_preserves_separate_captures(tmp_p
 
 @pytest.mark.parametrize('launch_with_sim', [False, True])
 def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, monkeypatch, launch_with_sim):
-    from pathlib import Path
-
     machines = stub_machine(monkeypatch, '1' * 64)
     windows = install_window(monkeypatch, [None, 'sim_toggle_requested', 'reset_requested',
                                           'sim_toggle_requested', 'close'])
@@ -129,6 +131,37 @@ def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, mo
         'Local test SIM inserted. Restarting phone.' if launch_with_sim
         else 'Local test SIM ejected. Restarting phone.',
     ]
+
+
+@pytest.mark.parametrize(('saved_mode', 'override', 'expected'), [
+    (None, None, 'optimized-first'),
+    ('no-action', None, 'no-action'),
+    ('no-action', 'optimized-always', 'optimized-always'),
+])
+def test_unlocked_slider_uses_shared_default_and_preserves_overrides(
+        tmp_path, monkeypatch, saved_mode, override, expected):
+    machines = stub_machine(monkeypatch, UNLOCKED_IMAGE_SHA256)
+    windows = install_window(monkeypatch, [None, 'close'])
+    preference_path = tmp_path / 'startup-settings.json'
+    if saved_mode is not None:
+        cli.startup_prefs.save_preferences(preference_path, saved_mode)
+    monkeypatch.setattr(cli.startup_prefs, 'preference_path', lambda device: preference_path)
+    armed = []
+    monkeypatch.setattr(cli.startup_settings, 'arm',
+                        lambda machine, mode, **_: armed.append((machine, mode)))
+    config = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
+    args = arguments(tmp_path, window=True, stop_at='first-frame') + ['--config', str(config)]
+    if override is not None:
+        args += ['--startup-settings', override]
+
+    assert cli.main(args) == 0
+    machine, = machines
+    window, = windows
+    assert window.optimization_mode == expected
+    assert armed == [(machine, expected)]
+    assert preference_path.exists() is (saved_mode is not None)
+    if saved_mode is not None:
+        assert cli.startup_prefs.load_preferences(preference_path) == saved_mode
 
 
 @pytest.mark.parametrize(('window', 'limit', 'expected'), [

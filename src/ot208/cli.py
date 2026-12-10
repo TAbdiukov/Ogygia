@@ -343,16 +343,15 @@ def _main(argv=None, *, retain_machine=None):
                 print(LOCKED_SUPPORT_LIMIT, flush=True)
                 trace('boot', 'locked_logo_support_limit', message=LOCKED_SUPPORT_LIMIT,
                       automatic=args.stop_at is None)
-            startup_mode = startup_settings.DEFAULT_MODE
+            startup_mode = 'no-action'
             preference_file = None
             if startup_settings.available(machine):
                 preference_file = startup_prefs.preference_path('ot208')
                 if args.startup_settings is not None:
                     startup_mode = args.startup_settings
                 elif not args.headless:
-                    startup_mode = startup_prefs.load_preferences(
-                        preference_file, default=startup_settings.DEFAULT_MODE)
-            elif args.startup_settings not in (None, startup_settings.DEFAULT_MODE):
+                    startup_mode = startup_prefs.load_preferences(preference_file)
+            elif args.startup_settings not in (None, 'no-action'):
                 raise ValueError('Startup optimizations require the verified ALNL1 unlocked profile')
             running_mode = startup_mode
             protected_inputs = _protected_state_inputs(machine, args)
@@ -427,7 +426,7 @@ def _main(argv=None, *, retain_machine=None):
                     (window.machine.profile.tdma_divisor * 13_000_000), owner=window)
                 window.set_savestates(states)
                 window.set_at_interfaces(interfaces)
-                if preference_file is not None:
+                if preference_file is not None and startup_mode != startup_prefs.DEFAULT_MODE:
                     window.set_optimization_mode(startup_mode)
                 if locked_logo_cap:
                     window.set_status(STARTING_WINDOW_STATUS)

@@ -104,9 +104,10 @@ runs. It reads the native screen ID when a frame changes. Unidentified
 screens appear by ID, and successive redraws of the same screen produce
 no additional notice.
 
-The unlocked firmware offers an opt-in **Emulation → Optimizations** slider.
-The presets select English, switch **Auto keylock** off and increase the
-interactive execution batch when the user is not holding a phone key.
+The unlocked firmware offers **Emulation → Optimizations** and defaults to
+**Optimized defaults on first startup only**. The optimized presets select
+English, switch **Auto keylock** off and increase the interactive execution
+batch when the user is not holding a phone key.
 [Startup optimizations](startup-optimizations.md)
 
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.

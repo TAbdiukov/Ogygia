@@ -1,13 +1,14 @@
 # OT-208 startup optimizations
 
 The verified unlocked ALNL1 profile offers **Emulation → Optimizations**.
-The initial selection is **No action**. Pick a preset and select **Apply**.
-The every-startup selections ask for confirmation before resetting the phone.
+The slider defaults to **Optimized defaults on first startup only** until a
+mode is explicitly saved. Pick a preset and select **Apply**. The every-startup
+selections ask for confirmation before resetting the phone.
 
 | Selection | Effect |
 | --- | --- |
 | No action | Let the phone use its current settings at startup. Use the standard window execution batch. |
-| Optimized defaults on first startup only | Select English and turn **Auto keylock** off on a fresh phone. Use the tuned window batch. |
+| Optimized defaults on first startup only (default) | Select English and turn **Auto keylock** off on a fresh phone. Use the tuned window batch. |
 | Optimized defaults every startup | Select English and turn **Auto keylock** off on each reset. Use the tuned window batch. |
 | Original firmware defaults every startup | Restore **Automatic** language and a **1 minute** keylock at each reset. Use the standard window batch. |
 
@@ -44,4 +45,4 @@ The tuned mode groups up to four regular 512-admission steps between window
 polls. It polls after one step during a phone key hold, and checks a 16 ms wall
 time budget before starting each extra step. Guest device deadlines can shorten
 any step. Headless and explicitly bounded runs use their configured quantum.
-[Measured execution and polling times](performance.md#opt-in-window-execution-batching)
+[Measured execution and polling times](performance.md#window-execution-batching)

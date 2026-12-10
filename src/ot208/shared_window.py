@@ -191,8 +191,6 @@ class OT208SharedWindow(SharedPhoneWindow):
         import pygame
         try:
             super().__init__(self._view, controls, spec=spec, host_settings=host_settings)
-            if spec.startup_optimizations:
-                self.set_optimization_mode(startup_settings.DEFAULT_MODE)
             self._sync_sim_state()
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:

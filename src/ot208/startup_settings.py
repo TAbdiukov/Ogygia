@@ -6,7 +6,6 @@ from phoneemu.startup_settings import validate_mode
 from .variant import UNLOCKED_IMAGE_SHA256, UNLOCKED_VARIANT
 
 
-DEFAULT_MODE = 'no-action'
 OPTIMIZED_MODES = ('optimized-first', 'optimized-always')
 
 # First population of the native byte-settings cache by ReadValue().
@@ -27,7 +26,7 @@ def available(machine):
 def arm(machine, mode, *, existing_storage=False):
     """Apply the policy to a cold reset after attaching its external storage."""
     validate_mode(mode)
-    if (available(machine) and mode != DEFAULT_MODE
+    if (available(machine) and mode != 'no-action'
             and (mode != 'optimized-first' or not existing_storage)):
         machine._startup_settings = StartupSettings(machine, mode)
 

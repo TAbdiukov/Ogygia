@@ -503,7 +503,7 @@ def test_cross_variant_rebind_is_rejected_before_old_guest_changes(window):
 
 def test_verified_unlocked_slider_requires_confirmed_restart(make_window):
     ui, machine = make_window(verified=True)
-    assert ui.optimization_mode == 'no-action'
+    assert ui.optimization_mode == 'optimized-first'
     ui.optimization_draft = MODES.index('optimized-always')
     ui._apply_optimization()
     assert ui.optimization_confirmation

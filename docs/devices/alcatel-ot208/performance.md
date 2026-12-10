@@ -245,7 +245,7 @@ final cleaned DMA row. The retired observer still walks the complete
 history. Digest construction copies maps whose outer keys change. Both
 observers preserve guest status values and clocks.
 
-## Opt-in window execution batching
+## Window execution batching
 
 An alternating dummy-SDL benchmark resumed the same unlocked no-SIM Home
 archive and delivered the same emulator-native OK contact for 250,000

@@ -1866,7 +1866,7 @@ class SharedPhoneWindow:
                 pg.draw.line(self.screen, color, (x, y + 14), (x, y + 20))
             pg.draw.rect(self.screen, accent, thumb, border_radius=6)
             if focused:
-                pg.draw.rect(self.screen, (226, 237, 255), thumb, 2, border_radius=6)
+                pg.draw.rect(self.screen, (255, 255, 255), thumb, 2, border_radius=6)
             line(MODE_LABELS[index], 80, accent)
             if not changed:
                 status = 'Current selection'
