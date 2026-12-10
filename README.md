@@ -103,9 +103,9 @@ The shared menu bar provides these actions where the device supports them:
 - **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
 - **NVRAM**: import/export portable `.ppnv` storage and confirmed reset.
 - **Phone**: reset and device-specific startup/language instructions.
+- **Screen** previews and applies LCD palettes on monochrome phones.
 - **SIM**: insert/eject the local test card; **F9** is the shortcut where supported.
 - **Emulation**: scale, numpad layout, rotation, save states and optional direct typing.
-- **Screen** previews and applies LCD palettes on monochrome phones.
 - **Interfacing**: AT/serial channels and Console, command-line or TCP endpoints.
 - **Help**: project community links and About.
 

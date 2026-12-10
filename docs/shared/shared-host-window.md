@@ -172,8 +172,9 @@ Host menu shortcuts never emit phone contacts. See
 
 ## Menu bar
 
-On devices with a monochrome LCD, **Screen** offers rounded color swatches. Hover or
-use the arrow keys to preview a palette on the live LCD. Click a swatch or
+On devices with a monochrome LCD, **Screen** appears next to **Phone**.
+Related blue and amber swatches sit together above the standalone palettes.
+Hover or use the arrow keys to preview a palette on the live LCD. Click a swatch or
 press Enter to apply it. Esc closes the menu and discards a pending preview.
 Ogygia remembers the applied choice separately for each phone model, including
 across launches. Use `--host-set screen_palette=green` or a host config to

@@ -4,15 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from itertools import count
-from math import ceil, isfinite
+from math import isfinite
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME
-from .screen_palettes import (SCREEN_PALETTES, load_palette_preference, palette_preference_path,
-                              palette_swatches, save_palette_preference, tint_lcd)
+from .screen_palettes import (BACKLIGHT_PALETTE_GROUPS, SCREEN_PALETTES, load_palette_preference,
+                              palette_preference_path, palette_swatches, save_palette_preference, tint_lcd)
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
@@ -105,8 +105,7 @@ class SharedPhoneWindow:
     EMULATION_ROW_GAP = 5
     HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
-    PALETTE_COLUMNS = 4
-    PALETTE_CELL = (64, 65)
+    PALETTE_CELL = (60, 65)
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
@@ -374,26 +373,19 @@ class SharedPhoneWindow:
                 self.buttons.append((rect, key, self.labels.get(key, key)))
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
                           'emulation': pg.Rect(70, 4, 116, 32),
-                          'phone': pg.Rect(186, 4, 76, 32),
-                          'nvram': pg.Rect(262, 4, 88, 32)}
-        if 'sim' in self.spec.toolbar_actions:
-            self.menu_tabs['sim'] = pg.Rect(350, 4, 58, 32)
+                          'phone': pg.Rect(186, 4, 76, 32)}
+        right = self.menu_tabs['phone'].right
         self.palette_buttons = {}
         self.palette_menu_rect = None
         if self._monochrome_screens:
-            right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['screen'] = pg.Rect(right, 4, 72, 32)
-            cell_width, cell_height = self.PALETTE_CELL
-            width = self.PALETTE_COLUMNS * cell_width + 16
-            height = ceil(len(SCREEN_PALETTES) / self.PALETTE_COLUMNS) * cell_height + 38
-            left = min(max(right, 24 + panel_width), self.screen.get_width() - width - 12)
-            self.palette_menu_rect = pg.Rect(left, 38, width, height)
-            for index, name in enumerate(SCREEN_PALETTES):
-                row, column = divmod(index, self.PALETTE_COLUMNS)
-                self.palette_buttons[name] = pg.Rect(left + 8 + column * cell_width,
-                    66 + row * cell_height, cell_width, cell_height)
+            self._layout_screen_palettes(panel_width)
+            right = self.menu_tabs['screen'].right
         elif self.menu_open and self.menu_group == 'screen':
             self._close_menu()
+        self.menu_tabs['nvram'] = pg.Rect(right, 4, 88, 32)
+        if 'sim' in self.spec.toolbar_actions:
+            self.menu_tabs['sim'] = pg.Rect(self.menu_tabs['nvram'].right, 4, 58, 32)
         if self._has_interfaces():
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
@@ -465,7 +457,7 @@ class SharedPhoneWindow:
             self.phone_menu_rect.right = self.screen.get_width() - 12
         self.phone_items = {name: pg.Rect(self.phone_menu_rect.left + 8, 48 + index * 43, 288, 36)
                             for index, name in enumerate(phone_actions)}
-        self.nvram_menu_rect = pg.Rect(262, 38, 304, 3 * 43 + 20)
+        self.nvram_menu_rect = pg.Rect(self.menu_tabs['nvram'].left, 38, 304, 3 * 43 + 20)
         if self.nvram_menu_rect.right > self.screen.get_width() - 12:
             self.nvram_menu_rect.right = self.screen.get_width() - 12
         self.nvram_items = {name: pg.Rect(self.nvram_menu_rect.left + 8, 48 + index * 43, 288, 36)
@@ -473,7 +465,7 @@ class SharedPhoneWindow:
         sim_actions = ()
         if 'sim' in self.spec.toolbar_actions:
             sim_actions = ('sim', 'no_sim') if self.no_sim_steps else ('sim',)
-        self.sim_menu_rect = pg.Rect(350, 38, 304, len(sim_actions) * 43 + 20)
+        self.sim_menu_rect = pg.Rect(self.menu_tabs['nvram'].right, 38, 304, len(sim_actions) * 43 + 20)
         if self.sim_menu_rect.right > self.screen.get_width() - 12:
             self.sim_menu_rect.right = self.screen.get_width() - 12
         self.sim_items = {name: pg.Rect(self.sim_menu_rect.left + 8, 48 + index * 43, 288, 36)
@@ -498,6 +490,31 @@ class SharedPhoneWindow:
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
         self.dirty = True
+
+    def _layout_screen_palettes(self, lcd_panel_width):
+        pg = self.pg
+        cell_width, cell_height = self.PALETTE_CELL
+        groups = BACKLIGHT_PALETTE_GROUPS
+        gap = 8
+        width = sum(len(names) * cell_width for names in groups.values()) + gap * (len(groups) - 1) + 16
+        tab_left = self.menu_tabs['screen'].left
+        left = min(max(tab_left, 24 + lcd_panel_width), self.screen.get_width() - width - 12)
+        self.palette_menu_rect = pg.Rect(left, 38, width, 58 + 2 * cell_height)
+        self.palette_group_labels = {}
+        x, y = left + 8, self.palette_menu_rect.top + 40
+        for label, names in groups.items():
+            group_width = len(names) * cell_width
+            self.palette_group_labels[label] = (x + group_width // 2, y - 14)
+            for index, name in enumerate(names):
+                self.palette_buttons[name] = pg.Rect(x + index * cell_width, y, cell_width, cell_height)
+            x += group_width + gap
+
+        self.palette_divider_y = y + cell_height + 2
+        standalone = tuple(name for name in SCREEN_PALETTES if name not in self.palette_buttons)
+        column_width = (width - 16) // len(standalone)
+        for index, name in enumerate(standalone):
+            x = left + 8 + index * column_width + (column_width - cell_width) // 2
+            self.palette_buttons[name] = pg.Rect(x, self.palette_divider_y + 6, cell_width, cell_height)
 
     def _set_window_size(self, size):
         """Ignore SDL echoes of our own natural-size window changes."""
@@ -1236,16 +1253,15 @@ class SharedPhoneWindow:
         elif self.menu_group == 'screen':
             if key in (pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN, pg.K_TAB):
                 palettes = tuple(self.palette_buttons)
-                current = palettes.index(self._palette_preview or self.screen_palette)
+                active = self._palette_preview or self.screen_palette
                 if key in (pg.K_UP, pg.K_DOWN):
-                    row, column = divmod(current, self.PALETTE_COLUMNS)
-                    rows = ceil(len(palettes) / self.PALETTE_COLUMNS)
-                    row = (row + (-1 if key == pg.K_UP else 1)) % rows
-                    index = min(row * self.PALETTE_COLUMNS + column, len(palettes) - 1)
+                    current = self.palette_buttons[active]
+                    target = min((name for name, rect in self.palette_buttons.items() if rect.top != current.top),
+                                 key=lambda name: abs(self.palette_buttons[name].centerx - current.centerx))
                 else:
                     step = -1 if key == pg.K_LEFT else 1
-                    index = (current + step) % len(palettes)
-                self._preview_screen_palette(palettes[index])
+                    target = palettes[(palettes.index(active) + step) % len(palettes)]
+                self._preview_screen_palette(target)
             elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
                 self._select_screen_palette(self._palette_preview or self.screen_palette)
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
@@ -1802,6 +1818,11 @@ class SharedPhoneWindow:
         panel = self.palette_menu_rect
         title = self.small.render('LCD palette', True, (178, 192, 209))
         self.screen.blit(title, (panel.left + 12, panel.top + 9))
+        for label, anchor in self.palette_group_labels.items():
+            text = self.palette_font.render(label, True, (178, 192, 209))
+            self.screen.blit(text, text.get_rect(midtop=anchor))
+        y = self.palette_divider_y
+        pg.draw.line(self.screen, (58, 71, 87), (panel.left + 12, y), (panel.right - 12, y))
         for name, rect in self.palette_buttons.items():
             tile = pg.Rect(rect.centerx - 22, rect.top + 3, 44, 44)
             swatch = tile.inflate(-8, -8)

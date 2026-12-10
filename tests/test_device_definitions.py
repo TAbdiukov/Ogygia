@@ -113,7 +113,7 @@ def test_palette_config_can_set_a_startup_preference(tmp_path):
     path.write_text('screen_palette = "siemens-c45"\n', encoding='utf8')
     assert definitions.load_host_settings('lg-w5200', path)['screen_palette'] == 'siemens-c45'
     assert definitions.load_host_settings(
-        'alcatel-ot715', path, ['screen_palette=ot311'])['screen_palette'] == 'ot311'
+        'alcatel-ot715', path, ['screen_palette=one-day'])['screen_palette'] == 'one-day'
 
 
 def test_explicit_host_values_override_legacy_model_preferences(tmp_path):

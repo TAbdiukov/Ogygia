@@ -254,6 +254,8 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert not preference.exists()
         assert lcd_background() == [background] * screens
 
+        assert window.menu_tabs['phone'].right == window.menu_tabs['screen'].left
+        assert window.menu_tabs['screen'].right == window.menu_tabs['nvram'].left
         click(window.menu_tabs['screen'].center)
         assert window.main_rect.right <= window.palette_menu_rect.left
         hover = window.palette_buttons['green']
@@ -271,12 +273,13 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert window.screen_palette == 'amber'
         assert preference.read_text().strip() == 'amber'
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
-        assert lcd_background() == [(255, 255, 255)] * screens
+        assert lcd_background() == [(177, 207, 112)] * screens
         assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
         assert lcd_background() == [(255, 179, 72)] * screens
         assert preference.read_text().strip() == 'amber'
 
         click(window.menu_tabs['screen'].center)
+        assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
         assert post(window, pg.KEYDOWN, key=pg.K_RETURN) == []
         assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
@@ -314,10 +317,17 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert window.screen_palette == default
         pg.event.clear()
         click(window.menu_tabs['screen'].center)
-        click(window.palette_buttons['green'].center)
-        assert preference.read_text().strip() == 'green'
+        click(window.palette_buttons['one-day'].center)
+        assert preference.read_text().strip() == 'one-day'
+        assert lcd_background() == [(185, 177, 239)] * screens
     finally:
         window.close()
+
+
+def test_one_day_uses_the_four_artwork_shades():
+    assert palette_swatches('one-day') == (
+        (185, 177, 239), (99, 94, 198), (69, 65, 110), (32, 40, 41),
+    )
 
 
 @pytest.mark.parametrize('layout', ['vertical-bitplanes', 'packed'])
@@ -332,7 +342,11 @@ def test_monochrome_format_gives_new_models_the_shared_palettes(ui, layout):
         assert 'screen' in window.menu_tabs
         assert tuple(window.palette_buttons) == tuple(SCREEN_PALETTES)
         assert window.palette_menu_rect.contains(window.palette_buttons['grayscale'])
-        assert window.palette_buttons['lg-blue'].top < window.palette_buttons['grayscale'].top
+        assert tuple(window.palette_group_labels) == ('Blue', 'Amber')
+        blue, amber = (window.palette_buttons[name] for name in ('ot715-blue', 'siemens-c45'))
+        assert blue.top == amber.top and blue.right < amber.left
+        assert amber.top == window.palette_buttons['amber'].top
+        assert amber.bottom < window.palette_buttons['one-day'].top
         assert all(window.palette_font.size(SCREEN_PALETTES[name][0])[0] <= rect.width - 6
                    for name, rect in window.palette_buttons.items())
     finally:

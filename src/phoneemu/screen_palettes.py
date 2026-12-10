@@ -8,15 +8,22 @@ import tempfile
 from .artifacts import device_artifact_root, user_data_root
 
 
-# Dark pixel and light background endpoints. See docs/shared/screen-palettes.md.
+# Two endpoints or four LCD levels, from dark pixels to light background.
+# See docs/shared/screen-palettes.md.
 SCREEN_PALETTES = {
-    "lg-blue": ("LG Blue", (15, 36, 58), (170, 224, 244)),
-    "ot715-blue": ("OT-715", (17, 24, 66), (117, 159, 239)),
-    "siemens-c45": ("C45", (57, 32, 12), (246, 193, 85)),
-    "ot311": ("OT-311", (61, 38, 14), (239, 166, 47)),
-    "green": ("Green", (27, 44, 21), (177, 207, 112)),
-    "amber": ("Amber", (63, 28, 9), (255, 179, 72)),
-    "grayscale": ("Grayscale", (0, 0, 0), (255, 255, 255)),
+    "lg-blue": ("LG Blue", ((15, 36, 58), (170, 224, 244))),
+    "ot715-blue": ("OT-715", ((17, 24, 66), (117, 159, 239))),
+    "siemens-c45": ("C45", ((57, 32, 12), (246, 193, 85))),
+    "ot311": ("OT-311", ((61, 38, 14), (239, 166, 47))),
+    "amber": ("Amber", ((63, 28, 9), (255, 179, 72))),
+    "green": ("Green", ((27, 44, 21), (177, 207, 112))),
+    "grayscale": ("Grayscale", ((0, 0, 0), (255, 255, 255))),
+    "one-day": ("One Day", ((32, 40, 41), (69, 65, 110), (99, 94, 198), (185, 177, 239))),
+}
+
+BACKLIGHT_PALETTE_GROUPS = {
+    "Blue": ("lg-blue", "ot715-blue"),
+    "Amber": ("siemens-c45", "ot311", "amber"),
 }
 
 
@@ -49,10 +56,15 @@ def save_palette_preference(path, palette):
 
 @lru_cache(maxsize=len(SCREEN_PALETTES))
 def _color_ramp(palette):
-    _, dark, light = SCREEN_PALETTES[palette]
-    return tuple(tuple(start + ((end - start) * level + 127) // 255
-                       for level in range(256))
-                 for start, end in zip(dark, light))
+    _, colors = SCREEN_PALETTES[palette]
+    span = 255 // (len(colors) - 1)
+    ramp = []
+    for dark, light in zip(colors, colors[1:]):
+        ramp.extend(tuple(start + ((end - start) * level + span // 2) // span
+                          for start, end in zip(dark, light))
+                    for level in range(span))
+    ramp.append(colors[-1])
+    return tuple(zip(*ramp))
 
 
 def palette_swatches(palette):

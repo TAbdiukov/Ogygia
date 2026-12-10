@@ -21,11 +21,12 @@ choice.
 | Green | `green` | `#1B2C15` | `#B1CF70` | A period alternative based on the green Nokia 3310 display shown in Nokia's first-quarter 2003 presentation. [Nokia, slide 8](https://www.nokia.com/system/files/files/q1-2003-preso-pdf%20%281%29.pdf#page=8) |
 | Amber | `amber` | `#3F1C09` | `#FFB348` | A period alternative based on the orange display pictured in Siemens' SL45i manual and the amber illumination observed on the SL45 in a 2001 hands-on review. [Siemens user guide cover](https://www.instructionsmanuals.com/sites/default/files/2019-05/Siemens-SL45i-en.pdf#page=1) · [iXBT](https://www.ixbt.com/mobile/review/siemens-sl45.shtml) |
 | Grayscale | `grayscale` | `#000000` | `#FFFFFF` | Neutral view using the emulator's decoded grayscale intensities directly. |
+| One Day | `one-day` | `#202829` | `#B9B1EF` | An Easter egg inspired by the supplied artwork, with dark ink, a violet middle shade, and a pale lavender background. |
 
-The sources establish the color families and relative appearance. The RGB
-endpoints are emulator approximations of a lit LCD, and intermediate intensities
-are interpolated per channel. The same mapping colors the four shades on each
-menu swatch and preserves the order of light and dark pixels on the LCD.
+The period presets approximate a lit LCD. The same per-channel color ramp
+colors the menu swatch and the LCD. One Day uses four artwork-inspired levels,
+from dark to light `#202829`, `#45416E`, `#635EC6`, and `#B9B1EF`.
+The background is lightened for legibility on the LCD.
 
 ## Reuse in new phone models
 
