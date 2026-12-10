@@ -24,7 +24,7 @@ implemented. No diagnostic RAM/JSON, warm CPU state at the initial reset,
 missing request receipt or reconstructed age is imported. This initial
 acceptance is distinct from the subsequent single final-source clocks0-to-Home
 run confirmed below.
-External captures live beneath `%LOCALAPPDATA%/w5200emu/ot208/runs`.
+The recorded captures are under `%LOCALAPPDATA%/w5200emu/ot208/runs`.
 
 | Genuine complete checkpoint | CPU/device | Evidence |
 | --- | --- | --- |

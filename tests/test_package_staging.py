@@ -21,8 +21,8 @@ spec.loader.exec_module(verifier)
 def staged_package(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, 'ROOT', tmp_path)
     stage = tmp_path / 'build' / 'package-staging' / 'release-fixture'
-    package = stage / 'dist' / 'w5200emu-release'
-    work = stage / 'work' / 'w5200emu-release'
+    package = stage / 'dist' / 'ogygia-release'
+    work = stage / 'work' / 'ogygia-release'
     package.mkdir(parents=True)
     work.mkdir(parents=True)
     (stage / 'spec').mkdir()
@@ -36,7 +36,7 @@ def staged_package(tmp_path, monkeypatch):
         (package / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text('Synthetic support document', encoding='utf8')
         shutil.copy2(tmp_path / name, package / name)
-    executable = package / 'w5200emu-release.exe'
+    executable = package / 'ogygia-release.exe'
     executable.write_bytes(b'Synthetic package identity; never executed')
     (package / 'launcher-compatibility.json').write_text(json.dumps({
         'sha256_after': verifier.sha256(executable),
@@ -67,7 +67,7 @@ def audit(staged_package):
 
 def test_clean_stage_audits_independently_of_user_files_in_installed_directory(staged_package):
     package, work, reference = staged_package
-    installed = verifier.ROOT / 'dist' / 'w5200emu-release'
+    installed = verifier.ROOT / 'dist' / 'ogygia-release'
     shutil.copytree(package, installed)
     shutil.copy2(reference, installed / reference.name)
     (installed / 'w5200.nv').write_bytes(b'User persistent state')
@@ -121,21 +121,30 @@ def test_explicit_package_cli_rejects_ambiguous_multiple_modes(tmp_path):
 @pytest.fixture
 def completed_manifest(staged_package):
     package, work, reference = staged_package
-    installed = verifier.ROOT / 'dist' / 'w5200emu-release'
+    installed = verifier.ROOT / 'dist' / 'ogygia-release'
     shutil.copytree(package, installed)
     stage = package.parent.parent
-    manifest = stage.parent / 'latest-release.json'
+    manifest = stage.parent / 'latest-ogygia-release.json'
     value = dict(mode='release', package_dir=str(package), build_dir=str(work),
                  spec_dir=str(stage / 'spec'), installed_dir=str(installed))
     manifest.write_text(json.dumps(value), encoding='utf-8-sig')
     return manifest, value, installed
 
 
+def test_ogygia_package_locations_ignore_the_old_build_manifest(staged_package):
+    package, _, _ = staged_package
+    old_manifest = package.parent.parent.parent / 'latest-release.json'
+    old_manifest.write_bytes(b'Prior launcher manifest')
+    assert verifier.default_package_locations('release') == (
+        verifier.ROOT / 'dist' / 'ogygia-release', verifier.ROOT / 'build' / 'ogygia-release')
+    assert old_manifest.read_bytes() == b'Prior launcher manifest'
+
+
 def test_default_audit_uses_matching_staged_tocs_but_still_checks_installed_files(
         staged_package, completed_manifest):
     package, work, reference = staged_package
     manifest, value, installed = completed_manifest
-    legacy = verifier.ROOT / 'build' / 'w5200emu-release'
+    legacy = verifier.ROOT / 'build' / 'ogygia-release'
     legacy.mkdir()
     (legacy / 'Analysis-00.toc').write_text(reference.name, encoding='utf8')
     report = verifier.verify('release', [reference], False)
@@ -152,24 +161,24 @@ def test_bad_completed_build_manifest_never_silently_uses_legacy_tocs(
         staged_package, completed_manifest, mutation):
     package, work, reference = staged_package
     manifest, value, installed = completed_manifest
-    legacy = verifier.ROOT / 'build' / 'w5200emu-release'
+    legacy = verifier.ROOT / 'build' / 'ogygia-release'
     legacy.mkdir()
     if mutation == 'json':
         manifest.write_text('{ incomplete JSON', encoding='utf8')
     elif mutation == 'changed-executable':
-        (installed / 'w5200emu-release.exe').write_bytes(b'Different installed executable')
+        (installed / 'ogygia-release.exe').write_bytes(b'Different installed executable')
     else:
         if mutation == 'mode':
             value['mode'] = 'debug'
         elif mutation == 'relative-path':
-            value['build_dir'] = 'work/w5200emu-release'
+            value['build_dir'] = 'work/ogygia-release'
         elif mutation == 'other-work':
             value['build_dir'] = str(legacy)
         elif mutation == 'other-installed':
             value['installed_dir'] = str(package)
         elif mutation == 'missing-stage':
             value['package_dir'] = str(package.parent.parent.parent / 'release-missing' /
-                                       'dist' / 'w5200emu-release')
+                                       'dist' / 'ogygia-release')
         manifest.write_text(json.dumps(value), encoding='utf8')
     with pytest.raises(ValueError, match='Invalid completed-build manifest'):
         verifier.verify('release', [reference], False)

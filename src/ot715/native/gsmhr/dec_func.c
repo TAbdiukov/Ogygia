@@ -87,7 +87,7 @@
 #include "tw_gsmhr.h"
 #include "typedefs.h"
 #include "mathhalf.h"
-#include "mathdp31.h" /* w5200emu: explicit fixed-width math prototypes */
+#include "mathdp31.h" /* Ogygia: explicit fixed-width math prototypes */
 #include "sp_rom.h"
 #include "dec_func.h"
 

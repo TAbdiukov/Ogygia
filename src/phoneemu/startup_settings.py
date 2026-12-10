@@ -5,11 +5,14 @@ import os
 from pathlib import Path
 import tempfile
 
+from . import APP_SLUG
+
 
 MODES = ('original-always', 'no-action', 'optimized-first', 'optimized-always')
 DEFAULT_MODE = 'optimized-first'
 MODE_LABELS = ('Original firmware defaults every startup', 'No action',
                'Optimized defaults on first startup only', 'Optimized defaults every startup')
+PREFERENCES_FILENAME = 'startup-settings.json'
 
 
 @contextmanager
@@ -31,9 +34,12 @@ def apply_setting(device, setting, previous, value, *, original, captions=None, 
           f'{setting}: {display(previous)} -> {display(value)}', flush=True)
 
 
+def _preference_root():
+    return Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.config')
+
+
 def preference_path(device):
-    root = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.config')
-    return root / 'w5200emu' / device / 'startup-settings.json'
+    return _preference_root() / APP_SLUG / device / PREFERENCES_FILENAME
 
 
 def validate_mode(mode):
@@ -48,9 +54,17 @@ def restarts_now(mode):
 
 def load_preferences(path, *, legacy=(), default=DEFAULT_MODE):
     validate_mode(default)
-    try:
-        settings = json.loads(path.read_text(encoding='utf8'))
-    except FileNotFoundError:
+    paths = [path]
+    root = _preference_root()
+    if path.name == PREFERENCES_FILENAME and path.parent.parent == root / APP_SLUG:
+        paths.append(root / 'w5200emu' / path.parent.name / path.name)
+    for candidate in paths:
+        try:
+            settings = json.loads(candidate.read_text(encoding='utf8'))
+        except FileNotFoundError:
+            continue
+        break
+    else:
         return default
     if type(settings) is dict and set(settings) == {'mode'}:
         return validate_mode(settings['mode'])

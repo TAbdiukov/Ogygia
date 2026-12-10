@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('converter-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
+    executable = ROOT / 'dist' / ('ogygia-' + args.mode) / ('ogygia-' + args.mode + '.exe')
     sequence = [(1800, 'F1'), (2000, 'Numpad1'), (2200, 'Numpad5'), (2400, 'Numpad2')]
     events = [dict(tick=tick + delay, physical=key, action=action)
               for tick, key in sequence for delay, action in ((0, 1), (10, 0))]

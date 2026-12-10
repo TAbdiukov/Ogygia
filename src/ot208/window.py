@@ -5,6 +5,7 @@ tables. Original-image bindings retain their historical layout. This host
 shell does not draw handset UI, translate guest events or assert an interrupt.
 Importing this module does not initialize pygame or open a window.
 """
+from phoneemu import APP_NAME
 from phoneemu.window_placement import startup_work_area, client_bounds, center_initial_window
 
 
@@ -79,7 +80,7 @@ class OT208Window:
             pygame.display.init()
             pygame.font.init()
             self.font = pygame.font.Font(None, 22)
-            pygame.display.set_caption('Alcatel OT-208')
+            pygame.display.set_caption(f'{APP_NAME} - Alcatel OT-208')
             self.work_area = startup_work_area(pygame)
             self._layout()
             center_initial_window(pygame, self.work_area)

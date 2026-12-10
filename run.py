@@ -1,4 +1,4 @@
-"""Source/frozen launcher with a native runtime packaging self-test."""
+"""Ogygia launcher and native runtime packaging self-test."""
 import sys
 from pathlib import Path
 
@@ -60,7 +60,8 @@ def runtime_self_test():
 
 def launch():
     if windows_cfg_enabled():
-        print('Unicorn 2.1.4 is incompatible with this launcher\'s Windows Control Flow Guard policy. Rebuild with scripts/build.ps1; system-wide protection settings must not be changed.',file=sys.stderr)
+        print("Unicorn 2.1.4 is incompatible with the Ogygia launcher's Windows Control Flow Guard policy. "
+              "Rebuild with scripts/build.ps1 without changing system-wide protection settings.", file=sys.stderr)
         return 1
     if sys.argv[1:]==['--runtime-self-test']:
         return runtime_self_test()

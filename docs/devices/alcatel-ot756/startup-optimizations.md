@@ -17,7 +17,7 @@ An ordinary reset, SIM restart or new application launch uses the saved mode.
 | Optimized defaults on first startup only | Applies when the committed NOR has no deltas, including new storage and a reset to the image baseline. This is the default. |
 | Optimized defaults every startup | Reapplies the optimized settings from the original startup path. |
 
-The selection lives in `%LOCALAPPDATA%\w5200emu\ot756\startup-settings.json`
+The selection lives in `%LOCALAPPDATA%\ogygia\ot756\startup-settings.json`
 on Windows. Headless launches use the same preference. Applying settings
 requires writable NVRAM. Loading a state resumes its captured guest, including
 an armed startup mode if the archive precedes the native settings boundary.

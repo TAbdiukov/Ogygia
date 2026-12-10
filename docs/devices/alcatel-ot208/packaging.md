@@ -1,4 +1,4 @@
-# Standalone OT-208 checkpoint builds
+# Ogygia standalone OT-208 builds
 
 The standalone and shared Windows packages include the ALNL1 profile and the
 7z reader. Supply the original locked dump, the verified unlocked folder or
@@ -7,10 +7,12 @@ the original unlocked archive as external firmware. Both build scripts accept
 
 ## Package verification
 
-`scripts/build_ot208.ps1` builds Debug and Release in independent stage
-directories. Each stage includes the executable and adjacent dependencies,
-`build-manifest.json` and `build-report.md`. Keep the executable with its
-distribution. The builder checks `--help`, source isolation and the included
+`scripts/build_ot208.ps1` builds `ogygia-ot208-debug.exe` and
+`ogygia-ot208-release.exe` in independent stage directories under
+`%LOCALAPPDATA%\ogygia\ot208\packages` by default. Each stage includes the
+executable and adjacent dependencies, `build-manifest.json` and
+`build-report.md`. Keep the executable with its distribution. The builder
+checks `--help`, source isolation and the included
 native helper. It records source and package hashes. A build with
 `checkpoint_mixed=true` has source changes during packaging and needs a
 stable source checkout for a pinned result.

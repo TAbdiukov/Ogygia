@@ -2,6 +2,7 @@
 import time
 from pathlib import Path
 
+from phoneemu import APP_NAME
 from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
 from phoneemu.savestates import SlotStore
@@ -59,7 +60,7 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
         machine.trace('host', 'nvram_imported' if bundle is not None else 'nvram_reset',
                       policy='native firmware reset; local backing path retained')
     except (OSError, ValueError) as error:
-        print('[emulator] NVRAM reset diagnostics failed: ' + str(error), flush=True)
+        print(f'[{APP_NAME}] NVRAM reset diagnostics failed: ' + str(error), flush=True)
     return replacement
 
 

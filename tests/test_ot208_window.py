@@ -26,6 +26,7 @@ def button(ui, contact):
 
 
 def test_display_projects_exact_rgb_pixels_with_integer_nearest_neighbor_scale(window):
+    assert window.pg.display.get_caption()[0] == 'Ogygia - Alcatel OT-208'
     raw = bytes((255, 0, 0, 0, 255, 0, 0, 0, 255, 123, 45, 67))
     window.displayRGBframe(raw, 2, 2)
     native = window.pg.image.frombytes(raw, (2, 2), 'RGB')

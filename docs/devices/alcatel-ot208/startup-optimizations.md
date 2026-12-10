@@ -15,7 +15,7 @@ selections ask for confirmation before resetting the phone.
 A reset without durable storage starts a fresh phone. A reset with an existing
 `--storage` container uses the phone settings in that container unless an
 every-startup preset is selected. The preference is stored in
-`%LOCALAPPDATA%/w5200emu/ot208/startup-settings.json`. A complete save state
+`%LOCALAPPDATA%/ogygia/ot208/startup-settings.json`. A complete save state
 resumes its guest settings. You can save a new complete state once the startup
 record read finishes. Headless runs can opt in explicitly
 with `--startup-settings optimized-first` or `--startup-settings optimized-always`.

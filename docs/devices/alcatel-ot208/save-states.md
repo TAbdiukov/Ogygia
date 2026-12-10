@@ -48,15 +48,15 @@ Create a genuine standby archive once, with firmware and outputs kept external:
 ```powershell
 $env:PYTHONPATH = 'src'
 $firmware = 'C:\firmware\OT208_ALNL1_Unlocked'
-$state = "$env:LOCALAPPDATA\w5200emu\ot208\states\standby.ppst"
+$state = "$env:LOCALAPPDATA\ogygia\ot208\states\standby.ppst"
 .\.venv\Scripts\python.exe -m ot208 $firmware --config profiles\ot208-unlocked.toml `
   --headless --max-quanta 0 --stop-at no-sim-ready --save-state $state `
-  --output "$env:LOCALAPPDATA\w5200emu\ot208\runs\save-standby"
+  --output "$env:LOCALAPPDATA\ogygia\ot208\runs\save-standby"
 
 .\.venv\Scripts\python.exe -m ot208 $firmware --config profiles\ot208-unlocked.toml `
   --load-state $state --window `
-  --host-set "save_state_directory=$env:LOCALAPPDATA\w5200emu\ot208\states" `
-  --output "$env:LOCALAPPDATA\w5200emu\ot208\runs\resumed-phone"
+  --host-set "save_state_directory=$env:LOCALAPPDATA\ogygia\ot208\states" `
+  --output "$env:LOCALAPPDATA\ogygia\ot208\runs\resumed-phone"
 ```
 
 F2 saves the selected slot, F3 selects one of five slots and F4 loads it.
@@ -198,7 +198,7 @@ verified boundaries and writes a new external archive.
 ```powershell
 .\.venv\Scripts\python.exe scripts\upgrade_ot208_second_stop_state.py $firmware `
   --input C:\captures\ot208\standby.ppst `
-  --output "$env:LOCALAPPDATA\w5200emu\ot208\states\standby-second-stop.ppst"
+  --output "$env:LOCALAPPDATA\ogygia\ot208\states\standby-second-stop.ppst"
 ```
 
 The tool normally loads and validates the input, keeps its old policies and

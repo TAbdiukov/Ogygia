@@ -25,7 +25,7 @@ def main():
     args = parser.parse_args()
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('composer-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
+    executable = ROOT / 'dist' / ('ogygia-' + args.mode) / ('ogygia-' + args.mode + '.exe')
     keys = ('F1', 'Numpad1', 'Numpad9', 'Enter', 'F1', 'Numpad7')
     events = [dict(quanta=5000 + index * 400 + delay, physical=key, action=action)
               for index, key in enumerate(keys) for delay, action in ((0, 1), (10, 0))]

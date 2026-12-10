@@ -10,7 +10,7 @@ For native AT, use the separate wired channel below, or **Interfacing → Wired 
 Start the phone with its external image and an explicit virtual wired cable:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-socket wired=127.0.0.1:7150
+.\ogygia-release.exe C:\firmware\ot715.dat --sim --at-socket wired=127.0.0.1:7150
 python examples/at-client.py 7150
 ```
 

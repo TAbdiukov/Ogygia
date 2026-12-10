@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from phoneemu.artifacts import device_artifact_root
+from ot208.cli import build_parser as ot208_parser
 from ot715.cli import build_parser as ot_parser
 from w5200.cli import build_parser as lg_parser
 from test_ot715_cli import lifecycle  # noqa: F401
@@ -16,6 +17,15 @@ def test_phone_default_and_explicit_capture_paths(parser, machine_id):
     assert Path(parser().parse_args(['external-image.dat']).output) == expected
     explicit = 'custom-captures/my-session'
     assert parser().parse_args(['external-image.dat', '--output', explicit]).output == explicit
+
+
+def test_ot208_default_capture_path_uses_ogygia_app_data(tmp_path, monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    old_captures = tmp_path / 'w5200emu' / 'ot208' / 'latest'
+    old_captures.mkdir(parents=True)
+    assert ot208_parser().parse_args(['external-image.dat']).output == (
+        tmp_path / 'ogygia' / 'ot208' / 'latest')
+    assert ot208_parser().parse_args(['external-image.dat', '--output', str(old_captures)]).output == old_captures
 
 
 def test_future_devices_get_an_independent_capture_root_without_hardware_registration(tmp_path, monkeypatch):

@@ -73,17 +73,17 @@ Discovery exits without constructing a phone, opening a window or binding a
 listener. Supply an external image to detect its device or select a model:
 
 ```powershell
-.\w5200emu-release.exe --machine lg-w5200 --at-list-channels
-.\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
-.\w5200emu-release.exe --machine alcatel-ot756 --at-list-channels
+.\ogygia-release.exe --machine lg-w5200 --at-list-channels
+.\ogygia-release.exe --machine alcatel-ot715 --at-list-channels
+.\ogygia-release.exe --machine alcatel-ot756 --at-list-channels
 .\.venv\Scripts\python.exe run.py --machine alcatel-ot208 --serial-list-ports
-.\w5200emu-release.exe C:\firmware\w5200.bif --at-console native
-.\w5200emu-release.exe C:\firmware\ot715.dat --at-console wired
-.\w5200emu-release.exe C:\firmware\w5200.bif --at-stdio native
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
-.\w5200emu-release.exe C:\firmware\ot756.bin --sim --at-stdio wired
-.\w5200emu-release.exe C:\firmware\w5200.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
-.\w5200emu-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
+.\ogygia-release.exe C:\firmware\w5200.bif --at-console native
+.\ogygia-release.exe C:\firmware\ot715.dat --at-console wired
+.\ogygia-release.exe C:\firmware\w5200.bif --at-stdio native
+.\ogygia-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
+.\ogygia-release.exe C:\firmware\ot756.bin --sim --at-stdio wired
+.\ogygia-release.exe C:\firmware\w5200.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
+.\ogygia-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
 ```
 
 Source launches use `.venv\Scripts\python.exe run.py` with the same arguments.

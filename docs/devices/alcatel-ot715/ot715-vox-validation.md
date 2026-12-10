@@ -180,7 +180,7 @@ All generated evidence and private helpers remain ignored under
 From the repository root, choose fresh output directories:
 
 ```powershell
-$firmware='C:\Projects\w5200emu\dist\w5200emu-release\___103_KK188451 (BF51G-1CALCN1).dat'
+$firmware='C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
 $evidence='artifacts/devices/alcatel-ot715/vox-implementation-20261007'
 .\.venv\Scripts\python.exe scripts/trace_ot715_game_audio.py `
   --firmware $firmware --output "$evidence/shared-killer-final-v3" `

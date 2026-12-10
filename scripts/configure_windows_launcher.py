@@ -14,12 +14,13 @@ import json
 import pefile
 
 
-def configure(mode, package_dir=None):
+def configure(mode, package_dir=None, *, ot208=False):
     root=Path(__file__).resolve().parent.parent
     if mode not in ('debug', 'release'):
         raise ValueError('Launcher mode must be debug or release')
-    package=Path(package_dir) if package_dir is not None else root/'dist'/f'w5200emu-{mode}'
-    path=package/f'w5200emu-{mode}.exe'
+    name = f'ogygia-ot208-{mode}' if ot208 else f'ogygia-{mode}'
+    package = Path(package_dir) if package_dir is not None else root / 'dist' / name
+    path = package / f'{name}.exe'
     before=path.read_bytes()
     pe=pefile.PE(data=before)
     if pe.FILE_HEADER.Machine != 0x8664:
@@ -50,5 +51,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode',choices=['debug','release'])
     parser.add_argument('--package-dir',type=Path,help='Explicit clean package directory, e.g. a staged build')
+    parser.add_argument('--ot208', action='store_true', help='Configure the standalone OT-208 launcher')
     args=parser.parse_args()
-    configure(args.mode,args.package_dir)
+    configure(args.mode, args.package_dir, ot208=args.ot208)

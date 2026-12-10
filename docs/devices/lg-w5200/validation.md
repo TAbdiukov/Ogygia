@@ -98,7 +98,7 @@ The earlier bootstrap/input milestone suite passed 227 tests with the supplied e
 ```powershell
 .\scripts\build.ps1 debug
 .\scripts\build.ps1 release
-.\dist\w5200emu-release\w5200emu-release.exe C:\path\to\w5200.bif --headless --fresh-nvram --nvram artifacts/devices/lg-w5200/verify/w5200.nv --input-script examples/dial-1.json --max-quanta 400 --output artifacts/devices/lg-w5200/verify
+.\dist\ogygia-release\ogygia-release.exe C:\path\to\w5200.bif --headless --fresh-nvram --nvram artifacts/devices/lg-w5200/verify/w5200.nv --input-script examples/dial-1.json --max-quanta 400 --output artifacts/devices/lg-w5200/verify
 $env:W5200_FIRMWARE='C:\path\to\w5200.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
 ```

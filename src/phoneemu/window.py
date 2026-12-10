@@ -10,6 +10,7 @@ from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
+from . import APP_NAME
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
@@ -247,7 +248,7 @@ class SharedPhoneWindow:
             center_initial_window(pygame, work_area, frame_insets)
         self._layout()
         self._sync_text_input()
-        pygame.display.set_caption(f"{spec.title} - original firmware")
+        pygame.display.set_caption(f"{APP_NAME} - {spec.title}")
         self.display.trace("key", "host_controls", policy="emulator UI arrangement, not handset geometry",
                            bindings=[vars(binding) for binding in self.keymap.bindings])
         self.present()
@@ -1336,7 +1337,7 @@ class SharedPhoneWindow:
             self.set_notice(notice, timeout=5.0)
             self.present()
             for path in paths:
-                print(f'[emulator] Screenshot saved to {path.absolute()}', flush=True)
+                print(f'[{APP_NAME}] Screenshot saved to {path.absolute()}', flush=True)
 
     def set_file_transfer(self, progress):
         """Present device-owned facts; this never advances or cancels a transfer."""
@@ -1647,7 +1648,7 @@ class SharedPhoneWindow:
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
-            labels['about'] = 'About…'
+            labels['about'] = f'About {APP_NAME}…'
             items = self._host_menu_items()
             for index, (name, rect) in enumerate(items.items()):
                 if index == self.menu_focus:
@@ -2024,7 +2025,7 @@ class SharedPhoneWindow:
 
     def _draw_about(self):
         devices = ', '.join(self.about_devices) or 'Device list unavailable'
-        self._draw_info_dialog('About the emulator', f'Version {self.about_version} · Apache License 2.0',
+        self._draw_info_dialog(f'About {APP_NAME}', f'Version {self.about_version} · Apache License 2.0',
                                ('Original-firmware phone emulator.',
                                 'Supported devices: ' + devices + '.',
                                 'Current phone: ' + self.spec.title + '.',

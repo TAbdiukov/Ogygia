@@ -80,7 +80,7 @@
 #include "tw_gsmhr.h"
 #include "namespace.h"
 #include "mathhalf.h"
-#include "mathdp31.h" /* w5200emu: explicit L_mpy_ls prototype */
+#include "mathdp31.h" /* Ogygia: explicit L_mpy_ls prototype */
 #include "dec_func.h"
 #include "dec_state.h"
 #include "dtx_const.h"
@@ -1532,7 +1532,7 @@ static void decode_frame_precision(struct gsmhr_decoder_state *st,
   /* truncate the 16 bit linear pcm to 13 bits */
   /* ----------------------------------------- */
 
-  /* w5200emu: the original OT-715 PC Suite preview retains these three
+  /* Ogygia: the original OT-715 PC Suite preview retains these three
    * low bits. Its independently reproduced VOX path selects full precision;
    * the public GSM-HR standard entrypoint retains the original 13-bit mask. */
   if (!full_precision)
@@ -1566,7 +1566,7 @@ static void decode_frame_precision(struct gsmhr_decoder_state *st,
   }
 }
 
-/* w5200emu precision entrypoints; original standard behavior preserved. */
+/* Ogygia precision entrypoints; original standard behavior preserved. */
 void gsmhr_decode_frame(struct gsmhr_decoder_state *st, const int16_t *param_in,
                         int16_t *pcm_out)
 {

@@ -4,13 +4,14 @@ from contextlib import ExitStack
 from dataclasses import replace
 import json
 import math
-import os
 from pathlib import Path
 import sys
 import uuid
 import time
 
+from phoneemu import APP_NAME
 from phoneemu import startup_settings as startup_prefs
+from phoneemu.artifacts import user_data_root
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
@@ -71,7 +72,7 @@ def _scale(value):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Alcatel OT-208 original-firmware bring-up')
+    parser = argparse.ArgumentParser(description=f'{APP_NAME} runs original Alcatel OT-208 firmware')
     parser.add_argument('firmware', type=Path, nargs='?')
     parser.add_argument('--profile', choices=('alcatel-ot208',))
     add_at_arguments(parser, serial_aliases=True)
@@ -95,7 +96,7 @@ def build_parser():
     parser.add_argument('--startup-settings', choices=startup_prefs.MODES,
                         help='Override the saved startup optimization mode for this session')
     parser.add_argument('--max-quanta', type=int)
-    parser.add_argument('--output', type=Path, default=Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'w5200emu/ot208/latest')
+    parser.add_argument('--output', type=Path, default=user_data_root() / 'ot208' / 'latest')
     parser.add_argument('--trace', default='boot,mmio,assertion,cpu,lcd,input')
     parser.add_argument('--stop-at', choices=('first-frame', 'first_native_frame', 'no-sim-ready'))
     display = parser.add_mutually_exclusive_group()

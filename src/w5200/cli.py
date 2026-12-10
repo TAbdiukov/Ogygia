@@ -1,5 +1,6 @@
 import argparse
 import json
+from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
 from .config import load_config
 from .timing import normalize_tick_hz
@@ -10,7 +11,7 @@ from .input_script import InputScript
 
 def build_parser():
     from phoneemu.device_definition import device_ids
-    p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
+    p=argparse.ArgumentParser(description=f'{APP_NAME} runs original LG W5200 and Alcatel firmware')
     p.add_argument('--machine',choices=['auto',*device_ids()],
                    help='Detect supported firmware or select hardware explicitly (unknown images use LG)')
     p.add_argument('firmware',nargs='?',help='External original firmware image (required except for channel discovery)')
@@ -58,13 +59,13 @@ def _main(argv=None):
                               for model in device_ids() if model != 'lg-w5200']
         machine,argv,detected=select_machine(argv,model_parsers)
     except (ValueError,OSError) as error:
-        print('[emulator] '+str(error),flush=True)
+        print(f'[{APP_NAME}] '+str(error),flush=True)
         return 1
     if machine!='lg-w5200':
         from phoneemu.device_definition import load_device_entrypoint
         if detected:
             name = get_device_definition(machine).display_name
-            print(f'[emulator] Detected {name} firmware; using its device memory map.',flush=True)
+            print(f'[{APP_NAME}] Detected {name} firmware; using its device memory map.',flush=True)
         return load_device_entrypoint(machine,'cli')(argv)
     args=p.parse_args(argv)
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
@@ -114,7 +115,7 @@ def _main(argv=None):
         for channel, endpoint, *_ in requests:
             if endpoint == 'socket':
                 address=interfaces.state(channel)['address']
-                print(f'[emulator] AT socket {channel}: {address[0]}:{address[1]}',flush=True)
+                print(f'[{APP_NAME}] AT socket {channel}: {address[0]}:{address[1]}',flush=True)
         limit=0 if not args.headless and args.max_quanta is None else args.max_quanta
         timing=('realtime' if args.realtime else 'deterministic' if args.deterministic
                 else host_settings['timing_mode'])
@@ -142,7 +143,7 @@ def _main(argv=None):
     except (Trap,ValueError,OSError) as e:
         result=str(e)
         if session: session.trace('cpu','trap',reason=result)
-        else: print('[emulator] '+result,flush=True)
+        else: print(f'[{APP_NAME}] '+result,flush=True)
         status=1
     finally:
         try:
@@ -150,11 +151,11 @@ def _main(argv=None):
                 result_summary=session.close(result)
                 if result_summary:
                     if result=='window_closed' and status==0:
-                        print('[emulator] Emulator closed. Session files: '+result_summary['output_directory'],flush=True)
+                        print(f'[{APP_NAME}] {APP_NAME} closed. Session files: '+result_summary['output_directory'],flush=True)
                     else:
                         print(json.dumps(result_summary,indent=2))
         except (Trap,ValueError,OSError) as error:
-            print('[emulator] Runtime cleanup failed: '+str(error),flush=True)
+            print(f'[{APP_NAME}] Runtime cleanup failed: '+str(error),flush=True)
             status=1
         finally:
             if ui: ui.close()
@@ -163,6 +164,6 @@ def _main(argv=None):
         try:
             launch_firmware(ui.open_firmware_path)
         except (OSError, ValueError) as error:
-            print('[emulator] Could not open selected firmware: ' + str(error), flush=True)
+            print(f'[{APP_NAME}] Could not open selected firmware: ' + str(error), flush=True)
             return 1
     return status

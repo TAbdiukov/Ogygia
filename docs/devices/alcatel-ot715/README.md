@@ -20,7 +20,7 @@ in the [evidence catalog](EVIDENCE.md).
 Keep a packaged directory together and supply your own external image:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim
+.\ogygia-release.exe C:\firmware\ot715.dat --sim
 .\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --sim
 ```
 

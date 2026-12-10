@@ -14,6 +14,7 @@ from .hle_access import require_hle_access
 from .provisioning import UNLOCKED_SHA256
 
 
+# Version 1 containers use this domain to encode their saved data.
 DOMAIN = b'w5200emu/ot208/virtual-nvram/v1\0'
 PATH_PREFIX = 'Z:\\NVRAM\\NVD_DATA\\'
 MAX_RECORD_BYTES = 4 * 1024 * 1024

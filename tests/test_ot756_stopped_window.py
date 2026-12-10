@@ -27,7 +27,7 @@ def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tm
     assert ui.notices[-1].endswith(str(error)) and host['errors'][0]['origin'] == 'execution'
     assert any('Emulation stopped' in value for value in ui.statuses)
     captured = capsys.readouterr()
-    assert captured.out == '' and captured.err == '[emulator] ' + result + '\n'
+    assert captured.out == '' and captured.err == '[Ogygia] ' + result + '\n'
 
 
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
@@ -42,7 +42,7 @@ def test_same_trap_after_successful_recovery_is_reported_again(monkeypatch, tmp_
     assert status == 1 and result == 'same native failure'
     assert calls == [('failed', 1)] * 2 and host['resets'] + host['loads'] == 1
     assert len(host['errors']) == 1 and ui.notices[-1] == result
-    assert capsys.readouterr().err == '[emulator] same native failure\n' * 2
+    assert capsys.readouterr().err == '[Ogygia] same native failure\n' * 2
 
 
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
@@ -132,7 +132,7 @@ def test_diagnostic_trace_failure_cannot_hide_the_original_visible_error(monkeyp
     _, result, status, host = session.run_windowed(m, settings, max_quanta=0)
     assert calls == [1] and status == 1 and result == 'original CPU guard'
     assert ui.notices[-1] == result and host['errors'][0]['reason'] == result
-    assert capsys.readouterr().err == '[emulator] original CPU guard\n'
+    assert capsys.readouterr().err == '[Ogygia] original CPU guard\n'
 
 
 def test_actual_original_power_sequence_retains_window_without_more_cpu_or_time(

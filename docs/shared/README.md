@@ -1,4 +1,4 @@
-# Shared emulator components
+# Shared Ogygia components
 
 ## Status and scope
 

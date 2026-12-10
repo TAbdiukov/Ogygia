@@ -4,7 +4,7 @@ Runtime output is grouped by the implementation that produced it:
 
 | Folder | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\w5200emu\ot208\latest` | Default OT-208 runtime captures and diagnostics |
+| `%LOCALAPPDATA%\ogygia\ot208\latest` | Default OT-208 runtime captures and diagnostics |
 | `artifacts/devices/alcatel-ot715/` | OT-715 traces, captures, profiles and device validation |
 | `artifacts/devices/alcatel-ot756/` | OT-756 traces, captures, profiles and device validation |
 | `artifacts/devices/lg-w5200/` | W5200 traces, captures, profiles and device validation |
@@ -15,6 +15,11 @@ LG W5200, OT-715 and OT-756 default to
 OT-208 uses the location above, with the user's home directory as the base
 when `LOCALAPPDATA` is unset. Use `--output` to retain named runs in separate
 directories. Put OT-208 captures outside the external firmware package.
+
+Ogygia stores the OT-208, OT-715 and OT-756 startup preferences in
+`%LOCALAPPDATA%\ogygia\<device>\startup-settings.json`. If the new preference file
+is absent, Ogygia reads the matching file from `%LOCALAPPDATA%\w5200emu` when it
+exists. Saving an optimization selection writes to the Ogygia path.
 
 For example:
 

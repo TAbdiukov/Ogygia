@@ -1,4 +1,4 @@
-/* W5200 emulator host-side Unicorn observers, ABI version 1.
+/* Ogygia host-side Unicorn observers, ABI version 1.
  * Build without the C runtime or Python headers. No firmware data/code is used.
  * The alignment callback preserves Unicorn's original guarded Python callback;
  * it only avoids the Python boundary for reads that need no ARM7 correction.

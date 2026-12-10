@@ -1,13 +1,14 @@
-# Building without removing user files
+# Building Ogygia
 
 The [first 28 October rebuild record](package-rebuild-2026-10-28.md) covers the
 scalar-lookup packages and their packaged runtime checks. The subsequent
 [shutdown repair refresh](../devices/alcatel-ot715/shutdown-regression-2026-10-28.md#package-refresh)
-records the newer current Debug/Release packages.
+records the Debug and Release packages from that repair.
 
 `scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
 new directory under `build/package-staging`. PyInstaller never receives the
-installed `dist/w5200emu-MODE` directory as its collection destination.
+installed `dist/ogygia-MODE` directory as its collection destination. The shared
+Windows executables are `ogygia-debug.exe` and `ogygia-release.exe`.
 
 The script configures and self-tests the clean staged executable, copies its
 generated files into the existing installation, then self-tests the installed
@@ -18,22 +19,21 @@ If an older generated native-hook DLL is absent from the new package, that one
 DLL moves into the stage's backup directory so it cannot silently override the
 new package's Python fallback. No recursive deletion is performed.
 
-`build/package-staging/latest-MODE.json` records the clean package, matching
+`build/package-staging/latest-ogygia-MODE.json` records the clean package, matching
 PyInstaller work directory and installation. The default package verifier reads
 that manifest to locate matching build inputs, rejects mismatches, and still
 audits every file in the installed directory. User-added firmware and captures
 there remain reportable; they are not silently exempted from package checks.
 
 `-NoInstall` stops after creating the complete clean stage and prints its path.
-It leaves the installed package and `latest-MODE.json` unchanged. For that stage,
-pass its printed package path and matching `work/w5200emu-MODE` path explicitly
-to the verifier. An existing default manifest still describes the previous
-installation.
+For that stage, pass its printed package path and matching `work/ogygia-MODE`
+path explicitly to the verifier. The default manifest points to the installed
+stage.
 
 To audit the actual clean deliverable separately from those user-added files:
 
 ```powershell
-$taskBuild = Get-Content build/package-staging/latest-release.json | ConvertFrom-Json
+$taskBuild = Get-Content build/package-staging/latest-ogygia-release.json | ConvertFrom-Json
 .\.venv\Scripts\python.exe scripts/verify_packages.py release --package-dir $taskBuild.package_dir --build-dir $taskBuild.build_dir --input C:\firmware\w5200.bif --require-runtime-pass
 ```
 
@@ -56,6 +56,11 @@ Firmware, runtime data and compiled packages remain outside Git.
 For standalone OT-208 Debug and Release builds, `scripts/build_ot208.ps1`
 stages a separate distribution and can verify the original firmware's first
 frame using an external image. See [OT-208 packaging](../devices/alcatel-ot208/packaging.md).
+
+To reuse a portable installation's phone storage, pass its existing file with
+`--nvram` or OT-208's `--storage`. Set `save_state_directory` in your host settings
+to reuse its save slots. For devices with working-directory defaults, you can
+also run the new executable by its full path from the old working directory.
 
 Both Windows packages build and include the independent OT-715 VOX decoder and
 its identity metadata. Pass `-Zig C:\tools\zig.exe` for an existing compiler

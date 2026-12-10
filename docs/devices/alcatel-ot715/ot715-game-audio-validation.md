@@ -140,7 +140,7 @@ all 51 remaining paths in `broader-tests.txt`.
 Run from the repository root with external images:
 
 ```powershell
-$env:OT715_FIRMWARE='C:\Projects\w5200emu\dist\w5200emu-release\___103_KK188451 (BF51G-1CALCN1).dat'
+$env:OT715_FIRMWARE='C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
 $env:W5200_FIRMWARE='C:\Users\Movies\Downloads\W5200P16_7_V309_040827.bif'
 
 .\.venv\Scripts\python.exe scripts/measure_ot715_boot.py `

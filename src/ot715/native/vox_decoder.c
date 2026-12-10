@@ -1,4 +1,4 @@
-/* Original w5200emu adapter for the separately licensed Themyscira decoder.
+/* Original Ogygia adapter for the separately licensed Themyscira decoder.
  * No original Alcatel firmware, PC Suite code or binary is linked here. */
 #include <stdint.h>
 #include <stdlib.h>

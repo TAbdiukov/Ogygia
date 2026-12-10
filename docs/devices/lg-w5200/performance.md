@@ -116,7 +116,7 @@ a fixed FPS target: the original firmware decides when to flush its display.
 ## Normal launch and diagnostics
 
 ```powershell
-.\dist\w5200emu-release\w5200emu-release.exe C:\path\to\w5200.bif --sim --operator-name "Kaleidoscope"
+.\dist\ogygia-release\ogygia-release.exe C:\path\to\w5200.bif --sim --operator-name "Kaleidoscope"
 ```
 
 Keep the package directory intact. The native helper is included and selected

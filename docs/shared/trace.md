@@ -1,4 +1,4 @@
-# Emulator trace metadata
+# Ogygia trace metadata
 
 `phoneemu.trace.Trace` records event rows, a64-row recent history, sequence
 numbers and per-event rate-limit counts. Category filtering affects the JSON

@@ -1,4 +1,4 @@
-# Shared emulator components and phone models
+# Ogygia architecture and phone models
 
 LG W5200, Alcatel OT-715, OT-756 and OT-208 compose reusable ARM/image/memory
 components. `phoneemu` contains no imports of `w5200`; the selected bundled

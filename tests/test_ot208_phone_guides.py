@@ -79,7 +79,7 @@ def test_ot208_guides_block_contacts_and_state_actions_and_close(window, topic, 
 def test_ot208_guides_are_packaged_with_existing_evidence():
     root = Path(__file__).resolve().parents[1]
     package_files = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf8'))[
-        'tool']['setuptools']['data-files']['share/w5200emu/devices/alcatel-ot208']
+        'tool']['setuptools']['data-files']['share/ogygia/devices/alcatel-ot208']
     for name in ('language-guide.json', 'no-sim-guide.json'):
         guide_path = 'devices/alcatel-ot208/' + name
         assert guide_path in package_files

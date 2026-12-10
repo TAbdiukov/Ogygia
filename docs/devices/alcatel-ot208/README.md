@@ -117,7 +117,7 @@ NVRAM import/export are unavailable. The window retains the last frame when a
 run stops. Use `--exit-on-stop` for automated launches.
 [Durable storage](persistent-storage.md) · [Serial interfaces](serial-interfaces.md)
 
-Output defaults to `%LOCALAPPDATA%\w5200emu\ot208\latest`. PNG and RGB565
+Output defaults to `%LOCALAPPDATA%\ogygia\ot208\latest`. PNG and RGB565
 captures go under `frames`. Native frame 1 creates `first-frame.*`, and a
 restored session continues its native numbering. `--capture-limit` bounds
 numbered PNGs and defaults to 64. The headless budget defaults to 1,000

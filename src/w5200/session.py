@@ -4,6 +4,7 @@ import gc
 import json
 from pathlib import Path
 import weakref
+from phoneemu import APP_NAME
 from phoneemu.host_actions import show_action_error
 from .models.lg_w5200.machine import LGW5200Machine as Machine
 from .trace import Trace, Trap
@@ -159,7 +160,7 @@ class RuntimeSession:
             if ui is not None:
                 ui.restart_requested = None
                 ui.set_notice(message, timeout=None)
-            print('[emulator] '+message, flush=True)
+            print(f'[{APP_NAME}] '+message, flush=True)
             return False
         # No later cleanup path may write the retired, pre-erasure NOR contents.
         if deleting or importing:
@@ -172,7 +173,7 @@ class RuntimeSession:
             # retired NOR state; finish attaching the new firmware runtime.
             self.history.append(dict(boot=self.boot, result=action,
                 output=str(old_trace.directory.resolve()), capture_error=str(error)))
-            print('[emulator] Previous boot diagnostics could not be saved: '+str(error), flush=True)
+            print(f'[{APP_NAME}] Previous boot diagnostics could not be saved: '+str(error), flush=True)
         finally:
             old.audio.close()
         interfaces = getattr(self, 'at_interfaces', None)
@@ -181,7 +182,7 @@ class RuntimeSession:
         try:
             old_trace.close()
         except OSError as error:
-            print('[emulator] Previous trace could not be closed cleanly: '+str(error), flush=True)
+            print(f'[{APP_NAME}] Previous trace could not be closed cleanly: '+str(error), flush=True)
         self.retired.append((weakref.ref(old), weakref.ref(old.uc)))
         self.machine, self.trace, self.boot = replacement, replacement_trace, next_boot
         if hasattr(self, 'savestates'):
@@ -192,8 +193,8 @@ class RuntimeSession:
         try:
             self._manifest()
         except OSError as error:
-            print('[emulator] Session manifest could not be saved: '+str(error), flush=True)
-        print(f'[emulator] Firmware reset; boot {self.boot} captures: {self.trace.directory}', flush=True)
+            print(f'[{APP_NAME}] Session manifest could not be saved: '+str(error), flush=True)
+        print(f'[{APP_NAME}] Firmware reset; boot {self.boot} captures: {self.trace.directory}', flush=True)
         del old, old_trace, replacement, card, prior_card
         gc.collect()
         return True
@@ -274,7 +275,7 @@ class RuntimeSession:
             message = f'Save state failed: {error}'
             if ui is not None:
                 show_action_error(ui, message, error)
-            print('[emulator] '+message, flush=True)
+            print(f'[{APP_NAME}] '+message, flush=True)
             return False
         if ui is not None:
             ui.set_savestates(store)

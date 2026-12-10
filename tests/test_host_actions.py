@@ -185,8 +185,16 @@ def test_unavailable_browser_keeps_phone_running_with_notice(ui, monkeypatch, fa
 
 
 @pytest.mark.parametrize('method', ['mouse', 'keyboard'])
-def test_about_uses_shared_version_registry_attribution_and_blocks_guest_input(ui, method):
+def test_about_uses_shared_version_registry_attribution_and_blocks_guest_input(ui, method, monkeypatch):
     from phoneemu import __version__
+    titles = []
+    draw_info = ui._draw_info_dialog
+
+    def record_title(title, *args, **kwargs):
+        titles.append(title)
+        return draw_info(title, *args, **kwargs)
+
+    monkeypatch.setattr(ui, '_draw_info_dialog', record_title)
     ui.set_option('input.allow_any', True)
     ui.host_commands.clear()
     click(ui, ui.menu_tabs['help'])
@@ -198,6 +206,8 @@ def test_about_uses_shared_version_registry_attribution_and_blocks_guest_input(u
         ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
         assert ui.poll() == []
     ui.present()
+    assert ui.pg.display.get_caption()[0] == 'Ogygia - Alcatel OT-715'
+    assert titles and set(titles) == {'About Ogygia'}
     assert ui.about_open and ui.about_version == __version__
     assert {'Alcatel OT-715', 'LG W5200'} <= set(ui.about_devices)
     assert ui.screen.get_rect().contains(ui.about_rect)

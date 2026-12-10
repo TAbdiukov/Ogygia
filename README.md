@@ -1,12 +1,12 @@
-# Original-firmware phone emulator
+# Ogygia
 
 [![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/tabdiukov)
 
-Run original LG W5200 and Alcatel ARM/Thumb firmware, including its bootstrap,
-RTOS, menus and graphics. CPU execution and the host window are shared; each
-phone owns its hardware model and compatibility policies. Supply your own
-firmware at runtime. Firmware and supplied phone/decompiler reference C are
-never bundled or compiled into the emulator.
+Ogygia runs original LG W5200 and Alcatel ARM/Thumb firmware, including its
+bootstrap, RTOS, menus and graphics. The phones share CPU execution and the
+host window. Each phone owns its hardware model and compatibility policies.
+Supply your own firmware at runtime. Firmware and supplied phone/decompiler
+reference C are never bundled or compiled into the emulator.
 
 | Device guide | What works | What can be improved |
 | --- | --- | --- |
@@ -30,24 +30,25 @@ Keep the packaged directory together, then launch with an external image.
 This example uses LG W5200 firmware:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\w5200.bif
+.\ogygia-release.exe C:\firmware\w5200.bif
 ```
 
-For source runs, use 64-bit CPython 3.11+:
+For source runs, use 64-bit CPython 3.11+. Use a fresh virtual environment
+when upgrading an existing Python install.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe run.py C:\firmware\w5200.bif
+.\.venv\Scripts\ogygia.exe C:\firmware\w5200.bif
 ```
 
-The launcher detects supported images by their contents, not filenames or
-extensions. Select a model explicitly with `--machine lg-w5200`,
+The `ogygia` launcher identifies supported firmware by inspecting the image.
+Select a model explicitly with `--machine lg-w5200`,
 `alcatel-ot715`, `alcatel-ot756` or `alcatel-ot208`. Selectors and profiles must
 agree. For the selected model's options:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py --machine alcatel-ot715 --help
+.\.venv\Scripts\ogygia.exe --machine alcatel-ot715 --help
 ```
 
 Add `--sim` where supported to insert a local test card before boot; the card
@@ -77,7 +78,10 @@ NOR may reject guest program/erase operations, so initial filesystem setup can
 require writable storage. Set `--nvram` explicitly to keep storage in one place
 when changing capture directories.
 
-Capture and storage defaults depend on the selected model.
+Capture and storage defaults depend on the selected model. To carry data forward
+from an earlier portable installation, point Ogygia at the existing storage with
+`--nvram` or OT-208's `--storage`. Set `save_state_directory` in your host settings
+to use an existing folder of save slots.
 See [configuration contracts](docs/shared/device-contracts.md),
 [portable NVRAM](docs/shared/nvram.md) and
 [artifact locations](docs/shared/artifacts.md).
@@ -125,7 +129,7 @@ AT/serial endpoints start Off. To list a model's channels without loading
 firmware, specify its machine ID:
 
 ```powershell
-.\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
+.\ogygia-release.exe --machine alcatel-ot715 --at-list-channels
 ```
 
 Wired cable attachment, raw UARTs and native AT support vary by device. See

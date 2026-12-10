@@ -22,7 +22,7 @@ Keep a packaged directory together and provide your own firmware. The examples
 use `w5200.bif` as the filename. You can pass the image under its original name.
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\w5200.bif --machine lg-w5200 --sim
+.\ogygia-release.exe C:\firmware\w5200.bif --machine lg-w5200 --sim
 ```
 
 From an installed source environment:

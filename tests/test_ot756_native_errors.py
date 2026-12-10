@@ -75,7 +75,7 @@ def test_native_error_notice_is_persistent_without_a_guest_stop_or_contact(ui, c
     ui.native_errors = SimpleNamespace(take=lambda: rows.pop() if rows else None, close=lambda: None)
     assert ui.after_run('budget_exhausted') == 'budget_exhausted'
     captured = capsys.readouterr()
-    assert captured.out == '' and captured.err == '[emulator] Firmware error 0x12:0x3441\n'
+    assert captured.out == '' and captured.err == '[Ogygia] Firmware error 0x12:0x3441\n'
     assert ui.notice == 'Firmware error 0x12:0x3441' and ui._notice_deadline is None
     assert ui.status == 'Native firmware reported an error' and not ui.machine.contact_calls
     assert ui.after_run('budget_exhausted') == 'budget_exhausted'

@@ -2,6 +2,7 @@
 import copy
 from dataclasses import replace
 
+from phoneemu import APP_NAME
 from phoneemu.startup_settings import save_preferences
 
 from .machine import OT715Machine
@@ -90,16 +91,16 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
         except Exception as error:
             # Storage has committed; the caller must adopt the new machine
             # even if retiring an old host endpoint encounters an error.
-            print('[emulator] Previous interfaces could not close cleanly: ' + str(error), flush=True)
+            print(f'[{APP_NAME}] Previous interfaces could not close cleanly: ' + str(error), flush=True)
     try:
         dispose(machine)
     except Exception as error:
-        print('[emulator] Previous phone cleanup failed: ' + str(error), flush=True)
+        print(f'[{APP_NAME}] Previous phone cleanup failed: ' + str(error), flush=True)
     try:
         machine.trace('host', 'nvram_imported' if bundle is not None else 'nvram_reset',
                       policy='native firmware reset; local backing path retained')
     except (OSError, ValueError) as error:
-        print('[emulator] NVRAM reset diagnostics failed: ' + str(error), flush=True)
+        print(f'[{APP_NAME}] NVRAM reset diagnostics failed: ' + str(error), flush=True)
     return replacement
 
 

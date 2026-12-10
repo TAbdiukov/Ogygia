@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('names-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
+    executable = ROOT / 'dist' / ('ogygia-' + args.mode) / ('ogygia-' + args.mode + '.exe')
     # Keep original right-softkey semantics on F11; F3 now selects a state slot.
     sequence = [(5000, 'F11'), (5300, 'Enter'), (5600, 'F11'), (5900, 'F11'), (6200, 'F11')]
     events = [dict(tick=tick + delay, physical=key, action=action)

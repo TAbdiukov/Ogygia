@@ -48,7 +48,7 @@ def main():
     game = GAMES[args.game]
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'game-package-{args.game}-{args.mode}').resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / f'w5200emu-{args.mode}' / f'w5200emu-{args.mode}.exe'
+    executable = ROOT / 'dist' / f'ogygia-{args.mode}' / f'ogygia-{args.mode}.exe'
     sequence = [(3000, 'F1'), (3300, 'Numpad1'), (3600, 'Numpad8'),
                 (3900, game['menu_key']), (4200, 'Numpad7'),
                 (4500, 'Enter'), (4800, 'Enter')]

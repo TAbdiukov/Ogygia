@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('ringtone-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
+    executable = ROOT / 'dist' / ('ogygia-' + args.mode) / ('ogygia-' + args.mode + '.exe')
     sequence = [(5000, 'F1'), (5300, 'Numpad1'), (5600, 'Numpad7'), (5900, 'Numpad4')]
     events = [dict(tick=tick + delay, physical=key, action=action)
               for tick, key in sequence for delay, action in ((0, 1), (10, 0))]

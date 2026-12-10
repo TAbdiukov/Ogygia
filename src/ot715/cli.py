@@ -9,6 +9,7 @@ import stat
 import time
 from dataclasses import replace
 from pathlib import Path
+from phoneemu import APP_NAME
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import Trap
 from phoneemu.host_actions import show_action_error
@@ -112,7 +113,7 @@ def _validate_paths(firmware, nvram, output, config=None, host_config=None, star
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Alcatel OT-715 original ARM/Thumb firmware bring-up')
+    parser = argparse.ArgumentParser(description=f'{APP_NAME} runs original Alcatel OT-715 firmware')
     parser.add_argument('firmware', nargs='?',
                         help='External raw OT-715 .dat image (required except for channel discovery)')
     parser.add_argument('--headless', action='store_true')
@@ -195,7 +196,7 @@ def _main(argv=None):
     except (ValueError, OSError) as error:
         # There may be no safe diagnostics path, so leave files untouched and
         # report this preflight error only on the host console.
-        print('[emulator] ' + str(error), flush=True)
+        print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     machine = None
     ui = None
@@ -259,7 +260,7 @@ def _main(argv=None):
         for channel, endpoint, *_ in requests:
             if endpoint == 'socket':
                 address = interfaces.state(channel)['address']
-                print(f'[emulator] AT socket {channel}: {address[0]}:{address[1]}', flush=True)
+                print(f'[{APP_NAME}] AT socket {channel}: {address[0]}:{address[1]}', flush=True)
         # Reuse the same machine across bounded internal slices. A windowed
         # phone session ends on close or a requested milestone. A firmware
         # diagnostic keeps its last screen visible while waiting for Reset.
@@ -321,7 +322,7 @@ def _main(argv=None):
                     message = f'Save state failed: {error}'
                     if ui is not None:
                         show_action_error(ui, message, error)
-                    print('[emulator] ' + message, flush=True)
+                    print(f'[{APP_NAME}] ' + message, flush=True)
                 continue
             if result == 'export_nvram_requested':
                 from phoneemu.nvram import export_nvram
@@ -381,7 +382,7 @@ def _main(argv=None):
                     message = f'Restart failed: {error}'
                     trace('host', 'restart_refused', action=result, reason=str(error))
                     ui.set_notice(message, timeout=None)
-                    print('[emulator] ' + message, flush=True)
+                    print(f'[{APP_NAME}] ' + message, flush=True)
                     continue
                 machine = replacement
                 if getattr(machine, 'at_interfaces', None) is not interfaces:
@@ -395,7 +396,7 @@ def _main(argv=None):
                     phone_restarts += 1
                 else:
                     sim_restarts += 1
-                print('[emulator] Restarted OT-715; ' +
+                print(f'[{APP_NAME}] Restarted OT-715; ' +
                       ('NVRAM imported.' if result == 'import_nvram_requested' else
                        'NVRAM reset.' if result == 'delete_nvram_requested' else
                        'phone storage retained.'), flush=True)
@@ -477,6 +478,6 @@ def _main(argv=None):
         try:
             launch_firmware(ui.open_firmware_path)
         except (OSError, ValueError) as error:
-            print('[emulator] Could not open selected firmware: ' + str(error), flush=True)
+            print(f'[{APP_NAME}] Could not open selected firmware: ' + str(error), flush=True)
             return 1
     return status

@@ -16,6 +16,8 @@ import sys
 from types import MappingProxyType
 from typing import Mapping
 
+from . import APP_SLUG
+
 
 SCHEMA_VERSION = 1
 HOST_FIELDS = frozenset({'numpad_arrangement', 'rotation_controls', 'rotation',
@@ -33,7 +35,7 @@ def definition_directory() -> Path:
     source = Path(__file__).resolve().parents[2] / 'devices'
     if source.is_dir():
         return source
-    return Path(sys.prefix) / 'share' / 'w5200emu' / 'devices'
+    return Path(sys.prefix) / 'share' / APP_SLUG / 'devices'
 
 
 def _freeze(value):

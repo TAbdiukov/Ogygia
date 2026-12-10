@@ -8,6 +8,7 @@ from hashlib import sha256
 import sys
 from types import SimpleNamespace
 
+from phoneemu import APP_NAME
 from phoneemu.display import Frame
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 
@@ -20,7 +21,7 @@ def report_error(reason):
     """Keep diagnostics visible immediately, without breaking window recovery."""
     try:
         if sys.stderr is not None:
-            print('[emulator] ' + reason, file=sys.stderr, flush=True)
+            print(f'[{APP_NAME}] ' + reason, file=sys.stderr, flush=True)
     except (OSError, ValueError):
         pass  # A missing/closed console must not hide the persistent UI notice.
 

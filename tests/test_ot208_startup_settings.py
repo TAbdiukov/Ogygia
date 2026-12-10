@@ -13,6 +13,25 @@ from ot208 import cli
 from ot208.persistence import _unpack
 from ot208.startup_settings import AUTO_KEYLOCK, CACHE, LANGUAGE, RECORD_SIZE
 from ot208.variant import UNLOCKED_IMAGE_SHA256
+from phoneemu import startup_settings as preferences
+
+
+@pytest.mark.parametrize('device', ['ot208', 'ot715', 'ot756'])
+def test_ogygia_prefers_new_preferences_and_reads_legacy_defaults(tmp_path, monkeypatch, device):
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    path = preferences.preference_path(device)
+    old_path = tmp_path / 'w5200emu' / device / 'startup-settings.json'
+    assert path == tmp_path / 'ogygia' / device / 'startup-settings.json'
+    assert preferences.load_preferences(path) == preferences.DEFAULT_MODE
+
+    old_path.parent.mkdir(parents=True)
+    old_path.write_text('{"mode": "no-action"}', encoding='utf8')
+    assert preferences.load_preferences(path) == 'no-action'
+    assert not path.exists()
+
+    preferences.save_preferences(path, 'optimized-always')
+    assert preferences.load_preferences(path) == 'optimized-always'
+    assert preferences.load_preferences(old_path) == 'no-action'
 
 
 @pytest.mark.parametrize(('mode', 'existing_storage', 'applies'), [

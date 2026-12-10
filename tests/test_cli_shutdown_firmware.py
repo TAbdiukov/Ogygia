@@ -45,7 +45,7 @@ def test_window_quit_before_and_after_boot_is_successful(tmp_path, monkeypatch, 
     assert status == 0 and observed['quit_posted']
     assert summary['result'] == snapshot['reason'] == 'window_closed'
     assert summary['quanta'] == close_at
-    assert console.endswith('[emulator] Emulator closed. Session files: '+str(output.resolve())+'\n')
+    assert console.endswith('[Ogygia] Ogygia closed. Session files: '+str(output.resolve())+'\n')
     assert '"milestone_status"' not in console and '[cpu] trap' not in console
     assert runtime.closed and runtime.trace.file.closed and ui.closed
     assert not ui.pg.display.get_init()

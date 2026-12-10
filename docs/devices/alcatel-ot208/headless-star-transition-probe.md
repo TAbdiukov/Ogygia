@@ -6,7 +6,7 @@ STAR contact press/release, and the firmware's number editor with a visible `*`:
 ```powershell
 .venv\Scripts\python.exe scripts\probe_ot208_key_transition.py `
   "C:\Users\Tim\Downloads\208FW\OT208_ALNL1_Unlocked" `
-  --output "$env:LOCALAPPDATA\w5200emu\ot208\runs\source-cold-star-20261103"
+  --output "$env:LOCALAPPDATA\ogygia\ot208\runs\source-cold-star-20261103"
 ```
 
 Use a **new external output directory** for each run. Existing paths and paths

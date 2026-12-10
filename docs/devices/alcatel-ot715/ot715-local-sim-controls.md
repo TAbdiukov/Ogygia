@@ -7,7 +7,7 @@ does not provide GSM calls, network registration or a radio connection.
 Start with the card inserted:
 
 ```powershell
-w5200emu-release.exe "phone.dat" --sim
+ogygia-release.exe "phone.dat" --sim
 ```
 
 `--no-sim` explicitly starts without it. With neither flag, the OT profile's

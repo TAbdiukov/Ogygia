@@ -1,4 +1,4 @@
-# Emulator documentation
+# Ogygia documentation
 
 Start with the current guide for the component or device below. The project,
 shared and device guides use the same sections: status and scope, run and

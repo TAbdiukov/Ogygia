@@ -299,7 +299,7 @@ tuning/reference-table and ISA-layout leads without executing reference C.
 Reproduction from the repository root:
 
 ```powershell
-$env:OT715_FIRMWARE='C:\Projects\w5200emu\dist\w5200emu-release\___103_KK188451 (BF51G-1CALCN1).dat'
+$env:OT715_FIRMWARE='C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
 $env:W5200_FIRMWARE='C:\Users\Movies\Downloads\W5200P16_7_V309_040827.bif'
 .\.venv\Scripts\python.exe -X utf8 scripts/trace_ot715_game_audio.py --firmware $env:OT715_FIRMWARE --output artifacts/devices/alcatel-ot715/game-audio-rerun/killer --game killer --dwell-ticks 4000
 .\.venv\Scripts\python.exe -X utf8 scripts/trace_ot715_game_audio.py --firmware $env:OT715_FIRMWARE --output artifacts/devices/alcatel-ot715/game-audio-rerun/runner --game runner --keys 8,8,5,8,5 --dwell-ticks 4000

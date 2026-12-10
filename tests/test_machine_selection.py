@@ -105,7 +105,7 @@ def test_automatic_ot715_routing_preserves_argument_order_and_values(ot_layout, 
 
 def test_automatic_routing_uses_sys_argv_when_main_has_no_argument(ot_layout, routes, monkeypatch):
     arguments = ['--headless', str(ot_layout)]
-    monkeypatch.setattr(sys, 'argv', ['w5200emu.exe', *arguments])
+    monkeypatch.setattr(sys, 'argv', ['ogygia.exe', *arguments])
     assert lg_cli.main() == 17
     assert routes == [('alcatel-ot715', arguments)]
 
@@ -137,7 +137,7 @@ def test_auto_stdio_detection_banner_does_not_enter_native_stdout(ot_layout, rou
     assert lg_cli.main(['--at-stdio', 'wired', '--headless', str(ot_layout)]) == 17
     output = capsys.readouterr()
     assert output.out == ''
-    assert '[emulator] Detected Alcatel OT-715 firmware' in output.err
+    assert '[Ogygia] Detected Alcatel OT-715 firmware' in output.err
     assert routes == [('alcatel-ot715', ['--at-stdio', 'wired', '--headless', str(ot_layout)])]
 
 
@@ -237,7 +237,7 @@ def test_dash_prefixed_stdio_firmware_after_separator_keeps_normal_diagnostics(
     assert select(arguments) == ('alcatel-ot715', arguments, True)
     assert lg_cli.main(arguments) == 17
     output = capsys.readouterr()
-    assert '[emulator] Detected Alcatel OT-715 firmware' in output.out
+    assert '[Ogygia] Detected Alcatel OT-715 firmware' in output.out
     assert output.err == ''
     assert routes == [('alcatel-ot715', arguments)]
 

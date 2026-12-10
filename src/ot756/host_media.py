@@ -11,6 +11,7 @@ from pathlib import Path
 import time
 import wave
 
+from phoneemu import APP_NAME
 from phoneemu.audio import HostAudio
 from phoneemu.audio.finite_playback import check_output as _audio_errors, play_complete
 from .firmware import load_ot756
@@ -129,7 +130,7 @@ def play_midi(args,*,observer_factory=None,diagnostic_profile=False):
             result=result,exit_status=status,errors=errors,host_elapsed_seconds=time.monotonic()-started,
             playback_completed=status==0 and audible,events=events)
         (output/'run-manifest.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    if errors:print('[emulator] '+'; '.join(errors),flush=True)
+    if errors:print(f'[{APP_NAME}] '+'; '.join(errors),flush=True)
     print(json.dumps(dict(result=result,exit_status=status,output=str(output.resolve()),
                           audio=str(capture.resolve())),ensure_ascii=False),flush=True)
     return status

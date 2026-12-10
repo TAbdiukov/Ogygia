@@ -20,10 +20,10 @@ def sha256(path: Path) -> str:
 
 def default_package_locations(mode: str) -> tuple[Path, Path]:
     """Audit installed files using TOCs from their matching completed build."""
-    package = ROOT / 'dist' / f'w5200emu-{mode}'
-    manifest = ROOT / 'build' / 'package-staging' / f'latest-{mode}.json'
+    package = ROOT / 'dist' / f'ogygia-{mode}'
+    manifest = ROOT / 'build' / 'package-staging' / f'latest-ogygia-{mode}.json'
     if not manifest.exists():
-        return package, ROOT / 'build' / f'w5200emu-{mode}'
+        return package, ROOT / 'build' / f'ogygia-{mode}'
     try:
         value = json.loads(manifest.read_text(encoding='utf-8-sig'))
         if not isinstance(value, dict) or value.get('mode') != mode:
@@ -35,15 +35,15 @@ def default_package_locations(mode: str) -> tuple[Path, Path]:
             paths[name] = Path(value[name]).resolve()
         stage = paths['package_dir'].parent.parent
         expected = {
-            'package_dir': stage / 'dist' / f'w5200emu-{mode}',
-            'build_dir': stage / 'work' / f'w5200emu-{mode}',
+            'package_dir': stage / 'dist' / f'ogygia-{mode}',
+            'build_dir': stage / 'work' / f'ogygia-{mode}',
             'spec_dir': stage / 'spec',
             'installed_dir': package.resolve(),
         }
         if (stage.parent != manifest.parent.resolve() or not stage.name.startswith(mode + '-') or
                 paths != expected or not all(path.is_dir() for path in paths.values())):
             raise ValueError('package, work, spec or installed directory does not match this staged build')
-        executable = f'w5200emu-{mode}.exe'
+        executable = f'ogygia-{mode}.exe'
         if sha256(package / executable) != sha256(paths['package_dir'] / executable):
             raise ValueError('installed executable differs from the completed staged build')
         return package, paths['build_dir']
@@ -176,7 +176,7 @@ def verify(mode: str, inputs: list[Path], refresh_docs: bool, features: bool = F
     stale_docs = [str(path.relative_to(ROOT)) for path in support_files
                   if not (package / path.relative_to(ROOT)).is_file() or
                   sha256(path) != sha256(package / path.relative_to(ROOT))]
-    executable = package / f'w5200emu-{mode}.exe'
+    executable = package / f'ogygia-{mode}.exe'
     launcher = json.loads((package / 'launcher-compatibility.json').read_text(encoding='utf-8'))
     summary = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
     raw = output / 'main-latest.raw'

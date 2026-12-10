@@ -95,7 +95,7 @@ urls['pygame-ce/dependencies/wavpack-5.6.0-license.txt'] = 'https://raw.githubus
 
 def fetch(item):
     filename, url = item
-    request = urllib.request.Request(url, headers={'User-Agent': 'w5200emu-license-collector'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'ogygia-license-collector'})
     with urllib.request.urlopen(request, timeout=30) as response:
         data = response.read()
     if not data or b'<html' in data[:100].lower():

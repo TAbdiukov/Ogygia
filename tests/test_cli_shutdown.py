@@ -63,7 +63,7 @@ def test_window_close_is_success_with_concise_output_and_cleanup(shutdown_cli, c
     rig = shutdown_cli
     assert rig.invoke() == 0
     output = capsys.readouterr()
-    assert output.out == f'[emulator] Emulator closed. Session files: {rig.summary["output_directory"]}\n'
+    assert output.out == f'[Ogygia] Ogygia closed. Session files: {rig.summary["output_directory"]}\n'
     assert output.err == ''
     assert 'milestone_status' not in output.out
     assert rig.events == ['run', ('session_close', 'window_closed'), 'ui_close']
@@ -76,7 +76,7 @@ def test_cpu_trap_retains_json_and_failure_status(shutdown_cli, capsys, message)
     rig.run_error = Trap(message)
     assert rig.invoke() == 1
     output = capsys.readouterr().out
-    assert 'Emulator closed.' not in output
+    assert 'Ogygia closed.' not in output
     assert json.loads(output) == rig.summary
     assert rig.summary['result'] == message
     assert rig.traces == [('cpu', 'trap', {'reason': message})]
@@ -88,8 +88,8 @@ def test_cleanup_failure_is_an_error_even_after_window_close(shutdown_cli, capsy
     rig.close_error = OSError('cannot save phone state')
     assert rig.invoke() == 1
     output = capsys.readouterr().out
-    assert '[emulator] Runtime cleanup failed: cannot save phone state' in output
-    assert 'Emulator closed.' not in output
+    assert '[Ogygia] Runtime cleanup failed: cannot save phone state' in output
+    assert 'Ogygia closed.' not in output
     assert 'milestone_status' not in output
     assert rig.events[-2:] == [('session_close', 'window_closed'), 'ui_close']
 
@@ -123,7 +123,7 @@ def test_other_completion_statuses_keep_json(shutdown_cli, capsys, result, excep
     rig.result, rig.run_error = result, exception
     assert rig.invoke() == status
     output = capsys.readouterr().out
-    assert 'Emulator closed.' not in output
+    assert 'Ogygia closed.' not in output
     assert json.loads(output) == rig.summary
     assert rig.summary['result'] == result
     assert rig.events[-2:] == [('session_close', result), 'ui_close']
@@ -223,9 +223,9 @@ def test_stdio_keeps_native_bytes_on_stdout_and_all_diagnostics_on_stderr(
     assert '[assertion] guest running' in output.err
     assert '[host] closing guest' in output.err
     if close_error:
-        assert '[emulator] Runtime cleanup failed: cannot save fixture state' in output.err
+        assert '[Ogygia] Runtime cleanup failed: cannot save fixture state' in output.err
     elif result == 'window_closed' and not run_error:
-        assert '[emulator] Emulator closed. Session files:' in output.err
+        assert '[Ogygia] Ogygia closed. Session files:' in output.err
     else:
         assert '"milestone_status"' in output.err
     assert rig.io_closed

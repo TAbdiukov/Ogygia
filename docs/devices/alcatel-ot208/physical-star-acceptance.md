@@ -20,7 +20,7 @@ no-SIM archive to avoid repeating the full bootstrap:
 
 ```powershell
 $env:PYTHONPATH = 'src'
-$starCapture = "$env:LOCALAPPDATA\w5200emu\ot208\runs\shared-key-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$starCapture = "$env:LOCALAPPDATA\ogygia\ot208\runs\shared-key-$(Get-Date -Format yyyyMMdd-HHmmss)"
 .\.venv\Scripts\python.exe -m ot208 `
   "C:\Users\Tim\Downloads\208FW\OT208_ALNL1_Unlocked" `
   --config profiles\ot208-unlocked.toml --load-state C:\captures\ot208\standby.ppst `
@@ -65,11 +65,11 @@ The fully traced cold validation took 508.5 seconds, about 8m29, in the recorded
 development environment. Actual launch time varies; wait for the native screen
 instead of using that duration as a deadline.
 
-From `C:\Projects\w5200emu`, start the bounded physical-key probe with a fresh
+From the Ogygia source checkout, start the bounded physical-key probe with a fresh
 external capture directory:
 
 ```powershell
-$starCapture = "$env:LOCALAPPDATA\w5200emu\ot208\runs\physical-star-causal-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$starCapture = "$env:LOCALAPPDATA\ogygia\ot208\runs\physical-star-causal-$(Get-Date -Format yyyyMMdd-HHmmss)"
 .\.venv\Scripts\python.exe scripts\probe_ot208_physical_star.py `
   "C:\Users\Tim\Downloads\208FW\OT208_ALNL1_Unlocked" `
   --output $starCapture

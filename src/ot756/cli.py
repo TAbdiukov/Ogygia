@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 
+from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
@@ -16,7 +17,7 @@ from .profile import load_profile, load_runtime_profile
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Alcatel OT-756 original firmware with virtual board services')
+    parser = argparse.ArgumentParser(description=f'{APP_NAME} runs original Alcatel OT-756 firmware')
     parser.add_argument('firmware', nargs='?')
     parser.add_argument('--profile', choices=['alcatel-ot756'], default='alcatel-ot756')
     parser.add_argument('--headless', action='store_true')
@@ -339,7 +340,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             launch_firmware(host_window['open_firmware_path'])
         return status
     except (ValueError, OSError, Trap) as error:
-        print('[emulator] ' + str(error), flush=True)
+        print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     finally:
         if machine is not None:

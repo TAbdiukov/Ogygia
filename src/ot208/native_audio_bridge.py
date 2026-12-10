@@ -10,6 +10,9 @@ import struct
 from pathlib import Path
 from weakref import WeakKeyDictionary
 
+from phoneemu import APP_NAME
+from phoneemu.artifacts import user_data_root
+
 from .audio_renderer import render_payload
 from .variant import UNLOCKED_IMAGE_SHA256
 from .virtual_keytone_start import CODE_WINDOWS, FRAME_SP, MED_TCB, REQUEST_PC
@@ -293,10 +296,9 @@ def configure_host(machine, config=None):
     if getattr(getattr(machine, 'profile', None), 'variant', None) != 'alnl1-unlocked': return
     if not hasattr(getattr(machine, 'firmware', None), 'data'): return
     from phoneemu.audio import HostAudio
-    import os
     import uuid
     options = dict({'buffer_frames': 256, **(config or {})}, keyclick_fallback=False)
-    default_root = Path(os.environ.get('LOCALAPPDATA', str(Path.home())))/'w5200emu'/'ot208'
+    default_root = user_data_root() / 'ot208'
     output = Path(options.pop('output_directory', getattr(machine, 'output', default_root)))/'audio'/uuid.uuid4().hex[:12]
     sink = HostAudio(options, machine.trace, output)
     bridge = NativeAudioBridge(machine.firmware.data, memory_read=machine.diagnostic_memory_read,
@@ -404,7 +406,7 @@ def main(argv=None):
     from phoneemu.savestates import load_state
     from .machine import OT208Machine
     from .profile import load_profile
-    parser = argparse.ArgumentParser(description='Audition verified archived OT208 MIDI bytes; no guest execution/input')
+    parser = argparse.ArgumentParser(description=f'{APP_NAME} auditions verified archived OT-208 MIDI on the host')
     parser.add_argument('--firmware', required=True)
     parser.add_argument('--state', required=True)
     parser.add_argument('--output', type=Path, required=True)

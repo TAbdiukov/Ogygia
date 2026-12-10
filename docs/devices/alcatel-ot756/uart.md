@@ -38,10 +38,10 @@ activation and its native queues/timers can be saved normally. Electrical cable
 pins and physical connector detection remain unknown.
 
 ```powershell
-w5200emu firmware.bin --serial-list-ports
-w5200emu firmware.bin --at-console wired
-w5200emu firmware.bin --headless --max-quanta 0 --at-socket wired=127.0.0.1:9000
-w5200emu firmware.bin --serial-console uart1
+ogygia firmware.bin --serial-list-ports
+ogygia firmware.bin --at-console wired
+ogygia firmware.bin --headless --max-quanta 0 --at-socket wired=127.0.0.1:9000
+ogygia firmware.bin --serial-console uart1
 ```
 
 `--serial-*` and `--at-*` are aliases for selecting these endpoints; they do not

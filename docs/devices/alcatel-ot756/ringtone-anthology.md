@@ -14,7 +14,7 @@ Run from the source checkout with the emulator's native audio helper built:
 
 Supply ffmpeg explicitly; the script uses its sibling ffprobe, or an explicit
 `--ffprobe`. It downloads nothing. Output must be a **new directory**. A copied
-script can use `--repo-root C:\Projects\w5200emu` to find the source package;
+script can use `--repo-root C:\path\to\Ogygia` to find the source package;
 an installed package also works. Neither filenames nor an extension select
 the firmware: the complete original-image size and hash must match.
 

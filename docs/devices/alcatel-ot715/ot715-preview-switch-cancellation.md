@@ -496,7 +496,7 @@ Retain both values and the later physical-contact times instead of treating the
 observation delay as an instantaneous guest switch:
 
 ```powershell
-$firmware='C:\Projects\w5200emu\dist\w5200emu-release\___103_KK188451 (BF51G-1CALCN1).dat'
+$firmware='C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
 .\.venv\Scripts\python.exe scripts/render_ot715_ringtone_probe.py native $firmware `
   --output artifacts/devices/alcatel-ot715/preview-switch-20261008/reproduce-cow-cuckoo-new `
   --selection-steps 11,1 --switch-on-preview --switch-offset-phases 0 `

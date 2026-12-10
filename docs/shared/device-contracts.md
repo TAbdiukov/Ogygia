@@ -66,7 +66,7 @@ OT-715 shows the rotation buttons by default, starting at 0°. Use the buttons
 for sideways game output, or choose a startup angle:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim --host-set rotation=90
+.\ogygia-release.exe C:\firmware\ot715.dat --sim --host-set rotation=90
 ```
 
 Rotation applies to the displayed host image and directional host controls; it

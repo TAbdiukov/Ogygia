@@ -15,7 +15,7 @@ def main():
     args = parser.parse_args()
     results = []
     for mode in ('debug', 'release'):
-        executable = ROOT / 'dist' / f'w5200emu-{mode}' / f'w5200emu-{mode}.exe'
+        executable = ROOT / 'dist' / f'ogygia-{mode}' / f'ogygia-{mode}.exe'
         for task in ('interactive', 'at'):
             output = ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'{mode}-{task}'
             output.mkdir(parents=True, exist_ok=True)

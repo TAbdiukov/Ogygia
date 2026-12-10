@@ -65,7 +65,7 @@ if ($Zig) { $taskClockArguments += @("--zig", $Zig) }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $taskPython -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
+$taskOptions = @("--onedir","--console","--name","ogygia-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
                  "--collect-submodules","ot715","--collect-submodules","ot756","--collect-submodules","w5200",
                  "--collect-submodules","phoneemu",
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
@@ -102,7 +102,7 @@ if ($taskIncludeClock) {
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
 & $taskPython -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$taskPackage = Join-Path $taskStageDist "w5200emu-$Mode"
+$taskPackage = Join-Path $taskStageDist "ogygia-$Mode"
 if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"))) {
     throw "Generated package is missing the selected native hook library"
 }
@@ -120,7 +120,7 @@ if ($taskIncludeClock) {
 }
 & $taskPython scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$taskExecutable = Join-Path $taskPackage "w5200emu-$Mode.exe"
+$taskExecutable = Join-Path $taskPackage "ogygia-$Mode.exe"
 if ($SkipRuntimeSelfTest) {
     Write-Output "Staged runtime self-test skipped by request."
 } else {
@@ -147,7 +147,7 @@ Copy-Item -LiteralPath (Join-Path $taskRoot "src/ot756/native/clock_history.c") 
 Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_ot756_clock_history.py") -Destination $taskSourceScripts -Force
 # Compiler discovery is imported by the companion's standalone build script.
 Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_native_hooks.py") -Destination $taskSourceScripts -Force
-$taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
+$taskOutput = Join-Path $taskRoot "dist/ogygia-$Mode"
 if ($NoInstall) {
     # Keep a running installed phone and its saves untouched. The staged
     # directory is a complete portable package; self-tests follow the selected policy.
@@ -161,7 +161,7 @@ $taskObsoleteNative = Move-ObsoleteNativeHook -Package $taskPackage -Installed $
 foreach ($taskItem in Get-ChildItem -LiteralPath $taskPackage -Force) {
     Copy-Item -LiteralPath $taskItem.FullName -Destination $taskOutput -Recurse -Force
 }
-$taskInstalledExecutable = Join-Path $taskOutput "w5200emu-$Mode.exe"
+$taskInstalledExecutable = Join-Path $taskOutput "ogygia-$Mode.exe"
 if ($SkipRuntimeSelfTest) {
     Write-Output "Installed runtime self-test skipped by request."
 } else {
@@ -171,14 +171,14 @@ if ($SkipRuntimeSelfTest) {
 $taskManifest = @{
     mode = $Mode
     package_dir = $taskPackage
-    build_dir = (Join-Path $taskStageWork "w5200emu-$Mode")
+    build_dir = (Join-Path $taskStageWork "ogygia-$Mode")
     spec_dir = $taskStageSpec
     installed_dir = $taskOutput
     obsolete_native_backup = $taskObsoleteNative
     installation_policy = "Merge generated package files; preserve unrelated existing files"
     runtime_self_tests = if ($SkipRuntimeSelfTest) { "skipped" } else { "passed" }
 }
-$taskManifestPath = Join-Path $taskRoot "build/package-staging/latest-$Mode.json"
+$taskManifestPath = Join-Path $taskRoot "build/package-staging/latest-ogygia-$Mode.json"
 $taskManifest | ConvertTo-Json | Set-Content -LiteralPath $taskManifestPath -Encoding UTF8
 Write-Output "Clean package: $taskPackage"
 Write-Output "Installed without deleting user files: $taskOutput"

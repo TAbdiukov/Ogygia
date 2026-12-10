@@ -32,7 +32,7 @@ def main():
     args = parser.parse_args()
     output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('package-local-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
+    executable = ROOT / 'dist' / ('ogygia-' + args.mode) / ('ogygia-' + args.mode + '.exe')
     state = output / 'w5200.nv'
     source_hash = None
     if args.nvram:

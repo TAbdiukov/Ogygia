@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Bundled phone emulator device contract, version 1",
+  "title": "Ogygia device contract, version 1",
   "type": "object",
   "required": ["schema_version", "id", "display_name", "entrypoints", "cpu", "firmware", "memory", "peripherals", "hle", "host_defaults", "documentation"],
   "properties": {

@@ -23,7 +23,7 @@ if (-not (Test-Path -LiteralPath $taskPython -PathType Leaf)) {
 if (-not $OutputRoot) {
     $taskLocalAppData = [Environment]::GetFolderPath("LocalApplicationData")
     if (-not $taskLocalAppData) { throw "Specify an external -OutputRoot." }
-    $OutputRoot = Join-Path $taskLocalAppData "w5200emu/ot208/packages"
+    $OutputRoot = Join-Path $taskLocalAppData "ogygia/ot208/packages"
 }
 $taskOutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 if ($taskOutputRoot.Equals($taskRoot, [StringComparison]::OrdinalIgnoreCase) -or
@@ -88,6 +88,9 @@ function Get-OT208SourceHashes {
 
 Push-Location -LiteralPath $taskRoot
 try {
+    $taskDefinition = Get-Content -LiteralPath (Join-Path $taskRoot "devices/alcatel-ot208/definition.json") -Raw | ConvertFrom-Json
+    $taskTargets = @($taskDefinition.entrypoints.PSObject.Properties.Value) + @($taskDefinition.at_channels.adapter)
+    $taskModules = $taskTargets | ForEach-Object { ($_ -split ':')[0] } | Sort-Object -Unique
     $taskModes = if ($Mode -eq "both") { @("debug", "release") } else { @($Mode) }
     foreach ($taskMode in $taskModes) {
         $taskStage = Join-Path $taskOutputRoot ("{0}-{1}" -f $taskMode, [guid]::NewGuid().ToString("N"))
@@ -97,7 +100,7 @@ try {
         if ($LASTEXITCODE) { throw "Cannot record source revision." }
         $taskWorktreeBefore = @(& git status --porcelain)
         if ($LASTEXITCODE) { throw "Cannot record source worktree state." }
-        $taskName = "w5200emu-$taskMode"
+        $taskName = "ogygia-ot208-$taskMode"
         $taskDist = Join-Path $taskStage "dist"
         $taskWork = Join-Path $taskStage "work"
         $taskSpec = Join-Path $taskStage "spec"
@@ -109,6 +112,11 @@ try {
             "--add-data", ("{0};profiles" -f (Join-Path $taskRoot "profiles/ot208-unlocked.toml")),
             "--recursive-copy-metadata", "py7zr",
             "--distpath", $taskDist, "--workpath", $taskWork, "--specpath", $taskSpec)
+        # The launcher resolves the device's declared entrypoints and serial
+        # adapters dynamically, so the freezer needs their module names.
+        foreach ($taskModule in $taskModules) {
+            $taskOptions += @("--hidden-import", $taskModule)
+        }
         $taskNative = Join-Path $taskRoot "build/native/w5200_native.dll"
         $taskNativeHash = $null
         if (Test-Path -LiteralPath $taskNative -PathType Leaf) {
@@ -123,7 +131,7 @@ try {
         $taskExecutable = Join-Path $taskPackage "$taskName.exe"
         # Reuse the existing generated-launcher-only CFG compatibility operation.
         # This never changes system settings or installed PyInstaller bootloaders.
-        & $taskPython (Join-Path $taskRoot "scripts/configure_windows_launcher.py") $taskMode --package-dir $taskPackage *> (Join-Path $taskStage "launcher-compatibility.log")
+        & $taskPython (Join-Path $taskRoot "scripts/configure_windows_launcher.py") $taskMode --package-dir $taskPackage --ot208 *> (Join-Path $taskStage "launcher-compatibility.log")
         if ($LASTEXITCODE) { throw "OT-208 launcher compatibility configuration failed." }
         if ($taskNativeHash) {
             $taskPackagedNative = Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"
@@ -216,7 +224,7 @@ try {
             scope = "Original-firmware bring-up checkpoint; runtime image external; frame acceptance only when explicitly verified; no completed boot or key acceptance" }
         $taskManifestPath = Join-Path $taskStage "build-manifest.json"
         $taskManifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $taskManifestPath -Encoding UTF8
-        $taskReport = @("# OT-208 Windows $taskMode checkpoint", "",
+        $taskReport = @("# Ogygia OT-208 Windows $taskMode checkpoint", "",
             "Source revision: $taskRevision", "Source changed during packaging: $taskMixed",
             "Executable: $taskExecutable", "Package files with verified hashes: $($taskPackageHashes.Count)",
             "Help smoke: passed", "Firmware smoke: $($taskFirmwareSmoke.result)",
@@ -226,7 +234,7 @@ try {
             "Detailed source hashes, package hashes and evidence paths: build-manifest.json", "")
         $taskReport | Set-Content -LiteralPath (Join-Path $taskStage "build-report.md") -Encoding UTF8
         if ($taskMixed) { Write-Warning "Source changed during packaging; checkpoint_mixed=true. Rebuild at a stable revision." }
-        Write-Output "OT-208 $taskMode package: $taskExecutable"
+        Write-Output "Ogygia OT-208 $taskMode package: $taskExecutable"
         Write-Output "Contents/hash/validation manifest: $taskManifestPath"
     }
 } finally {

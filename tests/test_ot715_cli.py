@@ -601,7 +601,7 @@ def test_direct_ot_stdio_entry_redirects_diagnostics_and_preserves_native_stream
 
     def run(arguments):
         assert arguments is args
-        print('[emulator] diagnostics remain separate')
+        print('[Ogygia] diagnostics remain separate')
         stdio_streams()[1].write('AT\r\r\nOK\r\n')
         return 19
 
@@ -609,7 +609,7 @@ def test_direct_ot_stdio_entry_redirects_diagnostics_and_preserves_native_stream
     assert cli.main(args) == 19
     output = capsys.readouterr()
     assert output.out == 'AT\r\r\nOK\r\n'
-    assert output.err == '[emulator] diagnostics remain separate\n'
+    assert output.err == '[Ogygia] diagnostics remain separate\n'
 
 
 def test_gui_failed_cable_detach_retains_attached_profile_and_endpoint(lifecycle, monkeypatch):
