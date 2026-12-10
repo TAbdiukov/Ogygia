@@ -11,7 +11,8 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME
-from .screen_palettes import SCREEN_PALETTES, palette_swatches, tint_lcd
+from .screen_palettes import (SCREEN_PALETTES, load_palette_preference, palette_preference_path,
+                              palette_swatches, save_palette_preference, tint_lcd)
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
@@ -105,7 +106,7 @@ class SharedPhoneWindow:
     HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
     PALETTE_COLUMNS = 4
-    PALETTE_CELL = (76, 80)
+    PALETTE_CELL = (64, 65)
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
@@ -133,7 +134,11 @@ class SharedPhoneWindow:
         self._screenshot_key_held = False
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
-        self.screen_palette = host_settings.get('screen_palette', spec.default_screen_palette)
+        self._palette_preference = palette_preference_path(spec.device_id) if spec.device_id else None
+        self.screen_palette = host_settings.get('screen_palette')
+        if self.screen_palette is None:
+            saved = load_palette_preference(self._palette_preference) if self._palette_preference else None
+            self.screen_palette = saved or spec.default_screen_palette
         self._palette_preview = None
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
@@ -980,6 +985,11 @@ class SharedPhoneWindow:
         self.screen_palette = palette
         self._preview_screen_palette(None)
         self.dirty = True
+        if self._palette_preference is not None:
+            try:
+                save_palette_preference(self._palette_preference, palette)
+            except OSError as error:
+                self.set_notice(f"Cannot remember palette: {error}")
 
     def _edit_scale(self):
         self.scale_editing = True
@@ -1793,7 +1803,7 @@ class SharedPhoneWindow:
         title = self.small.render('LCD palette', True, (178, 192, 209))
         self.screen.blit(title, (panel.left + 12, panel.top + 9))
         for name, rect in self.palette_buttons.items():
-            tile = pg.Rect(rect.centerx - 26, rect.top + 3, 52, 52)
+            tile = pg.Rect(rect.centerx - 22, rect.top + 3, 44, 44)
             swatch = tile.inflate(-8, -8)
             selected = name == self.screen_palette
             previewed = name == self._palette_preview
@@ -1810,7 +1820,7 @@ class SharedPhoneWindow:
                 outline = (238, 242, 249) if previewed else (143, 180, 248)
                 pg.draw.rect(self.screen, outline, tile, 2, border_radius=8)
             label = self.palette_font.render(SCREEN_PALETTES[name][0], True, (242, 244, 248))
-            self.screen.blit(label, label.get_rect(midtop=(rect.centerx, tile.bottom + 6)))
+            self.screen.blit(label, label.get_rect(midtop=(rect.centerx, tile.bottom + 4)))
 
     def _draw_save_states(self, section, focused):
         pg = self.pg

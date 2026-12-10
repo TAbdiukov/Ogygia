@@ -48,7 +48,9 @@ that field to retain the device default or set it to the desired preference.
 
 Existing LG model preferences for numpad arrangement are retained unless a host
 file or host override explicitly replaces them. Precedence is bundled defaults,
-existing model preferences, host file, then repeated host overrides.
+existing model preferences, host file, then repeated host overrides. A palette
+selected in **Screen** supplies the phone's startup preference between the
+bundled default and any explicit host file or override.
 
 | Setting | Default | Accepted values |
 | --- | --- | --- |

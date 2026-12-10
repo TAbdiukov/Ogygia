@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
+from phoneemu import APP_SLUG
 from phoneemu.display import PixelFormat, ScreenDescriptor
 from phoneemu.savestates import SlotStore
 from phoneemu.screen_palettes import SCREEN_PALETTES, palette_swatches, tint_lcd
@@ -49,6 +50,11 @@ def fixture_display(size=(50, 80)):
     return SimpleNamespace(config={'scale': 2}, frames={'main': SimpleNamespace(image=image, digest='fixture')},
                            screen=lambda name: descriptor if name == 'main' else None,
                            trace=lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
+def use_temporary_host_preferences(tmp_path, monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'host-data'))
 
 
 @pytest.fixture
@@ -200,20 +206,22 @@ def test_palette_swatch_matches_the_four_rendered_intensities(palette):
 
 
 @pytest.mark.parametrize('model,default,background', [
-    ('lg', 'lg-blue', (170, 224, 244)),
-    ('ot715', 'ot715-blue', (117, 159, 239)),
+    ('lg-w5200', 'lg-blue', (170, 224, 244)),
+    ('alcatel-ot715', 'ot715-blue', (117, 159, 239)),
 ])
 def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         model, default, background, tmp_path, monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
-    if model == 'lg':
+    if model == 'lg-w5200':
         from w5200.display import Display, PygameUI
 
         display = Display({'scale': 1, 'startup_logo': False}, tmp_path)
         display.capture(lambda _, size: bytes(size))
         display.capture(lambda _, size: bytes(size), secondary=True)
-        window = PygameUI(display)
+
+        def launch(host_settings=None):
+            return PygameUI(display, host_settings=host_settings)
     else:
         from ot715.display import CANDIDATE_FRAMEBUFFER, OT715Display
         from ot715.input import Keypad
@@ -222,7 +230,12 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         display = OT715Display(tmp_path)
         display.observe_write(CANDIDATE_FRAMEBUFFER, 1)
         display.capture_if_dirty(lambda _, size: bytes(size))
-        window = OT715Window(display, Keypad(), scale=1)
+
+        def launch(host_settings=None):
+            return OT715Window(display, Keypad(), scale=1, host_settings=host_settings)
+
+    preference = tmp_path / 'host-data' / APP_SLUG / model / 'screen-palette.txt'
+    window = launch()
 
     def lcd_background():
         window.present()
@@ -238,6 +251,7 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         pg.event.clear()
         screens = len(display.frames)
         assert window.screen_palette == default
+        assert not preference.exists()
         assert lcd_background() == [background] * screens
 
         click(window.menu_tabs['screen'].center)
@@ -246,7 +260,8 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert post(window, pg.MOUSEMOTION, pos=hover.center) == []
         assert lcd_background() == [(177, 207, 112)] * screens
         assert window.screen_palette == default
-        swatch_pixel = (hover.centerx - 18, hover.centery)
+        assert not preference.exists()
+        swatch_pixel = (hover.centerx - 14, hover.centery - 4)
         assert tuple(window.screen.get_at(swatch_pixel))[:3] == (177, 207, 112)
         assert post(window, pg.MOUSEMOTION, pos=(0, 200)) == []
         assert lcd_background() == [background] * screens
@@ -254,10 +269,12 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         click(window.palette_buttons['amber'].center)
         assert lcd_background() == [(255, 179, 72)] * screens
         assert window.screen_palette == 'amber'
+        assert preference.read_text().strip() == 'amber'
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
         assert lcd_background() == [(255, 255, 255)] * screens
         assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
         assert lcd_background() == [(255, 179, 72)] * screens
+        assert preference.read_text().strip() == 'amber'
 
         click(window.menu_tabs['screen'].center)
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
@@ -267,7 +284,7 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert lcd_background() == [(255, 255, 255)] * screens
         assert not window.host_commands and not window.keymap.pressed
 
-        if model == 'lg':
+        if model == 'lg-w5200':
             window.rebind_display(display, {})
         else:
             window.rebind(display, Keypad())
@@ -278,6 +295,27 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
             assert frame.image.mode == 'L' and frame.image.getpixel((0, 0)) == 255
             with Image.open(tmp_path / f'{name}-latest.png') as capture:
                 assert capture.mode == 'L' and capture.tobytes() == frame.image.tobytes()
+    finally:
+        window.close()
+
+
+    for startup_override, expected in ((None, 'grayscale'), ({'screen_palette': 'green'}, 'green'),
+                                       (None, 'grayscale')):
+        window = launch(startup_override)
+        try:
+            assert window.screen_palette == expected
+        finally:
+            window.close()
+    assert preference.read_text().strip() == 'grayscale'
+    preference.write_bytes(b'\xff')
+
+    window = launch()
+    try:
+        assert window.screen_palette == default
+        pg.event.clear()
+        click(window.menu_tabs['screen'].center)
+        click(window.palette_buttons['green'].center)
+        assert preference.read_text().strip() == 'green'
     finally:
         window.close()
 
@@ -295,6 +333,8 @@ def test_monochrome_format_gives_new_models_the_shared_palettes(ui, layout):
         assert tuple(window.palette_buttons) == tuple(SCREEN_PALETTES)
         assert window.palette_menu_rect.contains(window.palette_buttons['grayscale'])
         assert window.palette_buttons['lg-blue'].top < window.palette_buttons['grayscale'].top
+        assert all(window.palette_font.size(SCREEN_PALETTES[name][0])[0] <= rect.width - 6
+                   for name, rect in window.palette_buttons.items())
     finally:
         window.close()
 

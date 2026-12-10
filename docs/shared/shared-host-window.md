@@ -175,8 +175,9 @@ Host menu shortcuts never emit phone contacts. See
 On devices with a monochrome LCD, **Screen** offers rounded color swatches. Hover or
 use the arrow keys to preview a palette on the live LCD. Click a swatch or
 press Enter to apply it. Esc closes the menu and discards a pending preview.
-The choice lasts for the open window, including phone resets. Set
-`--host-set screen_palette=green` or use a host config for a startup preference.
+Ogygia remembers the applied choice separately for each phone model, including
+across launches. Use `--host-set screen_palette=green` or a host config to
+override the remembered palette at launch.
 See the [palette evidence and RGB values](screen-palettes.md).
 
 - **File** offers **Take screenshot (F12)** alongside opening another ROM

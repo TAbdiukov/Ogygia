@@ -4,9 +4,13 @@ Ogygia applies these palettes to the live monochrome LCDs and user screenshots.
 Firmware display data, automatic frame captures and save states use the original
 grayscale intensities. The W5200 uses the same palette on both LCDs, with two
 intensity levels on its outer display. Use **Screen** to preview or apply an
-alternate palette for the current window. Every supported monochrome phone
-offers the same presets. For a startup preference, set
-`screen_palette` in a host config or pass `--host-set screen_palette=<id>`.
+alternate palette. Every supported monochrome phone offers the same presets.
+Ogygia remembers the selected palette for each model. On Windows, the choice
+is stored under `%LOCALAPPDATA%/ogygia/<machine-id>/screen-palette.txt`.
+A phone uses its default until you apply a palette. An explicit
+`screen_palette` in a host config or `--host-set screen_palette=<id>` takes
+precedence at launch. Applying a palette in **Screen** updates the saved
+choice.
 
 | Palette | Preference ID | Dark pixel | Light background | Basis |
 | --- | --- | --- | --- | --- |
