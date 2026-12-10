@@ -13,7 +13,7 @@ from w5200.trace import Trap
 def shutdown_cli(monkeypatch, tmp_path):
     events = []
     state = SimpleNamespace(result='window_closed', run_error=None, close_error=None,
-                            traces=[], summary=None, session=None, ui=None)
+                            traces=[], summary=None, summary_fields={}, session=None, ui=None)
 
     class Session:
         def __init__(self, firmware, config, output, categories, stop_at):
@@ -38,6 +38,7 @@ def shutdown_cli(monkeypatch, tmp_path):
                 raise state.close_error
             state.summary = {'result': result, 'output_directory': str(tmp_path / 'captures'),
                              'milestone_status': {'first_frame': 'PASS'}}
+            state.summary.update(state.summary_fields)
             return state.summary
 
     class UI:
@@ -68,6 +69,21 @@ def test_window_close_is_success_with_concise_output_and_cleanup(shutdown_cli, c
     assert 'milestone_status' not in output.out
     assert rig.events == ['run', ('session_close', 'window_closed'), 'ui_close']
     assert not rig.traces
+
+
+def test_lg_console_summary_omits_first_key_proofs(shutdown_cli, capsys):
+    rig = shutdown_cli
+    rig.result = 'budget_exhausted'
+    rig.summary_fields = {
+        'milestones': {'key_event': True, 'key_received': True, 'frame_after_key': True},
+        'milestone_status': {'key_event': 'PASS', 'key_received': 'PASS', 'frame_after_key': 'PASS'},
+    }
+    assert rig.invoke(('--headless',)) == 2
+    console = json.loads(capsys.readouterr().out)
+    assert console['milestones'] == {'frame_after_key': True}
+    assert console['milestone_status'] == {'frame_after_key': 'PASS'}
+    assert rig.summary['milestones']['key_event'] and rig.summary['milestones']['key_received']
+    assert rig.summary['milestone_status']['key_event'] == rig.summary['milestone_status']['key_received'] == 'PASS'
 
 
 @pytest.mark.parametrize('message', ['CPU invalid instruction', 'window_closed'])

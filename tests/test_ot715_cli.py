@@ -81,7 +81,8 @@ def lifecycle(monkeypatch, tmp_path):
                             capture_error=None, save_error=None, traces=[], kwargs=None,
                             run_args=None, run_results=[], run_calls=[], ui=None, events=events,
                             window_actions=[], machines=[], serial_ports=[], serial_bridge=None,
-                            serial_open_error=None, serial_close_error=None, on_run=None)
+                            serial_open_error=None, serial_close_error=None, on_run=None,
+                            milestones={'MILESTONE_RESET_VECTOR': True})
     output = tmp_path / 'output'
     state.preferences = tmp_path / 'startup-settings.json'
     monkeypatch.setattr(cli.startup_prefs, 'preference_path', lambda device: state.preferences)
@@ -160,7 +161,7 @@ def lifecycle(monkeypatch, tmp_path):
 
         def snapshot(self):
             events.append('snapshot')
-            return {'machine': 'alcatel-ot715', 'milestones': {'MILESTONE_RESET_VECTOR': True}}
+            return {'machine': 'alcatel-ot715', 'milestones': state.milestones}
 
     class Window:
         def __init__(self, display, keypad, *, scale, sim=None, host_settings=None):
@@ -925,6 +926,15 @@ def test_headless_default_remains_bounded(lifecycle):
     lifecycle.result = 'budget_exhausted'
     assert lifecycle.invoke('--headless') == 2
     assert lifecycle.run_calls == [(10000, {'quantum': None, 'ui': None})]
+
+
+def test_ot715_console_summary_omits_first_ui_key_milestone(lifecycle, capsys):
+    lifecycle.result = 'budget_exhausted'
+    lifecycle.milestones['MILESTONE_FIRST_UI_KEY_EVENT'] = True
+    assert lifecycle.invoke('--headless') == 2
+    console = json.loads(capsys.readouterr().out)
+    assert console['milestones'] == {'MILESTONE_RESET_VECTOR': True}
+    assert lifecycle.summary()['milestones'] == lifecycle.milestones
 
 
 def test_explicit_unlimited_headless_run_stops_at_native_milestone(lifecycle):

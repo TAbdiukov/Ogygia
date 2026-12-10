@@ -2,6 +2,7 @@ import argparse
 import json
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
+from phoneemu.trace import is_console_milestone
 from .config import load_config
 from .timing import normalize_tick_hz
 from .trace import Trap
@@ -153,7 +154,14 @@ def _main(argv=None):
                     if result=='window_closed' and status==0:
                         print(f'[{APP_NAME}] {APP_NAME} closed. Session files: '+result_summary['output_directory'],flush=True)
                     else:
-                        print(json.dumps(result_summary,indent=2))
+                        console_summary = result_summary.copy()
+                        for field in ('milestones', 'milestone_status'):
+                            if field in console_summary:
+                                console_summary[field] = {
+                                    name: value for name, value in console_summary[field].items()
+                                    if is_console_milestone(name)
+                                }
+                        print(json.dumps(console_summary, indent=2))
         except (Trap,ValueError,OSError) as error:
             print(f'[{APP_NAME}] Runtime cleanup failed: '+str(error),flush=True)
             status=1

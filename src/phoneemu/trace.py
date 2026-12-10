@@ -13,6 +13,12 @@ _HEX_FIELDS = {
 }
 _HEX_SUFFIXES = ('_addr', '_address', '_base', '_cpsr', '_entry', '_lr',
                  '_pc', '_pointer', '_ptr', '_sp', '_spsr', '_tcb')
+_TRACE_ONLY_MILESTONES = ('MILESTONE_FIRST_UI_KEY_EVENT', 'key_event', 'key_received')
+
+
+def is_console_milestone(name):
+    """Select milestones for live console output and terminal summaries."""
+    return name not in _TRACE_ONLY_MILESTONES
 
 
 def _console_value(field, value):
@@ -30,6 +36,9 @@ def _console_value(field, value):
 
 def print_trace_event(category, event, fields):
     """Format a console event without changing its structured trace fields."""
+    if (event == 'milestone' and fields.get('passed') is True
+            and not is_console_milestone(fields.get('name'))):
+        return
     print(f"[{category}] {event} {json.dumps(_console_value(None, fields))}", flush=True)
 
 

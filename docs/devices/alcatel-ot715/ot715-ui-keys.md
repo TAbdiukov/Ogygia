@@ -27,6 +27,8 @@ a milestone or trap. The optional `keypad` trace records `ui_key_consumed`
 and the first occurrence of each unmatched reason. Snapshot counters record
 validated observations. `close()` removes the observer's owned hook.
 
+The first-key milestone appears in the diagnostic trace and summary file.
+
 This milestone proves that original UI firmware consumed a key. It does not
 prove a menu response: native input policy can still suppress an action.
 Actual callback return at `03DF10A0`, view changes and subsequent frames are

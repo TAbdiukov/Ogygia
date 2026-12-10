@@ -27,6 +27,10 @@ Keep essential unknown behavior diagnostic. Document compatibility behavior
 in the relevant device guide, with separate evidence for native observations,
 inferences, and explicitly virtual inputs.
 
+Show the first verified UI key as a console milestone only during initial
+device bring-up, while validating native input. Once that path is verified,
+keep the milestone in diagnostic artifacts and omit it from console output.
+
 ## Device guides
 
 - [LG W5200](docs/devices/lg-w5200/README.md)

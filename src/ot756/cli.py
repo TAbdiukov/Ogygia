@@ -10,7 +10,7 @@ import time
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
-from phoneemu.trace import Trace
+from phoneemu.trace import Trace, is_console_milestone
 from . import boot_progress, java_exceptions, startup_settings
 from .machine import MILESTONES, OT756Machine
 from .profile import load_profile, load_runtime_profile
@@ -330,8 +330,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 manifest['limitations'][0] = ('Native M3 causal scenario only; focused IRQ contracts/G1 remain separate; '
                     'no reset-to-Home, interactive keypad, game or native settings persistence pass')
         (output / 'run-manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf8')
+        console_milestones = [name for name in observed if is_console_milestone(name)]
         print(json.dumps(dict(machine=machine.model_id, result=result, exit_status=status,
-                              observed_milestones=observed, output=str(output)), indent=2))
+                              observed_milestones=console_milestones, output=str(output)), indent=2))
         if host_window is not None and host_window['open_firmware_path']:
             # Retire this window/trace before the shared host launches another image.
             trace.close()

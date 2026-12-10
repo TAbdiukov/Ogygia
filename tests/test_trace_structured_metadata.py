@@ -26,6 +26,23 @@ def test_console_formats_addresses_and_registers_without_changing_trace_data(tmp
         registers=['0x00000000', '0x00001234'])
 
 
+def test_first_ui_key_success_stays_in_trace_but_skips_console(tmp_path, capsys):
+    hidden = ('MILESTONE_FIRST_UI_KEY_EVENT', 'key_event', 'key_received')
+    other_name = 'MILESTONE_FIRST_KEYPAD_IRQ'
+    trace = Trace(tmp_path)
+    try:
+        for name in (*hidden, other_name):
+            trace('assertion', 'milestone', name=name, passed=True)
+        trace('assertion', 'milestone', name=hidden[0], passed=False)
+    finally:
+        trace.close()
+    rows = [json.loads(line) for line in (tmp_path / 'trace.jsonl').read_text().splitlines()]
+    assert [row['name'] for row in rows] == [*hidden, other_name, hidden[0]]
+    prefix = '[assertion] milestone '
+    console = [json.loads(line.removeprefix(prefix)) for line in capsys.readouterr().out.splitlines()]
+    assert console == [dict(name=other_name, passed=True), dict(name=hidden[0], passed=False)]
+
+
 def test_real_ot208_queue_task_metadata_can_be_logged_and_rate_limited(tmp_path):
     trace = Trace(tmp_path)
     try:
