@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
+from ot715.display_views import VOICE_MEMO_VIEW, display_view, native_view_id
+from ot715.startup_settings import arm
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -40,6 +42,47 @@ class ReadOnlyView:
 
     def u32(self,address):
         return int.from_bytes(self.read(address,4),'little')
+
+
+def test_native_voice_memo_record_uses_warning_and_returns_to_tools(firmware, tmp_path):
+    args = SimpleNamespace(firmware=firmware, config=None, sound_diagnostics=None,
+                           quantum=None, nvram=tmp_path / 'phone.nv', trace='dsp',
+                           host_config=None, host_set=['timing_mode=deterministic'],
+                           max_quanta=25_000, timeout=240)
+    run = tool.Run(args, tmp_path / 'voice-memo')
+    machine = run.machine
+    success = False
+    try:
+        arm(machine, 'optimized-first')
+        run.boot_home()
+        for index in range(4):
+            run.contact('down', f'carousel-tools-{index + 1}')
+        run.contact('select', 'tools')
+        run.choose_menu_entry(23, 'voice-memo')
+
+        def memo_open():
+            return native_view_id(machine) == VOICE_MEMO_VIEW
+
+        run.until(memo_open, 'voice-memo-visible')
+        assert display_view(machine) == 'Voice memo'
+        for attempt in range(2):
+            run.contact('select', f'record-{attempt}')
+            run.until(lambda: native_view_id(machine) == 0x018E, f'warning-{attempt}')
+            run.contact('select', f'dismiss-warning-{attempt}')
+            run.until(memo_open, f'voice-memo-return-{attempt}')
+        run.contact('back', 'back-to-tools')
+        run.until(lambda: display_view(machine) == 'Tools', 'tools-visible')
+        rows = map(json.loads, machine.sound_diagnostics.log_path.read_text(encoding='utf8').splitlines())
+        recording = [row for row in rows if row['kind'] == 'voice_memo_record']
+        assert [row['native_error_status'] for row in recording] == [1, 1]
+        success = True
+    finally:
+        run.close(success=success)
+    trace = (run.output / 'trace.jsonl').read_text(encoding='utf8')
+    packets = [row['packet'] for row in map(json.loads, trace.splitlines())
+               if row['event'] == 'mailbox_transaction']
+    assert packets  # The native startup DSP traffic was observed.
+    assert all(packet[0] != 0x030C for packet in packets)
 
 
 def home_view():

@@ -57,6 +57,23 @@ original cached-level consumer. Format1's ramp flag is zero; this path does not
 require the unknown170F ramp delay. Other unsupported properties from the
 checked property caller still decline; unproved callers remain strict.
 
+## Voice memo recording
+
+Tools entry `23` opens native view `0x0127` (**Voice memo**). With
+`--no-sound-diagnostics`, Record opens the speaking prompt and the original callback
+`03CD5794` queues template `0x14` through `0x1405C`. The ARM transmitter then
+writes halfwords `030C 0000 FFFF` to the sparse DSP mailbox and publishes
+its header at `0x6022`. Continuing that transfer in isolation leaves the
+prompt waiting and exposes additional unsupported DSP and RF operations.
+
+The default sound policy guards the verified Voice memo caller of
+`03DD51DA`, including the bound view, native UI task, stack and request
+pointers. It selects the routine's original failure return before allocating
+the recording request. The caller consumes status `1` and draws
+**Service not available !**. Dismissing the warning returns to Voice memo,
+and Back returns to Tools. The emulator supplies no recording samples or
+DSP replies. `sound-errors.jsonl` records the declined request.
+
 ## Startup and later SEQ allowance
 
 The public request contains encoded file ID `90A3A307`, source-kind1, format1,

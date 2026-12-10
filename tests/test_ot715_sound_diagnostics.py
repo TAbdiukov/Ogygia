@@ -402,7 +402,7 @@ def test_state_reconstructs_host_only_logging_hooks_and_rejects_policy_mismatch(
         clone = load_state(machine, path)
         assert clone.sound_diagnostics is not manager
         assert clone.sound_diagnostics.declined == 0 and not clone.sound_diagnostics.repeats
-        assert len(clone.sound_diagnostics.hooks) == 5
+        assert len(clone.sound_diagnostics.hooks) == 6
         assert clone.sound_diagnostics.log_path.parent == clone.display.output_dir
         strict = OT715Machine(firmware, output_dir=tmp_path / 'strict',
             profile=replace(machine.profile, sound_diagnostics=False),

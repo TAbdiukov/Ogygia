@@ -12,7 +12,9 @@ import os
 from pathlib import Path
 
 from phoneemu.errors import Trap
+from .display_views import VOICE_MEMO_VIEW, native_view_id
 from .factory_resources import EXPECTED_SHA256
+from .text_targets import BOUND_ROOT, _ram
 
 
 class SoundDiagnostics:
@@ -21,10 +23,12 @@ class SoundDiagnostics:
     STREAM_PC, STREAM_ERROR = 0x03C05934, 0x03C05952
     ARRAY_PC, ARRAY_ERROR = 0x03C058AC, 0x03C058AE
     VOLUME_PC, VOLUME_ERROR = 0x03C05A12, 0x03C05A16
+    RECORD_PC, RECORD_ERROR = 0x03DD51F6, 0x03DD54E6
     KEY_CALLERS = (0x03C0A543, 0x03C0A8AD, 0x03C0A993)
     TONE_CALLERS = (0x03C05873, 0x03D19A07)
     STREAM_CALLER = 0x03D19AA5
     ARRAY_CALLER, VOLUME_CALLER = 0x03D19B0B, 0x03D19CB9
+    RECORD_CALLER = 0x03D89DF3
     STARTUP_FILE = 0x90A3A307
     MAX_LOG_BYTES, LOG_BACKUPS, MAX_REPEAT_KEYS = 1024 * 1024, 4, 256
     RANGES = (
@@ -35,6 +39,7 @@ class SoundDiagnostics:
         (0x03C0A524, 0x03C0A548), (0x03C0A898, 0x03C0A8B4),
         (0x03C0A97C, 0x03C0A9A0), (0x03D199DC, 0x03D19ACE),
         (0x03D19AD2, 0x03D19B34), (0x03D19C94, 0x03D19CD8),
+        (0x03D89D36, 0x03D89E18), (0x03DD51DA, 0x03DD550C),
         # Original startup file identity and its original score remain checked.
         (0x03B3DE30, 0x03B3DE70), (0x03B3DF68, 0x03B3DFA0),
         (0x03AFB644, 0x03AFB710), (0x03AFB710, 0x03AFB750),
@@ -57,7 +62,8 @@ class SoundDiagnostics:
         self.declined = self.startup_allowed = 0
         self.hooks = [machine._code_hook(callback, pc) for callback, pc in (
             (self.key, self.KEY_PC), (self.tone, self.TONE_PC), (self.stream, self.STREAM_PC),
-            (self.array, self.ARRAY_PC), (self.volume, self.VOLUME_PC))]
+            (self.array, self.ARRAY_PC), (self.volume, self.VOLUME_PC),
+            (self.record, self.RECORD_PC))]
 
     def validate(self):
         if self.policy is not True or self.machine.profile.sound_diagnostics is not True:
@@ -68,21 +74,23 @@ class SoundDiagnostics:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 diagnostic sound original code/resource changed at {address:#010x}')
 
-    def _context(self, address, callers, pushed_words):
+    def _context(self, address, callers, pushed_words, *, local_bytes=0):
         machine, cpu = self.machine, self.machine.cpu
         if cpu.reg(14) not in callers:
             return None  # Unproved callers retain the original strict path.
         self.validate()
         stack = cpu.reg(13)
-        if (cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != address or stack & 3
-                or machine.u32(stack + 4 * (pushed_words - 1)) != cpu.reg(14)):
+        frame_size = local_bytes + 4 * pushed_words
+        if cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != address or stack & 3:
             raise Trap('OT715 diagnostic sound requires its original native API prologue/caller')
         current = machine.u32(0x25D4)
         task = next((row for row in machine.tasks if row['tcb'] == current), None)
         if (task is None or machine.u32(current + 0x18) != task['stack_base']
                 or machine.u32(current + 0x1C) != task['stack_size']
-                or not task['stack_base'] <= stack <= task['stack_base'] + task['stack_size'] - pushed_words * 4):
+                or not task['stack_base'] <= stack <= task['stack_base'] + task['stack_size'] - frame_size):
             raise Trap('OT715 diagnostic sound requires its original created task stack')
+        if machine.u32(stack + frame_size - 4) != cpu.reg(14):
+            raise Trap('OT715 diagnostic sound requires its original native API prologue/caller')
         return task
 
     def _bytes(self, address, amount):
@@ -272,6 +280,24 @@ class SoundDiagnostics:
         self._decline('volume_ramp', task, values,
             'Volume-ramp factory timing170F is unknown; decline before event190F allocation',
             0x10004402, self.VOLUME_ERROR)
+
+    def record(self, uc, address, size, data):
+        task = self._context(address, (self.RECORD_CALLER,), 9, local_bytes=0x154)
+        if task is None:
+            return
+        machine = self.machine
+        stack = machine.cpu.reg(13)
+        context = machine.u32(BOUND_ROOT + 8)
+        if (task['entry'] != 0x03DF07DD or task['handle'] != 7
+                or native_view_id(machine) != VOICE_MEMO_VIEW or not _ram(context, 0x119, 4)
+                or tuple(machine.u32(stack + offset) for offset in range(0x154, 0x164, 4))
+                != (context + 0x114, context + 0x108, context, 0)
+                or machine.u32(stack + 0x13C) != 1):
+            raise Trap('OT715 diagnostic recording requires its original Voice memo request')
+        # The native return block uses the initialized failure status. The
+        # Record caller displays Service not available before taking ownership.
+        self._decline('voice_memo_record', task, dict(context=context, view=VOICE_MEMO_VIEW),
+            'Microphone recording is unavailable in the emulated DSP', 1, self.RECORD_ERROR)
 
     def snapshot(self):
         return dict(enabled=True, declined=self.declined, startup_allowed=self.startup_allowed,

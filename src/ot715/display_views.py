@@ -4,12 +4,14 @@ from .text_targets import BOUND_ROOT, VIEW_DEPTH, _ram
 
 
 ACTIVE_VIEW = BOUND_ROOT + 12
+VOICE_MEMO_VIEW = 0x0127
 VIEW_NAMES = {
     0x0006: 'Startup animation',
     0x0008: 'Insert SIM / SOS',
     0x0019: 'Home',
     0x00C5: 'Main menu',
     0x010D: 'Languages',
+    VOICE_MEMO_VIEW: 'Voice memo',
 }
 
 
@@ -33,7 +35,7 @@ def _menu_name(machine):
     return 'Native menu 0x00C7'
 
 
-def display_view(machine):
+def native_view_id(machine):
     if machine.firmware.sha256 != GUI_IMAGE_SHA256:
         return None
     depth = machine.read(VIEW_DEPTH, 1)[0]
@@ -42,8 +44,12 @@ def display_view(machine):
     descriptor = machine.u32(ACTIVE_VIEW)
     if not _ram(descriptor, 4, 4):
         return None
-    view = int.from_bytes(machine.read(descriptor, 2), 'little')
+    return int.from_bytes(machine.read(descriptor, 2), 'little')
+
+
+def display_view(machine):
+    view = native_view_id(machine)
     if view == 0x00C7:
         return _menu_name(machine)
-    if view < 0x0FFF:
+    if view is not None and view < 0x0FFF:
         return VIEW_NAMES.get(view, f'Native view 0x{view:04X}')

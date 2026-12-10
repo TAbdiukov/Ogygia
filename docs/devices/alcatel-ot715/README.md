@@ -109,6 +109,10 @@ The Tools and Settings labels also use the native list entries because both
 lists share one view ID. Unidentified views appear by ID. Redrawing the
 current view does not produce another notice.
 
+**Tools → Voice memo → Record** shows the phone's **Service not available !**
+warning under the default sound policy. Dismiss it to return to Voice memo.
+Microphone capture is unavailable. [Sound diagnostics](ot715-sound-diagnostics.md#voice-memo-recording)
+
 **Enable Cyberpoint game** is in the **Hacks** section above **Save states** in
 the **Emulation** menu. It adds the embedded game to Games and starts off.
 Changing it restarts the phone and retains storage.
