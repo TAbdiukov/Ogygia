@@ -72,7 +72,7 @@ Complete save states retain their stored policy.
 
 Use `--sim` to boot with the local NTS test card. In the unlocked window,
 **SIM → Insert SIM / Eject SIM (F9)** restarts the phone with the chosen card
-state. **SIM → Start without SIM…** explains the recommended no-card startup.
+state. **SIM → Why start without a SIM?** explains the recommended no-card startup.
 A `[sim]` section or `--operator-name` sets the card's identity. Pass `--config FILE.json` or
 `FILE.toml`, followed by any `--set key=value` overrides. To see interfaces
 without loading firmware, run `python run.py --machine alcatel-ot208 --at-list-channels`.
@@ -87,7 +87,7 @@ requests. [Clock domains](clock-domain-evidence.md) · [HLE access](hle-access.m
 
 ## Controls and host features
 
-**SIM → Start without SIM…** explains the native **Insert SIM → Enter**
+**SIM → Why start without a SIM?** explains the native **Insert SIM → Enter**
 route. **Phone → Change language…** shows the native English selection.
 [No-SIM instructions](no-sim-instructions.md) · [Language instructions](language-instructions.md)
 

@@ -47,7 +47,7 @@ remain separate from real physical-key acceptance.
 The **SIM** menu offers **Insert SIM** or **Eject SIM** for unlocked ALNL1
 sessions with the local SIM startup profile. F9 toggles the same selection.
 The phone restarts using the configured local test card or no-card profile.
-The menu also contains [Start without SIM…](no-sim-instructions.md), including
+The menu also contains [Why start without a SIM?](no-sim-instructions.md), including
 on the locked image where insertion and ejection are disabled. The **Phone**
 menu contains [Change language…](language-instructions.md). Both guides use
 the scrollable text dialog and consume host input while open.

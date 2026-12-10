@@ -13,6 +13,9 @@ from typing import Callable, Mapping
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
+_NO_SIM_GUIDE_LABEL = 'Why start without a SIM?'
+
+
 @dataclass(frozen=True)
 class PhoneHackOption:
     """Model-declared, opt-in guest changes exposed by the host menu."""
@@ -1641,7 +1644,8 @@ class SharedPhoneWindow:
                       'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
                       'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
-                      'sim': self.sim_label, 'no_sim': 'Start without SIM…', 'language': 'Change language…'}
+                      'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
+                      'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
             labels['about'] = 'About…'
             items = self._host_menu_items()
@@ -2004,7 +2008,7 @@ class SharedPhoneWindow:
 
     def _draw_no_sim_help(self):
         paragraphs = tuple(f'{index + 1}. {step}' for index, step in enumerate(self.no_sim_steps))
-        self._draw_info_dialog('Start without SIM · ' + self.spec.title,
+        self._draw_info_dialog(f'{_NO_SIM_GUIDE_LABEL} · {self.spec.title}',
                                'Use the phone\'s own keypad.', paragraphs,
                                self.language_help_rect, self.language_close_rect)
 

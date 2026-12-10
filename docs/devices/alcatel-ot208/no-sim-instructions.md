@@ -14,7 +14,7 @@ For interactive use:
 .\.venv\Scripts\python.exe run.py --machine alcatel-ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked-interactive.toml --window
 ```
 
-**SIM → Start without SIM…** displays the short guide in the shared window.
+**SIM → Why start without a SIM?** displays the short guide in the shared window.
 If the local test card is inserted, choose **SIM → Eject SIM (F9)** to restart
 the unlocked phone without it. Opening the guide leaves the running phone
 alone. Instructions are bundled in

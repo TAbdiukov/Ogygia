@@ -195,7 +195,7 @@ Host menu shortcuts never emit phone contacts. See
 - **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
   without a SIM host action omit this menu; an unavailable local card interface
   shows a disabled action. OT-208 applies the selection on a fresh reset and
-  places its **Start without SIM…** guide here.
+  places its **Why start without a SIM?** guide here.
 - **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
   confirmed **Reset NVRAM…** for LG, OT-715 and OT-756; OT-208 reports those
   actions as unavailable. Import/export use a platform file
