@@ -7,7 +7,7 @@ retain their complete committed poll/wake path.
 """
 from unicorn import arm_const
 
-from .dsp import DspControl
+from .dsp import DspControl, packed_frame_components
 from .frame_timer import FrameTimer
 from .factory_resources import EXPECTED_SHA256, EXPECTED_SIZE
 
@@ -17,8 +17,7 @@ _TIMER_READ = FrameTimer.read
 
 class DspReadCache:
     BASE = 0x06000000
-    CLOCK_ADDRESSES = (DspControl.FRAME_COUNTER_LOW, DspControl.FRAME_COUNTER_HIGH,
-                      DspControl.FRAME_T1, DspControl.FRAME_T2, DspControl.FRAME_T3)
+    CLOCK_ADDRESSES = (DspControl.FRAME_COUNTER_LOW, DspControl.FRAME_COUNTER_HIGH) + DspControl.FRAME_COMPONENTS
     ACTION_ADDRESSES = (FrameTimer.ACTION_COUNT_LOW, FrameTimer.ACTION_COUNT_HIGH)
     ACTION_SITES = {FrameTimer.ACTION_COUNT_LOW: (0x8808, 0x880C),
                     FrameTimer.ACTION_COUNT_HIGH: (0x880A,)}
@@ -60,11 +59,10 @@ class DspReadCache:
         dsp = self.machine.dsp
         read = getattr(dsp, 'read', None)
         frames = dsp.ticks // dsp.phase_ticks // 8
-        # Keep the original lazy rollover trap at the read, not at slice entry.
         if (getattr(read, '__func__', None) is not _DSP_READ
                 or getattr(read, '__self__', None) is not dsp
-                or frames >= 1326 * 2048 or any(self.machine.devices._device(address, 2) is not dsp
-                                       for address in self.CLOCK_ADDRESSES)):
+                or any(self.machine.devices._device(address, 2) is not dsp
+                       for address in self.CLOCK_ADDRESSES)):
             self.cache.invalidate_scalar_reads()
             self._published = {}
             self._value_inputs = None
@@ -102,9 +100,7 @@ class DspReadCache:
             self.cache.resume_scalar_reads()
             self.running = True
             return
-        t2 = frames % 26
-        values = (frames & 0xffff, (frames >> 16) & 0xffff, frames // 1326,
-                  (t2 % 13) | ((t2 // 13) << 4) | ((t2 // 13) << 8), frames % 51)
+        values = (frames & 0xffff, (frames >> 16) & 0xffff) + packed_frame_components(frames)
         published = dict(zip(self.CLOCK_ADDRESSES, values))
         if action_owned:
             published[FrameTimer.ACTION_COUNT_LOW] = (

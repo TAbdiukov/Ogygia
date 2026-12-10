@@ -12,6 +12,9 @@ from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
+PACKED_FRAME_PERIOD = 1326 * 2048
+
+
 def enable(device):
     device.write(device.FRAME_CONFIG, 2, 0x60)
     device.write(device.CONTROL, 2, 1)
@@ -179,9 +182,13 @@ def test_native_programmer_consumes_queue_dirty_flag_and_programs_real_countdown
     assert machine.read(0xBA6E, 0x58) == code_before == raw[0x512BF6:0x512C4E]
 
 
-@pytest.mark.parametrize('frames', [0, 12, 13, 25, 26, 50, 51, 1325, 1326, 1326 * 2048 - 1])
+@pytest.mark.parametrize('frames', [
+    0, 12, 13, 25, 26, 50, 51, 1325, 1326, PACKED_FRAME_PERIOD - 1,
+    PACKED_FRAME_PERIOD, PACKED_FRAME_PERIOD + 1, PACKED_FRAME_PERIOD + 1326,
+    2 * PACKED_FRAME_PERIOD, 1 << 32,
+])
 @pytest.mark.parametrize('entry', [0x55A2, 0x56E2])
-def test_native_packed_frame_reader_reconstructs_the_same_abstract_count(firmware, frames, entry):
+def test_native_packed_frame_reader_reconstructs_the_wrapped_count(firmware, frames, entry):
     from unicorn import UC_HOOK_CODE
     raw = firmware.read_bytes()
     machine = CoreMachine(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3),
@@ -206,23 +213,24 @@ def test_native_packed_frame_reader_reconstructs_the_same_abstract_count(firmwar
     machine.cpu.branch(entry | 1)
     assert machine.run(1, quantum=200) == 'returned'
     result = machine.read(output, 12)
+    packed_frames = frames % PACKED_FRAME_PERIOD
     if entry == 0x55A2:
-        assert int.from_bytes(result[:4], 'little') == frames
+        assert int.from_bytes(result[:4], 'little') == packed_frames
         assert result[4] == frames % 51 and result[5] == frames % 26
-        assert int.from_bytes(result[6:8], 'little') == frames // 1326
+        assert int.from_bytes(result[6:8], 'little') == packed_frames // 1326
         assert result[8] == frames % 26  # Explicit same-whole-frame phase policy.
     else:
-        assert int.from_bytes(result[:2], 'little') == frames // 1326
+        assert int.from_bytes(result[:2], 'little') == packed_frames // 1326
         assert result[2:4] == bytes((frames % 26, frames % 51))
         assert result[4:] == bytes(8)
         assert machine.read(0x56E2, 0x3A) == raw[0x50C86A:0x50C8A4]
     assert machine.read(0x55A2, 0x8A) == raw[0x50C72A:0x50C7B4]
 
 
-def test_frame_components_reject_unknown_consumers_rollover_writes_and_widths():
+def test_frame_components_reject_unknown_consumers_writes_and_widths_after_rollover():
     context = dict(pc=0x6242, state='Thumb')
     dsp = DspControl(offline=True, context=lambda: context)
-    dsp.advance(1326 * 8)
+    dsp.advance((PACKED_FRAME_PERIOD + 1326) * 8)
     assert dsp.read(dsp.FRAME_T1, 2) == 1
     context['pc'] = 0xDEAD
     with pytest.raises(Trap, match='unverified consumer'):
@@ -231,9 +239,6 @@ def test_frame_components_reject_unknown_consumers_rollover_writes_and_widths():
     with pytest.raises(Trap, match='unverified consumer'):
         dsp.read(dsp.FRAME_T1, 2)
     context['state'] = 'Thumb'
-    dsp.advance((1326 * 2048 - 1326) * 8)
-    with pytest.raises(Trap, match='rollover relationship'):
-        dsp.read(dsp.FRAME_T1, 2)
     for address in (dsp.FRAME_T1, dsp.FRAME_T2, dsp.FRAME_T3):
         with pytest.raises(Trap, match='read-only'):
             dsp.write(address, 2, 0)

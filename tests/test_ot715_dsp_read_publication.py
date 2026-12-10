@@ -174,7 +174,7 @@ def test_replaced_owner_lookup_is_called_even_when_all_device_inputs_are_unchang
     assert calls == [(address, 2) for address in DspReadCache.ADDRESSES]
 
 
-@pytest.mark.parametrize('guard', ['disabled', 'replay', 'dsp-offline', 'timer-offline', 'rollover'])
+@pytest.mark.parametrize('guard', ['disabled', 'replay', 'dsp-offline', 'timer-offline'])
 def test_guard_failure_then_restoration_cannot_leave_old_interval_authorization(guard):
     machine, adapter, transport, owners, routes = publication_fixture()
     expected = interval(adapter)
@@ -184,15 +184,12 @@ def test_guard_failure_then_restoration_cannot_leave_old_interval_authorization(
         machine.irq_boundary.replaying = True
     elif guard == 'dsp-offline':
         machine.dsp.offline = False
-    elif guard == 'timer-offline':
-        machine.frame_timer.offline = False
     else:
-        machine.dsp.ticks = 1326 * 2048 * 8
+        machine.frame_timer.offline = False
     current = interval(adapter)
     assert current != expected and transport.invalidations
     machine.irq_gate_reads.enabled = machine.dsp.offline = machine.frame_timer.offline = True
     machine.irq_boundary.replaying = False
-    machine.dsp.ticks = 0
     assert interval(adapter) == expected
 
 

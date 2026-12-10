@@ -184,19 +184,21 @@ FN = 1326*T1 + 51*((T3-T2) mod 26) + T3
 
 These extraction widths and arithmetic are **CONFIRMED**. The interpretation
 as GSM frame components is a **STRONG INFERENCE**. The offline device derives
-them from the same abstract FN exposed by `6000/6004`: `T1=FN//1326`,
+them from elapsed abstract frames (`FN`): `T1=(FN//1326) & 07FF`,
 `T2=FN%26`, and `T3=FN%51`. Bits 10:8 of `6038` also feed a second phase field;
 the provisional policy chooses the same whole-frame T2 for that field. This
 phase relationship is **TENTATIVE**, not recovered calibration or electrical
 timing. Only the inspected original Thumb consumer PCs can read the new
 components in the machine; a new consumer stops for investigation.
 
-The relationship between the 11-bit T1 rollover and the existing 32-bit full
-counter has not been established. Component reads stop at FN `1326*2048`,
-rather than silently return inconsistent counters or alter the existing full
-counter's wrap policy. Counter-setting registers such as `602C/6034/603C`
-are outside this addition. No network synchronization or radio scheduling is
-claimed.
+The three components repeat every 2,715,648 abstract frames (`1326*2048`).
+Original `6242` and `63E2` read T1 as a halfword at `06006030` and compare
+the values across the source-zero IRQ. The offline model presents the wrapped
+T1 value to both loads. The Python device and native read cache use the same
+encoding. The separate `6000/6004` register pair carries the low 32 bits of
+the elapsed frame count, and the board clock and deadlines continue across
+packed rollover. Counter-setting registers such as `602C/6034/603C` and
+physical DSP synchronization remain outside this model.
 
 The later display-task event loop reaches original copied reader `56E2`. It
 stable-double-reads `6038` around the other component reads and stores four
@@ -211,10 +213,18 @@ mode, read consumption, independent pending causes, countdown commit/disable,
 bulk versus split time, the disproved `4008` gate assumption, shared DSP clock
 ratios, and rejection of unknown fields and access widths. External-firmware
 tests execute the unmodified `BA6E` programmer and `55A2` packed reader,
-including 13/26/51/1326 boundaries and the last representable T1 frame. A real
-reset integration test observes `03C25346` and stops at `03C253B8`, proving the
+including 13/26/51/1326 boundaries and frames on both sides of T1 rollover.
+The read cache checks the original `6242` load and the independent 32-bit
+counter at their wrap boundaries. A real reset integration test observes
+`03C25346` and stops at `03C253B8`, proving the
 original callback path and unchanged executable NOR bytes. Those native tests
 skip when `OT715_FIRMWARE` is absent; no external firmware is embedded.
+
+A headless replay set the DSP clock six frames before rollover and programmed
+test countdowns through the emulated timer. On both the Python device path
+and native read-cache path, original `6244` stored T1 as 2047 before rollover
+and 0 at frame 2,715,648. The subsequent frame events and T1 reads continued,
+and the original Voice memo menu remained active.
 
 ## Command-service readiness and owned mailbox transport, 2026-10-05
 

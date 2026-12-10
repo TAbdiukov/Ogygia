@@ -113,20 +113,27 @@ def test_every_original_clock_consumer_preserves_cpu_board_and_diagnostics(phone
 
 def test_next_slice_refreshes_counter_and_t1_t2_t3_at_all_relevant_boundaries(phones):
     slow,fast = phones(False),phones(True)
-    sites = COUNTER_SITES + ((DspControl.FRAME_T1,0x56EC),
+    sites = COUNTER_SITES + ((DspControl.FRAME_T1,0x6242),
         (DspControl.FRAME_T2,0x56EA),(DspControl.FRAME_T3,0x56EE))
     for instance in (slow,fast):
         for _,pc in sites:
             prepare(instance,pc)
-    for frames in (0,12,13,25,26,50,51,1325,1326,65535,65536):
+    rollover = 1326 * 2048
+    for frames in (0, 12, 13, 25, 26, 50, 51, 1325, 1326, 65535, 65536,
+                   rollover - 1, rollover, rollover + 1, rollover + 1326,
+                   (1 << 32) - 1, 1 << 32, (1 << 32) + 1):
+        before = fast.dsp_read_cache.fast_reads
         for instance in (slow,fast):
             instance.dsp.advance(frames*8 + 7-instance.dsp.ticks)
             for address,pc in sites:
                 for _ in range(6):
-                    load(instance,address,pc)
+                    value = load(instance,address,pc)
+                    assert instance.pending is None
+                    if address == DspControl.FRAME_T1:
+                        assert value == (frames % rollover) // 1326
         assert observable(fast) == observable(slow)
-    assert fast.dsp_read_cache.fast_reads > 0
-    assert fast.dsp_read_cache._published[DspControl.FRAME_COUNTER_HIGH] == 1
+        assert fast.dsp_read_cache.fast_reads > before
+        assert fast.dsp_read_cache._published[DspControl.FRAME_COUNTER_HIGH] == (frames >> 16) & 0xffff
 
 
 @pytest.mark.parametrize('change', ['code','base','cpsr','unknown-counter-consumer'])
@@ -164,8 +171,9 @@ def test_changed_live_context_falls_back_before_any_new_proof(phones,change,monk
     assert instance.dsp_read_cache.fast_reads == before
 
 
-def test_unknown_component_consumer_and_rollover_keep_original_lazy_traps(phones):
+def test_unknown_component_consumer_still_traps_at_the_read_after_rollover(phones):
     instance = phones()
+    instance.dsp.advance(1326 * 2048 * 8)
     pc = 0x56EC
     operands = prepare(instance,pc)
     instance.memory.write_code(0x5700,instance.read(pc,2))
@@ -175,20 +183,6 @@ def test_unknown_component_consumer_and_rollover_keep_original_lazy_traps(phones
     instance._run_cpu(1)
     assert instance.pending[0] == 'trap' and 'unverified consumer' in instance.pending[1]
     assert instance.dsp_read_cache.fast_reads == 0
-    instance.pending = None
-    instance.dsp.advance(1326*2048*8)
-    # Slice setup itself must not manufacture an eager component read/trap.
-    instance.irq_boundary.running = True
-    instance.irq_gate_reads.begin_slice()
-    instance.dsp_read_cache.begin_slice()
-    try:
-        assert not instance.dsp_read_cache.running and instance.pending is None
-    finally:
-        instance.dsp_read_cache.end_slice()
-        instance.irq_gate_reads.end_slice()
-        instance.irq_boundary.running = False
-    load(instance,DspControl.FRAME_T1,pc,operands)
-    assert instance.pending[0] == 'trap' and 'rollover relationship' in instance.pending[1]
 
 
 def test_status_snapshot_request_and_cooperative_poll_are_never_scalar_values(phones):

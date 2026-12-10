@@ -7,6 +7,18 @@ this device does not execute a DSP or implement radio/network operation.
 from phoneemu.errors import Trap
 
 
+def packed_frame_components(frames):
+    """Encode T1, T2 and T3 from the abstract number of elapsed frames."""
+    # The original readers extract 11 bits of T1. Its rollover period is
+    # divisible by both 26 and 51, so T2 and T3 wrap with the packed counter.
+    t1 = (frames // 1326) & 0x07FF
+    half, low = divmod(frames % 26, 13)
+    # Native T2 is low4 + 13*bit4. Bits10:8 use the same whole-frame phase
+    # in the offline model.
+    packed_t2 = low | (half << 4) | (half << 8)
+    return t1, packed_t2, frames % 51
+
+
 class DspControl:
     POWER_CONTROL = 0x06000800
     POWER_STATUS = 0x06000804
@@ -17,6 +29,7 @@ class DspControl:
     FRAME_T1 = 0x06006030
     FRAME_T2 = 0x06006038
     FRAME_T3 = 0x06006040
+    FRAME_COMPONENTS = (FRAME_T1, FRAME_T2, FRAME_T3)
     FRAME_STATUS = 0x06006028
     FRAME_REQUEST = 0x06006048
     SUPPORTED_REVISION = 0x1043
@@ -201,17 +214,7 @@ class DspControl:
                     raise Trap(f'OT715 frame component has an unverified consumer at '
                                f'{context.get("pc", 0):#010x}, register={address:#010x}')
             frames = self.ticks // self.phase_ticks // 8
-            if frames >= 1326 * 2048:
-                raise Trap('OT715 packed frame counter rollover relationship is not established')
-            if address == self.FRAME_T1:
-                return frames // 1326
-            if address == self.FRAME_T3:
-                return frames % 51
-            t2 = frames % 26
-            # Low4 + 13*bit4 is the exact native T2 decoder. Bits10:8 feed
-            # a second phase-adjusted field; choosing the same whole-frame
-            # phase is TENTATIVE offline timing, not a measured GSM phase.
-            return (t2 % 13) | ((t2 // 13) << 4) | ((t2 // 13) << 8)
+            return packed_frame_components(frames)[self.FRAME_COMPONENTS.index(address)]
         if address == self.FRAME_STATUS:
             return self.frame_word
         if address == self.FRAME_REQUEST:
