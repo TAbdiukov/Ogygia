@@ -221,6 +221,7 @@ def test_locked_window_preserves_limit_message_while_retaining_frame(tmp_path, m
             self.statuses = []
             self.poll_count = 0
             self.closed = False
+            self.has_held_host_contacts = False
             windows.append(self)
 
         def pump(self):

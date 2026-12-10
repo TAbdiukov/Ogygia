@@ -137,6 +137,7 @@ def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, mo
     (None, None, 'optimized-first'),
     ('no-action', None, 'no-action'),
     ('no-action', 'optimized-always', 'optimized-always'),
+    (None, 'original-always', 'original-always'),
 ])
 def test_unlocked_slider_uses_shared_default_and_preserves_overrides(
         tmp_path, monkeypatch, saved_mode, override, expected):
@@ -149,6 +150,14 @@ def test_unlocked_slider_uses_shared_default_and_preserves_overrides(
     armed = []
     monkeypatch.setattr(cli.startup_settings, 'arm',
                         lambda machine, mode, **_: armed.append((machine, mode)))
+    batches = []
+    run_batch = cli._run_window_batch
+
+    def record_batch(machine, interfaces, quantum):
+        batches.append((machine, quantum))
+        return run_batch(machine, interfaces, quantum)
+
+    monkeypatch.setattr(cli, '_run_window_batch', record_batch)
     config = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
     args = arguments(tmp_path, window=True, stop_at='first-frame') + ['--config', str(config)]
     if override is not None:
@@ -159,33 +168,48 @@ def test_unlocked_slider_uses_shared_default_and_preserves_overrides(
     window, = windows
     assert window.optimization_mode == expected
     assert armed == [(machine, expected)]
+    assert batches == [(machine, cli.INTERACTIVE_QUANTUM)]
     assert preference_path.exists() is (saved_mode is not None)
     if saved_mode is not None:
         assert cli.startup_prefs.load_preferences(preference_path) == saved_mode
 
 
-@pytest.mark.parametrize(('window', 'limit', 'expected'), [
-    (True, None, cli.INTERACTIVE_QUANTUM),
-    (True, '0', cli.INTERACTIVE_QUANTUM),
-    (True, '1', 100000),
-    (False, None, 100000),
+@pytest.mark.parametrize(('window', 'limit', 'held', 'expected', 'batched'), [
+    (True, None, False, cli.INTERACTIVE_QUANTUM, True),
+    (True, '0', False, cli.INTERACTIVE_QUANTUM, True),
+    (True, None, True, cli.INTERACTIVE_QUANTUM, False),
+    (True, '1', False, 100000, False),
+    (False, None, False, 100000, False),
 ])
-def test_unlimited_window_uses_short_cooperative_steps(tmp_path, monkeypatch, window, limit, expected):
+def test_unlimited_window_uses_short_cooperative_steps(tmp_path, monkeypatch, window, limit, held, expected, batched):
     stub_machine(monkeypatch, FIRMWARE_SHA256)
-    install_window(monkeypatch, [None, 'close'])
+    def actions():
+        windows[0].has_held_host_contacts = held
+        yield None
+        yield 'close'
+
+    windows = install_window(monkeypatch, actions())
     run = cli.OT208Machine.run
+    run_batch = cli._run_window_batch
     observed = []
+    batches = []
 
     def record(machine, quanta, *, quantum):
         observed.append((quanta, quantum))
         return run(machine, quanta, quantum=quantum)
 
+    def record_batch(machine, interfaces, quantum):
+        batches.append(quantum)
+        return run_batch(machine, interfaces, quantum)
+
     monkeypatch.setattr(cli.OT208Machine, 'run', record)
+    monkeypatch.setattr(cli, '_run_window_batch', record_batch)
     launch = arguments(tmp_path, window=window)
     if limit is not None:
         launch += ['--max-quanta', limit]
     assert cli.main(launch) == 0
     assert observed == [(1, expected)]
+    assert batches == ([expected] if batched else [])
 
 
 def test_ctrl_c_after_trap_preserves_capture_and_closes_session(tmp_path, monkeypatch, capsys):

@@ -1,4 +1,5 @@
 """Host preferences shared by phones with native startup optimizations."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -11,9 +12,12 @@ MODE_LABELS = ('Original firmware defaults every startup', 'No action',
                'Optimized defaults on first startup only', 'Optimized defaults every startup')
 
 
-def report_change(device, setting, previous, value, *, original, captions=None, width=1):
-    """Print an observed startup change with its raw record value."""
-    if previous == value:
+@contextmanager
+def apply_setting(device, setting, previous, value, *, original, captions=None, width=1):
+    """Yield whether to write and report the change after successful application."""
+    changed = previous != value
+    yield changed
+    if not changed:
         return
 
     def display(raw_value):

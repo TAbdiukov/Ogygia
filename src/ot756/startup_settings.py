@@ -4,7 +4,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
 from phoneemu import startup_settings as preferences
-from phoneemu.startup_settings import DEFAULT_MODE, MODES, report_change, restarts_now, validate_mode
+from phoneemu.startup_settings import DEFAULT_MODE, MODES, apply_setting, restarts_now, validate_mode
 from .flash import replace_storage_file
 
 
@@ -184,16 +184,16 @@ class StartupSettings:
     def set(self, selector, size, target, current=None):
         if current is None:
             current = yield from self.read(selector, size)
-        if current == target:
-            return False
-        self.machine.write(self.scratch, target.to_bytes(size, 'little'))
-        status = yield WRITE, (selector, self.scratch, size)
-        if status:
-            raise Trap(f'OT756 startup settings write {selector:#06x} returned {status:#x}')
         mode = self.machine.startup_settings_mode
         name = SETTINGS[selector][0]
-        report_change('OT756', f'{name} ({selector:#06x})', current, target,
-                      original=mode == 'original', captions=VALUE_LABELS.get(selector), width=size)
+        with apply_setting('OT756', f'{name} ({selector:#06x})', current, target, original=mode == 'original',
+                           captions=VALUE_LABELS.get(selector), width=size) as changed:
+            if not changed:
+                return False
+            self.machine.write(self.scratch, target.to_bytes(size, 'little'))
+            status = yield WRITE, (selector, self.scratch, size)
+            if status:
+                raise Trap(f'OT756 startup settings write {selector:#06x} returned {status:#x}')
         self.machine.trace('host', 'startup_setting_queued', mode=mode, selector=selector,
                            previous=current, value=target)
         return True

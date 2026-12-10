@@ -2,7 +2,7 @@
 from unicorn import UC_HOOK_CODE
 
 from phoneemu.errors import Trap
-from phoneemu.startup_settings import report_change, validate_mode
+from phoneemu.startup_settings import apply_setting, validate_mode
 from .variant import UNLOCKED_IMAGE_SHA256, UNLOCKED_VARIANT
 
 
@@ -65,10 +65,10 @@ class StartupSettings:
         optimized = self.mode in OPTIMIZED_MODES
         target = [0, 0] if optimized else [0xFF, 2]
         for offset, old, value in zip(offsets, previous, target):
-            if old != value:
-                m.write(buffer + offset, bytes([value]))
-                name, captions = SETTING_CAPTIONS[offset]
-                report_change('OT208', name, old, value, original=not optimized, captions=captions)
+            name, captions = SETTING_CAPTIONS[offset]
+            with apply_setting('OT208', name, old, value, original=not optimized, captions=captions) as changed:
+                if changed:
+                    m.write(buffer + offset, bytes([value]))
         m.trace('boot', 'startup_settings_applied', mode=self.mode,
                 record=RECORD_ID, previous=previous, value=target)
         self._finish()

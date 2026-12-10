@@ -106,9 +106,9 @@ no additional notice.
 
 The unlocked firmware offers **Emulation → Optimizations** and defaults to
 **Optimized defaults on first startup only**. The optimized presets select
-English, switch **Auto keylock** off and increase the interactive execution
-batch when the user is not holding a phone key.
-[Startup optimizations](startup-optimizations.md)
+English and switch **Auto keylock** off. All unbounded window sessions use
+tuned polling and shorten the batch while a phone key is held.
+[Startup optimizations](startup-optimizations.md) · [Window polling](performance.md#window-execution-batching)
 
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.
 Reset starts a fresh native boot and reloads explicitly configured external

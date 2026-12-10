@@ -8,6 +8,7 @@ import pytest
 
 from ot756 import session, startup_settings as settings
 from ot756.sound_inspection import _Volume
+from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_cli_defaults import window_fixture
 from test_ot756_machine import firmware  # noqa: F401
@@ -203,6 +204,18 @@ def test_optimized_only_replaces_animated_power_media_and_original_restores_exac
     restored, restore_writes, _ = simulate_native_calls('original', applied)
     assert restored == factory | {0x4444: 99}
     assert set(restore_writes) == set(writes) | {0x603B}
+
+
+def test_startup_setting_reports_only_after_native_write_succeeds(capsys):
+    bridge = object.__new__(settings.StartupSettings)
+    bridge.machine = SimpleNamespace(startup_settings_mode='optimized', write=lambda address, data: None)
+    bridge.scratch = 0
+    operation = bridge.set(0x6073, 1, 5, current=0x99)
+    assert next(operation) == (settings.WRITE, (0x6073, 0, 1))
+    assert capsys.readouterr().out == ''
+    with pytest.raises(Trap, match='startup settings write 0x6073 returned 0x1'):
+        operation.send(1)
+    assert capsys.readouterr().out == ''
 
 
 def test_factory_settings_and_assets_match_supported_original_journals(firmware):

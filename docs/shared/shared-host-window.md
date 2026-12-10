@@ -262,6 +262,12 @@ the shared shell. Resets attach a new display/keymap through `rebind_display`;
 adapters whose resets preserve the host session can retain physical-input
 latches and queued release/close events explicitly.
 
+Wrap each startup preset setting change in `phoneemu.startup_settings.apply_setting`.
+Use the yielded flag to skip writes for matching values and keep the scope
+open until the device accepts the write. A setting backed by several records
+can use one scope with the combined values. The scope formats the console
+report after the operation succeeds.
+
 ## Validation history
 
 These records retain the implementation checkpoints and their original scopes.

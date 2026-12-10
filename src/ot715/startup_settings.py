@@ -1,8 +1,10 @@
 """Apply selected startup defaults through the original OT-715 record APIs."""
+from contextlib import nullcontext
+
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
-from phoneemu.startup_settings import report_change, validate_mode
+from phoneemu.startup_settings import apply_setting, validate_mode
 from .display import GUI_IMAGE_SHA256
 from .resources import FLASH_BASE
 
@@ -120,23 +122,25 @@ class StartupSettings:
             if status:
                 raise Trap(f'OT715 startup record {selector:#06x} read returned {status:#x}')
             values[selector] = m.read(self.scratch, len(target)), target
-        for selector, (current, target) in values.items():
-            if current == target:
-                continue
-            m.write(self.scratch, target)
-            status = yield WRITE, (selector, self.scratch, len(target))
-            if status:
-                raise Trap(f'OT715 startup record {selector:#06x} write returned {status:#x}')
-            m.trace('host', 'startup_setting_queued', selector=selector,
-                    previous=current.hex(), value=target.hex())
-            if selector not in INPUT_MODE_RECORDS:
-                name, captions = SETTING_CAPTIONS[selector]
-                report_change('OT715', f'{name} ({selector:#06x})', current, target,
-                              original=self.original, captions=captions)
-        # The firmware initializes this flag before our hook. Refresh it
-        # through the same native setter used when closing the Input mode menu.
-        yield SET_INPUT_FLAG, (int(self.original),)
-        previous = b''.join(values[selector][0] for selector in INPUT_MODE_RECORDS)
-        target = b''.join(values[selector][1] for selector in INPUT_MODE_RECORDS)
-        report_change('OT715', 'Input mode (0x62c5-0x62c7)', previous, target,
-                      original=self.original, captions=INPUT_MODE_CAPTIONS)
+        previous_input = b''.join(values[selector][0] for selector in INPUT_MODE_RECORDS)
+        target_input = b''.join(values[selector][1] for selector in INPUT_MODE_RECORDS)
+        with apply_setting('OT715', 'Input mode (0x62c5-0x62c7)', previous_input, target_input,
+                           original=self.original, captions=INPUT_MODE_CAPTIONS):
+            for selector, (current, target) in values.items():
+                if selector in INPUT_MODE_RECORDS:
+                    scope = nullcontext(current != target)  # Report these records together.
+                else:
+                    name, captions = SETTING_CAPTIONS[selector]
+                    scope = apply_setting('OT715', f'{name} ({selector:#06x})', current, target,
+                                          original=self.original, captions=captions)
+                with scope as changed:
+                    if not changed:
+                        continue
+                    m.write(self.scratch, target)
+                    status = yield WRITE, (selector, self.scratch, len(target))
+                    if status:
+                        raise Trap(f'OT715 startup record {selector:#06x} write returned {status:#x}')
+                    m.trace('host', 'startup_setting_queued', selector=selector,
+                            previous=current.hex(), value=target.hex())
+            # Refresh the flag through the native Input mode menu setter.
+            yield SET_INPUT_FLAG, (int(self.original),)

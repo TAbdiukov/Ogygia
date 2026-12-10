@@ -353,7 +353,6 @@ def _main(argv=None, *, retain_machine=None):
                     startup_mode = startup_prefs.load_preferences(preference_file)
             elif args.startup_settings not in (None, 'no-action'):
                 raise ValueError('Startup optimizations require the verified ALNL1 unlocked profile')
-            running_mode = startup_mode
             protected_inputs = _protected_state_inputs(machine, args)
             if args.storage is not None:
                 from .persistence import OT208PersistentStorage
@@ -452,7 +451,8 @@ def _main(argv=None, *, retain_machine=None):
                                                         **frame.metadata)) + '\n')
                     saved_frames += 1
             budget = args.max_quanta if args.max_quanta is not None else (0 if window else 1000)
-            quantum = min(profile.quantum, INTERACTIVE_QUANTUM) if window and not budget else profile.quantum
+            unbounded_window = window is not None and not budget
+            quantum = min(profile.quantum, INTERACTIVE_QUANTUM) if unbounded_window else profile.quantum
             completed = resets = 0
             stopped = False
             diagnostic = None
@@ -624,7 +624,7 @@ def _main(argv=None, *, retain_machine=None):
                             window.set_notice(f'Reset failed: {error}', timeout=None)
                             continue
                         profile, automatic_profiles = next_profile, next_automatic_profiles
-                        startup_mode = running_mode = next_mode
+                        startup_mode = next_mode
                         if selection is not None:
                             window.set_optimization_mode(startup_mode)
                         previous_machine = machine
@@ -666,8 +666,7 @@ def _main(argv=None, *, retain_machine=None):
                         time.sleep(0.02)
                         continue
                 try:
-                    if (window and not budget and running_mode in startup_settings.OPTIMIZED_MODES
-                            and not window.has_held_host_contacts):
+                    if unbounded_window and not window.has_held_host_contacts:
                         result = _run_window_batch(machine, interfaces, quantum)
                     else:
                         result = machine.run(1, quantum=quantum)
