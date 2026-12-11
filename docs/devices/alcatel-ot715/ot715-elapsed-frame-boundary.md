@@ -48,6 +48,35 @@ timer reads, DSP deadlines and SIM byte-consumption boundaries. Captures and
 machine-readable causal proof are ignored under
 `artifacts/devices/alcatel-ot715/startup-scenes-current-20261005/`.
 
+## Shutdown with an unread frame cause
+
+A realtime-policy replay from reset with the external KK188451 image and a
+held physical C contact reproduced the shutdown failure with no SIM.
+At phase 17,391 the frame cause was pending, the native IRQ gate depth was
+two, and the next frame edge was one board phase away. The original serial
+loads at `03C1BBE0/6` read zero while the `E0 00` transfer was due at phase
+17,392. The firmware exhausted its software timeout, then the original
+`03CF105E/60` delay kept reading the same free-counter value at `0600D000`
+until the emulator trapped. The reported `BA04` is likewise the exact
+counter sample at phase 33,719, also one phase before a frame edge.
+
+The pacer can now cross that single edge after a committed load proves
+that one of those two native loops needs board time. The serial case
+requires the active transfer, matching native byte count and a live timeout.
+The counter case requires equal consecutive samples within the original
+rollover-aware wait bounds. Both use the original Thumb instructions from
+the supported image. Normal deadline limits remain in force and the
+existing frame cause coalesces through the ordinary latch. The native
+comparisons, timeout, IRQ gates and final power command still execute.
+The elapsed phase follows the existing virtual board clock policy.
+
+A firmware-backed regression reproduces the `BA04` trap before the fix and
+now reaches the committed power-off instruction at the next phase. The
+original serial loop is also checked with a CPU budget ending exactly on
+the observed load and with a budget reaching its successor hook. The
+fresh no-SIM replay completes the serial transfer and powers off at
+`03C0B294`, phase 17,393.
+
 ## Repeated startup artwork
 
 A separate passive fresh reset showed one original startup-score request, then

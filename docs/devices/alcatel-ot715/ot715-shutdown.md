@@ -4,6 +4,8 @@ The [28 October shared-setup regression repair](shutdown-regression-2026-10-28.m
 restores the current physical Home/no-SIM shutdown routes after newer file
 prestart observers incorrectly claimed queued key and later wake setups.
 The earlier terminal-protocol evidence below retains its original scope.
+The [realtime frame-boundary repair](ot715-elapsed-frame-boundary.md#shutdown-with-an-unread-frame-cause)
+covers the serial and free-counter waits that can otherwise stall this route.
 
 ## VERIFIED OBSERVATION — the reported0129 belongs to shutdown
 

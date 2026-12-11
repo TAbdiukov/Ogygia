@@ -40,6 +40,13 @@ def bounded_board_ticks(machine, debt, *, work_ticks=None):
     limit = (distance - int(timer.frame_pending and not sleeping)
              if timer.enabled else debt)
     wait = machine.pending if hasattr(machine, 'pending') else None
+    if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'board_poll'
+            and timer.enabled and timer.frame_pending and distance == 1
+            and wait[1].get('frame_tick') == timer.ticks):
+        # A committed counter/serial load proved that the native continuation
+        # needs board time. Cross just this edge and let the frame latch
+        # coalesce normally. All other deadlines still bound the advance.
+        limit = 1
     if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'dsp_snapshot'
             and machine.dsp.frame_requested and machine.dsp.frame_due is not None
             and wait[1].get('due') == machine.dsp.frame_due

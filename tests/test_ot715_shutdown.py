@@ -369,7 +369,7 @@ def test_cold_preboot_snapshot_requires_no_copied_kernel(shutdown):
     assert model.owner is None and not model.powered_off
 
 
-@pytest.fixture(params=('store', 'original_poll'))
+@pytest.fixture(params=('store', 'original_poll', 'realtime_pending_frame'))
 def terminal_phone(firmware,tmp_path,request):
     """Full graph fixture for completed boundary, not a physical-input claim."""
     from ot715.machine import OT715Machine
@@ -388,7 +388,7 @@ def terminal_phone(firmware,tmp_path,request):
     preserve_shutdown_ram(m)
     assert m.read(0x5754, 8) != m.firmware.data[0x50C8DC:0x50C8E4]
     model.validate_state()
-    if request.param == 'original_poll':
+    if request.param != 'store':
         # Execute B274's original0010, fixed delay, bit1 poll and final0001.
         # An already-off domain must not invent a busy bit while OFF is due.
         reads, before_cut = [], []
@@ -402,8 +402,27 @@ def terminal_phone(firmware,tmp_path,request):
         m.cpu.set_reg(13,0x03070E10)
         m.cpu.set_reg(14,0x03C25243)
         m.cpu.branch(0x03C0B275)
+        realtime = request.param == 'realtime_pending_frame'
+        if realtime:
+            from ot715.pacing import PHASE_HZ
+            from phoneemu.timing import HostTickClock
+            # One phase before a second frame edge, with the first cause
+            # still pending. B278 holds the native gate across its delay.
+            frame = m.frame_timer
+            frame.write(frame.CONTROL, 2, 1)
+            frame.write(frame.FRAME_CONFIG, 2, 0x60)
+            m.time = 33719
+            frame.advance(m.time)
+            m.timers.advance(m.time, compare_ticks=0)
+            m.configure_host({'timing_mode': 'realtime'})
+            now = [0]
+            m.host_clock = HostTickClock(PHASE_HZ, clock_ns=lambda: now[0])
+            m.host_clock.advance(True)
+            now[0] = 1_000_000_000
+            assert frame.frame_pending and m.timers.counter & 0xFFFF == 0xBA04
+            before_work = m.timers.compare_ticks
         try:
-            assert m.run(100,quantum=100)=='powered_off'
+            assert m.run(32, quantum=100_000 if realtime else 100) == 'powered_off'
         finally:
             m.uc.hook_del(read_hook)
             m.uc.hook_del(cut_hook)
@@ -413,6 +432,9 @@ def terminal_phone(firmware,tmp_path,request):
         assert before_cut[0]['aux_power_target'] is False
         assert before_cut[0]['ticks'] < before_cut[0]['aux_power_due'] <= before_cut[0]['ticks']+2
         assert m.dsp.aux_power_transitions==0
+        if realtime:
+            assert m.time == frame.ticks == 33720 and frame.frame_pending
+            assert m.timers.compare_ticks == before_work
     else:
         m.cpu.set_reg(13,0x03070E00)
         m.w32(m.cpu.reg(13)+12,0x03C25243)

@@ -49,7 +49,7 @@ CLASSES = tuple('ot715.' + item for item in (
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
-                             'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
+                             'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait', 'board_poll',
                              'at_interfaces', 'host_sound_cancel', 'text_input',
                              'repeat_writes', 'native_repeat_writes', 'dsp_read_cache', 'snapshot_latch',
                              'mailbox_reads', 'lcd_writes',
@@ -437,6 +437,7 @@ def dispose(machine):
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()
     machine.poll_reads.close()
     machine.nor_poll_wait.close()
+    machine.board_poll.close()
     machine._frame_return_gate.close()
     machine.flash_bus.close()
     if machine.factory_fallback is not None: machine.factory_fallback.close()

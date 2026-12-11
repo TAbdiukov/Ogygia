@@ -249,6 +249,8 @@ class OT715Machine(CoreMachine):
                                     mapper=mapper, native_fragments=True)
         self.poll_reads = PollReadCache(self, cached_bus)
         self.poll_reads.enabled = self.poll_reads.supported and native_poll_cache_enabled
+        from .board_poll import BoardPollWait
+        self.board_poll = BoardPollWait(self)
         from .irq_gate_reads import IRQGateReads
         self.irq_gate_reads = (IRQGateReads(self, cached_bus,
             trace_irq=trace is not None and (getattr(trace, 'categories', None) is None
@@ -548,6 +550,8 @@ class OT715Machine(CoreMachine):
         if gate_reads is not None and device is self.devices and self.pending is None:
             gate_reads.observe(address, size, value)
         if device is self.devices and self.pending is None:
+            if (board_poll := getattr(self, 'board_poll', None)) is not None:
+                board_poll.observe(address, size, value)
             if (dsp_reads := getattr(self, 'dsp_read_cache', None)) is not None:
                 dsp_reads.observe(address, size, value)
             if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:
@@ -614,6 +618,8 @@ class OT715Machine(CoreMachine):
                 poll_reads.flush()
             if (nor_wait := getattr(self, 'nor_poll_wait', None)) is not None:
                 nor_wait.flush()
+            if (board_poll := getattr(self, 'board_poll', None)) is not None:
+                board_poll.finish_cpu()
             if boundary is not None:
                 boundary.running = False
 
@@ -753,8 +759,10 @@ class OT715Machine(CoreMachine):
             self.pending = None
             self.text_input.maybe_start()
             self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
-            self.poll_reads.begin_slice(cooperative=self._uses_elapsed_pacing(ui)
-                and (self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed))
+            elapsed = self._uses_elapsed_pacing(ui) and (
+                self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed)
+            self.poll_reads.begin_slice(cooperative=elapsed)
+            self.board_poll.begin_slice(elapsed=elapsed)
             error = None
             try:
                 if self.text_input.active or self.power_idle is None or not self.power_idle.sleeping:

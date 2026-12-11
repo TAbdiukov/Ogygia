@@ -269,6 +269,56 @@ def test_masked_frame_cause_cannot_deadlock_a_committed_dsp_wait(paced):
     assert machine.timers.compare_ticks == before_work
 
 
+@pytest.mark.parametrize('instructions', [4, 100])
+def test_original_serial_receive_can_cross_a_pending_frame_edge(paced, instructions):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_pending
+    machine.irq.gate_depth = 2
+
+    # Stage the same board-status-0 request observed during native shutdown.
+    serial = machine.serial
+    serial.write(serial.BASE, 2, 0)
+    for byte in (0xE0, 0):
+        serial.write(serial.BASE + 8, 2, byte)
+    serial.write(serial.BASE, 2, 1)
+    context, descriptor = 0x03080870, 0x03080900
+    machine.w32(context + 0x20, descriptor)
+    machine.w32(context + 0x24, 0x8000)
+    for reg, value in ((1, serial.BASE), (2, 2), (4, descriptor), (5, context)):
+        machine.cpu.set_reg(reg, value)
+    machine.cpu.branch(0x03C1BBE1)
+    before_work = machine.timers.compare_ticks
+    machine.board_poll.begin_slice(elapsed=True)
+    machine._run_cpu(instructions)
+    assert machine.pending[0] == 'device_wait'
+    assert machine.pending[1]['poll_pc'] == 0x03C1BBE6
+    assert machine.cpu.reg(15) == 0x03C1BBE8 and machine.cpu.reg(3) == 0
+    assert machine.time == 15 and serial.completed == 0
+
+    machine._advance_devices(None)
+    assert machine.time == 16 and machine.frame_timer.frame_pending
+    assert serial.completed == 1 and list(serial.rx) == [0, 0]
+    assert machine.timers.compare_ticks == before_work
+    assert machine.irq.gate_depth == 2
+    assert machine.u32(context + 0x24) == 0x8000
+
+    # Resume the actual comparison and loop. The next pair of loads sees
+    # the completed transfer and firmware alone takes the receive exit.
+    machine.pending = None
+
+    def received(uc, address, size, data):
+        machine.pending = ('stop', 'original_serial_exit')
+        uc.emu_stop()
+
+    machine._code_hook(received, 0x03C1BBF0)
+    assert machine.run(1, quantum=100) == 'original_serial_exit'
+    assert machine.u32(context + 0x24) == 0x7FFF
+
+
 def test_blocked_sim_rx_deadline_does_not_freeze_other_board_devices(paced):
     machine, now = paced
     machine._advance_devices(None)
