@@ -127,7 +127,7 @@ def test_f9_requests_visible_sim_restart_without_fabricating_key_or_card_event(t
         for _ in range(2):
             pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_F9, unicode=''))
         assert window.pump()
-        assert window.status.startswith('Restarting phone')
+        assert window.status.startswith('Rebooting phone')
         assert window.take_action() == ('eject_sim_requested' if inserted else 'insert_sim_requested')
         assert window.take_action() is None
         assert not keypad.pressed

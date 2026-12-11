@@ -128,7 +128,8 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui, monkeypat
     rendered.clear()
     click(ui, ui.menu_tabs['nvram'])
     ui.present()
-    assert 'Reset NVRAM…' in rendered
+    assert [text for text in rendered if text.startswith(('Import', 'Export', 'Reset'))] == [
+        'Import…', 'Export…', 'Reset NVRAM']
 
 
 @pytest.mark.parametrize('inserted', [False, True])

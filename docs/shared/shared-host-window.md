@@ -206,11 +206,11 @@ See the [palette evidence and RGB values](screen-palettes.md).
   separate launch with its explicit variant/profile. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
-  confirmed **Reset NVRAM…** for LG, OT-715 and OT-756; OT-208 reports those
+- **NVRAM** contains **Import…**, **Export…** and
+  confirmed **Reset NVRAM** for LG, OT-715 and OT-756; OT-208 reports those
   actions as unavailable. Import/export use a platform file
   chooser and the shared portable format with device/configuration metadata;
-  imports restart the current device using its own local storage path. Reset
+  imports reboot the current device using its own local storage path. Reset
   NVRAM deletes local settings and boots fresh model-correct storage. See
   [portable NVRAM](nvram.md) for compatibility, read-only and failure behavior.
 - **Phone** contains **Reboot phone** and **Change language**. Rebooting runs

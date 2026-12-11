@@ -111,6 +111,7 @@ def test_session_adopts_only_public_reset_replacement(monkeypatch, tmp_path, act
         {'save_state_directory': str(tmp_path)}, max_quanta=3)
     assert calls == [options] and adopted is after and work == [1]
     assert ui.rebounds == [after] and ui.closed
+    assert 'Rebooting phone' in ui.statuses
     assert report['resets'] == 1 and status == 0 and result == 'window_closed'
 
 
@@ -138,14 +139,14 @@ def fake_session_ui(monkeypatch, action):
             self.open_firmware_path = None
             self.after_run = lambda result: result
             self.text_input = SimpleNamespace(snapshot=lambda: {'active': False, 'pending': 0})
-            self.rebounds, self.notices = [], []
+            self.rebounds, self.notices, self.statuses = [], [], []
             self.closed, self.count = False, 0
         def pump(self):
             self.count += 1
             return self.count == 1
         def take_action(self): return action
         def set_savestates(self, states): self.states = states
-        def set_status(self, status): pass
+        def set_status(self, status): self.statuses.append(status)
         def set_notice(self, message, **kwargs): self.notices.append(message)
         def set_file_transfer(self, progress): pass
         def rebind(self, machine): self.rebounds.append(machine)

@@ -1,7 +1,7 @@
 # Portable phone NVRAM
 
-LG W5200, Alcatel OT-715 and OT-756 support **Import NVRAM…**,
-**Export NVRAM…** and **Reset NVRAM…** in the shared **NVRAM** menu.
+LG W5200, Alcatel OT-715 and OT-756 support **Import…**,
+**Export…** and **Reset NVRAM** in the shared **NVRAM** menu.
 These operate on persistent phone storage. They are separate from the
 complete CPU/RAM continuations in
 [save-state slots](save-states.md).
@@ -13,15 +13,15 @@ and the portable `.ppnv` menu actions are unavailable. See
 
 ## Import and export
 
-**Export NVRAM…** opens a platform save dialog for a `.ppnv` file at a location
+**Export…** opens a platform save dialog for a `.ppnv` file at a location
 you choose. The suggested filename uses the model ID, such as `lg-w5200.ppnv`.
 The bundle captures the running phone's committed storage, including
 changes not yet saved to its local `.nv` file. A pending program or erase
 operation is not completed early and is not exported as a completed change.
 Export is also available when local NVRAM is read-only.
 
-**Import NVRAM…** opens a platform file dialog, validates the selected bundle
-and restarts the current device through its original firmware bootstrap.
+**Import…** opens a platform file dialog, validates the selected bundle
+and reboots the current device through its original firmware bootstrap.
 The imported storage becomes the phone's own NVRAM at its existing local
 backing location. The import file remains an independent portable copy;
 subsequent phone changes are saved locally rather than written into that copy.
@@ -43,9 +43,9 @@ baseline. Firmware remains an external input.
 
 ## Reset local storage
 
-**Reset NVRAM…** asks for confirmation, with Cancel initially selected.
-Confirming deletes only the configured local NVRAM file and starts a new
-firmware bootstrap with fresh phone storage. LG starts with erased NOR.
+**Reset NVRAM** asks for confirmation, with Cancel initially selected.
+Confirming deletes the configured local NVRAM file and reboots the phone
+with fresh storage. LG starts with erased NOR.
 OT-715 and OT-756 return to their supplied image baseline and retain
 the model's initialization and compatibility corrections. The firmware
 can create new settings during startup, which are saved as new local NVRAM.
@@ -53,7 +53,7 @@ The retired runtime cannot restore the discarded settings.
 
 Resetting phone storage does not erase the separate local SIM's durable
 files. Import and reset construct a valid replacement before retiring the
-current phone, and successful restart closes existing host serial endpoints.
+current phone, and successful reboot closes existing host serial endpoints.
 They do not resume RAM, an application, pending flash transactions or host
 input from the previous boot. Keep a portable export if you want to restore
 the prior phone settings later.

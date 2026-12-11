@@ -17,8 +17,8 @@ ASCII characters, without percent signs. These flags are parsed by the selected
 OT machine; LG retains its existing controls and profile.
 
 In the OT window, **F9** inserts or ejects the card **and reboots the phone**.
-The title shows the current action and explicitly reports the restart. Repeated
-key-down events cannot repeatedly restart the phone. F9 does not generate a
+The title shows the current action and reports the reboot. Repeated
+key-down events cannot repeatedly reboot the phone. F9 does not generate a
 phone keypad event or draw a replacement SIM dialog over the original display.
 The same host window and event queue survive the reboot. Held F9 remains
 suppressed until release or focus loss, while contacts on the retired phone are released.

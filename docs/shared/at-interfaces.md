@@ -168,9 +168,9 @@ guest hardware remain guest state. Disabling closes the listener and connections
 Failure to bind a port leaves no live endpoint; failed multi-channel CLI startup
 rolls back endpoints opened by that request.
 
-Successful reboot, cable attach/detach, SIM-triggered OT-715 restart and state loading
-close all AT endpoints and leave them Off. Their numeric settings remain available; explicitly
-open them again after the transition. Host commands and terminal input are not
+Rebooting or loading a state closes all AT endpoints and leaves them Off.
+This includes the OT-715 reboots for cable or SIM changes. Their numeric settings
+remain available when reopening the endpoints. Host commands and terminal input are not
 replayed into the replacement guest. A failed state load retains the live guest
 and its endpoints. A refused reboot likewise retains them. Save states contain
 guest UART FIFOs, timing, IRQ and active

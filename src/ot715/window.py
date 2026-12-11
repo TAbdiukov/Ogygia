@@ -243,7 +243,7 @@ class OT715Window(SharedPhoneWindow):
             else:
                 continue  # Shared presentation options have already applied.
             self.set_notice("")
-            self.set_status("Restarting phone. Saved phone data will be retained.")
+            self.set_status("Rebooting phone. Saved phone data is retained.")
         if self.closed:
             self.close()
         else:

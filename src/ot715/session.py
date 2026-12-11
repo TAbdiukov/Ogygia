@@ -18,7 +18,7 @@ def restart_with_sim(machine, inserted):
     ATR/APDU and PIN-verification session starts again.
     """
     if type(inserted) is not bool or machine.sim_card is None:
-        raise ValueError('OT715 SIM restart requires a local card and boolean insertion state')
+        raise ValueError('OT715 SIM change requires a local card and boolean insertion state')
     return _restart(machine, inserted, sim_action=True)
 
 

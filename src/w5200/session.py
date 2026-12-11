@@ -155,7 +155,7 @@ class RuntimeSession:
                 replacement.audio.close()
             if replacement_trace is not None:
                 replacement_trace.close()
-            message = f'Restart refused: {error}'
+            message = f'Reboot refused: {error}'
             old_trace('host', 'restart_refused', action=action, reason=str(error))
             if ui is not None:
                 ui.restart_requested = None
@@ -215,7 +215,7 @@ class RuntimeSession:
                 bundle = read_nvram(self.machine, path)
                 if self.restart(action, ui, nvram_bundle=bundle,
                                 protected_inputs=(*protected_inputs, path)):
-                    ui.set_notice('Imported NVRAM. Restarting phone.')
+                    ui.set_notice('Imported NVRAM. Rebooting phone.')
                     return True
                 return False
             raise ValueError('Unknown NVRAM action')

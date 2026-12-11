@@ -141,7 +141,7 @@ printed digit. Navigation and non-digit controls are unaffected. Explicit
 the dropdown releases held keys before replacing the mapping.
 
 **Reboot phone** boots the same external firmware again with saved NVRAM and current
-emulation settings. **Reset NVRAM…** clears the configured data file after its
+emulation settings. **Reset NVRAM** clears the configured data file after its
 confirmation and reboots erased; it does not delete the firmware. Read-only
 NVRAM cannot be imported or reset from the menu, but can be exported.
 See [portable NVRAM](../../shared/nvram.md) for metadata and import behavior,

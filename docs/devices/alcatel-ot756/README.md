@@ -73,7 +73,7 @@ clock and compatible settings. [Launch defaults](launch-defaults.md) · [Virtual
 | F5 / F6 | Left / right softkey |
 | F10 / F11 | Accept / Deny-End |
 | F7 / F8 | Personal-Camera / alternate Call-End contact |
-| F9 | Insert or eject the local test SIM and restart |
+| F9 | Insert or eject the local test SIM and reboot |
 | F2 / F3 / F4 | Save / next slot / load |
 
 The **Phone** numpad arrangement maps PC Numpad7 to digit 1. **Original**

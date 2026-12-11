@@ -22,7 +22,7 @@ firmware buffer continues to update.
 Use **Phone → Reboot phone** to boot the firmware again with saved phone data.
 Use **SIM** to insert or eject the test card. The action changes to **Eject SIM (F9)**
 when the card is inserted. **NVRAM** contains storage import, export and
-**Reset NVRAM…**, which opens a confirmation with Cancel selected. Shared
+**Reset NVRAM**, which opens a confirmation with Cancel selected. Shared
 [portable NVRAM](../../shared/nvram.md) bundles include device/configuration
 metadata and remain separate from complete save states.
 

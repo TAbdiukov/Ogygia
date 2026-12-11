@@ -19,6 +19,7 @@ from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, va
 
 
 _NO_SIM_GUIDE_LABEL = 'Why start without a SIM?'
+_RESET_NVRAM_LABEL = 'Reset NVRAM'
 _MENU_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing'}
 
 
@@ -1794,10 +1795,10 @@ class SharedPhoneWindow:
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
-            for index, line in enumerate(("Reset saved phone data", "and restart from factory storage?")):
+            for index, line in enumerate(("Clear saved phone data", "and reboot the phone?")):
                 self.screen.blit(self.font.render(line, True, (238, 242, 249)),
                                  (panel.left + 16, panel.top + 20 + 23 * index))
-            for index, (rect, label) in enumerate(((self.delete_confirm_rect, "Reset NVRAM"), (self.delete_cancel_rect, "Cancel"))):
+            for index, (rect, label) in enumerate(((self.delete_confirm_rect, _RESET_NVRAM_LABEL), (self.delete_cancel_rect, "Cancel"))):
                 color = (153, 68, 68) if index == 0 else (65, 78, 94)
                 pg.draw.rect(self.screen, color, rect, border_radius=4)
                 if index == self.delete_focus:
@@ -1814,8 +1815,8 @@ class SharedPhoneWindow:
         if self.menu_group != 'emulation':
             labels = {'open_firmware': 'Open another ROM…', 'screenshot': 'Take screenshot (F12)',
                       'close': 'Close emulator',
-                      'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
-                      'delete_nvram': 'Reset NVRAM…', 'reset': REBOOT_PHONE_LABEL,
+                      'import_nvram': 'Import…', 'export_nvram': 'Export…',
+                      'delete_nvram': _RESET_NVRAM_LABEL, 'reset': REBOOT_PHONE_LABEL,
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})

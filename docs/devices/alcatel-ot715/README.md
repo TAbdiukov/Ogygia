@@ -72,7 +72,7 @@ callers and structural DSP errors remain strict.
 | Backspace / Escape | Physical C; firmware decides Back, clear or held-C shutdown |
 | F10 | Phone contact (handset button) |
 | Numbers, `*`, `#` | Physical digit/symbol contacts |
-| F9 | Insert/eject local SIM and restart with phone storage retained |
+| F9 | Insert or eject the local SIM and reboot with phone storage retained |
 | F2 / F3 / F4 | Save / cycle five slots / load |
 
 The default **Phone** numpad arrangement sends phone digit 1 from PC Numpad7.

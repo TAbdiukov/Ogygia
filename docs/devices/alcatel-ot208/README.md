@@ -71,7 +71,7 @@ Complete save states retain their stored policy.
 [Unlocked firmware intake](unlocked-variant.md) · [Save-state compatibility](save-states.md)
 
 Use `--sim` to boot with the local NTS test card. In the unlocked window,
-**SIM → Insert SIM / Eject SIM (F9)** restarts the phone with the chosen card
+**SIM → Insert SIM / Eject SIM (F9)** reboots the phone with the chosen card
 state. **SIM → Why start without a SIM?** explains the recommended no-card startup.
 A `[sim]` section or `--operator-name` sets the card's identity. Pass `--config FILE.json` or
 `FILE.toml`, followed by any `--set key=value` overrides. To see interfaces

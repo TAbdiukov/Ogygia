@@ -744,11 +744,22 @@ def test_nvram_chooser_cancel_or_failure_retains_running_phone(ui, monkeypatch, 
         assert 'desktop chooser unavailable' in ui.notice and ui._notice_deadline is None
 
 
-def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_capability(ui):
+def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_capability(ui, monkeypatch):
+    rendered = []
+    render = ui.font.render
+
+    def record(text, *args):
+        rendered.append(text)
+        return render(text, *args)
+
+    monkeypatch.setattr(ui.font, 'render', record)
     open_nvram(ui)
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
     post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
     assert ui.delete_confirmation and not ui.host_commands
+    ui.present()
+    assert rendered[-2:] == ['Clear saved phone data', 'and reboot the phone?']
+    assert all(ui.font.size(line)[0] <= ui.confirm_rect.width - 32 for line in rendered[-2:])
     post(ui, ui.pg.KEYDOWN, key=ui.pg.K_RETURN)
     assert not ui.delete_confirmation and not ui.host_commands
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)

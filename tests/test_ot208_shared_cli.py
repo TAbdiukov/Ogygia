@@ -126,10 +126,10 @@ def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, mo
     assert window.rebindings == machines[1:]
     assert window.savestates.machine is machines[-1]
     assert [notice for notice, _ in window.notices if 'Local test SIM' in notice] == [
-        'Local test SIM ejected. Restarting phone.' if launch_with_sim
-        else 'Local test SIM inserted. Restarting phone.',
-        'Local test SIM inserted. Restarting phone.' if launch_with_sim
-        else 'Local test SIM ejected. Restarting phone.',
+        'Local test SIM ejected. Rebooting phone.' if launch_with_sim
+        else 'Local test SIM inserted. Rebooting phone.',
+        'Local test SIM inserted. Rebooting phone.' if launch_with_sim
+        else 'Local test SIM ejected. Rebooting phone.',
     ]
 
 

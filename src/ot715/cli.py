@@ -379,7 +379,7 @@ def _main(argv=None):
                     # its replacement fails. No new machine was committed.
                     if ui is None:
                         raise
-                    message = f'Restart failed: {error}'
+                    message = f'Reboot failed: {error}'
                     trace('host', 'restart_refused', action=result, reason=str(error))
                     ui.set_notice(message, timeout=None)
                     print(f'[{APP_NAME}] ' + message, flush=True)
@@ -396,10 +396,10 @@ def _main(argv=None):
                     phone_restarts += 1
                 else:
                     sim_restarts += 1
-                print(f'[{APP_NAME}] Restarted OT-715; ' +
+                print(f'[{APP_NAME}] Rebooted OT-715. ' +
                       ('NVRAM imported.' if result == 'import_nvram_requested' else
                        'NVRAM reset.' if result == 'delete_nvram_requested' else
-                       'phone storage retained.'), flush=True)
+                       'Phone storage retained.'), flush=True)
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                     ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
@@ -408,9 +408,9 @@ def _main(argv=None):
                     if optimization:
                         ui.set_optimization_mode(startup_mode)
                     if nvram_action:
-                        ui.set_notice('Imported NVRAM. Restarting phone.'
+                        ui.set_notice('Imported NVRAM. Rebooting phone.'
                                       if result == 'import_nvram_requested' else
-                                      'Local NVRAM reset. Restarting phone.')
+                                      'Local NVRAM reset. Rebooting phone.')
                     if cyberpoint:
                         ui.set_notice('Cyberpoint enabled — select Cyberpoint in Games.'
                                       if machine.profile.enable_cyberpoint else 'Cyberpoint disabled.')

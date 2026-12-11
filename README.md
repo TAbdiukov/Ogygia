@@ -102,7 +102,7 @@ The shared menu bar provides these actions where the device supports them:
 
 - **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
 - **Emulation** contains scale, numpad layout, rotation, save states and optional direct typing.
-- **NVRAM** imports or exports portable `.ppnv` storage. **Reset NVRAM…**
+- **NVRAM** imports or exports portable `.ppnv` storage. **Reset NVRAM**
   clears saved phone data after confirmation.
 - **Phone → Reboot phone** boots the current firmware again and retains saved
   data. **Phone** also contains device-specific startup and language instructions.

@@ -660,8 +660,8 @@ def _main(argv=None, *, retain_machine=None):
                                       else 'fresh native reset from external firmware; volatile storage is not persisted'))
                         if sim_toggle:
                             trace('boot', 'host_sim_selected', inserted=inserted, generation=resets)
-                            window.set_notice('Local test SIM inserted. Restarting phone.' if inserted
-                                              else 'Local test SIM ejected. Restarting phone.')
+                            card_action = 'inserted' if inserted else 'ejected'
+                            window.set_notice(f'Local test SIM {card_action}. Rebooting phone.')
                         window.set_status(STARTING_WINDOW_STATUS)
                     if stopped:
                         time.sleep(0.02)

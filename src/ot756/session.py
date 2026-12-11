@@ -252,7 +252,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             if machine.flash.read_only:
                                 raise ValueError('Startup settings require writable NVRAM')
                             if file_transfer is not None and file_transfer.busy:
-                                raise ValueError('Wait for the file transfer to finish before restarting')
+                                raise ValueError('Wait for the file transfer to finish before rebooting')
                             if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
                                 from .sound import host_settings
                                 audio_settings = host_settings(machine)
@@ -304,11 +304,11 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             ui.set_optimization_mode(startup_mode)
                         ui.rebind(machine)
                         if interfaces is not None: interfaces.rebind(machine)
-                        ui.set_status('Restarting original firmware')
+                        ui.set_status('Rebooting phone')
                         if action in ('import_nvram_requested', 'delete_nvram_requested'):
-                            ui.set_notice('Imported NVRAM. Restarting phone.'
+                            ui.set_notice('Imported NVRAM. Rebooting phone.'
                                           if action == 'import_nvram_requested' else
-                                          'Local NVRAM reset. Restarting phone.')
+                                          'Local NVRAM reset. Rebooting phone.')
                     elif action == 'load_state_requested':
                         # SlotStore validates before adopting a replacement.
                         # A failed load leaves the old machine and keys intact.

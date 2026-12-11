@@ -760,7 +760,7 @@ def test_failed_toolbar_restart_keeps_phone_and_reports_visible_notice(lifecycle
     monkeypatch.setattr(session, 'restart_with_sim', refuse)
     lifecycle.run_results = [action, 'window_closed']
     assert lifecycle.invoke() == 0
-    assert lifecycle.ui.notice == 'Restart failed: state cannot be saved'
+    assert lifecycle.ui.notice == 'Reboot failed: state cannot be saved'
     assert lifecycle.ui.notice_timeout is None
     assert 'window_rebind' not in lifecycle.events
     assert lifecycle.events.count('run') == 2
@@ -807,7 +807,7 @@ def test_failed_reset_after_trap_does_not_retry_the_stopped_instruction(lifecycl
     monkeypatch.setattr(session, 'restart_phone', refuse)
     assert lifecycle.invoke() == 1
     assert len(lifecycle.run_calls) == 1
-    assert lifecycle.ui.notice == 'Restart failed: state cannot be saved'
+    assert lifecycle.ui.notice == 'Reboot failed: state cannot be saved'
     assert 'window_rebind' not in lifecycle.events
     assert lifecycle.summary()['result'] == 'unknown transaction'
 
