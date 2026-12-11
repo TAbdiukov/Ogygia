@@ -62,6 +62,7 @@ class PhoneWindowSpec:
     file_transfer_supported: bool = False
     startup_optimizations: bool = False
     default_screen_palette: str = "grayscale"
+    keypad_split_row: int | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -84,6 +85,9 @@ class PhoneWindowSpec:
             raise ValueError("Unsupported or duplicate host toolbar actions")
         if self.keypad_width < 160 or self.row_height < 24 or self.row_pitch <= self.row_height:
             raise ValueError("Host keypad dimensions are too small")
+        if self.keypad_split_row is not None and (type(self.keypad_split_row) is not int
+                                                  or not 0 < self.keypad_split_row < len(self.rows)):
+            raise ValueError("Keypad split must be between two rows")
         if type(self.max_scale) is not int or self.max_scale < 1:
             raise ValueError("Host maximum scale must be a positive integer")
         if type(self.interface_submenus) is not bool:
@@ -281,6 +285,7 @@ class SharedPhoneWindow:
             width = max(width, secondary_width * scale)
             bottom += 38 + secondary_height * scale
         keypad_width, row_height, row_pitch = self._keypad_dimensions(scale)
+        split_offset = self._keypad_split_offset(row_height, row_pitch)
         extra = 40 if self.spec.help_text else 0
         interface_height = 0
         if self.at_interfaces is not None and self.at_interfaces.channels:
@@ -293,8 +298,8 @@ class SharedPhoneWindow:
         return (max(width + keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
                 max(bottom + 88,
-                    48 + len(self.rows) * row_pitch + 48 + extra,
-                    48 + self._keypad_height(row_height, row_pitch) + 80,
+                    48 + len(self.rows) * row_pitch + split_offset + 48 + extra,
+                    48 + self._keypad_height(row_height, row_pitch) + split_offset + 80,
                     self.EMULATION_MENU_TOP + self._emulation_menu_height() + 10, interface_height))
 
     def _emulation_rows_height(self):
@@ -318,6 +323,11 @@ class SharedPhoneWindow:
 
     def _keypad_height(self, row_height, row_pitch):
         return (len(self.rows) - 1) * row_pitch + row_height if self.rows else 0
+
+    def _keypad_split_offset(self, row_height, row_pitch):
+        if self.spec.keypad_split_row is None:
+            return 0
+        return max(0, row_height // 2 - (row_pitch - row_height))
 
     def fit_scale(self, size):
         """Find the largest whole-number zoom that fits the LCD and host controls."""
@@ -380,21 +390,24 @@ class SharedPhoneWindow:
         # Reserve the menu strip and the status/help/footer area, then center
         # the full keypad row span within the remaining window height.
         keypad_width, row_height, row_pitch = self._keypad_dimensions(scale)
-        keypad_height = self._keypad_height(row_height, row_pitch)
-        keypad_top = 48 + (self.screen.get_height() - 72 - 48 - keypad_height) // 2
+        split_offset = self._keypad_split_offset(row_height, row_pitch)
+        keypad_height = self._keypad_height(row_height, row_pitch) + split_offset
+        row_y = 48 + (self.screen.get_height() - 72 - 48 - keypad_height) // 2
         font_size = round(18 * self._keypad_factor(scale))
         if font_size != self._keypad_font_size:
             from .host_font import HostFont
             self._keypad_font = self.small if font_size == 18 else HostFont(pg, None, font_size)
             self._keypad_font_size = font_size
         for row_index, row in enumerate(self.rows):
+            if row_index == self.spec.keypad_split_row:
+                row_y += split_offset
             cell_w = keypad_width // len(row)
             for column, key in enumerate(row):
                 if key is None:
                     continue
-                rect = pg.Rect(x + cell_w * column, keypad_top + row_index * row_pitch,
-                               cell_w - 5, row_height)
+                rect = pg.Rect(x + cell_w * column, row_y, cell_w - 5, row_height)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
+            row_y += row_pitch
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
                           'emulation': pg.Rect(70, 4, 116, 32),
                           'phone': pg.Rect(186, 4, 76, 32)}

@@ -120,7 +120,10 @@ def test_zoom_enlarges_keypad_and_labels_and_auto_accounts_for_their_width(windo
     assert ui.lcd_rect.size == (640, 640)
     buttons = [rect for rect, _, _ in ui.buttons]
     panel = buttons[0].unionall(buttons[1:])
-    assert panel.size == (475, 473)
+    assert panel.size == (475, 492)
+    end = button(ui, 'end')
+    assert button(ui, '1').top - end.bottom == end.height // 2
+    assert ui._render_key_label('end', 'End').get_size() == (42, 42)
     assert ui.screen.get_rect().contains(panel) and not panel.colliderect(ui.lcd_rect)
     assert ui._render_key_label('select', 'OK').get_height() > baseline_label[1]
 
@@ -129,6 +132,23 @@ def test_zoom_enlarges_keypad_and_labels_and_auto_accounts_for_their_width(windo
     assert ui.scale == 5 and ui.screen.get_size() == (1180, 800)
     ui.resize((1179, 800))
     assert ui.scale == 4 and ui.screen.get_size() == (1179, 800)
+
+
+@pytest.mark.parametrize('variant', ['alnl1-unlocked', 'original'])
+def test_call_icons_and_navigation_are_separated_from_the_number_pad(make_window, variant):
+    ui, machine = make_window(variant=variant)
+    send, end, digit = (button(ui, key) for key in ('send', 'end', '1'))
+    assert send.top == end.top and send.right < end.left
+    assert digit.top - end.bottom == digit.height // 2
+    ui.present()
+    for rect, glyph_color in ((send, (83, 194, 108)), (end, (222, 91, 91))):
+        pixels = Image.frombytes('RGB', rect.size, ui.pg.image.tobytes(ui.screen.subsurface(rect), 'RGB'))
+        assert glyph_color in pixels.get_flattened_data()
+
+    gap = digit.centerx, (end.bottom + digit.top) // 2
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=gap)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=gap)
+    assert machine.edges == []
 
 
 @pytest.mark.parametrize('operation', ['start', 'stop'])

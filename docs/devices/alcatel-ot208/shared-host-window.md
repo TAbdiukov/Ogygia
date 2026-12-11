@@ -22,13 +22,17 @@ Keyboard and mouse owners merge so releasing one owner cannot release another.
 Menu, focus and normal close release running contacts; a stopped session drops
 host latches without changing the stopped guest or its diagnostic.
 
+The green call and red hang-up icons match the OT-756 controls. A gap half
+the height of a button separates the navigation and call buttons from the
+number pad.
+
 | Host control | Unlocked phone action |
 | --- | --- |
 | F5 / F6 | Left / right softkey, contacts18 /24 |
 | F7 / F8 | Star / Hash, contacts7 /21 |
 | Enter or keypad Enter | OK, contact15 |
 | Arrows | Up / Right / Down / Left, contacts16 /17 /3 /14 |
-| F10 / F11; Escape | Send / End; End, contacts8 /6 |
+| F10 / F11 or Escape | Green call / red hang-up, contacts 8 / 6 |
 | Number row | Native digit contacts |
 | Numpad | Shared Phone/Original arrangement; multiply=Star, decimal=Hash |
 | F2 / F3 / F4 | Shared save / select slot / load controls, never phone contacts |

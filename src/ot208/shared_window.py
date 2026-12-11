@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from phoneemu.controls import numpad_digit
 from phoneemu.display import Frame
+from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from . import native_audio_bridge, startup_settings
 from .profile import sim_selection_available
@@ -34,8 +35,9 @@ UNLOCKED_ROWS = (
     ('7', '8', '9'), ('*', '0', '#'),
 )
 ORIGINAL_ROWS = (
-    ('left_soft', 'select', 'right_soft'), ('left', 'send', 'right'),
-    ('1', '2', '3'), ('4', '5', '6'), ('7', '8', '9'), ('*', '0', 'end'),
+    ('left_soft', 'select', 'right_soft'), ('left', None, 'right'),
+    ('send', None, 'end'), ('1', '2', '3'), ('4', '5', '6'),
+    ('7', '8', '9'), ('*', '0', None),
 )
 LABELS = {**{str(n): str(n) for n in range(10)}, '*': '*', '#': '#',
           'left_soft': 'Left soft', 'right_soft': 'Right soft',
@@ -185,7 +187,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             validate_scale=validate_scale, menu_names=('scale', 'numpad'),
             startup_optimizations=startup_settings.available(machine),
             toolbar_actions=('reset', 'sim'), max_scale=12, device_id='alcatel-ot208',
-            direction_keys=('up', 'right', 'down', 'left') if unlocked else (),
+            direction_keys=('up', 'right', 'down', 'left') if unlocked else (), keypad_split_row=3,
             help_text='F5/F6: softkeys | F7/F8: */# | Enter: OK | F10/F11: Send/End')
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         import pygame
@@ -203,6 +205,12 @@ class OT208SharedWindow(SharedPhoneWindow):
     @property
     def lcd_rect(self):
         return self.main_rect
+
+    def _render_key_label(self, key, label):
+        if key in ('send', 'end'):
+            size = round(26 * self._keypad_factor(self.scale))
+            return call_icon(self.pg, hang_up=key == 'end', size=size).copy()
+        return super()._render_key_label(key, label)
 
     def _configure_audio(self, config=None):
         if getattr(self.machine, 'powered_off', False) is True:

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from phoneemu import APP_NAME
 from phoneemu.display import Frame
+from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
@@ -213,30 +214,20 @@ class OT756Window(SharedPhoneWindow):
                 height = max(1, image.get_height() * width // image.get_width())
                 image = self.pg.transform.smoothscale(image, (width, height))
             return image
-        if key not in ('camera', 'accept', 'deny'):
+        if key in ('accept', 'deny'):
+            return call_icon(self.pg, hang_up=key == 'deny').copy()
+        if key != 'camera':
             return super()._render_key_label(key, label)
         if key not in self._icons:
             pg, size, factor = self.pg, 26, 4
             image = pg.Surface((size * factor, size * factor), pg.SRCALPHA)
-            if key == 'camera':
-                gray = (190, 190, 190)
-                pg.draw.rect(image, gray, (3*factor, 7*factor, 20*factor, 15*factor),
-                             width=2*factor, border_radius=2*factor)
-                pg.draw.rect(image, gray, (7*factor, 4*factor, 8*factor, 4*factor),
-                             border_radius=factor)
-                pg.draw.circle(image, gray, (13*factor, 14*factor), 5*factor, 2*factor)
-                pg.draw.circle(image, gray, (20*factor, 10*factor), factor)
-            else:
-                color = (83, 194, 108) if key == 'accept' else (222, 91, 91)
-                points = (((3, 1), (7, 1), (10, 6), (8, 9), (10, 12),
-                           (13, 15), (16, 17), (19, 15), (23, 18), (23, 22),
-                           (21, 24), (17, 23), (12, 20), (7, 15), (3, 10),
-                           (1, 5), (1, 3)) if key == 'accept' else
-                          ((2, 15), (2, 12), (5, 9), (9, 7), (13, 6),
-                           (17, 7), (21, 9), (24, 12), (24, 15), (20, 17),
-                           (17, 16), (17, 13), (13, 12), (9, 13), (9, 16),
-                           (6, 17)))
-                pg.draw.polygon(image, color, [(x*factor, y*factor) for x, y in points])
+            gray = (190, 190, 190)
+            pg.draw.rect(image, gray, (3*factor, 7*factor, 20*factor, 15*factor),
+                         width=2*factor, border_radius=2*factor)
+            pg.draw.rect(image, gray, (7*factor, 4*factor, 8*factor, 4*factor),
+                         border_radius=factor)
+            pg.draw.circle(image, gray, (13*factor, 14*factor), 5*factor, 2*factor)
+            pg.draw.circle(image, gray, (20*factor, 10*factor), factor)
             self._icons[key] = pg.transform.smoothscale(image, (size, size))
         return self._icons[key].copy()
 
