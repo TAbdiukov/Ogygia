@@ -530,6 +530,38 @@ def test_rotating_at_four_x_fits_the_landscape_view_and_restores_portrait_zoom(w
     assert window.lcd_rect.size == (400, 600)
 
 
+def test_rotating_ot715_auto_zoom_does_not_jump_from_five_to_six(window):
+    window.resize((1500, 1000))
+    window.set_scale('auto')
+    assert window.scale == 5
+
+    for _ in range(2):
+        window.rotate_image(1)
+        window.poll()
+        window.present()
+        assert window.rotation == 90 and window.scale == 5
+        assert window.fit_scale(window.available_bounds) == 6
+        assert window.scale_mode == window.display.config['scale'] == 'auto'
+        window.rotate_image(-1)
+        assert window.rotation == 0 and window.scale == 5
+
+    window.rotate_image(1)
+    window.resize((1500, 1000))
+    assert window.scale == 6
+
+
+def test_rotating_ot715_auto_zoom_restores_five_after_fitting_landscape_at_four(window):
+    window.resize((1000, 1000))
+    window.set_scale('auto')
+    assert window.scale == 5
+
+    for _ in range(2):
+        window.rotate_image(1)
+        assert window.rotation == 90 and window.scale == 4
+        window.rotate_image(-1)
+        assert window.rotation == 0 and window.scale == 5
+
+
 def test_host_settings_supply_shared_keyboard_and_rotation_preferences(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     ui = OT715Window(frame_display(), Keypad(), scale=1,

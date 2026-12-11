@@ -111,10 +111,12 @@ The shared menu bar provides these actions where the device supports them:
 - **Screen** previews and applies LCD palettes on monochrome phones.
 - **Help** contains project community links and About.
 
-Auto scale fits and centers the window on startup. Rotation remaps the D-pad
-and arrow controls; native LCD captures keep their orientation. Direct typing
-is off by default and uses the phone's original text routines. Menu guides
-display instructions only; they do not send keys or change phone settings.
+Auto scale fits and centers the window on startup. Rotation can reduce zoom to
+keep the window on screen and restores the original zoom when it fits again.
+Rotation also remaps the D-pad and arrow controls while native LCD captures
+keep their orientation. Direct typing is off by default and uses the phone's
+original text routines. Menu guides display instructions only; they do not
+send keys or change phone settings.
 See the [shared-window guide](docs/shared/shared-host-window.md).
 
 Screenshots save a PNG for each visible LCD with a firmware frame, at its

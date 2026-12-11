@@ -1,13 +1,128 @@
-"""Fit initial host windows inside the work area, including their native frames."""
+"""Fit host windows inside the work area, including their native frames."""
 from __future__ import annotations
 
+import ctypes
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 import sys
 import warnings
 
 
+# Reserve space for decorations and desktop panels when the backend lacks
+# more precise measurements.
+_FALLBACK_FRAME = (32, 64, 32, 48)
+_SDL_WM_MANAGED = 0x01 | 0x40 | 0x80  # FULLSCREEN, MINIMIZED, MAXIMIZED
+
+
+@dataclass(frozen=True)
+class WindowPlacement:
+    work_area: tuple[int, int, int, int]
+    frame_insets: tuple[int, int, int, int] | None
+    position: tuple[int, int] | None
+
+    @property
+    def client_size(self):
+        return client_bounds(self.work_area, self.frame_insets)
+
+    def keep_visible(self, pg):
+        if self.position is None:
+            return
+        x, y, width, height = self.work_area
+        left, top, right, bottom = self.frame_insets or _FALLBACK_FRAME
+        client_width, client_height = pg.display.get_window_size()
+        min_x, min_y = x + left, y + top
+        max_x = max(min_x, x + width - right - client_width)
+        max_y = max(min_y, y + height - bottom - client_height)
+        old_x, old_y = self.position
+        position = (max(min_x, min(old_x, max_x)), max(min_y, min(old_y, max_y)))
+        try:
+            if position != pg.display.get_window_position():
+                pg.display.set_window_position(position)
+        except pg.error:
+            # The window manager may take over placement during the resize.
+            pass
+
+
+class _SDLRect(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_int) for name in ('x', 'y', 'w', 'h')]
+
+
+@cache
+def _sdl_window_api(library):
+    sdl = ctypes.CDLL(str(library))
+    sdl.SDL_GetWindowFromID.argtypes = [ctypes.c_uint32]
+    sdl.SDL_GetWindowFromID.restype = ctypes.c_void_p
+    sdl.SDL_GetWindowDisplayIndex.argtypes = [ctypes.c_void_p]
+    sdl.SDL_GetWindowDisplayIndex.restype = ctypes.c_int
+    sdl.SDL_GetDisplayUsableBounds.argtypes = [ctypes.c_int, ctypes.POINTER(_SDLRect)]
+    sdl.SDL_GetDisplayUsableBounds.restype = ctypes.c_int
+    sdl.SDL_GetWindowBordersSize.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_int)] * 4
+    sdl.SDL_GetWindowBordersSize.restype = ctypes.c_int
+    sdl.SDL_GetWindowFlags.argtypes = [ctypes.c_void_p]
+    sdl.SDL_GetWindowFlags.restype = ctypes.c_uint32
+    return sdl
+
+
+def _sdl_window_metrics(pg, window_id):
+    """Query the SDL2 instance already used by pygame's display module."""
+    if pg.get_sdl_version()[0] != 2:
+        raise OSError('Window metrics require SDL2')
+    library = Path(pg.display.__file__)
+    if sys.platform == 'win32':
+        library = library.with_name('SDL2.dll')
+    sdl = _sdl_window_api(library)
+    window = sdl.SDL_GetWindowFromID(window_id)
+    if not window:
+        raise OSError('No active SDL window')
+    display_index = sdl.SDL_GetWindowDisplayIndex(window)
+    area = _SDLRect()
+    if (display_index < 0 or sdl.SDL_GetDisplayUsableBounds(display_index, ctypes.byref(area))
+            or area.w <= 0 or area.h <= 0):
+        raise OSError('No usable area for the SDL window')
+    top, left, bottom, right = (ctypes.c_int() for _ in range(4))
+    border_values = (top, left, bottom, right)
+    insets = None
+    if not sdl.SDL_GetWindowBordersSize(window, *(ctypes.byref(value) for value in border_values)):
+        insets = (left.value, top.value, right.value, bottom.value)
+        if min(insets) < 0:
+            insets = None
+    movable = not (sdl.SDL_GetWindowFlags(window) & _SDL_WM_MANAGED)
+    return (area.x, area.y, area.w, area.h), insets, movable
+
+
+def _display_window(pg):
+    # Reuse the SDL window owned by the legacy surface display API.
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', DeprecationWarning)
+        return pg.Window.from_display_module()
+
+
+def current_window_placement(pg):
+    """Measure the active window's monitor before a layout change."""
+    driver = pg.display.get_driver()
+    if driver in ('dummy', 'offscreen'):
+        return None
+    try:
+        area, insets, movable = _sdl_window_metrics(pg, _display_window(pg).id)
+    except (AttributeError, OSError, pg.error):
+        # Desktop sizes lack monitor origins and available work areas.
+        desktops = pg.display.get_desktop_sizes()
+        if len(desktops) == 1:
+            return WindowPlacement((0, 0, *desktops[0]), None, None)
+        return None
+
+    position = None
+    if movable and driver != 'wayland':
+        try:
+            position = pg.display.get_window_position()
+        except pg.error:
+            pass
+    return WindowPlacement(area, insets, position)
+
+
 def _windows_work_area():
     """Use the pointer's monitor and exclude its taskbar/docked desktop bars."""
-    import ctypes
     from ctypes import wintypes
 
     class MonitorInfo(ctypes.Structure):
@@ -48,7 +163,6 @@ def startup_work_area(pg):
 
 def _windows_frame_insets(pg):
     """Measure the created SDL window in the caller's existing DPI coordinates."""
-    import ctypes
     from ctypes import wintypes
 
     handle = pg.display.get_wm_info().get('window')
@@ -94,24 +208,18 @@ def window_frame_insets(pg, work_area):
 def client_bounds(work_area, frame_insets=None):
     """Subtract actual frame/title sizes, or retain the unknown-desktop reserve."""
     if frame_insets is None:
-        horizontal, vertical = 64, 112
-    else:
-        if (len(frame_insets) != 4
-                or any(type(value) is not int or value < 0 for value in frame_insets)):
-            raise ValueError('Window frame requires four nonnegative integer insets')
-        left, top, right, bottom = frame_insets
-        horizontal, vertical = left+right, top+bottom
-    return max(1, work_area[2]-horizontal), max(1, work_area[3]-vertical)
+        frame_insets = _FALLBACK_FRAME
+    if (len(frame_insets) != 4
+            or any(type(value) is not int or value < 0 for value in frame_insets)):
+        raise ValueError('Window frame requires four nonnegative integer insets')
+    left, top, right, bottom = frame_insets
+    return max(1, work_area[2] - left - right), max(1, work_area[3] - top - bottom)
 
 
 def center_initial_window(pg, work_area, frame_insets=None):
-    """Place only the first window; later resizes retain the user's position."""
+    """Center the first window within its monitor's usable area."""
     try:
-        # pygame-ce's surface display API still needs this compatibility
-        # adapter; replacing display.set_mode is a separate renderer change.
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', DeprecationWarning)
-            window = pg.Window.from_display_module()
+        window = _display_window(pg)
         width, height = window.size
         left, top, available_width, available_height = work_area
         if frame_insets is None:

@@ -19,8 +19,7 @@ the created window's actual frame is measured after initial placement; Auto
 uses that full client allowance instead of a fixed desktop-clearance reserve.
 The monitor, window and SDL client dimensions stay in the same DPI coordinate
 space. Platform fallbacks retain a desktop safety margin. Explicit manual scale
-choices remain
-available, and subsequent layout changes preserve the user's window position.
+choices remain available.
 
 The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
@@ -32,9 +31,13 @@ pixels. **Emulation → Screen and D-pad rotation** shows the optional rotation
 buttons centered below the main LCD. The curved arrows turn the display and
 the readout between them shows the angle in degrees. A rotated screen remaps
 the host arrows and four clickable D-pad positions to screen-relative directions.
-Rotation also checks whether the requested manual zoom fits. The window steps
-down to the largest integer zoom that fits and restores the requested zoom
-when the orientation or window size allows it.
+Rotation uses the zoom you had before turning as its upper limit. It can
+step down when the full layout needs more room and restore that zoom when
+the layout fits again. Fitting considers the current monitor and any window
+size you set. Resizing or choosing a scale from **Emulation** sets a new
+baseline. On hosts that allow window positioning, rotation shifts the window
+only as far as needed to keep its frame in the monitor's usable area. Wayland
+leaves placement to the desktop compositor.
 After a clockwise 90° turn, the visible **Up** button and keyboard Up deliver
 the original phone's Left contact. The phone's key codes and framebuffer remain original. Digits,
 OK, C, softkeys, volume and other contacts keep their existing actions; a game

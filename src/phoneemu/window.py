@@ -10,7 +10,7 @@ from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from . import APP_NAME
+from . import APP_NAME, window_placement
 from .host_actions import REBOOT_PHONE_LABEL
 from .screen_palettes import (BACKLIGHT_PALETTE_GROUPS, SCREEN_PALETTES, load_palette_preference,
                               palette_preference_path, palette_swatches, resolve_palette_id,
@@ -169,7 +169,6 @@ class SharedPhoneWindow:
             raise ValueError("Display rotation controls must be a boolean")
         self.rotation = host_settings.get("rotation", display.config.get("rotation", 0))
         self._validate_rotation(self.rotation)
-        self._fit_manual_scale = self.rotation != 0
         self.pending_key_events = deque()
         self._keypad_clicks = None
         self._keypad_clock_owner = None
@@ -188,6 +187,8 @@ class SharedPhoneWindow:
         self.dirty = True
         self.scale_mode = display.config.get("scale", "auto")
         spec.validate_scale(self.scale_mode)
+        self._rotation_scale_limit = self.scale_mode if self.rotation and self.scale_mode != "auto" else None
+        self._resize_bounds = None
         self.show_secondary = bool(display.config.get("show_secondary", True)) and display.screen("secondary") is not None
         self.allow_any = 'allow_any' in self.MENU_NAMES and bool(self.controls_config.get("allow_any", False))
         self.at_interfaces = None
@@ -254,23 +255,23 @@ class SharedPhoneWindow:
         extra = [key for key in self.keymap.logical_keys if key not in listed]
         self.rows.extend([extra[i:i + 3] for i in range(0, len(extra), 3)])
         self.labels = spec.labels
-        from .window_placement import (client_bounds, center_initial_window,
-                                       startup_work_area, window_frame_insets)
-        work_area = startup_work_area(pygame)
-        self.available_bounds = client_bounds(work_area)
+        work_area = window_placement.startup_work_area(pygame)
+        self.available_bounds = window_placement.client_bounds(work_area)
         self.scale = self._layout_scale()
         self.screen = None
         self._window_size = None
         self._set_window_size(self.layout_size(self.scale))
-        center_initial_window(pygame, work_area)
+        window_placement.center_initial_window(pygame, work_area)
         # Query after initial placement so mixed-DPI monitors use the target
         # window's real frame, in the same coordinates as its SDL surface.
-        frame_insets = window_frame_insets(pygame, work_area)
+        frame_insets = window_placement.window_frame_insets(pygame, work_area)
         if frame_insets is not None:
-            self.available_bounds = client_bounds(work_area, frame_insets)
+            self.available_bounds = window_placement.client_bounds(work_area, frame_insets)
             self.scale = self._layout_scale()
             self._set_window_size(self.layout_size(self.scale))
-            center_initial_window(pygame, work_area, frame_insets)
+            window_placement.center_initial_window(pygame, work_area, frame_insets)
+        if self._rotation_scale_limit is not None:
+            self._rotation_scale_limit = self.scale
         self._layout()
         self._sync_text_input()
         pygame.display.set_caption(f"{APP_NAME} - {spec.title}")
@@ -333,10 +334,12 @@ class SharedPhoneWindow:
             return 0
         return max(0, row_height // 2 - (row_pitch - row_height))
 
-    def fit_scale(self, size):
+    def fit_scale(self, size, *, limit=None):
         """Find the largest whole-number zoom that fits the LCD and host controls."""
         width, height = self._screen_size("main")
         scale = min(int(size[0]) // width, int(size[1]) // height)
+        if limit is not None:
+            scale = min(scale, limit)
         while scale > 1:
             needed_width, needed_height = self.layout_size(scale)
             if needed_width <= size[0] and needed_height <= size[1]:
@@ -345,10 +348,8 @@ class SharedPhoneWindow:
         return 1
 
     def _layout_scale(self):
-        if self.scale_mode == "auto":
-            return self.fit_scale(self.available_bounds)
-        if self._fit_manual_scale:
-            return min(self.scale_mode, self.fit_scale(self.available_bounds))
+        if self.scale_mode == "auto" or self._rotation_scale_limit is not None:
+            return self.fit_scale(self.available_bounds, limit=self._rotation_scale_limit)
         return self.scale_mode
 
     def _menu_bar_min_width(self):
@@ -577,8 +578,14 @@ class SharedPhoneWindow:
 
     def resize(self, size):
         """A user resize establishes bounds independently of the chosen zoom."""
-        self.available_bounds = tuple(max(1, int(value)) for value in size)
+        self._resize_bounds = self.available_bounds = tuple(max(1, int(value)) for value in size)
+        if self.scale_mode == "auto":
+            self._rotation_scale_limit = None
+        elif self._rotation_scale_limit is not None:
+            self._rotation_scale_limit = self.scale_mode
         self.scale = self._layout_scale()
+        if self._rotation_scale_limit is not None:
+            self._rotation_scale_limit = self.scale
         minimum = self.layout_size(self.scale)
         target = tuple(max(value, minimum[i]) for i, value in enumerate(self.available_bounds))
         self._set_window_size(target)
@@ -655,10 +662,21 @@ class SharedPhoneWindow:
             self.mouse_key = None
         direction_codes = self._direction_codes()
         self._cancel_keypad_clicks(lambda code, owner: code in direction_codes)
+        # Measure the current monitor before changing the window's footprint.
+        placement = window_placement.current_window_placement(self.pg)
+        if placement is not None:
+            self.available_bounds = placement.client_size
+            if self._resize_bounds is not None:
+                self.available_bounds = tuple(map(min, self.available_bounds, self._resize_bounds))
+        # Keep the pre-rotation zoom as the ceiling across turns, so a
+        # temporary reduction can be restored when the layout fits again.
+        if self._rotation_scale_limit is None:
+            self._rotation_scale_limit = self.scale
         self.rotation = rotation
-        self._fit_manual_scale = True
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
+        if placement is not None:
+            placement.keep_visible(self.pg)
 
     def _validate_direction_keys(self):
         if any(key not in self.keymap.logical_keys for key in self.spec.direction_keys):
@@ -785,7 +803,7 @@ class SharedPhoneWindow:
         if path == "display.scale":
             self.spec.validate_scale(value)
             self.scale_mode = value
-            self._fit_manual_scale = False
+            self._rotation_scale_limit = None
             self.display.config["scale"] = value
             self._apply_zoom()
         elif path == "display.show_secondary":

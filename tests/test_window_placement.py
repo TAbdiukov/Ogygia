@@ -1,4 +1,4 @@
-"""Initial host work area fitting and centering without a real desktop."""
+"""Host work area fitting and placement without a real desktop."""
 from types import SimpleNamespace
 
 import pytest
@@ -168,5 +168,76 @@ def test_measured_auto_capacity_does_not_change_an_explicit_manual_scale(monkeyp
         assert ui.scale_mode == display.config['scale'] == ui.scale == 2
         ui.set_option('display.scale', 'auto')
         assert ui.scale == 3
+    finally:
+        ui.close()
+
+
+@pytest.mark.parametrize('size,position,expected', [
+    ((900, 600), (-920, -400), []),
+    ((900, 600), (-300, -200), [(-908, -268)]),
+    ((1400, 1100), (-300, -200), [(-1272, -669)]),
+])
+def test_keep_visible_clamps_only_as_far_as_needed_on_a_secondary_monitor(
+        size, position, expected):
+    pg, _ = fake_pg(size=size)
+    pg.display.get_window_size = lambda: size
+    pg.display.get_window_position = lambda: position
+    moves = []
+    pg.display.set_window_position = moves.append
+    snapshot = placement.WindowPlacement((-1280, -700, 1280, 1040), (8, 31, 8, 8), position)
+
+    snapshot.keep_visible(pg)
+    assert moves == expected
+
+
+@pytest.mark.parametrize('driver,movable', [('x11', True), ('wayland', True), ('windows', False)])
+def test_current_placement_respects_backends_that_manage_window_position(monkeypatch, driver, movable):
+    pg, window = fake_pg(driver=driver)
+    window.id = 42
+    area = (1920, -100, 1400, 900)
+    insets = (6, 25, 6, 6)
+
+    def metrics(pg, window_id):
+        assert window_id == 42
+        return area, insets, movable
+
+    monkeypatch.setattr(placement, '_sdl_window_metrics', metrics)
+    if driver == 'x11':
+        pg.display.get_window_position = lambda: (2300, 100)
+    snapshot = placement.current_window_placement(pg)
+    assert snapshot.work_area == area
+    assert snapshot.client_size == (1388, 869)
+    assert snapshot.position == ((2300, 100) if driver == 'x11' else None)
+    if snapshot.position is None:
+        # The fake backend exposes no way to move the window.
+        snapshot.keep_visible(pg)
+
+
+@pytest.mark.parametrize('work_width,expected_scale', [(1400, 5), (980, 4)])
+def test_rotation_fits_and_repositions_on_the_current_monitor(monkeypatch, work_width, expected_scale):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    from ot715.window import OT715Window
+    from test_ot715_window import frame_display, Keypad
+
+    # The window started on a larger monitor and then was moved near the
+    # right edge of a monitor above and to the left of the primary.
+    monkeypatch.setattr(placement, 'startup_work_area', lambda pg: (0, 0, 1600, 1060))
+    ui = OT715Window(frame_display(), Keypad(), scale=5, host_settings={'rotation': 0})
+    try:
+        start = (-ui.screen.get_width() - 18, -920)
+        area = (-work_width, -960, work_width, 960)
+        insets = (8, 31, 8, 8)
+        snapshot = placement.WindowPlacement(area, insets, start)
+        monkeypatch.setattr(placement, 'current_window_placement', lambda pg: snapshot)
+        monkeypatch.setattr(ui.pg.display, 'get_window_position', lambda: start)
+        moves = []
+        monkeypatch.setattr(ui.pg.display, 'set_window_position', moves.append)
+
+        ui.rotate_image(1)
+        assert ui.scale == expected_scale and ui.scale_mode == 5
+        width, height = ui.screen.get_size()
+        assert width <= snapshot.client_size[0] and height <= snapshot.client_size[1]
+        assert moves == [(-width - insets[2], start[1])]
     finally:
         ui.close()
