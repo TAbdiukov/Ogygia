@@ -27,9 +27,9 @@ the status/footer area. Its minimum window height accommodates every row,
 including LG accessory controls, OT-715's Personal row and OT-756's alternate key row.
 Resizing, zoom and rotation recompute this placement without changing guest
 pixels. **Emulation → Screen and D-pad rotation** shows the optional rotation
-buttons below the screen. The curved arrows turn the display and the readout
-between them shows the angle in degrees. A rotated screen remaps the host
-arrows and the four clickable D-pad positions to screen-relative directions.
+buttons centered below the main LCD. The curved arrows turn the display and
+the readout between them shows the angle in degrees. A rotated screen remaps
+the host arrows and four clickable D-pad positions to screen-relative directions.
 After a clockwise 90° turn, the visible **Up** button and keyboard Up deliver
 the original phone's Left contact. The phone's key codes and framebuffer remain original. Digits,
 OK, C, softkeys, volume and other contacts keep their existing actions; a game

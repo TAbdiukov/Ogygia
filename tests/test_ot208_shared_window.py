@@ -113,6 +113,24 @@ def window(make_window):
     return make_window()
 
 
+def test_zoom_enlarges_keypad_and_labels_and_auto_accounts_for_their_width(window):
+    ui, _ = window
+    baseline_label = ui._render_key_label('select', 'OK').get_size()
+    ui.set_option('display.scale', 5, notify=False)
+    assert ui.lcd_rect.size == (640, 640)
+    buttons = [rect for rect, _, _ in ui.buttons]
+    panel = buttons[0].unionall(buttons[1:])
+    assert panel.width >= 490 and panel.height >= 480
+    assert ui.screen.get_rect().contains(panel) and not panel.colliderect(ui.lcd_rect)
+    assert ui._render_key_label('select', 'OK').get_height() > baseline_label[1]
+
+    ui.set_option('display.scale', 'auto', notify=False)
+    ui.resize((1200, 800))
+    assert ui.scale == 5 and ui.screen.get_size() == (1200, 800)
+    ui.resize((1199, 800))
+    assert ui.scale == 4 and ui.screen.get_size() == (1199, 800)
+
+
 @pytest.mark.parametrize('operation', ['start', 'stop'])
 def test_native_audio_ownership_diagnostics_stay_out_of_the_window(window, monkeypatch, operation):
     ui, machine = window

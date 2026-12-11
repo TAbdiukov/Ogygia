@@ -29,7 +29,7 @@ arriving in one host event batch; see [rapid keypad evidence](../../shared/rapid
 | Emulation → Scale | Auto, minus/plus, or a typed integer scale |
 | Emulation → Direct typing | Opt in to host text through guarded original text-widget APIs |
 | F2 / F3 / F4 | Save / cycle the five save-state slots / load |
-| Emulation → Screen and D-pad rotation | Show host-only Rotate buttons below the screen; visible by default at 0° on OT |
+| Emulation → Screen and D-pad rotation | Show curved arrow buttons centered below the LCD, visible by default at 0° |
 
 The handset labels **OK** and **C** come from the user's physical-phone
 observation. The original binary confirms their native key translations,
@@ -101,8 +101,10 @@ portrait LCD; no orientation guessing changes those firmware pixels.
 bundled host settings and the standalone window adapter. Its buttons appear
 below the screen, with an initial angle of 0°. An explicit host preference or
 `--host-set rotation_controls=false` overrides that default; the Emulation
-toggle remains available. LG keeps its existing default. Keyboard
-arrows and the on-screen D-pad follow the rotated screen; physical digits retain
+toggle remains available. When turning the LCD, the window uses the requested
+manual zoom if the new layout fits. It temporarily steps down by whole zoom
+levels in a smaller window and restores the requested zoom once it fits.
+Keyboard arrows and the on-screen D-pad follow the rotated screen. Physical digits retain
 their original game actions. Native LCD captures remain unchanged. Save-state
 controls use F2/F3/F4 consistently across phones, so the Phone contact uses F10.
 See [host settings](../../shared/device-contracts.md) and

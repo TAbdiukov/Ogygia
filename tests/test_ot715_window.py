@@ -508,6 +508,28 @@ def test_rotation_controls_default_on_and_preserve_asymmetric_firmware_frame(win
     assert window.display.config['rotation'] == 90
 
 
+@pytest.mark.parametrize('width, rotated_scale', [(900, 3), (960, 4)])
+def test_rotating_at_four_x_fits_the_landscape_view_and_restores_portrait_zoom(window, width, rotated_scale):
+    window.resize((width, 800))
+    window.set_scale(4)
+    assert window.lcd_rect.size == (400, 600)
+    original = window.display.frames['main'].image
+
+    window.rotate_image(1)
+    window.present()
+    assert window.scale_mode == window.display.config['scale'] == 4
+    assert window.scale == rotated_scale
+    assert window.lcd_rect.size == (150 * rotated_scale, 100 * rotated_scale)
+    assert all(actual <= available for actual, available in zip(window.screen.get_size(), (width, 800)))
+    expected = original.transpose(Image.Transpose.ROTATE_270).resize(
+        window.lcd_rect.size, Image.Resampling.NEAREST)
+    assert window.pg.image.tobytes(window.screen.subsurface(window.lcd_rect), 'RGB') == expected.tobytes()
+
+    window.rotate_image(-1)
+    assert window.rotation == 0 and window.scale == 4
+    assert window.lcd_rect.size == (400, 600)
+
+
 def test_host_settings_supply_shared_keyboard_and_rotation_preferences(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     ui = OT715Window(frame_display(), Keypad(), scale=1,

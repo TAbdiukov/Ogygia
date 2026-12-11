@@ -14,7 +14,7 @@ def ui(tmp_path, monkeypatch):
                        "dump_frames": False, "startup_logo": False}, tmp_path)
     for secondary in (False, True):
         display.capture(lambda address, size: bytes(size), secondary=secondary)
-    window = PygameUI(display)
+    window = PygameUI(display, host_settings={'screen_palette': 'grayscale'})
     pygame.event.clear()
     try:
         yield window
@@ -73,7 +73,8 @@ def test_auto_chooses_largest_integer_scale_and_resize_keeps_controls(ui, size, 
     ui.pg.event.post(ui.pg.event.Event(ui.pg.VIDEORESIZE, size=size, w=size[0], h=size[1]))
     assert ui.poll() == []
     assert ui.scale == scale
-    assert ui.screen.get_size() == size
+    assert ui.screen.get_size() == tuple(max(requested, minimum)
+                                         for requested, minimum in zip(size, ui.layout_size(scale)))
     assert_visible(ui)
     ui.present()
     for name, rect in (("main", ui.main_rect), ("secondary", ui.secondary_rect)):

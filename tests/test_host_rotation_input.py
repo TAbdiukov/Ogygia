@@ -102,6 +102,8 @@ def test_rotation_buttons_draw_mirrored_arrows_and_angles_in_degrees(phone, monk
     phone.present()
     assert '0°' in rendered
     left, right = (phone.rotation_buttons[name] for name in ('left', 'right'))
+    assert left.width == right.width == 42
+    assert left.union(right).centerx == phone.rotation_label_rect.centerx == phone.main_rect.centerx
     left_icon, right_icon = (phone.screen.subsurface(pg.Rect(0, 0, 22, 22).move(
         rect.centerx - 11, rect.centery - 11)) for rect in (left, right))
     assert pg.image.tobytes(left_icon, 'RGB') == pg.image.tobytes(
@@ -115,6 +117,8 @@ def test_rotation_buttons_draw_mirrored_arrows_and_angles_in_degrees(phone, monk
         rendered.clear()
         phone.present()
         assert phone.rotation == angle and f'{angle}°' in rendered
+        left, right = (phone.rotation_buttons[name] for name in ('left', 'right'))
+        assert left.union(right).centerx == phone.rotation_label_rect.centerx == phone.main_rect.centerx
 
 
 def test_rotation_in_same_event_batch_preserves_press_release_order(phone):

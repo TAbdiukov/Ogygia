@@ -185,6 +185,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             validate_scale=validate_scale, menu_names=('scale', 'numpad'),
             startup_optimizations=startup_settings.available(machine),
             toolbar_actions=('reset', 'sim'), max_scale=12, device_id='alcatel-ot208',
+            keypad_reference_scale=3,
             direction_keys=('up', 'right', 'down', 'left') if unlocked else (),
             help_text='F5/F6: softkeys | F7/F8: */# | Enter: OK | F10/F11: Send/End')
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}

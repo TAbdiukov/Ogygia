@@ -62,6 +62,8 @@ class PhoneWindowSpec:
     file_transfer_supported: bool = False
     startup_optimizations: bool = False
     default_screen_palette: str = "grayscale"
+    keypad_reference_scale: int | None = None
+    fit_manual_scale_on_rotation: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -84,6 +86,11 @@ class PhoneWindowSpec:
             raise ValueError("Unsupported or duplicate host toolbar actions")
         if self.keypad_width < 160 or self.row_height < 24 or self.row_pitch <= self.row_height:
             raise ValueError("Host keypad dimensions are too small")
+        if self.keypad_reference_scale is not None and (type(self.keypad_reference_scale) is not int
+                                                        or self.keypad_reference_scale < 1):
+            raise ValueError("Keypad reference scale must be a positive integer")
+        if type(self.fit_manual_scale_on_rotation) is not bool:
+            raise ValueError("Manual scale fitting on rotation must be a boolean")
         if type(self.max_scale) is not int or self.max_scale < 1:
             raise ValueError("Host maximum scale must be a positive integer")
         if type(self.interface_submenus) is not bool:
@@ -160,6 +167,7 @@ class SharedPhoneWindow:
             raise ValueError("Display rotation controls must be a boolean")
         self.rotation = host_settings.get("rotation", display.config.get("rotation", 0))
         self._validate_rotation(self.rotation)
+        self._fit_manual_scale = spec.fit_manual_scale_on_rotation and self.rotation != 0
         self.pending_key_events = deque()
         self._keypad_clicks = None
         self._keypad_clock_owner = None
@@ -227,6 +235,8 @@ class SharedPhoneWindow:
         from .host_font import HostFont
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
+        self._keypad_font = self.small
+        self._keypad_font_size = 18
         self.palette_font = HostFont(pygame, None, 16)
         self._rotation_icons = None
         self.splash = spec.splash_factory(pygame) if spec.splash_factory and display.config.get("startup_logo", True) else None
@@ -246,7 +256,7 @@ class SharedPhoneWindow:
                                        startup_work_area, window_frame_insets)
         work_area = startup_work_area(pygame)
         self.available_bounds = client_bounds(work_area)
-        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        self.scale = self._layout_scale()
         self.screen = None
         self._window_size = None
         self._set_window_size(self.layout_size(self.scale))
@@ -256,9 +266,8 @@ class SharedPhoneWindow:
         frame_insets = window_frame_insets(pygame, work_area)
         if frame_insets is not None:
             self.available_bounds = client_bounds(work_area, frame_insets)
-            if self.scale_mode == 'auto':
-                self.scale = self.fit_scale(self.available_bounds)
-                self._set_window_size(self.layout_size(self.scale))
+            self.scale = self._layout_scale()
+            self._set_window_size(self.layout_size(self.scale))
             center_initial_window(pygame, work_area, frame_insets)
         self._layout()
         self._sync_text_input()
@@ -269,7 +278,7 @@ class SharedPhoneWindow:
 
     def layout_size(self, scale):
         """Natural size at an integer LCD zoom, including all host controls."""
-        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        secondary = self.display.screen("secondary")
         main_width, main_height = self._screen_size("main")
         width = max(main_width * scale, 224 if self.rotation_controls else 0)
         bottom = 48 + main_height * scale + (38 if self.rotation_controls else 0)
@@ -277,6 +286,7 @@ class SharedPhoneWindow:
             secondary_width, secondary_height = self._screen_size("secondary")
             width = max(width, secondary_width * scale)
             bottom += 38 + secondary_height * scale
+        keypad_width, row_height, row_pitch = self._keypad_dimensions(scale)
         extra = 40 if self.spec.help_text else 0
         interface_height = 0
         if self.at_interfaces is not None and self.at_interfaces.channels:
@@ -286,11 +296,11 @@ class SharedPhoneWindow:
             file_row = 43 if self.spec.file_transfer_supported else 0
             interface_height = (98 + max(29 + max(heights), 43 * len(heights) + file_row)
                                 if self._uses_interface_submenus() else 98 + sum(heights) + file_row)
-        return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40,
+        return (max(width + keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
                 max(bottom + 88,
-                    48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
-                    48 + self._keypad_height() + 80,
+                    48 + len(self.rows) * row_pitch + 48 + extra,
+                    48 + self._keypad_height(row_height, row_pitch) + 80,
                     self.EMULATION_MENU_TOP + self._emulation_menu_height() + 10, interface_height))
 
     def _emulation_rows_height(self):
@@ -303,27 +313,35 @@ class SharedPhoneWindow:
         footer = 24 if self.spec.startup_optimizations else 46
         return self._emulation_rows_height() + hack_heading + footer
 
-    def _keypad_height(self):
-        return ((len(self.rows) - 1) * self.spec.row_pitch + self.spec.row_height
-                if self.rows else 0)
+    def _keypad_factor(self, scale):
+        reference = self.spec.keypad_reference_scale
+        return max(1, scale / reference) if reference is not None else 1
+
+    def _keypad_dimensions(self, scale):
+        factor = self._keypad_factor(scale)
+        return (round(self.spec.keypad_width * factor), round(self.spec.row_height * factor),
+                round(self.spec.row_pitch * factor))
+
+    def _keypad_height(self, row_height, row_pitch):
+        return (len(self.rows) - 1) * row_pitch + row_height if self.rows else 0
 
     def fit_scale(self, size):
-        """Floor the available LCD area; Auto is not capped by manual zoom."""
-        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        """Find the largest whole-number zoom that fits the LCD and host controls."""
         width, height = self._screen_size("main")
-        chrome_height = 48 + 88 + (38 if self.rotation_controls else 0)
-        if self.show_secondary and secondary is not None:
-            secondary_width, secondary_height = self._screen_size("secondary")
-            width = max(width, secondary_width)
-            height += secondary_height
-            chrome_height += 38
-        keypad_height = max(48 + len(self.rows) * self.spec.row_pitch + 48
-                            + (40 if self.spec.help_text else 0),
-                            48 + self._keypad_height() + 80)
-        if size[1] < keypad_height or size[0] < max(self.TOOLBAR_WIDTH + 40, self._menu_bar_min_width()):
-            return 1
-        return max(1, min((int(size[0]) - self.spec.keypad_width - 60) // width,
-                          (int(size[1]) - chrome_height) // height))
+        scale = min(int(size[0]) // width, int(size[1]) // height)
+        while scale > 1:
+            needed_width, needed_height = self.layout_size(scale)
+            if needed_width <= size[0] and needed_height <= size[1]:
+                return scale
+            scale -= 1
+        return 1
+
+    def _layout_scale(self):
+        if self.scale_mode == "auto":
+            return self.fit_scale(self.available_bounds)
+        if self._fit_manual_scale:
+            return min(self.scale_mode, self.fit_scale(self.available_bounds))
+        return self.scale_mode
 
     def _menu_bar_min_width(self):
         return (350 + (58 if 'sim' in self.spec.toolbar_actions else 0)
@@ -338,7 +356,7 @@ class SharedPhoneWindow:
         pg, scale = self.pg, self.scale
         self._geometry = self._display_geometry()
         self._monochrome_screens = frozenset(name for name, _, mono in self._geometry if mono)
-        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        secondary = self.display.screen("secondary")
         main_width, main_height = self._screen_size("main")
         self.main_rect = pg.Rect(20, 48, main_width * scale, main_height * scale)
         self.secondary_rect = None
@@ -346,11 +364,15 @@ class SharedPhoneWindow:
         self.rotation_buttons = {}
         self.rotation_label_rect = None
         if self.rotation_controls:
+            button_width, angle_width, gap = 42, 38, 4
+            half_row = angle_width // 2 + gap + button_width
+            self.main_rect.centerx = max(self.main_rect.centerx, 8 + half_row)
+            angle_left = self.main_rect.centerx - angle_width // 2
+            self.rotation_label_rect = pg.Rect(angle_left, bottom + 8, angle_width, 26)
             self.rotation_buttons = {
-                "left": pg.Rect(20, bottom + 8, 82, 26),
-                "right": pg.Rect(160, bottom + 8, 82, 26),
+                "left": pg.Rect(angle_left - gap - button_width, bottom + 8, button_width, 26),
+                "right": pg.Rect(self.rotation_label_rect.right + gap, bottom + 8, button_width, 26),
             }
-            self.rotation_label_rect = pg.Rect(104, bottom + 8, 54, 26)
             panel_width = max(panel_width, 224)
             bottom += 38
         if self.show_secondary and secondary is not None:
@@ -363,14 +385,21 @@ class SharedPhoneWindow:
         x = panel_width + 44
         # Reserve the menu strip and the status/help/footer area, then center
         # the full keypad row span within the remaining window height.
-        keypad_top = 48 + (self.screen.get_height() - 72 - 48 - self._keypad_height()) // 2
+        keypad_width, row_height, row_pitch = self._keypad_dimensions(scale)
+        keypad_height = self._keypad_height(row_height, row_pitch)
+        keypad_top = 48 + (self.screen.get_height() - 72 - 48 - keypad_height) // 2
+        font_size = round(18 * self._keypad_factor(scale))
+        if font_size != self._keypad_font_size:
+            from .host_font import HostFont
+            self._keypad_font = self.small if font_size == 18 else HostFont(pg, None, font_size)
+            self._keypad_font_size = font_size
         for row_index, row in enumerate(self.rows):
-            cell_w = self.spec.keypad_width // len(row)
+            cell_w = keypad_width // len(row)
             for column, key in enumerate(row):
                 if key is None:
                     continue
-                rect = pg.Rect(x + cell_w * column, keypad_top + row_index * self.spec.row_pitch,
-                               cell_w - 5, self.spec.row_height)
+                rect = pg.Rect(x + cell_w * column, keypad_top + row_index * row_pitch,
+                               cell_w - 5, row_height)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
                           'emulation': pg.Rect(70, 4, 116, 32),
@@ -487,7 +516,7 @@ class SharedPhoneWindow:
         self.language_close_rect = pg.Rect(self.language_help_rect.right - 96, 0, 80, 30)
         self.about_rect = self.language_help_rect.copy()
         self.about_close_rect = self.language_close_rect.copy()
-        self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, self.spec.keypad_width, 24)
+        self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, keypad_width, 24)
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
         self.dirty = True
@@ -528,14 +557,14 @@ class SharedPhoneWindow:
             self.pg.event.clear([self.pg.VIDEORESIZE, self.pg.WINDOWRESIZED, self.pg.WINDOWSIZECHANGED])
 
     def _apply_zoom(self):
-        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        self.scale = self._layout_scale()
         self._set_window_size(self.layout_size(self.scale))
         self._layout()
 
     def resize(self, size):
         """A user resize establishes bounds independently of the chosen zoom."""
         self.available_bounds = tuple(max(1, int(value)) for value in size)
-        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        self.scale = self._layout_scale()
         minimum = self.layout_size(self.scale)
         target = tuple(max(value, minimum[i]) for i, value in enumerate(self.available_bounds))
         self._set_window_size(target)
@@ -613,6 +642,7 @@ class SharedPhoneWindow:
         direction_codes = self._direction_codes()
         self._cancel_keypad_clicks(lambda code, owner: code in direction_codes)
         self.rotation = rotation
+        self._fit_manual_scale = self.spec.fit_manual_scale_on_rotation
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
 
@@ -741,6 +771,7 @@ class SharedPhoneWindow:
         if path == "display.scale":
             self.spec.validate_scale(value)
             self.scale_mode = value
+            self._fit_manual_scale = False
             self.display.config["scale"] = value
             self._apply_zoom()
         elif path == "display.show_secondary":
@@ -2276,7 +2307,7 @@ class SharedPhoneWindow:
 
     def _render_key_label(self, key, label):
         """Adapters may draw a printed symbol without changing key identity."""
-        return self.small.render(label, True, (242, 244, 248))
+        return self._keypad_font.render(label, True, (242, 244, 248))
 
     def present(self):
         if self.closed:
@@ -2294,7 +2325,7 @@ class SharedPhoneWindow:
                 self._at_signature = signature
                 self.dirty = True
         if self._display_geometry() != self._geometry:
-            self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == 'auto' else self.scale_mode
+            self.scale = self._layout_scale()
             minimum = self.layout_size(self.scale)
             self._set_window_size(tuple(max(current, needed) for current, needed
                                         in zip(self.screen.get_size(), minimum)))
