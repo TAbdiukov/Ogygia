@@ -881,7 +881,8 @@ class SharedPhoneWindow:
             self.interface_rows.append(('', 'send_file', rect))
             self.interface_items[('', 'send_file')] = rect
             y += 43
-        self.interface_menu_rect = pg.Rect(left, 38, width, max(70, y - 38 + 40))
+        footer_height = 8 if self._uses_interface_submenus() and self.interface_channel is None else 40
+        self.interface_menu_rect = pg.Rect(left, 38, width, max(70, y - 38 + footer_height))
         self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
         self.socket_rect.center = self.screen.get_rect().center
         self.socket_host_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 76,
@@ -896,6 +897,7 @@ class SharedPhoneWindow:
         if item == ('', 'send_file'):
             self._activate_host_action('send_file')
             return
+        self.interface_error = ""
         if action in ('open', 'back'):
             previous = self.interface_channel
             self.interface_channel = channel_id if action == 'open' else None
@@ -906,7 +908,6 @@ class SharedPhoneWindow:
             return
         manager = self.at_interfaces
         self.menu_focus = tuple(self.interface_items).index(item)
-        self.interface_error = ""
         if action in ('console', 'stdio', 'socket') and manager.availability(channel_id):
             self.interface_error = manager.availability(channel_id)
             self.dirty = True
@@ -1030,6 +1031,8 @@ class SharedPhoneWindow:
             self._reset_optimization_draft()
         else:
             self._refresh_state_slots()
+        if group == 'interfaces':
+            self.interface_error = ""
         self.menu_group = group
         self.menu_focus = 0
 
@@ -2076,6 +2079,8 @@ class SharedPhoneWindow:
         pg, manager = self.pg, self.at_interfaces
         channels = {channel.id: channel for channel in manager.channels} if manager is not None else {}
         names = tuple(self.interface_items)
+        footer_error = self.interface_error
+        footer_hint = None if channels else 'Choose a file to send to this phone.'
         for channel_id, action, rect in self.interface_rows:
             if action == 'send_file':
                 if names.index((channel_id, action)) == self.menu_focus:
@@ -2101,6 +2106,13 @@ class SharedPhoneWindow:
                     arrow = self.small.render('›', True, (238, 242, 249))
                     self.screen.blit(arrow, (rect.right - 16, rect.top))
                 status = reason or state.get('last_error')
+                if status == footer_error:
+                    footer_error = ""
+                if action == 'heading':
+                    if not reason:
+                        footer_hint = 'Select Off before switching connections.'
+                    elif not footer_hint:
+                        footer_hint = manager.preparation_hint(channel_id)
                 if not status:
                     endpoint = state['endpoint']
                     if endpoint == 'socket':
@@ -2133,11 +2145,10 @@ class SharedPhoneWindow:
             text = self._fit_text(label, rect.width - 44,
                                   (142, 153, 169) if disabled else (238, 242, 249))
             self.screen.blit(text, (rect.left + 34, rect.centery - text.get_height() // 2))
-        hint = self.interface_error or ('One endpoint owns each channel. Socket settings do not open it.'
-                                        if channels else 'Choose a file to send to this phone.')
-        self.screen.blit(self._fit_text(hint, self.interface_menu_rect.width - 32,
-                         (255, 183, 143) if self.interface_error else (177, 187, 201)),
-                         (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 27))
+        if footer_error or footer_hint:
+            hint = self._fit_text(footer_error or footer_hint, self.interface_menu_rect.width - 32,
+                                  (255, 183, 143) if footer_error else (177, 187, 201))
+            self.screen.blit(hint, (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 27))
 
     def _draw_socket_settings(self):
         pg, rect = self.pg, self.socket_rect

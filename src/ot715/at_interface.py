@@ -20,8 +20,7 @@ class WiredATPort:
         if fallback is None or not fallback.active:
             return 'Wired AT requires the supported firmware and active factory-resource guards.'
         if not profile.serial_cable:
-            return ('Wired AT requires the virtual cable at boot. Choose Attach cable and reset, '
-                    'or restart with --at-console wired or --at-socket wired=127.0.0.1:PORT.')
+            return 'Virtual cable disconnected.'
         return None
 
     def preparation_action(self):
@@ -36,6 +35,10 @@ class WiredATPort:
     def preparation_label(self):
         return ('Detach cable and reset…' if self.machine.profile.serial_cable else
                 'Attach cable and reset…')
+
+    def preparation_hint(self):
+        if self.preparation_action() == 'attach_at_cable_requested':
+            return 'After reset, reopen Wired AT to choose a connection.'
 
     def receive(self, data):
         if self.unavailable_reason() is not None:

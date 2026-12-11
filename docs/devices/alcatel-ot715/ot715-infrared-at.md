@@ -38,8 +38,9 @@ separate run without a wired endpoint request.
 The shared dedicated terminal uses `--at-console wired`. For the terminal running
 the emulator instead, use `--at-stdio wired`, wait for boot, type `AT` and press
 Enter. Replies on stdout come from the original firmware; diagnostics use stderr.
-In the GUI, choose **Interfacing → Wired AT → Attach cable and reset…** before
-opening an endpoint. The first row then becomes **Detach cable and reset…**.
+In the GUI, open **Interfacing → Wired AT** and choose **Attach cable and reset…**.
+After reset, reopen **Wired AT** to choose a connection. The cable action then
+reads **Detach cable and reset…**.
 Detach retains committed phone storage, closes the endpoint, and restarts native
 accessory detection with the cable absent; it does not emulate hotplug or replay
 the launch-time endpoint request. A failed replacement retains the current guest.

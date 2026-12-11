@@ -332,6 +332,11 @@ class ATInterfaceManager:
         label = getattr(self._adapters[channel_id], 'preparation_label', None)
         return (label() if label else None) or channel.activation_label
 
+    def preparation_hint(self, channel_id):
+        self._channel(channel_id)
+        hint = getattr(self._adapters[channel_id], 'preparation_hint', None)
+        return hint() if hint else None
+
     def preparation_checked(self, channel_id):
         self._channel(channel_id)
         checked = getattr(self._adapters[channel_id], 'preparation_checked', None)

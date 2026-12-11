@@ -39,7 +39,7 @@ def test_wired_channel_only_routes_uart0_preserving_fifo_timing_and_irq():
 def test_missing_cable_has_actionable_reset_preparation_without_hotplug():
     machine=wired_machine(cable=False);port=WiredATPort(machine)
     before=machine.wired_serial.snapshot()
-    assert 'virtual cable at boot' in port.unavailable_reason()
+    assert port.unavailable_reason() == 'Virtual cable disconnected.'
     assert port.preparation_action()=='attach_at_cable_requested'
     assert port.preparation_label()=='Attach cable and reset…'
     assert port.receive(b'AT\r')==0

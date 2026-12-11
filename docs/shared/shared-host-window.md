@@ -227,8 +227,8 @@ See the [palette evidence and RGB values](screen-palettes.md).
   shows a disabled action. OT-208 applies the selection on a fresh reset and
   places its **Why start without a SIM?** guide here.
 - **Interfacing** exposes the emulated phone's AT and serial channels and the
-  optional **Send file to phone…** action. OT-715's Attach/Detach cable and
-  reset action precedes endpoint choices. Off, Console, Command line
+  optional **Send file to phone…** action. OT-715's **Wired AT** submenu puts
+  the cable reset action above the connection choices. Off, Console, Command line
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Screen** previews and applies the shared LCD palettes. This tab appears on

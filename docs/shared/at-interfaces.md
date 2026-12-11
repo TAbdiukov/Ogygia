@@ -34,9 +34,10 @@ initialization. Wired AT and raw UART0 share one owner. UART1 is independent.
 The original firmware's `AT` and identification replies were verified with
 and without the NTS test SIM. [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md)
 
-With three or more ports, **Interfacing** lists the ports first. Select one to
-open its connection options. Use **‹ Interfacing**, Escape or Left to return.
-Both OT-208 and OT-756 list Wired AT above their raw UART ports.
+**Interfacing** lists the ports first on OT-715 and on phones with three or
+more ports. Select a port to open its connection options. Use
+**‹ Interfacing**, Escape or Left to return. Both OT-208 and OT-756 list Wired AT
+above their raw UART ports.
 
 On OT-756, Wired AT and UART0 share one
 exclusive hardware group, so they cannot consume the same bytes concurrently.
@@ -56,7 +57,8 @@ unknown. Other commands and optical IrDA negotiation retain their acceptance
 limits. See [OT-756 UART/AT](../devices/alcatel-ot756/uart.md).
 
 OT-715's cable is a boot-time accessory input. In a normal GUI run, select
-**Interfacing → Wired AT → Attach cable and reset…**, then choose an endpoint.
+**Interfacing → Wired AT → Attach cable and reset…**. After reset, reopen
+**Wired AT** and choose a connection.
 That action retains phone storage and starts the native accessory detection
 again. When attached, that first row becomes **Detach cable and reset…**; it
 retains committed NOR and card state, resets with the cable absent, and leaves
@@ -188,8 +190,10 @@ to existing firmware/peripheral paths and owns hardware guards. Optional
 `reset_host_buffers()` discards host staging without touching guest hardware.
 An optional `preparation_action()` plus contract `activation_label` can request
 an existing model session action, such as OT-715's guarded cable reset. Optional
-`preparation_label()` supplies a current attach/detach label; otherwise the
-contract label is used. Hardware availability and preparation are independent.
+`preparation_label()` supplies a current attach/detach label. Otherwise the
+contract label is used. Optional `preparation_hint()` provides the next step
+in the unavailable port's configuration panel. Hardware availability and
+preparation are independent.
 Optional `preparation_checked()` returns a boolean for a persistent host
 checkbox, or `None` for an ordinary action. The model owns its meaning and
 lifetime; presentation does not infer or change device registers.

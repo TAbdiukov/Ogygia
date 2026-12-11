@@ -507,6 +507,61 @@ def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
         window.close()
 
 
+def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_step(ui, monkeypatch):
+    from ot715.input import Keypad
+    from ot715.window import OT715Window
+    from test_at_device_adapters import wired_machine
+
+    machine = wired_machine(cable=False)
+    machine.model_id = 'alcatel-ot715'
+    manager = ATInterfaceManager(machine)
+    window = OT715Window(fixture_display((100, 150)), Keypad(), scale=1)
+    try:
+        window.set_at_interfaces(manager)
+        rendered = []
+        render = window.small.render
+
+        def record(text, antialias, color):
+            rendered.append((text, color))
+            return render(text, antialias, color)
+
+        monkeypatch.setattr(window.small, 'render', record)
+        open_interfaces(window)
+        assert tuple(window.interface_items) == (('wired', 'open'),)
+        status = ('Virtual cable disconnected.', (255, 183, 143))
+        hint = ('After reset, reopen Wired AT to choose a connection.', (177, 187, 201))
+        assert status in rendered and hint not in rendered
+
+        click(window, window.interface_items['wired', 'open'])
+        assert window.interface_channel == 'wired'
+        assert window.screen.get_rect().contains(window.interface_menu_rect)
+        assert tuple(action for _, action in window.interface_items) == (
+            'back', 'prepare', 'off', 'console', 'stdio', 'socket', 'settings')
+        assert click(window, window.interface_items['wired', 'console']) == []
+        assert manager.state('wired')['endpoint'] == 'off' and not window.host_commands
+        rendered.clear()
+        window.present()
+        assert rendered.count(status) == 1 and rendered.count(hint) == 1
+
+        click(window, window.interface_items['', 'back'])
+        click(window, window.interface_items['wired', 'open'])
+        assert click(window, window.interface_items['wired', 'prepare']) == []
+        assert list(window.host_commands) == ['attach_at_cable_requested']
+        assert not window.menu_open
+
+        machine.profile.serial_cable = True
+        window.set_at_interfaces(manager)
+        rendered.clear()
+        open_interfaces(window)
+        click(window, window.interface_items['wired', 'open'])
+        window.present()
+        assert status not in rendered and hint not in rendered
+        assert ('Select Off before switching connections.', (177, 187, 201)) in rendered
+        assert manager.preparation_label('wired') == 'Detach cable and reset…'
+    finally:
+        window.close()
+
+
 def test_ot208_ports_automatically_fold_in_the_shared_window(ui):
     assert not ui.spec.interface_submenus
     channels = channels_for('alcatel-ot208')
