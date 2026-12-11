@@ -129,7 +129,7 @@ class NativeFileTransfer:
         if owner is not None and owner() is not None:
             raise ValueError('This phone already has a file-transfer owner')
         if machine in _unfinished or machine in _borrowed:
-            raise ValueError('Reset the interrupted file-transfer phone first')
+            raise ValueError('File transfer was interrupted. Reboot the phone before trying again.')
         self.machine = machine
         self.requested = self.active = self.hook = self.guard_hook = None
         self._handoff = None
@@ -453,7 +453,7 @@ class NativeFileTransfer:
         gate = m.read(TCB_CURRENT, 6)
         gui = owner['gui']
         if gui is not None and int.from_bytes(gate[:4], 'little') == gui['tcb']:
-            self._fail('Native GUI scheduled before file-transfer wake restored; reset required')
+            self._fail('Native GUI scheduled before file-transfer wake restored; reboot required')
         if self._irq_exit is not None or address in IRQ_EPILOGUE:
             if self._irq_stack_return(address, width):
                 return
@@ -635,7 +635,7 @@ class NativeFileTransfer:
                 or self._word(gui['tcb']+0x18) != gui['base']
                 or self._word(gui['tcb']+0x1C) != gui['size']
                 or self._read(gui['saved'], len(gui['chain'])) != gui['chain']):
-            self._fail('Native file-transfer wake timer or blocked GUI frame changed; reset required')
+            self._fail('Native file-transfer wake timer or blocked GUI frame changed; reboot required')
         self._restore_call()
         self.requested['wake_timer_id'] = timer_id
         m.trace('host', 'file_transfer_gui_wake', timer_id=timer_id,
@@ -726,7 +726,7 @@ class NativeFileTransfer:
             error = f'Phone file {phase} failed ({result:#x})'
             w.update(rejected=True, native_error=dict(operation=phase, result=result))
             if phase in ('close', 'verify_close', 'error_close'):
-                self._fail(error+'; native handle ownership is unresolved, reset required')
+                self._fail(error+'; native handle ownership is unresolved, reboot required')
             if w.get('handle') is not None and phase not in ('close', 'verify_close', 'error_close'):
                 w['error'] = error
                 self._call('error_close', CLOSE, (w['handle'],))
@@ -835,7 +835,7 @@ class NativeFileTransfer:
         elif phase == 'java_install':
             channel = w['java_channel']
             if result != (channel | (channel << 16)) or m.cpu.reg(1) != JAVA_MESSAGE:
-                self._fail('Native Java request producer returned an unexpected message envelope; reset required')
+                self._fail('Native Java request producer returned an unexpected message envelope; reboot required')
             w['java_install_requested'] = True
             w['java_request_return'] = (result, m.cpu.reg(1))
             # Queued is not installed. The native worker, confirmation UI,
@@ -847,7 +847,7 @@ class NativeFileTransfer:
         self._poll_java()
         if (self.active is not None and self.active['flush_started'] is not None
                 and m.quanta-self.active['flush_started'] >= self.MAX_FLUSH):
-            self._fail('Native filesystem drain exceeded its total bounded work allowance; reset required')
+            self._fail('Native filesystem drain exceeded its total bounded work allowance; reboot required')
         if result is self._begin_token:
             if self._handoff != 'begin' or m.pending is not None or self.requested is None:
                 self._fail('File-transfer start handoff changed')
@@ -896,9 +896,9 @@ class NativeFileTransfer:
                 self._observe_creator(work)
                 progress = work['create_progress']
                 if m.quanta-started >= self.MAX_CREATE:
-                    self._fail('Opening the file exceeded the total storage wait allowance; reset required')
+                    self._fail('Opening the file exceeded the total storage wait allowance; reboot required')
             if m.quanta-progress >= self.MAX_CALL:
-                self._fail('Native file operation exceeded its bounded work allowance; reset required')
+                self._fail('Native file operation exceeded its bounded work allowance; reboot required')
         if self.requested is not None and self.active is None and m.quanta-self.requested['queued'] >= self.MAX_WAIT:
             row = dict(status='FAIL', error='Open the phone Home screen before sending a file',
                        path=self.requested['path'], size=len(self.requested['payload']),
@@ -923,7 +923,7 @@ class NativeFileTransfer:
         if self.active is not None:
             _unfinished[self.machine] = 'Native file operation interrupted before restoration'
             if self.machine.halted is None:
-                self.machine.halted = 'File transfer interrupted; reset required'
+                self.machine.halted = 'File transfer interrupted; reboot required'
         for hook in (self.hook, self.guard_hook):
             if hook is not None:
                 self.machine.uc.hook_del(hook)

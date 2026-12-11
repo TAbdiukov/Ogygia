@@ -555,7 +555,7 @@ def test_wake_refuses_unproved_wait_and_unsafe_return(sleeping_gui, alteration):
         return
     h.m.pending = None
     h.s.after_run(h.s._begin_token)
-    with pytest.raises(Trap, match='reset required'):
+    with pytest.raises(Trap, match='reboot required'):
         if alteration == 'bad-timer-id':
             returned(h, result=0xFFFF)
         else:

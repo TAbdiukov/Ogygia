@@ -194,7 +194,7 @@ class RuntimeSession:
             self._manifest()
         except OSError as error:
             print(f'[{APP_NAME}] Session manifest could not be saved: '+str(error), flush=True)
-        print(f'[{APP_NAME}] Firmware reset; boot {self.boot} captures: {self.trace.directory}', flush=True)
+        print(f'[{APP_NAME}] Firmware rebooted. Boot {self.boot} captures are in {self.trace.directory}', flush=True)
         del old, old_trace, replacement, card, prior_card
         gc.collect()
         return True

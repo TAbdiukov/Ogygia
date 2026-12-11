@@ -39,7 +39,7 @@ The stack allowance is an emulator guard policy.
 ## Lifecycle and limits
 
 The queue holds up to 256 characters. Physical input, focus or menu loss,
-disable, save, reset and load discard unconsumed host text. Saving refuses an
+disable, save, reboot and load discard unconsumed host text. Saving refuses an
 active native call. Disposing an unfinished session makes it nonresumable.
 Completed edits survive as ordinary guest RAM. Host typing queues and hook
 handles stay outside the save-state graph.

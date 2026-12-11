@@ -134,7 +134,7 @@ and cause-clear, without new A000 or IrDA prescale storage. The complete old
 current core appended once to produce 29/18. Existing A800 configuration,
 including control 79h, survives unchanged. Its first genuine native DATA store
 can adopt that framing; loading performs no transfer or IRQ replay. Host sockets,
-terminals and their staging buffers stay outside archives; reset and load
+terminals and their staging buffers stay outside archives; reboot and state load
 close endpoints and rebind fresh model-owned adapters. Disconnecting an endpoint
 does not clear already accepted hardware/wire bytes.
 

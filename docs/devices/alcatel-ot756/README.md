@@ -122,7 +122,7 @@ volume and two factory policy slots have separate bounded write ownership.
 
 Complete save states retain CPU, memory, devices, contacts, LCD, clocks, sound
 and power. Persistent NOR retains completed data across launches. A successful
-reset or load closes active serial endpoints, and a failed load keeps the
+reboot or state load closes active serial endpoints, and a failed load keeps the
 active phone. The window retains the native display after power-off or a
 diagnostic stop, with reboot and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
 

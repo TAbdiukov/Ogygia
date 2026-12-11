@@ -42,7 +42,7 @@ def build_parser():
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
     parser.add_argument('--sim', action='store_true',
-                        help='Insert the local test SIM before reset (default: absent; no radio service)')
+                        help='Insert the local test SIM at boot. The card is absent by default and has no radio service.')
     parser.add_argument('--mute', action='store_true')
     parser.add_argument('--volume', type=float)
     parser.add_argument('--operator-name')

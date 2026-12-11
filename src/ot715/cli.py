@@ -142,7 +142,7 @@ def build_parser():
     parser.add_argument('--auto-power-on', action=argparse.BooleanOptionalAction, default=None,
                         help='Press the virtual startup key automatically (OT compatibility mode only)')
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
-                        help='Insert the local test SIM at boot (default: absent; no radio service)')
+                        help='Insert the local test SIM at boot. The card is absent by default and has no radio service.')
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
     from phoneemu.at_interfaces import add_at_arguments
     add_at_arguments(parser)

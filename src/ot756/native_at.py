@@ -39,7 +39,7 @@ def service_for(machine):
 
 def before_save(machine):
     if machine in _unfinished or machine in _borrowed:
-        raise ValueError('Finish the native AT connection request before saving, or reset')
+        raise ValueError('Finish the native AT connection request before saving, or reboot the phone.')
     owner = _owners.get(machine)
     owner = owner() if owner is not None else None
     if owner is not None:
@@ -258,14 +258,14 @@ class NativeATService:
             self.active=None;self.requested=False;del _borrowed[m]
             return 'budget_exhausted'
         if self.active is not None and m.quanta-self.active['started']>=self.MAX_OPPORTUNITIES:
-            self._fail('Native AT producer exceeded its bounded host opportunities; reset required')
+            self._fail('Native AT producer exceeded its bounded host opportunities; reboot required')
         return result
 
     def close(self):
         if self.active is not None:
             _unfinished[self.machine]='Native AT producer disposed before its real return'
             if self.machine.halted is None:
-                self.machine.halted='Native AT request interrupted before restoration; reset required'
+                self.machine.halted='Native AT request interrupted before restoration; reboot required'
         for hook in (self.hook,self.guard_hook):
             if hook is not None:self.machine.uc.hook_del(hook)
         self.hook=self.guard_hook=None;self.requested=False

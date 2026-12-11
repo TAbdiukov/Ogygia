@@ -71,7 +71,7 @@ _unfinished = WeakKeyDictionary()  # A discarded borrowed CPU can never be saved
 def before_save(machine):
     """Stateless save preflight; invoke before any graph/filesystem mutation."""
     if machine in _unfinished:
-        raise ValueError('The interrupted native typing session cannot be saved; reset first')
+        raise ValueError('Reboot the phone before saving after interrupted native typing.')
     if machine in _borrowed:
         raise ValueError('Finish the native direct-typing callback before saving')
     owner = _owners.get(machine)
@@ -98,7 +98,7 @@ class NativeTextInput:
 
     def __init__(self, machine):
         if machine in _unfinished or machine in _borrowed:
-            raise ValueError('Reset the interrupted native typing machine first')
+            raise ValueError('Reboot the phone before typing again.')
         existing = _owners.get(machine)
         if existing is not None and existing() is not None:
             raise ValueError('OT756 already has a host typing owner')
@@ -316,11 +316,11 @@ class NativeTextInput:
                     and self._read(owner['output'], 12, 4) != owner['native_output'])):
             raise Trap('OT756 native owner/frame/output changed during input')
         if owner['output'] is None and not self._url_nor_code_matches():
-            self._fail_active('OT756 original URL NOR continuation changed during input; reset required')
+            self._fail_active('OT756 original URL NOR continuation changed during input; reboot required')
         packet = owner['timer_packet']
         if (packet is not None
                 and self._read(packet['address'], 24, 4) != packet['signature']):
-            self._fail_active('OT756 native GUI receipt packet changed during input; reset required')
+            self._fail_active('OT756 native GUI receipt packet changed during input; reboot required')
 
     def _boundary(self, uc, address, size, data):
         if (self.active or not self.enabled or not self.pending or size != 2
@@ -459,7 +459,7 @@ class NativeTextInput:
         owner = work['owner']
         current = self._integer(TCB_CURRENT, 4)
         if current == owner['gui']['tcb']:
-            self._fail_active('OT756 GUI scheduled before native wake producer restored; reset required')
+            self._fail_active('OT756 GUI scheduled before native wake producer restored; reboot required')
         # Original B80F12 publishes the incoming TCB before B69FCC loads its
         # stack. Only these pinned transition instructions still use old SP.
         switching_stack = (0x03B80F14 <= address < 0x03B80F26
@@ -467,7 +467,7 @@ class NativeTextInput:
         if (current == owner['tcb'] and self.cpu.cpsr & 0x1F == 0x13
                 and self._integer(NATIVE_DEPTH, 1) == 0 and not switching_stack):
             if not owner['sp']-owner['reserve'] <= self.cpu.reg(13) <= work['frame']:
-                self._fail_active('OT756 native GUI wake exceeded its owned stack workspace; reset required')
+                self._fail_active('OT756 native GUI wake exceeded its owned stack workspace; reboot required')
 
     def _browser_post_guard(self,uc,address,size,data):
         """Preserve the original queue producer's single native transaction.
@@ -482,12 +482,12 @@ class NativeTextInput:
         foreign=current!=owner['tcb'] or self._integer(NATIVE_DEPTH,1)!=0
         consuming=(0x03EC27EC<=address<0x03EC2970 or 0x03EC2688<=address<0x03EC2710)
         if consuming or (0x03EC2740<=address<0x03EC27EC and foreign):
-            self._fail_active('OT756 browser queue consumer/foreign producer entered before CPU restoration; reset required')
+            self._fail_active('OT756 browser queue consumer/foreign producer entered before CPU restoration; reboot required')
         if (current==owner['tcb'] and self.cpu.cpsr&0x1F==0x13
                 and self._integer(NATIVE_DEPTH,1)==0
                 and not (0x03B80F14<=address<0x03B80F26 or 0x03B69FC0<=address<0x03B69FD0)):
             if not owner['sp']-owner['reserve']<=self.cpu.reg(13)<=work['frame']:
-                self._fail_active('OT756 browser producer exceeded its owned stack workspace; reset required')
+                self._fail_active('OT756 browser producer exceeded its owned stack workspace; reboot required')
 
     def _observe_browser_delivery(self):
         work=getattr(self,'browser_outstanding',None)
@@ -548,7 +548,7 @@ class NativeTextInput:
             self.cancel_pending()  # Accepted guest queue bytes are deliberately untouched.
         if (self.active is not None and self.machine.quanta-self.active['started_quanta']
                 >= self.MAX_CALL_OPPORTUNITIES):
-            self._fail_active('OT756 native typing exceeded its bounded host call opportunities; reset required')
+            self._fail_active('OT756 native typing exceeded its bounded host call opportunities; reboot required')
         return result
 
     def on_return(self):
@@ -570,7 +570,7 @@ class NativeTextInput:
                     or self._integer(gui['tcb']+0x18, 4) != gui['base']
                     or self._integer(gui['tcb']+0x1C, 4) != gui['size']
                     or any(self._integer(a, 2) != 0xFFFF for a in GUI_TIMER_RECEIPTS)):
-                self._fail_active('OT756 native GUI wake timer/retained GUI frame changed; reset required')
+                self._fail_active('OT756 native GUI wake timer/retained GUI frame changed; reboot required')
             work['native_timer_id'] = timer_id
             self.wake_pending = timer_id if self.enabled and self.pending else None
             self._restore_call(work)
@@ -583,9 +583,9 @@ class NativeTextInput:
             expected=work['encoded']
             if (work['insert_result']!=0 or self._integer(BROWSER_PRIORITY_QUEUE,2)!=1
                     or self._read(BROWSER_PRIORITY_QUEUE+4,8,4)!=expected):
-                self._fail_active('OT756 original browser producer did not book the exact native event; reset required')
+                self._fail_active('OT756 original browser producer did not book the exact native event; reboot required')
             if (work['wake_timer_id'] is not None and any(self._integer(a,2)==work['wake_timer_id'] for a in GUI_TIMER_RECEIPTS)):
-                self._fail_active('OT756 browser GUI wake timer ID collided before receipt retirement; reset required')
+                self._fail_active('OT756 browser GUI wake timer ID collided before receipt retirement; reboot required')
             self._restore_call(work)
             return
         if work['phase'] == 1:
@@ -596,7 +596,7 @@ class NativeTextInput:
             return
         if (work['wake_timer_id'] is not None
                 and any(self._integer(a, 2) == work['wake_timer_id'] for a in GUI_TIMER_RECEIPTS)):
-            self._fail_active('OT756 native GUI wake timer ID collided before receipt retirement; reset required')
+            self._fail_active('OT756 native GUI wake timer ID collided before receipt retirement; reboot required')
         self._restore_call(work)
 
     def _restore_call(self, work):
@@ -663,7 +663,7 @@ class NativeTextInput:
         if self.busy:
             _unfinished[self.machine] = 'native typing discarded before real return'
             if self.machine.halted is None:
-                self.machine.halted = 'OT756 native typing interrupted before its real return; reset required'
+                self.machine.halted = 'OT756 native typing interrupted before its real return; reboot required'
         self.cancel_pending()
         for hook in (self.return_hook, self.boundary_hook, getattr(self, 'url_wake_hook', None),
                      getattr(self, 'guard_hook', None)):

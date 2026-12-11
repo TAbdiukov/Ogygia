@@ -302,7 +302,7 @@ class FileTransferPanel:
             screen.blit(window.small.render(line, True, (237, 179, 174) if view.stage == 'error' else (194, 210, 223)),
                         (rect.left+20, y))
             y += 20
-        footer = 'Reset is required to interrupt.' if view.active else 'The phone stays open.'
+        footer = 'Reboot the phone to interrupt.' if view.active else 'The phone stays open.'
         screen.blit(window._fit_text(footer, rect.width-146, (153, 175, 192)), (rect.left+20, rect.bottom-40))
         pg.draw.rect(screen, (57, 79, 94), self.dismiss_rect, border_radius=6)
         if self.focused:

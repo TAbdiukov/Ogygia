@@ -207,7 +207,7 @@ def test_active_wake_guard_stops_before_unsafe_next_instruction(sleeping_gui, ch
     if change == 'gui-scheduled': h.put(module.TCB_CURRENT, h.tcb)
     else: h.m.cpu.set_reg(13, h.worker_sp-h.a.WAKE_STACK_RESERVE-4)
     before = (dict(h.memory), deepcopy(vars(h.m.cpu)))
-    with pytest.raises(Trap, match='reset required'):
+    with pytest.raises(Trap, match='reboot required'):
         h.a._wake_guard(h.m.uc, 0x12340, 2, None)
     assert before == (h.memory, vars(h.m.cpu)) and h.m.halted
     with pytest.raises(ValueError, match='interrupted'):
@@ -235,7 +235,7 @@ def test_invalid_wake_return_is_terminal_without_guessing_restore(sleeping_gui, 
     h.m.cpu.set_reg(15, module.BOUNDARY)
     h.m.cpu.set_reg(0, 0xFFFF if change == 'invalid-timer' else 0x31)
     before = (dict(h.memory), deepcopy(vars(h.m.cpu)))
-    with pytest.raises(Trap, match='reset required'):
+    with pytest.raises(Trap, match='reboot required'):
         h.a.on_return()
     assert before == (h.memory, vars(h.m.cpu))
     assert h.a.active is not None and h.m.halted and not h.hooks

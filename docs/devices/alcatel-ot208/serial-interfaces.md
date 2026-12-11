@@ -18,7 +18,7 @@ python examples/at-client.py 2080
 `--serial-*` options remain available. The `uart0` raw channel shares ownership
 with `wired`. The independent `uart1` endpoint carries raw bytes with native
 receive interrupts and guest polled transmit. Its DMA transmit path remains
-diagnostic. Reset and Load rebind the interfaces with endpoints Off. New endpoints
+diagnostic. Rebooting or loading a state rebinds the interfaces with endpoints Off. New endpoints
 skip historical TX bytes. Already accepted FIFO data and pending device timing
 resume with the phone state.
 

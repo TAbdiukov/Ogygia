@@ -102,7 +102,7 @@ logger output.
 
 The recovery follow-up passes all41 selected stopped-window/native-error cases
 with the external image and no skips, including identical traps before and
-after successful Reset or load. Its isolated result is
+after a successful reboot or state load. Its isolated result is
 `artifacts/shared/ot756-port/console-recovery-20261028/focused.xml`; the final
 integrated check is `console-recovery-integrated-20261028.xml` in the same
 shared OT-756 artifacts directory.
