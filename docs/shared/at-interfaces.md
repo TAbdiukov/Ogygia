@@ -38,6 +38,8 @@ and without the NTS test SIM. [OT-208 serial interfaces](../devices/alcatel-ot20
 more ports. Select a port to open its connection options. Use
 **‹ Interfacing**, Escape or Left to return. Both OT-208 and OT-756 list Wired AT
 above their raw UART ports.
+Interfacing panels use a compact width and expand when a longer status or
+setup message needs room.
 
 On OT-756, Wired AT and UART0 share one
 exclusive hardware group, so they cannot consume the same bytes concurrently.

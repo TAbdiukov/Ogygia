@@ -121,6 +121,23 @@ def test_capability_rows_allow_independent_channels_and_fit_minimum_window(ui):
     assert manager.state('second')['endpoint'] == 'socket'
 
 
+def test_interface_panel_grows_for_long_status_and_returns_to_compact_width(ui):
+    _, ports = attach(ui, (channel(),))
+    open_interfaces(ui)
+    assert ui.interface_menu_rect.width == 320
+
+    reason = 'Wired AT is unavailable while UART 0 owns the shared hardware.'
+    ports['first'].reason = reason
+    ui.present()
+    assert 320 < ui.interface_menu_rect.width <= 420
+    assert ui.small.size(reason)[0] + 32 <= ui.interface_menu_rect.width
+    assert ui.screen.get_rect().contains(ui.interface_menu_rect)
+
+    ports['first'].reason = None
+    ui.present()
+    assert ui.interface_menu_rect.width == 320
+
+
 def test_unavailable_channel_is_disabled_and_generic_preparation_is_host_only(ui):
     one = channel(activation_label='Prepare fixture and reset…')
     port = BytePort('Fixture hardware is detached', 'attach_at_cable_requested')
@@ -529,11 +546,13 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         open_interfaces(window)
         assert tuple(window.interface_items) == (('wired', 'open'),)
         status = ('Virtual cable disconnected.', (255, 183, 143))
-        hint = ('After reset, reopen Wired AT to choose a connection.', (177, 187, 201))
+        hint = ('After reset, reopen Wired AT to connect.', (177, 187, 201))
         assert status in rendered and hint not in rendered
+        assert window.interface_menu_rect.size == (320, 60)
 
         click(window, window.interface_items['wired', 'open'])
         assert window.interface_channel == 'wired'
+        assert window.interface_menu_rect.width == 320
         assert window.screen.get_rect().contains(window.interface_menu_rect)
         assert tuple(action for _, action in window.interface_items) == (
             'back', 'prepare', 'off', 'console', 'stdio', 'socket', 'settings')

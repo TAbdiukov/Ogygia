@@ -838,31 +838,58 @@ class SharedPhoneWindow:
         return self.spec.interface_submenus or (
             self.at_interfaces is not None and len(self.at_interfaces.channels) >= 3)
 
+    @staticmethod
+    def _interface_status(state, reason):
+        warning = reason or state.get('last_error')
+        if warning:
+            return warning
+        endpoint = state['endpoint']
+        if endpoint == 'socket':
+            address = state.get('address')
+            socket = f"TCP {address[0]}:{address[1]}" if address else 'TCP socket'
+            return socket + (' · connected' if state.get('connected') else ' · listening')
+        return {'console': 'Console open', 'stdio': 'Command line connected'}.get(endpoint, 'Off')
+
+    def _interface_menu_width(self, channels, port_list):
+        manager = self.at_interfaces
+        width = max(320, self.small.size(self.interface_error)[0] + 32)
+        for channel in channels:
+            reason = manager.availability(channel.id)
+            status = self._interface_status(manager.state(channel.id), reason)
+            labels = [(channel.label, 48 if port_list else 32), (status, 32)]
+            if not port_list and channel.activation_label:
+                labels.append((manager.preparation_label(channel.id), 60))
+                if reason:
+                    labels.append((manager.preparation_hint(channel.id), 32))
+            width = max(width, *(self.small.size(label)[0] + padding for label, padding in labels if label))
+        return min(width, 420, self.screen.get_width() - 24)
+
     def _layout_interfaces(self):
         pg = self.pg
         self.interface_rows = []
         self.interface_items = {}
-        width = min(420, self.screen.get_width() - 24)
-        left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
-                   self.screen.get_width() - width - 12)
-        y = 46
         channels = self.at_interfaces.channels if self.at_interfaces is not None else ()
         if self.interface_channel not in {channel.id for channel in channels}:
             self.interface_channel = None
-        if self._uses_interface_submenus():
-            if self.interface_channel is None:
-                for channel in channels:
-                    rect = pg.Rect(left + 8, y, width - 16, 40)
-                    self.interface_rows.append((channel.id, 'open', rect))
-                    self.interface_items[(channel.id, 'open')] = rect
-                    y += 43
-                channels = ()
-            else:
-                rect = pg.Rect(left + 8, y, width - 16, 28)
-                self.interface_rows.append(('', 'back', rect))
-                self.interface_items[('', 'back')] = rect
-                y += 29
-                channels = tuple(channel for channel in channels if channel.id == self.interface_channel)
+        port_list = self._uses_interface_submenus() and self.interface_channel is None
+        if self.interface_channel is not None:
+            channels = tuple(channel for channel in channels if channel.id == self.interface_channel)
+        width = self._interface_menu_width(channels, port_list)
+        left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
+                   self.screen.get_width() - width - 12)
+        y = 46
+        if port_list:
+            for channel in channels:
+                rect = pg.Rect(left + 8, y, width - 16, 40)
+                self.interface_rows.append((channel.id, 'open', rect))
+                self.interface_items[(channel.id, 'open')] = rect
+                y += 43
+            channels = ()
+        elif self.interface_channel is not None:
+            rect = pg.Rect(left + 8, y, width - 16, 28)
+            self.interface_rows.append(('', 'back', rect))
+            self.interface_items[('', 'back')] = rect
+            y += 29
         for channel in channels:
             self.interface_rows.append((channel.id, 'heading', pg.Rect(left + 8, y, width - 16, 34)))
             y += 36
@@ -881,8 +908,8 @@ class SharedPhoneWindow:
             self.interface_rows.append(('', 'send_file', rect))
             self.interface_items[('', 'send_file')] = rect
             y += 43
-        footer_height = 8 if self._uses_interface_submenus() and self.interface_channel is None else 40
-        self.interface_menu_rect = pg.Rect(left, 38, width, max(70, y - 38 + footer_height))
+        footer_height = 8 if port_list else 32
+        self.interface_menu_rect = pg.Rect(left, 38, width, max(60, y - 38 + footer_height))
         self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
         self.socket_rect.center = self.screen.get_rect().center
         self.socket_host_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 76,
@@ -910,6 +937,7 @@ class SharedPhoneWindow:
         self.menu_focus = tuple(self.interface_items).index(item)
         if action in ('console', 'stdio', 'socket') and manager.availability(channel_id):
             self.interface_error = manager.availability(channel_id)
+            self._layout_interfaces()
             self.dirty = True
             return
         try:
@@ -937,6 +965,8 @@ class SharedPhoneWindow:
                 self._sync_text_input()
         except (ValueError, OSError) as error:
             self.interface_error = str(error)
+        if self.menu_open:
+            self._layout_interfaces()
         self.dirty = True
 
     def _save_socket_settings(self):
@@ -1033,6 +1063,8 @@ class SharedPhoneWindow:
             self._refresh_state_slots()
         if group == 'interfaces':
             self.interface_error = ""
+            self.interface_channel = None
+            self._layout_interfaces()
         self.menu_group = group
         self.menu_focus = 0
 
@@ -1666,9 +1698,6 @@ class SharedPhoneWindow:
                     else:
                         self.menu_open = True
                         self._select_menu_group(group)
-                        if group == 'interfaces' and self._uses_interface_submenus():
-                            self.interface_channel = None
-                            self._layout_interfaces()
                         self.scale_editing = False
                         self.scale_error = ''
                         self._sync_text_input()
@@ -2105,7 +2134,7 @@ class SharedPhoneWindow:
                 if action == 'open':
                     arrow = self.small.render('›', True, (238, 242, 249))
                     self.screen.blit(arrow, (rect.right - 16, rect.top))
-                status = reason or state.get('last_error')
+                status = self._interface_status(state, reason)
                 if status == footer_error:
                     footer_error = ""
                 if action == 'heading':
@@ -2113,14 +2142,6 @@ class SharedPhoneWindow:
                         footer_hint = 'Select Off before switching connections.'
                     elif not footer_hint:
                         footer_hint = manager.preparation_hint(channel_id)
-                if not status:
-                    endpoint = state['endpoint']
-                    if endpoint == 'socket':
-                        address = state.get('address')
-                        status = f"TCP {address[0]}:{address[1]}" if address else 'TCP socket'
-                        status += ' · connected' if state.get('connected') else ' · listening'
-                    else:
-                        status = {'console': 'Console open', 'stdio': 'Command line connected'}.get(endpoint, 'Off')
                 self.screen.blit(self._fit_text(status, rect.width - 16,
                     (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)),
                     (rect.left + 8, rect.top + 16))
@@ -2148,7 +2169,7 @@ class SharedPhoneWindow:
         if footer_error or footer_hint:
             hint = self._fit_text(footer_error or footer_hint, self.interface_menu_rect.width - 32,
                                   (255, 183, 143) if footer_error else (177, 187, 201))
-            self.screen.blit(hint, (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 27))
+            self.screen.blit(hint, (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 23))
 
     def _draw_socket_settings(self):
         pg, rect = self.pg, self.socket_rect
@@ -2344,6 +2365,8 @@ class SharedPhoneWindow:
                               for channel in self.at_interfaces.channels)
             if signature != self._at_signature:
                 self._at_signature = signature
+                if self.menu_open and self.menu_group == 'interfaces':
+                    self._layout_interfaces()
                 self.dirty = True
         if self._display_geometry() != self._geometry:
             self.scale = self._layout_scale()

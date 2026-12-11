@@ -38,7 +38,7 @@ class WiredATPort:
 
     def preparation_hint(self):
         if self.preparation_action() == 'attach_at_cable_requested':
-            return 'After reset, reopen Wired AT to choose a connection.'
+            return 'After reset, reopen Wired AT to connect.'
 
     def receive(self, data):
         if self.unavailable_reason() is not None:
