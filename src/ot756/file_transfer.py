@@ -79,12 +79,12 @@ def borrowed(machine):
 
 def before_save(machine):
     if machine in _borrowed or machine in _unfinished:
-        raise ValueError('Finish sending the file before saving, or reset the phone')
+        raise ValueError('Finish sending the file before saving, or reboot the phone')
     owner = _owners.get(machine)
     owner = owner() if owner is not None else None
     if owner is not None:
         if owner._handoff is not None or owner._java_workflow is not None:
-            raise ValueError('Finish sending the file before saving, or reset the phone')
+            raise ValueError('Finish sending the file before saving, or reboot the phone')
         owner.cancel_pending()
 
 
@@ -221,7 +221,7 @@ class NativeFileTransfer:
             row['detail'] = 'Waiting for the phone to receive its wake timer.'
         if self.machine.halted is not None and self.busy:
             row.update(stage='error', active=False, error=str(self.machine.halted),
-                       detail='Reset or load the phone before trying again.')
+                       detail='Reboot the phone or load a state before trying again.')
         return row
 
     def request(self, path):
@@ -275,7 +275,7 @@ class NativeFileTransfer:
     def cancel_pending(self):
         if self.requested is not None and self.active is None:
             if self._java_workflow is not None:
-                raise ValueError('Finish installing the app before saving, or reset the phone')
+                raise ValueError('Finish installing the app before saving, or reboot the phone')
             self.last_result = dict(status='FAIL', path=self.requested['path'],
                 size=len(self.requested['payload']), accepted=0, verified=0, durable=False,
                 verification_complete=False, rejected=False,

@@ -72,7 +72,7 @@ without it. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-a
 | `--output DIR` | Captures and diagnostics; choose a named directory to retain a run |
 | `--mute` / `--volume 0.5` | Host sound controls; supported formats and synthesis vary by phone |
 
-Normal resets retain phone storage. On supported devices, `--fresh-nvram`
+Rebooting normally retains phone storage. On supported devices, `--fresh-nvram`
 starts from erased storage or the supplied image baseline. Read-only Alcatel
 NOR may reject guest program/erase operations, so initial filesystem setup can
 require writable storage. Set `--nvram` explicitly to keep storage in one place
@@ -102,8 +102,10 @@ The shared menu bar provides these actions where the device supports them:
 
 - **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
 - **Emulation** contains scale, numpad layout, rotation, save states and optional direct typing.
-- **NVRAM** imports or exports portable `.ppnv` storage and resets it after confirmation.
-- **Phone** contains reset and device-specific startup and language instructions.
+- **NVRAM** imports or exports portable `.ppnv` storage. **Reset NVRAM…**
+  clears saved phone data after confirmation.
+- **Phone → Reboot phone** boots the current firmware again and retains saved
+  data. **Phone** also contains device-specific startup and language instructions.
 - **SIM** inserts or ejects the local test card. The shortcut is **F9** where supported.
 - **Interfacing** connects to the emulated phone through AT and serial channels or sends files where supported.
 - **Screen** previews and applies LCD palettes on monochrome phones.

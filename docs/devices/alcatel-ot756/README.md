@@ -81,7 +81,7 @@ follows PC digit labels. Physical keys follow the native scanner and UI
 callbacks. Hold F11 for normal shutdown. A short End contact follows a
 separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](runtime-errors-and-power.md)
 
-- **Phone → Reset** retains completed NOR data. **Change language** opens
+- **Phone → Reboot phone** retains completed NOR data. **Change language** opens
   instructions for making the selection in the original settings menu.
   [Language instructions](language-instructions.md)
 - **Emulation → Direct typing** enables supported native number, SMS and
@@ -124,7 +124,7 @@ Complete save states retain CPU, memory, devices, contacts, LCD, clocks, sound
 and power. Persistent NOR retains completed data across launches. A successful
 reset or load closes active serial endpoints, and a failed load keeps the
 active phone. The window retains the native display after power-off or a
-diagnostic stop, with Reset and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
+diagnostic stop, with reboot and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
 
 ### Local file access
 

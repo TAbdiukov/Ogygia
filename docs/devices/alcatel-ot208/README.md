@@ -111,7 +111,7 @@ tuned polling and shorten the batch while a phone key is held.
 [Startup optimizations](startup-optimizations.md) · [Window polling](performance.md#window-execution-batching)
 
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.
-Reset starts a fresh native boot and reloads explicitly configured external
+**Phone → Reboot phone** starts a fresh native boot and reloads explicitly configured external
 storage. The Interfacing menu opens Wired AT. Direct typing and portable
 NVRAM import/export are unavailable. The window retains the last frame when a
 run stops. Use `--exit-on-stop` for automated launches.

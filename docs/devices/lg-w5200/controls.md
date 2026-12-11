@@ -19,10 +19,10 @@ firmware buffer continues to update.
 
 ## Emulation menu and Auto scale
 
-The top menu bar places phone reset and NVRAM import/export/reset under **Phone**, and card
-insertion/ejection under **SIM**. The action inside **SIM** changes to **Eject SIM (F9)**
-when inserted. **Reset NVRAM…** keeps its confirmation, with Cancel selected
-initially; Reset and SIM controls act directly. Shared
+Use **Phone → Reboot phone** to boot the firmware again with saved phone data.
+Use **SIM** to insert or eject the test card. The action changes to **Eject SIM (F9)**
+when the card is inserted. **NVRAM** contains storage import, export and
+**Reset NVRAM…**, which opens a confirmation with Cancel selected. Shared
 [portable NVRAM](../../shared/nvram.md) bundles include device/configuration
 metadata and remain separate from complete save states.
 
@@ -212,5 +212,5 @@ nearest-neighbor pixels and the then-current 27 clickable controls visible. The 
 input script and simulated SDL tests do not claim a person's physical keypress.
 
 **Interfacing → Native AT** selects Off, a dedicated Console, Command line
-(stdin/stdout), or raw TCP socket. Endpoints start Off and close on Reset/load.
+(stdin/stdout), or raw TCP socket. Endpoints start Off and close on reboot or state load.
 See [shared AT controls and settings](../../shared/at-interfaces.md).

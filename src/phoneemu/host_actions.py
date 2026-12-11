@@ -11,6 +11,10 @@ from .device_definition import definition_directory
 from .errors import MissingSaveStateError
 
 
+REBOOT_PHONE_LABEL = 'Reboot phone'
+PHONE_OFF_REBOOT_STATUS = f'Phone is off — choose {REBOOT_PHONE_LABEL}'
+
+
 HELP_LINKS = MappingProxyType({
     'wiki': ('Legacy Computing Wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
     'support': ('ROMphonix Club Discord server', 'https://discord.gg/83qJNqt48c'),

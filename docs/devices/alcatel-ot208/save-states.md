@@ -26,7 +26,7 @@ input credit from later memory or register values.
 
 Final storage and RTC power-off receipts round-trip with the selected virtual
 board cut. A powered-off state returns `POWER_OFF` without advancing CPU or
-device time. Its shared window keeps Reset and state controls and suppresses
+device time. Its shared window keeps **Reboot phone** and state controls and suppresses
 guest contacts, audio service and serial polling. Native persisted reboot
 and English setting durability have separate complete boot evidence.
 [Virtual board cut](virtual-rtc-power-off.md) · [Cold reboot](post-shutdown-cold-home.md) · [Language setting](native-menu-settings.md)

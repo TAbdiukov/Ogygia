@@ -12,7 +12,7 @@ from pathlib import Path
 from phoneemu import APP_NAME
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import Trap
-from phoneemu.host_actions import show_action_error
+from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu import startup_settings as startup_prefs
 from phoneemu.trace import Trace, is_console_milestone
 from phoneemu.artifacts import device_artifact_root
@@ -142,7 +142,7 @@ def build_parser():
     parser.add_argument('--auto-power-on', action=argparse.BooleanOptionalAction, default=None,
                         help='Press the virtual startup key automatically (OT compatibility mode only)')
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
-                        help='Insert the local test SIM before reset (default: absent; no radio service)')
+                        help='Insert the local test SIM at boot (default: absent; no radio service)')
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
     from phoneemu.at_interfaces import add_at_arguments
     add_at_arguments(parser)
@@ -279,7 +279,7 @@ def _main(argv=None):
                         raise
                     stopped_reason = str(error)
                     trace('cpu', 'trap', reason=stopped_reason)
-                    ui.set_status('Emulation stopped — reset or close the window')
+                    ui.set_status('Emulation stopped — reboot or close the window')
                     ui.set_notice(stopped_reason, timeout=None)
                     continue
             if result == 'powered_off' and ui is not None:
@@ -287,7 +287,7 @@ def _main(argv=None):
                 # window and its Reset/state controls available without
                 # executing the firmware's terminal branch again.
                 powered_off = True
-                ui.set_status('Phone is off — Reset to restart')
+                ui.set_status(PHONE_OFF_REBOOT_STATUS)
                 continue
             if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                 try:

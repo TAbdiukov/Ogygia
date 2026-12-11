@@ -154,24 +154,24 @@ profile, reset state or device-clock ratio. It presents only the existing
 native LCD GRAM projection, withholding incomplete images. There is no host
 Home screen. RGB/PIL presentation caches stay outside machine/save-state data.
 
-The positive `--max-quanta` budget applies per successful Reset/load. The
+The positive `--max-quanta` budget applies per successful reboot or load. The
 window remains visible after a budget stop, requested milestone, native power
-off or trap, with Reset/state controls available. Waiting on that stopped
+off or trap, with reboot and state controls available. Waiting on that stopped
 window advances no guest time. Closing preserves budget-exhausted exit2,
 trap exit1 or the requested-stop result; ordinary close exits0.
 
 Native power-off has an explicit **Phone is off** status. Execution and
-interface errors remain visible as persistent notices while Reset/state/close
+interface errors remain visible as persistent notices while reboot, state and close
 controls stay available. Original flagged firmware error-log requests also
 produce advisory notices without replacing native error handling. See
 [stopped phones and visible errors](runtime-errors-and-power.md) for the exact
 contracts, controlled and captured physical native-power evidence, and focused
 validation scope. The physical-off archive passes SDL-window wait/close, F4 load and
-Phone-menu Reset: the window stays open with **Phone is off — Reset to restart**,
+**Phone → Reboot phone**. The window stays open with **Phone is off — choose Reboot phone**,
 and the old phone has no CPU/time or queued serial-byte progress while paused.
-Reset starts a fresh guest. The last native GRAM image is retained.
+Rebooting starts a fresh guest. The last native GRAM image is retained.
 
-Reset uses the model's replacement constructor and retains committed NOR.
+**Reboot phone** uses the model's replacement constructor and retains committed NOR.
 The shared **NVRAM** menu provides **Import NVRAM…**, **Export NVRAM…**
 and confirmed **Reset NVRAM…**. Portable bundles include device/configuration
 metadata without an exact emulator-build requirement. Import adopts storage at
@@ -192,7 +192,7 @@ reset keeps the existing session. See the [local test SIM](sim-card.md) for
 validation and native acceptance limits. Native direct typing and serial
 services have their own controls. Best-effort sound accepts `--volume 0..1`
 and `--mute`; headless mode keeps playback disabled. Volume/mute settings remain
-host choices across Reset and state replacement and are excluded from saved
+host choices across reboot and state replacement and are excluded from saved
 phone state. Native shutdown and other stopped-window/work-budget pauses stop host playback
 while retaining the window. Successful state load retires the previous output;
 a rejected load preserves it. Failed NVRAM import restores the source mute and

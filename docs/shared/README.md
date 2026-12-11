@@ -32,7 +32,7 @@ Capture defaults and shared audit locations are listed under
 
 ## Controls and host features
 
-All four devices have a clickable keypad, Reset, screen scaling,
+All four devices have a clickable keypad, **Reboot phone**, screen scaling,
 Phone/Original numpad arrangements, rotation and five save-state slots.
 F2 saves, F3 cycles slots and F4 loads. Rotation remaps directional controls
 while preserving native LCD captures.

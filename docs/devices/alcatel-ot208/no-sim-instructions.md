@@ -15,7 +15,7 @@ For interactive use:
 ```
 
 **SIM → Why start without a SIM?** displays the short guide in the shared window.
-If the local test card is inserted, choose **SIM → Eject SIM (F9)** to restart
+If the local test card is inserted, choose **SIM → Eject SIM (F9)** to reboot
 the unlocked phone without it. Opening the guide leaves the running phone
 alone. Instructions are bundled in
 [no-sim-guide.json](../../../devices/alcatel-ot208/no-sim-guide.json).

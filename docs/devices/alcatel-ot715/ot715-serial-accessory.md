@@ -54,10 +54,10 @@ widths, unsupported modes and other readers still fail. An unwritten pin-mux
 mode zero is local provisional initialization, not a global GPIO reset claim.
 Boot connection is modeled; hotplug GPIO interrupts are not implemented.
 
-The host **Interfacing** menu therefore changes cable presence through a complete
-reset. Its first row is **Attach cable and reset…** when absent, and **Detach cable
-and reset…** when present. Both retain committed NOR and card data; a successful
-replacement closes host endpoints and leaves them Off. Detach changes only the
+The host **Interfacing → Wired AT** submenu changes cable presence through a
+reboot. Its button reads **Attach cable and reboot** when absent and
+**Detach cable and reboot** when present. Both retain committed NOR and card data.
+A successful replacement closes host endpoints and leaves them Off. Detach changes only the
 next machine's `serial_cable` profile input, without forcing UART status or
 accessory results. Initial CLI endpoint requests are applied once, so detach is
 not undone by a repeated automatic attachment. Removing an attached cable does

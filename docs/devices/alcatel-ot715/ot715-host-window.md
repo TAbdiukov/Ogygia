@@ -20,8 +20,8 @@ arriving in one host event batch; see [rapid keypad evidence](../../shared/rapid
 | Up/Down/Left/Right or keyboard arrows | Existing OT joystick contact patterns |
 | Personal, full-width button | Contact `(3,4)`, logical24/UI15; original configured short/long shortcut |
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
-| SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
-| Phone → Reset | Restart with the current card and committed phone data retained |
+| SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and reboot the phone |
+| Phone → Reboot phone | Boot with the current card and committed phone data retained |
 | NVRAM → Import NVRAM… / Export NVRAM… | Load/save portable phone storage with device/configuration metadata |
 | NVRAM → Reset NVRAM… | Confirm deletion of local storage and restart from the original image baseline |
 | Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
@@ -71,7 +71,7 @@ that window's contacts. Independent keyboard/mouse owners do not release one
 another's held key.
 
 The SIM control is disabled when strict mode has no local card adapter.
-Insertion/ejection uses a reset because live card-detect behavior remains
+Insertion and ejection reboot the phone because live card-detect behavior remains
 unresolved. The OT menu omits unsupported secondary-screen controls.
 All phones share [NVRAM import/export/reset](../../shared/nvram.md); a fresh
 OT-715 boot retains the supplied image baseline and model initialization
@@ -84,8 +84,8 @@ supported characters. Main keyboard digits supply text, while numpad, Backspace 
 their physical phone actions. Host typing does not fabricate keypad codes or LCD
 pixels. See [native typing evidence and limits](ot715-direct-typing.md).
 Both phones expose their implemented channels in **Interfacing**, with shared
-dedicated Console and TCP endpoints. OT cable attachment requires a guarded
-reset. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
+dedicated Console and TCP endpoints. The OT-715 cable action reboots the phone with
+the selected cable state. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full
 existing controls and confirmation flow.
 
@@ -113,10 +113,10 @@ See [host settings](../../shared/device-contracts.md) and
 The first captured frame changes automatic startup status to “Running original
 firmware.” This does not assert that boot or menu loading has finished. A
 firmware diagnostic freezes guest execution and keeps the last frame visible;
-only host controls run until Reset/SIM restart/close. Headless runs still exit
+only host controls run until a reboot, a SIM change or window close. Headless runs still exit
 on diagnostics. Closing after a diagnostic preserves its error status.
 
-Reset starts at the original vector, preserving committed NOR bytes, card
+**Reboot phone** starts at the original vector, preserving committed NOR bytes, card
 files and capture numbering. Volatile RAM and unfinished transactions start
 fresh. A failed save/restart retains the original machine and reports the
 error without retrying a trapped instruction. An explicitly fresh read-only

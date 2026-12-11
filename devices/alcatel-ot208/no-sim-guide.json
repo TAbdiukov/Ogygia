@@ -2,7 +2,7 @@
   "device_id": "alcatel-ot208",
   "steps": [
     "Recommended for performance: start unlocked ALNL1 without a SIM to skip the local test card's startup exchanges.",
-    "If the test card is inserted, choose SIM > Eject SIM (F9). The unlocked phone restarts without the card. The locked image stops at its startup logo.",
+    "If the test card is inserted, choose SIM > Eject SIM (F9). The unlocked phone reboots without the card. The locked image stops at its startup logo.",
     "Wait for Insert SIM (Plaats SIM), with Options (Opties) and SOS. Tap and release Enter (OK) to open Menu options (Menu-opties).",
     "No code is needed on this unlocked image. Use the arrows and Enter to browse the phone's menus. For English, see Phone > Change language."
   ],

@@ -2,7 +2,7 @@
 
 The local test SIM supports native card initialization and the recorded
 [reset-to-Home route](home-acceptance.md). It starts absent; `--sim` inserts it
-before reset, and the SIM menu/F9 changes presence by restarting the phone while
+at boot, and the SIM menu/F9 changes presence by rebooting the phone while
 retaining committed NOR. The card is a bounded virtual policy and supplies no
 cellular service. Use [launch defaults](launch-defaults.md) for ordinary runs.
 

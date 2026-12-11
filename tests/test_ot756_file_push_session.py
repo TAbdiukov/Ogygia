@@ -229,4 +229,4 @@ def test_busy_transfer_stop_has_reset_advice_without_extra_native_work(monkeypat
     session.run_windowed(machine, settings, max_quanta=1 if stop == 'budget' else 0)
     assert calls == [('old', 1)]
     assert ui.transfers[-1]['stage'] == 'error' and ui.transfers[-1]['active'] is False
-    assert 'Reset or load' in ui.transfers[-1]['error']
+    assert 'Reboot the phone or load a state' in ui.transfers[-1]['error']

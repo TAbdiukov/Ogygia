@@ -41,7 +41,7 @@ def test_missing_cable_has_actionable_reset_preparation_without_hotplug():
     before=machine.wired_serial.snapshot()
     assert port.unavailable_reason() == 'Virtual cable disconnected.'
     assert port.preparation_action()=='attach_at_cable_requested'
-    assert port.preparation_label()=='Attach cable and reset…'
+    assert port.preparation_label()=='Attach cable and reboot'
     assert port.receive(b'AT\r')==0
     assert machine.profile.serial_cable is False and machine.wired_serial.snapshot()==before
 
@@ -52,7 +52,7 @@ def test_wired_channel_explains_native_power_off_without_accepting_uart_bytes():
         shutdown=SimpleNamespace(powered_off=True)))
     port = WiredATPort(machine)
     before = machine.wired_serial.snapshot()
-    assert port.unavailable_reason() == 'Phone is off. Reset the phone to use Wired AT.'
+    assert port.unavailable_reason() == 'Phone is off. Reboot the phone to use Wired AT.'
     assert port.receive(b'AT\r') == 0
     assert machine.wired_serial.snapshot() == before
     machine.dsp_mailbox.guard.shutdown.powered_off = False
@@ -76,7 +76,7 @@ def test_attached_cable_can_detach_without_changing_running_uart_or_requiring_gu
     before = machine.wired_serial.snapshot()
     profile = machine.profile
     assert port.preparation_action() == 'detach_at_cable_requested'
-    assert port.preparation_label() == 'Detach cable and reset…'
+    assert port.preparation_label() == 'Detach cable and reboot'
     assert machine.profile is profile and profile.serial_cable is True
     assert machine.wired_serial.snapshot() == before
     machine.factory_fallback = None

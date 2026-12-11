@@ -47,7 +47,7 @@ headlessly. See [virtual-clock policy](ot715-virtual-clock.md) and
 The native text cursor uses an explicit virtual half-second toggle cadence;
 its original factory timing byte is erased. See the
 [cursor timing investigation](ot715-cursor-timing.md) for native behavior and
-performance measurements. Reset before creating new complete save states;
+performance measurements. Reboot the phone before creating new complete save states;
 archives using the previous minimum cursor delay are incompatible.
 
 The default output directory is `artifacts/devices/alcatel-ot715/latest`, and
@@ -81,7 +81,7 @@ keys for volume adjustment where supported by the phone screen. The full-width
 **Personal** button runs the configured native shortcut; correspondence to a
 separate physical handset key remains unresolved.
 
-The shared menus provide firmware opening/closing, Reset, SIM controls, five save
+The shared menus provide firmware opening and closing, **Reboot phone**, SIM controls, five save
 slots and optional **Direct typing**, which starts off. **Screen and D-pad
 rotation** starts visible at 0° for OT; rotation remaps navigation relative to the
 visible screen while native pixels/captures retain their orientation. See the
@@ -127,11 +127,11 @@ use Right to change games and Down inside Cyberpoint lists. The option lasts for
 the session; JSON `"enable_cyberpoint": true` enables it at launch. See
 [Cyberpoint controls and validation](ot715-cyberpoint.md).
 
-**Interfacing → Wired AT → Attach cable and reset…** enables the separate native
+**Interfacing → Wired AT → Attach cable and reboot** enables the separate native
 UART0 accessory route before opening Console, command-line or socket input.
 Wait for boot before sending commands. Endpoint requests at launch also attach
-the virtual cable; it is exclusive with Infrared, and successful Reset/load closes
-endpoints. Refused Reset or failed state validation retains the live endpoints.
+the virtual cable, which is exclusive with Infrared. Successful reboot or state load
+closes endpoints. A refused reboot or failed state validation retains the live endpoints.
 Identification commands are validated; arbitrary modem services are not. See
 [wired AT/Infrared guidance](ot715-infrared-at.md) and
 [shared AT interfaces](../../shared/at-interfaces.md).
@@ -148,10 +148,10 @@ remaining live gaps when native execution falls behind real time. These comparis
 do not establish physical DSP/amplifier fidelity. Home's later power-off file request
 cancels the immediate C cue before DATA; menu-held C generates the finite cue.
 
-Normal Reset preserves native NOR/settings. Fresh storage needs writable NOR;
+**Reboot phone** preserves native NOR and settings. Fresh storage needs writable NOR;
 `--read-only-nvram` also rejects guest program/erase operations. Save states require
 matching firmware and board/timing/transport policies; create new states after
-Reset under current defaults. Usable persistent NOR does not make an old complete
+rebooting under current defaults. Usable persistent NOR does not make an old complete
 archive compatible.
 
 Firmware-dependent checks require external `OT715_FIRMWARE` and skip when it is

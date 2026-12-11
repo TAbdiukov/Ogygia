@@ -12,7 +12,7 @@ class WiredATPort:
     def unavailable_reason(self):
         guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
         if getattr(getattr(guard, 'shutdown', None), 'powered_off', False):
-            return 'Phone is off. Reset the phone to use Wired AT.'
+            return 'Phone is off. Reboot the phone to use Wired AT.'
         profile = self.machine.profile
         if not profile.factory_resource_fallback:
             return 'Wired AT requires the guarded factory-resource compatibility profile.'
@@ -33,12 +33,12 @@ class WiredATPort:
         return None
 
     def preparation_label(self):
-        return ('Detach cable and reset…' if self.machine.profile.serial_cable else
-                'Attach cable and reset…')
+        return ('Detach cable and reboot' if self.machine.profile.serial_cable else
+                'Attach cable and reboot')
 
     def preparation_hint(self):
         if self.preparation_action() == 'attach_at_cable_requested':
-            return 'After reset, reopen Wired AT to connect.'
+            return 'After rebooting, reopen Wired AT to connect.'
 
     def receive(self, data):
         if self.unavailable_reason() is not None:

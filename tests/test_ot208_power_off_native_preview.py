@@ -23,7 +23,7 @@ from tests.ot208_state_comparison import compare,fingerprint
 ROOT=Path(__file__).resolve().parents[1]
 OFF_SHA='d5aafd11e68b0d9a77ae1f3fbfe9f2cad9282af77c6ab8488a6d7f68a31f4e78'
 CONFIG=ROOT/'profiles/ot208-unlocked-shutdown.toml'
-STATUS='Phone is off — Reset to restart'
+STATUS='Phone is off — choose Reboot phone'
 
 
 @pytest.fixture(scope='module')

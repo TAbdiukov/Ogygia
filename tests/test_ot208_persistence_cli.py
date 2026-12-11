@@ -27,11 +27,13 @@ def setup(monkeypatch, tmp_path, *, actions=None, failure=None, deferred=()):
         def __init__(self,image,path,**kwargs):
             self.path=Path(path).resolve();self.last_flush_deferred=False
             self.kwargs=kwargs;self.sequence=iter(deferred)
+            self.loaded = False
             records.append(('construct',self))
             assert self.path not in [Path(p).resolve() for p in kwargs['protected_inputs'] if p is not None]
         def restore(self,machine):
             assert machine.executed==0
             records.append(('restore',machine))
+            self.loaded = True
             return True
         def flush(self,machine):
             records.append(('flush',machine))
@@ -42,7 +44,8 @@ def setup(monkeypatch, tmp_path, *, actions=None, failure=None, deferred=()):
     import ot208.persistence
     monkeypatch.setattr(ot208.persistence,'OT208PersistentStorage',Storage)
     args=arguments(tmp_path,variant='alnl1-unlocked',stop_at='first-frame',window=actions is not None)
-    args+=['--config',str(ROOT/'profiles/ot208-unlocked.toml'),'--storage',str(tmp_path/'phone.nv')]
+    args += ['--config', str(ROOT / 'profiles/ot208-unlocked.toml'),
+             '--startup-settings', 'no-action', '--storage', str(tmp_path / 'phone.nv')]
     return machines,windows,records,args
 
 

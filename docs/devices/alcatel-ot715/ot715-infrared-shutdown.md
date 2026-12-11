@@ -169,7 +169,7 @@ $irEvidence = 'artifacts/devices/alcatel-ot715/infrared-shutdown-20261007'
 
 For manual reproduction, start with a SIM, open Tools → Infrared, wait until
 the activation notice closes to Tools, hold C to Home, then hold C again to
-power off. Host Reset remains available after the phone powers off.
+power off. **Phone → Reboot phone** remains available after the phone powers off.
 
 ## VERIFIED OBSERVATION — focused protocol and archive checks
 

@@ -41,7 +41,7 @@ LG JSON/TOML model settings use `--config` and repeated
 schema. Shared host preferences use `--host-config` and `--host-set` separately;
 see [device contracts](../../shared/device-contracts.md). Storage defaults to
 `w5200.nv` in the working directory. Use a separate `--nvram` file for each
-firmware image. Reset retains phone storage;
+firmware image. Rebooting retains phone storage;
 `--fresh-nvram` starts it erased. [Session lifecycle](runtime-session.md) explains
 persistence, deletion and per-boot captures. Firmware and runtime output stay
 outside commits and packages.
@@ -81,11 +81,11 @@ The later [timer/input stall investigation](scheduling-stalls.md) reproduces a
 native scheduling-phase stall and sustained AT traffic starving time/input.
 Bounded safe-point sampling and fair service admission correct those defects.
 
-**Phone** contains Reset and Change language instructions.
+**Phone** contains **Reboot phone** and **Change language** instructions.
 **NVRAM** contains shared [storage import/export/reset](../../shared/nvram.md).
 **SIM** controls card presence. **Interfacing → Native AT** offers Off, Console,
 Command line and TCP endpoints; endpoints start Off and close on successful
-Reset/load. A refused Reset or failed state validation retains the live endpoints.
+reboot or state load. A refused reboot or failed state validation retains the live endpoints.
 See [controls](controls.md), [AT transport](at-console.md),
 [save states](../../shared/save-states.md) and
 [language instructions](language-instructions.md).

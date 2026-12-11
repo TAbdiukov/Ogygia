@@ -43,7 +43,7 @@ the cached-zero-handle fatal route; it provides no cellular service. Native
 power-off also completes after [Killer Expo audio](ot715-game-exit-shutdown.md)
 and after [Infrared followed by a second C hold from Home](ot715-infrared-shutdown.md).
 The first Infrared C hold completes its cue and returns Home. Powered-off
-save/load remains stopped with no replayed PCM, and the host window keeps Reset
+save/load remains stopped with no replayed PCM, and the host window keeps **Reboot phone**
 available.
 
 ## Defaults and compatibility boundaries

@@ -59,14 +59,14 @@ unknown. Other commands and optical IrDA negotiation retain their acceptance
 limits. See [OT-756 UART/AT](../devices/alcatel-ot756/uart.md).
 
 OT-715's cable is a boot-time accessory input. In a normal GUI run, select
-**Interfacing → Wired AT → Attach cable and reset…**. After reset, reopen
+**Interfacing → Wired AT → Attach cable and reboot**. After rebooting, reopen
 **Wired AT** and choose a connection.
 That action retains phone storage and starts the native accessory detection
-again. When attached, that first row becomes **Detach cable and reset…**; it
-retains committed NOR and card state, resets with the cable absent, and leaves
-endpoints Off. Launch-time AT requests are not replayed. Detach remains available
+again. Once attached, the button reads **Detach cable and reboot**. It retains
+committed NOR and card state, reboots with the cable absent, and leaves endpoints
+Off. Launch-time AT requests are not replayed. Detach remains available
 even if the compatibility guards are unavailable; attach retains those guards.
-A failed reset retains the live guest and its endpoint. Original firmware prevents
+A failed reboot retains the live guest and its endpoint. Original firmware prevents
 Infrared activation while the cable is attached. Strict factory mode disables wired AT with an explanation. No cable
 hotplug, IrDA negotiation, parser success, UART timing or hardware guard is
 invented by the endpoint manager.
@@ -168,11 +168,11 @@ guest hardware remain guest state. Disabling closes the listener and connections
 Failure to bind a port leaves no live endpoint; failed multi-channel CLI startup
 rolls back endpoints opened by that request.
 
-Successful reset, cable attach/detach, SIM-triggered OT-715 restart and state loading
+Successful reboot, cable attach/detach, SIM-triggered OT-715 restart and state loading
 close all AT endpoints and leave them Off. Their numeric settings remain available; explicitly
 open them again after the transition. Host commands and terminal input are not
 replayed into the replacement guest. A failed state load retains the live guest
-and its endpoints. A refused reset likewise retains them. Save states contain
+and its endpoints. A refused reboot likewise retains them. Save states contain
 guest UART FIFOs, timing, IRQ and active
 native message work, but exclude the manager, sockets, windows and host staging.
 Saving alone leaves the endpoint running. Device handoff and shutdown close
@@ -191,7 +191,7 @@ and `unavailable_reason() → reason or None` on the emulation thread. It connec
 to existing firmware/peripheral paths and owns hardware guards. Optional
 `reset_host_buffers()` discards host staging without touching guest hardware.
 An optional `preparation_action()` plus contract `activation_label` can request
-an existing model session action, such as OT-715's guarded cable reset. Optional
+an existing model session action, such as OT-715's guarded cable reboot. Optional
 `preparation_label()` supplies a current attach/detach label. Otherwise the
 contract label is used. Optional `preparation_hint()` provides the next step
 in the unavailable port's configuration panel. Hardware availability and

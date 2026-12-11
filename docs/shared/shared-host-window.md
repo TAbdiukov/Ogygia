@@ -87,7 +87,7 @@ Terminal failures stay visible with their reason and a Dismiss action. Java
 request acceptance alone never marks the installation step complete.
 
 The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents its
-native128×128 canvas and composed unlocked contact map. It uses the same Reset
+native128×128 canvas and composed unlocked contact map. It uses the same **Reboot phone**
 and five-slot controls, with [complete saved continuations](../devices/alcatel-ot208/save-states.md)
 that retain native clocks, uncertainty and finite virtual-input budgets.
 The on-screen Star button reached the native `*` editor from a complete
@@ -98,8 +98,8 @@ locked image stops at its native logo. See
 
 The window exposes [raw UART0/1 endpoints](../devices/alcatel-ot208/serial-interfaces.md).
 Unlocked sessions can use [durable storage](../devices/alcatel-ot208/persistent-storage.md)
-through `--storage`. The SIM menu changes the local card selection through a
-fresh reset. Native AT, direct typing, portable NVRAM and Open ROM are
+through `--storage`. The SIM menu reboots the phone with the chosen local card
+state. Native AT, direct typing, portable NVRAM and Open ROM are
 unavailable. A stopped guest blocks further phone
 contacts and refuses a save while a host contact is held.
 
@@ -107,18 +107,18 @@ The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
 128×160 native LCD projection, physical keypad and Phone/Original numpad
 arrangement. Its native key/menu, number/SMS/browser-URL typing, local SIM,
 NOR persistence and active saved continuations have their own
-[device evidence](../devices/alcatel-ot756/README.md). Reset, SIM and five-slot
+[device evidence](../devices/alcatel-ot756/README.md). Reboot, SIM and five-slot
 controls use the same shell. Serial services appear in Interfacing according
 to the model's registered adapters; audio remains unavailable.
 
 The W5200 wrapper supplies its existing scancode bindings, accessories,
 two-screen descriptors and LG startup animation. Its Emulation menu retains
 secondary-screen visibility, scale, direct typing and numpad layout.
-NVRAM actions, Reset and SIM controls retain their session contracts.
+NVRAM, reboot and SIM controls retain their session contracts.
 Neither LG firmware key codes nor the LG splash live in the shell.
 
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
-numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
+numpad arrangement and physical matrix contacts. Its **Phone** menu offers **Reboot phone**
 and its separate SIM menu handles insertion/ejection. Secondary display
 is omitted. LG, OT-715 and OT-756 expose the common NVRAM import/export/reset actions
 and use the shared Interfacing menu for
@@ -213,8 +213,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   imports restart the current device using its own local storage path. Reset
   NVRAM deletes local settings and boots fresh model-correct storage. See
   [portable NVRAM](nvram.md) for compatibility, read-only and failure behavior.
-- **Phone** contains Reset and **Change language**. The latter shows a concise in-window guide; it does not
-  change guest settings or inject input. Separate optional bundled files under
+- **Phone** contains **Reboot phone** and **Change language**. Rebooting runs
+  the current firmware again and retains saved phone data. **Change language**
+  opens a guide to changing the setting in the phone's own menus. Optional files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping
   the emulator. Bundled guides use short key-oriented lines; OT-715 additionally
@@ -224,11 +225,11 @@ See the [palette evidence and RGB values](screen-palettes.md).
   See each device's language evidence for confirmation and configuration limits.
 - **SIM** contains insertion and ejection with the F9 shortcut. Phones
   without a SIM host action omit this menu. An unavailable local card interface
-  shows a disabled action. OT-208 applies the selection on a fresh reset and
+  shows a disabled action. OT-208 reboots to apply the selection and
   places its **Why start without a SIM?** guide here.
 - **Interfacing** exposes the emulated phone's AT and serial channels and the
   optional **Send file to phone…** action. OT-715's **Wired AT** submenu puts
-  the cable reset action above the connection choices. Off, Console, Command line
+  the cable and reboot button above the connection choices. Off, Console, Command line
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Screen** previews and applies the shared LCD palettes. This tab appears on

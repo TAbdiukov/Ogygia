@@ -11,6 +11,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME
+from .host_actions import REBOOT_PHONE_LABEL
 from .screen_palettes import (BACKLIGHT_PALETTE_GROUPS, SCREEN_PALETTES, load_palette_preference,
                               palette_preference_path, palette_swatches, resolve_palette_id,
                               save_palette_preference, tint_lcd)
@@ -1814,7 +1815,7 @@ class SharedPhoneWindow:
             labels = {'open_firmware': 'Open another ROM…', 'screenshot': 'Take screenshot (F12)',
                       'close': 'Close emulator',
                       'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
-                      'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
+                      'delete_nvram': 'Reset NVRAM…', 'reset': REBOOT_PHONE_LABEL,
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
@@ -2150,22 +2151,29 @@ class SharedPhoneWindow:
             selected = state['endpoint'] == action
             disabled = bool(reason) if action in ('console', 'stdio', 'socket') else (
                 action == 'prepare' and manager.preparation_action(channel_id) is None)
-            if names.index(item) == self.menu_focus:
+            focused = names.index(item) == self.menu_focus
+            checked = manager.preparation_checked(channel_id) if action == 'prepare' else None
+            button = action == 'prepare' and checked is None and not disabled
+            if button:
+                color = (68, 112, 132) if focused else (47, 90, 110)
+                pg.draw.rect(self.screen, color, rect, border_radius=4)
+            elif focused:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
             label = {'off': 'Off', 'console': 'Console', 'stdio': 'Command line (stdin/stdout)', 'socket': 'TCP socket',
                      'settings': 'Socket settings…', 'prepare': manager.preparation_label(channel_id)}[action]
             if action in ('off', 'console', 'stdio', 'socket'):
                 circle = (rect.left + 17, rect.centery)
                 pg.draw.circle(self.screen, (102, 203, 191) if selected else (116, 131, 150), circle, 6, 0 if selected else 1)
-            elif action == 'prepare' and getattr(manager,'preparation_checked',lambda channel:None)(channel_id) is not None:
+            elif checked is not None:
                 box = pg.Rect(rect.left+11,rect.centery-6,12,12)
                 pg.draw.rect(self.screen,(116,131,150),box,1)
-                if manager.preparation_checked(channel_id):
+                if checked:
                     pg.draw.lines(self.screen,(102,203,191),False,
                                   ((box.left+2,box.centery),(box.left+5,box.bottom-3),(box.right-2,box.top+2)),2)
-            text = self._fit_text(label, rect.width - 44,
+            inset = 12 if button else 34
+            text = self._fit_text(label, rect.width - inset - 10,
                                   (142, 153, 169) if disabled else (238, 242, 249))
-            self.screen.blit(text, (rect.left + 34, rect.centery - text.get_height() // 2))
+            self.screen.blit(text, (rect.left + inset, rect.centery - text.get_height() // 2))
         if footer_error or footer_hint:
             hint = self._fit_text(footer_error or footer_hint, self.interface_menu_rect.width - 32,
                                   (255, 183, 143) if footer_error else (177, 187, 201))

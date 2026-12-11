@@ -4,7 +4,7 @@ from pathlib import Path
 
 from phoneemu import APP_NAME
 from phoneemu.errors import Trap
-from phoneemu.host_actions import show_action_error
+from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
@@ -123,7 +123,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             return
         transfer_display_error = dict(file_transfer.progress or {})
         transfer_display_error.update(stage='error', active=False, rejected=False,
-            error='Transfer stopped. Reset or load the phone before trying again. '+reason)
+            error='Transfer stopped. Reboot the phone or load a state before trying again. '+reason)
         present_transfer()
 
     def pause_audio():
@@ -176,7 +176,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 stop_host(machine)
         except Exception:
             pass  # Presentation cleanup must preserve the original emulation error.
-        ui.set_status('Emulation stopped — Reset, load a state, or close')
+        ui.set_status('Emulation stopped — reboot, load a state, or close')
         ui.set_notice(reason, timeout=None)
         try:
             stop_transfer(reason)
@@ -228,7 +228,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     elif action == 'send_file_requested':
                         selected_file = ui.take_file_path()
                         if paused is not None or max_quanta and used >= max_quanta:
-                            raise ValueError('Reset or load the phone before sending a file while emulation is stopped')
+                            raise ValueError('Reboot the phone or load a state before sending a file while emulation is stopped.')
                         if selected_file is None:
                             raise ValueError('Choose a file to send to the phone')
                         from .file_transfer import NativeFileTransfer
@@ -363,7 +363,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             if max_quanta and used >= max_quanta:
                 paused = ('budget_exhausted', 2)
                 ui.release_state_inputs()
-                ui.set_status('Work budget reached — Reset, load a state, or close')
+                ui.set_status('Work budget reached — reboot, load a state, or close')
                 stop_transfer('The work budget was reached.')
                 continue
             try:
@@ -409,8 +409,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     paused = (result, 0)
                     stop_transfer('The phone is off.' if result == 'POWER_OFF' else str(result))
                     ui.release_state_inputs()
-                    ui.set_status('Phone is off — Reset to restart' if result == 'POWER_OFF'
-                                  else 'Phone stopped — Reset, load a state, or close')
+                    ui.set_status(PHONE_OFF_REBOOT_STATUS if result == 'POWER_OFF'
+                                  else 'Phone stopped — reboot, load a state, or close')
             except Exception as error:
                 retain_error(error, 'execution')
         result, status = paused if paused is not None else ('window_closed', 0)

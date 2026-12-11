@@ -16,12 +16,12 @@ overrides the built-in `sim_operator_name`. Names must contain 1–16 printable
 ASCII characters, without percent signs. These flags are parsed by the selected
 OT machine; LG retains its existing controls and profile.
 
-In the OT window, **F9** inserts or ejects the card **and restarts the phone**.
+In the OT window, **F9** inserts or ejects the card **and reboots the phone**.
 The title shows the current action and explicitly reports the restart. Repeated
 key-down events cannot repeatedly restart the phone. F9 does not generate a
 phone keypad event or draw a replacement SIM dialog over the original display.
-The same host window and event queue survive reset: held F9 remains suppressed
-until release or focus loss, while contacts on the retired phone are released.
+The same host window and event queue survive the reboot. Held F9 remains
+suppressed until release or focus loss, while contacts on the retired phone are released.
 
 The complete firmware reset executes again. The existing C300 endpoint receives
 the card, asserts only IRQ source 8 and advances with the existing device tick.

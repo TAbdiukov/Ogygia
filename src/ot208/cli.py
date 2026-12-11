@@ -15,7 +15,7 @@ from phoneemu.artifacts import user_data_root
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
-from phoneemu.host_actions import show_action_error
+from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
@@ -31,7 +31,7 @@ LOCKED_FIRMWARE = 'Locked Alcatel OT-208 firmware supplied'
 LOCKED_SUPPORT_LIMIT = 'Locked firmware: startup logo is the current support limit'
 LOCKED_WINDOW_STATUS = 'Locked: startup logo is the support limit'
 STARTING_WINDOW_STATUS = 'Starting original firmware'
-POWER_OFF_WINDOW_STATUS = 'Phone is off — Reset to restart'
+POWER_OFF_WINDOW_STATUS = PHONE_OFF_REBOOT_STATUS
 INTERACTIVE_QUANTUM = 512
 OPTIMIZED_WINDOW_QUANTA = 4
 OPTIMIZED_WINDOW_SLICE = 0.016
@@ -55,8 +55,8 @@ def _run_window_batch(machine, interfaces, quantum):
 
 def _stopped_window_status(locked_logo_cap, result):
     if locked_logo_cap:
-        return LOCKED_WINDOW_STATUS if result == 'first_native_frame' else 'Locked firmware stopped — Reset or close'
-    return POWER_OFF_WINDOW_STATUS if result == 'POWER_OFF' else 'Emulation stopped — Reset or close'
+        return LOCKED_WINDOW_STATUS if result == 'first_native_frame' else 'Locked firmware stopped — reboot or close'
+    return POWER_OFF_WINDOW_STATUS if result == 'POWER_OFF' else 'Emulation stopped — reboot or close'
 
 
 def _scale(value):
@@ -79,7 +79,7 @@ def build_parser():
     parser.add_argument('--config', type=Path)
     parser.add_argument('--set', action='append', default=[], dest='overrides')
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
-                        help='Insert the configured local test SIM at reset (unlocked firmware, default profile NTS)')
+                        help='Insert the configured local test SIM at boot (unlocked firmware, default profile NTS)')
     parser.add_argument('--operator-name', help='Set the local SIM operator name (unlocked firmware)')
     parser.add_argument('--host-config', type=Path, help='Editable shared host settings JSON/TOML')
     parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
@@ -210,7 +210,7 @@ def _rebind_window(window, machine):
 def _save_state_result(machine, path, diagnostic, protected_inputs, window=None):
     try:
         if window is not None and window.has_held_host_contacts:
-            raise ValueError('Host keys were held at the stopped boundary; use a running save or reset')
+            raise ValueError('Host keys were held at the stopped boundary. Save while running or reboot the phone.')
         save_state(machine, path, protected_inputs=protected_inputs)
         diagnostic['saved_state'] = str(path.resolve())
         print(f'Saved complete phone state: {path}')
@@ -622,7 +622,7 @@ def _main(argv=None, *, retain_machine=None):
                         except (ValueError, OSError, Trap) as error:
                             if replacement is not None:
                                 dispose(replacement)
-                            window.set_notice(f'Reset failed: {error}', timeout=None)
+                            window.set_notice(f'Reboot failed: {error}', timeout=None)
                             continue
                         profile, automatic_profiles = next_profile, next_automatic_profiles
                         startup_mode = next_mode

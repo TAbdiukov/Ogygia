@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from phoneemu.controls import numpad_digit
 from phoneemu.display import Frame
+from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS
 from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from . import native_audio_bridge, startup_settings
@@ -197,7 +198,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             self._configure_audio((host_settings or {}).get('audio'))
             if getattr(self.machine, 'powered_off', False) is True:
                 self.set_input_enabled(False)
-                self.set_status('Phone is off — Reset to restart')
+                self.set_status(PHONE_OFF_REBOOT_STATUS)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT208 display initialization failed: {error}') from error
@@ -274,7 +275,8 @@ class OT208SharedWindow(SharedPhoneWindow):
 
     def release_state_inputs(self):
         if self._frozen_host_contacts:
-            raise ValueError('Cannot save OT208 state with host contacts held when the guest stopped; reset or load a state first')
+            raise ValueError('Cannot save OT208 state with host contacts held when the guest stopped. '
+                             'Reboot or load a state first.')
         self._apply_keys(super().release_state_inputs())
         if self._input_enabled:
             for contact in tuple(self._owners):
@@ -357,7 +359,7 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._configure_audio(audio_settings)
         if getattr(self.machine, 'powered_off', False) is True:
             self.set_input_enabled(False)
-            self.set_status('Phone is off — Reset to restart')
+            self.set_status(PHONE_OFF_REBOOT_STATUS)
 
     def present(self):
         if self._input_enabled and getattr(self.machine, 'powered_off', False) is not True:

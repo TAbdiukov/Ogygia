@@ -104,7 +104,15 @@ def click(ui, rect):
     return ui.poll()
 
 
-def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
+def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui, monkeypatch):
+    rendered = []
+    render = ui.small.render
+
+    def record(text, *args):
+        rendered.append(text)
+        return render(text, *args)
+
+    monkeypatch.setattr(ui.small, 'render', record)
     pg = ui.pg
     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
     assert ui.poll()
@@ -112,10 +120,15 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
     assert ui.menu_group == 'phone' and ui.menu_open
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
+    assert 'Reboot phone' in rendered
     assert tuple(ui.menu_tabs) == ('file', 'emulation', 'nvram', 'phone', 'sim', 'screen', 'help')
     assert set(ui.phone_items) == {'reset', 'language'}
     assert set(ui.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
     assert set(ui.sim_items) == {'sim'}
+    rendered.clear()
+    click(ui, ui.menu_tabs['nvram'])
+    ui.present()
+    assert 'Reset NVRAM…' in rendered
 
 
 @pytest.mark.parametrize('inserted', [False, True])

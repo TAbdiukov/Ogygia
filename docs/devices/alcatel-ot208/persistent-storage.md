@@ -20,7 +20,7 @@ the existing container but diagnoses any attempted durable change. It requires
 an explicit storage path. The launcher lists and ignores storage options for
 the recognized locked image, which stops at its native logo.
 
-Cold startup and shared-window Reset restore storage into a fresh phone before
+Cold startup and **Phone → Reboot phone** restore storage into a fresh phone before
 its first instruction. Reset flushes the previous phone first. A complete
 `--load-state` archive instead supplies the phone's current data; it is not
 overwritten by a second cold-storage load. Subsequent flushes can therefore
@@ -31,7 +31,7 @@ Flushes run on the host thread after CPU execution returns: periodically at
 approximately one host second, and at stop, close, Reset and state replacement.
 Host time controls only disk I/O scheduling, never guest clocks. An incomplete
 NOR command, pending mapped command restoration, active cipher operation or
-MMIO transaction defers the write. Reset/state replacement is refused until
+MMIO transaction defers the write. Reboot or state replacement is refused until
 required pending work can be saved. A failed commit preserves the old file,
 keeps the current guest intact and reports a separate storage error. This is
 not a native filesystem-drained or physical power-off indication.

@@ -86,5 +86,5 @@ class WiredATInterface(UART0Interface):
         if getattr(profile, 'variant', None) != UNLOCKED_VARIANT or not getattr(profile, 'interrupts', False):
             return 'Wired AT requires the unlocked profile with native interrupts'
         if self.machine.powered_off:
-            return 'Phone is off. Reset the phone to use Wired AT.'
+            return 'Phone is off. Reboot the phone to use Wired AT.'
         return None

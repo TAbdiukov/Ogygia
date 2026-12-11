@@ -90,7 +90,7 @@ running and reports the failure.
 
 LG states now identify the original scanner's `native-single-selection-v1`
 key policy. Earlier archives lack the held-source and selection tracking needed
-to balance key releases and are incompatible. Reset and create fresh save
+to balance key releases and are incompatible. Reboot the phone and create fresh save
 states after upgrading; persistent NVRAM remains usable. See
 [boot key rollover](../devices/lg-w5200/boot-key-rollover.md).
 

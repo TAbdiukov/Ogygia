@@ -829,7 +829,7 @@ def test_native_power_off_is_normal_and_does_not_resume_guest(lifecycle, headles
     assert not any(category == 'cpu' and event == 'trap'
                    for category, event, _ in lifecycle.traces)
     if not headless:
-        assert lifecycle.ui.status == 'Phone is off — Reset to restart'
+        assert lifecycle.ui.status == 'Phone is off — choose Reboot phone'
 
 
 def test_native_power_off_keeps_reset_control_available(lifecycle, monkeypatch):
@@ -841,7 +841,7 @@ def test_native_power_off_keeps_reset_control_available(lifecycle, monkeypatch):
 
     def restart(machine):
         assert len(lifecycle.run_calls) == 1
-        assert lifecycle.ui.status == 'Phone is off — Reset to restart'
+        assert lifecycle.ui.status == 'Phone is off — choose Reboot phone'
         return machine
 
     monkeypatch.setattr(session, 'restart_phone', restart)

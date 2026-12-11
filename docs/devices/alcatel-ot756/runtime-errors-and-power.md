@@ -5,7 +5,7 @@ Hold **F11 (Deny/End)** to request normal shutdown through the physical contact.
 The [recorded End-key route](#physical-end-key-normal-shutdown-2026-10-26) and
 [corrected-clock stages](clock-lifecycle-2026-10-27.md) describe the tested
 starting states and their limits; cleanup can require substantial native work.
-Its status reads **Phone is off — Reset to restart**. Reset, load/save controls
+Its status reads **Phone is off — choose Reboot phone**. Reboot, load/save controls
 and window close remain available. Waiting does not execute more instructions,
 advance device time or transfer host serial bytes into the stopped phone.
 Closing this normally stopped phone returns status 0. Native power-off already
@@ -18,12 +18,12 @@ Execution traps and other runtime, interface or presentation errors leave a
 persistent notice in the emulator window and preserve the last native LCD image.
 The same full error is flushed immediately to console stderr, independently of
 trace settings and before waiting for window close. Consecutive identical
-presentation errors do not flood the console. A successful Reset/load starts a
+presentation errors do not flood the console. A successful reboot or load starts a
 new error occurrence, so even the same trap is printed again. A closed
 or unavailable console leaves the UI recovery path usable. Rejected host actions
 and flagged native firmware error notices also report to stderr; ordinary native
 log messages remain silent. This keeps AT stdout available for native replies.
-The guest stays paused until a successful Reset or state load, or window close.
+The guest stays paused until a successful reboot or state load, or window close.
 Closing after an unrecovered error retains status 1. A failed replacement keeps
 the existing phone; an error after adopting a validated replacement reports that
 replacement. After a successful state load, the old phone's output is retired;
@@ -262,11 +262,11 @@ active-phone polling. No other session behavior changes.
 **CONFIRMED — host-window checks using the native off archive:** under the
 corrected session, that archive passes three fresh real
 SDL-window checks using the dummy display driver: wait and close, public F4
-state load, and the public Phone-menu Reset. A queued raw-UART host endpoint
+state load, and **Phone → Reboot phone**. A queued raw-UART host endpoint
 retains its bytes with zero delivery and zero initial/paused off polling. While
 the old phone is off, CPU, clocks, UART, NOR, native sound and interrupt state
 stay unchanged. The window shows
-**Phone is off — Reset to restart**, retains the last native LCD image, and
+**Phone is off — choose Reboot phone**, retains the last native LCD image, and
 accepts those host controls. Loading the off archive remains stopped; Reset
 starts a fresh guest. Each normal user close returns status 0. This connects the
 complete native shutdown result to the retained host window. Physical shutdown
@@ -341,8 +341,8 @@ checks (dummy display/audio drivers) load this physical-off archive: wait/close,
 Reset. The old off phone retains CPU, device time, UART, NOR, sound, interrupts,
 configuration, counters and all six persisted memory extents. Waiting and loading
 poll no serial endpoint; Reset polls only the fresh replacement. Queued NUL/FF/AT
-bytes remain undelivered. The window stays open with **Phone is off — Reset to
-restart**, retains the last native GRAM image, and accepts those controls.
+bytes remain undelivered. The window stays open with **Phone is off — choose
+Reboot phone**, retains the last native GRAM image, and accepts those controls.
 Each normal user close exits0 without an error. No black/blank LCD is supplied
 by the host. No fresh-boot or full-regression result is added by these checks.
 

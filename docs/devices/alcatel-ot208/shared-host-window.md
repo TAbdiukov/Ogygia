@@ -69,24 +69,24 @@ global `allow_any_input` preference.
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --window --host-set rotation=0 --output C:\captures\ot208-shared
 ```
 
-Reset and SIM selection construct a fresh machine from the same external
-firmware. A normal Reset keeps the selected SIM state. Both actions archive
+**Phone → Reboot phone** and changing the SIM selection construct a fresh machine
+from the same external firmware. A normal reboot keeps the selected SIM state. Both actions archive
 the previous diagnostic and RAM under `sessions/<id>` and use a new frame
 directory. Without an explicit storage path, runtime storage
-is volatile. With [external storage](persistent-storage.md), Reset flushes and
+is volatile. With [external storage](persistent-storage.md), rebooting flushes and
 cold-restores the selected native NOR/virtual-record timeline; this alone does
 not prove a complete second boot or changed-setting durability. The exact locked-image logo cap is reapplied
-after every Reset. Its persistent window status reads “Locked: startup logo is
+after every reboot. Its persistent window status reads “Locked: startup logo is
 the support limit”; the diagnostic retains the full support-limit message.
 
 After a milestone, work budget or diagnostic stop, the LCD and host chrome
 remain available, while host keypad forwarding and guest execution stop.
 This prevents late host edges from changing an already saved diagnostic.
-Reset remains usable. `--exit-on-stop` closes immediately. Ctrl+C in the
+**Reboot phone** remains usable. `--exit-on-stop` closes immediately. Ctrl+C in the
 terminal closes the session with exit status 130 and retains any trap
 diagnostics already written.
 
-SIM changes take effect at the fresh reset. Native AT, direct typing and
+The phone reboots to apply SIM changes. Native AT, direct typing and
 portable NVRAM operations remain unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with
 their stated limits. Unsupported actions report an unavailable notice and do not
 modify the phone. Open ROM is unavailable in this OT-208 session: a separate
@@ -99,7 +99,7 @@ only subsequently emitted transfers enter the new capture sequence.
 Running saves release host sources through normal matrix transitions. If the
 guest stopped while a host contact was held, its frozen provenance is retained
 and saving is refused; later host releases cannot alter the recorded guest.
-Reset/load may replace that phone, and close remains available. Capture paths
+Rebooting or loading a state can replace that phone. Close remains available. Capture paths
 cannot alias firmware, configuration or state inputs. An invalid archive leaves
 the active phone unchanged; a display error after validated adoption pauses the
 new phone with consistent UI/store references and an explicit notice.

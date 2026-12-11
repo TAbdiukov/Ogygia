@@ -87,7 +87,7 @@ def test_real_contract_discovery_does_not_create_endpoints():
     assert [item.id for item in channels_for('lg-w5200')] == ['native']
     assert [item.id for item in channels_for('alcatel-ot715')] == ['wired']
     assert 'console, stdio, socket' in list_channels('lg-w5200')
-    assert 'Attach cable and reset' in list_channels('alcatel-ot715')
+    assert 'Attach cable and reboot' in list_channels('alcatel-ot715')
     assert 'infrared' not in list_channels('alcatel-ot715').lower()
 
 

@@ -25,8 +25,8 @@ class BytePort:
         return self.preparation
 
     def preparation_label(self):
-        return ('Detach cable and reset…' if self.preparation == 'detach_at_cable_requested'
-                else 'Attach cable and reset…')
+        return ('Detach cable and reboot' if self.preparation == 'detach_at_cable_requested'
+                else 'Attach cable and reboot')
 
     def receive(self, data):
         accepted = min(len(data), self.accept_limit)
@@ -155,12 +155,12 @@ def test_unavailable_channel_is_disabled_and_generic_preparation_is_host_only(ui
 
 
 def test_attached_cable_action_changes_to_detach_above_endpoints_even_when_unavailable(ui):
-    one = replace(channel(activation_label='Attach cable and reset…'),
+    one = replace(channel(activation_label='Attach cable and reboot'),
                   endpoints=('console', 'stdio', 'socket'))
     port = BytePort('Factory guard unavailable', 'detach_at_cable_requested')
     manager, _ = attach(ui, (one,), {'first': port})
     open_interfaces(ui)
-    assert manager.preparation_label('first') == 'Detach cable and reset…'
+    assert manager.preparation_label('first') == 'Detach cable and reboot'
     assert tuple(action for name, action in ui.interface_items) == (
         'prepare', 'off', 'console', 'stdio', 'socket', 'settings')
     assert ui.screen.get_rect().contains(ui.interface_menu_rect)
@@ -546,7 +546,7 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         open_interfaces(window)
         assert tuple(window.interface_items) == (('wired', 'open'),)
         status = ('Virtual cable disconnected.', (255, 183, 143))
-        hint = ('After reset, reopen Wired AT to connect.', (177, 187, 201))
+        hint = ('After rebooting, reopen Wired AT to connect.', (177, 187, 201))
         assert status in rendered and hint not in rendered
         assert window.interface_menu_rect.size == (320, 60)
 
@@ -561,6 +561,9 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         rendered.clear()
         window.present()
         assert rendered.count(status) == 1 and rendered.count(hint) == 1
+        assert ('Attach cable and reboot', (238, 242, 249)) in rendered
+        button = window.interface_items['wired', 'prepare']
+        assert tuple(window.screen.get_at((button.left + 5, button.centery)))[:3] == (47, 90, 110)
 
         click(window, window.interface_items['', 'back'])
         click(window, window.interface_items['wired', 'open'])
@@ -576,7 +579,7 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         window.present()
         assert status not in rendered and hint not in rendered
         assert ('Select Off before switching connections.', (177, 187, 201)) in rendered
-        assert manager.preparation_label('wired') == 'Detach cable and reset…'
+        assert manager.preparation_label('wired') == 'Detach cable and reboot'
     finally:
         window.close()
 

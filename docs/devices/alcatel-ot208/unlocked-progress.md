@@ -37,7 +37,7 @@ Native routes also reach the no-SIM options, menu, settings and language
 selection. The English setting survives a fresh cold boot using exported
 native data. The documented shutdown route commits the NOR/virtual-record
 pair and reaches a frozen powered-off state after the firmware's own
-RTC power-off request. Reset can boot that persisted data to Home.
+RTC power-off request. **Phone → Reboot phone** can boot that persisted data to Home.
 [Menu and settings](native-menu-settings.md) · [Shutdown](virtual-rtc-power-off.md) · [Persisted reset to Home](post-shutdown-cold-home.md)
 
 Matching-profile [save states](save-states.md) preserve complete
