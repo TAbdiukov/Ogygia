@@ -485,9 +485,6 @@ class SharedPhoneWindow:
         self.numpad_original_rect = pg.Rect(control_left, ny, 94, control_height)
         phone_left = self.numpad_original_rect.right + control_gap
         self.numpad_phone_rect = pg.Rect(phone_left, ny, control_right - phone_left, control_height)
-        self.confirm_rect = pg.Rect(mx, my, 304, 150)
-        self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
-        self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
         file_actions = ('open_firmware', 'screenshot', 'close')
         self.file_menu_rect = pg.Rect(12, 38, 304, len(file_actions) * 43 + 20)
         self.file_items = {name: pg.Rect(20, 48 + index * 43, 288, 36)
@@ -502,6 +499,10 @@ class SharedPhoneWindow:
         self.nvram_menu_rect = pg.Rect(self.menu_tabs['nvram'].left, 38, 304, 3 * 43 + 20)
         if self.nvram_menu_rect.right > self.screen.get_width() - 12:
             self.nvram_menu_rect.right = self.screen.get_width() - 12
+        self.confirm_rect = pg.Rect(self.nvram_menu_rect.topleft, (self.nvram_menu_rect.width, 150))
+        confirm_left, confirm_top = self.confirm_rect.topleft
+        self.delete_confirm_rect = pg.Rect(confirm_left + 16, confirm_top + 99, 128, 32)
+        self.delete_cancel_rect = pg.Rect(confirm_left + 160, confirm_top + 99, 128, 32)
         self.nvram_items = {name: pg.Rect(self.nvram_menu_rect.left + 8, 48 + index * 43, 288, 36)
                             for index, name in enumerate(('import_nvram', 'export_nvram', 'delete_nvram'))}
         sim_actions = ()

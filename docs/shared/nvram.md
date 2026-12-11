@@ -43,7 +43,8 @@ baseline. Firmware remains an external input.
 
 ## Reset local storage
 
-**Reset NVRAM** asks for confirmation, with Cancel initially selected.
+**Reset NVRAM** opens its confirmation under the **NVRAM** tab, with
+**Cancel** selected by default.
 Confirming deletes the configured local NVRAM file and reboots the phone
 with fresh storage. LG starts with erased NOR.
 OT-715 and OT-756 return to their supplied image baseline and retain

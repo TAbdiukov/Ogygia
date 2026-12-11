@@ -479,7 +479,7 @@ def test_serial_cable_actions_request_reset_without_changing_phone_keys(window, 
     assert window.pump()
     assert window.take_action() == action
     assert window.take_action() is None
-    assert 'Saved phone data will be retained' in window.status
+    assert window.status == 'Rebooting phone. Saved phone data is retained.'
     assert not window.keypad.pressed and not window.keypad.transitions
 
 

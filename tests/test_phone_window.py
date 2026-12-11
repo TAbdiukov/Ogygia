@@ -757,6 +757,10 @@ def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
     post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
     assert ui.delete_confirmation and not ui.host_commands
+    assert ui.confirm_rect.topleft == ui.nvram_menu_rect.topleft
+    assert ui.delete_focus == 1
+    assert ui.confirm_rect.contains(ui.delete_confirm_rect)
+    assert ui.confirm_rect.contains(ui.delete_cancel_rect)
     ui.present()
     assert rendered[-2:] == ['Clear saved phone data', 'and reboot the phone?']
     assert all(ui.font.size(line)[0] <= ui.confirm_rect.width - 32 for line in rendered[-2:])
@@ -764,6 +768,12 @@ def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_
     assert not ui.delete_confirmation and not ui.host_commands
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
     post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_LEFT)
+    assert ui.delete_focus == 0
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_ESCAPE)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
+    assert ui.delete_confirmation and ui.delete_focus == 1
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_confirm_rect.center)
     assert list(ui.host_commands) == [('delete_nvram', None)]
 
