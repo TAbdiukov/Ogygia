@@ -4,7 +4,7 @@
 
 Infrared activation currently has no host AT endpoint. This is an intentional
 coverage boundary: the native IrDA/IrCOMM link still needs host negotiation.
-For native AT, use the separate wired channel below, or **Interfacing → Wired AT
+For native AT, use the separate wired channel below, or **Phone I/O → Wired AT
 → Attach cable and reset…**, wait for boot, then select **Console** and send `AT`.
 
 Start the phone with its external image and an explicit virtual wired cable:
@@ -38,7 +38,7 @@ separate run without a wired endpoint request.
 The shared dedicated terminal uses `--at-console wired`. For the terminal running
 the emulator instead, use `--at-stdio wired`, wait for boot, type `AT` and press
 Enter. Replies on stdout come from the original firmware; diagnostics use stderr.
-In the GUI, choose **Interfacing → Wired AT → Attach cable and reset…** before
+In the GUI, choose **Phone I/O → Wired AT → Attach cable and reset…** before
 opening an endpoint. The first row then becomes **Detach cable and reset…**.
 Detach retains committed phone storage, closes the endpoint, and restarts native
 accessory detection with the cable absent; it does not emulate hotplug or replay

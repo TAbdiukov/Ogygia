@@ -136,9 +136,9 @@ physical electrical wiring.
 
 ## Launch and lifecycle
 
-**Interfacing** first lists Wired AT, UART 0 and UART 1. Select an interface
+**Phone I/O** first lists Wired AT, UART 0 and UART 1. Select an interface
 to open its connection options, including its activation/force checkbox where
-available. **‹ Interfacing**, Escape or Left returns to the list. The window
+available. **‹ Phone I/O**, Escape or Left returns to the list. The window
 reserves space for one submenu rather than all three sets of options, keeping
 Auto scale from enlarging the window to fit the combined list.
 

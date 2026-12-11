@@ -83,7 +83,7 @@ Bounded safe-point sampling and fair service admission correct those defects.
 
 **Phone** contains Reset and Change language instructions.
 **NVRAM** contains shared [storage import/export/reset](../../shared/nvram.md).
-**SIM** controls card presence. **Interfacing → Native AT** offers Off, Console,
+**SIM** controls card presence. **Phone I/O → Native AT** offers Off, Console,
 Command line and TCP endpoints; endpoints start Off and close on successful
 Reset/load. A refused Reset or failed state validation retains the live endpoints.
 See [controls](controls.md), [AT transport](at-console.md),

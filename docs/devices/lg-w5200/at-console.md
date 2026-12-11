@@ -8,7 +8,7 @@ The console sends input to the loaded firmware's original AT parser on task 29. 
 
 The implemented channel ID is `native`, labeled **Native AT**. Its dedicated
 interactive terminal, command-line stdin/stdout and single-client TCP socket share
-the same firmware byte adapter, with one endpoint owner. Endpoints start Off. Use **Interfacing** or:
+the same firmware byte adapter, with one endpoint owner. Endpoints start Off. Use **Phone I/O** or:
 
 ```powershell
 .\ogygia-release.exe C:\firmware\w5200.bif --at-console native

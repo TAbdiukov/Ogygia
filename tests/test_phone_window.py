@@ -254,8 +254,8 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert not preference.exists()
         assert lcd_background() == [background] * screens
 
-        assert window.menu_tabs['phone'].right == window.menu_tabs['screen'].left
-        assert window.menu_tabs['screen'].right == window.menu_tabs['nvram'].left
+        assert tuple(window.menu_tabs) == ('file', 'emulation', 'nvram', 'phone', 'sim', 'screen', 'help')
+        assert window.menu_tabs['screen'].right == window.menu_tabs['help'].left
         click(window.menu_tabs['screen'].center)
         assert window.main_rect.right <= window.palette_menu_rect.left
         hover = window.palette_buttons['green']
@@ -268,15 +268,15 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert post(window, pg.MOUSEMOTION, pos=(0, 200)) == []
         assert lcd_background() == [background] * screens
 
-        click(window.palette_buttons['amber'].center)
-        assert lcd_background() == [(255, 179, 72)] * screens
-        assert window.screen_palette == 'amber'
-        assert preference.read_text().strip() == 'amber'
+        click(window.palette_buttons['ot311'].center)
+        assert lcd_background() == [(239, 166, 47)] * screens
+        assert window.screen_palette == 'ot311'
+        assert preference.read_text().strip() == 'ot311'
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
         assert lcd_background() == [(177, 207, 112)] * screens
         assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
-        assert lcd_background() == [(255, 179, 72)] * screens
-        assert preference.read_text().strip() == 'amber'
+        assert lcd_background() == [(239, 166, 47)] * screens
+        assert preference.read_text().strip() == 'ot311'
 
         click(window.menu_tabs['screen'].center)
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
@@ -310,6 +310,17 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         finally:
             window.close()
     assert preference.read_text().strip() == 'grayscale'
+
+    preference.write_text('amber\n', encoding='utf8')
+    window = launch()
+    try:
+        assert window.screen_palette == 'siemens-c45'
+        assert lcd_background() == [(246, 193, 85)] * screens
+        click(window.menu_tabs['screen'].center)
+        assert post(window, pg.KEYDOWN, key=pg.K_RETURN) == []
+        assert preference.read_text().strip() == 'siemens-c45'
+    finally:
+        window.close()
     preference.write_bytes(b'\xff')
 
     window = launch()
@@ -345,7 +356,8 @@ def test_monochrome_format_gives_new_models_the_shared_palettes(ui, layout):
         assert tuple(window.palette_group_labels) == ('Blue', 'Amber')
         blue, amber = (window.palette_buttons[name] for name in ('ot715-blue', 'siemens-c45'))
         assert blue.top == amber.top and blue.right < amber.left
-        assert amber.top == window.palette_buttons['amber'].top
+        assert amber.top == window.palette_buttons['ot311'].top
+        assert 'amber' not in window.palette_buttons
         assert amber.bottom < window.palette_buttons['one-day'].top
         assert all(window.palette_font.size(SCREEN_PALETTES[name][0])[0] <= rect.width - 6
                    for name, rect in window.palette_buttons.items())
@@ -364,7 +376,7 @@ def test_mixed_formats_tint_only_the_monochrome_lcd_and_follow_descriptor_change
     display.screen = descriptors.get
     display.frames['secondary'] = SimpleNamespace(
         image=Image.new('L', descriptors['secondary'].size, 255), digest='secondary')
-    window = SharedPhoneWindow(display, spec=ui.spec, host_settings={'screen_palette': 'siemens-c45'})
+    window = SharedPhoneWindow(display, spec=ui.spec, host_settings={'screen_palette': 'amber'})
     try:
         pg = window.pg
         pg.event.clear()
@@ -373,10 +385,13 @@ def test_mixed_formats_tint_only_the_monochrome_lcd_and_follow_descriptor_change
         assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (246, 193, 85)
 
         assert post(window, pg.MOUSEBUTTONDOWN, pos=window.menu_tabs['screen'].center, button=1) == []
+        assert post(window, pg.MOUSEBUTTONUP, pos=window.menu_tabs['screen'].center, button=1) == []
         assert post(window, pg.KEYDOWN, key=pg.K_DOWN) == []
         window.present()
         assert tuple(window.screen.get_at(window.secondary_rect.topleft))[:3] == (255, 255, 255)
-        assert post(window, pg.KEYDOWN, key=pg.K_UP) == []
+        assert post(window, pg.KEYDOWN, key=pg.K_ESCAPE) == []
+        assert post(window, pg.MOUSEBUTTONDOWN, pos=window.menu_tabs['screen'].center, button=1) == []
+        assert post(window, pg.MOUSEBUTTONUP, pos=window.menu_tabs['screen'].center, button=1) == []
         assert post(window, pg.KEYDOWN, key=pg.K_RIGHT) == []
         assert post(window, pg.KEYDOWN, key=pg.K_RETURN) == []
         window.present()

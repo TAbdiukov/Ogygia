@@ -1,6 +1,6 @@
 # Send files to the OT-756
 
-Use **Interfacing → Send file to phone…** after the phone reaches Home. Select a file
+Use **Phone I/O → Send file to phone…** after the phone reaches Home. Select a file
 and leave the phone running until the saved-file notice appears. Images go to
 the native Media Album; sound files go to the native melody folder. Java JARs
 are handed to the original JBlend installer after storage verification. Leave
@@ -61,7 +61,7 @@ extension is not evidence that every file of that type can be interpreted.
 
 ## Java applications and JBlend
 
-Choose a compatible MIDlet JAR through **Interfacing → Send file to phone…**.
+Choose a compatible MIDlet JAR through **Phone I/O → Send file to phone…**.
 Keep the phone running through storage verification. The host then reports
 that installation was requested. Follow any original phone installation
 questions. A passive observer follows that one original request through the

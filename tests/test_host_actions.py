@@ -112,7 +112,7 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
     assert ui.menu_group == 'phone' and ui.menu_open
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
-    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone', 'nvram', 'sim', 'help'}
+    assert tuple(ui.menu_tabs) == ('file', 'emulation', 'nvram', 'phone', 'sim', 'screen', 'help')
     assert set(ui.phone_items) == {'reset', 'language'}
     assert set(ui.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
     assert set(ui.sim_items) == {'sim'}
@@ -137,13 +137,16 @@ def test_sim_menu_toggles_only_host_card_action(ui, inserted, method):
 def test_sim_group_keyboard_navigation_and_unavailable_state(ui):
     ui.set_sim_state(False, available=False)
     click(ui, ui.menu_tabs['nvram'])
-    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
-    assert ui.poll() == [] and ui.menu_group == 'sim'
+    for group in ('phone', 'sim'):
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
+        assert ui.poll() == [] and ui.menu_group == group
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
     assert ui.poll() == [] and not ui.host_commands and ui.sim_label == 'SIM unavailable'
     assert ui.menu_open
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
-    assert ui.poll() == [] and ui.menu_group == 'help'
+    assert ui.poll() == [] and ui.menu_group == 'screen'
+    click(ui, ui.menu_tabs['help'])
+    assert ui.menu_group == 'help'
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
     assert ui.poll() == [] and ui.menu_group == 'file'
 

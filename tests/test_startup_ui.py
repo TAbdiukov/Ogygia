@@ -13,7 +13,7 @@ def startup_ui(tmp_path, monkeypatch):
     now = [100.0]
     monkeypatch.setattr(splash, "monotonic", lambda: now[0])
     display = Display({"scale": 2, "dump_frames": True}, tmp_path)
-    ui = PygameUI(display)
+    ui = PygameUI(display, host_settings={"screen_palette": "grayscale"})
     ui.pg.event.clear()
     try:
         yield ui, now

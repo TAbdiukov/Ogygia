@@ -83,7 +83,7 @@ glyph resources determine what can display; number fields retain their native
 supported characters. Main keyboard digits supply text, while numpad, Backspace and Enter retain
 their physical phone actions. Host typing does not fabricate keypad codes or LCD
 pixels. See [native typing evidence and limits](ot715-direct-typing.md).
-Both phones expose their implemented channels in **Interfacing**, with shared
+Both phones expose their implemented channels in **Phone I/O**, with shared
 dedicated Console and TCP endpoints. OT cable attachment requires a guarded
 reset. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full

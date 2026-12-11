@@ -101,13 +101,13 @@ The default **Phone** numpad layout maps PC Numpad7 to phone digit 1; choose
 The shared menu bar provides these actions where the device supports them:
 
 - **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
-- **NVRAM**: import/export portable `.ppnv` storage and confirmed reset.
-- **Phone**: reset and device-specific startup/language instructions.
+- **Emulation** contains scale, numpad layout, rotation, save states and optional direct typing.
+- **NVRAM** imports or exports portable `.ppnv` storage and resets it after confirmation.
+- **Phone** contains reset and device-specific startup and language instructions.
+- **SIM** inserts or ejects the local test card. The shortcut is **F9** where supported.
+- **Phone I/O** connects to the emulated phone through AT and serial channels or sends files where supported.
 - **Screen** previews and applies LCD palettes on monochrome phones.
-- **SIM**: insert/eject the local test card; **F9** is the shortcut where supported.
-- **Emulation**: scale, numpad layout, rotation, save states and optional direct typing.
-- **Interfacing**: AT/serial channels and Console, command-line or TCP endpoints.
-- **Help**: project community links and About.
+- **Help** contains project community links and About.
 
 Auto scale fits and centers the window on startup. Rotation remaps the D-pad
 and arrow controls; native LCD captures keep their orientation. Direct typing

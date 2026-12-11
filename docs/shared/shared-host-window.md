@@ -71,7 +71,7 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
-An opt-in `file_transfer_supported` adds **Interfacing → Send file to phone…**,
+An opt-in `file_transfer_supported` adds **Phone I/O → Send file to phone…**,
 including for a device without serial channels. The shared shell only chooses an
 external path; the device owns transfer validation,
 native execution and persistence. OT-756 implements this action through its
@@ -108,7 +108,7 @@ The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
 arrangement. Its native key/menu, number/SMS/browser-URL typing, local SIM,
 NOR persistence and active saved continuations have their own
 [device evidence](../devices/alcatel-ot756/README.md). Reset, SIM and five-slot
-controls use the same shell. Serial services appear in Interfacing according
+controls use the same shell. Serial services appear in Phone I/O according
 to the model's registered adapters; audio remains unavailable.
 
 The W5200 wrapper supplies its existing scancode bindings, accessories,
@@ -121,7 +121,7 @@ The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
 is omitted. LG, OT-715 and OT-756 expose the common NVRAM import/export/reset actions
-and use the shared Interfacing menu for
+and use the shared Phone I/O menu for
 their declared serial services. The global `allow_any_input` preference applies
 to phones that expose **Direct typing** in the Emulation menu.
 
@@ -206,15 +206,6 @@ See the [palette evidence and RGB values](screen-palettes.md).
   separate launch with its explicit variant/profile. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **Interfacing** exposes the selected device's declared AT and serial channels
-  and optional **Send file to phone…** action. OT-715's
-  Attach/Detach cable and reset action precedes endpoint choices. Off, Console,
-  Command line (stdin/stdout) and TCP socket select one owner; settings and unavailable reasons
-  follow the running manager. See [AT interfaces](at-interfaces.md).
-- **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
-  without a SIM host action omit this menu; an unavailable local card interface
-  shows a disabled action. OT-208 applies the selection on a fresh reset and
-  places its **Why start without a SIM?** guide here.
 - **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
   confirmed **Reset NVRAM…** for LG, OT-715 and OT-756; OT-208 reports those
   actions as unavailable. Import/export use a platform file
@@ -231,6 +222,17 @@ See the [palette evidence and RGB values](screen-palettes.md).
   native shortcut is F1 → phone 4 → phone 3 → phone 4; OT-715 uses Enter → Down
   four times → Enter → phone 6 → phone 4 on the supplied SIM-present image.
   See each device's language evidence for confirmation and configuration limits.
+- **SIM** contains insertion and ejection with the F9 shortcut. Phones
+  without a SIM host action omit this menu. An unavailable local card interface
+  shows a disabled action. OT-208 applies the selection on a fresh reset and
+  places its **Why start without a SIM?** guide here.
+- **Phone I/O** exposes the emulated phone's AT and serial channels and the
+  optional **Send file to phone…** action. OT-715's Attach/Detach cable and
+  reset action precedes endpoint choices. Off, Console, Command line
+  (stdin/stdout), and TCP socket select one owner. Settings and unavailable
+  reasons follow the running manager. See [AT interfaces](at-interfaces.md).
+- **Screen** previews and applies the shared LCD palettes. This tab appears on
+  phones with monochrome LCDs, immediately before **Help**.
 - **Help** opens [Legacy Computing Wiki](https://lpcwiki.miraheze.org/wiki/Main_Page)
   or the [ROMphonix Club support Discord](https://discord.gg/83qJNqt48c) in the
   default browser, only after selecting the corresponding action. A browser

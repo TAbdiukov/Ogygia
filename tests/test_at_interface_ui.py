@@ -93,7 +93,7 @@ def test_no_channels_omits_interfaces_and_console_only_omits_socket_settings(ui)
     assert 'interfaces' in ui.menu_tabs
 
 
-def test_visible_menu_label_is_interfacing(ui):
+def test_phone_io_menu_label_and_order_on_color_devices(ui):
     attach(ui, (channel(),))
     rendered = []
     font = ui.small
@@ -103,8 +103,7 @@ def test_visible_menu_label_is_interfacing(ui):
             return font.render(text, *args)
     ui.small = RecordingFont()
     ui._draw_menu()
-    assert 'Interfacing' in rendered
-    assert 'Interface' not in rendered and 'Interfaces' not in rendered
+    assert rendered[:6] == ['File', 'Emulation', 'NVRAM', 'Phone', 'Phone I/O', 'Help']
 
 
 def test_capability_rows_allow_independent_channels_and_fit_minimum_window(ui):

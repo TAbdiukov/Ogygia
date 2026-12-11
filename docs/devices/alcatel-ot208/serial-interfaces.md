@@ -1,6 +1,6 @@
 # Wired AT and raw UARTs
 
-Open **Interfacing → Wired AT** in the shared window and select Console,
+Open **Phone I/O → Wired AT** in the shared window and select Console,
 Command line or TCP socket. The unlocked firmware initializes UART0 and its
 L4 parser during boot. The endpoint retains early input until native display
 updates have advanced beyond the logo and the firmware has initialized its

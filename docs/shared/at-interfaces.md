@@ -1,6 +1,6 @@
 # Host AT and serial interfaces
 
-**Interfacing** discovers the selected device's declared AT and serial channels. Choose
+**Phone I/O** discovers the selected device's declared AT and serial channels. Choose
 **Console**, **Command line (stdin/stdout)**, **TCP socket**, or **Off** for a channel, and use **Socket settings…**
 to change its numeric bind address and port. The marked owner and listening
 address reflect the running manager, including endpoints opened from the CLI.
@@ -34,8 +34,8 @@ initialization. Wired AT and raw UART0 share one owner. UART1 is independent.
 The original firmware's `AT` and identification replies were verified with
 and without the NTS test SIM. [OT-208 serial interfaces](../devices/alcatel-ot208/serial-interfaces.md)
 
-With three or more ports, **Interfacing** lists the ports first. Select one to
-open its connection options. Use **‹ Interfacing**, Escape or Left to return.
+With three or more ports, **Phone I/O** lists the ports first. Select one to
+open its connection options. Use **‹ Phone I/O**, Escape or Left to return.
 Both OT-208 and OT-756 list Wired AT above their raw UART ports.
 
 On OT-756, Wired AT and UART0 share one
@@ -56,7 +56,7 @@ unknown. Other commands and optical IrDA negotiation retain their acceptance
 limits. See [OT-756 UART/AT](../devices/alcatel-ot756/uart.md).
 
 OT-715's cable is a boot-time accessory input. In a normal GUI run, select
-**Interfacing → Wired AT → Attach cable and reset…**, then choose an endpoint.
+**Phone I/O → Wired AT → Attach cable and reset…**, then choose an endpoint.
 That action retains phone storage and starts the native accessory detection
 again. When attached, that first row becomes **Detach cable and reset…**; it
 retains committed NOR and card state, resets with the cable absent, and leaves
@@ -181,7 +181,7 @@ readable `label`, supported `endpoints` (`console`, `stdio`, `socket`), and an `
 constructor (`module:Class`). Optional `exclusive_group` declares shared
 hardware. The Windows builder includes these adapter modules alongside the
 device entrypoints, including modules outside the current model packages.
-An empty/absent array produces no Interfacing menu. The model adapter
+An empty/absent array produces no Phone I/O menu. The model adapter
 implements `receive(bytes) → accepted_count`, `drain_tx(max_bytes) → bytes`,
 and `unavailable_reason() → reason or None` on the emulation thread. It connects
 to existing firmware/peripheral paths and owns hardware guards. Optional

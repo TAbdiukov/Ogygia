@@ -15,7 +15,6 @@ SCREEN_PALETTES = {
     "ot715-blue": ("OT-715", ((17, 24, 66), (117, 159, 239))),
     "siemens-c45": ("C45", ((57, 32, 12), (246, 193, 85))),
     "ot311": ("OT-311", ((61, 38, 14), (239, 166, 47))),
-    "amber": ("Amber", ((63, 28, 9), (255, 179, 72))),
     "green": ("Green", ((27, 44, 21), (177, 207, 112))),
     "grayscale": ("Grayscale", ((0, 0, 0), (255, 255, 255))),
     "one-day": ("One Day", ((32, 40, 41), (69, 65, 110), (99, 94, 198), (185, 177, 239))),
@@ -23,8 +22,15 @@ SCREEN_PALETTES = {
 
 BACKLIGHT_PALETTE_GROUPS = {
     "Blue": ("lg-blue", "ot715-blue"),
-    "Amber": ("siemens-c45", "ot311", "amber"),
+    "Amber": ("siemens-c45", "ot311"),
 }
+
+
+def resolve_palette_id(palette):
+    """Resolve the retired generic Amber choice to the closest named preset."""
+    if palette == "amber":
+        return "siemens-c45"
+    return palette if isinstance(palette, str) and palette in SCREEN_PALETTES else None
 
 
 def palette_preference_path(device_id):
@@ -36,7 +42,7 @@ def load_palette_preference(path):
         palette = path.read_text(encoding="utf8").strip()
     except (OSError, UnicodeError):
         return None
-    return palette if palette in SCREEN_PALETTES else None
+    return resolve_palette_id(palette)
 
 
 def save_palette_preference(path, palette):
@@ -56,7 +62,7 @@ def save_palette_preference(path, palette):
 
 @lru_cache(maxsize=len(SCREEN_PALETTES))
 def _color_ramp(palette):
-    _, colors = SCREEN_PALETTES[palette]
+    _, colors = SCREEN_PALETTES[resolve_palette_id(palette)]
     span = 255 // (len(colors) - 1)
     ramp = []
     for dark, light in zip(colors, colors[1:]):
