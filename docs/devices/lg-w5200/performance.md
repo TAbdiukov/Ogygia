@@ -109,6 +109,21 @@ Evidence is in `artifacts/devices/lg-w5200/perf-sim-realtime`.
 .\.venv\Scripts\python.exe scripts/benchmark_sim_realtime.py C:\path\to\w5200.bif
 ```
 
+### Boot event polling
+
+In ordinary interactive launches, the LG window can process SDL events inside
+a scheduler quantum. Unicorn runs up to 10,000 instructions before checking
+whether another host poll is due. Timer updates, native callback admission
+and quantum accounting stay at the outer scheduler boundary. Headless runs
+and windowed runs with a positive quantum budget use the configured quantum
+directly.
+
+In two paired Windows dummy-SDL runs per variant, using V309, fresh isolated
+NVRAM, no SIM and the native helper, the 95th-percentile event-poll gaps before
+the first nonblank frame were 156–166 ms with the original loop and 25–28 ms
+with the new loop. The new loop also rendered the original first nonblank
+frame. These local timings measure host event polling during guest startup.
+
 The window benchmark and headless comparison exercise different timing policies;
 their frame quanta and elapsed ticks are not expected to match. Neither represents
 a fixed FPS target: the original firmware decides when to flush its display.

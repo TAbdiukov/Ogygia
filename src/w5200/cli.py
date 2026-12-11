@@ -82,6 +82,8 @@ def _main(argv=None):
     session=ui=None
     result='initialization failed'
     status=0
+    trap_reason=None
+    window_closed=False
     try:
         config=load_config(args.config,args.overrides)
         from phoneemu.device_definition import load_host_settings
@@ -122,14 +124,33 @@ def _main(argv=None):
                 else host_settings['timing_mode'])
         realtime=timing=='realtime' or (timing=='auto' and not args.headless)
         while True:
-            result=session.machine.run(limit,ui=ui,input_script=script,realtime=realtime)
+            if trap_reason is not None:
+                result=ui.wait_for_recovery()
+            else:
+                try:
+                    result=session.machine.run(limit,ui=ui,input_script=script,realtime=realtime)
+                except Trap as error:
+                    if ui is None:
+                        raise
+                    trap_reason=str(error)
+                    detail=session.machine.pending
+                    message=detail[1] if detail and detail[0]=='trap' else trap_reason
+                    ui.show_trap(f'Trap: {message}')
+                    session.trace('cpu','trap',reason=trap_reason)
+                    try:
+                        session.capture_trap(trap_reason)
+                    except (OSError, ValueError) as capture_error:
+                        print(f'[{APP_NAME}] Trap diagnostics could not be saved: {capture_error}',flush=True)
+                    continue
             if result in ('import_nvram_requested','export_nvram_requested'):
                 if session.nvram_action(result,ui,protected_inputs=(args.config,args.host_config)) and result=='import_nvram_requested':
                     script=None
+                    trap_reason=None
                 continue
             if result in ('save_state_requested','next_state_slot_requested','load_state_requested'):
                 if session.state_action(result,ui) and result=='load_state_requested':
                     script=None
+                    trap_reason=None
                 continue
             if result not in ('reset_requested','delete_nvram_requested'):
                 break
@@ -137,7 +158,10 @@ def _main(argv=None):
                 # Startup automation belongs to the first boot; do not replay
                 # either AT script commands or physical transitions after reset.
                 script=None
-        if result=='budget_exhausted': status=2
+                trap_reason=None
+        window_closed=result=='window_closed'
+        if trap_reason is not None: status=1
+        elif result=='budget_exhausted': status=2
     except KeyboardInterrupt:
         result='interrupted'
         status=130
@@ -149,7 +173,7 @@ def _main(argv=None):
     finally:
         try:
             if session:
-                result_summary=session.close(result)
+                result_summary=session.close(trap_reason if trap_reason is not None else result)
                 if result_summary:
                     if result=='window_closed' and status==0:
                         print(f'[{APP_NAME}] {APP_NAME} closed. Session files: '+result_summary['output_directory'],flush=True)
@@ -165,9 +189,10 @@ def _main(argv=None):
         except (Trap,ValueError,OSError) as error:
             print(f'[{APP_NAME}] Runtime cleanup failed: '+str(error),flush=True)
             status=1
+            window_closed=False
         finally:
             if ui: ui.close()
-    if status == 0 and ui and getattr(ui, 'open_firmware_path', None):
+    if window_closed and ui and getattr(ui, 'open_firmware_path', None):
         from phoneemu.host_actions import launch_firmware
         try:
             launch_firmware(ui.open_firmware_path)

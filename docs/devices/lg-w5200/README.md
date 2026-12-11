@@ -118,11 +118,15 @@ separate OT firmware variable.
 The internal real-time clock (RTC) does not keep the current date and time.
 The emulator omits calendar timekeeping to avoid extra runtime overhead.
 
-Other known limits include Voice Memo initialization through Home's Clear/C
-shortcut, unsupported confirmation-score synthesis and incomplete sampled-wave
+Holding Clear/C on Home opens the original Voice Memo recording screen on the
+verified V309 image. Microphone input and memo audio playback remain unverified.
+See [Voice Memo evidence](names.md#voice-memo-initialization). Other limits
+include unsupported confirmation-score synthesis and incomplete sampled-wave
 sequencing.
 Composer uses bounded, guarded score contracts and approximate voices.
 Closing the window ends the emulator session and saves phone data.
+A firmware trap pauses the phone and displays an orange notice. The same window
+can reboot the phone or load a save state. See [session lifecycle](runtime-session.md).
 Changing profile addresses alone does not establish compatibility with another
 firmware image. Unknown resident services and accesses outside scoped policies
 remain diagnostic.

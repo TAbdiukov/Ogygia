@@ -185,3 +185,24 @@ def test_exhausted_sampling_window_preserves_every_safety_gate(polling_machine, 
     assert machine.run_sizes.count(1) == 512
     assert machine.callbacks.ticks == 0
     assert machine.virtual_ticks == 1  # One tick per ten outer quanta only.
+
+def test_window_polls_inside_a_quantum_without_counting_cpu_slices(polling_machine, monkeypatch):
+    machine = polling_machine
+    machine.callbacks.queue.clear()
+    machine.sim.card.inserted = False
+    machine.sim.card.operator_name = ''
+    monkeypatch.setattr('w5200.models.lg_w5200.machine.WINDOW_POLL_INTERVAL', 0)
+    poll_quanta = []
+
+    def poll():
+        poll_quanta.append(machine.quanta)
+        if machine.quanta == 1:
+            ui.closed = True
+        return []
+
+    ui = SimpleNamespace(poll=poll, present=lambda: None, closed=False,
+                         set_sim_state=lambda *_: None)
+    assert machine.run(0, ui=ui) == 'window_closed'
+    assert poll_quanta.count(0) > 1
+    assert sum(machine.run_sizes) == machine.config['scheduler']['quantum']
+    assert machine.quanta == 1

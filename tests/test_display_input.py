@@ -280,3 +280,26 @@ def test_top_right_virtual_names_and_separate_clear_send_distinct_keys(tmp_path,
             assert ui.poll() == [(code, 1, 'Virtual:' + key), (code, 0, 'Virtual:' + key)]
     finally:
         ui.close()
+
+
+def test_trap_uses_shared_orange_notice_and_keeps_host_controls(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'host-data'))
+    display = Display({'scale': 1, 'dump_frames': False}, tmp_path)
+    display.capture(lambda address, size: bytes([1]) * size)
+    ui = PygameUI(display)
+    frame = display.frames['main']
+    try:
+        ui.show_trap('Trap: read at 0x0000000e, width=1')
+        assert ui._notice_deadline is None
+        status = ui.screen.subsurface(ui.status_rect)
+        pixels = {tuple(status.get_at((x, y)))[:3]
+                  for y in range(status.get_height()) for x in range(status.get_width())}
+        assert any(red >= 200 and red > green > blue for red, green, blue in pixels)
+        ui.host_commands.extend([('text_input', 'x'), ('save_state',), ('reset',)])
+        assert ui.wait_for_recovery() == 'reset_requested'
+        assert display.frames['main'] is frame and not ui.closed
+        ui.rebind_display(display, {})
+        assert ui.notice == ''
+    finally:
+        ui.close()

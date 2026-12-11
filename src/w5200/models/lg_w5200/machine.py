@@ -1,5 +1,6 @@
 import json
 import struct
+from time import monotonic
 from unicorn import *
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import rounded
@@ -23,6 +24,13 @@ from phoneemu.timing import HostTickClock
 from ...config import validate_scale
 from ...text_input import NativeTextInput
 from ...input import validate_numpad_arrangement
+
+# Keep the SDL event loop responsive during long native boot instruction bursts.
+WINDOW_CPU_SLICE = 10000
+WINDOW_POLL_INTERVAL = 1 / 60
+VOICE_MEMO_IMAGE_SHA256 = "a0314fdbe71140b1553a2681a1a3d40126112deb8ce64e7869bf6db709cb71ed"
+VOICE_MEMO_CONTEXT_LOAD_OFFSET = 0x1F3ED6
+
 
 class LGW5200Machine(CoreMachine):
     """W5200 firmware/RTOS and devices composed over the shared ARM core."""
@@ -100,6 +108,9 @@ class LGW5200Machine(CoreMachine):
         self.network=NativeLocalNetwork(self)
         self.battery=NativeBatteryAdc(self)
         self.text_input=NativeTextInput(self)
+        if self.firmware.sha256 == VOICE_MEMO_IMAGE_SHA256:
+            site = self.code_base + VOICE_MEMO_CONTEXT_LOAD_OFFSET
+            self.uc.hook_add(UC_HOOK_CODE, self.voice_memo_context_load, begin=site, end=site)
         self.trace("bootstrap","entry",base=self.firmware.base,code_base=base,size=len(self.firmware.data),sha256=self.firmware.sha256,
                    pc=self.cpu.reg(15),initial_cpsr=self.cpu.initial_cpsr,payload_offset=self.firmware.payload_offset,irq=False,fiq=False)
 
@@ -211,6 +222,27 @@ class LGW5200Machine(CoreMachine):
                         "55f69cfb0199402008706946082055f6a7fa02b080bc08bc1847"))
         except UcError:
             return False
+
+    def voice_memo_context_load(self, uc, address, size, data):
+        # The original constructor reads its zeroed context field before
+        # assigning the native message's context to it at 0x011F3F10.
+        if size != 2 or not self.cpu.cpsr & 0x20 or self.cpu.reg(1) != 0:
+            return
+        allocated, window, payload, message = (self.cpu.reg(r) for r in (0, 4, 5, 7))
+        ram = self.config["memory"]["ram_base"]
+        end = ram + self.config["memory"]["ram_size"]
+        if not (ram <= allocated <= end - 0xE4 and ram <= window <= end - 8
+                and ram <= payload <= end - 0x14 and ram <= message <= end - 8):
+            return
+        if (self.u32(window + 4) != allocated or self.u32(allocated + 0x28) != 0
+                or self.u32(message + 4) != payload or self.read(address, 2) != b'\x89\x7b'):
+            return
+        context = self.u32(payload + 0x10)
+        if not ram <= context <= end - 0x0F:
+            return
+        self.cpu.set_reg(1, context)
+        self.trace("cpu", "voice_memo_context_load", address=context + 0x0E, width=1,
+                   context_pointer=context, **self.context())
 
     def boot_code(self,uc,address,size,data):
         if not self.config["boot"]["assertions"]: return
@@ -339,34 +371,57 @@ class LGW5200Machine(CoreMachine):
                 self.safe_point_steps=0
                 break
 
+    def _poll_window(self, ui):
+        for event in ui.poll(): self.queue_key(*event)
+        while getattr(ui,"host_commands",None):
+            command=ui.host_commands.popleft()
+            if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
+            elif isinstance(command, tuple) and command[0] == 'select_state_slot':
+                ui.apply_state_slot_selection(command[1])
+            elif isinstance(command,tuple) and command[0] in (
+                    'reset','delete_nvram','import_nvram','export_nvram',
+                    'save_state','load_state','next_state_slot'):
+                return command[0]+'_requested'
+            elif isinstance(command,tuple) and command[0]=='set_option':
+                self.set_option(command[1],command[2])
+            elif isinstance(command,tuple) and command[0]=='text_input':
+                result=self.text_input.queue_text(command[1])
+                if result['rejected'] and hasattr(ui,'set_notice'):
+                    ui.set_notice(result['rejected'][0]['reason'])
+        ui.set_sim_state(self.sim.card.inserted,self.sim.card.operator_name)
+        if ui.closed: return "window_closed"
+
+    def _run_window_quantum(self, quantum, ui):
+        # Yield to SDL inside the configured quantum. Native callback
+        # admission, clock updates and quantum counts stay in the outer loop.
+        poll_at = monotonic() + WINDOW_POLL_INTERVAL
+        while quantum > WINDOW_CPU_SLICE:
+            self.cpu.run(WINDOW_CPU_SLICE)
+            if self.pending or self.cpu.last_stop_reason is not None:
+                return
+            quantum -= WINDOW_CPU_SLICE
+            now = monotonic()
+            if now >= poll_at:
+                action = self._poll_window(ui)
+                if action:
+                    return action
+                ui.present()
+                poll_at = now + WINDOW_POLL_INTERVAL
+        self.cpu.run(quantum)
+
     def run(self,max_quanta=None,ui=None,input_script=None,realtime=False):
         limit=self.config["scheduler"]["max_quanta"] if max_quanta is None else max_quanta
         if limit<0: raise ValueError("max_quanta must be nonnegative; zero means until closed")
         count=0
+        window_slicing=ui is not None and not limit
         self.timing_mode="realtime" if realtime else "deterministic"
         if realtime and (self.host_clock is None or self.host_clock.tick_hz!=self.config["timer"]["tick_hz"]):
             self.host_clock=HostTickClock(self.config["timer"]["tick_hz"])
         while not limit or count<limit:
             self.pending=None
             if ui:
-                for event in ui.poll(): self.queue_key(*event)
-                while getattr(ui,"host_commands",None):
-                    command=ui.host_commands.popleft()
-                    if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
-                    elif isinstance(command, tuple) and command[0] == 'select_state_slot':
-                        ui.apply_state_slot_selection(command[1])
-                    elif isinstance(command,tuple) and command[0] in (
-                            'reset','delete_nvram','import_nvram','export_nvram',
-                            'save_state','load_state','next_state_slot'):
-                        return command[0]+'_requested'
-                    elif isinstance(command,tuple) and command[0]=='set_option':
-                        self.set_option(command[1],command[2])
-                    elif isinstance(command,tuple) and command[0]=='text_input':
-                        result=self.text_input.queue_text(command[1])
-                        if result['rejected'] and hasattr(ui,'set_notice'):
-                            ui.set_notice(result['rejected'][0]['reason'])
-                ui.set_sim_state(self.sim.card.inserted,self.sim.card.operator_name)
-                if ui.closed: return "window_closed"
+                action=self._poll_window(ui)
+                if action: return action
             if getattr(self,'at_interfaces',None) is not None:
                 self.at_interfaces.poll()
             if input_script: input_script.deliver(self)
@@ -420,15 +475,19 @@ class LGW5200Machine(CoreMachine):
                             self.safe_point_misses=0
                             self.safe_point_steps=0
             elif self.kernel.idle: raise Trap("All HLE tasks blocked; inspect kernel wait dependencies")
+            window_action=None
             try:
                 quantum=self.config["scheduler"]["quantum"]
                 if (self.sim.active and self.sim.active["kind"] in ("rx","tx")) or self.sim.pending_tx or self.sim.card.rx:
                     quantum=min(quantum,self.config["sim"]["service_quantum"])
                 if probe_safe_point: self._run_safe_point_probe()
+                elif window_slicing and quantum > WINDOW_CPU_SLICE:
+                    window_action=self._run_window_quantum(quantum,ui)
                 else: self.cpu.run(quantum)
             except UcError as e:
                 raise Trap(f"CPU {e}: {self.pending}; {self.cpu.snapshot()}") from e
             if self.flash_restores: self.restore_image(self.uc,self.cpu.reg(15),0,None)
+            if window_action: return window_action
             self.quanta+=1
             count+=1
             if self.pending:

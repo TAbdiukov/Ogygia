@@ -535,9 +535,9 @@ that Back/Clear could occupy its position. See [Names evidence](names.md).
 
 At this checkpoint, the upper-right Names / Back button and F3 sent Soft2/21. The current physical right softkey is F11; F3 cycles host save-state slots. Clear/C
 remains code 15 on Backspace and a separate lower button, preserving original
-editor behavior. This is a host mapping correction; the distinct Voice Memo
-null-read path remains diagnostic rather than receiving a speculative zero-page
-alias or memory patch. The actual user NVRAM was copied for isolated validation;
+editor behavior. At this checkpoint the distinct Voice Memo null read remained
+diagnostic. The later [Voice Memo initialization fix](names.md#voice-memo-initialization)
+uses the constructor's incoming context for that load. The actual user NVRAM was copied for isolated validation;
 the original saved data is not modified by the investigation.
 
 

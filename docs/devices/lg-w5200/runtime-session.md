@@ -19,10 +19,15 @@ unset; this validation does not claim an original-firmware run.
 Closing the emulator window is a successful host stop (exit code 0). The console
 prints a brief closure message and the session output directory. Writable NVRAM
 is saved, audio and AT input are closed, and the full `summary.json`, snapshots
-and captures remain on disk. This stops execution at the current point; it does
-not send the firmware's End/Power key or run its power-off sequence. CPU traps
-and cleanup failures still report errors. Budget stops and interrupted runs
-retain their diagnostic summaries and exit codes.
+and captures remain on disk. Closing the window is a host action. Use the
+firmware's End/Power key to run the phone's power-off sequence.
+
+A CPU trap stops guest execution, leaves the last LCD frame visible, and shows
+an orange notice. The current boot's snapshot and summary are saved when the
+trap occurs. Use **Phone → Reboot phone** or load a saved state to resume
+guest execution in the same window. Closing a trapped session reports exit
+code 1, as does a headless trap. Budget stops and interrupted runs retain
+their diagnostic summaries and exit codes.
 
 **Phone → Reboot phone** runs the loaded image's original bootstrap again in the same window. It keeps the current scale, screen visibility, keyboard arrangement, text-input preference and SIM presence. The shared **NVRAM** menu has **Import…**, **Export…** and **Reset NVRAM**. Writable SIM files, file invalidation, PIN settings and retry counts survive reboot and storage reset because the card is separate from phone NVRAM. Card transaction state and PIN verification restart normally. RAM, timers, pending key/text events, callbacks and AT commands start over. Startup input and AT scripts belong to the initial boot and are not replayed.
 

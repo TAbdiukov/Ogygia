@@ -143,10 +143,9 @@ releases held keys. OS repeat events are ignored so each press has one down and
 one up event. Keypad MMIO remains the machine's stable no-key state when logical
 injection is active.
 
-Names uses the right softkey, not Clear/C. Clear has context-dependent behavior:
-it erases text or returns in some menus, but its home-screen short-release
-action launches Voice Memo. That separate original initialization path still
-reaches a null read under emulation. See [Names evidence](names.md).
+Use the right softkey to open Names. Clear/C erases text or returns in some
+menus. On Home, a short release and a hold both reach Voice Memo. The hold
+opens the original recording screen. See [original key and Voice Memo evidence](names.md).
 
 An empty `input.bindings` uses the defaults. A nonempty array replaces host
 bindings; each row requires `host_physical` and `phone_key`, and can override

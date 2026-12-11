@@ -67,6 +67,7 @@ class RuntimeSession:
         self.history = []
         self.retired = []
         self.closed = False
+        self._stopped_summary = None
         self.trace = Trace(self.output, categories)
         self.machine = None
         try:
@@ -94,6 +95,10 @@ class RuntimeSession:
         (self.output/'summary.json').write_text(text, encoding='utf8')
         self.history.append(dict(boot=boot, result=result, output=str(trace.directory.resolve())))
         return result_summary
+
+    def capture_trap(self, reason):
+        self._stopped_summary = self._capture(self.machine, self.trace, reason, self.boot)
+        self._manifest()
 
     def restart(self, action, ui=None, *, nvram_bundle=None, protected_inputs=()):
         """Return false with a UI notice when a reset cannot safely be performed."""
@@ -166,7 +171,8 @@ class RuntimeSession:
         if deleting or importing:
             old.flash.dirty = False
         try:
-            self._capture(old, old_trace, action, self.boot)
+            if self._stopped_summary is None:
+                self._capture(old, old_trace, action, self.boot)
         except (OSError, ValueError) as error:
             # Replacement construction and the explicit erase have committed.
             # Losing an old diagnostic file must not resurrect or keep running
@@ -185,6 +191,7 @@ class RuntimeSession:
             print(f'[{APP_NAME}] Previous trace could not be closed cleanly: '+str(error), flush=True)
         self.retired.append((weakref.ref(old), weakref.ref(old.uc)))
         self.machine, self.trace, self.boot = replacement, replacement_trace, next_boot
+        self._stopped_summary = None
         if hasattr(self, 'savestates'):
             self.savestates.machine = replacement
             if ui is not None: ui.set_savestates(self.savestates)
@@ -231,7 +238,9 @@ class RuntimeSession:
         self.closed = True
         try:
             save_nvram(self.machine)
-            result_summary = self._capture(self.machine, self.trace, result, self.boot)
+            result_summary = self._stopped_summary
+            if result_summary is None:
+                result_summary = self._capture(self.machine, self.trace, result, self.boot)
             self._manifest()
             return result_summary
         finally:
@@ -268,6 +277,13 @@ class RuntimeSession:
                 self.machine, self.trace = replacement, replacement.trace
                 if ui is not None:
                     ui.rebind_display(replacement.display, replacement.config)
+                if self._stopped_summary is not None:
+                    self.boot += 1
+                    self._stopped_summary = None
+                    try:
+                        self._manifest()
+                    except OSError as error:
+                        print(f'[{APP_NAME}] Session manifest could not be saved: {error}', flush=True)
                 gc.collect()
             else:
                 raise ValueError('Unknown save-state action')

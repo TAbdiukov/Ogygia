@@ -2,7 +2,7 @@
 
 The historical reported Names crash was a host key-mapping problem. The upper-right
 virtual button sent `Back`/raw 15. On the original home screen, its short
-release starts Voice Memo, where initialization reaches a null read at
+release starts Voice Memo. At the time of that report, initialization trapped at
 0x011F3ECE. The right softkey that opens Names is raw 21.
 
 The default upper-right button reads **Back** and sends Soft2/21, which opens
@@ -29,14 +29,28 @@ executed instructions are stronger evidence. In the Names menu, resource
 0x06B7 maps both 21 and 15 to 0x2186 (Back), which explains why Clear sometimes
 appeared to act as the right softkey.
 
-The supplied report and fresh/saved-NVRAM probes reach the same Voice Memo
-instruction: `LDRB r1,[r1,#14]` with r1 zero. The constructor zeroes its newly
-allocated object, reads an as-yet-unassigned context field, and only later
-stores the incoming context there. CPU memset, jump-table dispatch, and
-register state were checked against the original bytes. No evidence supports
-mapping zero-page RAM or returning zero for this read. This change corrects
-Names input; Voice Memo remains a separate unsupported initialization path.
-No firmware instructions, GUI buffers, SIM records, or CPU/MMIO rules change.
+## Voice Memo initialization
+
+The Clear/C hold report and a headless V309 replay with a local test SIM
+reached the same Thumb instruction, `LDRB r1,[r1,#0x0E]` at `0x011F3ECE`,
+in task 64 while raw key 15 was still down. The one-byte read at `0x0000000E` failed
+with `r1=0`. The original constructor clears its 0xE4-byte object, takes r1
+from the cleared field at object offset 0x28, and stores the incoming message's
+context into that field later at `0x011F3F10`. The replay captured the real
+context pointer `0x08132440` in the message payload at offset 0x10.
+
+The compatibility hook uses that incoming pointer for the early load. It
+checks the firmware SHA-256, Thumb opcode, allocation and message pointers,
+the still-empty context field, and the RAM bounds. The original instruction
+reads the byte and the original constructor performs the later store. Other
+invalid accesses remain diagnostic.
+
+The headless regression checks that a physical Backspace press held on the
+original Home screen reaches the guarded read and produces a native LCD
+update before release. The original recording screen and countdown were
+observed. Microphone capture and saved memo playback remain outside this
+validation. Run it with `W5200_FIRMWARE` set and
+`python -m pytest tests/test_voice_memo_firmware.py`.
 
 ## Reproduction
 

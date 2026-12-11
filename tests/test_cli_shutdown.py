@@ -13,12 +13,15 @@ from w5200.trace import Trap
 def shutdown_cli(monkeypatch, tmp_path):
     events = []
     state = SimpleNamespace(result='window_closed', run_error=None, close_error=None,
-                            traces=[], summary=None, summary_fields={}, session=None, ui=None)
+                            traces=[], summary=None, summary_fields={}, session=None, ui=None,
+                            recovery_actions=[], restart_results=[])
 
     class Session:
         def __init__(self, firmware, config, output, categories, stop_at):
             self.at = SimpleNamespace()
-            self.machine = SimpleNamespace(model_id='lg-w5200', at=self.at, display=object(), run=self.run)
+            self.machine = SimpleNamespace(model_id='lg-w5200', at=self.at, display=object(),
+                                           run=self.run, pending=None)
+            self.trap_reason = None
             self.output = output
             state.session = self
 
@@ -32,7 +35,21 @@ def shutdown_cli(monkeypatch, tmp_path):
         def trace(self, category, event, **fields):
             state.traces.append((category, event, fields))
 
+        def capture_trap(self, reason):
+            events.append(('capture_trap', reason))
+            self.trap_reason = reason
+
+        def restart(self, action, ui, *, protected_inputs):
+            events.append(action)
+            if not state.restart_results.pop(0):
+                return False
+            self.trap_reason = None
+            state.run_error = None
+            return True
+
         def close(self, result):
+            if self.trap_reason is not None:
+                result = self.trap_reason
             events.append(('session_close', result))
             if state.close_error is not None:
                 raise state.close_error
@@ -48,6 +65,13 @@ def shutdown_cli(monkeypatch, tmp_path):
         def set_savestates(self, store): self.savestates = store
 
         def set_at_interfaces(self, manager): self.at_interfaces = manager
+
+        def show_trap(self, message):
+            events.append(('show_trap', message))
+
+        def wait_for_recovery(self):
+            events.append('wait_for_recovery')
+            return state.recovery_actions.pop(0)
 
         def close(self):
             events.append('ui_close')
@@ -90,13 +114,36 @@ def test_lg_console_summary_omits_first_key_proofs(shutdown_cli, capsys):
 def test_cpu_trap_retains_json_and_failure_status(shutdown_cli, capsys, message):
     rig = shutdown_cli
     rig.run_error = Trap(message)
-    assert rig.invoke() == 1
+    assert rig.invoke(('--headless',)) == 1
     output = capsys.readouterr().out
     assert 'Ogygia closed.' not in output
     assert json.loads(output) == rig.summary
     assert rig.summary['result'] == message
     assert rig.traces == [('cpu', 'trap', {'reason': message})]
-    assert rig.events[-2:] == [('session_close', message), 'ui_close']
+    assert rig.events == ['run', ('session_close', message)]
+
+
+def test_window_trap_keeps_diagnostic_when_user_closes(shutdown_cli, capsys):
+    rig = shutdown_cli
+    message = 'CPU invalid instruction'
+    rig.run_error = Trap(message)
+    rig.recovery_actions = ['window_closed']
+    assert rig.invoke() == 1
+    assert json.loads(capsys.readouterr().out)['result'] == message
+    assert rig.events == ['run', ('show_trap', 'Trap: ' + message), ('capture_trap', message),
+                          'wait_for_recovery', ('session_close', message), 'ui_close']
+
+
+def test_trapped_window_can_reboot_after_a_refused_attempt(shutdown_cli):
+    rig = shutdown_cli
+    message = 'CPU invalid instruction'
+    rig.run_error = Trap(message)
+    rig.recovery_actions = ['reset_requested', 'reset_requested']
+    rig.restart_results = [False, True]
+    assert rig.invoke() == 0
+    assert rig.events == ['run', ('show_trap', 'Trap: ' + message), ('capture_trap', message),
+                          'wait_for_recovery', 'reset_requested', 'wait_for_recovery',
+                          'reset_requested', 'run', ('session_close', 'window_closed'), 'ui_close']
 
 
 def test_cleanup_failure_is_an_error_even_after_window_close(shutdown_cli, capsys):
@@ -229,6 +276,7 @@ def test_stdio_keeps_native_bytes_on_stdout_and_all_diagnostics_on_stderr(
         stdio_shutdown_cli, capsys, result, run_error, close_error, status):
     rig = stdio_shutdown_cli
     rig.result, rig.run_error, rig.close_error = result, run_error, close_error
+    rig.recovery_actions = ['window_closed']
     original_output = sys.stdout
     assert rig.invoke(['--at-stdio', 'native']) == status
     assert sys.stdout is original_output

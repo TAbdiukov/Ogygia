@@ -67,6 +67,7 @@ def test_at_shutdown_failure_still_closes_guest_audio_and_trace(monkeypatch):
     events=[]
     runtime=RuntimeSession.__new__(RuntimeSession)
     runtime.closed=False
+    runtime._stopped_summary=None
     runtime.machine=SimpleNamespace(audio=SimpleNamespace(close=lambda:events.append('audio')))
     runtime.trace=SimpleNamespace(close=lambda:events.append('trace'))
     runtime.boot=1

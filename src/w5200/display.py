@@ -1,4 +1,6 @@
 """LG W5200 display defaults and host controls over shared framebuffer capture."""
+from time import sleep
+
 from phoneemu.display import Display as FramebufferDisplay, Frame, PixelFormat, ScreenDescriptor
 from phoneemu.display import decode_framebuffer as _decode_framebuffer
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
@@ -57,3 +59,29 @@ class PygameUI(SharedPhoneWindow):
                                default_screen_palette='lg-blue',
                                direction_keys=('Up', 'Right', 'Down', 'Left'))
         super().__init__(display, controls_config, emulation_config, spec=spec, host_settings=host_settings)
+
+    def show_trap(self, message):
+        self.release_state_inputs()
+        self.splash = None
+        self.set_status('Phone paused after a trap. Reboot or load a save state.')
+        self.set_notice(message, timeout=None)
+        self.present()
+
+    def wait_for_recovery(self):
+        """Keep host controls available while the faulted guest is stopped."""
+        while True:
+            self.poll()
+            if self.closed:
+                return 'window_closed'
+            while self.host_commands:
+                command = self.host_commands.popleft()
+                if not isinstance(command, tuple):
+                    continue
+                action = command[0]
+                if action == 'select_state_slot':
+                    self.apply_state_slot_selection(command[1])
+                elif action in ('reset', 'delete_nvram', 'import_nvram', 'export_nvram',
+                                'load_state', 'next_state_slot'):
+                    return action + '_requested'
+            self.present()
+            sleep(0.02)
