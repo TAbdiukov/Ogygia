@@ -34,7 +34,7 @@ the [native filesystem path audit](native-filesystem-path-audit.md) for
 internal-volume lookup. The phone's Openwave browser has its own native
 `file:` loader with [verified factory URLs](openwave-file-access.md#short-factory-urls).
 
-For a comparable run, install the pinned `JSR75Probe.jar` through **Phone I/O →
+For a comparable run, install the pinned `JSR75Probe.jar` through **Interfacing →
 Send file to phone…**, then open **File API Probe** from **JBlend → All**. Record
 the emulator revision, firmware hash, and application security domain with the
 two results. See the [native JAR transfer guide](file-transfer.md#java-applications-and-jblend).

@@ -100,11 +100,11 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   settings. Choose **Apply** to save. The every-startup modes confirm before
   restarting. Startup settings require writable storage and run independently
   of the virtual clock profile. [Startup settings](startup-optimizations.md)
-- **Phone I/O → Wired AT / UART 0 / UART 1** opens console, command-line
+- **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
   exclusive peripheral, and UART 1 requires its native initialization.
   [Serial interfaces](uart.md)
-- **Phone I/O → Send file to phone…** sends supported images, sounds and
+- **Interfacing → Send file to phone…** sends supported images, sounds and
   JARs using native media and filesystem calls. Wait for the saved or
   installed notice after the closing storage drain and exact byte readback.
   Open images under **Media Album → Images → Pictures** and installed titles

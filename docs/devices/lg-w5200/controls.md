@@ -211,6 +211,6 @@ Insert SIM while the input run opens the original number-entry screen.
 nearest-neighbor pixels and the then-current 27 clickable controls visible. The automated
 input script and simulated SDL tests do not claim a person's physical keypress.
 
-**Phone I/O → Native AT** selects Off, a dedicated Console, Command line
+**Interfacing → Native AT** selects Off, a dedicated Console, Command line
 (stdin/stdout), or raw TCP socket. Endpoints start Off and close on Reset/load.
 See [shared AT controls and settings](../../shared/at-interfaces.md).

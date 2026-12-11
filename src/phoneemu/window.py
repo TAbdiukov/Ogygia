@@ -18,7 +18,7 @@ from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, va
 
 
 _NO_SIM_GUIDE_LABEL = 'Why start without a SIM?'
-_MENU_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Phone I/O'}
+_MENU_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing'}
 
 
 @dataclass(frozen=True)

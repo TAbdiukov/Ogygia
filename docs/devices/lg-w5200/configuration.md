@@ -112,7 +112,7 @@ false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
 The **Emulation** dropdown includes secondary display visibility, Auto/fixed
-scale, numpad arrangement, Direct typing, rotation controls and save states. AT endpoints use **Phone I/O**. **Phone** contains Reset and Change language; **NVRAM** contains shared storage import/export/reset;
+scale, numpad arrangement, Direct typing, rotation controls and save states. AT endpoints use **Interfacing**. **Phone** contains Reset and Change language; **NVRAM** contains shared storage import/export/reset;
 **SIM** contains insertion/removal. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.

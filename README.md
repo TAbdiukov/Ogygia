@@ -105,7 +105,7 @@ The shared menu bar provides these actions where the device supports them:
 - **NVRAM** imports or exports portable `.ppnv` storage and resets it after confirmation.
 - **Phone** contains reset and device-specific startup and language instructions.
 - **SIM** inserts or ejects the local test card. The shortcut is **F9** where supported.
-- **Phone I/O** connects to the emulated phone through AT and serial channels or sends files where supported.
+- **Interfacing** connects to the emulated phone through AT and serial channels or sends files where supported.
 - **Screen** previews and applies LCD palettes on monochrome phones.
 - **Help** contains project community links and About.
 

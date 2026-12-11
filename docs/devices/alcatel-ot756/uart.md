@@ -5,7 +5,7 @@ native binary diagnostic commands for memory copy/checksum. It requires an
 already active diagnostic service; basic AT acceptance below does not validate
 that mode or establish a complete firmware dump.
 
-**Phone I/O** offers **Wired AT (original firmware)**, **UART 0 (raw bytes)**
+**Interfacing** offers **Wired AT (original firmware)**, **UART 0 (raw bytes)**
 and **UART 1 (raw bytes)**. Each supports Console, Command line or TCP socket.
 Wired AT and raw UART 0 use the same UART bank and cannot have competing
 host endpoints. UART 1 is separate; the 9800 counted SPI controller is not UART.
