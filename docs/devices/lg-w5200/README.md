@@ -51,10 +51,10 @@ outside commits and packages.
 | Host control | LG action |
 | --- | --- |
 | Arrows / Enter | Navigate / OK |
-| F1 / F11 | Left softkey / right softkey (Back; Names from Home) |
-| F10 | Send / Call |
-| Backspace | Clear / C |
-| Escape | End / Power |
+| F1 / F11 | Left softkey / right softkey (Names from Home) |
+| F10 | Call |
+| Backspace | Clear/C |
+| Escape | End/Power |
 | PageUp / PageDown | Volume up / down |
 | F9 | Insert or eject the local SIM |
 | F2 / F3 / F4 | Save / cycle slots 1–5 / load |

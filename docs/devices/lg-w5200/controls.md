@@ -123,11 +123,11 @@ startup as well as normal use; see [boot key rollover](boot-key-rollover.md).
 | Lower right tall keypad key / NumpadEnter | OK |
 | Navigation arrow cluster | Up, down, left, right |
 | Main return position / Enter | OK |
-| Far left function-row key / Escape | End / power |
+| Far left function-row key / Escape | End/Power |
 | Upper right erase position / Backspace | Clear/C (legacy logical name `Back`, code 15) |
-| First function position / F1 | Soft key 1 |
-| F10 | Send / call |
-| F11 | Right softkey / Back (code 21; opens Names from idle) |
+| First function position / F1 | Left softkey (code 23) |
+| F10 | Call |
+| F11 | Right softkey (code 21, opens Names from Home) |
 | Editing cluster upper right / PageUp | Volume up |
 | Editing cluster below PageUp / PageDown | Volume down |
 | Numpad + / - in Original layout | Volume up / down (native codes 5 / 10) |
@@ -135,10 +135,12 @@ startup as well as normal use; see [boot key rollover](boot-key-rollover.md).
 | Function positions F5 and F6 | Flip open and closed |
 | Function positions F7 and F8 | Hook off and on |
 
-Hook off and flip open codes are STRONG INFERENCE. Soft key 2/code 21 is
-confirmed by the original key tables and phonebook runtime. The upper-right
-virtual button sends Soft2; Clear/C is separately placed beside the volume
-buttons. Window focus loss
+Hook off and flip open codes are STRONG INFERENCE. The original key tables and
+phonebook runtime confirm the right softkey's code 21. The virtual softkeys
+are named by position because the firmware assigns their actions by screen.
+**Call**, **Clear/C**, and **End/Power** sit below **Down**. The paired rows
+below the digits are **Volume + / Volume -**, **Hook on / Hook off**, and
+**Flip open / Flip closed**. Window focus loss
 releases held keys. OS repeat events are ignored so each press has one down and
 one up event. Keypad MMIO remains the machine's stable no-key state when logical
 injection is active.

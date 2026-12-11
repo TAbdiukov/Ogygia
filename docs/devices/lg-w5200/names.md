@@ -5,11 +5,10 @@ virtual button sent `Back`/raw 15. On the original home screen, its short
 release starts Voice Memo. At the time of that report, initialization trapped at
 0x011F3ECE. The right softkey that opens Names is raw 21.
 
-The default upper-right button reads **Back** and sends Soft2/21, which opens
-Names from the idle screen. Physical **F11** sends the same key; F3 cycles host save-state slots. **Clear / C**
-remains separately accessible beside the volume buttons and through Backspace;
-the legacy logical/config key name `Back` is retained so existing editor bindings and scripts still work.
-The default virtual keypad has 28 controls in ten rows.
+**Right softkey** sends `Soft2`/21 and opens Names from Home. Other screens can
+assign it Back or another action. **F11** sends the same key. **Clear/C** sits
+between **Call** and **End/Power** and also responds to Backspace. Its logical
+name in profiles and scripts is `Back`.
 
 ## Original key evidence
 

@@ -175,6 +175,7 @@ def test_virtual_layout_is_configurable_without_hiding_implemented_keys(tmp_path
                   {"virtual_rows": [["Digit0", "Confirm"]]})
     try:
         assert [key for _, key, _ in ui.buttons[:2]] == ["Digit0", "Confirm"]
+        assert ui.spec.keypad_split_row is None
         assert {key for _, key, _ in ui.buttons} == set(LOGICAL_KEYS)
     finally:
         ui.close()
@@ -267,14 +268,32 @@ def test_legacy_f12_profile_binding_moves_to_an_unused_key():
     assert config['bindings'][0]['host_physical'] == 'F12'
 
 
-def test_top_right_virtual_names_and_separate_clear_send_distinct_keys(tmp_path, monkeypatch):
+def test_virtual_keypad_groups_controls_and_sends_native_codes(tmp_path, monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     ui = PygameUI(Display({'scale': 1}, tmp_path))
     try:
-        assert ui.rows[0] == ['Soft1', 'Up', 'Soft2']
-        for key, code in [('Soft2', 21), ('Back', 15)]:
-            rect = next(rect for rect, name, _ in ui.buttons if name == key)
+        assert ui.rows[:4] == [
+            ['Soft1', 'Up', 'Soft2'], ['Left', 'Confirm', 'Right'], [None, 'Down', None],
+            ['SendCall', 'Back', 'EndPower'],
+        ]
+        assert ui.rows[7:] == [
+            ['Star', 'Digit0', 'Hash'], ['VolumeUp', 'VolumeDown'],
+            ['HookOn', 'HookOff'], ['FlipOpen', 'FlipClosed'],
+        ]
+        buttons = {key: (rect, label) for rect, key, label in ui.buttons}
+        assert buttons['Down'][0].centerx == buttons['Back'][0].centerx
+        assert ui.spec.keypad_split_row == 8
+        for key, code, label in [
+            ('Soft1', 23, 'Left softkey'), ('Soft2', 21, 'Right softkey'),
+            ('SendCall', 22, 'Call'), ('Back', 15, 'Clear/C'), ('EndPower', 0, 'End/Power'),
+            ('VolumeUp', 5, 'Volume +'), ('VolumeDown', 10, 'Volume -'),
+            ('HookOn', 251, 'Hook on'), ('HookOff', 250, 'Hook off'),
+            ('FlipOpen', 252, 'Flip open'), ('FlipClosed', 253, 'Flip closed'),
+        ]:
+            rect, caption = buttons[key]
+            assert caption == label
+            assert ui._render_key_label(key, caption).get_width() <= rect.width
             ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
             ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center))
             assert ui.poll() == [(code, 1, 'Virtual:' + key), (code, 0, 'Virtual:' + key)]

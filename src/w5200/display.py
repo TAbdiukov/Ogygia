@@ -53,11 +53,14 @@ class PygameUI(SharedPhoneWindow):
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
         from .config import validate_scale
         from .splash import StartupSplash
+        custom_rows = (controls_config or {}).get('virtual_rows')
+        accessory_row = VIRTUAL_ROWS.index(["VolumeUp", "VolumeDown"])
         spec = PhoneWindowSpec("LG W5200", PhysicalKeyMap, tuple(VIRTUAL_ROWS),
                                LABELS, validate_scale, splash_factory=StartupSplash,
                                device_id='lg-w5200', text_input_supported=True,
                                default_screen_palette='lg-blue',
-                               direction_keys=('Up', 'Right', 'Down', 'Left'))
+                               direction_keys=('Up', 'Right', 'Down', 'Left'),
+                               keypad_split_row=None if custom_rows else accessory_row)
         super().__init__(display, controls_config, emulation_config, spec=spec, host_settings=host_settings)
 
     def show_trap(self, message):

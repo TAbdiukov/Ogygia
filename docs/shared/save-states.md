@@ -8,7 +8,7 @@ Load is available when the selected slot has a save.
 
 **F2** saves the selected slot, **F3** cycles through slots 1 to 5 and wraps to 1,
 and **F4** loads the selected slot. The menu and the shortcuts share one
-selection. The LG W5200 uses F10 for Phone/Call and F11 for its right softkey/Back.
+selection. The LG W5200 uses F10 for Phone/Call and F11 for its right softkey.
 
 The default directory is
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`.

@@ -21,18 +21,19 @@ LOGICAL_KEYS = {
 # CONFIRMED at runtime: Soft2/raw 21 produces semantic 0x218F and opens Names.
 # Back/raw 15 is Clear/C; at idle it invokes the separate Voice Memo shortcut.
 LABELS = {**{f"Digit{i}": str(i) for i in range(10)},
-    "EndPower": "End / power", "VolumeUp": "Volume +", "VolumeDown": "Volume -",
-    "Star": "*", "Hash": "#", "SendCall": "Call", "Soft1": "Soft 1", "Soft2": "Back",
+    "EndPower": "End/Power", "VolumeUp": "Volume +", "VolumeDown": "Volume -",
+    "Star": "*", "Hash": "#", "SendCall": "Call",
+    "Soft1": "Left softkey", "Soft2": "Right softkey",
     "Confirm": "OK", "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
-    "Back": "Clear / C", "HookOff": "Hook off", "HookOn": "Hook on",
+    "Back": "Clear/C", "HookOff": "Hook off", "HookOn": "Hook on",
     "FlipOpen": "Flip open", "FlipClosed": "Flip closed"}
 # Row placement is ergonomic UI policy, not historical handset coordinates.
 VIRTUAL_ROWS = [
-    ["Soft1", "Up", "Soft2"], ["Left", "Confirm", "Right"],
-    ["SendCall", "Down", "EndPower"],
+    ["Soft1", "Up", "Soft2"], ["Left", "Confirm", "Right"], [None, "Down", None],
+    ["SendCall", "Back", "EndPower"],
     ["Digit1", "Digit2", "Digit3"], ["Digit4", "Digit5", "Digit6"],
     ["Digit7", "Digit8", "Digit9"], ["Star", "Digit0", "Hash"],
-    ["VolumeDown", "VolumeUp", "Back"], ["FlipOpen", "FlipClosed"], ["HookOff", "HookOn"],
+    ["VolumeUp", "VolumeDown"], ["HookOn", "HookOff"], ["FlipOpen", "FlipClosed"],
 ]
 
 @dataclass(frozen=True)
