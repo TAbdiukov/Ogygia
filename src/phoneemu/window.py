@@ -62,8 +62,6 @@ class PhoneWindowSpec:
     file_transfer_supported: bool = False
     startup_optimizations: bool = False
     default_screen_palette: str = "grayscale"
-    keypad_reference_scale: int | None = None
-    fit_manual_scale_on_rotation: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -86,11 +84,6 @@ class PhoneWindowSpec:
             raise ValueError("Unsupported or duplicate host toolbar actions")
         if self.keypad_width < 160 or self.row_height < 24 or self.row_pitch <= self.row_height:
             raise ValueError("Host keypad dimensions are too small")
-        if self.keypad_reference_scale is not None and (type(self.keypad_reference_scale) is not int
-                                                        or self.keypad_reference_scale < 1):
-            raise ValueError("Keypad reference scale must be a positive integer")
-        if type(self.fit_manual_scale_on_rotation) is not bool:
-            raise ValueError("Manual scale fitting on rotation must be a boolean")
         if type(self.max_scale) is not int or self.max_scale < 1:
             raise ValueError("Host maximum scale must be a positive integer")
         if type(self.interface_submenus) is not bool:
@@ -113,6 +106,7 @@ class SharedPhoneWindow:
     HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
     PALETTE_CELL = (60, 65)
+    KEYPAD_REFERENCE_LCD_EDGE = 400
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
@@ -167,7 +161,7 @@ class SharedPhoneWindow:
             raise ValueError("Display rotation controls must be a boolean")
         self.rotation = host_settings.get("rotation", display.config.get("rotation", 0))
         self._validate_rotation(self.rotation)
-        self._fit_manual_scale = spec.fit_manual_scale_on_rotation and self.rotation != 0
+        self._fit_manual_scale = self.rotation != 0
         self.pending_key_events = deque()
         self._keypad_clicks = None
         self._keypad_clock_owner = None
@@ -314,8 +308,8 @@ class SharedPhoneWindow:
         return self._emulation_rows_height() + hack_heading + footer
 
     def _keypad_factor(self, scale):
-        reference = self.spec.keypad_reference_scale
-        return max(1, scale / reference) if reference is not None else 1
+        lcd_edge = min(self._screen_size("main")) * scale
+        return max(1, lcd_edge / self.KEYPAD_REFERENCE_LCD_EDGE)
 
     def _keypad_dimensions(self, scale):
         factor = self._keypad_factor(scale)
@@ -642,7 +636,7 @@ class SharedPhoneWindow:
         direction_codes = self._direction_codes()
         self._cancel_keypad_clicks(lambda code, owner: code in direction_codes)
         self.rotation = rotation
-        self._fit_manual_scale = self.spec.fit_manual_scale_on_rotation
+        self._fit_manual_scale = True
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
 

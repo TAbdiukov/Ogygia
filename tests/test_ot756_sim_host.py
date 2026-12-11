@@ -49,6 +49,23 @@ def test_nvram_commands_reach_session_with_selected_path(window, operation):
     assert set(window.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
 
 
+def test_larger_lcd_grows_the_keypad_and_rotation_keeps_both_in_view(window):
+    window.set_option('display.rotation_controls', True, notify=False)
+    window.resize((1050, 850))
+    original_height = window.buttons[0][0].height
+    window.set_option('display.scale', 4, notify=False)
+    assert window.lcd_rect.size == (512, 640) and window.buttons[0][0].height > original_height
+
+    window.rotate_image(1)
+    assert window.scale_mode == 4 and window.scale == 3
+    assert window.lcd_rect.size == (480, 384)
+    assert window.screen.get_width() <= 1050
+    assert all(window.screen.get_rect().contains(rect) for rect, _, _ in window.buttons)
+
+    window.rotate_image(-1)
+    assert window.scale == 4 and window.lcd_rect.size == (512, 640)
+
+
 def test_F9_requests_one_insertion_without_changing_presence_or_card(window):
     ui = window
     card = ui.machine.sim_card

@@ -120,15 +120,15 @@ def test_zoom_enlarges_keypad_and_labels_and_auto_accounts_for_their_width(windo
     assert ui.lcd_rect.size == (640, 640)
     buttons = [rect for rect, _, _ in ui.buttons]
     panel = buttons[0].unionall(buttons[1:])
-    assert panel.width >= 490 and panel.height >= 480
+    assert panel.size == (475, 473)
     assert ui.screen.get_rect().contains(panel) and not panel.colliderect(ui.lcd_rect)
     assert ui._render_key_label('select', 'OK').get_height() > baseline_label[1]
 
     ui.set_option('display.scale', 'auto', notify=False)
-    ui.resize((1200, 800))
-    assert ui.scale == 5 and ui.screen.get_size() == (1200, 800)
-    ui.resize((1199, 800))
-    assert ui.scale == 4 and ui.screen.get_size() == (1199, 800)
+    ui.resize((1180, 800))
+    assert ui.scale == 5 and ui.screen.get_size() == (1180, 800)
+    ui.resize((1179, 800))
+    assert ui.scale == 4 and ui.screen.get_size() == (1179, 800)
 
 
 @pytest.mark.parametrize('operation', ['start', 'stop'])

@@ -127,7 +127,6 @@ OT715_WINDOW = PhoneWindowSpec(
     labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad", "allow_any"),
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True, rotation_controls=True,
-    fit_manual_scale_on_rotation=True,
     direction_keys=('up', 'right', 'down', 'left'),
     startup_optimizations=True, default_screen_palette='ot715-blue',
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',

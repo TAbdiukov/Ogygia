@@ -25,11 +25,16 @@ available, and subsequent layout changes preserve the user's window position.
 The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
 including LG accessory controls, OT-715's Personal row and OT-756's alternate key row.
+The keypad buttons and labels grow when the main LCD's shorter edge exceeds
+400 window pixels. Auto includes the keypad dimensions when choosing zoom.
 Resizing, zoom and rotation recompute this placement without changing guest
 pixels. **Emulation → Screen and D-pad rotation** shows the optional rotation
 buttons centered below the main LCD. The curved arrows turn the display and
 the readout between them shows the angle in degrees. A rotated screen remaps
 the host arrows and four clickable D-pad positions to screen-relative directions.
+Rotation also checks whether the requested manual zoom fits. The window steps
+down to the largest integer zoom that fits and restores the requested zoom
+when the orientation or window size allows it.
 After a clockwise 90° turn, the visible **Up** button and keyboard Up deliver
 the original phone's Left contact. The phone's key codes and framebuffer remain original. Digits,
 OK, C, softkeys, volume and other contacts keep their existing actions; a game

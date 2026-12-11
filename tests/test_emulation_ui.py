@@ -96,7 +96,7 @@ def test_tiny_resize_preserves_minimum_accessible_keypad_and_fixed_zoom(ui):
 
 
 def test_live_secondary_toggle_keeps_guest_frames_and_reflows_auto(ui):
-    ui.resize((1000, 1000))
+    ui.resize((1200, 1000))
     original = dict(ui.display.frames)
     assert click(ui, ui.menu_button) == []
     assert click(ui, ui.menu_rows[0]) == []
@@ -380,11 +380,11 @@ def test_auto_floor_has_no_manual_zoom_cap_on_8k_canvas(ui):
     assert ui.scale == 21
     assert_largest_auto_fit(ui, bounds)
     ui.set_option('display.show_secondary', False)
-    assert ui.scale == 32
+    assert ui.scale == 30
     assert_largest_auto_fit(ui, bounds)
 
 
 def test_auto_floor_respects_custom_lcd_geometry_and_keypad_height(ui):
     ui.display.config.update(width=256, height=96, secondary_width=512, secondary_height=128)
-    assert ui.fit_scale((7680, 4320)) == 14
+    assert ui.fit_scale((7680, 4320)) == 13
     assert ui.fit_scale((7680, 200)) == 1

@@ -121,6 +121,22 @@ def test_rotation_buttons_draw_mirrored_arrows_and_angles_in_degrees(phone, monk
         assert left.union(right).centerx == phone.rotation_label_rect.centerx == phone.main_rect.centerx
 
 
+@pytest.mark.parametrize('phone', ['lg-w5200'], indirect=True)
+def test_rotating_lg_at_four_x_checks_both_lcds_and_restores_zoom(phone):
+    phone.set_option('display.rotation_controls', True, notify=False)
+    phone.resize((1200, 1000))
+    phone.set_option('display.scale', 4, notify=False)
+    assert phone.main_rect.size == (512, 512) and phone.secondary_rect.size == (384, 256)
+
+    phone.rotate_image(1)
+    assert phone.scale_mode == 4 and phone.scale == 3
+    assert phone.secondary_rect.size == (192, 288)
+    assert phone.screen.get_height() <= 1000
+
+    phone.rotate_image(-1)
+    assert phone.scale == 4 and phone.secondary_rect.size == (384, 256)
+
+
 def test_rotation_in_same_event_batch_preserves_press_release_order(phone):
     pg = phone.pg
     phone.set_option('display.rotation_controls', True, notify=False)

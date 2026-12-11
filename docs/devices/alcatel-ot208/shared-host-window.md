@@ -53,8 +53,8 @@ menu contains [Change language…](language-instructions.md). Both guides use
 the scrollable text dialog and consume host input while open.
 
 `--scale auto` is the normal shared-window default. Explicit scales from 1 to 12
-are available. Above 3×, the keypad and its labels grow with the LCD. Auto
-accounts for the larger keypad when choosing a scale.
+are available. The [shared sizing rules](../../shared/shared-host-window.md)
+enlarge the keypad at higher zoom levels and account for it in Auto.
 `--host-config FILE.json|FILE.toml` and repeated `--host-set key=value`
 use the common validated host preferences. Hardware policies remain in
 `--config` and `--set`, including the required explicit ALNL1 unlocked profile.
