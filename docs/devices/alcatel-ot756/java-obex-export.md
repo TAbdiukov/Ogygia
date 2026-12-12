@@ -76,21 +76,20 @@ The check stopped there for the control and made no file reads.
 The 80-byte entries at `0x02F01EF4` contain a native media byte at `+0`, an
 ASCII MIME field at `+4`, an ASCII suffix at `+0x3C`, and a size field at
 `+0x4C`. The named PUT provider compares the last field with the declared
-object length at `0x02EF518A–0x02EF5198`. The table does not encode a
-destination directory. A listed row can supply a type to path resolution.
-The active session directory/category is a separate argument. Common
-native categories include Inbox (1), Sounds/Melodies (5), Images (9),
-and Java (28). Category 0 in the minimal direct fixture is unbound and
-does not represent a successfully selected folder.
+object length at `0x02EF518A–0x02EF5198`. The table supplies the media byte.
+Folder policy comes from the active provider directory and the native
+category rules below. Category 0 in the minimal direct fixture is unbound.
 
 `0x02EF4362–0x02EF4372` starts with 74 and selects 71 when `0x02EF585E`
 returns zero. The helper calls the copied resource pointer getter
 `0x00017258` through `0x02ED1C74`, with resource ID `0x8400`. It returns
 the first byte when the lookup succeeds and zero on error. This is a
-resource-backed gate. The audited branch supplies no evidence that a
-user preference controls that byte. Its installed resource owner and
-persistence are unverified. The three absent rows are 71–73, numbered
-from zero.
+resource-backed gate. The audited branch reads a resource pointer and a
+byte. The source of that resource and any link to a persisted preference
+remain unresolved. The three absent rows are 71–73, numbered from zero.
+The same helper controls the optional Java directory record in
+`0x02EF3F86`. The enabled branch at `0x02EF427A–0x02EF42B0` places
+category 28 at record offset `+0x3C`.
 
 | Row | Suffix | MIME | Native media | In 71-row table |
 | ---: | --- | --- | ---: | --- |
@@ -169,6 +168,44 @@ from zero.
 | 72 | `JAR` | `application/java-archive` | 36 | No |
 | 73 | `JAR` | `application/x-java-archive` | 36 | No |
 
+### Destination categories
+
+The provider directory records at `0x02F03614` have stride `0x54`.
+They carry separate post-close validation and destination fields at
+`+0x38` and `+0x3C`. The latter is the category passed at
+`0x02EF3F38` and `0x02EF56B4`. The stock tree includes Melody (5),
+Recorded Melody (4), Crazy Sound (3), Image (9), Frame (11), Icon (10),
+Camera (12), Fun (15), Recorded Video (16), Trailer (17), HTML (30),
+and the gated Java entry (28). The three media collection roots use
+2, 8 and 14, which take the invalid-file-category branch in
+`0x03C417DA`. The provider enumerates existing sound, picture and video
+subfolders and adds records with category 7, 13 or 18 at
+`0x02EF411E`, `0x02EF4192` and `0x02EF41FA`. Those categories pass
+the directory name as an additional operand. The named creator uses
+category 1 initially.
+
+This grouping covers every media byte in the 74-row table. It shows
+the canonical output suffix and the specialized stock folders that
+admit the type at the native move gate `0x03C41D90`. The common
+Inbox create applies to admitted named PUTs. HTML (30) and gated Java
+(28) take the unconditional-type cases in that gate, so the gate alone
+does not prove successful placement or Java installation. Further receive
+validation and directory availability govern those outcomes.
+
+| OBEX media | Canonical suffix | Specialized category and folder |
+| --- | --- | --- |
+| 0, 3, 4, 5, 6, 7 | `.IMY`, `.AMR`, `.MID`, `.MID`, `.MP3`, `.WAV` | 3 `/UD/SOUND/CRAZ`, 4 `/UD/SOUND/REC`, 5 `/UD/SOUND/MELO`, 7 `/UD/SOUND/D/<folder>`. Type 4 also passes 6 `/UD/SOUND/PRG_MELO` in the native gate. |
+| 8, 13, 14, 15, 16, 21, 24 | `.PIC`, `.BMP`, `.GIF`, `.JPG`, `.PNG`, `.ANI`, `.JPA` | 9 `/UD/PHO/IMA`, 10 `/UD/PHO/ICO`, 13 `/UD/PHO/D/<folder>`. Type 16 also passes 11 `/UD/PHO/FRA`. Types 15 and 24 also pass 12 `/UD/PHO/CAM`. |
+| 19, 20 | `.3GP`, `.MP4` | 15 `/UD/VID/FUN`, 16 `/UD/VID/REC`, 17 `/UD/VID/TRA`, 18 `/UD/VID/D/<folder>`. The named-open branch rejects 20 before creation. |
+| 35, 36 | `.JAD`, `.JAR` | 28 `/UD/JAVA` when exposed. The category 28 callback makes this an installer-linked destination. |
+| 37, 38, 39, 40 | `.XHTML`, `.WML`, `.WMLC`, `.WMLSC` | 30 `/UD/HTML` is the corresponding stock document folder. |
+
+The folder switch at `0x03C43E4C` uses the supplied category. The move
+builds a destination from the existing basename at `0x03C4402E–0x03C44048`
+and calls the filesystem rename at `0x03C44114`. Sound, photo and video
+branches can also maintain Album links. The table and branch results do
+not imply that the provider automatically chooses a folder from the suffix.
+
 ## Named PUT admission
 
 The provider table at `0x02F03BA8` places named GET at offset `+0x3C`
@@ -177,25 +214,38 @@ access string at `+0x4C` against `RW` and `RWD`. It calls `0x02EF3DEC` at
 `0x02EF5168`, with the peer filename, optional Type string and their lengths.
 The lookup takes the suffix after the last dot, finds an eligible table row
 with a case-insensitive suffix comparison, then uses `0x02EF5756` to match a
-supplied Type against rows for that same suffix. A header can select a
-different native media value among rows for the same suffix. A mismatched
-pair fails even if both labels occur independently in the table. The body
-pointer is absent from the named-open ABI.
+supplied Type against rows for that same suffix. The first suffix row wins
+when the header is absent. A header can select a different media byte
+among rows for that suffix. A mismatched pair fails even if both labels
+occur independently in the table. Named open has no body pointer.
 
 `0x02EF51A4` calls path preparation at `0x02EF3ECC`. It splits the mutable
 peer name into stem and suffix. It passes the stem, selected type and
 session category to `0x03C45BF8` through veneer `0x02F0163C`. The native
 builder `0x03C417DA` uses that category and appends the selected type's
-canonical suffix. `0x02EF51E0` calls the native creator through
-`0x02EF31E4`. The branch for native create result 5 uses lookup and
-`0x02EF3214` before a retry. The body-write entry `0x02EF54AE` uses the
-open receive object, calls `0x03C444FE` through `0x02EF3204`, and checks
-the accepted byte count. The completion at `0x02EF5528` can call the
-completed move/receive path `0x03C43D84` through `0x02F0172C`. This path
-can issue a category callback. The static path includes mode, length,
-type and storage status checks. It does not consult payload bytes for
-the initial suffix/type choice. Format-specific completion checks and
-installed Java payload validation are separate from initial admission.
+canonical suffix. This call looks up the destination. The create at
+`0x02EF51E0` passes literal category 1 to the native creator
+`0x03C43648` through `0x02EF31E4`. It opens
+`/UD/INBOX/<peer stem>.<canonical suffix>`. Examples include
+`MIDI` becoming `MID` and `JPEG` becoming `JPG`. The create-result-5
+branch looks up the Inbox name, calls native deletion at `0x03C439F8`
+through `0x02EF3214`, and retries the create. These are static branches.
+The isolated prior trace ended before either create or collision handling.
+
+The body-write entry `0x02EF54AE` uses the open object, calls
+`0x03C444FE` through `0x02EF3204`, and checks the accepted byte count.
+Completion at `0x02EF5528` first closes the handle. At `0x02EF55B0`
+it can call the validator at `0x03C365D8` using the directory's
+`+0x38` selector. Selectors 4, 5, 7 and 8 can reopen the body and
+submit it to `0x03B4DA72`. Selector 24 has a separate check at
+`0x02EF55F2` via `0x03C36834`. The subsequent move at
+`0x02EF56B4` calls `0x03C43D84` with the directory's `+0x3C`
+category, and can issue a category callback. Error branches at
+`0x02EF55C2` and `0x02EF56BE` delete the received ID. Completion
+re-derives media at `0x03C43D30` from the stored name and associated
+file metadata. In particular `0x03C42676` maps a MIDI-derived type 4
+to type 5 when metadata bit `0x80` is set. These steps occur after
+the initial suffix and Type decision.
 
 The separate provider entry at table offset `+0x34` (`0x02EF4C2E`) handles
 header production. Its case 7 at `0x02EF4DAA` can look up an existing

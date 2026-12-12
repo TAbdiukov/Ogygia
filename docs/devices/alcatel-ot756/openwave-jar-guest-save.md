@@ -261,9 +261,31 @@ larger-budget trace observed opens of `/FILO/tmp/ota_opwv_tmp.dsc` and
 survived a filesystem drain. The confirmation callback and Java result
 processing continue after the entry function returns.
 
+The parsed properties generate a second staged member before the
+confirmation continuation. After `0x03F47B68` succeeds, the call at
+`0x03EC706E` enters `0x03F477E0`. It reads the same resource stem from
+context `+8` and calls `0x03F47738` at `0x03F477FE` with member
+`jad`, MIME `text/vnd.sun.j2me.app-descriptor`, and the flag that skips
+deleting an existing resource at `0x03F47764`. Static path selection
+therefore yields `/FILO/tmp/ota_opwv_tmp.JAD` alongside the JAR and a
+new keyed record in the same descriptor. This branch occurs even for
+a standalone archive that entered without a separate descriptor.
+
 The post-validation branch at `0x03F4795E` calls `0x03F473C8`. It joins the
 Java directory and the derived suite stem, checks for an existing destination,
-and calls the resource move at `0x03EBBEC0`. Stem generation at `0x03F47104`
+and can delete that destination resource at `0x03F47400` before calling
+the move at `0x03F4740C`. Resource move `0x03EBBEC0` calls
+`0x03F1FEAC` with mode 1 at `0x03EBBF36`. Resource delete
+`0x03EBBCC8` uses mode 2 at `0x03EBBD26`. Both form the directory
+and stem, enumerate filenames, and compare the stem at `0x03F1FF8C`.
+The matched entry's suffix is passed at `0x03F1FFB2` to
+`0x03F1FC7C`, which renames at `0x03F1FD5C` or deletes at
+`0x03F1FD70`. The operation applies to matching members that are present,
+including the `.JAR`, generated `.JAD` and `.dsc` for this resource.
+The rename is a sequence of per-file operations. A later refusal can
+therefore leave a partially moved resource.
+
+Stem generation at `0x03F47104`
 uses the Java naming interface `0x03E729A2 → 0x03CF0A1C → 0x03B00E1A`.
 The last routine calls the same CRC helper `0x03B00DAE` used for suite identity.
 `0x03B00D34` formats it as eight uppercase hexadecimal digits. This predicts
@@ -273,12 +295,12 @@ stock run past the prompt.
 
 | Outcome | Checked path | Guest file afterwards |
 | --- | --- | --- |
-| Success | After staging and validation, `0x03EC70B8` makes the `internal:midpota/jad` continuation with callback `0x03F47A38`. Validation through `0x03F46C94` reaches the Java property-check interface at `0x03E7293C`. The Java continuation includes the suite resource move above. | Static code selects a suite-derived path. The final browser-installed filename, registry entry and temporary-resource removal were unobserved. |
-| User cancel | `0x03F47A38` checks context status byte `+0x1C`. If nonzero it takes the stage handle at `+8` and calls resource deletion at `0x03F47A9A`, after closing or cancelling the outstanding transfer where applicable. | Conditional cleanup is present. The cancel key, status written by its page action and resulting directory contents were unobserved. |
-| Verification failure | Archive/metadata parse failure at `0x03EC7040` reports status 6 at `0x03EC7044`. `0x03F47B68` also has validation exits with statuses 5, 7 and 8. At `0x03EC705E`, a failed validator goes to the context cleanup path at `0x03EC7062`. | Staging may already have run. The immediate context cleanup at `0x03F4708C` releases handles. The subsequent deletion and file state for each error were unobserved. |
+| Success | After both stage writes, `0x03EC70B8` makes the `internal:midpota/jad` continuation with callback `0x03F47A38`. The suite resource move is a later branch through `0x03F473C8` and `0x03EBBEC0`. | The resource has `body` and `jad` members with the common stem. Static code selects a suite-derived destination. The final filenames, registry entry and temporary-resource removal were unobserved. |
+| User cancel | `0x03F47A38` checks context status byte `+0x1C`. If nonzero it takes the stage handle at `+8` and calls resource deletion at `0x03F47A9A`, after closing or cancelling the outstanding transfer where applicable. | This branch requests deletion of the matching staged `.JAR`, `.JAD` and `.dsc` that exist. The status set by the user action and final directory contents were unobserved. |
+| Verification failure | Archive/metadata parse failure at `0x03EC7040` reports status 6 at `0x03EC7044` and goes to the return. A failure from `0x03F47B68` branches to context cleanup at `0x03EC7062`. | The first stage writer has returned success. Both exits bypass the generated JAD call. `0x03F4708C` releases context handles. Neither immediate exit contains an explicit stage delete. Later cleanup is unverified. |
 | Descriptor mismatch | Property comparisons at `0x03F47B96` and `0x03F47BA8` can branch to status 5. This is relevant to the common JAD/JAR validation path. The standalone JAR entry initializes its context separately. | A separately staged file is possible before this branch. No mismatch fixture or terminal listing established whether it remains. |
-| Storage full | At `0x03F475BE` the preflight compares the body length against free space and returns 1 when the length exceeds it. `0x03EC7000` then reports status and cleans up without reaching the new stage call. A later writer error takes the status-6 branch at `0x03F477B8`. | Preflight creates no new file. Retention of a pre-existing stage or partial file after a later write failure is unverified. |
-| Already installed | Java suite checking is called at `0x03F47C00`. The browser has old-version presentation strings, and native installation has an identity-based replacement branch. The browser trace did not reach the suite check. | The prior installed record and the temporary file must be checked separately. No browser reinstall outcome or surviving new filename was verified. [Native replacement evidence](jar-transfer-evidence.md#native-registration-completion-and-replacement) |
+| Storage full or later write error | At `0x03F475BE` the preflight compares the body length against free space and returns 1 when the length exceeds it. `0x03EC7000` goes to reporting and context cleanup. A later writer error takes the status-6 branch at `0x03F477B8`. Both stage calls have error edges to `0x03EC7076`. | The preflight bypasses new file creation. The first writer can already have replaced an older stage. If the second writer fails, the JAR stage was already made. No direct rename or delete occurs in the common error block. |
+| Already installed | Java suite checking is called at `0x03F47C00`. If the later resource move is reached and finds a resource at the suite-derived stem, `0x03F47400` deletes it before the move. The browser also has old-version presentation strings. | The prior installed resource and temporary files must be checked separately. Browser replacement admission and final files were unobserved. [Native replacement evidence](jar-transfer-evidence.md#native-registration-completion-and-replacement) |
 
 The native code can name the staging stem, delete the resource and continue
 into the Java installation route. A stock action that moves a leftover from
@@ -495,25 +517,28 @@ separate from those passes.
 
 ## Receive and response typing
 
-Named OBEX receive checks the filename suffix and the optional Type header
-before any body data reaches the provider. Openwave response handling has a
-separate MIME classifier. The simpler explanation for the differing results
-is that these paths read different metadata. For local browser reads, a matching sidecar provides the MIME. The
-directory fallback maps the filesystem suffix to a MIME. Lower layers can
-still check the selected type and the data. The searches below found no
-stock action that finished saving the mismatched archive as ordinary user
-data with a firmware-selected filename and folder.
+The simplest explanation is that different producers supply different
+metadata. Named OBEX PUT uses the peer name and optional Type header,
+creates an Inbox file and can move it after closing to the session's
+destination. Browser Save Items types a fetched response from its MIME
+label, chooses Inbox or the contact/calendar folder, and builds the name
+from a sanitized label or a generated timestamp. A local `file:` load
+gets its MIME from a matching sidecar record or from the selected
+directory filename's suffix. Format-specific checks can run after
+initial typing. The retained Save Items callback receipt confirms all
+192 bytes of a MIDI in Inbox. A stock network menu-to-durable-file result
+and an end-to-end OBEX receive remain open.
 
 | Work | Status | Evidence and limit |
 | --- | --- | --- |
-| S1. OBEX table | Confirmed | Decoded all 74 binary rows and the resource-backed 71-row selection. [OBEX type inventory](java-obex-export.md#receive-type-table) |
-| S2. Named PUT | Confirmed | Traced the named-open, body-write and completion boundaries. The selected session category and declared file metadata enter path preparation separately. [Named PUT evidence](java-obex-export.md#named-put-admission) |
-| S3. Directory entries | Unresolved | Mapped the `.dsc` exclusion and native suffix-to-MIME fallback. The four transient fixture records were unavailable in retained backing files. |
+| S1. OBEX table | Confirmed | All 74 rows, the resource-backed 71-row gate, path suffixes and the separate destination-category switch. Resource provenance is open. [OBEX type inventory](java-obex-export.md#receive-type-table) |
+| S2. Named PUT | Confirmed | Separated destination lookup, initial Inbox creation, body write, post-close validation and category move. Physical or provider-level completion is open. [Named PUT evidence](java-obex-export.md#named-put-admission) |
+| S3. Directory entries | Unresolved | Isolated the stem, member and MIME checks in copied RAM code. The four fixture records and branch-level failure traces were absent from the retained evidence examined. |
 | S4. Sidecar | Confirmed | The binary writer and reader agree on the header extent, record fields and lookup order. No new sidecar was retained for a byte-level check. |
 | S5. Browser storage selection | Confirmed | The static map covers all 31 MIME rows and both save categories. |
-| S6. Other producers | Unresolved | Two OMA MIME-table references and three WTAPublic slots are identified. No new MMS, WAP-push or Bluetooth call chain to the two filesystem endpoints was established. |
-| S7. Internal URLs | Unresolved | Enumerated literal candidates and dispatch targets. The full scheme call graph and reachability from content are unverified. |
-| S8. Java staging exits | Confirmed | Static stage creation, cleanup, and suite move described above. Persistent files after each exit remain an R1 question. [Static Java exits](#java-staging-and-exits) |
+| S6. Other producers | Unresolved | MMS handler and category destinations, OMA table references and WTAPublic slots identified. The producer-to-filesystem chains remain open. |
+| S7. Internal URLs | Confirmed | Prefix test, 77 registered targets and the five MIDP handler delegates identified. Runtime entry context remains open. |
+| S8. Java staging exits | Confirmed | Static first stage, generated JAD member, immediate error branches, callback cleanup and suite move. Terminal persisted files remain open. [Static Java exits](#java-staging-and-exits) |
 | D1. Named PUT calls | Confirmed | Both table lengths reproduce admission and rejection to the first path boundary. No native create or write was observed. |
 | D2. Storage-selection calls | Confirmed | All 31 header results matched the static table. The 29 admitted rows reached the creator boundary and produced matching path-builder outputs. |
 | R1. Java staging run | Unresolved | The truncated fixture reached native staging creation and the writer. The checkpoint is mid-write. Installation, cancellation and cleanup remain open. |
@@ -521,11 +546,11 @@ data with a firmware-selected filename and folder.
 
 ### Confirmed
 
-The 74-row named PUT provider reaches `0x03C45BF8` with native type 36 for a
-`.JAR` name. The prior checks at `0x02EF4E48` and `0x02EF4E4C` belong to
-response-header generation in the same provider table. They establish a Java
-case in that routine and leave the earlier named receive admission intact.
-The isolated PUT tests end before native storage is available.
+The retained named PUT results end at destination lookup. Static analysis
+then identifies the category-1 create, body writer and post-close move.
+The earlier interpretation of `0x02EF4E48/0x02EF4E4C` as PUT
+admission was incorrect. Those instructions belong to response-header
+production in the same provider.
 
 At the browser document input, the same 305-byte archive reached the media
 handler as MIDI, GIF, or 3GP according to the response header. The matched
@@ -534,12 +559,11 @@ MIDI. All four inputs used a URL ending in `.JAR`.
 
 ### Inferred
 
-An ordinary typed receive can use the peer name and a native category chosen
-from the receive session. The metadata can be checked before body delivery
-because name processing and body writes have separate provider entries. A file
-could still be rejected on a later path, or stored and then rejected by a
-consumer. A completed native transfer and independent readback would settle
-which outcome occurs for a mismatched body.
+Ordinary received files can follow the Inbox-to-session-folder rename
+after a write and the applicable validation. A rejected media body can
+fail at completion before rename, or a saved file can later fail when a
+consumer tries to open it. The dispatch traces alone leave both outcomes
+possible. The Java session adds a further installer callback.
 
 ### Unknown
 
@@ -550,60 +574,103 @@ absence of another producer.
 
 ### Evidence appendix for receive and response typing
 
+This pass used the supplied 16 MiB TH42V-3EALRU1 image with SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+ROM locations use raw offset plus `0x03000000`, or plus
+`0x02800000` in the OBEX bank. The resolver at `0x0001D7C8` is an
+exception to those ROM mappings. Its copied instructions and veneer
+targets came from the retained `memory/00001000.bin` member of
+`native-wap-enter-address-211/progress-0005.ppst`, read directly as an
+archive. Address-based names describe behavior inferred from the
+instructions. No symbols were needed. Earlier reports, traces,
+and backings were read as retained. The emulator was not run for this pass.
+
 #### Sidecar and directory selection
 
 `0x03EBBF64` normalizes the input path, passes the stem to `0x03F1F4C8`,
 and can create the body using the MIME-to-extension selector at
 `0x03F1F778`. The create writes a keyed sidecar record via `0x03F1FACC`
 at `0x03EBC014`. `0x03F1F47C` and `0x03F1FA84` read and write the 36-byte
-header. `0x03F1FACC` seeks from offset `0x24`, then writes a one-byte
-record length and a string with two `#` separators. The string's fields are
+header. Records start at offset `0x24`. `0x03F1FACC` seeks to the end
+before appending a one-byte length and a string with two `#` separators.
+The string's fields are
 the resource member key, MIME, and caller-supplied auxiliary string. The
 writer bounds the field lengths to 9, 150, and 93 bytes respectively and
 updates the header's 16-bit record extent at `+0x20`. The reader at
 `0x03F1F538` iterates these records and `0x03F1FA00` splits the fields.
 The stage caller supplies the `body` member and the archive MIME. The
 selector uses the MIME row's media byte to obtain the actual extension from
-`0x03C4535E`. Browser response classification runs on the resulting MIME.
+`0x03C4535E`. The keyed record stores the MIME string and the member key.
+There is no separate native-media or extension field in that record. The
+path selector derives the extension from the MIME when taking a recognized
+row. The header also has a word at `+0x0C` set by the record writer at
+`0x03F1FB98` and a word at `+0x10` tested during resource cleanup at
+`0x03EBBD1A`. Their higher-level meanings remain unconfirmed.
 
-`0x03F1F8AC` prefers sidecar metadata when it can read the requested record.
-With a missing descriptor or result `-2` it can call copied code at
-`0x0001D7C8` via `0x03EA5FFC`. Other errors can return earlier. The fallback
-opens the directory, reads batches of four 80-byte enumeration records,
-and compares the requested stem with the name at `+0x14` in each entry.
-These are the API's enumeration records. The persisted NOR evidence below
-uses a separate 76-byte file-table format.
+`0x03F1F8AC` prefers a matching sidecar record. With handle `0xFF` it
+probes for the descriptor, then calls the record reader. Only an effective
+result of `-2` at `0x03F1F8FA–0x03F1F904` enters the copied directory
+resolver through `0x03EA5FFC`. Other results return before enumeration.
+The fallback reads batches of four 80-byte records. At `0x0001D882` it
+takes the name at `+0x14`, finds the last dot, and at `0x0001D89E` compares
+the requested stem-length prefix. At `0x0001D8B0` it tests for `.dsc`
+before ordinary member selection. At `0x0001D936–0x0001D96E` it compares
+the requested member key with the key associated with the candidate
+extension by `0x03F1F0A0`, or with `body` when there is no dedicated
+mapping. The explicit `.jad` association returns key `jad`. The selected
+name is joined to the directory at `0x0001D97E–0x0001D9D2`. The fallback
+uses that name to obtain MIME, and the caller classifies the resulting
+label. The persisted NOR format below uses separate 76-byte records.
 
-| Fixture | How created | Retained record evidence |
+| Fixture name | How created | Retained type evidence |
 | --- | --- | --- |
-| `/UD/JAVA/WAPCHK.JAR` | Generic native open with mode 28, native write and close. The local loader returned a type-36 archive. | Live body and classification receipt. The supplied NOR delta lacks this filename. |
-| `/UD/JAVA/HEXCHECK.JAD` | Native media creator with category 28 and type 35, followed by write and close. | Earlier live readback held 318 bytes. The retained NOR delta lacks the filename. |
-| `/UD/INBOX/MIDICTRL.MID` | Generic native open and writer, with the MIDI filename supplied by the fixture. | Live readback and class 41 response. That run retained no backing. |
-| `/UD/INBOX/JARTEST.BIN` | The same generic open, write and close route with an explicit `.BIN` name. | Live readback of all 305 bytes. That run retained no backing. |
+| `/UD/JAVA/WAPCHK.JAR` | Generic native open with mode 28, native write and close. | Browser reported the archive MIME and class 1. The generic creator did not take a media byte. |
+| `/UD/JAVA/HEXCHECK.JAD` | Native media creator with category 28 and type 35, followed by write and close. | The prior trace recorded file ID `0x80000676` and 318 bytes from an independent filesystem read. Type 35 is the create argument. |
+| `/UD/INBOX/MIDICTRL.MID` | Generic native open and writer, with the MIDI filename supplied by the fixture. | Browser response class 41. The suffix maps to native type 4. |
+| `/UD/INBOX/JARTEST.BIN` | The same generic open, write and close route with an explicit `.BIN` name. | Independent readback matched all 305 bytes. No browser response MIME was recorded. |
 
-The offline comparison overlaid the retained `wmlscript-persisted-jad` and
-`openwave-jar-guest-save-small-durable` NOR deltas and read directory logical
-record 679 and the `/UD/JAVA` table 712. `/UD/INBOX` had count zero in both
-images. The factory Java table had four entries and retained the two link
+The offline comparison examined `/UD/JAVA` and `/UD/INBOX` in all 21
+`.nv` files outside the embedded worktree under the retained
+`openwave-file-audit/` directory. Sixteen decoded and contained none of
+the four fixture names. Four had incompatible delta identities or
+policies. The scheduled factory run's backing had an unsupported NOR
+sector state or footer. The compatible `wmlscript-persisted-jad` and
+`openwave-jar-guest-save-small-durable` deltas had `/UD/INBOX` table 711
+with count zero and `/UD/JAVA` table 712 with four entries. The factory Java
+table retained the two link
 names. In those 76-byte records `A5173381.JAD` has file ID `0x8000015D`,
 directory key `0x8021FFFD` and logical record `0x03F2`. `A5173381.JAR` has
 ID `0x8000015E`, key `0x8021FFFC` and logical record `0x03F3`. Each has
 size 26 and the same bytes `00 86 00 00 01 00 00 00` at `+0x16–+0x1D`.
-Those equal bytes do not distinguish the two Java media types. An exact
-four-way flag comparison needs a live enumeration trace or retained writable
-checkpoint containing the fixtures.
+Those equal bytes do not distinguish the two Java media types. The
+retained fixture traces establish the names and the type evidence in the
+table. None captures their enumeration bytes or complete persisted
+flags. Independently, the move code at `0x03C43D30` reads the name and
+associated metadata. `0x03C42676` shows one actual type modifier, the
+metadata bit `0x80` that upgrades a suffix-derived MIDI type 4 to 5.
 
-The copied resolver compares the candidate's suffix against `.dsc` at
-`0x0001D8B0` and takes a separate branch at `0x0001D8B6` on a match. The
-typed fallback at `0x0001DA3C` → `0x03F1F6F8` calls native suffix lookup
-`0x03C422CA` and media-to-MIME lookup `0x03F1F730`. On a miss it supplies
-the `CSmime` marker. A `.BIN` entry can therefore match the stem and still
-lack a usable MIME. The `.JAD` MIME exists in row 30 and cannot be ruled out
-by that table alone. The `jad` member has its own `.jad` association at
-`0x03F1F0A0` and a member-selection check in copied code at `0x0001D936`.
-The factory URL resolving to its `.JAR` sibling proves stem selection in a
-directory that offers both entries. It does not settle where the lone JAD
-failed. The first failing comparison in each retained trace is still unknown.
+For `JARTEST.BIN`, the first missing mapping in the static MIME chain is
+the suffix lookup at `0x03C422CA`. The inspected comparison routine
+`0x03C422CA–0x03C42674` has no `.BIN` case. If the candidate gets
+through stem and member selection, the call at `0x0001DA3C` reaches
+`0x03F1F6F8` and gets the `CSmime` fallback marker instead of a media
+MIME. The retained trace reaches directory open and returns no browser
+handle. It does not show whether this call ran or an earlier predicate
+rejected the candidate.
+
+For `HEXCHECK.JAD`, `0x03C42614` maps the suffix to 35 and local row 30
+supplies the descriptor MIME. The first candidate-specific gate to
+check is the member comparison at `0x0001D94C`, which can skip `jad`
+if this call asks for `body`. The trace shows the descriptor probe,
+directory open and error 33, with no MIME check or local-loader body
+open. The earlier `HEXCHECK.JAD` filesystem opens in the receipt are
+from fixture creation and independent readback. The trace does not record
+the requested member or selected
+enumeration row. A missing or rejected entry, a member mismatch, and
+failure after candidate selection remain distinguishable possibilities.
+The factory `gulostale.JAD` example shows that the browser can select a
+same-stem JAR in a directory containing both members. It does not
+identify the first failing comparison for the standalone JAD.
 
 #### Save Items category and suffix
 
@@ -612,80 +679,112 @@ normal document response registry. It records the row, flags and media byte
 in the save context. It rejects JAD and JAR before file creation. For the
 other media, `0x03E737F4` and its fallback at `0x03E73768` both choose
 category 1, except media 27 and 28 use category 27. `0x03C417DA` maps
-those to `/UD/INBOX` and `/UD/VCARDVCAL` respectively and inserts three
-suffix characters. `0x03E734B2` sanitizes the proposed basename. When the
+those to `/UD/INBOX` and `/UD/VCARDVCAL` respectively and appends the
+canonical suffix. `0x03E734B2` sanitizes the proposed basename. When the
 name is unavailable or the create gives one of the handled refusal codes,
 `0x03E73768` can generate a timestamp plus a counter using the format
 `%02u-%02u,%02u:%02u-%01u`. The following names are the canonical typed
 paths. Their existence after a save depends on the caller reaching create
 and the writer accepting its data.
 
-| Row | MIME | Native media | Category and canonical path |
-| ---: | --- | ---: | --- |
-| 0 | `audio/iMelody` | 0 | 1, `/UD/INBOX/<stem>.IMY` |
-| 1 | `text/x-imelody` | 0 | 1, `/UD/INBOX/<stem>.IMY` |
-| 2 | `image/jpeg` | 15 | 1, `/UD/INBOX/<stem>.JPG` |
-| 3 | `image/jpg` | 15 | 1, `/UD/INBOX/<stem>.JPG` |
-| 4 | `image/pjpeg` | 15 | 1, `/UD/INBOX/<stem>.JPG` |
-| 5 | `image/gif` | 14 | 1, `/UD/INBOX/<stem>.GIF` |
-| 6 | `image/png` | 16 | 1, `/UD/INBOX/<stem>.PNG` |
-| 7 | `image/vnd.wap.wbmp` | 12 | 1, `/UD/INBOX/<stem>.WBP` |
-| 8 | `image/bmp` | 13 | 1, `/UD/INBOX/<stem>.BMP` |
-| 9 | `image/x-bmp` | 13 | 1, `/UD/INBOX/<stem>.BMP` |
-| 10 | `text/x-vCalendar` | 28 | 27, `/UD/VCARDVCAL/<stem>.VCS` |
-| 11 | `text/x-vCard` | 27 | 27, `/UD/VCARDVCAL/<stem>.VCF` |
-| 12 | `audio/midi` | 4 | 1, `/UD/INBOX/<stem>.MID` |
-| 13 | `audio/x-midi` | 4 | 1, `/UD/INBOX/<stem>.MID` |
-| 14 | `audio/mid` | 4 | 1, `/UD/INBOX/<stem>.MID` |
-| 15 | `audio/x-mid` | 4 | 1, `/UD/INBOX/<stem>.MID` |
-| 16 | `audio/sp-midi` | 5 | 1, `/UD/INBOX/<stem>.MID` |
-| 17 | `audio/AMR` | 3 | 1, `/UD/INBOX/<stem>.AMR` |
-| 18 | `audio/x-amr` | 3 | 1, `/UD/INBOX/<stem>.AMR` |
-| 19 | `audio/wav` | 7 | 1, `/UD/INBOX/<stem>.WAV` |
-| 20 | `audio/x-wav` | 7 | 1, `/UD/INBOX/<stem>.WAV` |
-| 21 | `audio/mp3` | 6 | 1, `/UD/INBOX/<stem>.MP3` |
-| 22 | `audio/x-mp3` | 6 | 1, `/UD/INBOX/<stem>.MP3` |
-| 23 | `audio/mpeg` | 6 | 1, `/UD/INBOX/<stem>.MP3` |
-| 24 | `audio/x-mpeg` | 6 | 1, `/UD/INBOX/<stem>.MP3` |
-| 25 | `video/3gpp` | 19 | 1, `/UD/INBOX/<stem>.3GP` |
-| 26 | `video/mpeg4` | 20 | 1, `/UD/INBOX/<stem>.MP4` |
-| 27 | `video/mp4` | 20 | 1, `/UD/INBOX/<stem>.MP4` |
-| 28 | `application/vnd.wap.mms-message` | 31 | 1, `/UD/INBOX/<stem>.MMS` |
-| 29 | `application/java-archive` | 36 | Rejected before create. Resource suffix `.JAR`. |
-| 30 | `text/vnd.sun.j2me.app-descriptor` | 35 | Rejected before create. Resource suffix `.JAD`. |
+| Row | MIME | Response class | Native media | Category and canonical path |
+| ---: | --- | --- | ---: | --- |
+| 0 | `audio/iMelody` | 30 | 0 | 1, `/UD/INBOX/<stem>.IMY` |
+| 1 | `text/x-imelody` | 31 | 0 | 1, `/UD/INBOX/<stem>.IMY` |
+| 2 | `image/jpeg` | 32 | 15 | 1, `/UD/INBOX/<stem>.JPG` |
+| 3 | `image/jpg` | 33 | 15 | 1, `/UD/INBOX/<stem>.JPG` |
+| 4 | `image/pjpeg` | 34 | 15 | 1, `/UD/INBOX/<stem>.JPG` |
+| 5 | `image/gif` | 35 | 14 | 1, `/UD/INBOX/<stem>.GIF` |
+| 6 | `image/png` | 36 | 16 | 1, `/UD/INBOX/<stem>.PNG` |
+| 7 | `image/vnd.wap.wbmp` | 21 (built-in) | 12 | 1, `/UD/INBOX/<stem>.WBP` |
+| 8 | `image/bmp` | 20 (built-in) | 13 | 1, `/UD/INBOX/<stem>.BMP` |
+| 9 | `image/x-bmp` | 38 | 13 | 1, `/UD/INBOX/<stem>.BMP` |
+| 10 | `text/x-vCalendar` | 39 | 28 | 27, `/UD/VCARDVCAL/<stem>.VCS` |
+| 11 | `text/x-vCard` | 40 | 27 | 27, `/UD/VCARDVCAL/<stem>.VCF` |
+| 12 | `audio/midi` | 41 | 4 | 1, `/UD/INBOX/<stem>.MID` |
+| 13 | `audio/x-midi` | 42 | 4 | 1, `/UD/INBOX/<stem>.MID` |
+| 14 | `audio/mid` | 43 | 4 | 1, `/UD/INBOX/<stem>.MID` |
+| 15 | `audio/x-mid` | 44 | 4 | 1, `/UD/INBOX/<stem>.MID` |
+| 16 | `audio/sp-midi` | 45 | 5 | 1, `/UD/INBOX/<stem>.MID` |
+| 17 | `audio/AMR` | 46 | 3 | 1, `/UD/INBOX/<stem>.AMR` |
+| 18 | `audio/x-amr` | 47 | 3 | 1, `/UD/INBOX/<stem>.AMR` |
+| 19 | `audio/wav` | 48 | 7 | 1, `/UD/INBOX/<stem>.WAV` |
+| 20 | `audio/x-wav` | 49 | 7 | 1, `/UD/INBOX/<stem>.WAV` |
+| 21 | `audio/mp3` | 50 | 6 | 1, `/UD/INBOX/<stem>.MP3` |
+| 22 | `audio/x-mp3` | 51 | 6 | 1, `/UD/INBOX/<stem>.MP3` |
+| 23 | `audio/mpeg` | 52 | 6 | 1, `/UD/INBOX/<stem>.MP3` |
+| 24 | `audio/x-mpeg` | 53 | 6 | 1, `/UD/INBOX/<stem>.MP3` |
+| 25 | `video/3gpp` | 54 | 19 | 1, `/UD/INBOX/<stem>.3GP` |
+| 26 | `video/mpeg4` | 0 (unregistered) | 20 | 1, `/UD/INBOX/<stem>.MP4` |
+| 27 | `video/mp4` | 0 (unregistered) | 20 | 1, `/UD/INBOX/<stem>.MP4` |
+| 28 | `application/vnd.wap.mms-message` | 10 (built-in) | 31 | 1, `/UD/INBOX/<stem>.MMS` |
+| 29 | `application/java-archive` | 1 (built-in) | 36 | Rejected before create. Resource suffix `.JAR`. |
+| 30 | `text/vnd.sun.j2me.app-descriptor` | 28 (built-in) | 35 | Rejected before create. Resource suffix `.JAD`. |
 
-All admitted rows share the same label-based streaming writer from
-`0x03E74C04` to `0x03C444FE`. No media signature checks were found in the
-naming, header, or browser streaming callback spans inspected. Playback,
-rendering and post-close or pre-menu validation have separate consumers.
+All 29 admitted rows share the label-based streaming writer from
+`0x03E74C04` to `0x03C444FE`. The inspected path uses lengths and
+counts for the write. A search of the name, header and data callbacks
+beginning at `0x03E74A86`, `0x03E74B54` and `0x03E74C04`, the
+create path at `0x03E737F4` and the writer at `0x03C444FE` found no
+body signature branch in this storage decision. Playback, rendering and
+pre-menu validation have separate consumers. The Java installer path
+parses archive structure and properties after staging, as documented above.
 
 #### Other producers and internal URL metadata
 
-The `application/vnd.oma.dd+xml` references at `0x03FC3B30` and
-`0x03FC7C74` are data entries in two MIME-name lists. The second pairs the
-string with `0xF7`. Neither reference resolves to a code callback. Scanned
-absolute words, the ten direct calls to `0x03C43D84`, and the single direct
-call to `0x03C44274` in the 16 MiB image. The OBEX completion veneer is the
-resolved indirect edge. The remaining receive call chains, computed branches,
-and copied message-dispatch code were outside the resolved coverage.
+The receive search covered raw offsets `[0x000000, 0x1000000)`. It examined
+Thumb `BL`, ARM immediate `BLX`, and even-aligned address words with and
+without the Thumb bit. The ten direct calls to `0x03C43D84` are
+`03DD4510`, `03DD4724`, `03DD4D6C`, `03DD4E48`, `03DDF9BC`,
+`03DF6CB8`, `03DFF024`, `03E0D8B0`, `03E30FE0` and `03E310CE`.
+The single direct `0x03C44274` call is `0x03DC2FB4` in Album copy.
+Raw offset `0x701738` resolves through the OBEX veneer to completion.
+Computed calls and copied message dispatch can add edges outside this scan.
+
+| Producer | Confirmed route or destination | Scope of unresolved attribution |
+| --- | --- | --- |
+| MMS | `internal:mms` delegates at `0x03F379A8` to `0x03ED121C`, which scans three selector rows at `0x03FA65DC`. The native move has MMS category cases 21–25 for `/UD/MMS/F`, `M`, `K`, `L` and `LIST` at `0x03C43F1A–0x03C43F2A`. | No link from those browser selectors or a received attachment identifies one of the audited direct calls. Which folder a received MMS attachment uses remains open. |
+| WAP push | Registered `internal:wapprov` points to `0x03F387AC`. Connectivity and MMS MIME rows exist in the browser table. | No `wap.push` ASCII literal in the full-image scan and no resolved push-to-filesystem edge in the audited calls. Binary routing remains open. |
+| Bluetooth | No case-insensitive `bluetooth` ASCII hit in the full-image scan. | No Bluetooth producer was identified among the audited calls or veneers. The search does not cover code that identifies a transport numerically. |
+| OMA descriptor | `0x03FC3B30` points to `0x03FC41E5`, and `0x03FC7C74` points to `0x03FC8350` followed by `0xF7`. Both are MIME data entries. | The direct address-word and call scans did not identify an OMA-specific handler that reaches either native filesystem endpoint. |
+
+Several direct callers have fixed categories. `0x03DD4724` uses 11
+(`/UD/PHO/FRA`), `0x03DFF024` uses 6 (`/UD/SOUND/PRG_MELO`),
+`0x03E0D8B0` uses 4 (`/UD/SOUND/REC`), and `0x03E30FE0` and
+`0x03E310CE` use 20 and 19 (`/UD/EMS/DATA` and `/UD/EMS`). Other
+callers take the category from a record or stack input. These are
+observations of the immediate callers and preserve the unknown producer
+identity.
 
 The browser's WMLScript descriptor array at `0x03FBF58C` terminates after
 seven libraries. The WTAPublic descriptor at `0x03FBF580` has ID `0x0200`
-and three slots. It points to `0x03F5F630`, `0x03F5F6A4`, and `0x03F5F598`,
-which use the platform call, tone and phonebook interfaces. The VM library
-lookup `0x03F0C524` bounds the index by that count. The URL library exposes
-`loadString`, whose requested MIME gate is `0x03F5B834` and whose response
-gate is `0x03F4E9AC`. These libraries expose no file-write or binary-stream
-entry. [VM interface evidence](openwave-wmlscript-file-access.md#registered-vm-interfaces)
+and the following three slots. The VM lookup at `0x03F0C524` bounds the
+function index by that count. The three slots expose telephony and
+contacts operations. [VM interface evidence](openwave-wmlscript-file-access.md#registered-vm-interfaces)
 
-`0x03ECAB00` recognizes the `internal:` prefix using the string at
-`0x03FA7D5B`. The checked URI records in `[0x03FA8898, 0x03FA9278)` pair
-strings with handlers. The `internal:midpota/inst` spelling occurs as a
-literal with no exact matching row in that block. The static table dump
-also searches the full 16 MiB for literal candidates. It separates these
-from records whose length and handler pointer match. Registration alone
-does not establish navigation from content or the context gates used by a
-handler. [Static inventory script](../../../scripts/inspect_ot756_receive_tables.py)
+| Slot | Handler and argument count | Platform operation |
+| ---: | --- | --- |
+| 0 | `0x03F5F630`, one | Make a call through `0x03F111C4`. |
+| 1 | `0x03F5F6A4`, one | Send touch tones through `0x03F1124C`. |
+| 2 | `0x03F5F598`, two | Add a phonebook entry through `0x03F11138`. |
+
+`0x03ECAB00` recognizes the `internal:` prefix. The dispatch routine
+at `0x03ECA6A8` has a preliminary path at `0x03F35E28`. Its table
+fallback at `0x03ECA8E6–0x03ECA964` visits 94 records of 16 bytes in
+`[0x03FA8CA8, 0x03FA9288)`. It compares the recorded prefix length at
+`0x03ECA902`, takes the argument tail after the matched prefix, and
+calls the stored handler at `0x03ECA92A`. The final zero-length row
+points to `0x03F386FC`. This table contains 77 `internal:` targets
+and also covers other schemes.
+
+The MIDP handlers delegate one step further. `jad` calls
+`0x03EE90F0`, `dwnld` calls `0x03EE8E94`, `done` calls
+`0x03EE8E80`, `msg` calls `0x03EE9270`, and `begin` calls
+`0x03EE8E6C`. The `internal:midpota/inst` literal at `0x03FA87FD`
+has no exact row in the 94-record dispatch table. The decoder searches
+the full 16 MiB for additional `internal:` literals. Handler
+admission from a content context remains open.
+[Static inventory script](../../../scripts/inspect_ot756_receive_tables.py)
 
 | Registered literal | Handler | Row flag |
 | --- | --- | ---: |
@@ -811,16 +910,58 @@ restore, or 27.17 quanta/s over the whole run. A call used at most ten
 capped calls. Quanta only measure this probe and do not equate to
 stock elapsed time.
 
-### Questions for the resumable phase
+### Open questions for runtime validation
 
-1. For the Java stage, which parts of the temporary resource survive a
-   completed write, a validation failure, and the native confirmation
-   actions? A successful accept needs an installable suite. The retained
-   305-byte control has a manifest header and a readme only.
-2. For a full document response delivered at the emulator input boundary,
-   which native media handlers run for the three supplied labels? Does
-   the stock browser offer Save Items, and does the resulting file match
-   the complete received body? The factory MIDI provides the matched control.
+1. **OBEX resource provenance.** At `0x02EF585E` and the resource getter
+   `0x00017258`, inspect resource `0x8400` on two initialized handset
+   profiles with differing provider table sizes. Record the resolved
+   backing record, first byte, and whether any ordinary setting changes
+   it across a reboot. The expected table observations are 71 for zero
+   or missing resource and 74 for nonzero.
+2. **Complete named PUT.** At `0x02EF511A`, `0x02EF54AE` and
+   `0x02EF5528`, use an initialized writable provider, a selected
+   Album subfolder, a valid named MIDI and a valid JPEG. Deliver Name,
+   Length, optional Type, Body and End-of-Body on the same session.
+   Record the Inbox file ID, validation result, destination name, and
+   full readback through EOF after the original completion. A physical
+   IrDA comparison also needs the negotiated transport session.
+3. **Directory entries and first failure.** At `0x000159D0`,
+   `0x0001D89E`, `0x0001D94C` and `0x0001DA3C`, compare the four
+   fixture paths above, with and without the final extension. Record
+   each complete 80-byte record, requested member, comparison return,
+   MIME and output path. Compare with the corresponding committed
+   76-byte records and the factory paired JAD/JAR control.
+4. **Sidecar precedence.** At `0x03F1F8AC` and `0x03F1F538`, use an
+   ordinary same-stem media file with a valid matching sidecar record,
+   a missing record, and an absent sidecar. Record the actual MIME,
+   chosen member suffix, fallback result, and the raw 36-byte header.
+   This would distinguish a descriptor metadata decision from a
+   directory-derived one in a full local load.
+5. **Stock Save Items.** From an active browser document, deliver a
+   valid matching MIDI and GIF at `0x03EF1B54`. Record menu availability,
+   the calls at `0x03E74B54` and `0x03E74C04`, the name and folder
+   at `0x03E737F4`, and readback after close and storage drain.
+   Repeat with an occupied canonical name to identify the name fallback.
+6. **Other producers.** For one genuine MMS attachment, one provisioning
+   push and one OMA descriptor response, record the first consumer
+   callback and any `0x03C43D84` or `0x03C44274` call stack with
+   the category and path. The anchors are `0x03ED121C`,
+   `0x03F387AC` and the MIME references `0x03FC3B30/0x03FC7C74`.
+   A confirmed supported Bluetooth transport would need the analogous
+   native receive ID and file closure evidence.
+7. **Internal context.** At `0x03ECA8D0` and `0x03ECA92A`, compare
+   the stock locally generated `internal:midpota/jad` continuation
+   with the same URL in an ordinary document. Record whether the
+   preliminary handler, table handler or a context refusal takes
+   control, and which installer context is present.
+8. **Installer exits.** At `0x03EC6FC0`, `0x03F47738`,
+   `0x03F47A9A` and `0x03F473C8`, compare a valid installable suite
+   accepted or cancelled, a truncated archive, a conflicting JAD,
+   insufficient space before create, a later writer failure, and an
+   already installed suite. Record writer counts and the `.JAR`,
+   `.JAD` and `.dsc` listings before staging, at the branch, and
+   after the original tasks drain. Include the final Java identity
+   and filename for success or replacement.
 
 #### Supplied document responses
 
@@ -926,10 +1067,15 @@ branches were outside this case.
 
 ## Validation scope
 
-For reproduction, set `OT756_FIRMWARE` to the external image and run the
-scripts with this checkout's `src` on `PYTHONPATH`. The OBEX table can be
-decoded without emulation with `audit_ot756_obex_put.py --table-only`.
-The browser probes take the `native-wap-enter-address-211/progress-0005.ppst`
+For the static pass, set `OT756_FIRMWARE` to the external image and
+put this checkout's `src` on `PYTHONPATH`. The read-only
+`inspect_ot756_receive_tables.py` decodes the 74 OBEX rows, the stock
+provider directory templates, both native suffix selectors, the 31
+Save Items rows, and the internal URI targets. Its optional
+`--backing` arguments compare retained directory records offline.
+`inspect_ot756_openwave_routes.py` enumerates ROM reference candidates.
+
+The earlier browser probes took the `native-wap-enter-address-211/progress-0005.ppst`
 checkpoint, its sibling `.json` profile, and a disposable output directory.
 `trace_ot756_typed_response.py` also takes a case, `--seconds` and `--interval`.
 Repeat a capped invocation with the same case and output directory and add
