@@ -13,6 +13,7 @@ from weakref import WeakKeyDictionary, ref
 
 from unicorn import UC_HOOK_CODE
 from phoneemu.errors import Trap
+from phoneemu.file_transfer import check_source, read_phone_file
 from .native_at import architecture
 from .firmware import IMAGE_SHA256
 from .gui_wake import (COPIED_TIMER_CODE, GUI_CHANNEL, GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS,
@@ -95,13 +96,7 @@ def prepare_file(path):
     if kind is None:
         raise ValueError('Choose a JPG, GIF, BMP, PNG, MIDI, WAV, AMR, MP3 or Java JAR file')
     stem = source.stem
-    if (not 1 <= len(stem) <= 36 or not stem.isascii()
-            or any(not (c.isalnum() or c in ' _-') for c in stem)):
-        raise ValueError('Use a filename of 1–36 English letters, digits, spaces, _ or -')
-    with source.open('rb') as stream:
-        payload = stream.read(MAX_BYTES + 1)
-    if not 0 < len(payload) <= MAX_BYTES:
-        raise ValueError('Choose a nonempty file smaller than 1 MiB')
+    payload = read_phone_file(source, MAX_BYTES)
     category, media, suffix, directory = kind
     if suffix == '.JPG':
         from .jpeg_codec import decode
@@ -244,12 +239,7 @@ class NativeFileTransfer:
         if m.flash.read_only or m.flash.path is None:
             raise ValueError('Sending a file requires writable persistent phone storage')
         source = Path(path)
-        for protected in (m.flash.path, getattr(getattr(m, 'firmware', None), 'path', None)):
-            if protected is not None:
-                protected = Path(protected)
-                if source.resolve() == protected.resolve() or (
-                        source.exists() and protected.exists() and source.samefile(protected)):
-                    raise ValueError('Choose a file separate from firmware and phone storage')
+        check_source(source, m.flash.path, getattr(getattr(m, 'firmware', None), 'path', None))
         request = prepare_file(path)
         self._code()
         if request['media'] == 36 and not verify_only:

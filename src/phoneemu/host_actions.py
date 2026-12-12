@@ -109,20 +109,23 @@ def choose_nvram(*, export=False, device_id=None):
         root.destroy()
 
 
-def choose_phone_file():
+def choose_phone_file(filetypes=()):
     """Select an external file for a device-owned native transfer service."""
     import tkinter
     from tkinter import filedialog
+    if not filetypes:
+        filetypes = (
+            ('Phone files', '*.jpg *.jpeg *.gif *.bmp *.png *.jar *.mid *.midi *.wav *.amr *.mp3'),
+            ('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
+            ('Java apps', '*.jar'),
+            ('Sounds', '*.mid *.midi *.wav *.amr *.mp3'),
+        )
     root = tkinter.Tk()
     try:
         root.withdraw()
         root.attributes('-topmost', True)
         return filedialog.askopenfilename(parent=root, title='Send file to phone',
-            filetypes=(('Phone files', '*.jpg *.jpeg *.gif *.bmp *.png *.jar *.mid *.midi *.wav *.amr *.mp3'),
-                       ('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
-                       ('Java apps', '*.jar'),
-                       ('Sounds', '*.mid *.midi *.wav *.amr *.mp3'),
-                       ('All files', '*.*'))) or None
+            filetypes=(*filetypes, ('All files', '*.*'))) or None
     finally:
         root.destroy()
 

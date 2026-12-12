@@ -1,9 +1,9 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
 import time
-from pathlib import Path
 
 from phoneemu import APP_NAME
 from phoneemu.errors import Trap
+from phoneemu.file_transfer import FileTransferSession
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu.savestates import SlotStore
 
@@ -64,6 +64,15 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
     return replacement
 
 
+def _transfer_notice(receipt):
+    name = receipt['path'].rsplit('/', 1)[-1]
+    if receipt.get('installed') is True and receipt.get('persistence_confirmed') is True:
+        return f"Installed {name}. Open JBlend's All view to play."
+    if receipt.get('java_install_requested') is True:
+        return f'Sent {name}. Finish installation on the phone, then open JBlend.'
+    return f'Saved {name} to the phone. Open Album to find it.'
+
+
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
                  startup_mode=startup_settings.DEFAULT_MODE):
@@ -83,48 +92,14 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     used = total = resets = loads = 0
     paused = None
     last_error = None
-    file_transfer = None
-    last_transfer_receipt = transfer_display_error = None
-    transfer_error_sequence = 0
+    from .file_transfer import NativeFileTransfer
+    transfer = FileTransferSession(ui, NativeFileTransfer, _transfer_notice)
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,
                 errors=[],
-                file_transfers=[],
+                file_transfers=transfer.receipts,
                 work_budget_scope='per successful host reset/load; no guest time while stopped')
-
-    def present_transfer():
-        ui.set_file_transfer(transfer_display_error if transfer_display_error is not None else
-                             file_transfer.progress if file_transfer is not None else None)
-
-    def reject_transfer_request(path, reason):
-        nonlocal transfer_display_error, transfer_error_sequence
-        if file_transfer is not None and file_transfer.busy:
-            return  # A second choice must not replace the active transfer's presentation.
-        transfer_error_sequence += 1
-        try:
-            source = Path(path)
-            name = source.name
-            try:
-                size = source.stat().st_size
-            except OSError:
-                size = 0
-        except (TypeError, ValueError):
-            name, size = 'Selected file', 0
-        transfer_display_error = dict(transfer_id=('request-error', transfer_error_sequence),
-            filename=name, size=size, stage='error', accepted=0, verified=0,
-            durable=False, java=name.lower().endswith('.jar'), java_install_requested=False,
-            installed=False, active=False, error=reason, rejected=False, completed=[])
-        present_transfer()
-
-    def stop_transfer(reason):
-        nonlocal transfer_display_error
-        if file_transfer is None or not file_transfer.busy:
-            return
-        transfer_display_error = dict(file_transfer.progress or {})
-        transfer_display_error.update(stage='error', active=False, rejected=False,
-            error='Transfer stopped. Reboot the phone or load a state before trying again. '+reason)
-        present_transfer()
 
     def pause_audio():
         if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
@@ -179,7 +154,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         ui.set_status('Emulation stopped — reboot, load a state, or close')
         ui.set_notice(reason, timeout=None)
         try:
-            stop_transfer(reason)
+            transfer.stop(reason)
         except Exception:
             pass  # A presentation error must preserve the original stop reason.
 
@@ -215,7 +190,6 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     continue
             if action is not None:
                 adopted = False
-                selected_file = None
                 try:
                     selection = (startup_settings.validate_mode(ui.take_optimization_request())
                                  if action == 'optimization_apply_requested' else None)
@@ -226,18 +200,14 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                             protected_inputs=protected_inputs)
                         ui.set_notice(f'Exported NVRAM to {path}')
                     elif action == 'send_file_requested':
-                        selected_file = ui.take_file_path()
-                        if paused is not None or max_quanta and used >= max_quanta:
-                            raise ValueError('Reboot the phone or load a state before sending a file while emulation is stopped.')
-                        if selected_file is None:
-                            raise ValueError('Choose a file to send to the phone')
-                        from .file_transfer import NativeFileTransfer
-                        if file_transfer is None:
-                            file_transfer = NativeFileTransfer(machine)
-                        file_transfer.request(selected_file)
-                        transfer_display_error = last_transfer_receipt = None
-                        present_transfer()
-                        ui.set_notice('Sending file to phone…', timeout=None)
+                        reason = transfer.request(
+                            machine, stopped=paused is not None or bool(max_quanta and used >= max_quanta))
+                        if reason is not None:
+                            report_error(reason)
+                            try:
+                                machine.trace('host', 'window_action_failed', action=action, reason=reason)
+                            except Exception:
+                                pass
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)
@@ -251,7 +221,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         if optimization_restart:
                             if machine.flash.read_only:
                                 raise ValueError('Startup settings require writable NVRAM')
-                            if file_transfer is not None and file_transfer.busy:
+                            if transfer.busy:
                                 raise ValueError('Wait for the file transfer to finish before rebooting')
                             if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
                                 from .sound import host_settings
@@ -289,17 +259,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         previous_settings = getattr(machine, '_startup_settings', None)
                         if previous_settings is not None:
                             previous_settings.close()
-                        if file_transfer is not None:
-                            file_transfer.close()
-                            file_transfer = None
                         machine = replacement
                         adopted = True
                         states.machine = machine
-                        transfer_display_error = last_transfer_receipt = None
                         paused = None
                         used = 0
                         resets += 1
-                        ui.set_file_transfer(None)
+                        transfer.reset()
                         if optimization_restart:
                             ui.set_optimization_mode(startup_mode)
                         ui.rebind(machine)
@@ -316,16 +282,12 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         machine = states.load()
                         boot_progress.rebind(previous, machine)
                         java_exceptions.rebind(previous, machine)
-                        if file_transfer is not None:
-                            file_transfer.close()
-                            file_transfer = None
                         adopted = True
                         paused = None
                         used = 0
                         loads += 1
-                        transfer_display_error = last_transfer_receipt = None
                         try:
-                            ui.set_file_transfer(None)
+                            transfer.reset()
                             ui.rebind(machine)
                             if interfaces is not None: interfaces.rebind(machine)
                             ui.set_status('Resuming original firmware')
@@ -353,8 +315,6 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         except Exception:
                             pass
                         show_action_error(ui, str(error), error)
-                        if action == 'send_file_requested':
-                            reject_transfer_request(selected_file, str(error))
                     else:
                         retain_error(error, 'action')
             if paused is not None:
@@ -364,7 +324,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 paused = ('budget_exhausted', 2)
                 ui.release_state_inputs()
                 ui.set_status('Work budget reached — reboot, load a state, or close')
-                stop_transfer('The work budget was reached.')
+                transfer.stop('The work budget was reached.')
                 continue
             try:
                 milestones = getattr(machine, 'milestones', {})
@@ -377,27 +337,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 used += 1
                 total += 1
                 native_result = machine.run(1)
-                if file_transfer is not None:
-                    native_result = file_transfer.after_run(native_result)
-                    present_transfer()
-                    receipt = file_transfer.last_result
-                    if receipt is not last_transfer_receipt and receipt is not None:
-                        last_transfer_receipt = receipt
-                        host['file_transfers'].append(receipt)
-                        if receipt['status'] == 'PASS':
-                            name = receipt['path'].rsplit('/', 1)[-1]
-                            if receipt.get('installed') is True and receipt.get('persistence_confirmed') is True:
-                                notice = f"Installed {name}. Open JBlend's All view to play."
-                            elif receipt.get('java_install_requested') is True:
-                                # The native installer has been queued; completion remains phone work.
-                                notice = f'Sent {name}. Finish installation on the phone, then open JBlend.'
-                            else:
-                                notice = f'Saved {name} to the phone. Open Album to find it.'
-                        else:
-                            notice = receipt['error']
-                            if receipt.get('rejected') is True:
-                                notice = 'Phone rejection: '+notice
-                        ui.set_notice(notice, timeout=None)
+                native_result = transfer.after_run(native_result)
                 if (native_result != 'POWER_OFF'
                         and (native_result != 'budget_exhausted' or max_quanta and used >= max_quanta)):
                     # Stop presentation before the existing after_run notice drain;
@@ -407,7 +347,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 if interfaces is not None and result == 'budget_exhausted': interfaces.poll()
                 if result != 'budget_exhausted':
                     paused = (result, 0)
-                    stop_transfer('The phone is off.' if result == 'POWER_OFF' else str(result))
+                    transfer.stop('The phone is off.' if result == 'POWER_OFF' else str(result))
                     ui.release_state_inputs()
                     ui.set_status(PHONE_OFF_REBOOT_STATUS if result == 'POWER_OFF'
                                   else 'Phone stopped — reboot, load a state, or close')
@@ -420,8 +360,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         result, status = f'OT756 window stopped: {type(error).__name__}: {error}', 1
         machine.trace('host', 'window_failed', reason=result)
     finally:
-        if file_transfer is not None:
-            file_transfer.close()
+        transfer.close()
         host.update(resets=resets, loads=loads, requested_opportunities=total,
                     opportunities_since_restart=used,
                     open_firmware_path=ui.open_firmware_path)

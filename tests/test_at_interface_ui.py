@@ -544,11 +544,11 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
 
         monkeypatch.setattr(window.small, 'render', record)
         open_interfaces(window)
-        assert tuple(window.interface_items) == (('wired', 'open'),)
+        assert tuple(window.interface_items) == (('wired', 'open'), ('', 'send_file'))
         status = ('Virtual cable disconnected.', (255, 183, 143))
         hint = ('After rebooting, reopen Wired AT to connect.', (177, 187, 201))
         assert status in rendered and hint not in rendered
-        assert window.interface_menu_rect.size == (320, 60)
+        assert window.interface_menu_rect.size == (320, 102)
 
         click(window, window.interface_items['wired', 'open'])
         assert window.interface_channel == 'wired'
@@ -603,3 +603,29 @@ def test_ot208_ports_automatically_fold_in_the_shared_window(ui):
         ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_LEFT))
         assert ui.poll() == [] and ui.interface_channel is None
     assert not ui.host_commands
+
+def test_ot715_send_file_uses_media_filter_and_shared_menu(ui, monkeypatch, tmp_path):
+    from ot715.file_transfer import FILE_TYPES
+    from ot715.input import Keypad
+    from ot715.window import OT715Window
+    from phoneemu import host_actions
+
+    selected = tmp_path / 'Ringtone.seq'
+    selected_filters = []
+
+    def choose(filetypes):
+        selected_filters.append(filetypes)
+        return selected
+
+    monkeypatch.setattr(host_actions, 'choose_phone_file', choose)
+    window = OT715Window(fixture_display((100, 150)), Keypad(), scale=1)
+    try:
+        open_interfaces(window)
+        click(window, window.interface_items['', 'send_file'])
+        assert window.pump()
+        assert window.take_action() == 'send_file_requested'
+        assert window.take_file_path() == selected
+        assert selected_filters == [FILE_TYPES]
+        assert not window.menu_open
+    finally:
+        window.close()

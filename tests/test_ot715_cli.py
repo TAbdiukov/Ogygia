@@ -1217,3 +1217,46 @@ def test_unselected_stopped_ot_phone_never_launches_rom(lifecycle, monkeypatch, 
     expected = 0 if action == 'reset' else 1
     assert lifecycle.invoke(*(['--headless'] if action == 'headless' else [])) == expected
     assert len(lifecycle.run_calls) == (2 if action == 'reset' else 1)
+
+def test_send_file_passes_the_selected_path_and_displays_receipt(lifecycle, monkeypatch, tmp_path):
+    from ot715 import file_transfer
+
+    source = tmp_path / 'Ringtone.seq'
+    lifecycle.run_results = ['send_file_requested', 'budget_exhausted', 'window_closed']
+    transfers = []
+    receipt = dict(status='PASS', path='/user_data/MELO/Ringtone.SEQ', verified=256)
+
+    class Transfer:
+        def __init__(self, machine):
+            assert machine is lifecycle.machines[0]
+            self.progress = self.last_result = None
+            self.busy = self.closed = False
+            transfers.append(self)
+
+        def request(self, path):
+            assert path == source
+            self.progress = dict(stage='waiting')
+            self.busy = True
+
+        def after_run(self, result):
+            if self.busy:
+                self.progress = dict(stage='done', verified=256)
+                self.last_result = receipt
+                self.busy = False
+            return result
+
+        def close(self):
+            self.closed = True
+
+    def attach_chooser(machine):
+        lifecycle.ui.take_file_path = lambda: source
+        lifecycle.ui.set_file_transfer = lambda value: setattr(lifecycle.ui, 'progress', value)
+
+    lifecycle.on_run = attach_chooser
+    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    assert lifecycle.invoke() == 0
+    backend, = transfers
+    assert backend.closed
+    assert lifecycle.ui.progress == {'stage': 'done', 'verified': 256}
+    assert lifecycle.ui.notice == 'Saved Ringtone.SEQ to the phone’s Melodies folder.'
+    assert lifecycle.summary()['file_transfers'] == [receipt]

@@ -186,6 +186,9 @@ def configuration(machine):
 def before_save(machine):
     if machine._startup_settings is not None:
         raise ValueError('Wait for the phone to finish applying startup settings before saving')
+
+    if getattr(machine, 'file_transfer', None) is not None:
+        machine.file_transfer.before_save()
     if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.flush()
     if hasattr(machine, 'before_save_state'): machine.before_save_state()
     if hasattr(machine, 'text_input'): machine.text_input.before_save()
@@ -408,6 +411,7 @@ def after_load(machine):
 
 
 def dispose(machine):
+    if getattr(machine, 'file_transfer', None) is not None: machine.file_transfer.close()
     if machine._startup_settings is not None: machine._startup_settings.close()
     if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.close()
     if hasattr(machine, 'text_input'): machine.text_input.close()

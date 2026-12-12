@@ -1,6 +1,6 @@
 """Read the active native OT-715 view descriptor for console notices."""
 from .display import GUI_IMAGE_SHA256
-from .text_targets import BOUND_ROOT, VIEW_DEPTH, _ram
+from .text_targets import BOUND_ROOT, CONTROLLERS, VIEW_DEPTH, VIEW_STACK, _ram
 
 
 ACTIVE_VIEW = BOUND_ROOT + 12
@@ -35,13 +35,20 @@ def _menu_name(machine):
     return 'Native menu 0x00C7'
 
 
-def native_view_id(machine):
+def native_view_id(machine, *, visible=False):
     if machine.firmware.sha256 != GUI_IMAGE_SHA256:
         return None
     depth = machine.read(VIEW_DEPTH, 1)[0]
     if not 1 <= depth <= 10:
         return None
-    descriptor = machine.u32(ACTIVE_VIEW)
+    if visible:
+        # A message can temporarily bind a controller outside the visible view stack.
+        controller = machine.read(VIEW_STACK + depth - 1, 1)[0]
+        if controller >= 10:
+            return None
+        descriptor = machine.u32(CONTROLLERS + 24 * controller + 8)
+    else:
+        descriptor = machine.u32(ACTIVE_VIEW)
     if not _ram(descriptor, 4, 4):
         return None
     return int.from_bytes(machine.read(descriptor, 2), 'little')

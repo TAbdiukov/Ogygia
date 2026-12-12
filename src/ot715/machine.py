@@ -350,6 +350,7 @@ class OT715Machine(CoreMachine):
             self.uc.hook_add(UC_HOOK_BLOCK, self._execution_trace)
         from .text_input import NativeTextInput
         self.text_input = NativeTextInput(self)
+        self.file_transfer = None
         self.snapshot_latch.finalize_routes()
         from .mailbox_reads import MailboxReads
         self.mailbox_reads = MailboxReads(self, cached_bus)
@@ -719,7 +720,7 @@ class OT715Machine(CoreMachine):
         return (self.profile.factory_resource_fallback and
                 (self.timing_mode == 'realtime' or self.timing_mode == 'auto' and ui is not None))
 
-    def run(self, max_quanta=1000, *, quantum=None, ui=None):
+    def run(self, max_quanta=1000, *, quantum=None, ui=None, transfer_session=None):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT715 run budgets must be positive integers')
@@ -757,7 +758,8 @@ class OT715Machine(CoreMachine):
             if getattr(self, 'at_interfaces', None) is not None:
                 self.at_interfaces.poll()
             self.pending = None
-            self.text_input.maybe_start()
+            if self.file_transfer is None or not (self.file_transfer.work or self.file_transfer.wake):
+                self.text_input.maybe_start()
             self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
             elapsed = self._uses_elapsed_pacing(ui) and (
                 self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed)
@@ -782,6 +784,10 @@ class OT715Machine(CoreMachine):
                     return value
                 if kind == 'host_text_return':
                     self.text_input.on_return()
+                elif kind == 'host_file_transfer':
+                    self.file_transfer.on_boundary()
+                elif kind == 'host_file_wake':
+                    self.file_transfer.on_wake()
                 elif kind not in ('idle', 'irq_gate', 'device_wait'):
                     raise Trap(value)
             if error:
@@ -799,9 +805,13 @@ class OT715Machine(CoreMachine):
             self._advance_devices(ui)
             self._deliver_interrupts()
             self.display.refresh_surface()
+            if self.file_transfer is not None:
+                self.file_transfer.tick()
             if self.quanta % self.profile.frame_interval == 0:
                 self.display.capture_if_dirty(self.read)
                 if ui:
+                    if transfer_session is not None:
+                        transfer_session.after_run('budget_exhausted')
                     ui.present()
             if self.pending and self.pending[0] == 'stop':
                 return self.pending[1]

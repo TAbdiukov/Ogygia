@@ -75,10 +75,11 @@ Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
 An opt-in `file_transfer_supported` adds **Interfacing → Send file to phone…**,
-including for a device without serial channels. The shared shell only chooses an
-external path; the device owns transfer validation,
-native execution and persistence. OT-756 implements this action through its
-[native filesystem bridge](../devices/alcatel-ot756/file-transfer.md).
+including for a device without serial channels. The shared window and session
+handle file selection, the progress panel and transfer results. Each model
+declares its supported media and uses its original filesystem routines.
+See the [OT-715 file transfer](../devices/alcatel-ot715/file-transfer.md) and
+[OT-756 file transfer](../devices/alcatel-ot756/file-transfer.md) guides.
 
 `set_file_transfer(progress)` supplies an optional host-only transfer card.
 Its byte bars and stage checklist display device-supplied facts; drawing it

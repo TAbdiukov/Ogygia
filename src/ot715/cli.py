@@ -200,6 +200,7 @@ def _main(argv=None):
         return 1
     machine = None
     ui = None
+    transfer = None
     interfaces = None
     result, status = 'initialization failed', 1
     sim_restarts = phone_restarts = 0
@@ -256,6 +257,9 @@ def _main(argv=None):
                 ui.set_optimization_mode(startup_mode)
             ui.set_savestates(states)
             ui.set_at_interfaces(interfaces)
+            from phoneemu.file_transfer import FileTransferSession
+            from .file_transfer import NativeFileTransfer, success_notice
+            transfer = FileTransferSession(ui, NativeFileTransfer, success_notice)
         interfaces.start_requests(requests)
         for channel, endpoint, *_ in requests:
             if endpoint == 'socket':
@@ -273,7 +277,10 @@ def _main(argv=None):
                     break
             else:
                 try:
-                    result = machine.run(budget or 1000, quantum=args.quantum, ui=ui)
+                    options = {'transfer_session': transfer} if transfer and transfer.busy else {}
+                    result = machine.run(budget or 1000, quantum=args.quantum, ui=ui, **options)
+                    if transfer is not None:
+                        transfer.after_run(result)
                 except Trap as error:
                     if ui is None:
                         raise
@@ -281,6 +288,7 @@ def _main(argv=None):
                     trace('cpu', 'trap', reason=stopped_reason)
                     ui.set_status('Emulation stopped — reboot or close the window')
                     ui.set_notice(stopped_reason, timeout=None)
+                    transfer.stop(stopped_reason)
                     continue
             if result == 'powered_off' and ui is not None:
                 # Native shutdown is a normal stopped phone. Keep the host
@@ -288,6 +296,12 @@ def _main(argv=None):
                 # executing the firmware's terminal branch again.
                 powered_off = True
                 ui.set_status(PHONE_OFF_REBOOT_STATUS)
+                transfer.stop('The phone is off.')
+                continue
+            if result == 'send_file_requested':
+                reason = transfer.request(machine, stopped=stopped_reason is not None or powered_off)
+                if reason is not None:
+                    trace('host', 'window_action_failed', action=result, reason=reason)
                 continue
             if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                 try:
@@ -304,6 +318,7 @@ def _main(argv=None):
                         interfaces.rebind(machine)
                         machine.configure_host(host_settings)
                         if ui is not None:
+                            transfer.reset()
                             ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                         frame = machine.display.frames.get('main')
@@ -401,6 +416,7 @@ def _main(argv=None):
                        'NVRAM reset.' if result == 'delete_nvram_requested' else
                        'Phone storage retained.'), flush=True)
                 if ui:
+                    transfer.reset()
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                     ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                     ui.set_savestates(states)
@@ -419,6 +435,8 @@ def _main(argv=None):
                     gc.collect()
                 continue
             if budget or result != 'budget_exhausted':
+                if transfer is not None and result == 'budget_exhausted':
+                    transfer.stop('The work budget was reached.')
                 break
         status = 1 if closed_after_trap else 2 if result == 'budget_exhausted' else 0
     except (Trap, ValueError, OSError) as error:
@@ -429,6 +447,8 @@ def _main(argv=None):
     finally:
         errors = []
         cleanup = []
+        if transfer is not None:
+            cleanup.append(('close file transfer', transfer.close))
         if interfaces is not None:
             cleanup.append(('close AT interfaces', interfaces.close))
         if machine:
@@ -455,6 +475,8 @@ def _main(argv=None):
                 result += '; cleanup failed: ' + '; '.join(errors)
                 status = 1
             summary.update(result=result, exit_status=status)
+            if transfer is not None:
+                summary['file_transfers'] = transfer.receipts
             if sim_restarts:
                 summary['sim_restarts'] = sim_restarts
             if phone_restarts:

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 from phoneemu.controls import numpad_digit
 from phoneemu.display import PixelFormat
+from .file_transfer import FILE_TYPES
 from .input import KEY_LOGICAL_CODES
 
 
@@ -128,6 +129,7 @@ OT715_WINDOW = PhoneWindowSpec(
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True, rotation_controls=True,
     direction_keys=('up', 'right', 'down', 'left'),
+    file_transfer_supported=True, file_transfer_types=FILE_TYPES,
     startup_optimizations=True, interface_submenus=True, default_screen_palette='ot715-blue',
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',
                                  'enable_cyberpoint_requested', 'disable_cyberpoint_requested'),),
@@ -221,6 +223,10 @@ class OT715Window(SharedPhoneWindow):
             elif action in ('import_nvram', 'export_nvram', 'delete_nvram'):
                 self._action = action + '_requested'
                 self._nvram_path = command[1]
+                continue
+            elif action == 'send_file':
+                self._file_path = command[1]
+                self._action = 'send_file_requested'
                 continue
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]

@@ -64,6 +64,7 @@ class PhoneWindowSpec:
     hack_options: tuple[PhoneHackOption, ...] = ()
     interface_submenus: bool = False
     file_transfer_supported: bool = False
+    file_transfer_types: tuple[tuple[str, str], ...] = ()
     startup_optimizations: bool = False
     default_screen_palette: str = "grayscale"
     keypad_split_row: int | None = None
@@ -1424,7 +1425,8 @@ class SharedPhoneWindow:
             from .host_actions import choose_phone_file
             self._close_menu()
             try:
-                selected = choose_phone_file()
+                selected = (choose_phone_file(self.spec.file_transfer_types)
+                            if self.spec.file_transfer_types else choose_phone_file())
                 if selected:
                     self._file_path = selected
                     self.host_commands.append((action, selected))
