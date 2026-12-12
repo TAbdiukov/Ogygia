@@ -1534,7 +1534,7 @@ class SharedPhoneWindow:
                 print(f'[{APP_NAME}] Screenshot saved to {path.absolute()}', flush=True)
 
     def set_file_transfer(self, progress):
-        """Present device-owned facts; this never advances or cancels a transfer."""
+        """Store progress for drawing without accessing the display during shutdown."""
         panel = self.file_transfer_panel
         if panel is None or not self.spec.file_transfer_supported:
             return
@@ -1542,7 +1542,6 @@ class SharedPhoneWindow:
             raise ValueError('File-transfer progress must be a mapping or None')
         if panel.update(progress):
             self.dirty = True
-        panel.layout(self)
 
     def dismiss_file_transfer(self):
         if self.file_transfer_panel is not None:

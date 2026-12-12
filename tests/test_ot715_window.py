@@ -821,6 +821,23 @@ def test_host_status_and_expose_repaint_without_new_guest_frame(window, monkeypa
     assert len(flips) == 2
 
 
+@pytest.mark.parametrize('finished', [False, True], ids=['in-flight', 'completed'])
+def test_transfer_session_handles_sdl_quit_with_a_pending_progress_update(window, finished):
+    from phoneemu.file_transfer import FileTransferSession
+
+    receipt = {'status': 'PASS'} if finished else None
+    session = FileTransferSession(window, None, lambda _: 'Saved ringtone')
+    session.backend = SimpleNamespace(
+        progress=dict(filename='Ringtone.seq', stage='done' if finished else 'sending'),
+        last_result=receipt, after_run=lambda result: result)
+    pg = window.pg
+    pg.event.post(pg.event.Event(pg.QUIT))
+    assert not window.pump() and not pg.display.get_init()
+
+    assert session.after_run('window_closed') == 'window_closed'
+    assert session.receipts == ([receipt] if finished else [])
+
+
 def test_first_firmware_frame_updates_only_automatic_startup_status(window):
     display = SimpleNamespace(frames={})
     window.rebind(display, Keypad(), sim=window.sim)
