@@ -181,6 +181,47 @@ def load_device_entrypoint(device_id: str, name: str = 'cli'):
     return getattr(importlib.import_module(module), attribute)
 
 
+def select_firmware_device(firmware, requested=None):
+    """Apply bundled image identity and detection policy for a firmware source."""
+    machines = device_ids()
+    if requested == 'auto':
+        requested = None
+    if requested is not None and requested not in machines:
+        raise ValueError(f'Unsupported device: {requested!r}')
+    if firmware is None:
+        return requested or 'lg-w5200', False
+
+    definitions = {machine: get_device_definition(machine).entrypoints for machine in machines}
+    matches = {}
+
+    def matching(entrypoint):
+        result = []
+        for machine, entrypoints in definitions.items():
+            reference = entrypoints.get(entrypoint)
+            if reference is None:
+                continue
+            if reference not in matches:
+                matches[reference] = load_device_entrypoint(machine, entrypoint)(firmware)
+            if matches[reference]:
+                result.append(machine)
+        return result
+
+    identities = matching('image_identity')
+    if len(identities) > 1:
+        raise ValueError('Ambiguous firmware identity: ' + ', '.join(identities))
+    if requested is not None:
+        if identities and requested != identities[0]:
+            raise ValueError(f'Firmware belongs to {identities[0]}; the requested device is {requested}')
+        return requested, False
+    if identities and 'detector' not in definitions[identities[0]]:
+        raise ValueError(f'Firmware for {identities[0]} requires explicit '
+                         f'--machine {identities[0]}; automatic detection is not enabled')
+    detected = matching('detector')
+    if len(detected) > 1:
+        raise ValueError('Ambiguous firmware layout; select --machine explicitly: ' + ', '.join(detected))
+    return (detected[0] if detected else 'lg-w5200'), bool(detected)
+
+
 def load_host_settings(device_id: str, path=None, overrides=(), *, base=None) -> dict:
     """Load preferences; explicit host values override legacy model preferences."""
     result = _thaw(get_device_definition(device_id).host_defaults)

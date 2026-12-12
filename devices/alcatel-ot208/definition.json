@@ -10,7 +10,8 @@
     "settings": "ot208.profile:load_profile",
     "image_identity": "ot208.firmware:is_ot208",
     "detector": "ot208.firmware:is_ot208",
-    "state_adapter": "ot208.state:state_adapter"
+    "state_adapter": "ot208.state:state_adapter",
+    "firmware_preview": "ot208.preview:capture_preview"
   },
   "cpu": {
     "architecture": "ARMv5+",

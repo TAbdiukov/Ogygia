@@ -4,8 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from phoneemu.device_definition import (device_ids, get_device_definition,
-                                       load_device_entrypoint)
+from phoneemu.device_definition import device_ids, select_firmware_device
 
 
 MACHINES = device_ids()
@@ -73,23 +72,6 @@ def select_machine(argv, parsers):
     if len({machine for _, machine in requested}) > 1:
         raise ValueError('Conflicting machine selectors: ' + ', '.join(
             f'{source}={machine}' for source, machine in requested))
-    identities = [machine for machine in MACHINES if probe.firmware is not None
-                  if 'image_identity' in get_device_definition(machine).entrypoints
-                  and load_device_entrypoint(machine, 'image_identity')(probe.firmware)]
-    if len(identities) > 1:
-        raise ValueError('Ambiguous firmware identity: ' + ', '.join(identities))
-    if requested:
-        selected = requested[0][1]
-        if identities and selected != identities[0]:
-            raise ValueError(f'Firmware belongs to {identities[0]}; '
-                             f'the requested device is {selected}')
-        return selected, forwarded, False
-    if identities and 'detector' not in get_device_definition(identities[0]).entrypoints:
-        raise ValueError(f'Firmware for {identities[0]} requires explicit '
-                         f'--machine {identities[0]}; automatic detection is not enabled')
-    detected = [machine for machine in MACHINES if probe.firmware is not None
-                if 'detector' in get_device_definition(machine).entrypoints
-                and load_device_entrypoint(machine, 'detector')(probe.firmware)]
-    if len(detected) > 1:
-        raise ValueError('Ambiguous firmware layout; select --machine explicitly: ' + ', '.join(detected))
-    return (detected[0] if detected else 'lg-w5200'), forwarded, bool(detected)
+    selected, detected = select_firmware_device(
+        probe.firmware, requested[0][1] if requested else None)
+    return selected, forwarded, detected

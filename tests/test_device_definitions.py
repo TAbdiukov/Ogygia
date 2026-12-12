@@ -13,6 +13,7 @@ def test_bundled_models_and_entrypoints_are_discoverable_and_immutable():
         assert contract.id == device_id
         assert callable(definitions.load_device_entrypoint(device_id, 'machine'))
         assert callable(definitions.load_device_entrypoint(device_id, 'settings'))
+        assert callable(definitions.load_device_entrypoint(device_id, 'firmware_preview'))
         parser = definitions.load_device_entrypoint(device_id, 'parser')()
         assert parser.parse_args(['external-firmware.bin', '--headless']).headless
         with pytest.raises(TypeError):

@@ -74,6 +74,28 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
+### Firmware selection previews
+
+The firmware store can call `phoneemu.firmware_preview.capture_firmware_preview`
+with a firmware path and an optional `device_id`. The shared device registry
+uses the launcher's image-selection rules. The call boots a fresh, muted
+guest on demand, with temporary storage and no frame dumps or preview cache.
+Call it on a worker and pass a cancellation callback such as an event's
+`is_set`. The timeout and cancellation are checked between execution slices.
+A timeout, cancellation or normal stop before an image is available returns
+`None`. Loader and boot errors before a frame remain available to the caller.
+
+The result contains the native-size Pillow image and `palette_affected`.
+The store can apply its selected screen palette to monochrome previews.
+OT-756 and OT-208 previews use the firmware's native colors. OT-715, OT-756
+and both OT-208 firmware variants use the first nonuniform native LCD image
+available from their display adapters. W5200 uses the main LCD and waits
+until at least one percent of the pixels differ from its dominant shade
+to skip its sparse loading animation. The supplied BIF reaches its native
+Insert SIM screen.
+
+### File transfer
+
 An opt-in `file_transfer_supported` adds **Interfacing → Send file to phone…**,
 including for a device without serial channels. The shared window and session
 handle file selection, the progress panel and transfer results. Each model

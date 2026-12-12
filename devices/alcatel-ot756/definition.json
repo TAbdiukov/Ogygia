@@ -9,6 +9,7 @@
     "machine": "ot756.machine:OT756Machine",
     "settings": "ot756.profile:OT756Profile",
     "state_adapter": "ot756.state:state_adapter",
+    "firmware_preview": "ot756.preview:capture_preview",
     "image_identity": "ot756.firmware:is_ot756",
     "detector": "ot756.firmware:is_ot756"
   },
