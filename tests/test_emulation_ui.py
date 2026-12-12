@@ -276,7 +276,7 @@ def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_p
             assert ui.available_bounds == bounds
         for _ in range(3):
             ui.set_option("display.show_secondary", False)
-            assert ui.scale == 6
+            assert ui.scale == 5
             assert_largest_auto_fit(ui, bounds)
             echoes()
             ui.set_option("display.show_secondary", True)
@@ -298,12 +298,13 @@ def test_user_resize_establishes_new_auto_bounds_not_natural_window(ui):
     assert ui.available_bounds == (1200, 700) and ui.scale == 2
     assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.show_secondary", False)
-    assert ui.scale == 4
+    # The enlarged keypad and accessory gap still need room with one LCD.
+    assert ui.scale == 3
     assert ui.available_bounds == (1200, 700)
     assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.scale", 1)
     ui.set_option("display.scale", "auto")
-    assert ui.scale == 4
+    assert ui.scale == 3
     assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.show_secondary", True)
     assert ui.scale == 2
@@ -383,7 +384,8 @@ def test_auto_floor_has_no_manual_zoom_cap_on_8k_canvas(ui):
     assert ui.scale == 21
     assert_largest_auto_fit(ui, bounds)
     ui.set_option('display.show_secondary', False)
-    assert ui.scale == 30
+    assert ui.scale == 27
+    assert ui.scale > ui.spec.max_scale
     assert_largest_auto_fit(ui, bounds)
 
 
