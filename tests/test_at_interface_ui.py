@@ -548,7 +548,17 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         status = ('Virtual cable disconnected.', (255, 183, 143))
         hint = ('After rebooting, reopen Wired AT to connect.', (177, 187, 201))
         assert status in rendered and hint not in rendered
-        assert window.interface_menu_rect.size == (320, 102)
+        assert window.interface_menu_rect.size == (320, 106)
+        row = window.interface_items['wired', 'open']
+        nvram_row = window.nvram_items['import_nvram']
+        assert (row.top, row.height) == (nvram_row.top, nvram_row.height)
+        label = render('Wired AT', True, (238, 242, 249))
+        label_rect = label.get_rect(midleft=(row.left + 8, row.centery))
+        actual = window.screen.subsurface(label_rect)
+        expected = actual.copy()
+        expected.fill((49, 64, 80))
+        expected.blit(label, (0, 0))
+        assert window.pg.image.tobytes(actual, 'RGB') == window.pg.image.tobytes(expected, 'RGB')
 
         click(window, window.interface_items['wired', 'open'])
         assert window.interface_channel == 'wired'

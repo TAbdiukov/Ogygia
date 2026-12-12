@@ -201,6 +201,29 @@ def open_hacks(window):
     assert window.hack_items['cyberpoint'] == window.menu_items['hack:cyberpoint']
 
 
+def test_emulation_scale_feedback_stays_below_optimization_controls(window):
+    open_hacks(window)
+    window.present()
+    section = window.menu_items['optimizations']
+    pixels = window.screen.subsurface(section)
+    initial = window.pg.image.tobytes(pixels, 'RGB')
+
+    window.set_notice('Saved phone data.')
+    window.present()
+    assert window.pg.image.tobytes(pixels, 'RGB') == initial
+
+    footer = window.pg.Rect(section.left, section.bottom, section.width,
+                           window.menu_rect.bottom - section.bottom - 7)
+    footer_pixels = window.screen.subsurface(footer)
+    blank = window.pg.image.tobytes(footer_pixels, 'RGB')
+    window._edit_scale()
+    window.scale_text = '0'
+    assert not window._commit_scale()
+    window.present()
+    assert window.pg.image.tobytes(footer_pixels, 'RGB') != blank
+    assert window.pg.image.tobytes(pixels, 'RGB') == initial
+
+
 def test_keyboard_slot_selection_keeps_earlier_save_and_retargets_later_load(window, tmp_path):
     machine = SimpleNamespace(model_id='alcatel-ot715', firmware=SimpleNamespace(sha256='a' * 64))
     store = SlotStore(machine, tmp_path)
@@ -710,6 +733,7 @@ def test_rebind_releases_old_phone_and_retains_zoom_size_notice_independence(win
     pg = window.pg
     window.set_scale('auto')
     window.resize((640, 600))
+    size = window.screen.get_size()
     post(window, pg.KEYDOWN, key=pg.K_1, unicode='1')
     old = window.keypad
     window.set_notice('Cannot save phone storage')
@@ -719,7 +743,7 @@ def test_rebind_releases_old_phone_and_retains_zoom_size_notice_independence(win
     replacement = Keypad()
     window.rebind(SimpleNamespace(frames={}), replacement, sim=window.sim)
     assert not old.pressed and not replacement.pressed
-    assert window.screen.get_size() == (640, 600) and window.scale_mode == 'auto'
+    assert window.screen.get_size() == size and window.scale_mode == 'auto'
     assert not window.notice and not window.display.frames
     post(window, pg.KEYDOWN, key=pg.K_1, unicode='1', repeat=True)
     assert not replacement.pressed

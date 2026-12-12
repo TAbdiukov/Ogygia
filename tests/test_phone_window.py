@@ -254,7 +254,10 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         assert not preference.exists()
         assert lcd_background() == [background] * screens
 
-        assert tuple(window.menu_tabs) == ('file', 'emulation', 'nvram', 'phone', 'sim', 'screen', 'help')
+        tabs = ('file', 'emulation', 'nvram', 'phone', 'sim')
+        if model == 'alcatel-ot715':
+            tabs += ('interfaces',)
+        assert tuple(window.menu_tabs) == (*tabs, 'screen', 'help')
         assert window.menu_tabs['screen'].right == window.menu_tabs['help'].left
         click(window.menu_tabs['screen'].center)
         assert window.main_rect.right <= window.palette_menu_rect.left

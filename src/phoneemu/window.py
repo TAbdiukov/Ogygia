@@ -315,7 +315,7 @@ class SharedPhoneWindow:
 
     def _emulation_menu_height(self):
         hack_heading = self.HACK_HEADING_HEIGHT if self.spec.hack_options else 0
-        footer = 24 if self.spec.startup_optimizations else 46
+        footer = 24 if 'scale' in self.MENU_NAMES else 15
         return self._emulation_rows_height() + hack_heading + footer
 
     def _keypad_factor(self, scale):
@@ -878,8 +878,11 @@ class SharedPhoneWindow:
         for channel in channels:
             reason = manager.availability(channel.id)
             status = self._interface_status(manager.state(channel.id), reason)
-            labels = [(channel.label, 48 if port_list else 32), (status, 32)]
-            if not port_list and channel.activation_label:
+            if port_list:
+                width = max(width, self.small.size(channel.label)[0] + self.small.size(status)[0] + 64)
+                continue
+            labels = [(channel.label, 32), (status, 32)]
+            if channel.activation_label:
                 labels.append((manager.preparation_label(channel.id), 60))
                 if reason:
                     labels.append((manager.preparation_hint(channel.id), 32))
@@ -899,10 +902,10 @@ class SharedPhoneWindow:
         width = self._interface_menu_width(channels, port_list)
         left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
                    self.screen.get_width() - width - 12)
-        y = 46
+        y = 48
         if port_list:
             for channel in channels:
-                rect = pg.Rect(left + 8, y, width - 16, 40)
+                rect = pg.Rect(left + 8, y, width - 16, 36)
                 self.interface_rows.append((channel.id, 'open', rect))
                 self.interface_items[(channel.id, 'open')] = rect
                 y += 43
@@ -930,7 +933,7 @@ class SharedPhoneWindow:
             self.interface_rows.append(('', 'send_file', rect))
             self.interface_items[('', 'send_file')] = rect
             y += 43
-        footer_height = 8 if port_list else 32
+        footer_height = 32 if channels else 10
         self.interface_menu_rect = pg.Rect(left, 38, width, max(60, y - 38 + footer_height))
         self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
         self.socket_rect.center = self.screen.get_rect().center
@@ -1902,13 +1905,12 @@ class SharedPhoneWindow:
             pg.draw.rect(self.screen, (54, 115, 133) if selected else (65, 78, 94), rect, border_radius=4)
             rendered = self.small.render(text, True, (242, 244, 248))
             self.screen.blit(rendered, rendered.get_rect(center=rect.center))
-        hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice)
-        if not hint and not self.spec.startup_optimizations and not self.spec.hack_options:
-            hint = 'Changes apply immediately.'
-        if hint:
+        if self.scale_editing:
+            hint = self.scale_error or 'Enter to apply · Esc to cancel'
             rendered = self._fit_text(hint, self.menu_rect.width - 32,
                                       (255, 183, 143) if self.scale_error else (178, 192, 209))
-            self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+            self.screen.blit(rendered, rendered.get_rect(bottomleft=(self.menu_rect.left + 16,
+                                                                     self.menu_rect.bottom - 4)))
 
     def _draw_screen_palettes(self):
         pg = self.pg
@@ -2132,7 +2134,7 @@ class SharedPhoneWindow:
         channels = {channel.id: channel for channel in manager.channels} if manager is not None else {}
         names = tuple(self.interface_items)
         footer_error = self.interface_error
-        footer_hint = None if channels else 'Choose a file to send to this phone.'
+        footer_hint = None
         for channel_id, action, rect in self.interface_rows:
             if action == 'send_file':
                 if names.index((channel_id, action)) == self.menu_focus:
@@ -2150,24 +2152,32 @@ class SharedPhoneWindow:
             state = manager.state(channel_id)
             reason = manager.availability(channel_id)
             if action in ('heading', 'open'):
-                if action == 'open' and names.index((channel_id, action)) == self.menu_focus:
-                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-                self.screen.blit(self._fit_text(channel.label, rect.width - (32 if action == 'open' else 16), (242, 244, 248)),
-                                 (rect.left + 8, rect.top))
-                if action == 'open':
-                    arrow = self.small.render('›', True, (238, 242, 249))
-                    self.screen.blit(arrow, (rect.right - 16, rect.top))
                 status = self._interface_status(state, reason)
                 if status == footer_error:
                     footer_error = ""
-                if action == 'heading':
-                    if not reason:
-                        footer_hint = 'Select Off before switching connections.'
-                    elif not footer_hint:
-                        footer_hint = manager.preparation_hint(channel_id)
-                self.screen.blit(self._fit_text(status, rect.width - 16,
-                    (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)),
-                    (rect.left + 8, rect.top + 16))
+                color = (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)
+                if action == 'open':
+                    if names.index((channel_id, action)) == self.menu_focus:
+                        pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                    label = self._fit_text(channel.label, rect.width - 32, (238, 242, 249))
+                    label_rect = label.get_rect(midleft=(rect.left + 8, rect.centery))
+                    arrow = self.small.render('›', True, (238, 242, 249))
+                    arrow_rect = arrow.get_rect(midright=(rect.right - 8, rect.centery))
+                    self.screen.blit(label, label_rect)
+                    self.screen.blit(arrow, arrow_rect)
+                    status_right = arrow_rect.left - 8
+                    status_width = status_right - label_rect.right - 12
+                    if status_width >= self.small.size('…')[0]:
+                        detail = self._fit_text(status, status_width, color)
+                        self.screen.blit(detail, detail.get_rect(midright=(status_right, rect.centery)))
+                    continue
+                self.screen.blit(self._fit_text(channel.label, rect.width - 16, (242, 244, 248)),
+                                 (rect.left + 8, rect.top))
+                if not reason:
+                    footer_hint = 'Select Off before switching connections.'
+                elif not footer_hint:
+                    footer_hint = manager.preparation_hint(channel_id)
+                self.screen.blit(self._fit_text(status, rect.width - 16, color), (rect.left + 8, rect.top + 16))
                 continue
             item = channel_id, action
             selected = state['endpoint'] == action
