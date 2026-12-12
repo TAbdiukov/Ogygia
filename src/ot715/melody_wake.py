@@ -5,6 +5,7 @@ origin owns one audio clock reference after native RF retirement; it neither
 restarts the startup endpoint nor supplies a callback, RX or guest status.
 """
 import struct
+from types import SimpleNamespace
 
 from phoneemu.errors import Trap
 from .dsp_boot_stream import WAKE_RANGES
@@ -20,6 +21,9 @@ START = (0x0437,1,0x1CBA,0,0x04F5,0x1458,0x0200,0xFF)
 WAKE_START = (0x013A,) + START
 SOURCES = (0x03097922,) + tuple(base+2*i for base in (0x03093FA4,0x030979EE) for i in range(4))
 TX_TICKS = 2
+COUNTERS = ('starts', 'controls', 'data_frames', 'scheduled', 'replies',
+            'acknowledgements', 'stops', 'releases', 'cancelled')
+CLEANUP_COUNTS = ('requests', 'enqueued', 'reserved', 'completions', 'generation')
 RANGES = ((0x03C041E6,0x03C04290),(0x03C03492,0x03C034F4),
           (0x03C054DA,0x03C054E6),(0x03CD8CD8,0x03CD8D66),
           (0x03C04574,0x03C046E2),
@@ -67,11 +71,14 @@ def retired_history_ranges(stream):
         return ()
     retired=shutdown.retired_code_ranges()
     box=stream.machine.dsp_mailbox
+    serviced = stream._serviced_count()
     if (stream.phase != 'idle' or stream.inflight is not None or stream.reply_pending is not False
             or stream.allocation is not None
-            or any(type(v) is not int or v != 1 for v in
-                   (stream.starts,stream.controls,stream.stops,stream.releases,stream.cleanup.completions))
-            or stream.acknowledgements+stream.cancelled != 1
+            or serviced < 1 or type(stream.cleanup.completions) is not int
+            or stream.cleanup.completions != stream.starts
+            or any(type(v) is not int or v != serviced for v in
+                   (stream.controls,stream.stops,stream.releases))
+            or stream.acknowledgements+stream.cancelled != serviced
             or box.packet is not None or box.active is not None
             or box.sound_due is not None or box.sound_request is not None):
         _fail('terminal retirement has an unfinished file lifecycle')
@@ -142,9 +149,75 @@ def release_proof(stream):
     return tuple(token[n] for n in ('generation','request','release_count','deadline','stack','allocation'))
 
 
+def _previous_counts(origin):
+    if len(origin) == 3:
+        return 0, 0, 0, 0, 0
+    counts = origin[3]
+    if (type(counts) is not tuple or len(counts) != 5
+            or any(type(value) is not int or value < 0 for value in counts)):
+        _fail('preceding SEQ history has malformed counts')
+    starts, frames, scheduled, acknowledged, discarded = counts
+    if not discarded < starts or not acknowledged <= scheduled <= min(starts - discarded, frames):
+        _fail('preceding SEQ history does not describe retired requests')
+    return counts
+
+
+def _progress(stream, origin):
+    starts, frames, scheduled, acknowledged, discarded = _previous_counts(origin)
+    if type(stream.discarded_before_control) is not int or stream.discarded_before_control != discarded:
+        _fail('current request changed the retired SEQ cancellation count')
+    serviced = starts - discarded
+    prior = (starts, serviced, frames, scheduled, acknowledged, acknowledged,
+             serviced, serviced, serviced - acknowledged)
+    progress = {}
+    for name, count in zip(COUNTERS, prior):
+        value = getattr(stream, name)
+        limit = 8 if name == 'data_frames' else 1
+        if type(value) is not int or not count <= value <= count + limit:
+            _fail('current request counters differ from preceding SEQ history')
+        progress[name] = value - count
+    cleanup = {}
+    for name in CLEANUP_COUNTS:
+        value = getattr(stream.cleanup, name)
+        if type(value) is not int or not starts <= value <= starts + 1:
+            _fail('saved cleanup counters changed')
+        cleanup[name] = value - starts
+    return SimpleNamespace(**progress), SimpleNamespace(**cleanup)
+
+
+def capture_origin(stream, descriptor):
+    """Prove the shutdown sound's origin and a fully retired prior preview."""
+    origin = (stream.guard.radio_transport.copy_generations, release_proof(stream), descriptor)
+    if stream.starts:
+        origin += ((stream.starts, stream.data_frames, stream.scheduled, stream.acknowledgements,
+                    stream.discarded_before_control),)
+    origin_shape(stream, origin)
+    progress, cleanup = _progress(stream, origin)
+    if (stream.wake_origin is not None or stream.phase != 'idle' or stream.inflight is not None
+            or stream.allocation is not None or stream.reply_pending or stream.precontrol_cancel is not None
+            or stream.cleanup.candidate is not None or stream.cleanup.queued or stream.cleanup.inflight is not None
+            or any(vars(progress).values()) or any(vars(cleanup).values())):
+        _fail('preceding SEQ lifecycle has not retired')
+    if stream.starts:
+        request, payload = stream.request_id, stream.payload
+        if (type(request) is not int or not 0 <= request <= 255
+                or type(stream.descriptor) is not bytes or not stream.admits(stream.descriptor)
+                or type(payload) is not bytes or len(payload) % 14 or len(payload) // 14 > stream.data_frames
+                or type(stream.origin) is not int or not 0 <= stream.origin < 504
+                or type(stream.read_cursor) is not int
+                or stream.read_cursor != (stream.origin + len(payload)) % 504):
+            _fail('preceding SEQ preview lacks its original source and consumed ring history')
+        transport = stream.plan().transport_data
+        cancelled = stream.cancelled and stream.cancel_candidate == (stream.starts, request)
+        complete = payload == transport and stream.scheduled and stream.acknowledgements
+        if not transport.startswith(payload) or not (cancelled or complete):
+            _fail('preceding SEQ preview lacks its original completion or cancellation')
+    return origin
+
+
 def origin_shape(stream, origin):
     code(stream,retired=retired_history_ranges(stream))
-    if (type(origin) is not tuple or len(origin) != 3 or type(origin[0]) is not int
+    if (type(origin) is not tuple or len(origin) not in (3, 4) or type(origin[0]) is not int
             or origin[0] != 1 or origin[0] != stream.guard.radio_transport.copy_generations
             or type(origin[1]) is not tuple or len(origin[1]) != 6
             or origin[1] != release_proof(stream)):
@@ -153,14 +226,15 @@ def origin_shape(stream, origin):
     if any(type(v) is not int for v in origin[1][:5]) or (
             type(origin[1][5]) is not tuple or any(type(v) is not int for v in origin[1][5])):
         _fail('retained cancellation requires typed native fields')
+    _previous_counts(origin)
     return plan(stream,origin[2])
 
 
 def validate_start(stream, packet):
-    if not is_start(tuple(packet)) or stream.starts or stream.controls or stream.data_frames:
-        _fail('requires its first exact nine-word later file request')
-    origin=(stream.guard.radio_transport.copy_generations,release_proof(stream),stream.pending_descriptor)
-    result=origin_shape(stream,origin)
+    if not is_start(tuple(packet)):
+        _fail('requires its exact nine-word shutdown file request')
+    origin = capture_origin(stream, stream.pending_descriptor)
+    result = plan(stream, origin[2])
     m,box=stream.machine,stream.machine.dsp_mailbox
     if (tuple(packet) != start_packet(request_id(origin))
             or m.read(0x0307EBA7,1)[0] != request_id(origin)):
@@ -203,9 +277,8 @@ def validate_state(stream):
         successor=((token['request']+1)&255 if type(token) is dict
                    and type(token.get('request')) is int else None)
         owned=(stream.request_id == successor and successor is not None and stream.descriptor == DESCRIPTOR
-               and stream.starts == 1
-               and not stream.stops==stream.releases==stream.cleanup.completions==1
-               and stream.guard.key_sound_stream.prestart_released is not None)
+               and (stream.stops != stream._serviced_count() or stream.releases != stream.stops
+                    or stream.cleanup.completions != stream.starts))
         if (getattr(stream,'wake_epoch',None) is not None or owned
                 or any(compound(p) for p in (stream.inflight,box.packet,box.active))):
             _fail('saved compound has no retained origin')
@@ -213,12 +286,11 @@ def validate_state(stream):
     result=origin_shape(stream,origin)
     box=stream.machine.dsp_mailbox
     request=request_id(origin)
+    progress, cleanup = _progress(stream, origin)
+    owner = (_previous_counts(origin)[0] + 1, request)
     if (stream.descriptor != DESCRIPTOR or type(stream.request_id) is not int or stream.request_id != request
             or stream.phase not in ('idle','started','controlled','reply','acknowledged','stopped','released')
-            or any(type(getattr(stream,n)) is not int or not 0 <= getattr(stream,n) <= 1
-                   for n in ('starts','controls','scheduled','replies','acknowledgements','stops','releases','cancelled'))
-            or type(stream.data_frames) is not int or not 0 <= stream.data_frames <= 8
-            or type(stream.payload) is not bytes or len(stream.payload) != 14*stream.data_frames
+            or type(stream.payload) is not bytes or len(stream.payload) != 14*progress.data_frames
             or not result.transport_data.startswith(stream.payload)
             or stream.playback_ticks != (result.score.duration_us*5200+2_999_999)//3_000_000
             or type(stream.playback_ticks) is not int or type(stream.rendered) is not bool
@@ -226,16 +298,17 @@ def validate_state(stream):
             or stream.output_error is not None and type(stream.output_error) is not str):
         _fail('saved parsed resource, phase or output ownership changed')
     epoch=getattr(stream,'wake_epoch',None)
-    if (stream.controls > stream.starts or stream.stops > stream.starts or stream.releases > stream.stops
-            or stream.acknowledgements+stream.cancelled > stream.starts
-            or stream.data_frames and stream.controls != 1
-            or stream.scheduled != int(stream.data_frames == 8)):
+    if (progress.controls > progress.starts or progress.stops > progress.starts
+            or progress.releases > progress.stops
+            or progress.acknowledgements+progress.cancelled > progress.starts
+            or progress.data_frames and progress.controls != 1
+            or progress.scheduled != int(progress.data_frames == 8)):
         _fail('saved lifecycle counters do not own the retained DATA')
     if (type(stream.origin) is not int or not 0<=stream.origin<504
             or type(stream.read_cursor) is not int
-            or stream.read_cursor!=(stream.origin+14*stream.data_frames)%504):
+            or stream.read_cursor!=(stream.origin+14*progress.data_frames)%504):
         _fail('saved consumed ring cursor changed')
-    if stream.releases:
+    if progress.releases:
         if stream.allocation is not None:
             _fail('saved released allocation remains owned')
     else:
@@ -248,12 +321,12 @@ def validate_state(stream):
         extents=sorted((p,p+n) for p,n in zip(allocation,(16,12,504)))
         if any(a[1]>b[0] for a,b in zip(extents,extents[1:])):
             _fail('saved stream allocations overlap')
-    if stream.scheduled:
+    if progress.scheduled:
         terminal=(0x093C,*struct.unpack('<7H',result.transport_data[-14:]),0x0400)
         delivering=(stream.inflight==terminal and stream.delivered)
         limit=box.ticks+(TX_TICKS if delivering else 0)
         if (type(epoch) is not int or epoch < 0 or epoch > limit
-                or len(stream.payload) != 112 or stream.starts != 1 or stream.controls != 1
+                or len(stream.payload) != 112 or progress.starts != 1 or progress.controls != 1
                 or type(stream.terminal) is not tuple or stream.terminal != terminal
                 or any(type(w) is not int for w in stream.terminal)):
             _fail('saved EOF has no accepted native transport epoch')
@@ -268,47 +341,47 @@ def validate_state(stream):
                 _fail('saved EOF has no pending or published native B7')
     elif epoch is not None or stream.rendered or stream.reply_pending:
         _fail('saved playback precedes accepted complete DATA')
-    _phase(stream)
-    _retained_transfer(stream,result)
+    _phase(stream, progress, cleanup, owner)
+    _retained_transfer(stream, result, progress, cleanup, owner)
 
 
-def _phase(s):
+def _phase(stream, progress, cleanup, owner):
     """A phase owns the accepted transitions, including transient delivery."""
-    c=s.cleanup
-    if (any(type(getattr(c,n)) is not int or not 0<=getattr(c,n)<=1
-            for n in ('requests','enqueued','reserved','completions','generation'))
-            or not c.completions<=c.reserved<=c.enqueued<=c.requests
-            or c.generation> s.starts):
+    if (not cleanup.completions <= cleanup.reserved <= cleanup.enqueued <= cleanup.requests
+            or cleanup.generation > progress.starts):
         _fail('saved cleanup counters changed')
-    started=(s.starts==1 and s.stops==0 and s.releases==0
-             and s.acknowledgements==s.replies==s.cancelled==0)
-    completed=(s.starts==s.controls==s.stops==1 and s.acknowledgements+s.cancelled==1
-               and not s.reply_pending)
-    valid={
-        'idle': (s.starts==0 and s.controls==s.data_frames==s.scheduled==s.stops==s.releases==0
-                 and s.acknowledgements==s.replies==s.cancelled==0 and not s.reply_pending
-                 and s.inflight==start_packet(request_id(s.wake_origin)) and not s.delivered
-                 or completed and s.releases==c.completions==1),
-        'started': started and s.controls==s.data_frames==s.scheduled==0 and not s.reply_pending,
-        'controlled': started and s.controls==1 and s.data_frames<8 and s.scheduled==0 and not s.reply_pending,
-        'reply': started and s.controls==s.scheduled==1 and s.data_frames==8 and s.reply_pending,
-        'acknowledged': (s.starts==s.controls==s.scheduled==s.acknowledgements==s.replies==1
-                         and s.data_frames==8 and s.stops==s.releases==s.cancelled==0
-                         and not s.reply_pending),
-        'stopped': completed and s.releases==0,
-        'released': completed and s.releases==1 and c.completions==0,
-    }.get(s.phase,False)
-    if not valid or s.replies!=s.acknowledgements:
+    started = (progress.starts == 1 and progress.stops == progress.releases == 0
+               and progress.acknowledgements == progress.replies == progress.cancelled == 0)
+    completed = (progress.starts == progress.controls == progress.stops == 1
+                 and progress.acknowledgements + progress.cancelled == 1 and not stream.reply_pending)
+    valid = {
+        'idle': (not any(vars(progress).values()) and not stream.reply_pending
+                 and stream.inflight == start_packet(owner[1]) and not stream.delivered
+                 or completed and progress.releases == cleanup.completions == 1),
+        'started': started and progress.controls == progress.data_frames == progress.scheduled == 0
+                   and not stream.reply_pending,
+        'controlled': started and progress.controls == 1 and progress.data_frames < 8
+                      and progress.scheduled == 0 and not stream.reply_pending,
+        'reply': started and progress.controls == progress.scheduled == 1 and progress.data_frames == 8
+                 and stream.reply_pending,
+        'acknowledged': (progress.starts == progress.controls == progress.scheduled == 1
+                         and progress.acknowledgements == progress.replies == 1
+                         and progress.data_frames == 8 and progress.stops == progress.releases == progress.cancelled == 0
+                         and not stream.reply_pending),
+        'stopped': completed and progress.releases == 0,
+        'released': completed and progress.releases == 1 and cleanup.completions == 0,
+    }.get(stream.phase, False)
+    if not valid or progress.replies != progress.acknowledgements:
         _fail('saved phase does not own its accepted lifecycle')
-    if s.cancel_candidate is not None and (type(s.cancel_candidate) is not tuple
-            or len(s.cancel_candidate)!=2 or any(type(v) is not int for v in s.cancel_candidate)
-            or s.cancel_candidate!=(1,request_id(s.wake_origin))):
+    candidate = stream.cancel_candidate
+    if candidate is not None and (type(candidate) is not tuple or len(candidate) != 2
+                                 or any(type(v) is not int for v in candidate) or candidate != owner):
         _fail('saved cancellation generation changed')
-    if s.cancelled and s.cancel_candidate!=(1,request_id(s.wake_origin)):
+    if progress.cancelled and candidate != owner:
         _fail('saved cancellation has no original callback token')
 
 
-def _retained_transfer(s,result):
+def _retained_transfer(s, result, progress, cleanup, owner):
     packet=s.inflight
     if packet is None:
         return
@@ -320,12 +393,12 @@ def _retained_transfer(s,result):
         _fail('saved transfer requires typed original words and delay')
     done=s.delivered
     strobe=0x0101
-    if packet==start_packet(request_id(s.wake_origin)):
+    if packet==start_packet(owner[1]):
         addresses=SOURCES;strobe=0x0103
-        legal=s.phase==('started' if done else 'idle') and s.starts==int(done)
+        legal=s.phase==('started' if done else 'idle') and progress.starts==int(done)
     elif packet==s.CONTROL:
         addresses=s.CONTROL_SOURCES
-        legal=s.phase==('controlled' if done else 'started') and s.controls==int(done)
+        legal=s.phase==('controlled' if done else 'started') and progress.controls==int(done)
     elif len(packet)==9 and packet[0]==0x093C:
         addresses=s.DATA_SOURCES
         offset=len(s.payload)-(14 if done else 0)
@@ -335,7 +408,7 @@ def _retained_transfer(s,result):
     elif packet==s.STOP:
         addresses=s.CONTROL_SOURCES
         legal=(s.phase=='stopped' if done else s.phase=='acknowledged'
-               or s.phase in ('controlled','reply') and s.cancel_candidate==(1,request_id(s.wake_origin)))
+               or s.phase in ('controlled','reply') and s.cancel_candidate==owner)
     elif packet==s.RELEASE:
         addresses=s.RELEASE_SOURCES
         legal=s.phase in ('released','idle') if done else s.phase=='stopped'
@@ -351,9 +424,9 @@ def _retained_transfer(s,result):
             _fail('saved cleanup lacks its original queue reservation')
         tail=pointer+4 if pointer+10<s.cleanup.QUEUE_END else s.cleanup.QUEUE_BASE
         addresses=(pointer,pointer+2,tail,tail+2,tail+4);strobe=0x0102
-        legal=(s.phase in ('stopped','idle') and s.cleanup.completions==1 if done
-               else s.phase in ('stopped','released') and s.cleanup.reserved==1
-               and s.cleanup.completions==0 and s.cleanup.generation==1)
+        legal=(s.phase in ('stopped','idle') and cleanup.completions==1 if done
+               else s.phase in ('stopped','released') and cleanup.reserved==1
+               and cleanup.completions==0 and cleanup.generation==1)
     else:
         _fail('saved transfer is outside the owned lifecycle')
     if not legal:

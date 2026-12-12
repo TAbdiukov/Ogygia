@@ -14,7 +14,9 @@ from test_ot715_factory_resources import firmware  # noqa: F401
 from test_ot715_dsp_stream_guard import execute_original
 from test_ot715_key_sound_stream import action
 from test_ot715_key_sound_wake_release import wake_release_request,stage_compound
-from test_ot715_melody_stream import request,data_request,ALLOCATION,queue_cleanup,cancel_context
+from test_ot715_melody_stream import (
+    ALLOCATION, active, cancel_context, data_request, queue_cleanup, request, stop_release, transaction,
+)
 
 
 def wake_request(m,g,*,native=False):
@@ -111,6 +113,79 @@ def acknowledge(m,box,model):
     for i in range(2):box.read(box.WINDOW+4*i,2)
     m.cpu.branch(0x5F27);box.read(box.HEADER,2)
     m.cpu.branch(0x6293);box.write(box.CONTROL,2,box.control&0xFDFF)
+
+
+def retire_preview(machine, guard, *, discard_first=False):
+    machine.dsp_mailbox.guard = guard
+    guard.sound_endpoint.started = True
+    guard.sound_endpoint.acknowledgements = 1
+    stream = guard.melody_stream
+    if discard_first:
+        from test_ot715_file_sound_precontrol import cleanup_copy, observed, publish as publish_precontrol
+        box = machine.dsp_mailbox
+        box.sound_cleanup_completions = 1
+        packet = request(machine, stream, repeats=2)
+        publish_precontrol(machine, guard, stream, packet, stream.START_SOURCES)
+        box.advance(2)
+        observed(machine, stream)
+        publish_precontrol(machine, guard, stream, stream.CLEANUP, cleanup_copy(machine, stream))
+        box.advance(2)
+        assert stream.discarded_before_control == 1
+    active(machine, stream, repeats=2, request_id=18 if discard_first else 17)
+    transaction(stream, data_request(machine, stream), stream.DATA_SOURCES)
+    cancel_context(machine)
+    stream.cancel_started(machine.uc, 0x03CD86AA, 2, None)
+    stop_release(machine, stream)
+    transaction(stream, stream.CLEANUP, queue_cleanup(machine, stream))
+    assert stream.phase == 'idle' and stream.cancelled == 1
+    assert stream.starts == stream.cleanup.completions == 1 + int(discard_first)
+
+
+@pytest.mark.parametrize('discard_first', [False, True], ids=['preview', 'prior-state2-cancellation'])
+def test_shutdown_wake_after_retired_preview_keeps_its_own_transport_and_saved_deadline(
+        guarded, tmp_path, discard_first):
+    from ot715.state import dispose
+    from phoneemu.savestates import load_state, save_state
+
+    m, g = guarded
+    retire_preview(m, g, discard_first=discard_first)
+    model, _, box = wake_request(m, g)
+    score_eof(m, g, box, model)
+    assert model.starts == 2 + int(discard_first) and model.controls == 2
+    assert model.data_frames == 9 and model.cancelled == 1
+    assert model.payload == model.plan().transport_data
+    assert box.sound_due == model.wake_epoch + model.playback_ticks
+    model.validate_state()
+
+    origin = model.wake_origin
+    model.wake_origin = origin[:3]
+    with pytest.raises(Trap, match='retired SEQ cancellation count|preceding SEQ history'):
+        model.validate_state()
+    model.wake_origin = origin
+    path = tmp_path / 'shutdown-after-preview.ppst'
+    save_state(m, path)
+    restored = load_state(m, path)
+    try:
+        box = restored.dsp_mailbox
+        stream = box.guard.melody_stream
+        assert stream.wake_origin == origin and stream.data_frames == 9
+        acknowledge(restored, box, stream)
+        audio_action(restored, 8, 6, 3)
+        restored.write(0x03098738, b'\0')
+        publish(restored, box.guard, box, stream.STOP, stream.CONTROL_SOURCES)
+        box.advance(2)
+        audio_action(restored, 0, 6, 0, released=True)
+        restored.write(0x0309870C, bytes(8))
+        publish(restored, box.guard, box, stream.RELEASE, stream.RELEASE_SOURCES)
+        box.advance(2)
+        publish(restored, box.guard, box, stream.CLEANUP, queue_cleanup(restored, stream))
+        box.advance(2)
+        assert stream.phase == 'idle' and stream.wake_origin is None
+        assert stream.stops == stream.releases == 2
+        assert stream.cleanup.completions == 2 + int(discard_first)
+        assert stream.acknowledgements == stream.cancelled == 1
+    finally:
+        dispose(restored)
 
 
 def test_original_wake_and_file_producers_reserve_three_commands_without_restarting_startup(guarded):

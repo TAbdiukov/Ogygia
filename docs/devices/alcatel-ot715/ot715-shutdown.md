@@ -7,6 +7,33 @@ The earlier terminal-protocol evidence below retains its original scope.
 The [realtime frame-boundary repair](ot715-elapsed-frame-boundary.md#shutdown-with-an-unread-frame-cause)
 covers the serial and free-counter waits that can otherwise stall this route.
 
+## Power-off after a ringtone preview
+
+With the original KK188451 image and a local test SIM, a headless replay from
+the Sounds menu focused Circus, let its preview start, then held C to return to
+Home. Original firmware stopped and released the preview and completed its
+signed cleanup after accepting 59 DATA units. A second held C reached the
+reported `key_cancel` trap at `03CD85E4`, board tick 23506.
+
+At that boundary, the Thumb callback in task `1B20` had a new single-pass
+Drum request for the shutdown sound. Its 100-byte reader matched the original
+file, the 504-byte ring was empty, and the three native file and radio clock
+flags and reference count were all zero. The original C cue had already
+cancelled and released before START. The observer treated Drum as an ordinary
+preview because the earlier Circus request had incremented the SEQ counters.
+Ordinary setup expects the radio reference to remain held.
+
+The shutdown setup now accepts a fully retired original preview with a
+matching source, cursor and cleanup history. The subsequent native wake
+still proves the cancelled C request, retired RF ownership, original Drum
+staging and exact three-command START. Its saved phases use counts measured
+from that START while preserving the cumulative SEQ history. Existing wake
+archives with no prior preview keep their original representation.
+
+The repaired replay reached native power-off at `03C0B294`, board tick 29655.
+The emulator supplied only the existing compatibility audio and mailbox model.
+The replay used keypad contacts and a copy of the starting state.
+
 ## VERIFIED OBSERVATION — the reported0129 belongs to shutdown
 
 The external six-MiB image used here has SHA256

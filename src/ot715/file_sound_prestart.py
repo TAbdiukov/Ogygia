@@ -177,12 +177,9 @@ def _pending_wake_setup(stream, token):
     from . import melody_wake
     m = stream.machine
     if (stream is not stream.guard.melody_stream or token['descriptor'] != melody_wake.DESCRIPTOR
-            or stream.starts or stream.controls or stream.data_frames
             or m.read(0x03094FA3, 3) != bytes(3) or m.read(0x0307EB6C, 1) != b'\0'):
         return False
-    origin = (stream.guard.radio_transport.copy_generations,
-              melody_wake.release_proof(stream), token['descriptor'])
-    melody_wake.origin_shape(stream, origin)
+    melody_wake.capture_origin(stream, token['descriptor'])
     _source(stream, token, radio=0)
     return True
 

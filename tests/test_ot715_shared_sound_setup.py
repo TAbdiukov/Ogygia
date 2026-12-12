@@ -194,19 +194,23 @@ def pending_wake_setup(guarded):
     return machine, guard, stream, descriptor, box
 
 
-def test_original_wake_setup_defers_to_its_existing_compound_start_proof(guarded):
+@pytest.mark.parametrize('prior_preview', [False, True], ids=['first', 'after-preview'])
+def test_original_wake_setup_defers_to_its_existing_compound_start_proof(guarded, prior_preview):
     from ot715 import melody_wake
-    from test_ot715_melody_wake import audio_action, publish
+    from test_ot715_melody_wake import audio_action, publish, retire_preview
+    if prior_preview:
+        retire_preview(*guarded)
+    starts_before = int(prior_preview)
     machine, guard, stream, descriptor, box = pending_wake_setup(guarded)
     assert execute_setup(machine) == 'original shared setup returned'
     assert stream.prestart_setup is stream.prestart_cancel is None
     assert stream.prestart_setups == 0 and stream.pending_descriptor == descriptor
-    assert stream.starts == 0 and stream.wake_origin is None
+    assert stream.starts == starts_before and stream.wake_origin is None
     audio_action(machine, 2, 6, 3)
     publish(machine, guard, box, melody_wake.WAKE_START, melody_wake.SOURCES)
-    assert stream.starts == 0 and stream.inflight == melody_wake.WAKE_START
+    assert stream.starts == starts_before and stream.inflight == melody_wake.WAKE_START
     box.advance(2)
-    assert stream.starts == 1 and stream.phase == 'started'
+    assert stream.starts == starts_before + 1 and stream.phase == 'started'
     assert stream.payload == b'' and box.reply is None
 
 
@@ -267,10 +271,9 @@ def test_shared_setup_archive_keeps_key_owner_and_pending_file_separate(guarded,
         dispose(clone)
 
 
-def test_later_balanced_file_history_cannot_borrow_first_wake_setup_origin(guarded):
+def test_later_counts_without_retained_preview_cannot_borrow_wake_setup_origin(guarded):
     machine, _, stream, descriptor, _ = pending_wake_setup(guarded)
-    # Declared balanced prior transport history is insufficient to make a
-    # later request the existing first post-C/RF wake. No packet is invented.
+    # Balanced counters alone do not prove a prior original file preview.
     stream.starts = stream.controls = stream.stops = stream.releases = 1
     stream.acknowledgements = 1
     for name in ('requests', 'enqueued', 'reserved', 'completions', 'generation'):
