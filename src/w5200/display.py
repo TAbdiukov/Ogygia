@@ -57,6 +57,7 @@ class PygameUI(SharedPhoneWindow):
         accessory_row = VIRTUAL_ROWS.index(["VolumeUp", "VolumeDown"])
         spec = PhoneWindowSpec("LG W5200", PhysicalKeyMap, tuple(VIRTUAL_ROWS),
                                LABELS, validate_scale, splash_factory=StartupSplash,
+                               menu_names=('scale', 'numpad', 'secondary', 'allow_any'),
                                device_id='lg-w5200', text_input_supported=True,
                                default_screen_palette='lg-blue',
                                direction_keys=('Up', 'Right', 'Down', 'Left'),

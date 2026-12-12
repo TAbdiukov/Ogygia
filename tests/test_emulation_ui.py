@@ -99,11 +99,11 @@ def test_live_secondary_toggle_keeps_guest_frames_and_reflows_auto(ui):
     ui.resize((1200, 1000))
     original = dict(ui.display.frames)
     assert click(ui, ui.menu_button) == []
-    assert click(ui, ui.menu_rows[0]) == []
+    assert click(ui, ui.menu_items['secondary']) == []
     assert ui.secondary_rect is None
     assert ui.scale == 5
     assert list(ui.host_commands) == [("set_option", "display.show_secondary", False)]
-    assert click(ui, ui.menu_rows[0]) == []
+    assert click(ui, ui.menu_items['secondary']) == []
     assert ui.secondary_rect is not None and ui.scale == 4
     assert ui.display.frames == original
     assert_visible(ui)
@@ -124,6 +124,9 @@ def test_opening_menu_releases_held_controls_and_blocks_phone_and_sim_input(ui):
 
 
 def test_scale_and_numpad_controls_share_column_edges(ui):
+    names = ('scale', 'numpad', 'secondary', 'allow_any', 'rotation', 'state_slot')
+    rows = [ui.menu_items[name] for name in names]
+    assert all(upper.bottom < lower.top for upper, lower in zip(rows, rows[1:]))
     assert ui.scale_auto_rect.left == ui.numpad_original_rect.left
     assert ui.scale_plus_rect.right == ui.numpad_phone_rect.right
     assert ui.scale_plus_rect.right == ui.state_slot_buttons[-1].right
@@ -180,7 +183,7 @@ def test_text_is_opt_in_and_original_mapped_keys_do_not_also_type(ui):
     text(ui, "W")
     assert not ui.host_commands
     click(ui, ui.menu_button)
-    click(ui, ui.menu_rows[2])
+    click(ui, ui.menu_items['allow_any'])
     assert ui.allow_any
     text(ui, "w")
     assert list(ui.host_commands) == [("set_option", "input.allow_any", True)]
