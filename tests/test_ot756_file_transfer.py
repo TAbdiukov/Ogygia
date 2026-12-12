@@ -447,13 +447,49 @@ def test_save_cancels_queued_selection_but_never_archives_active_host_input(host
     path.write_bytes(b'payload')
     h.s.request(path)
     module.before_save(h.m)
-    assert not h.s.busy
+    assert not h.s.busy and h.s.last_result['status'] == 'CANCELLED'
+    assert h.s.progress['stage'] == 'cancelled' and not h.writes and not module.borrowed(h.m)
     start(h)
     with pytest.raises(ValueError, match='Finish sending'):
         module.before_save(h.m)
     h.s.close()
     with pytest.raises(ValueError, match='interrupted'):
         module.NativeFileTransfer(h.m)
+
+
+@pytest.mark.parametrize('during_create', [False, True], ids=['write', 'create'])
+def test_cancel_closes_native_handle_drains_and_restores_without_verification(host, during_create):
+    h = host
+    cpu, memory = deepcopy(vars(h.m.cpu)), dict(h.memory)
+    start(h, bytes(1300))
+    if not during_create:
+        returned(h, handle=3, identity=0x80000677)
+    assert h.s.progress['can_cancel'] and h.s.cancel()
+    assert h.s.progress['cancelling'] and not h.s.cancel()
+    if during_create:
+        returned(h, handle=3, identity=0x80000677)
+    else:
+        returned(h, count=512)
+    assert h.s.active['phase'] == 'close' and h.m.cpu.reg(0) == 3
+    returned(h)
+    returned(h, count=2)
+    assert h.s.active['phase'] == 'flush_sleep' and module.borrowed(h.m)
+    returned(h)
+    drain_idle(h)
+    assert h.s.last_result['status'] == 'CANCELLED' and not h.s.last_result['durable']
+    assert h.s.last_result['accepted'] == (0 if during_create else 512) and h.s.last_result['verified'] == 0
+    assert not h.s.busy and not module.borrowed(h.m) and h.m.halted is None
+    assert cpu == vars(h.m.cpu) and memory == h.memory
+
+
+def test_cancel_after_dispatching_final_write_leaves_verification_running(host):
+    start(host, bytes(512))
+    returned(host, handle=3, identity=0x80000677)
+    assert not host.s.progress['can_cancel'] and not host.s.cancel()
+    returned(host, count=512)
+    returned(host)
+    drain_idle(host)
+    assert host.s.active['phase'] == 'verify_open' and not host.s.cancel()
 
 
 def test_save_refuses_a_stop_handoff_before_the_scratch_borrow(host):
@@ -542,6 +578,19 @@ def test_sleeping_gui_wakes_once_through_original_timer_before_import(sleeping_g
     h.put(0x03002000+20, 2, 1)
     with pytest.raises(Trap, match='GUI timer packet changed'):
         returned(h, result=5)
+
+
+def test_cancel_during_wake_restores_worker_before_retiring_queued_file(sleeping_gui):
+    h = sleeping_gui
+    cpu, memory = deepcopy(vars(h.m.cpu)), dict(h.memory)
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    assert h.s.cancel() and module.borrowed(h.m) and h.s.last_result is None
+    returned(h, result=0x31)
+    assert h.s.last_result['status'] == 'CANCELLED' and h.s.last_result['accepted'] == 0
+    assert not h.s.busy and not module.borrowed(h.m)
+    assert cpu == vars(h.m.cpu) and memory == h.memory
 
 
 @pytest.mark.parametrize('alteration', ('unproven-wait', 'bad-timer-id', 'gui-ran'))

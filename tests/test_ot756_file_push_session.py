@@ -61,6 +61,37 @@ def test_selected_path_reaches_backend_and_receipt_reaches_notice(
     assert ui.transfers[-1]['stage'] == ('done' if outcome == 'PASS' else 'error')
 
 
+def test_cancel_action_publishes_a_queued_receipt_and_leaves_the_phone_running(monkeypatch, tmp_path):
+    machine, _, ui, calls, settings = window_fixture(
+        monkeypatch, tmp_path, ['send_file_requested', 'cancel_file_transfer_requested', None])
+    selected = tmp_path/'Photo.jpg'
+    ui.take_file_path = lambda: selected
+    receipt = dict(status='CANCELLED', path='/UD/PHO/IMA/Photo.JPG', error=None,
+                   detail=file_transfer.CANCELLED_BEFORE_OPEN)
+
+    class Transfer:
+        last_result = None
+        busy = True
+        progress = dict(filename=selected.name, stage='waiting', active=True, can_cancel=True)
+
+        def __init__(self, owner): assert owner is machine
+        def request(self, path): assert path == selected
+        def after_run(self, result): return result
+        def close(self): pass
+
+        def cancel(self):
+            self.last_result = receipt
+            self.busy = False
+            self.progress = dict(self.progress, stage='cancelled', active=False, can_cancel=False)
+            return True
+
+    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    _, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
+    assert result == 'window_closed' and status == 0 and calls == [('old', 1)]*3
+    assert ui.notices.count(receipt['detail']) == 1 and report['file_transfers'] == [receipt]
+    assert ui.transfers[-1]['stage'] == 'cancelled'
+
+
 @pytest.mark.parametrize('failed', (False, True))
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
 def test_transfer_owner_retires_only_after_successful_replacement(monkeypatch, tmp_path, failed, action):

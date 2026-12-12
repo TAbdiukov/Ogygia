@@ -208,6 +208,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                 machine.trace('host', 'window_action_failed', action=action, reason=reason)
                             except Exception:
                                 pass
+                    elif action == 'cancel_file_transfer_requested':
+                        transfer.cancel()
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)

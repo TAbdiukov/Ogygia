@@ -5,6 +5,10 @@ from .errors import Trap
 from .host_actions import show_action_error
 
 
+CANCELLED_BEFORE_OPEN = 'Transfer cancelled before opening a file on the phone.'
+CANCELLED_AFTER_OPEN = 'Transfer cancelled. An incomplete file may remain on the phone.'
+
+
 def read_phone_file(source, maximum):
     """Read bounded input once and preserve its bytes for native verification."""
     stem = source.stem
@@ -87,13 +91,23 @@ class FileTransferSession:
         if self.busy:
             self.display_error = dict(self.backend.progress or {})
             self.display_error.update(stage='error', active=False, rejected=False,
+                can_cancel=False, cancelling=False,
                 error='Transfer stopped. Reboot the phone or load a state before trying again. ' + reason)
             self.present()
+
+    def cancel(self):
+        if self.backend is not None and self.display_error is None:
+            self.backend.cancel()
+            self._publish_progress()
 
     def after_run(self, result):
         if self.backend is None:
             return result
         result = self.backend.after_run(result)
+        self._publish_progress()
+        return result
+
+    def _publish_progress(self):
         self.present()
         receipt = self.backend.last_result
         if receipt is not None and receipt is not self.last_receipt:
@@ -101,12 +115,13 @@ class FileTransferSession:
             self.receipts.append(receipt)
             if receipt['status'] == 'PASS':
                 notice = self.success_notice(receipt)
+            elif receipt['status'] == 'CANCELLED':
+                notice = receipt['detail']
             else:
                 notice = receipt['error']
                 if receipt.get('rejected'):
                     notice = 'Phone rejection: ' + notice
             self.ui.set_notice(notice, timeout=None)
-        return result
 
     def close(self):
         if self.backend is not None:

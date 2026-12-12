@@ -1,9 +1,11 @@
 # Send files to the OT-715
 
-Leave the phone at Home or the **Insert SIM** screen. Choose
-**Interfacing → Send file to phone…**, select a file, and wait for **Saved and
-verified**. Writable persistent NVRAM is required. Use an explicit
-`--nvram` path if you change capture directories between launches.
+Choose **Interfacing → Send file to phone…** and select a file. The request
+stays queued while the phone is on another screen. Return to Home or
+**Insert SIM** and sending starts automatically when storage is ready. Wait for
+**Saved and verified** to confirm the transfer. Writable persistent NVRAM is
+required. Use an explicit `--nvram` path if you change capture directories
+between launches.
 
 | File extensions | Native destination |
 | --- | --- |
@@ -20,8 +22,11 @@ Playback and display depend on the file contents and emulator media support.
 
 The shared panel shows bytes accepted by the firmware, storage work,
 and exact readback. **Hide** keeps the transfer running. Select its
-status on the emulator window to reopen it. A rejected or interrupted write can
-leave a partial file. Reboot or state load retires the in-flight transfer.
+status on the emulator window to reopen it. **Cancel** drops a queued request
+or stops an active send before the final write is issued. The emulator waits
+for a safe native return, closes any open file and drains storage. A partial
+file can remain. Final storage and readback run to completion once the final
+write has been issued. Reboot or state load retires the in-flight transfer.
 
 ## Native behavior and host policy
 
@@ -60,10 +65,12 @@ Set `OT715_FIRMWARE` to the external KK188451 image and run:
 python -m pytest -p no:faulthandler -q tests/test_ot715_file_transfer.py
 ```
 
-The firmware regression cold-boots Home, imports a multi-chunk SEQ, checks the
-native duplicate-name rejection, then boots another guest on the same NOR
-backing file and verifies that file's ID, bytes and EOF from no-SIM standby.
-The regression uses the original external image for both boots.
+The firmware regression cold-boots Home, queues a multi-chunk SEQ from the
+carousel and checks that it waits there. It cancels one queued request and
+lets another complete after returning to Home. It also checks duplicate-name
+rejection and cancellation during a native write. Another guest boots on the
+same NOR file and verifies the exact complete and partial files from no-SIM
+standby. The regression uses the original external image for both boots.
 
 A separate headless replay of the same 1,032-byte SEQ used native keypad
 contacts to open **My setup → Sounds**. The original list contained 47 entries

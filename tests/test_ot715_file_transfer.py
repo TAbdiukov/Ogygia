@@ -7,7 +7,7 @@ import pytest
 from unicorn import UC_HOOK_CODE
 
 from ot715.display_views import native_view_id
-from ot715.file_transfer import NativeFileTransfer, READ
+from ot715.file_transfer import CHUNK, MAX_WAIT, NativeFileTransfer, READ
 from ot715.machine import OT715Machine
 from ot715.melody_resources import MelodyResources
 from ot715.profile import OT715Profile
@@ -15,15 +15,15 @@ from ot715.startup_settings import arm
 from ot715.state import dispose
 
 
-def run_until(machine, condition, limit):
-    for _ in range(limit // 32):
+def run_until(machine, condition, limit, *, step=32):
+    for _ in range(limit // step):
         if condition():
             return
-        assert machine.run(32) == 'budget_exhausted'
+        assert machine.run(step) == 'budget_exhausted'
     assert condition(), f'Condition unmet at quantum {machine.quanta:#x}'
 
 
-def test_native_media_transfer_rejects_duplicate_and_persists_through_cold_boot(tmp_path):
+def test_native_media_transfer_waits_cancels_and_persists_through_cold_boot(tmp_path):
     image = os.environ.get('OT715_FIRMWARE')
     if not image:
         pytest.skip('Set OT715_FIRMWARE to the external KK188451 raw image')
@@ -47,7 +47,22 @@ def test_native_media_transfer_rejects_duplicate_and_persists_through_cold_boot(
     writer = boot('writer', sim=True)
     try:
         transfer = NativeFileTransfer(writer)
+        assert writer.keypad.press('select')
+        run_until(writer, lambda: native_view_id(writer, visible=True) == 0xC5, 2048)
+        writer.keypad.release('select')
         transfer.request(source)
+        assert writer.run(MAX_WAIT + 32) == 'budget_exhausted'
+        assert transfer.busy and transfer.work is None and transfer.last_result is None
+        assert transfer.progress['can_cancel'] and 'Return to Home' in transfer.progress['detail']
+        assert transfer.cancel()
+        assert transfer.last_result['status'] == 'CANCELLED' and transfer.last_result['accepted'] == 0
+
+        # Requeue the same selection while the menu is still open. A native
+        # keypad contact brings it back to Home and starts the queued file.
+        transfer.request(source)
+        assert writer.keypad.press('back')
+        run_until(writer, lambda: native_view_id(writer, visible=True) == 0x19, 2048)
+        writer.keypad.release('back')
         stages = set()
         while transfer.busy:
             stages.add(transfer.progress['stage'])
@@ -65,6 +80,18 @@ def test_native_media_transfer_rejects_duplicate_and_persists_through_cold_boot(
         duplicate = transfer.last_result
         assert duplicate['status'] == 'FAIL' and duplicate['rejected'], duplicate
         assert duplicate['accepted'] == 0 and 'already exists' in duplicate['error']
+
+        partial = tmp_path / 'Interrupted.seq'
+        partial.write_bytes(payload)
+        transfer.request(partial)
+        run_until(writer, lambda: transfer.progress['stage'] == 'sending', 10000, step=1)
+        assert transfer.progress['accepted'] == 0 and transfer.cancel()
+        assert transfer.progress['cancelling'] and not transfer.cancel()
+        run_until(writer, lambda: not transfer.busy, 10000)
+        cancelled = transfer.last_result
+        assert cancelled['status'] == 'CANCELLED' and not cancelled['durable']
+        assert cancelled['accepted'] == CHUNK and cancelled['verified'] == 0
+        partial.write_bytes(payload[:CHUNK])
     finally:
         dispose(writer)
 
@@ -82,6 +109,11 @@ def test_native_media_transfer_rejects_duplicate_and_persists_through_cold_boot(
         assert reopened['verified'] == len(payload) and reopened['verification_complete']
         assert len(native_reads) > 2 and set(native_reads) == {2}
         assert reopened['sha256'] == receipt['sha256']
+
+        transfer.verify_existing(partial)
+        run_until(reader, lambda: not transfer.busy, 10000)
+        assert transfer.last_result['status'] == 'PASS'
+        assert transfer.last_result['verified'] == CHUNK and transfer.last_result['verification_complete']
     finally:
         dispose(reader)
     assert image.read_bytes() == image_bytes

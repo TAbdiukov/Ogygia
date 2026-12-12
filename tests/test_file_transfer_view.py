@@ -135,6 +135,27 @@ def test_dialog_keyboard_controls_consume_keyup_and_text_after_hiding(ui, key_na
     assert not panel.visible and ui.machine.contact_calls == [] and queued(ui) == ''
 
 
+@pytest.mark.parametrize('keyboard', [False, True], ids=['mouse', 'tab-and-enter'])
+def test_cancel_button_routes_one_host_action_and_disabled_cancel_does_nothing(ui, keyboard):
+    panel = update(ui, can_cancel=True)
+    if keyboard:
+        for key in (ui.pg.K_TAB, ui.pg.K_RETURN):
+            post(ui, ui.pg.KEYDOWN, key=key)
+            post(ui, ui.pg.KEYUP, key=key)
+        assert ui.pump()
+    else:
+        click(ui, panel.cancel_rect.center)
+    assert ui.take_action() == 'cancel_file_transfer_requested'
+    assert ui.take_action() is None and panel.visible and ui.machine.contact_calls == []
+
+    update(ui, stage='cleanup', cancelling=True, can_cancel=False)
+    assert panel.progress.title == 'Cancelling transfer'
+    click(ui, panel.cancel_rect.center)
+    assert ui.take_action() is None
+    update(ui, stage='cancelled', active=False)
+    assert panel.progress.title == 'Transfer cancelled' and not panel.progress.can_cancel
+
+
 def test_panel_is_modeless_for_phone_keyboard_and_host_menus(ui):
     panel = update(ui)
     post(ui, ui.pg.KEYDOWN, key=ui.pg.K_UP, scancode=ui.pg.KSCAN_UP, unicode='')

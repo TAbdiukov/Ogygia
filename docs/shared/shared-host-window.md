@@ -85,9 +85,11 @@ See the [OT-715 file transfer](../devices/alcatel-ot715/file-transfer.md) and
 Its byte bars and stage checklist display device-supplied facts; drawing it
 does not read guest memory, call firmware, poll a native queue or advance time.
 Active cards can be hidden and reopened from the host status area without
-cancelling the transfer. The card handles its own input before handset mapping,
-including paired key releases, and preserves phone controls outside it.
-Terminal failures stay visible with their reason and a Dismiss action. Java
+cancelling the transfer. **Cancel** is available while the device can drop a
+queued request or stop at a safe native return. The card shows cancellation
+separately from success and failure. The card handles its own input before
+handset mapping, including paired key releases, and preserves phone controls
+outside it. Terminal results stay visible with a **Dismiss** action. Java
 request acceptance alone never marks the installation step complete.
 
 The [OT-208 adapter](../devices/alcatel-ot208/shared-host-window.md) presents its

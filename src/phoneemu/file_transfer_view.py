@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 
 
-STAGES = ('waiting', 'sending', 'cleanup', 'verifying', 'installing', 'done', 'error')
+STAGES = ('waiting', 'sending', 'cleanup', 'verifying', 'installing', 'done', 'cancelled', 'error')
+TERMINAL = ('done', 'cancelled', 'error')
 ALIASES = {'processing': 'cleanup', 'verification': 'verifying', 'install': 'installing',
            'complete': 'done', 'failed': 'error', 'rejected': 'error',
            'send': 'sending', 'verify': 'verifying', 'storage': 'cleanup'}
@@ -30,6 +31,8 @@ class TransferView:
     installation_accepted: bool
     installed: bool
     active: bool
+    can_cancel: bool
+    cancelling: bool
     detail: str
     error: str
     rejected: bool
@@ -48,6 +51,8 @@ class TransferView:
         commits = progress.get('storage_commits')
         done = progress.get('completed', ())
         completed = tuple(ALIASES.get(item, item) for item in done if isinstance(item, str)) if isinstance(done, (list, tuple)) else ()
+        active = progress.get('active', stage not in TERMINAL) is True
+        cancelling = active and progress.get('cancelling') is True
         return cls(filename, size, stage,
             _count(progress.get('accepted', progress.get('accepted_bytes', 0))),
             _count(progress.get('verified', progress.get('verified_bytes', 0))),
@@ -56,7 +61,7 @@ class TransferView:
             progress.get('java') is True or filename.lower().endswith('.jar'),
             progress.get('java_install_requested') is True, progress.get('installation_accepted') is True,
             progress.get('installed') is True,
-            progress.get('active', stage not in ('done', 'error')) is True,
+            active, active and not cancelling and progress.get('can_cancel') is True, cancelling,
             _text(progress.get('detail')), _text(progress.get('error')),
             progress.get('rejected') is True or raw_stage == 'rejected',
             progress.get('verification_complete') is True, completed,
@@ -64,6 +69,10 @@ class TransferView:
 
     @property
     def title(self):
+        if self.cancelling:
+            return 'Cancelling transfer'
+        if self.stage == 'cancelled':
+            return 'Transfer cancelled'
         if self.stage == 'error':
             return 'Phone rejected this file' if self.rejected else 'Transfer could not finish'
         if self.installed:
@@ -96,6 +105,7 @@ class TransferView:
                 'verifying': 'Reading the file back through the phone and checking its contents.',
                 'installing': 'The phone must accept the original installation request.',
                 'done': 'The phone saved the file and its contents were verified.' if self.durable else 'Waiting for storage confirmation.',
+                'cancelled': 'Sending stopped.',
                 'error': 'The phone could not accept this transfer.'}[self.stage]
 
     @property
@@ -135,6 +145,10 @@ class TransferView:
 
     @property
     def compact_status(self):
+        if self.cancelling:
+            return 'Cancelling'
+        if self.stage == 'cancelled':
+            return 'Cancelled'
         if self.stage == 'error':
             return 'Transfer issue'
         if self.storage_status is not None:
@@ -165,26 +179,31 @@ class FileTransferPanel:
         self.progress = None
         self.visible = False
         self.focused = False
-        self.rect = self.dismiss_rect = self.reopen_rect = None
+        self.cancel_focused = False
+        self.rect = self.dismiss_rect = self.cancel_rect = self.reopen_rect = None
 
     def update(self, progress):
         if progress is None:
             changed = self.progress is not None
-            self.progress, self.visible, self.focused = None, False, False
+            self.progress = None
+            self.dismiss()
             return changed
         current = TransferView.from_progress(progress)
         previous = self.progress
         changed = current != previous
         if previous is None or current.identity != previous.identity or (
-                current.stage in ('done', 'error') and current != previous) or (
-                previous.stage in ('done', 'error') and current.stage in ('waiting', 'sending')) or (
+                current.stage in TERMINAL and current != previous) or (
+                previous.stage in TERMINAL and current.stage in ('waiting', 'sending')) or (
                 current.installed and not previous.installed):
             self.visible, self.focused = True, True
+            self.cancel_focused = False
+        if not current.can_cancel:
+            self.cancel_focused = False
         self.progress = current
         return changed
 
     def dismiss(self):
-        self.visible = self.focused = False
+        self.visible = self.focused = self.cancel_focused = False
 
     def layout(self, window):
         pg, screen = window.pg, window.screen
@@ -192,6 +211,7 @@ class FileTransferPanel:
         height = min(420, screen.get_height()-66)
         self.rect = pg.Rect((screen.get_width()-width)//2, 48, width, height)
         self.dismiss_rect = pg.Rect(self.rect.right-112, self.rect.bottom-47, 94, 30)
+        self.cancel_rect = self.dismiss_rect.move(-104, 0)
         self.reopen_rect = pg.Rect(screen.get_width()-232, window.status_rect.top-2, 212, 36)
 
     @staticmethod
@@ -269,6 +289,8 @@ class FileTransferPanel:
                 pg.draw.rect(screen, color, slot, 1 if status in ('active', 'error') else 0, border_radius=4)
             if view.stage == 'error':
                 label = 'Rejected by the phone' if view.rejected else 'Transfer stopped'
+            elif view.stage == 'cancelled':
+                label = 'Sending stopped'
             elif view.storage_status is not None:
                 label = view.storage_status
             elif view.installed:
@@ -302,11 +324,17 @@ class FileTransferPanel:
             screen.blit(window.small.render(line, True, (237, 179, 174) if view.stage == 'error' else (194, 210, 223)),
                         (rect.left+20, y))
             y += 20
-        footer = 'Reboot the phone to interrupt.' if view.active else 'The phone stays open.'
-        screen.blit(window._fit_text(footer, rect.width-146, (153, 175, 192)), (rect.left+20, rect.bottom-40))
-        pg.draw.rect(screen, (57, 79, 94), self.dismiss_rect, border_radius=6)
-        if self.focused:
-            pg.draw.rect(screen, (150, 199, 204), self.dismiss_rect, 1, border_radius=6)
         label = 'Hide' if view.active or view.stage == 'installing' else 'Dismiss'
-        text = window.small.render(label, True, (241, 248, 250))
-        screen.blit(text, text.get_rect(center=self.dismiss_rect.center))
+        self._draw_button(window, self.dismiss_rect, label, self.focused and not self.cancel_focused)
+        if view.active:
+            self._draw_button(window, self.cancel_rect, 'Cancel', self.focused and self.cancel_focused,
+                              enabled=view.can_cancel)
+
+    @staticmethod
+    def _draw_button(window, rect, label, focused, *, enabled=True):
+        pg, screen = window.pg, window.screen
+        pg.draw.rect(screen, (57, 79, 94) if enabled else (41, 54, 68), rect, border_radius=6)
+        if focused:
+            pg.draw.rect(screen, (150, 199, 204), rect, 1, border_radius=6)
+        text = window.small.render(label, True, (241, 248, 250) if enabled else (151, 168, 181))
+        screen.blit(text, text.get_rect(center=rect.center))

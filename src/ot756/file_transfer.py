@@ -13,7 +13,7 @@ from weakref import WeakKeyDictionary, ref
 
 from unicorn import UC_HOOK_CODE
 from phoneemu.errors import Trap
-from phoneemu.file_transfer import check_source, read_phone_file
+from phoneemu.file_transfer import CANCELLED_AFTER_OPEN, CANCELLED_BEFORE_OPEN, check_source, read_phone_file
 from .native_at import architecture
 from .firmware import IMAGE_SHA256
 from .gui_wake import (COPIED_TIMER_CODE, GUI_CHANNEL, GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS,
@@ -86,7 +86,8 @@ def before_save(machine):
     if owner is not None:
         if owner._handoff is not None or owner._java_workflow is not None:
             raise ValueError('Finish sending the file before saving, or reboot the phone')
-        owner.cancel_pending()
+        if owner.requested is not None:
+            owner._cancel_queued()
 
 
 def prepare_file(path):
@@ -143,6 +144,18 @@ class NativeFileTransfer:
                 or self._java_workflow is not None)
 
     @property
+    def can_cancel(self):
+        if self._handoff is not None or self._java_workflow is not None or self.machine.halted is not None:
+            return False
+        work = self.active
+        if work is None:
+            return self.requested is not None
+        if work.get('cancel_requested'):
+            return False
+        return (work['phase'] in ('gui_wake', 'create')
+                or work['phase'] == 'write' and len(work['request']['payload']) - work['offset'] > CHUNK)
+
+    @property
     def progress(self):
         """Presentation facts sampled from existing work, without guest reads."""
         request = self._display_request
@@ -155,7 +168,8 @@ class NativeFileTransfer:
         row = dict(transfer_id=request['transfer_id'], filename=request['filename'], size=size,
                    accepted=0, verified=0, verification_complete=False, durable=False,
                    java=request['media'] == 36, java_install_requested=False, installed=False,
-                   active=self.busy, stage='waiting', detail='Waiting for a safe phone task boundary.',
+                   active=self.busy, can_cancel=self.can_cancel, stage='waiting',
+                   detail='Waiting for a safe phone task boundary.',
                    error=None, rejected=False, completed=[])
         if receipt:
             row.update({key: receipt[key] for key in ('accepted', 'verified', 'verification_complete',
@@ -206,16 +220,23 @@ class NativeFileTransfer:
             if w.get('error'):
                 row.update(rejected=w.get('rejected', False),
                            detail=w['error']+' The phone is closing the file and finishing storage cleanup.')
+            if w.get('cancel_requested'):
+                row['cancelling'] = True
+                if phase in ('gui_wake', 'create', 'write'):
+                    row['detail'] = 'Waiting for the current phone call to return.'
         elif workflow is None and receipt:
-            row.update(stage='done' if receipt['status'] == 'PASS' else 'error', active=False,
-                       detail=(receipt.get('error') or 'The file could not be confirmed.'
-                               if receipt['status'] != 'PASS' else
-                               "Open JBlend's All view to run the installed app." if receipt.get('installed') else
-                               'The file was saved and its original bytes were verified.'))
+            if receipt['status'] == 'CANCELLED':
+                row.update(stage='cancelled', active=False, detail=receipt['detail'])
+            else:
+                row.update(stage='done' if receipt['status'] == 'PASS' else 'error', active=False,
+                           detail=(receipt.get('error') or 'The file could not be confirmed.'
+                                   if receipt['status'] != 'PASS' else
+                                   "Open JBlend's All view to run the installed app." if receipt.get('installed') else
+                                   'The file was saved and its original bytes were verified.'))
         elif self.requested is not None and self.requested['wake_timer_id'] is not None:
             row['detail'] = 'Waiting for the phone to receive its wake timer.'
         if self.machine.halted is not None and self.busy:
-            row.update(stage='error', active=False, error=str(self.machine.halted),
+            row.update(stage='error', active=False, can_cancel=False, cancelling=False, error=str(self.machine.halted),
                        detail='Reboot the phone or load a state before trying again.')
         return row
 
@@ -262,15 +283,24 @@ class NativeFileTransfer:
                 operation='verify-existing' if verify_only else 'import',
                 policy='host native-API import; firmware owns filesystem and NOR')
 
-    def cancel_pending(self):
-        if self.requested is not None and self.active is None:
-            if self._java_workflow is not None:
-                raise ValueError('Finish installing the app before saving, or reboot the phone')
-            self.last_result = dict(status='FAIL', path=self.requested['path'],
-                size=len(self.requested['payload']), accepted=0, verified=0, durable=False,
-                verification_complete=False, rejected=False,
-                error='Sending was cancelled before the phone opened a file.')
-            self.requested = None
+    def cancel(self):
+        if not self.can_cancel:
+            return False
+        if self.active is None:
+            self._cancel_queued()
+        else:
+            self.active['cancel_requested'] = True
+        return True
+
+    def _cancel_queued(self):
+        request, self.requested = self.requested, None
+        row = dict(status='CANCELLED', path=request['path'], size=len(request['payload']),
+                   sha256=request['sha256'], accepted=0, verified=0, durable=False,
+                   verification_complete=False, rejected=False, error=None, detail=CANCELLED_BEFORE_OPEN,
+                   operation='verify-existing' if request['verify_only'] else 'import')
+        self.last_result = row
+        self.recent.append(row)
+        self.machine.trace('host', 'file_transfer_finished', **row)
 
     def _read(self, address, size):
         if (type(address) is not int or type(size) is not int or not 0 < size <= 0x100000
@@ -630,21 +660,26 @@ class NativeFileTransfer:
         self.requested['wake_timer_id'] = timer_id
         m.trace('host', 'file_transfer_gui_wake', timer_id=timer_id,
                 full_cpu_restored=True, path=self.requested['path'])
+        if w.get('cancel_requested'):
+            self._cancel_queued()
 
     def _finish(self, error=None):
         w, m = self.active, self.machine
         self._restore_call()
-        row = dict(status='FAIL' if error else 'PASS', path=w['request']['path'],
+        cancelled = not error and w.get('cancel_requested')
+        row = dict(status='FAIL' if error else 'CANCELLED' if cancelled else 'PASS', path=w['request']['path'],
                    size=len(w['request']['payload']), sha256=w['request']['sha256'],
                    file_id=w.get('file_id'), verified=w['verified'], error=error,
                    full_cpu_restored=True, native_call_opportunities=m.quanta-w['started'],
                    native_irq_entries=m.irq_entries-w['irqs'], policy='host native-API import')
         row.update(operation='verify-existing' if w['request']['verify_only'] else 'import',
-                   durable=not error or w.get('storage_verified', False),
+                   durable=not (error or cancelled) or w.get('storage_verified', False),
                    native_flush_history=w['flush_history'],
                    accepted=w['offset']+w.get('accepted_partial', 0),
                    verification_complete=w.get('verification_complete', False),
                    rejected=w.get('rejected', False), native_error=w.get('native_error'))
+        if cancelled:
+            row['detail'] = CANCELLED_AFTER_OPEN
         package = w['request'].get('java_package')
         if package is not None:
             row.update(java_install_requested=w.get('java_install_requested', False),
@@ -727,7 +762,10 @@ class NativeFileTransfer:
             w['handle'], w['file_id'] = self._read(s+128, 1)[0], self._word(s+132)
             if w['handle'] >= 20 or w['file_id'] in (0, 0xFFFFFFFF):
                 self._fail('Native file creator returned an invalid handle/identity')
-            self._next_write()
+            if w.get('cancel_requested'):
+                self._call('close', CLOSE, (w['handle'],))
+            else:
+                self._next_write()
         elif phase == 'write':
             count = min(CHUNK, len(w['request']['payload'])-w['offset'])
             actual = self._word(s+136)
@@ -738,13 +776,13 @@ class NativeFileTransfer:
                 self._call('error_close', CLOSE, (w['handle'],))
                 return
             w['offset'] += actual
-            if w['offset'] == len(w['request']['payload']):
+            if w.get('cancel_requested') or w['offset'] == len(w['request']['payload']):
                 self._call('close', CLOSE, (w['handle'],))
             else:
                 self._next_write()
         elif phase == 'close':
             w['handle'] = None
-            self._begin_flush('verify_open')
+            self._begin_flush('finish' if w.get('cancel_requested') else 'verify_open')
         elif phase == 'flush_query':
             busy = self._read(s+136, 1)[0]
             if busy not in (0, 1, 2, 3):
@@ -766,7 +804,7 @@ class NativeFileTransfer:
                 if following == 'verify_open':
                     self._begin_verify()
                 elif (following == 'finish' and w['request']['media'] == 36
-                      and not w['request']['verify_only']):
+                      and not w['request']['verify_only'] and not w.get('cancel_requested')):
                     w['storage_verified'] = True
                     try:
                         w['java_channel'] = self._java_ready()

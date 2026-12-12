@@ -302,6 +302,7 @@ def test_waiting_java_workflow_is_busy_but_close_drops_only_host_presentation(ja
     observer = stage_jar(h)
     producer_return(h)
     assert h.s.busy and not module.borrowed(h.m)
+    assert not h.s.progress['can_cancel'] and not h.s.cancel()
     with pytest.raises(ValueError, match='Wait for the current'):
         h.s.request(h.root/'LocalGame.jar')
     with pytest.raises(ValueError, match='Finish sending'):

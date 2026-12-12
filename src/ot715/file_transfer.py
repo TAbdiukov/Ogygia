@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from phoneemu.errors import Trap
-from phoneemu.file_transfer import check_source, read_phone_file
+from phoneemu.file_transfer import CANCELLED_AFTER_OPEN, CANCELLED_BEFORE_OPEN, check_source, read_phone_file
 from phoneemu.savestates import export_context
 
 from .resources import FLASH_BASE
@@ -31,6 +31,8 @@ PATH, HANDLE, VALUE, BUFFER = 0, 0x48, 0x4C, 0x80
 MAX_BYTES = 1024 * 1024 - 1
 MAX_WAIT, MAX_WORK = 8192, 65536
 STANDBY_VIEWS = (0x0008, 0x0019)
+WAIT_STANDBY = 'Return to Home or Insert SIM. Sending starts automatically when storage is ready.'
+WAIT_BOUNDARY = 'Waiting for a safe phone task boundary.'
 FORMATS = {
     '.imy': 'MELO', '.ial': 'MELO', '.seq': 'MELO', '.vox': 'MELO',
     '.pic': 'ICO', '.ani': 'ANI',
@@ -63,6 +65,7 @@ class NativeFileTransfer:
         self.hooks = ()
         self.timer_id = None
         self._progress = None
+        self._cancel_requested = False
         self.sequence = 0
         machine.file_transfer = self
 
@@ -82,7 +85,6 @@ class NativeFileTransfer:
 
     def _queue(self, path, *, verify_only):
         from .display import GUI_IMAGE_SHA256
-        from .display_views import native_view_id
 
         m = self.machine
         if self.busy:
@@ -91,8 +93,6 @@ class NativeFileTransfer:
             raise ValueError('Sending files requires the supported OT-715 KK188451 firmware')
         if m.flash.read_only or m.flash.path is None or not m.flash.writable_ranges:
             raise ValueError('Sending a file requires writable persistent phone storage')
-        if native_view_id(m, visible=True) not in STANDBY_VIEWS or m.read(FS_READY, 1) != b'\x01':
-            raise ValueError('Return to the phone’s standby screen before sending a file')
         source = Path(path)
         suffix = source.suffix.lower()
         folder = FORMATS.get(suffix)
@@ -103,15 +103,34 @@ class NativeFileTransfer:
         self._check_code()
         self.sequence += 1
         self.last_result = self.timer_id = self.file_id = None
+        self._cancel_requested = False
+        ready = self._ready()
         self.pending = dict(path=f'/user_data/{folder}/{source.stem}{suffix.upper()}',
-                            payload=payload, queued=m.quanta, verify_only=verify_only)
+                            payload=payload, ready_since=m.quanta if ready else None, verify_only=verify_only)
         self._progress = dict(transfer_id=self.sequence, filename=source.name, size=len(payload),
-            stage='waiting', detail='Waiting for a safe phone task boundary.', accepted=0,
+            stage='waiting', detail=WAIT_BOUNDARY if ready else WAIT_STANDBY, accepted=0, can_cancel=True,
             verified=0, verification_complete=False, durable=False, completed=[])
         self.hooks = (m._code_hook(self._boundary, GUI_IDLE),
                       m._code_hook(self._boundary, GUI_RECEIVED),
                       m._code_hook(self._wake_boundary, WAIT_RETURN))
         m.trace('host', 'file_transfer_queued', path=self.pending['path'], size=len(payload))
+
+    def _ready(self):
+        from .display_views import native_view_id
+
+        return (self.machine.read(FS_READY, 1) == b'\x01'
+                and native_view_id(self.machine, visible=True) in STANDBY_VIEWS)
+
+    def cancel(self):
+        if not self.busy or not self._progress.get('can_cancel'):
+            return False
+        if self.pending is not None and self.wake is None:
+            self._finish(self.pending, None, cancelled=CANCELLED_BEFORE_OPEN)
+        else:
+            self._cancel_requested = True
+            self._progress.update(can_cancel=False, cancelling=True,
+                                  detail='Waiting for the current phone call to return.')
+        return True
 
     def _check_code(self):
         m = self.machine
@@ -121,7 +140,6 @@ class NativeFileTransfer:
                 raise Trap(f'OT715 file-transfer original code differs at {address:#010x}')
 
     def _boundary(self, uc, address, width, _):
-        from .display_views import native_view_id
         from .startup_settings import CURRENT_TASK, UI_ENTRY
         from .text_targets import _ram
 
@@ -135,6 +153,13 @@ class NativeFileTransfer:
                 raise Trap(f'OT715 file transfer returned on an unexpected task/stack '
                            f'at {address:#010x}, width={width}, task={tcb:#x}, SP={sp:#x}')
         else:
+            if self.pending is None:
+                return
+            if address == GUI_IDLE:
+                if self.timer_id is not None or cpu.reg(0) != 0 or not self._ready():
+                    return
+            elif self.timer_id is None:
+                return
             if (width != 2 or cpu.cpsr & 0xBF != 0x33 or m.irq.gate_depth
                     or m.device_transaction is not None or m.irq_boundary.transaction is not None):
                 return
@@ -152,13 +177,9 @@ class NativeFileTransfer:
             if m.u32(sp + 28) != GUI_RETURN:
                 return
             self.received_packet = None
-            standby = native_view_id(m, visible=True) in STANDBY_VIEWS
-            if address == GUI_IDLE:
-                if not standby or self.timer_id is not None or cpu.reg(0) != 0:
-                    return
-            else:
+            if address == GUI_RECEIVED:
                 packet = m.u32(sp + 8)
-                if self.timer_id is None or not _ram(packet, 24, 4):
+                if not _ram(packet, 24, 4):
                     return
                 frame = m.read(packet, 24)
                 if (frame[12:16] != b'\0\x60\0\0' or frame[20:22] != b'\x01\0'
@@ -167,7 +188,7 @@ class NativeFileTransfer:
                 m.trace('host', 'file_transfer_gui_wake_received', timer_id=self.timer_id,
                         packet=packet, **m.context())
                 self.timer_id = None
-                if not standby:
+                if not self._ready():
                     return
                 self.received_packet = (packet, frame)
             self.tcb, self.stack_top = tcb, sp
@@ -176,7 +197,6 @@ class NativeFileTransfer:
         uc.emu_stop()
 
     def _wake_boundary(self, uc, address, width, _):
-        from .display_views import native_view_id
         from .startup_settings import CURRENT_TASK, UI_ENTRY
         m, cpu = self.machine, self.machine.cpu
         if (m.pending is not None or width != 2 or cpu.cpsr & 0xBF != 0x33 or m.irq.gate_depth
@@ -188,9 +208,10 @@ class NativeFileTransfer:
                 return
         else:
             if (self.pending is None or self.timer_id is not None
-                    or m.quanta - self.pending['queued'] < WAKE_AFTER
+                    or self.pending['ready_since'] is None
+                    or m.quanta - self.pending['ready_since'] < WAKE_AFTER
                     or cpu.reg(0) != 0 or cpu.reg(6) != tcb or cpu.reg(14) != 0x03C434D7
-                    or native_view_id(m, visible=True) not in STANDBY_VIEWS):
+                    or not self._ready()):
                 return
             task = next((task for task in m.tasks if task['tcb'] == tcb
                          and task['entry'] != UI_ENTRY), None)
@@ -234,6 +255,9 @@ class NativeFileTransfer:
             raise Trap('OT715 file-transfer wake CPU restoration differs')
         self.wake = None
         m.trace('host', 'file_transfer_gui_wake', timer_id=self.timer_id, **m.context())
+        if self._cancel_requested:
+            # The booked one-shot belongs to the original GUI from here on.
+            self._finish(self.pending, None, cancelled=CANCELLED_BEFORE_OPEN)
 
     def on_boundary(self):
         m, cpu = self.machine, self.machine.cpu
@@ -248,6 +272,7 @@ class NativeFileTransfer:
             self.backup = m.read(self.scratch, self.stack_top - self.scratch)
             self.flow = self._transfer()
             self.work, self.pending = self.pending, None
+            self._progress['can_cancel'] = not self.work['verify_only']
             operation = next(self.flow)
         else:
             try:
@@ -303,7 +328,11 @@ class NativeFileTransfer:
         error = None
         try:
             for start in range(0, len(payload), CHUNK):
+                if self._cancel_requested:
+                    break
                 chunk = payload[start:start + CHUNK]
+                if start + len(chunk) == len(payload):
+                    self._progress['can_cancel'] = False
                 self._scratch_write(BUFFER, chunk)
                 self._scratch_write(VALUE, b'\0' * 4)
                 status = yield WRITE, (handle, self.scratch + BUFFER, len(chunk), self.scratch + VALUE)
@@ -316,13 +345,14 @@ class NativeFileTransfer:
                     raise Rejected('The phone accepted only part of the file.')
         except Rejected as failure:
             error = failure
-        self._progress.update(stage='cleanup', detail='The phone is closing the file.')
+        self._progress.update(stage='cleanup', can_cancel=False, detail='The phone is closing the file.')
         status = yield CLOSE, (handle,)
         self._require(status, 'close the file')
         if error is not None:
             yield from self._drain()
             raise error
-        self._progress['completed'] = ['sending']
+        if not self._cancel_requested:
+            self._progress['completed'] = ['sending']
 
     def _verify(self, payload):
         self._progress.update(stage='verifying', completed=['sending', 'cleanup'],
@@ -366,8 +396,9 @@ class NativeFileTransfer:
             if not work['verify_only']:
                 yield from self._write_file(payload)
             yield from self._drain()
-            yield from self._verify(payload)
-            yield from self._drain()
+            if not self._cancel_requested:
+                yield from self._verify(payload)
+                yield from self._drain()
             m.flash.save()
         except Rejected as failure:
             error, rejected = str(failure), True
@@ -386,20 +417,25 @@ class NativeFileTransfer:
                 raise Trap('OT715 file transfer changed the retained GUI timer packet')
         self.work = None
         self.flow = self.saved = None
-        self._finish(work, error, rejected)
+        cancelled = CANCELLED_AFTER_OPEN if self._cancel_requested and error is None else None
+        self._finish(work, error, rejected, cancelled=cancelled)
 
-    def _finish(self, work, error, rejected=False):
+    def _finish(self, work, error, rejected=False, *, cancelled=None):
         self._remove_hooks()
-        self.pending = None
+        self.pending = self.timer_id = None
+        self._cancel_requested = False
         progress = self._progress
-        progress.update(stage='error' if error else 'done', durable=error is None,
-                        detail=error or 'The file was saved and its original bytes were verified.',
+        progress.update(stage='cancelled' if cancelled else 'error' if error else 'done',
+                        durable=not (error or cancelled), can_cancel=False, cancelling=False,
+                        detail=cancelled or error or 'The file was saved and its original bytes were verified.',
                         error=error, rejected=rejected)
-        self.last_result = dict(status='FAIL' if error else 'PASS', path=work['path'],
+        self.last_result = dict(status='CANCELLED' if cancelled else 'FAIL' if error else 'PASS', path=work['path'],
             operation='verify-existing' if work['verify_only'] else 'import', file_id=getattr(self, 'file_id', None),
             sha256=sha256(work['payload']).hexdigest(), size=progress['size'],
             **{name: progress[name] for name in ('accepted', 'verified', 'verification_complete',
                                                 'durable', 'error', 'rejected')})
+        if cancelled:
+            self.last_result['detail'] = cancelled
         self.machine.trace('host', 'file_transfer_finished', **self.last_result)
 
     def after_run(self, result):
@@ -409,9 +445,19 @@ class NativeFileTransfer:
         quanta = self.machine.quanta
         if self.wake is not None and quanta - self.wake['started'] >= MAX_WAIT:
             raise Trap('OT715 file-transfer wake timed out in the native timer producer')
-        if (self.pending is not None and self.wake is None
-                and quanta - self.pending['queued'] >= MAX_WAIT):
-            self._finish(self.pending, 'The phone did not reach a safe file-transfer boundary.')
+        if self.pending is not None and self.wake is None:
+            if not self._ready():
+                self.pending['ready_since'] = None
+                self._progress['detail'] = WAIT_STANDBY
+            else:
+                ready_since = self.pending['ready_since']
+                if ready_since is None:
+                    self.pending['ready_since'] = quanta
+                elif quanta - ready_since >= MAX_WAIT:
+                    self._finish(self.pending, 'The phone did not reach a safe file-transfer boundary.')
+                    return
+                self._progress['detail'] = ('Waiting for the phone to receive its wake timer.'
+                                            if self.timer_id is not None else WAIT_BOUNDARY)
         if self.work is not None and quanta - self.started >= MAX_WORK:
             raise Trap('OT715 file transfer timed out in original code. Reboot or load a state.')
 
@@ -419,7 +465,7 @@ class NativeFileTransfer:
         if self.work is not None or self.wake is not None or (self.busy and self.timer_id is not None):
             raise ValueError('Finish sending the file before saving, or reboot the phone')
         if self.pending is not None:
-            self._finish(self.pending, 'Sending was cancelled before the phone opened a file.')
+            self.cancel()
 
     def _remove_hooks(self):
         for hook in self.hooks:

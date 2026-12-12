@@ -1573,10 +1573,15 @@ class SharedPhoneWindow:
                 if not self._mouse_button_held:
                     self._file_transfer_mouse_held = self._mouse_button_held = True
                     panel.focused = True
+                    panel.cancel_focused = False
                     if not panel.visible:
                         self.show_file_transfer()
                     elif panel.dismiss_rect.collidepoint(event.pos):
                         self.dismiss_file_transfer()
+                    elif panel.progress.can_cancel and panel.cancel_rect.collidepoint(event.pos):
+                        panel.cancel_focused = True
+                        self.host_commands.append('cancel_file_transfer')
+                        self.dirty = True
                 return True
             panel.focused = False
         if panel.visible and event.type == pg.KEYDOWN:
@@ -1584,8 +1589,11 @@ class SharedPhoneWindow:
                 self._file_transfer_keys_held.add(key)
                 self.text_suppressed = True
                 if key == pg.K_TAB:
+                    panel.cancel_focused = panel.progress.can_cancel and panel.focused and not panel.cancel_focused
                     panel.focused = True
                     self.dirty = True
+                elif key != pg.K_ESCAPE and panel.cancel_focused and panel.progress.can_cancel:
+                    self.host_commands.append('cancel_file_transfer')
                 else:
                     self.dismiss_file_transfer()
                 return True

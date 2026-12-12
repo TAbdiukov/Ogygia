@@ -258,6 +258,8 @@ class OT756Window(SharedPhoneWindow):
             elif action == 'send_file':
                 self._action = 'send_file_requested'
                 self._file_path = command[1]
+            elif action == 'cancel_file_transfer':
+                self._action = 'cancel_file_transfer_requested'
             elif action == 'select_state_slot':
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):

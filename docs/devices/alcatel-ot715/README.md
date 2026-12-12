@@ -127,9 +127,10 @@ use Right to change games and Down inside Cyberpoint lists. The option lasts for
 the session; JSON `"enable_cyberpoint": true` enables it at launch. See
 [Cyberpoint controls and validation](ot715-cyberpoint.md).
 
-From Home or the **Insert SIM** screen, **Interfacing → Send file to phone…**
-imports OT-715 melodies, pictures and animations through the phone’s native
-filesystem. The progress panel reports accepted bytes, storage work and readback.
+**Interfacing → Send file to phone…** queues OT-715 melodies, pictures and
+animations for import through the phone’s native filesystem. The transfer starts
+at Home or **Insert SIM** when storage is ready. The progress panel reports
+accepted bytes, storage work and readback.
 [Supported formats and instructions](file-transfer.md)
 
 **Interfacing → Wired AT → Attach cable and reboot** enables the separate native

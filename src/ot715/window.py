@@ -228,6 +228,9 @@ class OT715Window(SharedPhoneWindow):
                 self._file_path = command[1]
                 self._action = 'send_file_requested'
                 continue
+            elif action == 'cancel_file_transfer':
+                self._action = 'cancel_file_transfer_requested'
+                continue
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]
                 self._action = 'optimization_apply_requested'

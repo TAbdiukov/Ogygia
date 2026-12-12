@@ -303,6 +303,9 @@ def _main(argv=None):
                 if reason is not None:
                     trace('host', 'window_action_failed', action=result, reason=reason)
                 continue
+            if result == 'cancel_file_transfer_requested':
+                transfer.cancel()
+                continue
             if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                 try:
                     if result == 'next_state_slot_requested':

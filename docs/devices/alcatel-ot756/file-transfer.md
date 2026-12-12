@@ -1,7 +1,7 @@
 # Send files to the OT-756
 
-Use **Interfacing → Send file to phone…** after the phone reaches Home. Select a file
-and leave the phone running until the saved-file notice appears. Images go to
+Use **Interfacing → Send file to phone…** and select a file. Leave the phone
+running until the saved-file notice appears. Images go to
 the native Media Album; sound files go to the native melody folder. Java JARs
 are handed to the original JBlend installer after storage verification. Leave
 and reopen an album that was already open when the file was sent.
@@ -13,10 +13,13 @@ returns. If the creator has to wait for earlier storage work, both the open
 and compact views show completed flash commits, just as they do during the
 final storage drains. The count updates in steps of 64 and includes work
 already queued by the phone. **Hide** leaves the transfer running and the
-compact view reopens the panel. Native phone controls remain available for installation
-questions. Rejection shows the failed operation or original installer reason
-and leaves the emulator open. A rejected or interrupted write may leave a
-partial file; it is never reported as saved.
+compact view reopens the panel. **Cancel** drops a queued request or stops an
+active send before the final write is issued. The emulator waits for a safe
+native return, closes any open file and drains storage. A partial file can
+remain. Once the final write has been issued, final storage, verification and
+any Java installer handoff run to completion. Native phone controls remain
+available for installation questions. Rejection shows the failed operation or
+original installer reason and leaves the emulator open.
 
 The importer uses the original firmware's media creator, filesystem writer,
 close, open and reader. It creates the real file and any required media library
@@ -143,9 +146,10 @@ Typing and native AT calls cannot borrow the task while the transfer owns it.
 After real native return, the service verifies the retained receive frame and
 output and restores its argument workspace and complete CPU banks/CP15 state.
 No save state may capture a partially borrowed CPU or open transfer handle.
-Queued requests may be cancelled before borrowing. A native trap or incomplete
-call requires reset; no guessed return completes it. A failed write can leave
-a partial native file and is reported as failure, never as saved.
+Queued requests can be cancelled before borrowing. Cancellation while opening
+or writing waits for the original return, then closes the native handle and
+drains its pending storage work. A native trap or incomplete call requires
+reset. A failed write can leave a partial native file and is reported as failure.
 
 The stack guard recognizes the continuously observed original outer IRQ
 epilogue `0254 → 0258 → 025C → 0260 → 0264`. Its depth store publishes zero
