@@ -72,3 +72,26 @@ create, write, drain and exact readback from Home. Its trace observed the
 original one-shot timer return and the matching GUI packet before opening the
 file. These checks establish storage and SEQ list visibility. Imported audio
 playback and picture or animation rendering need separate checks.
+
+### PC Suite samples
+
+The OT-715 PC Suite disc ships source media in the Customization Tools
+cabinet. Test copies were converted from those sources to the phone formats
+below. The VOX used the disc's original `ExportVox.dll` encoder. The other
+files were prepared with test converters.
+
+| PC Suite source | Phone file | Bytes |
+| --- | --- | ---: |
+| `Butterfly.mid` | `PC Butterfly.SEQ` | 252 |
+| `Flute.mid` | `PC Flute.IAL` | 179 |
+| `Musicbox.mid` | `PC Musicbox.IMY` | 553 |
+| `COW1.wav` | `PC Cow.VOX` | 1,156 |
+| `big_boss.png` | `PC Big Boss.PIC` | 1,348 |
+| `dog.anim` and `dog1.bmp` through `dog4.bmp` | `PC Dog.ANI` | 148 |
+
+From a fresh SIM-present Home boot with external KK188451 firmware, the
+headless transfer controller saved and verified all six files in the native
+directories. An independent no-SIM cold boot using the saved NOR reopened
+each file with the same native ID and exact bytes through EOF. Direct
+submissions of the disc's MID, WAV, PNG and ANIM sources were refused by the
+extension check. These results cover file transfer and storage.
