@@ -1,17 +1,19 @@
 """Browse local firmware and launch a selected phone."""
 
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 import os
 from threading import Event
 
 from . import APP_NAME
+from .artifacts import user_data_root
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
 from .firmware_preview import FirmwarePreview, read_device_preview
 from .host_actions import (HELP_LINKS, MEDIA_PLAYER_LABEL, about_details, choose_firmware,
                            choose_firmware_directory, launch_firmware, launch_player, open_help_link)
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .player_media import FORMATS
+from .player_media import player_devices
 
 LIBRARY_DIRECTORY = 'firmware'
 IMAGE_SUFFIXES = {'.bif', '.bin', '.dat', '.rom', '.7z', '.img'}
@@ -23,6 +25,11 @@ class FirmwareCard:
     device_id: str
     model: str
     preview: FirmwarePreview | None
+    variant: str | None = None
+
+    @property
+    def label(self):
+        return f'{self.model} · {self.variant}' if self.variant else self.model
 
 
 def firmware_sources(directory):
@@ -56,17 +63,21 @@ def inspect_card(path, *, only_device=None):
             # The launcher accepts explicitly configured raw LG images. The
             # library cannot classify arbitrary raw files as an LG firmware.
             return None
-    model = get_device_definition(device_id).display_name
+    definition = get_device_definition(device_id)
+    variant = (load_device_entrypoint(device_id, 'firmware_variant')(path)
+               if 'firmware_variant' in definition.entrypoints else None)
     try:
         preview = read_device_preview(path, device_id)
     except (OSError, ValueError):
         preview = None
-    return FirmwareCard(path, device_id, model, preview)
+    return FirmwareCard(path, device_id, definition.display_name, preview, variant)
 
 
 class Dashboard(LibraryWindow):
     def __init__(self, directory, only_device=None):
-        super().__init__(f'{APP_NAME} · Firmware', (914, 674))
+        palette_path = user_data_root() / 'dashboard' / 'screen-palette.txt'
+        super().__init__(f'{APP_NAME} · Firmware', (914, 674), palette_path=palette_path)
+        self.media_devices = frozenset(player_devices())
         self.directory = directory.resolve()
         self.only_device = only_device
         self.cards = []
@@ -153,11 +164,6 @@ class Dashboard(LibraryWindow):
         else:
             self.selected = index
 
-    def launch_audio(self, device_id):
-        card = self.selected_card()
-        firmware = card.path if card is not None and card.device_id == device_id else None
-        launch_player(device_id, firmware)
-
     @staticmethod
     def show_about():
         from tkinter import messagebox
@@ -171,19 +177,23 @@ class Dashboard(LibraryWindow):
             self.set_status('Cannot open ' + HELP_LINKS[name][0])
 
     def menus(self):
-        models = (self.only_device,) if self.only_device else FORMATS
-        return {'File': [('Open firmware…', self.open_firmware),
-                         ('Firmware folder…', self.choose_directory),
-                         ('Run selected firmware', self.launch_selected if self.cards else None),
-                         ('Refresh', self.refresh),
-                         *((f'{MEDIA_PLAYER_LABEL} · {get_device_definition(device_id).display_name}',
-                            lambda model=device_id: self.launch_audio(model))
-                           for device_id in models),
-                         ('Quit', lambda: setattr(self, 'closed', True))],
-                'Screen': (),
-                'Help': [*((label, lambda name=name: self.show_help_link(name))
+        menus = {'File': [('Open firmware…', self.open_firmware),
+                          ('Firmware folder…', self.choose_directory),
+                          ('Run selected firmware', self.launch_selected if self.cards else None),
+                          ('Refresh', self.refresh),
+                          ('Quit', lambda: setattr(self, 'closed', True))],
+                 'Screen': ()}
+        media_cards = [card for card in self.cards if card.device_id in self.media_devices]
+        if media_cards:
+            counts = Counter(card.label for card in media_cards)
+            menus[MEDIA_PLAYER_LABEL] = [
+                (f'{card.label} · {card.path.name}' if counts[card.label] > 1 else card.label,
+                 lambda card=card: launch_player(card.device_id, card.path))
+                for card in media_cards]
+        menus['Help'] = [*((label, lambda name=name: self.show_help_link(name))
                            for name, (label, _) in HELP_LINKS.items()),
-                         (f'About {APP_NAME}…', self.show_about)]}
+                         (f'About {APP_NAME}…', self.show_about)]
+        return menus
 
     def key(self, event):
         pg = self.pg
@@ -249,8 +259,9 @@ class Dashboard(LibraryWindow):
                 self.paint_text(label, art.centerx - self.small.size(label)[0] // 2,
                                 art.centery - 8, font=self.small, color=MUTED)
             self.paint_text(card.model, rect.x + 12, rect.y + 178, width=rect.width - 24)
-            self.paint_text(card.path.name, rect.x + 12, rect.y + 203,
-                            font=self.small, color=MUTED, width=rect.width - 24)
+            filename = f'{card.variant} · {card.path.name}' if card.variant else card.path.name
+            self.paint_text(filename, rect.x + 12, rect.y + 203, font=self.small,
+                            color=MUTED, width=rect.width - 24)
             self.buttons.append((rect, lambda index=index: self.select_card(index)))
         if len(self.cards) > self.visible and height >= 391:
             label = f'{self.first + 1}–{min(len(self.cards), self.first + self.visible)} of {len(self.cards)}'

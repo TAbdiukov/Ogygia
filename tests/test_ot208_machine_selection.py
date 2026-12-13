@@ -21,14 +21,7 @@ def parsers():
 def identity_claim(tmp_path, monkeypatch):
     image = tmp_path / 'routing-fixture.unrelated-extension'
     image.write_bytes(b'Only a synthetic routing claim; never executed as firmware')
-    original = routing.load_device_entrypoint
-
-    def entrypoint(device_id, name='cli'):
-        if device_id == 'alcatel-ot208' and name in ('image_identity', 'detector'):
-            return lambda path: Path(path) == image
-        return original(device_id, name)
-
-    monkeypatch.setattr(routing, 'load_device_entrypoint', entrypoint)
+    monkeypatch.setattr(firmware, 'is_ot208', lambda path: Path(path) == image)
     return image
 
 

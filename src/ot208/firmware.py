@@ -34,3 +34,13 @@ def is_original(path):
 def is_ot208(path):
     """Claim only the exact original image or authenticated ALNL1 package."""
     return is_original(path) or is_unlocked(path)
+
+
+def firmware_variant(path):
+    """Label a source already recognized as OT-208 firmware."""
+    return 'Unlocked' if is_unlocked(path) else 'Locked'
+
+
+def validate_media_firmware(path):
+    if not is_ot208(path):
+        raise ValueError('Choose a verified OT-208 firmware image or scatter package.')

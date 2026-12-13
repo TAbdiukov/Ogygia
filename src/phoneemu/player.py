@@ -9,13 +9,12 @@ from .device_definition import get_device_definition, load_device_entrypoint, se
 from .firmware_preview import read_device_preview
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .player_media import FORMATS, guest_tracks, open_track, render_track, save_wav
+from .player_media import guest_tracks, open_track, player_devices, render_track, save_wav
 
 
 def _validate_source(path, device_id):
-    if device_id == 'alcatel-ot208':
-        if not load_device_entrypoint(device_id, 'detector')(path):
-            raise ValueError('Choose a verified OT-208 firmware image or scatter package.')
+    if 'media_validate' in get_device_definition(device_id).entrypoints:
+        load_device_entrypoint(device_id, 'media_validate')(path)
     else:
         select_firmware_device(path, device_id)
 
@@ -24,7 +23,11 @@ class Player(LibraryWindow):
     player_menus = True
 
     def __init__(self, device_id, firmware=None, volume=None):
-        model = get_device_definition(device_id).display_name
+        definition = get_device_definition(device_id)
+        model = definition.display_name
+        self.extensions = definition.media_extensions
+        if not self.extensions:
+            raise ValueError('No Media Player is available for this phone.')
         super().__init__(f'{APP_NAME} {MEDIA_PLAYER_LABEL} · {model}', (870, 620))
         self.device_id = device_id
         self.model = model
@@ -81,7 +84,7 @@ class Player(LibraryWindow):
             self.load_guest()
 
     def open_external(self):
-        source = choose_player_file(FORMATS[self.device_id])
+        source = choose_player_file(self.extensions)
         if source:
             self.select(open_track(source, self.device_id))
 
@@ -248,7 +251,8 @@ class Player(LibraryWindow):
 
 def main(argv, *, only_device=None):
     parser = argparse.ArgumentParser(prog='ogygia --player', description=f'Open the {APP_NAME} {MEDIA_PLAYER_LABEL}')
-    parser.add_argument('model', choices=(only_device,) if only_device else FORMATS)
+    models = tuple(device_id for device_id in player_devices() if only_device in (None, device_id))
+    parser.add_argument('model', choices=models)
     parser.add_argument('firmware', nargs='?', type=Path)
     parser.add_argument('--volume-handoff', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)

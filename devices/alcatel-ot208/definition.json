@@ -11,8 +11,13 @@
     "image_identity": "ot208.firmware:is_ot208",
     "detector": "ot208.firmware:is_ot208",
     "state_adapter": "ot208.state:state_adapter",
-    "firmware_preview": "ot208.preview:capture_preview"
+    "firmware_preview": "ot208.preview:capture_preview",
+    "firmware_variant": "ot208.firmware:firmware_variant",
+    "media_validate": "ot208.firmware:validate_media_firmware",
+    "media_library": "ot208.media_player:guest_tracks",
+    "media_render": "ot208.media_player:render_track"
   },
+  "media_player": {"extensions": [".mid", ".midi"]},
   "cpu": {
     "architecture": "ARMv5+",
     "backend": "ARM926",

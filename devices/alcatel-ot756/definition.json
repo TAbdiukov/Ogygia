@@ -10,9 +10,12 @@
     "settings": "ot756.profile:OT756Profile",
     "state_adapter": "ot756.state:state_adapter",
     "firmware_preview": "ot756.preview:capture_preview",
+    "media_library": "ot756.media_player:guest_tracks",
+    "media_render": "ot756.media_player:render_track",
     "image_identity": "ot756.firmware:is_ot756",
     "detector": "ot756.firmware:is_ot756"
   },
+  "media_player": {"extensions": [".mid", ".midi", ".wav", ".seq", ".ial"]},
   "cpu": {
     "architecture": "ARMv4T",
     "silicon": "ARM7TDMI",

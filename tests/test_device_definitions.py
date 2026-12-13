@@ -14,6 +14,9 @@ def test_bundled_models_and_entrypoints_are_discoverable_and_immutable():
         assert callable(definitions.load_device_entrypoint(device_id, 'machine'))
         assert callable(definitions.load_device_entrypoint(device_id, 'settings'))
         assert callable(definitions.load_device_entrypoint(device_id, 'firmware_preview'))
+        assert contract.media_extensions
+        assert callable(definitions.load_device_entrypoint(device_id, 'media_library'))
+        assert callable(definitions.load_device_entrypoint(device_id, 'media_render'))
         parser = definitions.load_device_entrypoint(device_id, 'parser')()
         assert parser.parse_args(['external-firmware.bin', '--headless']).headless
         with pytest.raises(TypeError):
@@ -23,6 +26,22 @@ def test_bundled_models_and_entrypoints_are_discoverable_and_immutable():
         editable = contract.snapshot()
         editable['host_defaults']['rotation'] = 90
         assert contract.host_defaults['rotation'] == 0
+
+
+def test_device_without_media_player_is_omitted_from_discovery(tmp_path, monkeypatch):
+    from phoneemu.player_media import player_devices
+
+    device_id = 'lg-w5200'
+    contract = definitions.get_device_definition(device_id).snapshot()
+    del contract['media_player']
+    del contract['entrypoints']['media_library']
+    del contract['entrypoints']['media_render']
+    device_dir = tmp_path / device_id
+    device_dir.mkdir()
+    (device_dir / 'definition.json').write_text(json.dumps(contract), encoding='utf8')
+    monkeypatch.setattr(definitions, 'definition_directory', lambda: tmp_path)
+    assert definitions.get_device_definition(device_id).media_extensions == ()
+    assert player_devices() == ()
 
 
 def test_metadata_indexes_the_actual_backend_and_single_memory_authority():
@@ -141,7 +160,7 @@ def test_timing_mode_and_poll_cache_have_explicit_opt_out(mode):
 
 
 @pytest.mark.parametrize('mutation', ['schema', 'identity', 'entrypoint', 'missing-parser', 'confidence',
-                                     'confidence-type', 'evidence-type', 'host'])
+                                     'confidence-type', 'evidence-type', 'host', 'media-extension', 'media-render', 'media-declaration'])
 def test_malformed_installed_contract_fails_before_import(tmp_path, monkeypatch, mutation):
     value = definitions.get_device_definition('lg-w5200').snapshot()
     if mutation == 'schema':
@@ -158,6 +177,12 @@ def test_malformed_installed_contract_fails_before_import(tmp_path, monkeypatch,
         value['cpu']['confidence'] = ['CONFIRMED']
     elif mutation == 'evidence-type':
         value['cpu']['evidence'] = [7]
+    elif mutation == 'media-extension':
+        value['media_player']['extensions'] = ['.MMF']
+    elif mutation == 'media-render':
+        del value['entrypoints']['media_render']
+    elif mutation == 'media-declaration':
+        del value['media_player']
     else:
         value['host_defaults']['memory_base'] = 0
     path = tmp_path / 'lg-w5200' / 'definition.json'

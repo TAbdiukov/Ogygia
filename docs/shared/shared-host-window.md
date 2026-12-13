@@ -79,15 +79,17 @@ let a phone adjust its presentation without copying the renderer.
 Launch Ogygia without arguments or use `--dashboard` to open the firmware
 library. It scans the working directory's `firmware` folder. **File →
 Firmware folder…** selects another directory, and **File → Refresh** rescans
-it. Select a card and choose **Run selected** or press Enter. The phone's
+it. OT-208 cards identify the verified locked and unlocked variants. Select
+a card and choose **Run selected** or press Enter. The phone's
 **File → Return to dashboard** closes the phone through the normal storage
 cleanup path and returns to the same library folder.
 
 `phoneemu.firmware_preview.capture_firmware_preview` identifies the original
 firmware and decodes its artwork directly. It returns a native-size Pillow
-image with its palette eligibility and default palette. **Screen** can
-override monochrome previews and **Device default** restores each model's
-own presentation. Native RGB artwork retains its original colors. The
+image with its palette eligibility and default palette. Hover or use the
+arrow keys in **Screen** to preview a monochrome palette. Click a swatch
+or press Enter to remember the choice for the dashboard. **Device default**
+restores each phone's colors. Native RGB artwork keeps its original colors. The
 library decodes files in a worker. It keeps the displayed images for
 repainting and reads each source again on refresh. Artwork requires neither
 guest execution nor a previous run.
@@ -101,7 +103,8 @@ guest execution nor a previous run.
 
 ### Media Player
 
-The dashboard's **File** menu lists a Media Player for each phone. An open
+The dashboard's **Media Player** menu appears when the library finds
+firmware with Media Player support and lists only those images. An open
 handset offers **File → Media Player…** with that firmware selected. Use
 **Open file…** for a host file or select an entry in the **Guest sound
 library**, then choose **Play** or **Save as WAV…**. The Player uses the same

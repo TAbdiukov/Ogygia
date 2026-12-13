@@ -215,6 +215,9 @@ class SharedPhoneWindow:
         self.no_sim_steps = no_sim_guide(spec.device_id)
         self.open_firmware_path = None
         self.dashboard_requested = False
+        from .player_media import player_devices
+
+        self.player_available = spec.device_id is not None and spec.device_id in player_devices()
         self.player_firmware = None
         self._nvram_path = None
         self._file_path = None
@@ -486,8 +489,7 @@ class SharedPhoneWindow:
         self.numpad_original_rect = pg.Rect(control_left, ny, 94, control_height)
         phone_left = self.numpad_original_rect.right + control_gap
         self.numpad_phone_rect = pg.Rect(phone_left, ny, control_right - phone_left, control_height)
-        from .player_media import FORMATS
-        player_actions = ('player',) if self.spec.device_id in FORMATS else ()
+        player_actions = ('player',) if self.player_available else ()
         file_actions = ('open_firmware', 'dashboard', *player_actions, 'screenshot', 'close')
         self.file_menu_rect, self.file_items = popup('file', file_actions)
         phone_actions = tuple(name for name in self.spec.toolbar_actions

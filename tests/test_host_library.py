@@ -8,16 +8,18 @@ import wave
 import pytest
 
 from phoneemu import dashboard, host_actions, player
+from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
 
 @pytest.fixture
-def sdl(monkeypatch):
+def sdl(monkeypatch, tmp_path):
     pg = pytest.importorskip('pygame')
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'appdata'))
     yield pg
     pg.quit()
 
@@ -37,6 +39,8 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
     monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: card)
     launched = []
     monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launched.append((path, kw)))
+    players = []
+    monkeypatch.setattr(dashboard, 'launch_player', lambda device, path: players.append((device, path)))
     links = []
     monkeypatch.setattr(dashboard, 'open_help_link', lambda name: links.append(name) or True)
     window = dashboard.Dashboard(tmp_path)
@@ -49,20 +53,25 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
             window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=rect.center))
             window.draw_menus()
 
-        assert tuple(window.menu_tabs) == ('File', 'Screen', 'Help')
+        assert tuple(window.menu_tabs) == ('File', 'Screen', 'Media Player', 'Help')
         assert window.screen.get_at((0, 0)) == sdl.Color(MENU_CHROME)
         assert window.screen.get_at((0, MENU_HEIGHT - 1)) == sdl.Color(MENU_BORDER)
         file_labels = [row[0] for row in window.menus()['File']]
         assert 'Return to dashboard' not in file_labels
-        assert 'Media Player · LG W5200' in file_labels
+        assert all('Media Player' not in label for label in file_labels)
+        assert [label for label, _ in window.menus()['Media Player']] == ['LG W5200']
+        click(window.menu_tabs['Media Player'])
+        click(window.menu_rows[0][0])
+        assert players == [('lg-w5200', firmware)]
+        assert not window.closed
         click(window.menu_tabs['Screen'])
         tab = window.menu_tabs['Screen']
         assert window.screen.get_at((tab.centerx, tab.bottom - 5)) == sdl.Color(ACTIVE_TAB)
         click(window.palette_menu.buttons['green'])
         assert window.palette == 'green'
-        click(window.menu_tabs['Screen'])
+        assert window.menu == 'Screen'
         click(window.palette_menu.buttons[DEVICE_DEFAULT])
-        assert window.palette is None
+        assert window.palette == DEVICE_DEFAULT
         click(window.menu_tabs['Help'])
         click(window.menu_rows[0][0])
         assert links == ['wiki']
@@ -71,6 +80,116 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert launched == [(firmware, dict(library_directory=tmp_path))]
     finally:
         window.close()
+
+
+def test_dashboard_previews_and_remembers_palettes_like_the_phone_window(sdl, tmp_path):
+    from PIL import Image
+
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        mono = FirmwarePreview('lg-w5200', Image.new('L', (1, 1), 255), True, 'lg-blue')
+        other = FirmwarePreview('alcatel-ot715', mono.image, True, 'ot715-blue')
+        rgb = FirmwarePreview('alcatel-ot756', Image.new('RGB', (1, 1), (13, 27, 85)), False)
+        rect = sdl.Rect(600, 350, 20, 20)
+
+        def color(preview):
+            window.artwork(preview, rect)
+            return tuple(window.screen.get_at(rect.center))[:3]
+
+        def key(value):
+            window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=value))
+
+        def mouse(event_type, pos):
+            window.dispatch(sdl.event.Event(event_type, pos=pos, button=1))
+
+        window.select_menu('Screen')
+        window.draw_menus()
+        assert color(mono) == (170, 224, 244)
+        assert color(other) == (117, 159, 239)
+        green = window.palette_menu.buttons['green']
+        mouse(sdl.MOUSEMOTION, green.center)
+        assert color(mono) == color(other) == (177, 207, 112)
+        assert color(rgb) == (13, 27, 85)
+        assert not window.palette_path.exists()
+        mouse(sdl.MOUSEMOTION, rect.center)
+        assert color(mono) == (170, 224, 244)
+        mouse(sdl.MOUSEBUTTONDOWN, green.center)
+        assert window.menu == 'Screen'
+        key(sdl.K_RIGHT)
+        assert window.palette_preview == 'grayscale'
+        assert color(mono) == (255, 255, 255)
+        key(sdl.K_ESCAPE)
+        assert window.menu is None
+        assert color(mono) == (177, 207, 112)
+        window.select_menu('Screen')
+        key(sdl.K_RIGHT)
+        key(sdl.K_RETURN)
+        assert window.palette == 'grayscale'
+        assert window.menu == 'Screen'
+        assert window.palette_path.read_text().strip() == 'grayscale'
+    finally:
+        window.close()
+
+    restored = dashboard.Dashboard(tmp_path)
+    try:
+        assert restored.palette == 'grayscale'
+    finally:
+        restored.close()
+
+
+def test_dashboard_shows_media_menu_only_for_detected_firmware(sdl, monkeypatch, tmp_path):
+    (tmp_path / 'unknown.bin').touch()
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.draw_menus()
+        assert tuple(window.menu_tabs) == ('File', 'Screen', 'Help')
+        locked = tmp_path / 'locked.bin'
+        unlocked = tmp_path / 'unlocked.7z'
+        locked.touch()
+        unlocked.touch()
+        cards = {
+            locked: dashboard.FirmwareCard(locked, 'alcatel-ot208', 'Alcatel OT-208', None, 'Locked'),
+            unlocked: dashboard.FirmwareCard(unlocked, 'alcatel-ot208', 'Alcatel OT-208', None, 'Unlocked'),
+        }
+        monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: cards.get(path))
+        launches = []
+        monkeypatch.setattr(dashboard, 'launch_player', lambda device, path: launches.append((device, path)))
+        window.refresh()
+        wait_for(window, lambda: not window.loading)
+        shown = []
+        monkeypatch.setattr(window, 'paint_text', lambda label, *args, **kwargs: shown.append(label))
+        window.draw()
+        assert f'Locked · {locked.name}' in shown
+        assert f'Unlocked · {unlocked.name}' in shown
+        menu = window.menus()['Media Player']
+        assert [label for label, _ in menu] == ['Alcatel OT-208 · Locked', 'Alcatel OT-208 · Unlocked']
+        for _, launch in menu:
+            launch()
+        assert launches == [('alcatel-ot208', locked), ('alcatel-ot208', unlocked)]
+        window.select_menu('Media Player')
+        locked.unlink()
+        unlocked.unlink()
+        window.refresh()
+        wait_for(window, lambda: not window.loading)
+        window.draw_menus()
+        assert window.menu is None
+        assert 'Media Player' not in window.menu_tabs
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize('variable,variant', [
+    ('OT208_FIRMWARE', 'Locked'),
+    ('OT208_UNLOCKED_FIRMWARE', 'Unlocked'),
+])
+def test_dashboard_identifies_ot208_variant_from_firmware(variable, variant):
+    if variable not in os.environ:
+        pytest.skip(f'Set {variable} to the external firmware source')
+    path = Path(os.environ[variable])
+    card = dashboard.inspect_card(path)
+    assert (card.device_id, card.variant, card.path) == ('alcatel-ot208', variant, path)
+    assert card.preview is not None
 
 
 def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_path):

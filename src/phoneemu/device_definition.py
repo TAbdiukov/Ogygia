@@ -27,6 +27,8 @@ HOST_FIELDS = frozenset({'numpad_arrangement', 'rotation_controls', 'rotation',
 CONFIDENCE = frozenset({'CONFIRMED', 'STRONG INFERENCE', 'TENTATIVE', 'UNKNOWN'})
 _ID = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
 _ENTRYPOINT = re.compile(r'[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*:[a-zA-Z_]\w*\Z')
+_MEDIA_EXTENSION = re.compile(r'\.[a-z0-9]+\Z')
+_MEDIA_ENTRYPOINTS = {'media_library', 'media_render'}
 
 
 def definition_directory() -> Path:
@@ -73,6 +75,10 @@ class DeviceDefinition:
     @property
     def at_channels(self):
         return self.data.get('at_channels', ())
+
+    @property
+    def media_extensions(self):
+        return self.data.get('media_player', {}).get('extensions', ())
 
     def snapshot(self):
         return _thaw(self.data)
@@ -129,6 +135,16 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
             any(not isinstance(value, str) or not _ENTRYPOINT.fullmatch(value)
                 for value in entrypoints.values())):
         raise ValueError('Device definition entrypoints must be module:attribute references')
+    media_entrypoints = _MEDIA_ENTRYPOINTS & entrypoints.keys()
+    if 'media_player' in data:
+        media = data['media_player']
+        extensions = media.get('extensions') if isinstance(media, dict) else None
+        if (not isinstance(extensions, list) or not extensions or set(media) != {'extensions'}
+                or any(not isinstance(ext, str) or not _MEDIA_EXTENSION.fullmatch(ext) for ext in extensions)
+                or len(set(extensions)) != len(extensions) or media_entrypoints != _MEDIA_ENTRYPOINTS):
+            raise ValueError('Media Player needs unique file extensions and library and render entrypoints')
+    elif media_entrypoints or 'media_validate' in entrypoints:
+        raise ValueError('Media Player entrypoints require a media_player declaration')
     _validate_host_values(data.get('host_defaults'))
     channels = data.get('at_channels', [])
     if not isinstance(channels, list):

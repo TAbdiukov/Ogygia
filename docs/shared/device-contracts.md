@@ -15,12 +15,18 @@ The accompanying [JSON schema](../../devices/schema.json) describes version 1;
 runtime validation enforces its required identity, entrypoint, evidence and host
 preference fields without an additional JSON-schema dependency.
 
-OT-208's detector recognizes the exact locked image, which normally stops at
-its native startup logo. The external ALNL1 scatter package uses an explicit
-JSON or TOML compatibility profile, such as
-[`profiles/ot208-unlocked.toml`](../../profiles/ot208-unlocked.toml). Its
-`machine` field selects the launcher entrypoint and must agree with any
-`--machine` or `--profile` argument. The loader verifies the external sections.
+The optional `media_player` declaration gives the Media Player its external
+file extensions. Its `media_library` entrypoint takes a firmware path and
+an optional read-only storage snapshot and yields tracks. Its `media_render`
+entrypoint takes a track and an optional firmware path and returns mono 16-bit
+PCM and its sample rate. Devices can also declare `media_validate` to check
+firmware before opening it in the player.
+
+OT-208's detector recognizes the exact locked image and authenticated ALNL1
+unlocked firmware. The dashboard uses the optional `firmware_variant` entrypoint
+to label each recognized OT-208 source. The locked image normally stops at its
+native startup logo. An unlocked source selects the matching profile by default.
+The loader verifies the external sections.
 See [OT-208 unlocked intake](../devices/alcatel-ot208/unlocked-variant.md).
 
 Address maps have one implementation authority. The contract links that authority

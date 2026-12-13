@@ -5,9 +5,10 @@ from threading import Thread
 
 from .host_font import HostFont
 from .menu_bar import (ACCENT, BORDER, MENU_FONT_SIZE, MUTED, PANEL, STATUS_FONT_SIZE, TEXT,
-                       draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs)
-from .palette_menu import PALETTE_CHOICES, PaletteMenu
-from .screen_palettes import DEVICE_DEFAULT
+                       draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs,
+                       popup_capacity)
+from .palette_menu import PaletteMenu
+from .screen_palettes import DEVICE_DEFAULT, load_palette_preference, save_palette_preference
 
 BACKGROUND = '#111923'
 INSET = '#101721'
@@ -18,7 +19,7 @@ class LibraryWindow:
 
     player_menus = False
 
-    def __init__(self, title, size):
+    def __init__(self, title, size, *, palette_path=None):
         import pygame as pg
 
         self.pg = pg
@@ -38,7 +39,10 @@ class LibraryWindow:
         self.buttons = []
         self.closed = False
         self.dirty = True
-        self.palette = None
+        self.palette_path = palette_path
+        self.palette = load_palette_preference(palette_path) if palette_path is not None else None
+        self.palette_preview = None
+        self.palette_menu = None
         self.default_palette = None
         self.status = ''
         self.messages = SimpleQueue()
@@ -49,8 +53,7 @@ class LibraryWindow:
         self.dirty = True
 
     def invoke(self, action):
-        self.menu = None
-        self.dirty = True
+        self.select_menu(None)
         if action is not None:
             try:
                 action()
@@ -89,23 +92,40 @@ class LibraryWindow:
             self.buttons.append((rect, action))
 
     def artwork(self, preview, area):
-        image = preview.display_image(self.palette).convert('RGB')
+        active = self.palette_preview or self.palette
+        image = preview.display_image(None if active == DEVICE_DEFAULT else active).convert('RGB')
         raw = self.pg.image.frombytes(image.tobytes(), image.size, 'RGB')
         zoom = min(area.width / raw.get_width(), area.height / raw.get_height())
         width, height = (max(1, round(side * zoom)) for side in image.size)
         image_surface = self.pg.transform.scale(raw, (width, height))
         self.screen.blit(image_surface, image_surface.get_rect(center=area.center))
 
-    def _select_palette(self, palette):
-        self.palette = None if palette == DEVICE_DEFAULT else palette
+    def preview_palette(self, palette):
+        if self.palette_preview != palette:
+            self.palette_preview = palette
+            self.dirty = True
+
+    def select_palette(self, palette):
+        self.palette = palette
+        self.preview_palette(None)
+        self.dirty = True
+        if self.palette_path is not None:
+            try:
+                save_palette_preference(self.palette_path, palette)
+            except OSError as error:
+                self.set_status(f'Cannot remember palette: {error}')
 
     def select_menu(self, name):
         self.menu = name
-        self.menu_index = PALETTE_CHOICES.index(self.palette or DEVICE_DEFAULT) if name == 'Screen' else 0
+        self.menu_index = 0
+        self.menu_rows = []
+        self.preview_palette(None)
         self.dirty = True
 
     def draw_menus(self):
         menus = self.menus()
+        if self.menu is not None and self.menu not in menus:
+            self.select_menu(None)
         self.menu_tabs = layout_tabs(self.pg, self.menu_font, menus, player=self.player_menus)
         draw_bar(self.pg, self.screen, self.menu_font, self.menu_tabs, self.menu,
                  player=self.player_menus)
@@ -116,18 +136,21 @@ class LibraryWindow:
         if self.menu == 'Screen':
             self.palette_menu.draw(self.screen, self.menu_font, self.palette_font,
                                    selected=self.palette or DEVICE_DEFAULT,
-                                   focused=PALETTE_CHOICES[self.menu_index],
+                                   focused=self.palette_preview,
                                    default_palette=self.default_palette, player=self.player_menus)
-            self.menu_rows = [(rect, lambda key=name: self._select_palette(key))
-                              for name, rect in self.palette_menu.buttons.items()]
             return
         rows = menus[self.menu]
         width = max(210 if self.player_menus else 304,
                     max(self.menu_font.size(label)[0] for label, _ in rows) + 52)
+        fit = popup_capacity(self.screen.get_height(), player=self.player_menus)
+        self.menu_index = min(self.menu_index, len(rows) - 1)
+        first = min(max(0, len(rows) - fit), max(0, self.menu_index - fit + 1))
+        visible = range(first, min(first + fit, len(rows)))
         popup, rects = layout_popup(self.pg, self.screen.get_width(), self.menu_tabs[self.menu],
-                                    range(len(rows)), width, player=self.player_menus)
+                                    visible, width, player=self.player_menus)
         draw_popup(self.pg, self.screen, popup, player=self.player_menus)
-        for i, (label, action) in enumerate(rows):
+        for i in visible:
+            label, action = rows[i]
             rect = rects[i]
             draw_row(self.pg, self.screen, self.menu_font, rect, label,
                      focused=i == self.menu_index, enabled=action is not None, player=self.player_menus)
@@ -145,11 +168,24 @@ class LibraryWindow:
             self.closed = True
         elif event.type in (pg.VIDEORESIZE, pg.WINDOWRESIZED, pg.WINDOWEXPOSED):
             self.dirty = True
+        elif event.type == pg.WINDOWFOCUSLOST:
+            self.select_menu(None)
+        elif event.type == pg.WINDOWLEAVE:
+            self.preview_palette(None)
+        elif event.type == pg.MOUSEMOTION and self.menu == 'Screen' and self.palette_menu is not None:
+            self.preview_palette(self.palette_menu.at(event.pos))
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             for label, rect in self.menu_tabs.items():
                 if rect.collidepoint(event.pos):
                     self.select_menu(label if self.menu != label else None)
                     return
+            if self.menu == 'Screen' and self.palette_menu is not None:
+                palette = self.palette_menu.at(event.pos)
+                if palette is not None:
+                    self.select_palette(palette)
+                elif not self.palette_menu.rect.collidepoint(event.pos):
+                    self.select_menu(None)
+                return
             if self.menu:
                 for rect, action in self.menu_rows:
                     if rect.collidepoint(event.pos):
@@ -166,14 +202,14 @@ class LibraryWindow:
                 self.select_menu(None if self.menu else next(iter(self.menus())))
             elif self.menu:
                 menus = self.menus()
-                if event.key == pg.K_ESCAPE:
-                    self.menu = None
-                elif self.menu == 'Screen':
-                    active = PALETTE_CHOICES[self.menu_index]
+                if event.key == pg.K_ESCAPE or self.menu not in menus:
+                    self.select_menu(None)
+                elif self.menu == 'Screen' and self.palette_menu is not None:
+                    active = self.palette_preview or self.palette or DEVICE_DEFAULT
                     if event.key in (pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN, pg.K_TAB):
-                        self.menu_index = PALETTE_CHOICES.index(self.palette_menu.move(active, event.key))
+                        self.preview_palette(self.palette_menu.move(active, event.key))
                     elif event.key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
-                        self.invoke(lambda: self._select_palette(active))
+                        self.select_palette(active)
                 elif event.key in (pg.K_LEFT, pg.K_RIGHT):
                     names = list(menus)
                     step = 1 if event.key == pg.K_RIGHT else -1
@@ -182,12 +218,17 @@ class LibraryWindow:
                     step = 1 if event.key == pg.K_DOWN else -1
                     self.menu_index = (self.menu_index + step) % len(menus[self.menu])
                 elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
-                    self.invoke(menus[self.menu][self.menu_index][1])
+                    rows = menus[self.menu]
+                    self.invoke(rows[min(self.menu_index, len(rows) - 1)][1])
             else:
                 self.key(event)
             self.dirty = True
-        elif event.type == pg.MOUSEWHEEL and self.menu is None:
-            self.scroll(-event.y)
+        elif event.type == pg.MOUSEWHEEL:
+            if self.menu is None:
+                self.scroll(-event.y)
+            elif self.menu != 'Screen' and (rows := self.menus().get(self.menu)):
+                self.menu_index = max(0, min(self.menu_index - event.y, len(rows) - 1))
+                self.dirty = True
 
     def key(self, event):
         pass

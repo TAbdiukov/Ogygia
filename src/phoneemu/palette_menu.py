@@ -30,6 +30,9 @@ class PaletteMenu:
             column = 0 if name == DEVICE_DEFAULT else index + 1
             self.buttons[name] = pg.Rect(left + 8 + column * (cell + 2), self.divider + 6, cell, 65)
 
+    def at(self, pos):
+        return next((name for name, rect in self.buttons.items() if rect.collidepoint(pos)), None)
+
     def move(self, active, key):
         pg = self.pg
         if key in (pg.K_UP, pg.K_DOWN):

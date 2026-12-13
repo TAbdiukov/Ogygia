@@ -17,13 +17,13 @@ MENU_FOCUS = '#303e4d'
 MENU_TEXT = '#f2f4f8'
 ACTIVE_TAB = '#2e434b'
 
-_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing'}
+_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing', 'media player': 'Media Player'}
 _OGYGIA_WIDTHS = {'file': 58, 'emulation': 116, 'nvram': 88, 'phone': 76,
-                  'sim': 58, 'interfaces': 104, 'screen': 72, 'help': 64}
+                  'sim': 58, 'interfaces': 104, 'screen': 72, 'media player': 120, 'help': 64}
 
 
 def tab_label(name):
-    return _LABELS.get(name, name.capitalize())
+    return _LABELS.get(name.lower(), name.capitalize())
 
 
 def tab_width(font, name, *, player=False):
@@ -60,9 +60,18 @@ def draw_bar(pg, surface, font, tabs, active, *, title='', player=False):
             surface.blit(text, text.get_rect(midright=(right, MENU_HEIGHT // 2)))
 
 
+def popup_capacity(screen_height, *, player=False):
+    _, padding, pitch, _ = _popup_row_geometry(player)
+    return max(1, (screen_height - MENU_HEIGHT - 2 * padding) // pitch)
+
+
+def _popup_row_geometry(player):
+    return (4, 4, 31, 31) if player else (8, 10, 43, 36)
+
+
 def layout_popup(pg, screen_width, tab, actions, width, *, player=False):
     margin = 0 if player else min(MENU_MARGIN, screen_width // 4)
-    inset, padding, pitch, row_height = (4, 4, 31, 31) if player else (8, 10, 43, 36)
+    inset, padding, pitch, row_height = _popup_row_geometry(player)
     width = min(width, screen_width - 2 * margin)
     popup = pg.Rect(min(tab.x, screen_width - width - margin), MENU_HEIGHT,
                     width, len(actions) * pitch + 2 * padding)

@@ -14,9 +14,17 @@
     "peripherals": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},
     "hle": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},
     "at_channels": {"type": "array", "items": {"$ref": "#/$defs/atChannel"}},
+    "media_player": {"type": "object", "required": ["extensions"], "additionalProperties": false,
+      "properties": {"extensions": {"type": "array", "minItems": 1, "uniqueItems": true,
+        "items": {"type": "string", "pattern": "^[.][a-z0-9]+$"}}}},
     "host_defaults": {"$ref": "#/$defs/hostSettings"},
     "documentation": {"type": "object", "required": ["index"], "additionalProperties": {"type": "string", "minLength": 1}}
   },
+  "if": {"required": ["media_player"]},
+  "then": {"properties": {"entrypoints": {"required": ["media_library", "media_render"]}}},
+  "else": {"properties": {"entrypoints": {"not": {"anyOf": [
+    {"required": ["media_library"]}, {"required": ["media_render"]}, {"required": ["media_validate"]}
+  ]}}}},
   "$defs": {
     "evidenceRecord": {"type": "object", "required": ["confidence", "implementation", "evidence"], "properties": {
       "confidence": {"enum": ["CONFIRMED", "STRONG INFERENCE", "TENTATIVE", "UNKNOWN"]},

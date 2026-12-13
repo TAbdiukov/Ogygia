@@ -3,7 +3,8 @@
   "schema_version": 1,
   "id": "lg-w5200",
   "display_name": "LG W5200",
-  "entrypoints": {"cli": "w5200.cli:main", "parser": "w5200.cli:build_parser", "machine": "w5200.models.lg_w5200.machine:LGW5200Machine", "settings": "w5200.config:load_config", "state_adapter": "w5200.state:state_adapter", "firmware_preview": "w5200.preview:capture_preview"},
+  "entrypoints": {"cli": "w5200.cli:main", "parser": "w5200.cli:build_parser", "machine": "w5200.models.lg_w5200.machine:LGW5200Machine", "settings": "w5200.config:load_config", "state_adapter": "w5200.state:state_adapter", "firmware_preview": "w5200.preview:capture_preview", "media_library": "w5200.media_player:guest_tracks", "media_render": "w5200.media_player:render_track"},
+  "media_player": {"extensions": [".mmf"]},
   "cpu": {"architecture": "ARMv4T", "silicon": "ARM7-compatible execution", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/w5200/models/lg_w5200/hardware.py:cpu_model", "evidence": ["docs/shared/architecture.md", "docs/devices/lg-w5200/runtime-discoveries.md"]},
   "firmware": {"formats": ["BIF", "explicit raw"], "bundled": false, "confidence": "CONFIRMED", "implementation": "src/w5200/loader.py", "evidence": ["docs/devices/lg-w5200/bootstrap-blocker-analysis.md"]},
   "memory": [
