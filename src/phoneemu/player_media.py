@@ -122,7 +122,7 @@ def guest_tracks(device_id, firmware, volume=None):
                      for row in rows if row['payload'] and row['payload'][:4] in names)
     if device_id == 'alcatel-ot208':
         return tuple(_ot208_tracks(firmware))
-    raise ValueError('No Player is available for this phone.')
+    raise ValueError('No media player is available for this phone.')
 
 
 def _w5200_pcm(data):
@@ -189,7 +189,7 @@ def render_track(device_id, track, firmware=None):
 
         pcm, rate = _render(midi_offline(data))
     else:
-        raise ValueError('No Player is available for this phone.')
+        raise ValueError('No media player is available for this phone.')
     if not pcm or len(pcm) % 2:
         raise ValueError('The sound contains no complete audio samples.')
     return AudioClip(pcm, rate)

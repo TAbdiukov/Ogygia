@@ -15,6 +15,7 @@ MENU_CHROME = '#26303d'
 MENU_BORDER = '#364352'
 MENU_FOCUS = '#303e4d'
 MENU_TEXT = '#f2f4f8'
+ACTIVE_TAB = '#2e434b'
 
 _LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing'}
 _OGYGIA_WIDTHS = {'file': 58, 'emulation': 116, 'nvram': 88, 'phone': 76,
@@ -48,9 +49,8 @@ def draw_bar(pg, surface, font, tabs, active, *, title='', player=False):
     for name, rect in tabs.items():
         if name == active:
             highlight = rect.inflate(-3, 0) if player else rect.inflate(-4, -4)
-            pg.draw.rect(surface, PANEL if player else MENU_FOCUS, highlight, border_radius=4)
-        color = (ACCENT if name == active else TEXT) if player else MENU_TEXT
-        text = font.render(tab_label(name), True, color)
+            pg.draw.rect(surface, ACTIVE_TAB, highlight, border_radius=4)
+        text = font.render(tab_label(name), True, TEXT if player else MENU_TEXT)
         anchor = text.get_rect(midleft=(rect.left + 10, rect.centery)) if player else text.get_rect(center=rect.center)
         surface.blit(text, anchor)
     if title:

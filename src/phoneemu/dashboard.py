@@ -8,8 +8,8 @@ from threading import Event
 from . import APP_NAME
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
 from .firmware_preview import FirmwarePreview, read_device_preview
-from .host_actions import (HELP_LINKS, about_details, choose_firmware, choose_firmware_directory,
-                           launch_firmware, launch_player, open_help_link)
+from .host_actions import (HELP_LINKS, MEDIA_PLAYER_LABEL, about_details, choose_firmware,
+                           choose_firmware_directory, launch_firmware, launch_player, open_help_link)
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .player_media import FORMATS
 
@@ -176,7 +176,7 @@ class Dashboard(LibraryWindow):
                          ('Firmware folder…', self.choose_directory),
                          ('Run selected firmware', self.launch_selected if self.cards else None),
                          ('Refresh', self.refresh),
-                         *(('Sound Player · ' + get_device_definition(device_id).display_name,
+                         *((f'{MEDIA_PLAYER_LABEL} · {get_device_definition(device_id).display_name}',
                             lambda model=device_id: self.launch_audio(model))
                            for device_id in models),
                          ('Quit', lambda: setattr(self, 'closed', True))],

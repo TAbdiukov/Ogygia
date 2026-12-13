@@ -7,7 +7,7 @@ from time import monotonic
 from . import APP_NAME
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
 from .firmware_preview import read_device_preview
-from .host_actions import choose_firmware, choose_player_file, receive_player_volume
+from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .player_media import FORMATS, guest_tracks, open_track, render_track, save_wav
 
@@ -25,7 +25,7 @@ class Player(LibraryWindow):
 
     def __init__(self, device_id, firmware=None, volume=None):
         model = get_device_definition(device_id).display_name
-        super().__init__(f'{APP_NAME} Player · {model}', (870, 620))
+        super().__init__(f'{APP_NAME} {MEDIA_PLAYER_LABEL} · {model}', (870, 620))
         self.device_id = device_id
         self.model = model
         self.firmware = firmware
@@ -151,7 +151,7 @@ class Player(LibraryWindow):
         return {'File': [('Open sound file…', self.open_external),
                          ('Open guest sound library…', self.choose_guest),
                          ('Save as WAV…', self.export if available else None),
-                         ('Close Player', lambda: setattr(self, 'closed', True))],
+                         (f'Close {MEDIA_PLAYER_LABEL}', lambda: setattr(self, 'closed', True))],
                 'Playback': [('Play', self.play if available else None),
                              ('Stop', self.stop if self.channel is not None else None)],
                 'Screen': ()}
@@ -199,7 +199,7 @@ class Player(LibraryWindow):
         if self.preview:
             self.artwork(self.preview, cover.inflate(-24, -24))
         else:
-            self.paint_text('Player', cover.centerx - self.large.size('Player')[0] // 2,
+            self.paint_text(MEDIA_PLAYER_LABEL, cover.centerx - self.large.size(MEDIA_PLAYER_LABEL)[0] // 2,
                             cover.centery - 15, font=self.large, color=MUTED)
         name = self.track.name if self.track else 'Choose a sound'
         y = cover.bottom + 14
@@ -247,7 +247,7 @@ class Player(LibraryWindow):
 
 
 def main(argv, *, only_device=None):
-    parser = argparse.ArgumentParser(prog='ogygia --player', description='Open the graphical sound Player')
+    parser = argparse.ArgumentParser(prog='ogygia --player', description=f'Open the {APP_NAME} {MEDIA_PLAYER_LABEL}')
     parser.add_argument('model', choices=(only_device,) if only_device else FORMATS)
     parser.add_argument('firmware', nargs='?', type=Path)
     parser.add_argument('--volume-handoff', help=argparse.SUPPRESS)

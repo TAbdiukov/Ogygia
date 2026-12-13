@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME, window_placement
-from .host_actions import REBOOT_PHONE_LABEL
+from .host_actions import MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, STATUS_FONT_SIZE,
                        STATUS_INSET, draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup,
                        layout_tabs, status_strip_rect, tab_label, tab_width)
@@ -1442,7 +1442,7 @@ class SharedPhoneWindow:
                 launch_player(self.spec.device_id, self.player_firmware,
                               volume=self.player_volume())
             except (ValueError, OSError) as error:
-                self.set_notice(f'Cannot open Player: {error}', timeout=None)
+                self.set_notice(f'Cannot open {MEDIA_PLAYER_LABEL}: {error}', timeout=None)
             self._close_menu()
         elif action == 'open_firmware':
             from .host_actions import choose_firmware, firmware_command
@@ -1822,7 +1822,7 @@ class SharedPhoneWindow:
             return
         if self.menu_group != 'emulation':
             labels = {'open_firmware': 'Open another ROM…', 'dashboard': 'Return to dashboard',
-                      'player': 'Sound Player…', 'screenshot': 'Take screenshot (F12)',
+                      'player': f'{MEDIA_PLAYER_LABEL}…', 'screenshot': 'Take screenshot (F12)',
                       'close': 'Close emulator',
                       'import_nvram': 'Import…', 'export_nvram': 'Export…',
                       'delete_nvram': _RESET_NVRAM_LABEL, 'reset': REBOOT_PHONE_LABEL,

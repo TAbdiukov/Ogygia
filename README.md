@@ -107,7 +107,7 @@ The default **Phone** numpad layout maps PC Numpad7 to phone digit 1; choose
 
 The shared menu bar provides these actions where the device supports them:
 
-- **File** opens firmware and the Sound Player, returns to the dashboard,
+- **File** opens firmware and the Media Player, returns to the dashboard,
   takes a PNG screenshot (**F12**), or closes the emulator.
 - **Emulation** contains scale, numpad layout, rotation, save states and optional direct typing.
 - **NVRAM** imports or exports portable `.ppnv` storage. **Reset NVRAM**

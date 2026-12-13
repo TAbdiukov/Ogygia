@@ -99,10 +99,10 @@ guest execution nor a previous run.
 | OT-756 TH42V | An on-device GIF at file offset `0x57E9D8` contains the original startup logo. | Alcatel startup art, 128×160, native RGB |
 | OT-208 locked and ALNL1 | A GIF at offset `0x2A1A14` in the mapped ROM is shared by both variants. The unlocked loader verifies and composes the original scatter package before reading the resource. | Alcatel startup art, 128×128, native RGB |
 
-### Sound Player
+### Media Player
 
-The dashboard's **File** menu lists a Sound Player for each phone. An open
-handset offers **File → Sound Player…** with that firmware selected. Use
+The dashboard's **File** menu lists a Media Player for each phone. An open
+handset offers **File → Media Player…** with that firmware selected. Use
 **Open file…** for a host file or select an entry in the **Guest sound
 library**, then choose **Play** or **Save as WAV…**. The Player uses the same
 firmware artwork as the library cover and opens its own window and audio

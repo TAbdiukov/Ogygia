@@ -8,7 +8,7 @@ import wave
 import pytest
 
 from phoneemu import dashboard, host_actions, player
-from phoneemu.menu_bar import CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
+from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
@@ -54,8 +54,10 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert window.screen.get_at((0, MENU_HEIGHT - 1)) == sdl.Color(MENU_BORDER)
         file_labels = [row[0] for row in window.menus()['File']]
         assert 'Return to dashboard' not in file_labels
-        assert 'Sound Player · LG W5200' in file_labels
+        assert 'Media Player · LG W5200' in file_labels
         click(window.menu_tabs['Screen'])
+        tab = window.menu_tabs['Screen']
+        assert window.screen.get_at((tab.centerx, tab.bottom - 5)) == sdl.Color(ACTIVE_TAB)
         click(window.palette_menu.buttons['green'])
         assert window.palette == 'green'
         click(window.menu_tabs['Screen'])
@@ -83,6 +85,7 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
     try:
         window.draw_menus()
         assert window.screen.get_at((0, 0)) == sdl.Color(CHROME)
+        assert sdl.display.get_caption()[0].startswith('Ogygia Media Player')
         window.open_external()
         assert window.track.name == 'sample.MID'
         window.play()
