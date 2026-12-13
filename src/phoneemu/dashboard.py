@@ -164,7 +164,7 @@ class Dashboard(LibraryWindow):
         self.paint_text(str(self.directory), 27, 98, font=self.small, color=MUTED, width=max(20, width - 335) if self.cards else max(20, width - 220))
         if width >= 520 and self.cards:
             self.button(pg.Rect(width - 148, 66, 121, 36), 'Run selected', self.launch_selected,
-                        font=self.action_font)
+                        subdued=True, font=self.action_font)
             self.button(pg.Rect(width - 306, 66, 146, 36), 'Open firmware…', self.open_firmware,
                         font=self.action_font)
         elif width >= 380:

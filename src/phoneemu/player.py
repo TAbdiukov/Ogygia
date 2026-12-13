@@ -8,6 +8,7 @@ from . import APP_NAME
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
 from .firmware_library import FirmwareSource, discover_firmware, identify_firmware, library_directory
 from .firmware_preview import read_device_preview
+from .host_font import wrap_lines
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .menu_bar import ACTIVE_TAB
@@ -41,6 +42,7 @@ class Player(LibraryWindow):
         self.preview = None
         self.guest = ()
         self.track = None
+        self.track_notice = ''
         self.clip = None
         self.first = 0
         self.visible = 1
@@ -158,6 +160,9 @@ class Player(LibraryWindow):
     def select(self, track):
         self.stop()
         self.track, self.clip = track, None
+        self.track_notice = ''
+        if track is not None and 'media_notice' in self.devices[self.device_id].entrypoints:
+            self.track_notice = load_device_entrypoint(self.device_id, 'media_notice')(track)
         self.render_request = None
         self.set_status('')
 
@@ -310,7 +315,10 @@ class Player(LibraryWindow):
         side = min(302, max(144, width // 3))
         x = side + 47
         self.draw_device_tabs(width)
-        cover = pg.Rect(22, 110, side, min(226, max(64, height - 348)))
+        notice = wrap_lines(self.small, self.track_notice, side) if self.track_notice else ()
+        line_height = self.small.get_linesize() + 2
+        notice_height = len(notice) * line_height
+        cover = pg.Rect(22, 110, side, min(226, max(56, height - 348 - notice_height)))
         pg.draw.rect(self.screen, INSET, cover, border_radius=8)
         if self.preview:
             self.artwork(self.preview, cover.inflate(-24, -24))
@@ -320,6 +328,10 @@ class Player(LibraryWindow):
         name = self.track.name if self.track else 'Choose a sound'
         y = cover.bottom + 14
         self.paint_text(name, 22, y, width=side)
+        for index, line in enumerate(notice):
+            self.paint_text(line, 22, y + 24 + index * line_height, font=self.small,
+                            color='#e3ba7e', width=side)
+        y += notice_height
         elapsed = min(monotonic() - self.started, self.clip.duration) if self.channel else 0
         duration = self.clip.duration if self.clip else 0
         bar = pg.Rect(22, y + 29, side, 4)

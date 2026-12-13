@@ -5,7 +5,7 @@ from threading import Thread
 
 from . import host_actions
 from .host_font import HostFont
-from .info_dialog import draw_about_dialog, layout_info_dialog
+from .info_dialog import draw_about_dialog, draw_attribution, layout_info_dialog
 from .menu_bar import (ACCENT, BORDER, MENU_FONT_SIZE, MUTED, PANEL, STATUS_FONT_SIZE, TEXT,
                        draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs,
                        popup_capacity)
@@ -85,10 +85,10 @@ class LibraryWindow:
             text = text[:end] + '…'
         self.screen.blit(font.render(text, True, color), (x, y))
 
-    def button(self, rect, text, action, *, primary=False, font=None):
+    def button(self, rect, text, action, *, primary=False, subdued=False, font=None):
         font = self.font if font is None else font
-        color = ACCENT if primary and action else PANEL
-        fg = BACKGROUND if primary and action else TEXT if action else MUTED
+        color = ACCENT if primary and action else INSET if subdued else PANEL
+        fg = BACKGROUND if primary and action else MUTED if subdued or not action else TEXT
         self.pg.draw.rect(self.screen, color, rect, border_radius=5)
         if not primary or action is None:
             self.pg.draw.rect(self.screen, BORDER, rect, 1, border_radius=5)
@@ -164,10 +164,12 @@ class LibraryWindow:
             self.menu_rows.append((rect, action))
 
     def draw_status(self):
-        if self.status:
-            rect = draw_status_strip(self.pg, self.screen)
+        rect = draw_status_strip(self.pg, self.screen)
+        credit_left = draw_attribution(self.pg, self.screen, self.menu_font, rect,
+                                       align_right=bool(self.status))
+        if self.status and credit_left > rect.left + 18:
             self.paint_text(self.status, rect.left, rect.centery - self.small.get_height() // 2,
-                            font=self.small, color=MUTED, width=rect.width)
+                            font=self.small, color=MUTED, width=credit_left - rect.left - 12)
 
     def help_menu(self):
         return [*((label, lambda name=name: self.show_help_link(name))

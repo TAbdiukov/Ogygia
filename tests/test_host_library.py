@@ -10,7 +10,8 @@ import pytest
 from phoneemu import dashboard, firmware_library, host_actions, player
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
-from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
+from phoneemu.library_window import INSET, PANEL
+from phoneemu.menu_bar import ACTIVE_TAB, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
@@ -49,7 +50,14 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
     try:
         wait_for(window, lambda: not window.loading)
         window.draw()
+        window.draw_status()
         window.draw_menus()
+        controls = {action: rect for rect, action in window.buttons}
+        for action, color in ((window.open_firmware, PANEL), (window.launch_selected, INSET)):
+            rect = controls[action]
+            assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(color)
+        footer = window.screen.subsurface((0, window.screen.get_height() - 29, window.screen.get_width(), 29))
+        assert bytes((166, 172, 181)) in sdl.image.tobytes(footer, 'RGB')
 
         def click(rect):
             window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=rect.center))
@@ -213,7 +221,7 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
     window = player.Player('alcatel-ot208', directory=tmp_path)
     try:
         window.draw_menus()
-        assert window.screen.get_at((0, 0)) == sdl.Color(CHROME)
+        assert window.screen.get_at((0, 0)) == sdl.Color(MENU_CHROME)
         assert sdl.display.get_caption()[0].startswith('Ogygia Media Player')
         window.open_external()
         assert window.track.name == 'sample.MID'
@@ -228,6 +236,29 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
             assert capture.readframes(capture.getnframes()) == window.clip.pcm
         with pytest.raises(ValueError, match='preserve the input'):
             save_wav(window.clip, midi, protected=(midi,))
+    finally:
+        window.close()
+
+
+def test_player_notice_follows_selected_ot715_synthesis_format(sdl, monkeypatch, tmp_path):
+    window = player.Player('alcatel-ot715', directory=tmp_path)
+    try:
+        labels = []
+        monkeypatch.setattr(window, 'paint_text', lambda label, *args, **kwargs: labels.append(label))
+        for signature, notice in ((b'.SEQ', 'Experimental SEQ synthesis'),
+                                  (b'.IAL', 'Experimental IAL synthesis'),
+                                  (b'.VOX', ''), (b'unknown', '')):
+            labels.clear()
+            # The selected decoder follows the header, including for renamed host files.
+            window.select(Track('chosen.vox', signature))
+            window.set_status('Playing')
+            window.draw()
+            assert window.track_notice.startswith(notice)
+            assert ('Experimental' in ' '.join(labels)) is bool(notice)
+            assert window.status == 'Playing'
+        window.select_device('alcatel-ot756')
+        window.select(Track('chosen.seq', b'.SEQ'))
+        assert window.track_notice == ''
     finally:
         window.close()
 

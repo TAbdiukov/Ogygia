@@ -19,6 +19,15 @@ def guest_tracks(firmware, volume):
     return (Track(row.filename, row.data, row.source) for row in resources.values())
 
 
+def playback_notice(track):
+    """Describe the synthesis limits of the format selected by the renderer."""
+    if track.data.startswith(b'.SEQ'):
+        return 'Experimental SEQ synthesis. Some notes may be missing or sound incorrect.'
+    if track.data.startswith(b'.IAL'):
+        return 'Experimental IAL synthesis. Some notes may sound incorrect.'
+    return ''
+
+
 def render_track(track, firmware):
     data = track.data
     if data.startswith(b'.VOX'):

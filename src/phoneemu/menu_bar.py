@@ -11,11 +11,11 @@ BORDER = '#364b61'
 TEXT = '#edf4f9'
 MUTED = '#aebecb'
 ACCENT = '#81d9ee'
-MENU_CHROME = '#26303d'
-MENU_BORDER = '#364352'
-MENU_FOCUS = '#303e4d'
+MENU_CHROME = '#344658'
+MENU_BORDER = '#4a5c70'
+MENU_FOCUS = '#43566a'
 MENU_TEXT = '#f2f4f8'
-ACTIVE_TAB = '#2e434b'
+ACTIVE_TAB = '#447084'
 
 _LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing', 'media player': 'Media Player'}
 _OGYGIA_WIDTHS = {'file': 58, 'emulation': 116, 'nvram': 88, 'phone': 76,
@@ -46,8 +46,8 @@ def layout_tabs(pg, font, names, *, player=False, screen_width=None):
 
 def draw_bar(pg, surface, font, tabs, active, *, title='', player=False):
     width = surface.get_width()
-    pg.draw.rect(surface, CHROME if player else MENU_CHROME, (0, 0, width, MENU_HEIGHT))
-    pg.draw.line(surface, BORDER if player else MENU_BORDER, (0, MENU_HEIGHT - 1), (width, MENU_HEIGHT - 1))
+    pg.draw.rect(surface, MENU_CHROME, (0, 0, width, MENU_HEIGHT))
+    pg.draw.line(surface, MENU_BORDER, (0, MENU_HEIGHT - 1), (width, MENU_HEIGHT - 1))
     for name, rect in tabs.items():
         if name == active:
             highlight = rect.inflate(-3, 0) if player else rect.inflate(-4, -4)

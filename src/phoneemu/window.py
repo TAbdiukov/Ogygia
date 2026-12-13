@@ -13,9 +13,9 @@ from typing import Callable, Mapping
 from . import APP_NAME, window_placement
 from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
-from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, STATUS_FONT_SIZE,
-                       STATUS_INSET, draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup,
-                       layout_tabs, status_strip_rect, tab_label, tab_width)
+from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_popup,
+                       draw_row, draw_status_strip, layout_popup, layout_tabs, status_strip_rect,
+                       tab_label, tab_width)
 from .palette_menu import PaletteMenu
 from .screen_palettes import (DEVICE_DEFAULT, SCREEN_PALETTES, load_palette_preference,
                               palette_preference_path, resolve_palette_id, save_palette_preference,
@@ -246,7 +246,6 @@ class SharedPhoneWindow:
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
         self.menu_font = self.small
-        self.status_font = HostFont(pygame, None, STATUS_FONT_SIZE)
         self._keypad_font = self.small
         self._keypad_font_size = 18
         self.palette_font = HostFont(pygame, None, 16)
@@ -519,7 +518,8 @@ class SharedPhoneWindow:
         self.language_help_rect, self.language_close_rect = layout_info_dialog(pg, self.screen.get_width())
         self.about_rect = self.language_help_rect.copy()
         self.about_close_rect = self.language_close_rect.copy()
-        self.footer_rect = status_strip_rect(self.screen).inflate(-2 * STATUS_INSET, 0)
+        self.footer_rect = status_strip_rect(self.screen)
+        self.footer_rect.x, self.footer_rect.width = x, keypad_width
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
         self.dirty = True
@@ -2218,7 +2218,7 @@ class SharedPhoneWindow:
 
     def _draw_footer(self):
         draw_status_strip(self.pg, self.screen)
-        draw_attribution(self.pg, self.screen, self.status_font, self.footer_rect, align_right=True)
+        draw_attribution(self.pg, self.screen, self.small, self.footer_rect)
 
     def _draw_rotation(self):
         if self.rotation_label_rect is None:

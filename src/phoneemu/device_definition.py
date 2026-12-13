@@ -151,7 +151,7 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
                 or any(not isinstance(ext, str) or not _MEDIA_EXTENSION.fullmatch(ext) for ext in extensions)
                 or len(set(extensions)) != len(extensions) or media_entrypoints != _MEDIA_ENTRYPOINTS):
             raise ValueError('Media Player needs unique file extensions and library and render entrypoints')
-    elif media_entrypoints or 'media_validate' in entrypoints:
+    elif media_entrypoints or {'media_validate', 'media_notice'} & entrypoints.keys():
         raise ValueError('Media Player entrypoints require a media_player declaration')
     _validate_host_values(data.get('host_defaults'))
     channels = data.get('at_channels', [])

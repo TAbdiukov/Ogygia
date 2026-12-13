@@ -1,7 +1,8 @@
 """Shared host information dialogs and application attribution."""
 
 from . import APP_NAME
-from .menu_bar import MUTED
+from .host_font import wrap_lines
+from .menu_bar import MENU_TEXT
 
 
 def layout_info_dialog(pg, width):
@@ -37,15 +38,7 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
     for paragraph in paragraphs:
         if lines:
             lines.append('')
-        line = ''
-        for word in paragraph.split():
-            candidate = (line + ' ' + word).strip()
-            if line and small.size(candidate)[0] > rect.width - 32:
-                lines.append(line)
-                line = word
-            else:
-                line = candidate
-        lines.append(line)
+        lines.extend(wrap_lines(small, paragraph, rect.width - 32))
     extra = 32 if attribution else 0
     rect.height = min(114 + len(lines) * 19 + extra, screen.get_height() - 32)
     rect.centery = screen.get_height() // 2
@@ -81,14 +74,14 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
 
 def draw_attribution(pg, screen, font, rect, *, align_right=False):
     """Render the exact attribution with a gray heart independent of fonts."""
-    before = font.render("With ", True, MUTED)
-    after = font.render(" by Tim Abdiukov", True, MUTED)
+    before = font.render("With ", True, MENU_TEXT)
+    after = font.render(" by Tim Abdiukov", True, MENU_TEXT)
     heart_width = 16
     width = before.get_width() + heart_width + after.get_width()
-    x = rect.right - width if align_right else rect.centerx - width // 2
+    left = rect.right - width if align_right else rect.centerx - width // 2
     y = rect.centery
-    screen.blit(before, (x, y - before.get_height() // 2))
-    x += before.get_width()
+    screen.blit(before, (left, y - before.get_height() // 2))
+    x = left + before.get_width()
     # U+1FA76 is absent from many SDL default fonts. Drawing the symbol
     # avoids a missing-glyph box while retaining its requested gray color.
     color = (166, 172, 181)
@@ -96,3 +89,4 @@ def draw_attribution(pg, screen, font, rect, *, align_right=False):
     pg.draw.circle(screen, color, (x + 11, y - 3), 4)
     pg.draw.polygon(screen, color, [(x, y - 2), (x + 15, y - 2), (x + 8, y + 7)])
     screen.blit(after, (x + heart_width, y - after.get_height() // 2))
+    return left

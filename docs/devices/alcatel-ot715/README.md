@@ -146,7 +146,8 @@ Identification commands are validated; arbitrary modem services are not. See
 
 The evidence distinguishes native phone runs from isolated protocol fixtures,
 decoded PCM comparisons, acoustic fits and package checks. SEQ instruments and
-the IAL pulse waveform remain approximate. The independent VOX decoder matches
+the IAL pulse waveform remain approximate. The Media Player shows a synthesis
+notice for SEQ and IAL tracks. The independent VOX decoder matches
 the original PC Suite preview for all thirty recovered resources. Incremental
 decoding and host queue ownership preserve VOX frame delivery; see the
 [ringtone distortion investigation](ot715-vox-distortion.md), which also records

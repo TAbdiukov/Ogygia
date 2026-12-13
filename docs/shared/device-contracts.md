@@ -28,7 +28,9 @@ file extensions. Its `media_library` entrypoint takes a firmware path and
 an optional read-only storage snapshot and yields tracks. Its `media_render`
 entrypoint takes a track and an optional firmware path and returns mono 16-bit
 PCM and its sample rate. Devices can also declare `media_validate` to check
-firmware before opening it in the player.
+firmware before opening it in the player. The optional `media_notice`
+entrypoint takes the selected track and returns a playback limitation to
+display alongside it, or an empty string.
 
 OT-208's detector recognizes the exact locked image and authenticated ALNL1
 unlocked firmware. The dashboard uses the optional `firmware_variant` entrypoint

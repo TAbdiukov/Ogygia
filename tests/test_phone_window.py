@@ -651,11 +651,9 @@ def test_native_geometry_and_status_remain_outside_original_pixels(ui):
     assert ui.FOOTER_TEXT == 'With 🩶 by Tim Abdiukov'
     assert ui.screen.get_at((0, ui.footer_rect.centery)) == ui.pg.Color(CHROME)
     attribution = ui.screen.subsurface(ui.footer_rect)
-    left = ui.pg.Rect(0, 0, attribution.get_width() // 2, attribution.get_height())
-    right = attribution.get_rect().clip(left.move(left.width, 0))
-    gray_heart = bytes((166, 172, 181))
-    assert gray_heart not in ui.pg.image.tobytes(attribution.subsurface(left), 'RGB')
-    assert gray_heart in ui.pg.image.tobytes(attribution.subsurface(right), 'RGB')
+    middle = ui.pg.Rect(0, 0, 100, attribution.get_height())
+    middle.centerx = attribution.get_width() // 2
+    assert bytes((166, 172, 181)) in ui.pg.image.tobytes(attribution.subsurface(middle), 'RGB')
 
 
 @pytest.mark.parametrize('device', ['lg-w5200', 'alcatel-ot715'])

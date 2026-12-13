@@ -24,7 +24,8 @@
   "if": {"required": ["media_player"]},
   "then": {"properties": {"entrypoints": {"required": ["media_library", "media_render"]}}},
   "else": {"properties": {"entrypoints": {"not": {"anyOf": [
-    {"required": ["media_library"]}, {"required": ["media_render"]}, {"required": ["media_validate"]}
+    {"required": ["media_library"]}, {"required": ["media_render"]},
+    {"required": ["media_validate"]}, {"required": ["media_notice"]}
   ]}}}},
   "$defs": {
     "evidenceRecord": {"type": "object", "required": ["confidence", "implementation", "evidence"], "properties": {

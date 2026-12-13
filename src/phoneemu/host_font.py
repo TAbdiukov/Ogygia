@@ -56,3 +56,18 @@ class HostFont:
         else:
             self._cache.move_to_end(key)
         return cached.copy()
+
+
+def wrap_lines(font, text, width):
+    """Wrap host copy at word boundaries using the displayed font."""
+    lines = []
+    line = ''
+    for word in text.split():
+        candidate = f'{line} {word}' if line else word
+        if line and font.size(candidate)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = candidate
+    lines.append(line)
+    return lines
