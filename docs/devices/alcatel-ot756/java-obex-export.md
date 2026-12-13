@@ -14,8 +14,9 @@ provider directly, without a physical connection or a complete OBEX session.
 
 The named PUT provider admits `.JAR` and `.JAD` to path preparation when
 the 74-row type table is active. Those suffixes are absent from the 71-row
-variant. The [receive-side checks](#named-put-admission) stop before
-storage creation.
+variant. The [named admission checks](#named-put-admission) stop before
+storage creation. The [scheduled MIDI control](#phase-5-scheduled-receive-control)
+uses the initialized file provider and tracks the later storage calls.
 
 ## IrDA and wired routing
 
@@ -456,6 +457,107 @@ selector 31 for Java never selects the unrelated structured-binary check
 at `0x03C353E6`. The Java file type rows select 39 or 40.
 
 [Static receive table decoder](../../../scripts/inspect_ot756_receive_tables.py)
+
+## Phase 5 scheduled receive control
+
+Both retained IrDA states already have an initialized file provider. The
+address-entry checkpoint has none. These values come from the native RAM
+members of the retained snapshots.
+
+| Snapshot | Group handle at `0x033A9F08` | Type pointer and count at `0x033A9F0C` | Directory pointer and count at `0x033A9F14` |
+| --- | --- | --- | --- |
+| `native-infrared-activation-214/progress-0004.ppst` | `0x20` | `0x02F01EF4`, 74 | `0x0303AD6C`, 28 |
+| `native-infrared-reenable-236-continuation/progress-0009.ppst` | `0x20` | `0x02F01EF4`, 74 | `0x03036320`, 28 |
+| `native-wap-enter-address-211/progress-0005.ppst` | 0 | 0, 0 | 0, 0 |
+
+The first six 32-bit words at `0x033AA178` are `02EF5C51`,
+`02EF5E8D`, `00000001`, `033AA188`, `02F047E8`, `00000010` in
+both IrDA snapshots. The address-entry checkpoint has six zero words.
+The directory entries are 84 bytes each. The category at `+0x3C` and
+access string at `+0x4C` identify the available selections.
+
+| Starting directory | Current index | Category | Access |
+| --- | ---: | ---: | --- |
+| HTML | 4 | 30 | `RW` |
+| Melody | 6 | 5 | `RW` |
+| Camera | 15 | 12 | `RW` |
+| Inbox | — | 1 | No entry among indices 0–27 in either table |
+
+The named provider control reuses the initialized registration. It sets the
+current index at `0x033A9EAC` to an existing row with `RW` or `RWD`
+access. The stock test at `0x02EF5130–0x02EF5150` checks that row. The
+address `0x02EF51E0` calls the creator using category 1 for the temporary
+Inbox object even when the provider directory menu has no Inbox row.
+
+The [diagnostic harness](../../../scripts/audit_ot756_provider_receive.py)
+starts on the suspended GUI task's Thumb stack with the saved IRQ mask
+and runs the original dispatcher through ordinary emulator quanta. It supplies
+the NUL-terminated `CTL.MID`, optional `audio/midi`, and length 192 at
+`0x02EF511A`, then uses three 64-byte Body calls at `0x02EF54AE` and
+End-of-Body at `0x02EF5528`. The last checks query the native storage queue,
+look up and open the destination in the original file reader, read through
+EOF, and compare directory entries and data from the committed NOR image.
+The input is the unmodified factory `tada.MID` from ROM resource group
+`0xA1`, SHA-256
+`b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
+
+On the activation snapshot, the **timing-modified** trial resumed its
+in-flight named open and received status `0x20` with object
+`0x03005204`. The three Body calls returned 0 and accepted 64 bytes
+each. In the End-of-Body checkpoint the saved GUI stack returns to
+`0x02EF5591`. It is waiting inside `0x03B30D42`, reached by the veneer
+at `0x02F016EC` before the close validator. The wait calls
+`0x03B36672 → 0x03B35174` and sleeps for 100 native units while the
+storage busy byte is nonzero. A completed Body therefore establishes
+staging acceptance. The close validator and Album move are later
+milestones.
+
+The re-enable snapshot has already completed 17,596 NOR operations, compared
+with 238 in the activation snapshot. In both timing modes its named open
+and three Body calls completed before the first 45-second checkpoint.
+The End-of-Body wait still appeared. An independent stock control called
+`0x03B35174` from the same re-enable snapshot before creating an object.
+All three queries returned busy mask 2 during the 120-second control
+(1,849 quanta, zero NOR operations). The code at
+`0x03B35198–0x03B351AA` sets that bit when the native queue is nonempty.
+The queue halfword at
+`[0x03161594] + 0x1C` starts at 23 and was 38 in both receive checkpoints
+around 219 seconds of run-call time. Neither receive had committed a NOR
+operation by those checkpoints. This links the later wait to native
+queue progress that the NOR timing flag cannot directly advance.
+
+### Acceptance gate
+
+The paired trials used the same re-enable checkpoint and a 1,200-second
+wall budget per mode. Both capped in `0x02EF5528` while it was waiting
+on storage. The quanta rate uses time inside run calls. Wall time includes
+restore and checkpoint writes.
+
+| Mode | Wall seconds | Quanta | Quanta/s | NOR operations | Native queue count at cap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 1,201.02 | 9,450 | 8.16 | 2,113 | 27 |
+| Timing-modified | 1,201.03 | 30,452 | 26.33 | 9,862, including 9,832 shortened programs | 1 |
+
+The stock mode spent 554.5 seconds in quanta ending within the bit-7
+poll range. In timing-modified mode the largest group was 462.9 seconds
+in quanta ending at the storage worker's copy-import continuation
+`0x00013AAE`. These are whole-quantum samples. The host's durable writes
+and scheduler service remain in the measured cost.
+
+Both runs reached End-of-Body with identical named-open and Body
+journals. Both recorded zero visits to the MIDI validator at
+`0x03C365D8`, the Album move at `0x03C43D84`, and the Java archive
+handler at `0x03EC6FC0`. The factory digest above identifies the
+input. The final Melody path and its readback SHA-256 remain unverified.
+The last saved states are resumable inside End-of-Body. The earlier
+activation trial, which verified resume, also capped in End-of-Body
+after 2,183.9 seconds across two timing-modified segments, 49,815
+quanta at 23.64 quanta/s, and 27,941 NOR operations.
+
+The harness exercises the file-provider API. IrDA IAS discovery, TinyTP,
+OBEX CONNECT/Target negotiation, SETPATH and wire-level responses still
+need a separate transport run. See the [run cost and equivalence
+evidence](openwave-jar-guest-save.md#phase-5-scheduled-storage).
 
 
 ## JBlend launch and preservation sources

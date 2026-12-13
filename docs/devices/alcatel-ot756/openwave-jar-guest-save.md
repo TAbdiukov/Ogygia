@@ -1333,6 +1333,161 @@ Persistence between sessions would not establish an ordinary export path.
    would need its exact directory flags and clear result.
 
 
+## Phase 5 scheduled storage
+
+This pass compares the browser's 305-byte guest copy and a genuine factory
+MIDI through the named OBEX file provider. The
+[provider snapshot inventory](java-obex-export.md#phase-5-scheduled-receive-control)
+records the initial table and directory evidence.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| P0. Starting state | Confirmed | Both IrDA checkpoints have an initialized 74-row provider. The earlier browser checkpoint has zero provider state. |
+| P1. Run cost | Confirmed through the original copy's readback boundary | Both modes reproduced the 305-byte native readback. The samples below also profile the still-busy durability drain. |
+| P2. NOR timing option | Confirmed at the NOR transaction level | The optional poll hook uses the stock commit and ready-status path. The isolated erase/program comparison matched exactly. |
+| P3. Scheduled equivalence | Unresolved | The native readback prefix matches through the first busy query. A committed-image and directory-record comparison requires two drained runs. |
+| P4. Resumable provider harness | Confirmed | The harness resumed an active named open, accepted all three native Body chunks, and checkpointed the completion wait. The stock tables have no Inbox selection. |
+| P5. MIDI acceptance | Unresolved | Named open and Body succeeded. See the [scheduled receive result](java-obex-export.md#phase-5-scheduled-receive-control) for the completion and readback evidence. |
+
+### Timing method
+
+The diagnostic uses one `Machine.run` quantum at a time with an allowance of
+10,000 instructions and 32 virtual device ticks. It retains the checkpoint's
+legacy-yields epoch policy. A copy import can end the quantum at its
+continuation. For the path under test, `0x0001611E` calls the byte-copy
+veneer at `0x00010E8C` and resumes at `0x00016122`. Quanta ending there
+sample the import boundary and charge the wall time of the entire quantum.
+They include dispatch and device-epoch overhead. Kernel idle samples use
+the bootstrap idle task `0x1A3C` at `0x03B7FCA6` and its short callee.
+These endpoint categories are separate from the storage worker's own task
+`0x1DFC`, including its status-poll endpoints at `0x0003C708–0x0003C776`.
+
+The stock `NorFlash` model starts a halfword program with three device ticks
+of busy time and an erase with twenty. Command, address, lock and data
+checks precede the busy interval. The original writer polls bit 7 at
+`0x0003C708`. A regular epoch advances flash and the other device models
+by 32 ticks in their normal order. Both busy durations fit in one such
+epoch, so simply shortening three ticks to one would retain the first
+busy-poll epoch.
+
+`--fast-nor` is off by default and scoped to the diagnostic harness. It
+first compares the copied writer with the stock ROM slice. At the first
+native status read at `0x0003C708`, it can expire an unsuspended pending
+operation whose address matches both register r5 and the model's status
+owner. It calls the same `NorFlash.advance(0)` completion path, which
+programs the original halfword or erases the original range, persists the
+candidate and publishes ready status `0x80`. This adds zero device ticks.
+Native error paths, original instruction bytes and the dispatcher are
+unchanged. Earlier ready visibility can still change when native tasks
+run or when they read the clock. The per-operation compressed NOR delta,
+flush, fsync and atomic replacement remain in the cost of every durable
+commit.
+
+### Guest-copy reference and first drain checkpoint
+
+The retained `openwave-jar-custom-name/small-control/results.json`
+records successful readback of both 305-byte archives, source ID
+`0x80000676`, destination ID `0x80000677` and an exclusive-create
+retry returning `0x10003467`. Its storage query returned busy mask 2.
+The receipt records zero NOR operations and no scratch backing, so
+it supplies a native-return reference and cannot supply the committed
+image for the two-mode comparison. The historical helper masked IRQs
+around its borrowed calls. The scheduled replay keeps the starting
+task's IRQ mask and waits for the original worker.
+
+A 180-second **timing-modified** trial reproduced those native results,
+including response status 200, two identical readbacks through EOF, the
+same IDs and busy mask 2. It reached the first sleep in the extra
+durability drain with 320 programs completed. Of its 5,600 quanta
+(32.4 quanta/s measured inside the run calls), 4,689 ended at the copy
+import continuation and accounted for 116.6 of 172.8 seconds in those
+calls. One ended within the poll range (2.5 seconds), and none ended
+at the identified kernel-idle PCs. The dominant cost before the
+durability drain is the series of copy-import yields. After the drain
+begins, work moves to the native storage task.
+
+The 240.65-second stock trial and the 180.19-second timing-modified
+trial each completed 27 calls through the first durability query. The
+entire call journals match, including return registers and output bytes.
+Both then capped during their first drain sleep. The stock trial
+completed 78 NOR operations over 5,638 quanta (24.51 quanta/s).
+Its copy return at `0x00016122` accounted for 4,689 quanta and 136.5 of
+230.1 seconds in run calls. The NOR poll range accounted for 56 quanta
+and 30.2 seconds. Neither trial recorded a kernel-idle endpoint.
+
+The longer **timing-modified** trial reached the same native copy result,
+then hit its 900-second cap in the 25th drain sleep. It completed 6,983 NOR
+operations, of which 6,964 were shortened programs. Its 25,499 quanta
+took 888.9 seconds inside run calls (28.69 quanta/s). The largest endpoint
+group was the storage worker's call at `0x00013AAA → 0x00010E8C` and return
+at `0x00013AAE` (17,440 quanta, 438.3 seconds). The browser-side copy return
+at `0x00016122` accounted for 4,689 quanta and 91.7 seconds, and the NOR
+poll range accounted for 17 quanta and 35.1 seconds. Long quanta in the
+writer can include many committed operations in this mode.
+
+The isolated NOR device check issued the same erase and halfword program
+to separate disposable backings. Both paths returned `0x80` for each
+completed operation and produced identical durable delta and array bytes.
+That check measures the individual modeled transactions. The scheduled
+guest copy is the equivalence check for directory metadata, identifiers
+and firmware returns.
+
+### Stop condition and open questions
+
+Both official MIDI trials hit their caps in the provider's original
+storage wait. The longer stock and timing-modified copy replays were
+stopped at that gate, before a pair of drained images was available.
+The last timing-modified copy progress sample recorded 30,500 quanta
+and 13,408 NOR operations during its 31st drain sleep. This did not
+measure a copy cycle lasting an hour. Durable equivalence remains
+unverified. Treat `--fast-nor` as a diagnostic experiment with its
+timing change disclosed.
+
+1. Resume the paired Melody checkpoints inside `0x02EF5528` with
+   `CTL.MID` already accepted. Observe whether the queue reaches zero at
+   `0x03B35174`, whether the wait at `0x03B30D42` retires, and whether
+   `0x03C365D8` accepts selector 5 and `0x03C43D84` moves the same
+   file ID. An original lookup/open/read-through-EOF of
+   `/UD/SOUND/MELO/CTL.MID` after a zero-busy query would establish
+   the destination and factory digest.
+2. Replay the two 305-byte copies from the same address-entry checkpoint.
+   At `0x03B35174` wait for zero, then require identical full committed
+   NOR banks, native directory and file records, file IDs, and call
+   returns. The early match covers the first 27 calls. A difference
+   after that would make the timing flag unsafe for this replay.
+3. At `0x02EF5C50`, bring up an ordinary IrDA OBEX File Transfer session
+   and select Melody via SETPATH before sending the same named MIDI.
+   Observe the stock provider calls, final wire response and committed
+   readback. That would extend the direct-provider evidence to the
+   transport path.
+
+### Reproduction
+
+Set `OT756_FIRMWARE` to the external TH42V-3EALRU1 image and point
+`PYTHONPATH` to the checkout's `src`. Pass the appropriate checkpoint
+and a new disposable output directory to the
+[harness](../../../scripts/audit_ot756_provider_receive.py).
+
+```text
+python scripts/audit_ot756_provider_receive.py copy ADDRESS_ENTRY.ppst COPY_OUT --seconds 3600
+python scripts/audit_ot756_provider_receive.py provider IR_REENABLE.ppst MIDI_OUT --directory Melody --seconds 1200
+```
+
+For a timing-modified trial add `--fast-nor` and use a different output
+directory. Repeat a capped provider invocation with `--resume`, the original
+input and the same output directory and options. The harness restores the
+checkpoint's committed NOR into a separate scratch backing and resumes the
+in-flight native primitive from its journal. It runs the original file
+reader to EOF and compares the relevant full directory records and committed
+file payloads independently from the write path.
+
+The targeted OT-756 NOR, flash, ROM-library and IrDA tests passed
+(295 tests with the external firmware). The full emulator suite was
+outside this pass. The paired receive receipts and their last snapshots
+are under `provider-reenable-stock/` and `provider-reenable-fast/` in the
+disposable Phase 5 output. The paired short copy receipts are under
+`copy-stock-observe/` and `copy-fast-observe/`.
+
 ## Validation scope
 
 For the static pass, set `OT756_FIRMWARE` to the external image and

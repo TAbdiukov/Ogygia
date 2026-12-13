@@ -1,0 +1,449 @@
+"""Replay the OT-756 guest copy or send the factory MIDI through its native provider."""
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from struct import pack, unpack_from
+from time import perf_counter
+
+from audit_ot756_obex_put import archive_fixture
+from ot756.file_transfer import CLOSE, FLUSH_QUERY, LOOKUP, OPEN, READ, SLEEP, WRITE
+from ot756.flash import BANK_SIZE, SECTOR_SIZE
+from ot756.machine import OT756Machine
+from ot756.nor_byte_tail import COPY_BASE, COPY_RAW, COPY_SIZE
+from ot756.profile import OT756Profile
+from ot756.sound_inspection import DIRECTORY_BLOCK, _factory_sounds, _Volume
+from phoneemu.savestates import export_context, import_context, load_state, save_state
+from unicorn import UC_HOOK_CODE
+
+
+PROVIDER = 0x033A9EAC
+TARGET = 0x033AA178
+TCB_CURRENT = 0x2D30
+GUI = 0x03E3D585
+QUANTUM = 10000
+FILE_MODE = 0x700
+PUT, PUT_WRITE, PUT_CLOSE = 0x02EF511A, 0x02EF54AE, 0x02EF5528
+POLL = 0x0003C708
+IDLE_RETURN = (0x03B7FCA6, 0x03B7FCAA, 0x03B8057C, 0x03B80582, 0x03B5D59E)
+COPY_RETURNS = {0x16122: "copy_import", 0x13AAE: "copy_import_volume", 0x153DC: "copy_import_fragment"}
+DIRECTORIES = {"HTML": (30, "/UD/HTML"), "Melody": (5, "/UD/SOUND/MELO"),
+               "Camera": (12, "/UD/PHO/CAM"), "Inbox": (1, "/UD/INBOX")}
+WATCH = {0x03EC6FC0: "java_archive", 0x03B025BC: "java_notification",
+         0x03F5EDA8: "save_items", 0x03EF121C: "local_resource",
+         0x03C365D8: "close_validator", 0x03C43D84: "move"}
+
+
+class TimeLimit(Exception):
+    pass
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def emit(message):
+    print(json.dumps(message), flush=True)
+
+
+def committed_files(machine, paths, payload=None):
+    flash = machine.flash
+    image = bytearray(machine.firmware.data)
+    for sector, data in flash.sectors.items():
+        start = sector * SECTOR_SIZE
+        image[start:start + SECTOR_SIZE] = data
+    image = bytes(image)
+    if not paths:
+        return digest(image[:BANK_SIZE]), {}
+    volume = _Volume(image)
+    directories, _ = volume.read(DIRECTORY_BLOCK)
+    target_names = {path.encode("ascii"): path for path in paths}
+    parents = {name.rsplit(b"/", 1)[0] for name in target_names}
+    records = {}
+    for offset in range(0, len(directories) - 91, 92):
+        parent = directories[offset:offset + 92]
+        directory = parent[30:].split(b"\0", 1)[0]
+        if directory not in parents:
+            continue
+        table, count = unpack_from("<H", parent)[0], unpack_from("<H", parent, 26)[0]
+        children = volume.read(table)[0] if count else b""
+        if count * 76 > len(children):
+            raise ValueError(f"Short committed directory extent for {directory!r}")
+        for index in range(count):
+            entry = children[index * 76:(index + 1) * 76]
+            path = target_names.get(directory + b"/" + entry[30:].split(b"\0", 1)[0])
+            if path is not None:
+                size = unpack_from("<I", entry)[0]
+                logical = unpack_from("<H", entry, 20)[0]
+                data, _ = volume.read(logical)
+                if size != len(payload) or data[:size] != payload or len(data) >= size + 32:
+                    raise ValueError(f"Committed file extent differs for {path}")
+                records[path] = {"directory": parent.hex(), "file": entry.hex()}
+    if set(records) != set(paths):
+        raise ValueError("The committed directory scan did not find every readback path")
+    return digest(image[:BANK_SIZE]), records
+
+
+class Audit:
+    def __init__(self, args):
+        self.args = args
+        self.started = perf_counter()
+        self.last_checkpoint = self.started
+        self.state_file = args.out / "checkpoint.json"
+        self.checkpoint = args.out / "checkpoint.ppst"
+        self.cursor = 0
+        inputs = dict(snapshot=digest(args.snapshot.read_bytes()), case=args.case,
+                      directory=args.directory, fast_nor=args.fast_nor, omit_type=args.omit_type)
+        if args.resume:
+            self.state = json.loads(self.state_file.read_text(encoding="utf8"))
+            checkpoint_inputs = {"omit_type": False, **self.state["inputs"]}
+            if checkpoint_inputs != inputs or self.state["checkpoint_sha"] != digest(self.checkpoint.read_bytes()):
+                raise ValueError("Checkpoint, input snapshot or run settings differ")
+        else:
+            args.out.mkdir(parents=True, exist_ok=False)
+        profile = OT756Profile(**json.loads(args.snapshot.with_suffix(".json").read_text())["profile"])
+        firmware = Path(os.environ["OT756_FIRMWARE"])
+        backing = args.out / "scratch.nv"
+        if args.resume and backing.exists():
+            # Keep the later backing separate from the checkpoint's committed view.
+            backing = args.out / f"resume-{self.state['segments']}.nv"
+            if backing.exists():
+                raise ValueError("Resume backing already exists")
+        self.m = load_state(OT756Machine(firmware, profile, output=args.out, nvram=backing,
+                                         sim_inserted=True, audio_config={"enabled": False}),
+                            self.checkpoint if args.resume else args.snapshot)
+        if self.m.flash.path != backing:
+            raise ValueError("Restore changed the disposable backing")
+        if not args.resume:
+            cpu = self.m.cpu
+            owner = self.m.u32(TCB_CURRENT)
+            base, size = (self.m.u32(owner + offset) for offset in (0x18, 0x1C))
+            sp = (cpu.reg(13) - 32) & ~7
+            if (cpu.cpsr & 0xBF != 0x33 or self.m.board.interrupts.depth
+                    or self.m.u32(base) != GUI or not base + 0x1400 <= sp < base + size
+                    or self.m.flash.pending is not None):
+                raise ValueError("Snapshot is not at the expected idle, IRQ-enabled GUI task boundary")
+            self.state = dict(inputs=inputs, owner=owner, sp=sp, scratch=base + 0x100,
+                              original=export_context(cpu.save(), cpu), active=None, calls=[],
+                              visits={}, time={}, samples={}, native_events=[], shortened={},
+                              quanta=0, scheduler_seconds=0, segments=0,
+                              first_nor=self.m.flash.completed_operations,
+                              original_directory=self.m.u32(PROVIDER))
+        self.state["segments"] += 1
+        self.wall_before = self.state.get("saved_wall_seconds", 0)
+        self.last_progress = self.started
+        self.scratch = self.state["scratch"]
+        self.stop = self.scratch + 0x580
+        self.returned = False
+        self.visits = Counter(self.state["visits"])
+        self.times = Counter(self.state["time"])
+        self.samples = Counter(self.state["samples"])
+        self.shortened = Counter(self.state["shortened"])
+        for address in (self.stop, *WATCH):
+            self.m.uc.hook_add(UC_HOOK_CODE, self.observe, begin=address, end=address)
+        if args.fast_nor:
+            copied = self.m.firmware.data[COPY_RAW:COPY_RAW + COPY_SIZE]
+            if self.m.read(COPY_BASE, COPY_SIZE) != copied:
+                raise ValueError("Snapshot NOR poll code differs from the original copied writer")
+            self.m.uc.hook_add(UC_HOOK_CODE, self.finish_nor, begin=POLL, end=POLL)
+
+    def finish_nor(self, uc, address, width, data):
+        flash = self.m.flash
+        pending = flash.pending
+        if (pending is not None and not pending["suspended"] and pending["remaining"] > 0
+                and flash.mode == "status" and flash.status == 0 and flash.phase is None
+                and pending["address"] == self.m.cpu.reg(5) == flash.status_address):
+            # Enter the original commit path at this operation's first native
+            # ready-bit poll. No timer or dispatcher time is added here.
+            pending["remaining"] = 0
+            flash.advance(0)
+            if flash.pending is not None or flash.status != 0x80:
+                raise ValueError("Shortened NOR operation did not reach the original ready status")
+            self.shortened[pending["kind"]] += 1
+
+    def observe(self, uc, address, width, data):
+        if address == self.stop:
+            if (self.state["active"] is None or self.m.u32(TCB_CURRENT) != self.state["owner"]
+                    or self.m.cpu.reg(13) != self.state["sp"]):
+                self.m.pending = ("trap", "OT-756 audit return did not belong to the borrowed GUI task")
+            else:
+                self.returned = True
+                self.m.pending = ("stop", "audit_return")
+            uc.emu_stop()
+            return
+        event = WATCH[address]
+        self.visits[event] += 1
+        if event in ("close_validator", "move"):
+            self.state["native_events"].append(
+                dict(event=event, file_id=self.m.cpu.reg(0),
+                     operand=self.m.cpu.reg(3 if event == "close_validator" else 1)))
+
+    def checkpoint_now(self):
+        self.state.update(visits=self.visits, samples=self.samples, time=self.times, shortened=self.shortened)
+        next_file = self.checkpoint.with_name("next.ppst")
+        save_state(self.m, next_file)
+        self.state["checkpoint_sha"] = digest(next_file.read_bytes())
+        self.state["saved_wall_seconds"] = self.wall_before + perf_counter() - self.started
+        next_file.replace(self.checkpoint)
+        next_state = self.state_file.with_name("next.json")
+        next_state.write_text(json.dumps(self.state), encoding="utf8")
+        next_state.replace(self.state_file)
+        self.last_checkpoint = perf_counter()
+
+    def invoke(self, name, address, *args, writes=(), reads=()):
+        index = self.cursor
+        self.cursor += 1
+        state, m = self.state, self.m
+        if index < len(state["calls"]):
+            record = state["calls"][index]
+            if record["name"] != name:
+                raise ValueError("Checkpoint call order changed")
+            return record["return"], [bytes.fromhex(value) for value in record["read"]]
+        if state["active"] is None:
+            if m.u32(TCB_CURRENT) != state["owner"]:
+                raise ValueError("Call would start on another task's stack")
+            for pointer, value in writes:
+                m.write(pointer, value)
+            for register, value in enumerate(args[:4]):
+                m.cpu.set_reg(register, value)
+            if args[4:]:
+                m.write(state["sp"], pack("<" + "I" * len(args[4:]), *args[4:]))
+            m.cpu.set_reg(13, state["sp"])
+            m.cpu.set_reg(14, self.stop | 1)
+            m.cpu.branch(address | 1)
+            state["active"] = name
+        elif state["active"] != name:
+            raise ValueError("Checkpoint active call does not match the plan")
+        self.returned = False
+        while True:
+            before = perf_counter()
+            result = m.run(1, quantum=QUANTUM, device_ticks=32)
+            duration = perf_counter() - before
+            pc = m.cpu.reg(15)
+            if POLL <= pc <= 0x3C776:
+                sample = "nor_poll"
+            elif pc in COPY_RETURNS:
+                sample = COPY_RETURNS[pc]
+            elif m.u32(TCB_CURRENT) == 0x1A3C and pc in IDLE_RETURN:
+                sample = "kernel_idle"
+            else:
+                sample = f"other:{pc:08X}/tcb:{m.u32(TCB_CURRENT):04X}"
+            self.times[sample] += duration
+            self.samples[sample] += 1
+            state["scheduler_seconds"] += duration
+            state["quanta"] += 1
+            if self.returned:
+                break
+            if result != "budget_exhausted":
+                raise RuntimeError(f"{name} stopped at {pc:#x}: {result}")
+            now = perf_counter()
+            if now - self.last_progress >= 30:
+                emit(dict(active=name, quanta=state["quanta"], pc=f"{pc:08X}", tcb=f"{m.u32(TCB_CURRENT):04X}",
+                          nor_operations=m.flash.completed_operations - state["first_nor"], shortened=self.shortened))
+                self.last_progress = now
+            if now - self.started >= self.args.seconds + 5:
+                raise RuntimeError(f"{name} did not reach a checkpoint boundary after the wall cap")
+            if m.pending is None:
+                if now - self.started >= self.args.seconds:
+                    raise TimeLimit(name)
+                if self.args.case == "provider" and now - self.last_checkpoint >= 45:
+                    self.checkpoint_now()
+        values = [m.read(pointer, length) for pointer, length in reads]
+        record = {"name": name, "address": f"{address:08X}", "return": m.cpu.reg(0),
+                  "read": [value.hex() for value in values]}
+        state["calls"].append(record)
+        state["active"] = None
+        return record["return"], values
+
+    def checked(self, name, address, *args, expected=0, **kwargs):
+        result, values = self.invoke(name, address, *args, **kwargs)
+        if result != expected:
+            raise RuntimeError(f"{name} returned {result:#x}, expected {expected:#x}")
+        return values
+
+    def drain(self, label):
+        status = self.scratch + 0xA0
+        for attempt in range(1500):
+            [busy] = self.checked(f"{label}-query-{attempt}", FLUSH_QUERY, status, 0, 0, 0,
+                                  writes=((status, b"\xFF"),), reads=((status, 1),))
+            if busy == b"\x00":
+                latest = self.cursor == len(self.state["calls"]) and self.state["active"] is None
+                if latest and self.m.flash.pending is not None:
+                    raise ValueError("The native queue drained with an active NOR operation")
+                return
+            self.invoke(f"{label}-sleep-{attempt}", SLEEP, 100)
+        raise RuntimeError("Native storage queue did not drain")
+
+    def read_file(self, label, path, payload):
+        name, handle_out = self.scratch, self.scratch + 0x80
+        body, count = self.scratch + 0x200, self.scratch + 0x90
+        [identifier] = self.checked(label + "-lookup", LOOKUP, name, count,
+                                    writes=((name, path.encode("ascii") + b"\0"),), reads=((count, 4),))
+        [handle] = self.checked(label + "-open", OPEN, name, handle_out, 1, FILE_MODE,
+                                reads=((handle_out, 1),))
+        [length, data] = self.checked(label + "-read", READ, handle[0], body, len(payload), count,
+                                      reads=((count, 4), (body, len(payload))))
+        [eof] = self.checked(label + "-eof", READ, handle[0], body, 1, count, reads=((count, 4),))
+        self.checked(label + "-close", CLOSE, handle[0])
+        if int.from_bytes(length, "little") != len(payload) or data != payload or eof != bytes(4):
+            raise ValueError(f"Native readback differs for {path}")
+        return int.from_bytes(identifier, "little")
+
+    def provider(self, payload):
+        m, s = self.m, self.scratch
+        if (m.u32(PROVIDER + 0x5C) & 0xFFFF == 0
+                or m.u32(PROVIDER + 0x60) != 0x02F01EF4
+                or m.u32(PROVIDER + 0x64) != 74
+                or m.read(TARGET, 12) != pack("<III", 0x02EF5C51, 0x02EF5E8D, 1)):
+            raise ValueError("Snapshot does not have the initialized native provider")
+        if not self.args.resume and any(m.u32(PROVIDER + link) != PROVIDER + 0x74 for link in (0x74, 0x78)):
+            raise ValueError("The provider already has an open object")
+        category, folder = DIRECTORIES[self.args.directory]
+        table, count = m.u32(PROVIDER + 0x68), m.u32(PROVIDER + 0x6C)
+        directory = next((i for i in range(count)
+                          if m.u32(table + 0x54 * i + 0x3C) == category
+                          and m.read(table + 0x54 * i + 0x4C, 4).split(b"\0")[0] in (b"RW", b"RWD")), None)
+        if directory is None:
+            raise ValueError(f"The initialized provider has no writable {self.args.directory} record")
+        api_status = (PROVIDER + 4, 1)
+        filename, mime = b"CTL.MID\0", b"audio/midi\0"
+        type_pointer, type_size = (0, 0) if self.args.omit_type else (s + 0x50, len(mime))
+        opened, [status] = self.invoke("named-put", PUT, PROVIDER, s, len(filename), type_pointer,
+                                       type_size, len(payload),
+                                       writes=((PROVIDER, pack("<I", directory)), (s, filename), (s + 0x50, mime)),
+                                       reads=(api_status,))
+        if not opened or status != b"\x20":
+            raise ValueError(f"Named PUT refused open: {opened:#x}, status {status.hex()}")
+        for offset in range(0, len(payload), 64):
+            chunk = payload[offset:offset + 64]
+            accepted, status = self.checked(f"body-{offset}", PUT_WRITE, PROVIDER, opened, s + 0x90,
+                                            s + 0x200, len(chunk),
+                                            writes=((s + 0x200, chunk), (s + 0x90, bytes(4))),
+                                            reads=((s + 0x90, 4), api_status))
+            if int.from_bytes(accepted, "little") != len(chunk) or status != b"\x20":
+                raise ValueError("Provider did not accept the complete native Body chunk")
+        [status] = self.checked("end-of-body", PUT_CLOSE, PROVIDER, opened, reads=(api_status,))
+        if status != b"\x20":
+            raise ValueError(f"Provider completion status {status.hex()}")
+        self.drain("provider-drain")
+        identifier = self.read_file("provider-readback", folder + "/CTL.MID", payload)
+        self.drain("readback-drain")
+        return dict(directory=directory, destination=folder + "/CTL.MID", file_id=identifier)
+
+    def copy(self, payload):
+        s = self.scratch
+        src, dest = "/UD/JAVA/WAPCHK.JAR", "/UD/INBOX/WAPCOPY.ARC"
+
+        def write_file(label, path, data_ptr, init=()):
+            [handle] = self.checked(label + "-create", OPEN, s, s + 0x80, 28, FILE_MODE,
+                                    writes=(*init, (s, path.encode("ascii") + b"\0")), reads=((s + 0x80, 1),))
+            [accepted] = self.checked(label + "-write", WRITE, handle[0], data_ptr, len(payload), s + 0x90,
+                                      reads=((s + 0x90, 4),))
+            if int.from_bytes(accepted, "little") != len(payload):
+                raise ValueError("Short native write")
+            self.checked(label + "-close", CLOSE, handle[0])
+
+        write_file("source", src, s + 0x200, init=((s + 0x200, payload),))
+        url, _ = self.invoke("parse-url", 0x03ED2A10, s, writes=((s, b"file:" + src.encode("ascii") + b"\0"),))
+        if not url:
+            raise ValueError("Original browser URL parser did not return a handle")
+        response, _ = self.invoke("local-file-response", 0x03EF0614, url, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        if not response:
+            raise ValueError("Original browser reader did not return a response")
+        address, _ = self.invoke("response-pointer", 0x03ECBA74, response)
+        body = self.m.u32(address + 40)
+        media_handle = self.m.u32(address + 56)
+        media, _ = self.invoke("lock-media", 0x03ECBB44, media_handle)
+        label = self.m.read(media, 40).split(b"\0", 1)[0]
+        self.invoke("unlock-media", 0x03ECBF98, media_handle)
+        response_class = self.m.read(address + 60, 1)[0]
+        response_status = int.from_bytes(self.m.read(address + 64, 2), "little")
+        if (response_status, response_class, label) != (200, 1, b"application/java-archive"):
+            raise ValueError("Browser response status, class or MIME differs from the historical copy")
+        length, _ = self.invoke("body-size", 0x03ECBA80, body)
+        pointer, _ = self.invoke("lock-body", 0x03ECBB44, body)
+        if length != len(payload) or self.m.read(pointer, length) != payload:
+            raise ValueError("Browser response body does not match the original archive")
+        write_file("copy", dest, pointer)
+        self.invoke("unlock-body", 0x03ECBF98, body)
+        identifier = self.read_file("copy-readback", dest, payload)
+        source_id = self.read_file("source-readback", src, payload)
+        if source_id == identifier:
+            raise ValueError("The source and destination resolve to the same native file")
+        retry, _ = self.invoke("occupied-exclusive-create", OPEN, s, s + 0x80, 28, FILE_MODE,
+                               writes=((s, dest.encode("ascii") + b"\0"),))
+        if retry != 0x10003467:
+            raise ValueError(f"Occupied exclusive create returned {retry:#x}")
+        [after] = self.checked("occupied-path-lookup", LOOKUP, s, s + 0x90, reads=((s + 0x90, 4),))
+        if int.from_bytes(after, "little") != identifier:
+            raise ValueError("Occupied exclusive create changed the destination ID")
+        self.drain("copy-drain")
+        return dict(source=src, destination=dest, source_id=source_id, file_id=identifier)
+
+    def run(self):
+        payload = archive_fixture() if self.args.case == "copy" else next(
+            row["payload"] for row in _factory_sounds(self.m.firmware.data) if row["name"].lower() == "tada.mid")
+        if self.args.case == "provider" and (len(payload) != 192 or payload[:4] != b"MThd"):
+            raise ValueError("Unexpected factory MIDI control")
+        start = perf_counter()
+        emit(dict(start=self.args.case, fast_nor=self.args.fast_nor, restore_seconds=start - self.started))
+        status = "passed"
+        detail = {}
+        records = {}
+        try:
+            detail = self.copy(payload) if self.args.case == "copy" else self.provider(payload)
+            if self.visits["java_archive"] or self.visits["java_notification"]:
+                raise ValueError("Control reached a Java handler")
+            if self.args.case == "provider":
+                self.m.write(PROVIDER, pack("<I", self.state["original_directory"]))
+            self.m.cpu.restore(import_context(self.m.cpu, self.state["original"]))
+            paths = [detail[key] for key in ("source", "destination") if key in detail]
+            committed_sha, records = committed_files(self.m, paths, payload)
+        except TimeLimit as error:
+            status, detail = "capped", {"blocked_call": str(error)}
+            if self.args.case == "provider":
+                self.checkpoint_now()
+        except (ValueError, RuntimeError) as error:
+            status = "failed"
+            detail["error"] = str(error)
+        m = self.m
+        if status != "passed":
+            committed_sha, _ = committed_files(m, ())
+        segment_wall = perf_counter() - self.started
+        receipt = dict(status=status, **detail, case=self.args.case, fast_nor=self.args.fast_nor,
+                       bytes=len(payload), sha256=digest(payload), wall_seconds=self.wall_before + segment_wall,
+                       segment_wall_seconds=segment_wall,
+                       quanta=self.state["quanta"], scheduler_seconds=self.state["scheduler_seconds"],
+                       quanta_per_second=self.state["quanta"] / max(1e-9, self.state["scheduler_seconds"]),
+                       native_events=self.state["native_events"], calls=self.state["calls"],
+                       visits={event: self.visits[event] for event in WATCH.values()},
+                       shortened_operations=self.shortened, final_pc=f"{m.cpu.reg(15):08X}",
+                       committed_nor_sha256=committed_sha, directory_records=records,
+                       nor_operations=m.flash.completed_operations - self.state["first_nor"],
+                       samples=[(key, self.samples[key], seconds) for key, seconds in self.times.most_common()])
+        (self.args.out / "results.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf8")
+        emit({key: value for key, value in receipt.items() if key not in ("calls", "samples", "directory_records")})
+        return 0 if status == "passed" else 2 if status == "capped" else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", choices=("copy", "provider"))
+    parser.add_argument("snapshot", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--directory", choices=DIRECTORIES, default="Melody")
+    parser.add_argument("--seconds", type=int, default=600)
+    parser.add_argument("--fast-nor", action="store_true")
+    parser.add_argument("--omit-type", action="store_true", help="Omit the OBEX Type field")
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    if not 1 <= args.seconds <= 3600 or args.resume and args.case != "provider":
+        parser.error("Use a wall budget of 1–3600 seconds and resume only a provider run")
+    return Audit(args).run()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
