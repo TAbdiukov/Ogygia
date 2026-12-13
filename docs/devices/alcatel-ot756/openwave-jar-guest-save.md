@@ -297,7 +297,7 @@ stock run past the prompt.
 | --- | --- | --- |
 | Success | After both stage writes, `0x03EC70B8` makes the `internal:midpota/jad` continuation with callback `0x03F47A38`. The suite resource move is a later branch through `0x03F473C8` and `0x03EBBEC0`. | The resource has `body` and `jad` members with the common stem. Static code selects a suite-derived destination. The final filenames, registry entry and temporary-resource removal were unobserved. |
 | User cancel | `0x03F47A38` checks context status byte `+0x1C`. If nonzero it takes the stage handle at `+8` and calls resource deletion at `0x03F47A9A`, after closing or cancelling the outstanding transfer where applicable. | This branch requests deletion of the matching staged `.JAR`, `.JAD` and `.dsc` that exist. The status set by the user action and final directory contents were unobserved. |
-| Verification failure | Archive/metadata parse failure at `0x03EC7040` reports status 6 at `0x03EC7044` and goes to the return. A failure from `0x03F47B68` branches to context cleanup at `0x03EC7062`. | The first stage writer has returned success. Both exits bypass the generated JAD call. `0x03F4708C` releases context handles. Neither immediate exit contains an explicit stage delete. Later cleanup is unverified. |
+| Verification failure | Archive/metadata parse failure at `0x03EC7040` reports status 6 at `0x03EC7044` and goes to the return. A failure from `0x03F47B68` branches to context cleanup at `0x03EC7062`. | The first stage writer has returned success. Both exits bypass the generated JAD call. `0x03F4708C` releases context handles. Neither immediate exit contains an explicit stage delete. A later static pass found the [Openwave initialization sweep](#t7-java-stage-exits-and-the-initialization-sweep). |
 | Descriptor mismatch | Property comparisons at `0x03F47B96` and `0x03F47BA8` can branch to status 5. This is relevant to the common JAD/JAR validation path. The standalone JAR entry initializes its context separately. | A separately staged file is possible before this branch. No mismatch fixture or terminal listing established whether it remains. |
 | Storage full or later write error | At `0x03F475BE` the preflight compares the body length against free space and returns 1 when the length exceeds it. `0x03EC7000` goes to reporting and context cleanup. A later writer error takes the status-6 branch at `0x03F477B8`. Both stage calls have error edges to `0x03EC7076`. | The preflight bypasses new file creation. The first writer can already have replaced an older stage. If the second writer fails, the JAR stage was already made. No direct rename or delete occurs in the common error block. |
 | Already installed | Java suite checking is called at `0x03F47C00`. If the later resource move is reached and finds a resource at the suite-derived stem, `0x03F47400` deletes it before the move. The browser also has old-version presentation strings. | The prior installed resource and temporary files must be checked separately. Browser replacement admission and final files were unobserved. [Native replacement evidence](jar-transfer-evidence.md#native-registration-completion-and-replacement) |
@@ -531,7 +531,7 @@ and an end-to-end OBEX receive remain open.
 
 | Work | Status | Evidence and limit |
 | --- | --- | --- |
-| S1. OBEX table | Confirmed | All 74 rows, the resource-backed 71-row gate, path suffixes and the separate destination-category switch. Resource provenance is open. [OBEX type inventory](java-obex-export.md#receive-type-table) |
+| S1. OBEX table | Confirmed | All 74 rows, the resource-backed 71-row gate, path suffixes and the separate destination-category switch. Phase 4 found the inline ROM source. [OBEX type inventory](java-obex-export.md#receive-type-table) |
 | S2. Named PUT | Confirmed | Separated destination lookup, initial Inbox creation, body write, post-close validation and category move. Physical or provider-level completion is open. [Named PUT evidence](java-obex-export.md#named-put-admission) |
 | S3. Directory entries | Unresolved | Isolated the stem, member and MIME checks in copied RAM code. The four fixture records and branch-level failure traces were absent from the retained evidence examined. |
 | S4. Sidecar | Confirmed | The binary writer and reader agree on the header extent, record fields and lookup order. No new sidecar was retained for a byte-level check. |
@@ -912,12 +912,10 @@ stock elapsed time.
 
 ### Open questions for runtime validation
 
-1. **OBEX resource provenance.** At `0x02EF585E` and the resource getter
-   `0x00017258`, inspect resource `0x8400` on two initialized handset
-   profiles with differing provider table sizes. Record the resolved
-   backing record, first byte, and whether any ordinary setting changes
-   it across a reboot. The expected table observations are 71 for zero
-   or missing resource and 74 for nonzero.
+1. **OBEX provider initialization.** The later static pass resolved the
+   [ROM resource and default](java-obex-export.md#t1-rom-resource-and-retained-backings).
+   A future live session can confirm the handle and table count at
+   `0x02EF585E` and `0x02EF4372` after the stock provider opens.
 2. **Complete named PUT.** At `0x02EF511A`, `0x02EF54AE` and
    `0x02EF5528`, use an initialized writable provider, a selected
    Album subfolder, a valid named MIDI and a valid JPEG. Deliver Name,
@@ -1064,6 +1062,276 @@ branches were outside this case.
 | OBEX receive | Requires a transport adapter that reaches the provider with an authorized session, then writes and completes the object. Direct admission does not establish physical IrDA behavior or complete storage. |
 | Staged-file capture | Requires an observed write return, stage lifetime and complete readback. Host capture would add a preservation action to the handset's temporary install workflow. |
 | Explicit emulator save | Pairs the stock reader and native filesystem with an emulator-supplied destination and verifies with close, drain and readback. The host action supplies the copy initiator. |
+
+## Phase 4 static follow-up
+
+This pass reads the same TH42V-3EALRU1 image, the retained browser snapshot
+and existing receipts. No emulator invocation or timing change was used.
+The decision at the end applies to ordinary preserved user data, including
+whether the writer reaches close and whether the original bytes survive
+there.
+
+| Item | Status | Coverage and remaining evidence |
+| --- | --- | --- |
+| T1. Resource `0x8400` | Confirmed | Inline ROM item starts with `01`. This image enables the 74-row table when the provider opens successfully. Settings/provisioning writer not found in the inspected paths. [ROM chain and backings](java-obex-export.md#t1-rom-resource-and-retained-backings) |
+| T2. Type and directory records | Confirmed | Covered all 74 type rows, 17 template records, four runtime additions, move gate, collisions and the Java callback. [Provider tables and move policy](java-obex-export.md#t2-directory-policy-and-the-retained-type-pointer) |
+| T3. Receive validators | Confirmed | Covered selector dispatch and depth for named PUT. Decoder completeness and exact results for a live Java session remain unverified. [Close validator evidence](java-obex-export.md#t3-close-checks-that-named-put-can-reach) |
+| T4. Media response and Save Items | Unresolved | Confirmed the class-dependent registration/presentation branch and both writer callers. Visible prompt, selectable object and complete readback in one stock session remain unobserved. |
+| T5. Internal handler admission | Unresolved | Confirmed the tested argument parsers and the dispatch's use of fields. Purpose of the fourth word and reachability from an ordinary script or local page remain open. |
+| T6. Resolver | Unresolved | Confirmed comparison order and the conditional first failures of both fixtures. Retained traces lack actual enumeration bytes and the resolver return packet. |
+| T7. Stage lifetime | Confirmed | Found an Openwave initialization sweep of `/FILO/tmp` and separated the Java exit paths. No periodic sweep or stock Album/OBEX view of the directory found in the searched routes. Runtime survival after interrupted writes remains unobserved. |
+
+### T4. Media response, object selection and the save continuation
+
+`0x03EC71B0` uses the MIME-class flags returned by `0x03EB4D88`.
+The prelude hooks the response into the current document and can retain
+the response URL and an object handle (`0x03EC71F8–0x03EC72D6`).
+A flag of `0x20` or `0x800` enters the media-object path at
+`0x03EC72E4`. It associates the response with the URL using
+`0x03EC73CC–0x03EC73E0`, stores the URL in variable `x`, and derives
+variable `y` from the last path segment before the query string. It
+prepares a built-in page and calls the existing presentation path through
+`0x03EA6378` or the queued continuation at `0x03F32A08` and
+`0x03F329A4`. The retained typed-response receipts reached the handler
+and ended in address entry. Entry alone records neither playback nor
+a displayed prompt.
+
+| Response class or flag combination | Handling in `0x03EC71B0` |
+| --- | --- |
+| 16, compiled WML, flags `0x0002` | The explicit class branch at `0x03F328DA` enters this handler. It skips the media-object path and copies the normal document/status block at `0x03EC7498`. |
+| Built-in BMP/WBMP 20/21 and registered image classes 32–36, 38 | The object branch carries the image response and selects internal page `0x505F`. The common non-audio branch writes `tmp:hasAudio=false` at `0x03EC7414–0x03EC7430`. A displayed image and a Save Items row depend on document and decoder state. |
+| iMelody 30–31 and audio 41–53 | Flag `0x8` selects page `0x5092` at `0x03EC73EA`. This prepares an audio-object presentation. No direct audio start or body write was found in the handler itself. |
+| vCalendar/vCard 39–40 | Object path with page `0x505F` and the non-audio presentation state. Import and save acceptance have separate continuations. |
+| 3GP 54 | Flags `0x0C10` take the object path before the `0x400` dispatch can take the direct rendering path. Page `0x505F` is chosen through the non-audio branch. Video playback was not observed. |
+| MP4 ROM rows 26–27 | The ROM flags would use the same object combination if registered. The retained runtime did not register these rows, so ordinary MP4 headers in that state did not enter this branch. |
+| Java class 1 or 28 | The dispatcher routes to the separate OTA handlers, outside this media-object branch. |
+
+The Save Items list has its own object and selection state. The dispatcher
+at `0x03EF4C64` parses the numeric command and consults browser state at
+`0x03398BE4`. It can open/build a list at `0x03F31958`, advance the
+selected index, or call `0x03F5EDA8` at `0x03EF4CEE`. The latter indexes
+36-byte entries, distinguishes object kinds 1–4, obtains existing object
+data or schedules its object continuation, then passes the selected object
+to `0x03F5F0D8` at `0x03F5EE9C`. That setup clears and fills
+`saveas.name`, `saveas.content`, and `saveas.data`, checks the available
+storage resource, and prefers an available proposed name with a fallback to
+the supplied source name. This sets up the UI and stream handlers. It does
+not call the native filesystem creator directly.
+
+The related internal URLs have distinct jobs. `internal:objects` manages
+the browser's current object-display preferences.
+`internal:objmgr` delegates to the object-manager subcommand table and
+uses the current object-session handle if present.
+`internal:saveDispObject` obtains the current displayed object through
+`0x03F32F24`; missing/blocked/non-saveable state reaches error IDs in the
+`0x4C04` family. A valid object can reach `0x03EF4D70` and save setup.
+`internal:saveas` builds or forwards the save continuation; entering that
+handler alone does not prove an active object, body delivery or storage.
+
+The image-wide scan of alignable Thumb BL, ARM BLX and even/odd
+pointer literals found one direct caller of the timestamp fallback
+`0x03E73768`, at `0x03E73874` in `0x03E737F4`. It is used when the
+proposed name is unavailable or unsuitable (including create results 3
+and 8). An already occupied accepted name reaches the separate native
+look-up/delete/recreate branch after result 5.
+The only BLs to `0x03E737F4` are the first eligible body chunk at
+`0x03E742A4` and the complete-body callback at `0x03E74C44`; subsequent
+stream chunks use `0x03C444FE` directly. These callbacks require an armed
+save context. No call to the save creator, the fallback or its callback
+chain was found on the automatic response path within
+`0x03F32808–0x03F329A0` or `0x03EC71B0–0x03EC7554`. Automatic Java
+staging is a different writer. Whether a script or local page can supply
+the state required by a stock Save Items action remains open.
+
+### T5. Internal URL argument and context checks
+
+The preliminary path at `0x03F35E28` is a special-case resolver before
+the 94-record prefix table. It handles `mms:` and its
+`mms:done` continuation. The branch at `0x03F35E52` can also admit an
+HTTP/HTTPS URL under the owning MMS browser context (type 8). The
+later `device:` and `app:` comparisons call `0x03E73402` with the
+current document context. A handled result at `0x03ECA8D4` skips the table. The
+prefix scan takes length from row `+8`, handler from `+4`, and passes
+the matched tail and an argument object at `0x03ECA924–0x03ECA92A`.
+The instruction slice through `0x03ECA964` never reads row `+0x0C`.
+The only aligned ROM address reference to the exact 94-row table base
+`0x03FA8CA8` was its literal at `0x03ECA9E4`. The flags are therefore
+documented as 0/1 metadata with no demonstrated role in this dispatch.
+Their purpose in any other consumer is unresolved. In particular, flag 1
+does not establish a privilege check or a guarantee that page navigation can
+provide the handler's required session state.
+
+| Internal route | Tail and state consumed |
+| --- | --- |
+| `saveas`, `0x03F37F30` | Accepts a null or text suffix and rebuilds the continuation URL. Downstream `0x03EF4C64` parses a decimal command in 0–6 and checks state. The alternate branch at `0x03F37F8C` delegates to `0x03EBCC10`. |
+| `saveDispObject`, `0x03F36290` | Uses the current displayed-object handle at context offset `0x26C`, plus eligibility flags and its saved data handle. No filename selection from the URL suffix in this wrapper. |
+| `objects`, `0x03F37C34` | Empty/default tail renders current options. The question-mark path compares `?select` at `0x03F37CBC` and sets the object, image and sound disable preferences according to whether the remaining text contains `1`. |
+| `objmgr`, `0x03F37BF0` | Supplies the session handle at context `+0x48` to `0x03EE9350`. Its table at `0x03F7EE64` has prefixes `?`, `/fu?`, `/sess/init`, `/launch`, `/ut/sel?`, `/ut/dsel?`, `/ut/stat?`, `/ut/inp?`, and `/ut/cnf?`. |
+| `mms`, `0x03F3799C` | Forwards to the three-row tail table at `0x03FA65DC`: `/playSlides`, `/pauseSlides`, and `/splash`. The first two use MMS slide state; the third selects page `0x5605`. |
+| `wapprov`, `0x03F387AC` | Empty tail returns the prompt or returns Home after the retry threshold. A `?` tail passes its parameter to `0x03F118B0`. The checker at `0x03F108F8` reads `wapprov:sec`, checks the supplied input against the pending provisioning state, then uses `wapprov:message` on success. No file destination is taken here. |
+| `midpota/{begin,dwnld,done,msg}` | The wrappers return built-in pages `0x5078`, `0x5079`, `0x507A`, `0x507B` respectively. For example, the descriptor handler can supply fragment `#domainCheck` to the message page. These wrappers do not create a file. |
+| `midpota/jad`, `0x03F37B88` | `0x03EE90F0` takes the Java context attached at the browser controller's `+0x30`, prepares the prompt variables through `0x03F46BB4`, and selects page `0x5077`. The stock OTA continuation supplies that context. |
+
+At `0x03ECA6B2`, when request `+0x24` bit 19 is set, the
+pre-table branch can reject on the low three flags at document `+0x2C`.
+With that request bit set, the reconstructed URL must match `device:`
+or the conditional `internal:goto-url` prefix to reach `0x03ECA71E`.
+Otherwise that branch returns at `0x03ECA714`. The ordinary branch
+takes the existing URL handle at `0x03ECA71A`. This gate uses request
+and document state rather than the table's fourth word. A stock script
+schedules navigation through the browser controller. The flags carried
+by ordinary script and local-page requests to each target remain
+unverified, as do the required object or Java session handles.
+The exact externally reachable subset remains **Unresolved**. The
+related static scope was `0x03ECA6A8–0x03ECA9E8`, its preliminary handler,
+the table and the handler/argument paths above. Dynamically assembled
+strings and callers were outside the direct address scan.
+
+### T6. Copied resolver and first-failure boundaries
+
+The `file:` read at `0x03EF1300` supplies **`body`** to
+`0x03EBC29C`. That function normalizes the path at `0x03EBC2C0`;
+`0x03F1F2B4` removes the final extension on the ordinary absolute-path
+branch. The request packet passed to `0x03F1F8AC` contains a member key,
+MIME buffer and output path. The copied resolver bytes at
+`0x0001D7C8–0x0001DB4C` were disassembled directly from the retained
+`memory/00001000.bin`. The lookup order is:
+
+1. The sidecar probe and sidecar record reader run first. Effective
+   result `-2` at `0x03F1F8FC` is the fallback case.
+2. The copied resolver requires a last slash with a nonempty stem after it
+   (`0x0001D7F4–0x0001D806)), splits the path, opens the directory at
+   `0x0001D846`, and requests batches of four records at `0x0001D86A`.
+3. For each 80-byte record, it reads the name at `+0x14`. At
+   `0x0001D89E` the folded comparison uses the requested stem length,
+   so this is a prefix test. Then it requires a dot and checks `.dsc`
+   at `0x0001D8B0`. The scan tracks whether earlier candidates occurred.
+4. For a normal explicit member key, `0x0001D936–0x0001D96E` compares
+   the suffix-derived key or the default `body`. A missing member
+   buffer or an ordinal/enumeration request takes separate branches.
+   The result byte at request `+0x18` has to identify a selected member
+   for the local read to proceed.
+5. It builds a full path shorter than `0x68` bytes and fills MIME at
+   `0x0001DA3C` if requested (earlier shortcuts handle known document
+   extensions). It writes the output pathname at `0x0001DAB4` on a successful selection.
+   The wrapper at `0x03EBC30A` checks the selection byte before opening.
+
+For a standalone **HEXCHECK.JAD** present in the enumeration, the first
+candidate-specific rejection is `0x0001D94C`: the key derived from
+`.JAD` is `jad`, and the ordinary local reader asks for `body`. This
+explains why a paired same-stem JAR can resolve while the standalone JAD
+cannot through that path. The retained trace does not show whether this
+row was actually enumerated. An earlier missing or rejected row remains
+possible.
+
+For **JARTEST.BIN**, a present same-stem row can pass the member test as
+`body`. The first static **typing** failure is the missing extension
+mapping at `0x03C422CA` under `0x0001DA3C`. `0x03F1F6F8` writes
+`CSmime` and returns zero, so this is not itself a fatal resolver return.
+That condition can lead to an unrecognized browser MIME after resolution.
+The recorded absence of a later body open also allows an earlier
+enumeration, selection or wrapper failure. The first failing predicate in
+the retained run is **Unresolved**.
+
+For a future direct-call comparison the minimum enumeration input is a
+successful directory open, one successful short batch with count 1,
+and an 80-byte record whose NUL-terminated basename starts at `+0x14`.
+The inspected candidate walk does not consume the other fields for a
+normal basename request. Supply `body\0` or `jad\0` at request `+0`, the MIME buffer
+(`0x97` bytes) at `+4` and path buffer (`0x68` bytes) at `+0x0C`.
+The normal wrapper leaves the optional charset output at `+8` null.
+Use no sidecar for the fallback control. Compare
+`HEXCHECK.JAD` under the two keys, `JARTEST.BIN` under `body`, and
+a recognized same-stem MIDI control. Testing the unmodified directory API
+end to end requires compatible persisted records and a mounted
+filesystem. Synthetic enumeration inputs would only test the resolver's
+local predicates. No such call was made in this pass.
+
+### T7. Java stage exits and the initialization sweep
+
+The table describes changes this invocation makes to its own stage.
+Existing files can survive a preflight failure. A writer error can leave
+created members before all bytes become durable.
+
+| Exit or continuation | Expected stage members and cleanup edge |
+| --- | --- |
+| JAD-side parse failure at `0x03EC6F16–0x03EC6F22`; either preflight refusal at `0x03EC6F56` or `0x03EC7000` | Creates no member before return. Existing stage files are untouched by these exits. |
+| Initial stage error at `0x03EC6F66` or `0x03EC7076` | Initial JAD or JAR writer can remove the old stem at `0x03F4776A` and create its member and descriptor at `0x03F4778A` before write/close fails. Partial JAD or JAR and DSC are possible. The common cleanup at `0x03F4708C` releases context; it has no explicit new-stage deletion. |
+| Descriptor parses and writes successfully at `0x03EC6F5E` | Stage holds JAD and DSC before the URL/prompt continuation; its JAR is fetched later. `0x03F46B9E` creates the archive member for that fetch. `0x03F47898` writes the incoming chunks. |
+| Direct JAR parse or validation rejects at `0x03EC7040` or `0x03EC705E` | First writer returned success. JAR and DSC remain on the immediate path. Generated JAD was never requested. |
+| Generated JAD write fails at `0x03EC7076` after the call at `0x03EC706E` | JAR and DSC already exist; JAD can be absent or incomplete. The writer's preserve-existing flag skips deletion at `0x03F47764`. |
+| Size/domain mismatch or archive write error in the JAD continuation, `0x03F478A0` and `0x03F47914` | JAD/DSC may coexist with a partial or complete archive. The immediate error path reports/disconnects. A subsequent cancellation/status callback can delete the matching stem. |
+| Successful stage before confirmation, `0x03EC70B8` | Direct JAR path has JAR, generated JAD and DSC. A successful later suite move at `0x03F4795E` moves matching members individually. A failed move or an occupied destination requiring replacement can leave a mixed stage/destination state. |
+| Cancel or nonzero recorded status, `0x03F47A4A–0x03F47A9A` | The callback requests deletion of the staged stem. Deletion enumerates and removes matching existing members. The zero-status branch takes no stage-delete edge here. |
+
+Openwave initialization at `0x03E6E4E4 → 0x03EB2F80 →
+0x03EB2FC4` calls `0x03E6EC78`. It ensures the browser directories
+exist, then calls `0x03EA5850` for `/FILO/tmp` at `0x03E6ECB8`.
+This veneer targets the native directory clear `0x03B74344`. Its
+helper `0x03B743F0` reads 76-byte file entries, skips flagged entries
+at `0x03B744D6`, releases eligible file records at `0x03B7451A`
+and updates the directory record at `0x03B74592`. This is a best-effort
+sweep at **Openwave initialization**, distinct from the next OTA install's
+same-stem delete. It does not establish the exact boot/menu moment when
+the browser initializes on hardware or error-free cleanup of every entry.
+
+**No scheduled/idle sweep was found** by an image-wide search for
+`/FILO/tmp`, `ota_opwv_tmp`, the directory-clear veneer literal and
+direct calls to `0x03E6EC78`, plus inspection of the browser initialization
+and OTA exits above. The runtime root table at `0x033CBBBC` comes from
+`0x03FF9580` and includes `/FILO/tmp`, reached at initialization.
+Address arithmetic and independently constructed path strings can escape
+these scans.
+
+The native filesystem opens this directory by explicit path. The browser
+resource layer has an explicit-path route to the same filesystem. The ordinary absolute-path normalization branch at
+`0x03F1F356` does not impose a `/UD` prefix. An explicit `file:` request
+there would still need to survive cleanup and resolve the requested
+`body` with a recognized MIME. Java MIME then follows OTA handling.
+No stock Album or OBEX browse root exposing `/FILO/tmp` was found in
+the provider directory records at `0x02F03614`, its runtime builder
+`0x02EF3F86–0x02EF4338`, or the category and path switches at
+`0x03C417DA–0x03C41D8E` and `0x03C43E4C–0x03C443EC`.
+This supports an internal work directory with a temporary lifetime.
+Persistence between sessions would not establish an ordinary export path.
+
+## Phase 4 decision gate
+
+| Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
+| --- | --- | --- | --- |
+| OBEX non-Java | Named create/write/close and Album move exist, with supported media selectors and canonical basename. | Validating body type, selecting an allowed folder and avoiding collisions are independent requirements. No completed transport receipt. | **Run first.** Put a small valid MIDI in Melody or a sound subfolder under a real provider session. Check initial Inbox ID, close validator acceptance and exact committed destination bytes. |
+| OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
+| Save Items with a declared type | Media response registration and user-selected save continuation are distinct. Writer uses selected media/category and supplied bytes; the first write path does not recheck body signature. | Java save rows reject, and the object may never become selectable for an invalid media response. Retained typed archive runs returned to address entry. | **Run after the non-Java PUT control.** Deliver valid MIDI and GIF responses in a live document and select Save Items. Once the control works, compare a preserved Java-archive body declared as one admitted type, watching selection, callbacks and exact readback. |
+| Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
+
+### Open runtime questions for this decision
+
+1. At `0x02EF433A`, `0x02EF5528` and `0x02EF56B4`, send an
+   ordinary valid named MIDI to a selected Melody or sound-subfolder
+   entry. Expect the ROM handle to select 74, selector 5 to set acceptance,
+   and a complete byte-for-byte readback at the moved path. Repeat with
+   an occupied destination to distinguish the Inbox replacement path
+   from the failed final rename.
+2. At `0x03EC71B0`, `0x03F5EDA8`, `0x03F5F0D8` and
+   `0x03E737F4`, compare valid matching media and the same stock save
+   action for a differently typed body. Expect either a visible
+   selectable row with complete committed readback or a trace of the
+   first presentation/eligibility gate that prevents it.
+3. At `0x0001D86A`, `0x0001D94C`, `0x0001DA3C` and
+   `0x03EBC30A`, observe the actual standalone fixture entries using
+   the member controls above. This would distinguish enumeration
+   absence, member mismatch and MIME fallback in the original traces.
+4. If Java install preservation is pursued separately, at
+   `0x03B0264E`, `0x03C4424C` and `0x03B025BC`, deliver a
+   known-valid pair to the initialized Java provider directory. Expect
+   the type-specific acceptance bytes and a queued `0x5318`, then
+   observe service handling and what survives on disk.
+5. For temporary-file lifetime, at `0x03EC7040`, `0x03E6ECB8` and
+   `0x03B7451A` compare a completely written stage after parse failure
+   with its inventory after Openwave initialization. Expect the sweep
+   to remove eligible entries. A skipped/protected or failed entry
+   would need its exact directory flags and clear result.
+
 
 ## Validation scope
 

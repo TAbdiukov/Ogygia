@@ -74,8 +74,8 @@ The check stopped there for the control and made no file reads.
 ## Receive type table
 
 The 80-byte entries at `0x02F01EF4` contain a native media byte at `+0`, an
-ASCII MIME field at `+4`, an ASCII suffix at `+0x3C`, and a size field at
-`+0x4C`. The named PUT provider compares the last field with the declared
+ASCII MIME field at `+4`, a close selector at `+0x38`, an ASCII suffix at
+`+0x3C`, and a size field at `+0x4C`. The named PUT provider compares the last field with the declared
 object length at `0x02EF518A–0x02EF5198`. The table supplies the media byte.
 Folder policy comes from the active provider directory and the native
 category rules below. Category 0 in the minimal direct fixture is unbound.
@@ -84,9 +84,8 @@ category rules below. Category 0 in the minimal direct fixture is unbound.
 returns zero. The helper calls the copied resource pointer getter
 `0x00017258` through `0x02ED1C74`, with resource ID `0x8400`. It returns
 the first byte when the lookup succeeds and zero on error. This is a
-resource-backed gate. The audited branch reads a resource pointer and a
-byte. The source of that resource and any link to a persisted preference
-remain unresolved. The three absent rows are 71–73, numbered from zero.
+resource-backed gate. The inline ROM resource and its default value are
+identified in [Phase 4](#t1-rom-resource-and-retained-backings). The three absent rows are 71–73, numbered from zero.
 The same helper controls the optional Java directory record in
 `0x02EF3F86`. The enabled branch at `0x02EF427A–0x02EF42B0` places
 category 28 at record offset `+0x3C`.
@@ -171,9 +170,9 @@ category 28 at record offset `+0x3C`.
 ### Destination categories
 
 The provider directory records at `0x02F03614` have stride `0x54`.
-They carry separate post-close validation and destination fields at
-`+0x38` and `+0x3C`. The latter is the category passed at
-`0x02EF3F38` and `0x02EF56B4`. The stock tree includes Melody (5),
+They carry separate directory selectors and destination categories at
+`+0x38` and `+0x3C`. The category is passed at `0x02EF3F38` and
+`0x02EF56B4`. The file type row supplies its own close selector. The stock tree includes Melody (5),
 Recorded Melody (4), Crazy Sound (3), Image (9), Frame (11), Icon (10),
 Camera (12), Fun (15), Recorded Video (16), Trailer (17), HTML (30),
 and the gated Java entry (28). The three media collection roots use
@@ -235,8 +234,8 @@ The isolated prior trace ended before either create or collision handling.
 The body-write entry `0x02EF54AE` uses the open object, calls
 `0x03C444FE` through `0x02EF3204`, and checks the accepted byte count.
 Completion at `0x02EF5528` first closes the handle. At `0x02EF55B0`
-it can call the validator at `0x03C365D8` using the directory's
-`+0x38` selector. Selectors 4, 5, 7 and 8 can reopen the body and
+it can call the validator at `0x03C365D8` using the retained file type
+row's `+0x38` selector. Selectors 4, 5, 7 and 8 can reopen the body and
 submit it to `0x03B4DA72`. Selector 24 has a separate check at
 `0x02EF55F2` via `0x03C36834`. The subsequent move at
 `0x02EF56B4` calls `0x03C43D84` with the directory's `+0x3C`
@@ -292,6 +291,172 @@ also provide the IrDA framing and session negotiation. A provider-only fixture
 can check filesystem behavior from that boundary once the original filesystem
 tasks run, including category selection, collisions, payload readback and
 completion notifications. No live receive or persistence result is established.
+
+## Phase 4 static receive follow-up
+
+T1 is **Confirmed** for the supplied TH42V-3EALRU1 ROM. T2 is
+**Confirmed** at the directory and move gates, with end-to-end placement
+still unobserved. T3 is **Confirmed** for selector dispatch, inspection
+depth and the common rejection path. Decoder completeness and the meaning
+of individual media parser errors remain **Unresolved**. The
+[browser report](openwave-jar-guest-save.md#phase-4-decision-gate) compares
+the remaining run candidates. This pass read the image and retained
+artifacts. It added no guest execution or timing change.
+
+### T1. ROM resource and retained backings
+
+The provider opens **group** `0x84` with `0x000170A4` through
+`0x02ED1C64` at `0x02EF4356`. It stores the returned handle at
+`0x033A9F08`. The resource getter takes that handle and uses only the low
+byte of `0x8400` as the item index. The linked ROM resource chain starts
+at `0x03800034`. Record `0x0380067C` has group `0x84`, inline layout
+`0x1000`, count 3 and first offset `0x0010`. Resource open builds its
+descriptor with base `0x03800680` and the 16-bit offset table at
+`0x03800686`. Item zero therefore starts at `0x03800690` (raw
+`0x800690`). Its first byte is `01`. The supplied image selects **74
+rows** and enables the Java directory under a successful provider
+initialization. A zero item or failed getter selects 71. A failed initial
+group open exits the initializer at `0x02EF435E` before either table is
+installed.
+
+The address-entry snapshot and five retained response checkpoints contain
+an initialized resource controller at `0x03163590`. Their provider handle
+slot at `0x033A9F08` is zero, and descriptor zero belongs to group
+`0x12`. That is evidence about those browser checkpoints, where no live
+`0x84` provider descriptor was captured. The backing check covered 82
+compatible NOR deltas under `browser-file-audit-20261127` (2),
+`openwave-file-audit` (17), `receive-typing-audit` (2),
+`native-wap-enter-address-211` (1), `file-push-20261104` (20), and
+`jar-push-20261104` (40), excluding embedded worktrees. Four other deltas
+under `openwave-file-audit` failed identity or format validation. None of
+the compatible deltas overlaid the resource sector. The browser snapshot
+selection and the backing inventory are independent checks.
+
+**No settings, provisioning or service-command writer was found** in the
+resource open/get/close chain (`0x000170A4–0x000172BC`,
+`0x03B77520`), the provider init/release code
+(`0x02EF433A–0x02EF43DE`), the retained OT-756 profile sources, or
+an image-wide scan for aligned literal references to the exact payload
+address `0x03800690` and RAM handle `0x033A9F08`. The code in this
+chain writes descriptor state and reads the inline byte from firmware.
+A firmware update or lower-level NOR programmer could replace the ROM
+sector. The presence of such a path does not make the item an editable
+setting. Other operator images and physical handset flash contents remain
+outside this evidence.
+
+### T2. Directory policy and the retained type pointer
+
+Named PUT at `0x02EF5258` passes the **type-row pointer** returned by
+`0x02EF3DEC` in `r1`. `0x02EF5050` stores it in the open object's
+`+0x10`. Thus `0x02EF5594` and `0x02EF55D0` read **type-row**
+`+0x38` for validation. The identically placed **directory-row**
+`+0x38` is a separate selector. For example, `0x02EF52E4` consumes it
+on the directory-management path. Completion derives the actual move
+category from the session directory index at `0x02EF5692–0x02EF56B4`.
+
+These records give all stock directory selectors and runtime additions.
+Resolve a type's destination by intersecting the media sets in the
+[move-gate table above](#destination-categories) with the active directory
+record below. The gate tests the media recomputed from the stored file.
+This matters for MIDI metadata, which can change 4 to 5. Categories 28
+and 30 have an unconditional media gate. Their corresponding content
+types are the usual choices. An unconditional gate by itself establishes
+neither the earlier content check nor final path availability.
+
+| Provider directory | Directory selector | Category | Destination and gate |
+| --- | ---: | ---: | --- |
+| Alcatel / User Data | `-1` / `-1` | `-1` / 0 | Read-only roots |
+| Sound / Photo / Video | 3 / 9 / 16 | 2 / 8 / 14 | Collection roots. The category gate at `0x03C41D90` rejects them for moves. |
+| HTML | 32 | 30 | `/UD/HTML`, unconditional media gate |
+| Melody / Recorded Melody / Crazy Sound | 4 / 6 / 5 | 5 / 4 / 3 | `/UD/SOUND/MELO`, `REC`, `CRAZ`, sound media set |
+| Fun / Recorded Video / Trailer | 19 / 17 / 18 | 15 / 16 / 17 | `/UD/VID/FUN`, `REC`, `TRA`, media 19 or 20 |
+| Image / Icon | 12 / 11 | 9 / 10 | `/UD/PHO/IMA`, `ICO`, photo media set |
+| Frame / Camera | 13 / 10 | 11 / 12 | `/UD/PHO/FRA` for 16, `CAM` for 15 or 24 |
+| Sound subfolder, `0x02EF411E` | 7 | 7 | `/UD/SOUND/D/<name>`, sound media set |
+| Photo subfolder, `0x02EF4192` | 14 | 13 | `/UD/PHO/D/<name>`, photo media set |
+| Video subfolder, `0x02EF41FA` | 20 | 18 | `/UD/VID/D/<name>`, media 19 or 20 |
+| Java, `0x02EF427A` | 31 | 28 | `/UD/JAVA`, unconditional media gate, ROM resource controls exposure |
+
+The 74 rows share the Inbox create and final basename policy by media
+group. The table below is indexed by row, with every MIME alias covered
+by the inclusive ranges. The earlier [74-row inventory](#receive-type-table)
+gives the exact suffix and MIME strings.
+
+| Type rows | Media | Canonical suffix | Close selector | Specialized move family |
+| --- | ---: | --- | ---: | --- |
+| 0–9 | 4 | MID | 5 | Sound |
+| 10–11 | 5 | MID | 4 | Sound |
+| 12–25 | 6 | MP3 | 7 | Sound |
+| 26 | 0 | IMY | 3 | Sound |
+| 27–28 | 3 | AMR | 2 | Sound |
+| 29–30 | 7 | WAV | 8 | Sound |
+| 31 | 8 | PIC | 16 | Photo |
+| 32 | 13 | BMP | 21 | Photo |
+| 33 | 14 | GIF | 24 | Photo |
+| 34–36 | 15 | JPG | 22 | Photo, including Camera |
+| 37 | 16 | PNG | 23 | Photo, including Frame |
+| 38 | 19 | 3GP | 41 | Video |
+| 39–62 | 20 | MP4 | 42 | Video gate admits 20, named open rejects it |
+| 63 | 21 | ANI | 27 | Photo |
+| 64 | 24 | JPA | 30 | Photo, including Camera |
+| 65–66 | 37 | XHTML | 43 | HTML |
+| 67 | 38 | WML | 44 | HTML |
+| 68 | 39 | WMLC | 45 | HTML |
+| 69–70 | 40 | WMLSC | 46 | HTML |
+| 71 | 35 | JAD | 39 | Java |
+| 72–73 | 36 | JAR | 40 | Java |
+
+An occupied initial Inbox name can be deleted and recreated by named
+open. An occupied **final destination** reaches a different path.
+`0x03C44114` calls `0x03B306F2` with the replacement argument zero.
+The existing-target branch at `0x03B30796–0x03B307BA` refuses that
+rename. The provider cleans up its new Inbox file at `0x02EF56BE`.
+A same-path no-op or Album link handling has separate branches. There is
+no generated alternate basename in the final move examined here.
+
+On successful move, `0x03C44234` announces the filesystem change and
+`0x03C4424C` calls `0x03C42D06` with the new file ID, category and
+stored media. The latter dispatches only enabled matching registrations.
+For category 28 the boot registration at `0x03B025F2` uses callback
+`0x03B025BC` and media wildcard 34. That callback **posts message
+`0x5318` to Java service `0x5002`**. This branch leaves installation
+to the service. Models of the other enabled callbacks depend on the
+initialized table. [Java callback and message evidence](jar-transfer-evidence.md#original-completed-file-producer)
+
+### T3. Close checks that named PUT can reach
+
+The first check must return zero **and** set the acceptance byte to 1
+at `0x02EF55B4–0x02EF55BE`. Failed checks cause deletion and provider
+status `0x4F`. These are checks of staged bodies. They are independent of
+the earlier filename and Type admission.
+
+| Selectors from named PUT | Routine and checked representation |
+| --- | --- |
+| 2 AMR | `0x03C35DC6` bounds the length to 6–51,200 and compares the six-byte narrowband header `#!AMR\n`. No frame traversal in this case. |
+| 3 iMelody | `0x03C35C7C` searches for `MELODY:` and `FORMAT:CLASS1.0`. It checks textual markers without interpreting the note sequence. |
+| 4, 5 MIDI/SP-MIDI | `0x03C36666` selects parser kind 2. `0x03B4DA72` can load the file and calls `0x03B4E930` for length, header and track parsing. It allocates track descriptors and invokes track parsing at `0x03B4E9AA`. This is deeper than the header, with no audio playback in the validator. |
+| 7 MP3 | Parser kind 6 at `0x03B36A08` bounds the data and performs format/stream inspection through `0x03B374E2`, `0x03B371D2` and `0x03B37440`. Frame-level completeness is unverified. |
+| 8 WAV | Parser kind 5 at `0x03B36FF0` walks container chunks and applies format and data extent checks. The validation branch does not render the samples. |
+| 16 PIC | `0x03C34C50` checks the first two dimension bytes against exact packed length. |
+| 21 BMP, 22 JPEG, 23 PNG | `0x03C34F3E`, `0x03C35042`, `0x03C350A8`. The wrappers inspect format-specific headers and pass the body to the shared image reader `0x03C34E54` for properties and dimension limits. The acceptance path does not demonstrate full pixel decoding. |
+| 24 GIF | `0x03C351B6` checks GIF87a/GIF89a and invokes `0x03C34E54`, enforcing bounds of 640 on both checked dimensions. The second dispatch in `0x03C36834` at `0x03C3691C` invokes that shared reader again. Failure deletes the Inbox file. A zero result byte combined with size above 122,880 takes separate deletion/status `0x4D` at `0x02EF560E`. |
+| 27 ANI | `0x03C35258` checks proprietary image header fields and derives bounds for its entries. The full semantic meaning of the fields is unresolved. |
+| 30 JPA, 43–46 browser documents | These cases set acceptance 1 directly at `0x03C3681C`. The normal file/reader preparation still has to succeed. No format-specific content validation in these cases. |
+| 39 JAD, 40 JAR | `0x03CF0B00` passes kind 0 or 1 and the closed file ID to `0x03B0264E`. It opens the selected file through the Java service, runs the staged parser/metadata checks through `0x03B0102A` and `0x03B00F80`, and returns the Java acceptance byte. A live valid JAD/JAR pair has not been tested through this route. |
+| 41 3GP, 42 MP4 | `0x03B345D6` gets the file and a 153,600-byte bound, with variant operand 0 or 1. The outer check requires both a successful parser result and a set property byte. Named open rejects MP4 before this branch. |
+
+For the shared routines beyond named PUT, `0x03C365D8` first handles its
+special sound, Java and ISO-media cases before the 47-entry image and
+metadata dispatch. `0x03C36834` is a property extractor with a separate
+41-entry dispatch. `0x03B4DA72` uses its own seven-entry parser table
+with disk-body preparation for kinds 0–2. These indices occupy different
+namespaces. The static script emits the dispatch targets and the actual
+close selector in each row. Other selectors are outside the named PUT path. For example, directory
+selector 31 for Java never selects the unrelated structured-binary check
+at `0x03C353E6`. The Java file type rows select 39 or 40.
+
+[Static receive table decoder](../../../scripts/inspect_ot756_receive_tables.py)
+
 
 ## JBlend launch and preservation sources
 
