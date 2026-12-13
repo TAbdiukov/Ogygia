@@ -8,7 +8,8 @@ from threading import Event
 from . import APP_NAME
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
 from .firmware_preview import FirmwarePreview, read_device_preview
-from .host_actions import choose_firmware, choose_firmware_directory, launch_firmware, launch_player
+from .host_actions import (HELP_LINKS, about_details, choose_firmware, choose_firmware_directory,
+                           launch_firmware, launch_player, open_help_link)
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .player_media import FORMATS
 
@@ -157,17 +158,32 @@ class Dashboard(LibraryWindow):
         firmware = card.path if card is not None and card.device_id == device_id else None
         launch_player(device_id, firmware)
 
+    @staticmethod
+    def show_about():
+        from tkinter import messagebox
+
+        version, devices = about_details()
+        messagebox.showinfo(f'About {APP_NAME}',
+                            f'{APP_NAME} {version}\nApache License 2.0\n\n' + '\n'.join(devices))
+
+    def show_help_link(self, name):
+        if not open_help_link(name):
+            self.set_status('Cannot open ' + HELP_LINKS[name][0])
+
     def menus(self):
-        item = self.item
-        return {'File': [item('Open firmware…', self.open_firmware),
-                         item('Firmware folder…', self.choose_directory),
-                         item('Run selected firmware', self.launch_selected if self.cards else None),
-                         item('Refresh', self.refresh),
-                         item('Quit', lambda: setattr(self, 'closed', True))],
-                'Screen': self.screen_menu(),
-                'Player': [item(get_device_definition(device_id).display_name,
-                                lambda model=device_id: self.launch_audio(model))
-                           for device_id in ((self.only_device,) if self.only_device else FORMATS)]}
+        models = (self.only_device,) if self.only_device else FORMATS
+        return {'File': [('Open firmware…', self.open_firmware),
+                         ('Firmware folder…', self.choose_directory),
+                         ('Run selected firmware', self.launch_selected if self.cards else None),
+                         ('Refresh', self.refresh),
+                         *(('Sound Player · ' + get_device_definition(device_id).display_name,
+                            lambda model=device_id: self.launch_audio(model))
+                           for device_id in models),
+                         ('Quit', lambda: setattr(self, 'closed', True))],
+                'Screen': (),
+                'Help': [*((label, lambda name=name: self.show_help_link(name))
+                           for name, (label, _) in HELP_LINKS.items()),
+                         (f'About {APP_NAME}…', self.show_about)]}
 
     def key(self, event):
         pg = self.pg

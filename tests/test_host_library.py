@@ -8,7 +8,9 @@ import wave
 import pytest
 
 from phoneemu import dashboard, host_actions, player
+from phoneemu.menu_bar import CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import guest_tracks, open_track, render_track, save_wav
+from phoneemu.screen_palettes import DEVICE_DEFAULT
 
 
 @pytest.fixture
@@ -35,17 +37,33 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
     monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: card)
     launched = []
     monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launched.append((path, kw)))
+    links = []
+    monkeypatch.setattr(dashboard, 'open_help_link', lambda name: links.append(name) or True)
     window = dashboard.Dashboard(tmp_path)
     try:
         wait_for(window, lambda: not window.loading)
         window.draw()
         window.draw_menus()
-        screen = dict((label, rect) for rect, label in window.menu_tabs)['Screen']
-        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=screen.center))
-        window.draw_menus()
-        target = window.menu_rows[5][0]
-        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=target.center))
+
+        def click(rect):
+            window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+            window.draw_menus()
+
+        assert tuple(window.menu_tabs) == ('File', 'Screen', 'Help')
+        assert window.screen.get_at((0, 0)) == sdl.Color(MENU_CHROME)
+        assert window.screen.get_at((0, MENU_HEIGHT - 1)) == sdl.Color(MENU_BORDER)
+        file_labels = [row[0] for row in window.menus()['File']]
+        assert 'Return to dashboard' not in file_labels
+        assert 'Sound Player · LG W5200' in file_labels
+        click(window.menu_tabs['Screen'])
+        click(window.palette_menu.buttons['green'])
         assert window.palette == 'green'
+        click(window.menu_tabs['Screen'])
+        click(window.palette_menu.buttons[DEVICE_DEFAULT])
+        assert window.palette is None
+        click(window.menu_tabs['Help'])
+        click(window.menu_rows[0][0])
+        assert links == ['wiki']
         window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RETURN))
         assert window.closed
         assert launched == [(firmware, dict(library_directory=tmp_path))]
@@ -63,6 +81,8 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
                         lambda *args, **kwargs: str(wav if kwargs else midi))
     window = player.Player('alcatel-ot208')
     try:
+        window.draw_menus()
+        assert window.screen.get_at((0, 0)) == sdl.Color(CHROME)
         window.open_external()
         assert window.track.name == 'sample.MID'
         window.play()

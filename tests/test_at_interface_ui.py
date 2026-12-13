@@ -93,15 +93,16 @@ def test_no_channels_omits_interfaces_and_console_only_omits_socket_settings(ui)
     assert 'interfaces' in ui.menu_tabs
 
 
-def test_interfacing_menu_label_and_order_on_color_devices(ui):
+def test_interfacing_menu_label_and_order_on_color_devices(ui, monkeypatch):
     attach(ui, (channel(),))
     rendered = []
-    font = ui.small
-    class RecordingFont:
-        def render(self, text, *args):
-            rendered.append(text)
-            return font.render(text, *args)
-    ui.small = RecordingFont()
+    render = ui.menu_font.render
+
+    def record(text, *args):
+        rendered.append(text)
+        return render(text, *args)
+
+    monkeypatch.setattr(ui.menu_font, 'render', record)
     ui._draw_menu()
     assert rendered[:6] == ['File', 'Emulation', 'NVRAM', 'Phone', 'Interfacing', 'Help']
 
@@ -527,6 +528,7 @@ def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
 def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_step(ui, monkeypatch):
     from ot715.input import Keypad
     from ot715.window import OT715Window
+    from phoneemu.menu_bar import MENU_FOCUS, MENU_TEXT
     from test_at_device_adapters import wired_machine
 
     machine = wired_machine(cable=False)
@@ -552,11 +554,11 @@ def test_ot715_wired_submenu_shows_the_cable_status_once_and_explains_the_next_s
         row = window.interface_items['wired', 'open']
         nvram_row = window.nvram_items['import_nvram']
         assert (row.top, row.height) == (nvram_row.top, nvram_row.height)
-        label = render('Wired AT', True, (238, 242, 249))
+        label = window.menu_font.render('Wired AT', True, MENU_TEXT)
         label_rect = label.get_rect(midleft=(row.left + 8, row.centery))
         actual = window.screen.subsurface(label_rect)
         expected = actual.copy()
-        expected.fill((49, 64, 80))
+        expected.fill(MENU_FOCUS)
         expected.blit(label, (0, 0))
         assert window.pg.image.tobytes(actual, 'RGB') == window.pg.image.tobytes(expected, 'RGB')
 

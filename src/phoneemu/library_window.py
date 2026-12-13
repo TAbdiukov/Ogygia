@@ -4,22 +4,19 @@ from queue import Empty, SimpleQueue
 from threading import Thread
 
 from .host_font import HostFont
-from .screen_palettes import SCREEN_PALETTES
+from .menu_bar import (ACCENT, BORDER, MENU_FONT_SIZE, MUTED, PANEL, STATUS_FONT_SIZE, TEXT,
+                       draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs)
+from .palette_menu import PALETTE_CHOICES, PaletteMenu
+from .screen_palettes import DEVICE_DEFAULT
 
 BACKGROUND = '#111923'
-CHROME = '#1b2734'
-PANEL = '#202e3e'
 INSET = '#101721'
-BORDER = '#364b61'
-TEXT = '#edf4f9'
-MUTED = '#aebecb'
-ACCENT = '#81d9ee'
-ROW_HEIGHT = 31
-MENU_HEIGHT = 38
 
 
 class LibraryWindow:
     """One SDL window per process, with menus above persistent content."""
+
+    player_menus = False
 
     def __init__(self, title, size):
         import pygame as pg
@@ -30,16 +27,19 @@ class LibraryWindow:
         self.screen = pg.display.set_mode(size, pg.RESIZABLE)
         pg.display.set_caption(title)
         self.font = HostFont(pg, None, 21)
-        self.small = HostFont(pg, None, 17)
+        self.menu_font = self.font if self.player_menus else HostFont(pg, None, MENU_FONT_SIZE)
+        self.small = HostFont(pg, None, STATUS_FONT_SIZE)
+        self.palette_font = HostFont(pg, None, 16)
         self.large = HostFont(pg, None, 36)
         self.menu = None
         self.menu_index = 0
-        self.menu_tabs = []
+        self.menu_tabs = {}
         self.menu_rows = []
         self.buttons = []
         self.closed = False
         self.dirty = True
         self.palette = None
+        self.default_palette = None
         self.status = ''
         self.messages = SimpleQueue()
         self.clock = pg.time.Clock()
@@ -97,57 +97,47 @@ class LibraryWindow:
         self.screen.blit(image_surface, image_surface.get_rect(center=area.center))
 
     def _select_palette(self, palette):
-        self.palette = palette
+        self.palette = None if palette == DEVICE_DEFAULT else palette
 
-    def screen_menu(self):
-        return [('Device default', lambda: self._select_palette(None), self.palette is None),
-                *((label, lambda key=key: self._select_palette(key), self.palette == key)
-                  for key, (label, _) in SCREEN_PALETTES.items())]
-
-    @staticmethod
-    def item(label, action):
-        return label, action, False
+    def select_menu(self, name):
+        self.menu = name
+        self.menu_index = PALETTE_CHOICES.index(self.palette or DEVICE_DEFAULT) if name == 'Screen' else 0
+        self.dirty = True
 
     def draw_menus(self):
-        pg = self.pg
-        available = self.menus()
-        width = self.screen.get_width()
-        self.menu_tabs = []
+        menus = self.menus()
+        self.menu_tabs = layout_tabs(self.pg, self.menu_font, menus, player=self.player_menus)
+        draw_bar(self.pg, self.screen, self.menu_font, self.menu_tabs, self.menu,
+                 player=self.player_menus)
+        self.palette_menu = PaletteMenu(self.pg, self.screen.get_width(), self.menu_tabs['Screen'].x)
         self.menu_rows = []
-        x = 12
-        pg.draw.rect(self.screen, CHROME, (0, 0, width, MENU_HEIGHT))
-        pg.draw.line(self.screen, BORDER, (0, MENU_HEIGHT - 1), (width, MENU_HEIGHT - 1))
-        for label in available:
-            rect = pg.Rect(x, 4, max(62, self.font.size(label)[0] + 22), MENU_HEIGHT - 8)
-            self.menu_tabs.append((rect, label))
-            if label == self.menu:
-                pg.draw.rect(self.screen, PANEL, rect, border_radius=4)
-            self.paint_text(label, x + 10, 11, color=ACCENT if label == self.menu else TEXT)
-            x = rect.right + 3
         if self.menu is None:
             return
-        x = next(rect.x for rect, label in self.menu_tabs if label == self.menu)
-        rows = available[self.menu]
-        menu_width = min(max(210, max(self.font.size(label)[0] for label, _, _ in rows) + 52), width)
-        x = min(x, width - menu_width)
-        popup = pg.Rect(x, MENU_HEIGHT, menu_width, ROW_HEIGHT * len(rows) + 8)
-        pg.draw.rect(self.screen, CHROME, popup, border_radius=5)
-        pg.draw.rect(self.screen, BORDER, popup, 1, border_radius=5)
-        for i, (label, action, checked) in enumerate(rows):
-            rect = pg.Rect(x + 4, MENU_HEIGHT + 4 + i * ROW_HEIGHT, menu_width - 8, ROW_HEIGHT)
+        if self.menu == 'Screen':
+            self.palette_menu.draw(self.screen, self.menu_font, self.palette_font,
+                                   selected=self.palette or DEVICE_DEFAULT,
+                                   focused=PALETTE_CHOICES[self.menu_index],
+                                   default_palette=self.default_palette, player=self.player_menus)
+            self.menu_rows = [(rect, lambda key=name: self._select_palette(key))
+                              for name, rect in self.palette_menu.buttons.items()]
+            return
+        rows = menus[self.menu]
+        width = max(210 if self.player_menus else 304,
+                    max(self.menu_font.size(label)[0] for label, _ in rows) + 52)
+        popup, rects = layout_popup(self.pg, self.screen.get_width(), self.menu_tabs[self.menu],
+                                    range(len(rows)), width, player=self.player_menus)
+        draw_popup(self.pg, self.screen, popup, player=self.player_menus)
+        for i, (label, action) in enumerate(rows):
+            rect = rects[i]
+            draw_row(self.pg, self.screen, self.menu_font, rect, label,
+                     focused=i == self.menu_index, enabled=action is not None, player=self.player_menus)
             self.menu_rows.append((rect, action))
-            if i == self.menu_index:
-                pg.draw.rect(self.screen, PANEL, rect, border_radius=4)
-            if checked:
-                self.paint_text('✓', rect.x + 7, rect.y + 7, color=ACCENT)
-            self.paint_text(label, rect.x + 26, rect.y + 7, color=TEXT if action else MUTED,
-                            width=rect.width - 32)
 
     def draw_status(self):
         if self.status:
-            width, height = self.screen.get_size()
-            self.pg.draw.rect(self.screen, CHROME, (0, height - 29, width, 29))
-            self.paint_text(self.status, 18, height - 22, font=self.small, color=MUTED, width=width-36)
+            rect = draw_status_strip(self.pg, self.screen)
+            self.paint_text(self.status, rect.left, rect.centery - self.small.get_height() // 2,
+                            font=self.small, color=MUTED, width=rect.width)
 
     def dispatch(self, event):
         pg = self.pg
@@ -156,11 +146,9 @@ class LibraryWindow:
         elif event.type in (pg.VIDEORESIZE, pg.WINDOWRESIZED, pg.WINDOWEXPOSED):
             self.dirty = True
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-            for rect, label in self.menu_tabs:
+            for label, rect in self.menu_tabs.items():
                 if rect.collidepoint(event.pos):
-                    self.menu = label if self.menu != label else None
-                    self.menu_index = 0
-                    self.dirty = True
+                    self.select_menu(label if self.menu != label else None)
                     return
             if self.menu:
                 for rect, action in self.menu_rows:
@@ -175,17 +163,21 @@ class LibraryWindow:
                     return
         elif event.type == pg.KEYDOWN:
             if event.key in (pg.K_F10, pg.K_LALT, pg.K_RALT):
-                self.menu = None if self.menu else next(iter(self.menus()))
-                self.menu_index = 0
+                self.select_menu(None if self.menu else next(iter(self.menus())))
             elif self.menu:
                 menus = self.menus()
                 if event.key == pg.K_ESCAPE:
                     self.menu = None
+                elif self.menu == 'Screen':
+                    active = PALETTE_CHOICES[self.menu_index]
+                    if event.key in (pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN, pg.K_TAB):
+                        self.menu_index = PALETTE_CHOICES.index(self.palette_menu.move(active, event.key))
+                    elif event.key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                        self.invoke(lambda: self._select_palette(active))
                 elif event.key in (pg.K_LEFT, pg.K_RIGHT):
                     names = list(menus)
                     step = 1 if event.key == pg.K_RIGHT else -1
-                    self.menu = names[(names.index(self.menu) + step) % len(names)]
-                    self.menu_index = 0
+                    self.select_menu(names[(names.index(self.menu) + step) % len(names)])
                 elif event.key in (pg.K_UP, pg.K_DOWN):
                     step = 1 if event.key == pg.K_DOWN else -1
                     self.menu_index = (self.menu_index + step) % len(menus[self.menu])

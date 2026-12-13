@@ -21,6 +21,8 @@ def _validate_source(path, device_id):
 
 
 class Player(LibraryWindow):
+    player_menus = True
+
     def __init__(self, device_id, firmware=None, volume=None):
         model = get_device_definition(device_id).display_name
         super().__init__(f'{APP_NAME} Player · {model}', (870, 620))
@@ -45,6 +47,7 @@ class Player(LibraryWindow):
     def load_guest(self):
         firmware, volume = self.firmware, self.volume
         self.preview = None
+        self.default_palette = None
         self.guest = ()
         self.first = 0
         self.loading = True
@@ -53,6 +56,7 @@ class Player(LibraryWindow):
         def cover(value, error):
             if firmware == self.firmware:
                 self.preview = value
+                self.default_palette = value.default_palette if value is not None else None
 
         def tracks(value, error):
             if firmware != self.firmware:
@@ -143,15 +147,14 @@ class Player(LibraryWindow):
         self._use_clip(save)
 
     def menus(self):
-        item = self.item
         available = self.track is not None and not self.rendering
-        return {'File': [item('Open sound file…', self.open_external),
-                         item('Open guest sound library…', self.choose_guest),
-                         item('Save as WAV…', self.export if available else None),
-                         item('Close Player', lambda: setattr(self, 'closed', True))],
-                'Playback': [item('Play', self.play if available else None),
-                             item('Stop', self.stop if self.channel is not None else None)],
-                'Screen': self.screen_menu()}
+        return {'File': [('Open sound file…', self.open_external),
+                         ('Open guest sound library…', self.choose_guest),
+                         ('Save as WAV…', self.export if available else None),
+                         ('Close Player', lambda: setattr(self, 'closed', True))],
+                'Playback': [('Play', self.play if available else None),
+                             ('Stop', self.stop if self.channel is not None else None)],
+                'Screen': ()}
 
     def key(self, event):
         pg = self.pg

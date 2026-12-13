@@ -12,15 +12,18 @@ from typing import Callable, Mapping
 
 from . import APP_NAME, window_placement
 from .host_actions import REBOOT_PHONE_LABEL
-from .screen_palettes import (BACKLIGHT_PALETTE_GROUPS, SCREEN_PALETTES, load_palette_preference,
-                              palette_preference_path, palette_swatches, resolve_palette_id,
-                              save_palette_preference, tint_lcd)
+from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, STATUS_FONT_SIZE,
+                       STATUS_INSET, draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup,
+                       layout_tabs, status_strip_rect, tab_label, tab_width)
+from .palette_menu import PaletteMenu
+from .screen_palettes import (DEVICE_DEFAULT, SCREEN_PALETTES, load_palette_preference,
+                              palette_preference_path, resolve_palette_id, save_palette_preference,
+                              tint_lcd)
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
 
 
 _NO_SIM_GUIDE_LABEL = 'Why start without a SIM?'
 _RESET_NVRAM_LABEL = 'Reset NVRAM'
-_MENU_LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing'}
 
 
 @dataclass(frozen=True)
@@ -109,12 +112,11 @@ class PhoneWindowSpec:
 
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
-    EMULATION_MENU_TOP = 38
+    EMULATION_MENU_TOP = MENU_HEIGHT
     EMULATION_ROW_HEIGHT = 30
     EMULATION_ROW_GAP = 5
     HACK_HEADING_HEIGHT = 18
     OPTIMIZATION_THUMB_SIZE = (16, 22)
-    PALETTE_CELL = (60, 65)
     KEYPAD_REFERENCE_LCD_EDGE = 400
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
@@ -144,10 +146,8 @@ class SharedPhoneWindow:
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
         self._palette_preference = palette_preference_path(spec.device_id) if spec.device_id else None
-        self.screen_palette = resolve_palette_id(host_settings.get('screen_palette'))
-        if self.screen_palette is None:
-            saved = load_palette_preference(self._palette_preference) if self._palette_preference else None
-            self.screen_palette = saved or spec.default_screen_palette
+        saved = load_palette_preference(self._palette_preference) if self._palette_preference else None
+        self._screen_palette_choice = resolve_palette_id(host_settings.get('screen_palette')) or saved or DEVICE_DEFAULT
         self._palette_preview = None
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
@@ -241,6 +241,8 @@ class SharedPhoneWindow:
         from .host_font import HostFont
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
+        self.menu_font = self.small
+        self.status_font = HostFont(pygame, None, STATUS_FONT_SIZE)
         self._keypad_font = self.small
         self._keypad_font_size = 18
         self.palette_font = HostFont(pygame, None, 16)
@@ -357,19 +359,15 @@ class SharedPhoneWindow:
 
     def _menu_bar_min_width(self):
         monochrome = any(mono for _, _, mono in self._display_geometry())
-        return 24 + sum(width for _, width in self._menu_tab_widths(monochrome))
+        return 2 * MENU_MARGIN + sum(tab_width(self.menu_font, name)
+                                     for name in self._menu_groups(monochrome))
 
-    def _menu_tab_widths(self, monochrome):
-        return tuple((name, width) for name, width in (
-            ('file', 58),
-            ('emulation', 116),
-            ('nvram', 88),
-            ('phone', 76),
-            ('sim', 58 if 'sim' in self.spec.toolbar_actions else 0),
-            ('interfaces', 104 if self._has_interfaces() else 0),
-            ('screen', 72 if monochrome else 0),
-            ('help', 64),
-        ) if width)
+    def _menu_groups(self, monochrome):
+        return tuple(name for name, visible in (
+            ('file', True), ('emulation', True), ('nvram', True), ('phone', True),
+            ('sim', 'sim' in self.spec.toolbar_actions), ('interfaces', self._has_interfaces()),
+            ('screen', monochrome), ('help', True),
+        ) if visible)
 
     def _has_interfaces(self):
         return self.spec.file_transfer_supported or bool(self.at_interfaces is not None and self.at_interfaces.channels)
@@ -426,23 +424,22 @@ class SharedPhoneWindow:
                 rect = pg.Rect(x + cell_w * column, row_y, cell_w - 5, row_height)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
             row_y += row_pitch
-        self.menu_tabs = {}
-        left = 12
-        for name, width in self._menu_tab_widths(self._monochrome_screens):
-            self.menu_tabs[name] = pg.Rect(left, 4, width, 32)
-            left += width
+        self.menu_tabs = layout_tabs(pg, self.menu_font, self._menu_groups(self._monochrome_screens))
+
+        def popup(group, actions):
+            tab = self.menu_tabs.get(group, self.menu_tabs['phone'])
+            return layout_popup(pg, self.screen.get_width(), tab, actions, 304)
+
         self.palette_buttons = {}
-        self.palette_menu_rect = None
+        self.palette_menu = self.palette_menu_rect = None
         if 'screen' in self.menu_tabs:
             self._layout_screen_palettes(panel_width)
         elif self.menu_open and self.menu_group == 'screen':
             self._close_menu()
-        self.help_menu_rect = pg.Rect(0, 38, 304, 149)
-        self.help_menu_rect.left = min(self.menu_tabs['help'].left, self.screen.get_width() - 316)
-        self.help_items = {name: pg.Rect(self.help_menu_rect.left + 8, 48 + index * 43, 288, 36)
-                           for index, name in enumerate((*self.help_links, 'about'))}
+        self.help_menu_rect, self.help_items = popup('help', (*self.help_links, 'about'))
         self.menu_button = self.menu_tabs['emulation']
-        self.menu_rect = pg.Rect(70, self.EMULATION_MENU_TOP, 304, self._emulation_menu_height())
+        self.menu_rect = pg.Rect(self.menu_button.left, self.EMULATION_MENU_TOP,
+                                 304, self._emulation_menu_height())
         mx, my = self.menu_rect.topleft
         self.menu_rows = []
         self.hack_heading_rect = None
@@ -492,34 +489,19 @@ class SharedPhoneWindow:
         from .player_media import FORMATS
         player_actions = ('player',) if self.spec.device_id in FORMATS else ()
         file_actions = ('open_firmware', 'dashboard', *player_actions, 'screenshot', 'close')
-        self.file_menu_rect = pg.Rect(12, 38, 304, len(file_actions) * 43 + 20)
-        self.file_items = {name: pg.Rect(20, 48 + index * 43, 288, 36)
-                           for index, name in enumerate(file_actions)}
+        self.file_menu_rect, self.file_items = popup('file', file_actions)
         phone_actions = tuple(name for name in self.spec.toolbar_actions
                               if name not in ('sim', 'delete_nvram')) + ('language',)
-        self.phone_menu_rect = pg.Rect(self.menu_tabs['phone'].left, 38, 304, len(phone_actions) * 43 + 20)
-        if self.phone_menu_rect.right > self.screen.get_width() - 12:
-            self.phone_menu_rect.right = self.screen.get_width() - 12
-        self.phone_items = {name: pg.Rect(self.phone_menu_rect.left + 8, 48 + index * 43, 288, 36)
-                            for index, name in enumerate(phone_actions)}
-        self.nvram_menu_rect = pg.Rect(self.menu_tabs['nvram'].left, 38, 304, 3 * 43 + 20)
-        if self.nvram_menu_rect.right > self.screen.get_width() - 12:
-            self.nvram_menu_rect.right = self.screen.get_width() - 12
+        self.phone_menu_rect, self.phone_items = popup('phone', phone_actions)
+        self.nvram_menu_rect, self.nvram_items = popup('nvram', ('import_nvram', 'export_nvram', 'delete_nvram'))
         self.confirm_rect = pg.Rect(self.nvram_menu_rect.topleft, (self.nvram_menu_rect.width, 150))
         confirm_left, confirm_top = self.confirm_rect.topleft
         self.delete_confirm_rect = pg.Rect(confirm_left + 16, confirm_top + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(confirm_left + 160, confirm_top + 99, 128, 32)
-        self.nvram_items = {name: pg.Rect(self.nvram_menu_rect.left + 8, 48 + index * 43, 288, 36)
-                            for index, name in enumerate(('import_nvram', 'export_nvram', 'delete_nvram'))}
         sim_actions = ()
         if 'sim' in self.menu_tabs:
             sim_actions = ('sim', 'no_sim') if self.no_sim_steps else ('sim',)
-        sim_tab = self.menu_tabs.get('sim', self.menu_tabs['phone'])
-        self.sim_menu_rect = pg.Rect(sim_tab.left, 38, 304, len(sim_actions) * 43 + 20)
-        if self.sim_menu_rect.right > self.screen.get_width() - 12:
-            self.sim_menu_rect.right = self.screen.get_width() - 12
-        self.sim_items = {name: pg.Rect(self.sim_menu_rect.left + 8, 48 + index * 43, 288, 36)
-                          for index, name in enumerate(sim_actions)}
+        self.sim_menu_rect, self.sim_items = popup('sim', sim_actions)
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.nvram_items
                                       if name == 'delete_nvram' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
@@ -536,35 +518,16 @@ class SharedPhoneWindow:
         self.language_close_rect = pg.Rect(self.language_help_rect.right - 96, 0, 80, 30)
         self.about_rect = self.language_help_rect.copy()
         self.about_close_rect = self.language_close_rect.copy()
-        self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, keypad_width, 24)
+        self.footer_rect = status_strip_rect(self.screen).inflate(-2 * STATUS_INSET, 0)
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
         self.dirty = True
 
     def _layout_screen_palettes(self, lcd_panel_width):
-        pg = self.pg
-        cell_width, cell_height = self.PALETTE_CELL
-        groups = BACKLIGHT_PALETTE_GROUPS
-        gap = 8
-        width = sum(len(names) * cell_width for names in groups.values()) + gap * (len(groups) - 1) + 16
-        tab_left = self.menu_tabs['screen'].left
-        left = min(max(tab_left, 24 + lcd_panel_width), self.screen.get_width() - width - 12)
-        self.palette_menu_rect = pg.Rect(left, 38, width, 58 + 2 * cell_height)
-        self.palette_group_labels = {}
-        x, y = left + 8, self.palette_menu_rect.top + 40
-        for label, names in groups.items():
-            group_width = len(names) * cell_width
-            self.palette_group_labels[label] = (x + group_width // 2, y - 14)
-            for index, name in enumerate(names):
-                self.palette_buttons[name] = pg.Rect(x + index * cell_width, y, cell_width, cell_height)
-            x += group_width + gap
-
-        self.palette_divider_y = y + cell_height + 2
-        standalone = tuple(name for name in SCREEN_PALETTES if name not in self.palette_buttons)
-        column_width = (width - 16) // len(standalone)
-        for index, name in enumerate(standalone):
-            x = left + 8 + index * column_width + (column_width - cell_width) // 2
-            self.palette_buttons[name] = pg.Rect(x, self.palette_divider_y + 6, cell_width, cell_height)
+        left = max(self.menu_tabs['screen'].left, 24 + lcd_panel_width)
+        self.palette_menu = PaletteMenu(self.pg, self.screen.get_width(), left)
+        self.palette_menu_rect = self.palette_menu.rect
+        self.palette_buttons = self.palette_menu.buttons
 
     def _set_window_size(self, size):
         """Ignore SDL echoes of our own natural-size window changes."""
@@ -904,15 +867,16 @@ class SharedPhoneWindow:
         if self.interface_channel is not None:
             channels = tuple(channel for channel in channels if channel.id == self.interface_channel)
         width = self._interface_menu_width(channels, port_list)
-        left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
-                   self.screen.get_width() - width - 12)
+        tab = self.menu_tabs.get('interfaces', pg.Rect(MENU_MARGIN, 4, 0, 0))
+        left = min(tab.left, self.screen.get_width() - width - MENU_MARGIN)
         y = 48
         if port_list:
-            for channel in channels:
-                rect = pg.Rect(left + 8, y, width - 16, 36)
-                self.interface_rows.append((channel.id, 'open', rect))
-                self.interface_items[(channel.id, 'open')] = rect
-                y += 43
+            actions = [(channel.id, 'open') for channel in channels]
+            if self.spec.file_transfer_supported:
+                actions.append(('', 'send_file'))
+            self.interface_menu_rect, self.interface_items = layout_popup(
+                pg, self.screen.get_width(), tab, actions, width)
+            self.interface_rows = [(*action, rect) for action, rect in self.interface_items.items()]
             channels = ()
         elif self.interface_channel is not None:
             rect = pg.Rect(left + 8, y, width - 16, 28)
@@ -932,13 +896,15 @@ class SharedPhoneWindow:
                 self.interface_items[(channel.id, action)] = rect
                 y += 29
             y += 4
-        if self.interface_channel is None and self.spec.file_transfer_supported:
+        if not port_list and self.interface_channel is None and self.spec.file_transfer_supported:
             rect = pg.Rect(left + 8, y, width - 16, 36)
             self.interface_rows.append(('', 'send_file', rect))
             self.interface_items[('', 'send_file')] = rect
             y += 43
         footer_height = 32 if channels else 10
-        self.interface_menu_rect = pg.Rect(left, 38, width, max(60, y - 38 + footer_height))
+        if not port_list:
+            self.interface_menu_rect = pg.Rect(left, MENU_HEIGHT, width,
+                                               max(60, y - MENU_HEIGHT + footer_height))
         self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
         self.socket_rect.center = self.screen.get_rect().center
         self.socket_host_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 76,
@@ -1105,8 +1071,15 @@ class SharedPhoneWindow:
     def _palette_at(self, pos):
         return next((name for name, rect in self.palette_buttons.items() if rect.collidepoint(pos)), None)
 
+    def _effective_palette(self, palette):
+        return self.spec.default_screen_palette if palette == DEVICE_DEFAULT else palette
+
+    @property
+    def screen_palette(self):
+        return self._effective_palette(self._screen_palette_choice)
+
     def _select_screen_palette(self, palette):
-        self.screen_palette = palette
+        self._screen_palette_choice = palette
         self._preview_screen_palette(None)
         self.dirty = True
         if self._palette_preference is not None:
@@ -1358,19 +1331,11 @@ class SharedPhoneWindow:
             else:
                 self._close_menu()
         elif self.menu_group == 'screen':
+            active = self._palette_preview or self._screen_palette_choice
             if key in (pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN, pg.K_TAB):
-                palettes = tuple(self.palette_buttons)
-                active = self._palette_preview or self.screen_palette
-                if key in (pg.K_UP, pg.K_DOWN):
-                    current = self.palette_buttons[active]
-                    target = min((name for name, rect in self.palette_buttons.items() if rect.top != current.top),
-                                 key=lambda name: abs(self.palette_buttons[name].centerx - current.centerx))
-                else:
-                    step = -1 if key == pg.K_LEFT else 1
-                    target = palettes[(palettes.index(active) + step) % len(palettes)]
-                self._preview_screen_palette(target)
+                self._preview_screen_palette(self.palette_menu.move(active, key))
             elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
-                self._select_screen_palette(self._palette_preview or self.screen_palette)
+                self._select_screen_palette(active)
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
             if self.menu_group == 'emulation' and self.MENU_NAMES[self.menu_focus] == 'state_slot':
                 delta = -1 if key == pg.K_LEFT else 1
@@ -1813,15 +1778,8 @@ class SharedPhoneWindow:
 
     def _draw_menu(self):
         pg = self.pg
-        pg.draw.rect(self.screen, (38, 48, 61), pg.Rect(0, 0, self.screen.get_width(), 38))
-        for name, rect in self.menu_tabs.items():
-            if self.menu_open and self.menu_group == name:
-                pg.draw.rect(self.screen, (68, 112, 132), rect)
-            label = self.small.render(_MENU_LABELS.get(name, name.capitalize()), True, (242, 244, 248))
-            self.screen.blit(label, label.get_rect(center=rect.center))
-        title = self.small.render(self.spec.title, True, (177, 187, 201))
-        if title.get_width() <= self.screen.get_width() - max(rect.right for rect in self.menu_tabs.values()) - 36:
-            self.screen.blit(title, (self.screen.get_width() - title.get_width() - 16, 12))
+        draw_bar(pg, self.screen, self.menu_font, self.menu_tabs,
+                 self.menu_group if self.menu_open else None, title=self.spec.title)
         if not self.menu_open:
             return
         if self.socket_editing:
@@ -1841,8 +1799,12 @@ class SharedPhoneWindow:
                                'nvram': self.nvram_menu_rect,
                                'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect,
                                'help': self.help_menu_rect, 'screen': self.palette_menu_rect}[self.menu_group])
-        pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
-        pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
+        if self.menu_group == 'screen':
+            self.palette_menu.draw(self.screen, self.small, self.palette_font,
+                                   selected=self._screen_palette_choice, focused=self._palette_preview,
+                                   default_palette=self.spec.default_screen_palette)
+            return
+        draw_popup(pg, self.screen, panel)
         if self.delete_confirmation:
             for index, line in enumerate(("Clear saved phone data", "and reboot the phone?")):
                 self.screen.blit(self.font.render(line, True, (238, 242, 249)),
@@ -1854,9 +1816,6 @@ class SharedPhoneWindow:
                     pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
                 rendered = self.small.render(label, True, (242, 244, 248))
                 self.screen.blit(rendered, rendered.get_rect(center=rect.center))
-            return
-        if self.menu_group == 'screen':
-            self._draw_screen_palettes()
             return
         if self.menu_group == 'interfaces':
             self._draw_interfaces()
@@ -1873,11 +1832,8 @@ class SharedPhoneWindow:
             labels['about'] = f'About {APP_NAME}…'
             items = self._host_menu_items()
             for index, (name, rect) in enumerate(items.items()):
-                if index == self.menu_focus:
-                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-                color = (142, 153, 169) if name == 'sim' and not self.sim_available else (238, 242, 249)
-                text = self.small.render(labels[name], True, color)
-                self.screen.blit(text, (rect.left + 8, rect.centery - text.get_height() // 2))
+                draw_row(pg, self.screen, self.menu_font, rect, labels[name],
+                         focused=index == self.menu_focus, enabled=name != 'sim' or self.sim_available)
             return
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Direct typing", self.allow_any),
@@ -1901,7 +1857,7 @@ class SharedPhoneWindow:
                 continue
             label, enabled = menu_labels[name]
             if index == self.menu_focus:
-                pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                pg.draw.rect(self.screen, MENU_FOCUS, rect, border_radius=4)
             text = self.small.render(label, True, (238, 242, 249))
             text_left = rect.left + (36 if enabled is not None else 8)
             text_rect = text.get_rect(midleft=(text_left, rect.centery))
@@ -1937,36 +1893,6 @@ class SharedPhoneWindow:
                                       (255, 183, 143) if self.scale_error else (178, 192, 209))
             self.screen.blit(rendered, rendered.get_rect(bottomleft=(self.menu_rect.left + 16,
                                                                      self.menu_rect.bottom - 4)))
-
-    def _draw_screen_palettes(self):
-        pg = self.pg
-        panel = self.palette_menu_rect
-        title = self.small.render('LCD palette', True, (178, 192, 209))
-        self.screen.blit(title, (panel.left + 12, panel.top + 9))
-        for label, anchor in self.palette_group_labels.items():
-            text = self.palette_font.render(label, True, (178, 192, 209))
-            self.screen.blit(text, text.get_rect(midtop=anchor))
-        y = self.palette_divider_y
-        pg.draw.line(self.screen, (58, 71, 87), (panel.left + 12, y), (panel.right - 12, y))
-        for name, rect in self.palette_buttons.items():
-            tile = pg.Rect(rect.centerx - 22, rect.top + 3, 44, 44)
-            swatch = tile.inflate(-8, -8)
-            selected = name == self.screen_palette
-            previewed = name == self._palette_preview
-            pg.draw.rect(self.screen, (65, 78, 94), tile, border_radius=8)
-            patch_width = swatch.width // 4
-            for index, color in enumerate(palette_swatches(name)):
-                patch = pg.Rect(swatch.left + index * patch_width, swatch.top, patch_width, swatch.height)
-                left_radius = 5 if index == 0 else 0
-                right_radius = 5 if index == 3 else 0
-                pg.draw.rect(self.screen, color, patch, border_top_left_radius=left_radius,
-                             border_bottom_left_radius=left_radius, border_top_right_radius=right_radius,
-                             border_bottom_right_radius=right_radius)
-            if previewed or selected:
-                outline = (238, 242, 249) if previewed else (143, 180, 248)
-                pg.draw.rect(self.screen, outline, tile, 2, border_radius=8)
-            label = self.palette_font.render(SCREEN_PALETTES[name][0], True, (242, 244, 248))
-            self.screen.blit(label, label.get_rect(midtop=(rect.centerx, tile.bottom + 4)))
 
     def _draw_save_states(self, section, focused):
         pg = self.pg
@@ -2163,15 +2089,13 @@ class SharedPhoneWindow:
         footer_hint = None
         for channel_id, action, rect in self.interface_rows:
             if action == 'send_file':
-                if names.index((channel_id, action)) == self.menu_focus:
-                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-                text = self._fit_text('Send file to phone…', rect.width - 16, (238, 242, 249))
-                self.screen.blit(text, (rect.left + 8, rect.centery - text.get_height() // 2))
+                draw_row(pg, self.screen, self.menu_font, rect, 'Send file to phone…',
+                         focused=names.index((channel_id, action)) == self.menu_focus)
                 continue
             if action == 'back':
                 if self.menu_focus == 0:
-                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-                self.screen.blit(self.small.render(f"‹ {_MENU_LABELS['interfaces']}", True, (238, 242, 249)),
+                    pg.draw.rect(self.screen, MENU_FOCUS, rect, border_radius=4)
+                self.screen.blit(self.small.render(f"‹ {tab_label('interfaces')}", True, (238, 242, 249)),
                                  (rect.left + 8, rect.top + 4))
                 continue
             channel = channels[channel_id]
@@ -2183,16 +2107,13 @@ class SharedPhoneWindow:
                     footer_error = ""
                 color = (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)
                 if action == 'open':
-                    if names.index((channel_id, action)) == self.menu_focus:
-                        pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-                    label = self._fit_text(channel.label, rect.width - 32, (238, 242, 249))
-                    label_rect = label.get_rect(midleft=(rect.left + 8, rect.centery))
+                    draw_row(pg, self.screen, self.menu_font, rect, channel.label,
+                             focused=names.index((channel_id, action)) == self.menu_focus)
                     arrow = self.small.render('›', True, (238, 242, 249))
                     arrow_rect = arrow.get_rect(midright=(rect.right - 8, rect.centery))
-                    self.screen.blit(label, label_rect)
                     self.screen.blit(arrow, arrow_rect)
                     status_right = arrow_rect.left - 8
-                    status_width = status_right - label_rect.right - 12
+                    status_width = status_right - rect.left - 20 - self.menu_font.size(channel.label)[0]
                     if status_width >= self.small.size('…')[0]:
                         detail = self._fit_text(status, status_width, color)
                         self.screen.blit(detail, detail.get_rect(midright=(status_right, rect.centery)))
@@ -2216,7 +2137,7 @@ class SharedPhoneWindow:
                 color = (68, 112, 132) if focused else (47, 90, 110)
                 pg.draw.rect(self.screen, color, rect, border_radius=4)
             elif focused:
-                pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                pg.draw.rect(self.screen, MENU_FOCUS, rect, border_radius=4)
             label = {'off': 'Off', 'console': 'Console', 'stdio': 'Command line (stdin/stdout)', 'socket': 'TCP socket',
                      'settings': 'Socket settings…', 'prepare': manager.preparation_label(channel_id)}[action]
             if action in ('off', 'console', 'stdio', 'socket'):
@@ -2346,16 +2267,18 @@ class SharedPhoneWindow:
         self.screen.blit(label, label.get_rect(center=close.center))
 
     def _draw_footer(self):
-        self._draw_attribution(self.footer_rect)
+        draw_status_strip(self.pg, self.screen)
+        self._draw_attribution(self.footer_rect, align_right=True)
 
-    def _draw_attribution(self, rect):
+    def _draw_attribution(self, rect, *, align_right=False):
         """Render the exact attribution with a gray heart independent of fonts."""
         pg = self.pg
-        before = self.small.render("With ", True, (177, 187, 201))
-        after = self.small.render(" by Tim Abdiukov", True, (177, 187, 201))
+        font = self.status_font if align_right else self.small
+        before = font.render("With ", True, MUTED)
+        after = font.render(" by Tim Abdiukov", True, MUTED)
         heart_width = 16
         width = before.get_width() + heart_width + after.get_width()
-        x = rect.centerx - width // 2
+        x = rect.right - width if align_right else rect.centerx - width // 2
         y = rect.centery
         self.screen.blit(before, (x, y - before.get_height() // 2))
         x += before.get_width()
@@ -2456,7 +2379,7 @@ class SharedPhoneWindow:
             pg.draw.rect(self.screen, (55, 62, 70), rect.inflate(6, 6))
             frame = self.display.frames.get(name)
             if frame is not None:
-                palette = self._palette_preview or self.screen_palette
+                palette = self._effective_palette(self._palette_preview) or self.screen_palette
                 rgb = self._lcd_image(name, frame.image, palette)
                 if rgb.mode != "RGB":
                     rgb = rgb.convert("RGB")

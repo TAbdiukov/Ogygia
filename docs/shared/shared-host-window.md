@@ -101,7 +101,7 @@ guest execution nor a previous run.
 
 ### Sound Player
 
-The dashboard's **Player** menu selects a phone's sound model. An open
+The dashboard's **File** menu lists a Sound Player for each phone. An open
 handset offers **File → Sound Player…** with that firmware selected. Use
 **Open file…** for a host file or select an entry in the **Guest sound
 library**, then choose **Play** or **Save as WAV…**. The Player uses the same

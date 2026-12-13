@@ -9,7 +9,8 @@ import pytest
 from phoneemu import APP_SLUG
 from phoneemu.display import PixelFormat, ScreenDescriptor
 from phoneemu.savestates import SlotStore
-from phoneemu.screen_palettes import SCREEN_PALETTES, palette_swatches, tint_lcd
+from phoneemu.menu_bar import CHROME
+from phoneemu.screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES, palette_swatches, tint_lcd
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
 
@@ -334,6 +335,19 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
         click(window.palette_buttons['one-day'].center)
         assert preference.read_text().strip() == 'one-day'
         assert lcd_background() == [(185, 177, 239)] * screens
+        tile = window.palette_buttons[DEVICE_DEFAULT]
+        assert post(window, pg.MOUSEMOTION, pos=tile.center) == []
+        assert lcd_background() == [background] * screens
+        assert preference.read_text().strip() == 'one-day'
+        click(tile.center)
+        assert window.screen_palette == default
+        assert preference.read_text().strip() == DEVICE_DEFAULT
+    finally:
+        window.close()
+    window = launch()
+    try:
+        assert window.screen_palette == default
+        assert lcd_background() == [background] * screens
     finally:
         window.close()
 
@@ -354,16 +368,16 @@ def test_monochrome_format_gives_new_models_the_shared_palettes(ui, layout):
     try:
         assert window.screen_palette == 'grayscale'
         assert 'screen' in window.menu_tabs
-        assert tuple(window.palette_buttons) == tuple(SCREEN_PALETTES)
+        assert tuple(window.palette_buttons) == (*SCREEN_PALETTES, DEVICE_DEFAULT)
         assert window.palette_menu_rect.contains(window.palette_buttons['grayscale'])
-        assert tuple(window.palette_group_labels) == ('Blue', 'Amber')
+        assert tuple(window.palette_menu.headings) == ('Blue', 'Amber')
         blue, amber = (window.palette_buttons[name] for name in ('ot715-blue', 'siemens-c45'))
         assert blue.top == amber.top and blue.right < amber.left
         assert amber.top == window.palette_buttons['ot311'].top
         assert 'amber' not in window.palette_buttons
         assert amber.bottom < window.palette_buttons['one-day'].top
         assert all(window.palette_font.size(SCREEN_PALETTES[name][0])[0] <= rect.width - 6
-                   for name, rect in window.palette_buttons.items())
+                   for name, rect in window.palette_buttons.items() if name != DEVICE_DEFAULT)
     finally:
         window.close()
 
@@ -635,6 +649,13 @@ def test_native_geometry_and_status_remain_outside_original_pixels(ui):
     expected = ui.display.frames['main'].image.resize(ui.main_rect.size, Image.Resampling.NEAREST)
     assert ui.pg.image.tobytes(ui.screen.subsurface(ui.main_rect), 'RGB') == expected.tobytes()
     assert ui.FOOTER_TEXT == 'With 🩶 by Tim Abdiukov'
+    assert ui.screen.get_at((0, ui.footer_rect.centery)) == ui.pg.Color(CHROME)
+    attribution = ui.screen.subsurface(ui.footer_rect)
+    left = ui.pg.Rect(0, 0, attribution.get_width() // 2, attribution.get_height())
+    right = attribution.get_rect().clip(left.move(left.width, 0))
+    gray_heart = bytes((166, 172, 181))
+    assert gray_heart not in ui.pg.image.tobytes(attribution.subsurface(left), 'RGB')
+    assert gray_heart in ui.pg.image.tobytes(attribution.subsurface(right), 'RGB')
 
 
 @pytest.mark.parametrize('device', ['lg-w5200', 'alcatel-ot715'])

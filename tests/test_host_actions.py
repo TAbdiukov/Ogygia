@@ -106,13 +106,13 @@ def click(ui, rect):
 
 def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui, monkeypatch):
     rendered = []
-    render = ui.small.render
+    render = ui.menu_font.render
 
     def record(text, *args):
         rendered.append(text)
         return render(text, *args)
 
-    monkeypatch.setattr(ui.small, 'render', record)
+    monkeypatch.setattr(ui.menu_font, 'render', record)
     pg = ui.pg
     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
     assert ui.poll()

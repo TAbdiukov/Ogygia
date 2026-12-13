@@ -8,6 +8,8 @@ import tempfile
 from .artifacts import device_artifact_root, user_data_root
 
 
+DEVICE_DEFAULT = 'device-default'
+
 # Two endpoints or four LCD levels, from dark pixels to light background.
 # See docs/shared/screen-palettes.md.
 SCREEN_PALETTES = {
@@ -42,7 +44,7 @@ def load_palette_preference(path):
         palette = path.read_text(encoding="utf8").strip()
     except (OSError, UnicodeError):
         return None
-    return resolve_palette_id(palette)
+    return DEVICE_DEFAULT if palette == DEVICE_DEFAULT else resolve_palette_id(palette)
 
 
 def save_palette_preference(path, palette):
