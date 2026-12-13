@@ -88,12 +88,12 @@ def committed_files(machine, paths, payload=None):
 
 
 class Audit:
-    def __init__(self, args):
+    def __init__(self, args, *, checkpoint_name="checkpoint.ppst", existing_out=False, backing_name=None):
         self.args = args
         self.started = perf_counter()
         self.last_checkpoint = self.started
         self.state_file = args.out / "checkpoint.json"
-        self.checkpoint = args.out / "checkpoint.ppst"
+        self.checkpoint = args.out / checkpoint_name
         self.cursor = 0
         inputs = dict(snapshot=digest(args.snapshot.read_bytes()), case=args.case,
                       directory=args.directory, fast_nor=args.fast_nor, omit_type=args.omit_type)
@@ -103,11 +103,11 @@ class Audit:
             if checkpoint_inputs != inputs or self.state["checkpoint_sha"] != digest(self.checkpoint.read_bytes()):
                 raise ValueError("Checkpoint, input snapshot or run settings differ")
         else:
-            args.out.mkdir(parents=True, exist_ok=False)
+            args.out.mkdir(parents=True, exist_ok=existing_out)
         profile = OT756Profile(**json.loads(args.snapshot.with_suffix(".json").read_text())["profile"])
         firmware = Path(os.environ["OT756_FIRMWARE"])
-        backing = args.out / "scratch.nv"
-        if args.resume and backing.exists():
+        backing = args.out / (backing_name or "scratch.nv")
+        if backing_name is None and args.resume and backing.exists():
             # Keep the later backing separate from the checkpoint's committed view.
             backing = args.out / f"resume-{self.state['segments']}.nv"
             if backing.exists():
@@ -193,6 +193,42 @@ class Audit:
         next_state.replace(self.state_file)
         self.last_checkpoint = perf_counter()
 
+    def run_quantum(self):
+        m = self.m
+        before = perf_counter()
+        result = m.run(1, quantum=QUANTUM, device_ticks=32)
+        duration = perf_counter() - before
+        pc = m.cpu.reg(15)
+        if POLL <= pc <= 0x3C776:
+            sample = "nor_poll"
+        elif pc in COPY_RETURNS:
+            sample = COPY_RETURNS[pc]
+        elif m.u32(TCB_CURRENT) == 0x1A3C and pc in IDLE_RETURN:
+            sample = "kernel_idle"
+        else:
+            sample = f"other:{pc:08X}/tcb:{m.u32(TCB_CURRENT):04X}"
+        self.times[sample] += duration
+        self.samples[sample] += 1
+        self.state["scheduler_seconds"] += duration
+        self.state["quanta"] += 1
+        return result
+
+    def wait_after_quantum(self, name):
+        now = perf_counter()
+        if now - self.last_progress >= 30:
+            emit(dict(active=name, quanta=self.state["quanta"], pc=f"{self.m.cpu.reg(15):08X}",
+                      tcb=f"{self.m.u32(TCB_CURRENT):04X}",
+                      nor_operations=self.m.flash.completed_operations - self.state["first_nor"],
+                      shortened=self.shortened))
+            self.last_progress = now
+        if now - self.started >= self.args.seconds + 5:
+            raise RuntimeError(f"{name} did not reach a checkpoint boundary after the wall cap")
+        if self.m.pending is None:
+            if now - self.started >= self.args.seconds:
+                raise TimeLimit(name)
+            if self.args.case == "provider" and now - self.last_checkpoint >= 45:
+                self.checkpoint_now()
+
     def invoke(self, name, address, *args, writes=(), reads=()):
         index = self.cursor
         self.cursor += 1
@@ -219,38 +255,12 @@ class Audit:
             raise ValueError("Checkpoint active call does not match the plan")
         self.returned = False
         while True:
-            before = perf_counter()
-            result = m.run(1, quantum=QUANTUM, device_ticks=32)
-            duration = perf_counter() - before
-            pc = m.cpu.reg(15)
-            if POLL <= pc <= 0x3C776:
-                sample = "nor_poll"
-            elif pc in COPY_RETURNS:
-                sample = COPY_RETURNS[pc]
-            elif m.u32(TCB_CURRENT) == 0x1A3C and pc in IDLE_RETURN:
-                sample = "kernel_idle"
-            else:
-                sample = f"other:{pc:08X}/tcb:{m.u32(TCB_CURRENT):04X}"
-            self.times[sample] += duration
-            self.samples[sample] += 1
-            state["scheduler_seconds"] += duration
-            state["quanta"] += 1
+            result = self.run_quantum()
             if self.returned:
                 break
             if result != "budget_exhausted":
-                raise RuntimeError(f"{name} stopped at {pc:#x}: {result}")
-            now = perf_counter()
-            if now - self.last_progress >= 30:
-                emit(dict(active=name, quanta=state["quanta"], pc=f"{pc:08X}", tcb=f"{m.u32(TCB_CURRENT):04X}",
-                          nor_operations=m.flash.completed_operations - state["first_nor"], shortened=self.shortened))
-                self.last_progress = now
-            if now - self.started >= self.args.seconds + 5:
-                raise RuntimeError(f"{name} did not reach a checkpoint boundary after the wall cap")
-            if m.pending is None:
-                if now - self.started >= self.args.seconds:
-                    raise TimeLimit(name)
-                if self.args.case == "provider" and now - self.last_checkpoint >= 45:
-                    self.checkpoint_now()
+                raise RuntimeError(f"{name} stopped at {m.cpu.reg(15):#x}: {result}")
+            self.wait_after_quantum(name)
         values = [m.read(pointer, length) for pointer, length in reads]
         record = {"name": name, "address": f"{address:08X}", "return": m.cpu.reg(0),
                   "read": [value.hex() for value in values]}

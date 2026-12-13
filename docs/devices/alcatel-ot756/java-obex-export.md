@@ -588,6 +588,47 @@ each ran once. The Java archive handler at `0x03EC6FC0` and the Java
 notification at `0x03B025BC` each had zero visits. Stock completion
 remains unverified.
 
+### What lets the storage queue advance
+
+Native task `0x1DFC` enters the worker at `0x03B6EFBC`. It initially
+waits for event `0x40` at `0x03B6EFCE`. Its ordinary loop calls the
+queue receiver at `0x03B6EFDC`. The code at `0x00014C6C` waits on the
+queue's own flag and peeks the front without removing it. Publication
+increments the count at `0x03B71D78` and signals that queue at
+`0x03B71E00`. The worker acknowledges through `0x03B71F14`
+after the writer returns.
+
+The re-enable input has 23 queued jobs and reclaim state 0 at
+`0x031615B8`. Its saved `0x1DFC` stack and the stack after the 120-second
+idle control are identical through the native return at `0x03B6F147`.
+Both are in the mutex-release path of the free-space summation
+`0x03B6DA30`. This is later than the initialization-event wait. At the
+idle cap the current task was `0x1CBC` (Openwave) and the queue had
+grown to 30. In the longer receive run, the scheduler eventually gave
+the storage worker more execution while the provider slept inside
+End-of-Body. The early idle cap alone cannot establish that PUT or a
+file operation is required to resume progress.
+
+The nine-minute settle slices ran the same query and native sleep
+without a file operation. Around the 10,000th quantum the worker's saved
+frame was still at the same free-space release. Both queues grew to 51
+before the first committed NOR operation. The worker then resumed and
+both queues shrank. Stock ended with 30 jobs after
+148 NOR operations. Timing-modified settle ended with 29 jobs after
+1,438 NOR operations. The short idle control had stopped before the
+worker resumed. No file creation or event injection was required for
+the later progress. Neither slice reached the five-query idle gate.
+
+The campaign also offers a separately labelled `--kick-native-wait`
+control. After three busy checks it calls the provider's original
+synchronous storage wait at `0x03B30D42` once, without creating a file
+or writing an event flag. In the six-minute stock control, it recorded
+22 acknowledgements and 1,172 NOR operations before capping inside
+that wait at quantum 17,593, with 29 jobs left. It confirmed another
+way to let the worker progress. The ordinary idle slices also advanced,
+and the control did not establish an advantage at comparable guest
+work. See the [settling campaign and host timing](openwave-jar-guest-save.md#settling-campaign).
+
 The harness exercises the file-provider API. IrDA IAS discovery, TinyTP,
 OBEX CONNECT/Target negotiation, SETPATH and wire-level responses still
 need a separate transport run. See the [run cost and equivalence

@@ -1297,6 +1297,10 @@ Persistence between sessions would not establish an ordinary export path.
 
 ## Phase 4 decision gate
 
+For current scheduling evidence, the MIDI control completed with
+modified timing. The [settling campaign](#settling-campaign) records
+what is still needed to compare warm stock and timing-modified runs.
+
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
 | OBEX non-Java | Named create/write/close and Album move exist, with supported media selectors and canonical basename. | Validating body type, selecting an allowed folder and avoiding collisions are independent requirements. No completed transport receipt. | **Run first.** Put a small valid MIDI in Melody or a sound subfolder under a real provider session. Check initial Inbox ID, close validator acceptance and exact committed destination bytes. |
@@ -1494,6 +1498,99 @@ disposable Phase 5 output. The completed timing-modified receipt and
 verified NOR backing are under `provider-reenable-fast-completion/`.
 The paired short copy receipts are under `copy-stock-observe/` and
 `copy-fast-observe/`.
+
+### Settling campaign
+
+[The campaign script](../../../scripts/ot756_campaign/settle_and_compare.py)
+separates host persistence from guest NOR timing. Set `OT756_FIRMWARE` to
+the supplied image and pass the original re-enable snapshot with its
+sibling profile JSON. Choose an output directory outside the checkout.
+
+```text
+python scripts/ot756_campaign/settle_and_compare.py --plan --checkpoint IR_REENABLE.ppst --out CAMPAIGN_OUT
+python scripts/ot756_campaign/settle_and_compare.py --smoke --checkpoint IR_REENABLE.ppst --out SMOKE_OUT
+python scripts/ot756_campaign/settle_and_compare.py --run --checkpoint IR_REENABLE.ppst --out CAMPAIGN_OUT
+```
+
+The full campaign runs the profile, the paired persistence proof, the
+two idle lineages, the comparison, and four MIDI receives from the warm
+checkpoints. Use `settle` to run the idle pair and their comparison, or
+`provider` to test already-produced warm checkpoints in the same
+campaign directory. Add `--resume` to continue that output. Each warm
+checkpoint requires five consecutive native zero-busy queries with a
+zero queue count and reclaim state other than 3. Repeated queries use
+native sleep, leaving the original scheduler to advance. The script
+records `settle-summary.md`, `PASTE_ME.md`, and receipts and resumable
+snapshots in independent case directories.
+
+The warm pair always includes stock and modified NOR timing.
+`--lazy-persist` uses deferred persistence for both warm-up cases as
+well as the labelled lazy receive cases. `--fast-nor` extends modified
+timing to the paired short persistence proof. Isolate any case with
+`--case NAME`.
+
+The stock ten-minute CTL.MID slice times the original delta encoder,
+buffered flush, fsync and atomic replacement separately. Total
+per-operation persistence also includes file creation, writing and
+cleanup. Emulation time is measured run-call time minus the timed
+persistence calls. `--lazy-persist` uses the flash model's existing
+pathless backing during execution and uses the normal durable writer at
+checkpoints and exit. The original `NorFlash.advance` still applies
+the operation, status and array projection. Abrupt termination can
+discard work after the last checkpoint. The short proof compares the
+two modes at the same native-operation boundary, separately from
+`--fast-nor` and the warm-stock versus warm-fast verdict.
+
+The short proof used original NOR timing in both cases. Eager and lazy
+each reached 128 committed operations at quantum 6,934. All four
+completed native call records matched, including named open and the
+three Body chunks. Archived CPU state, memory hashes and NOR status
+also matched. The full committed banks reopened from disk had the
+same SHA-256
+`cb9c7083bfef847e0c8d4b80a55612110cb742076c6d7601deae128c35385019`.
+Eager took 534.41 wall seconds and lazy took 504.28, a 1.06× ratio for
+this prefix under concurrent test load. Both cases were still in
+End-of-Body at that point.
+
+In the 600-second stock CTL.MID profile, 834 operations completed. The
+profiler first exposed a missing host replacement method in its
+instrumentation wrapper. The wrapper was corrected, checked against a
+standalone durable program, and the receive resumed from its last
+saved boundary. The cumulative receipt excludes the stopped interval
+and recorded 601.14 wall seconds and 554.92 seconds inside run calls.
+
+| Measured component | Seconds |
+| --- | ---: |
+| Delta encoding | 4.04 |
+| Buffered flush | 0.04 |
+| fsync | 2.98 |
+| Atomic replacement | 0.98 |
+| Other per-operation host persistence | 2.36 |
+| All per-operation host persistence | 10.40 |
+| Emulation outside persistence | 544.53 |
+
+Persistence accounted for about 1.9% of run-call time in this slice.
+The ratio depends on how much of the slice is spent committing NOR. The
+paired proof includes the inherited queue wait, and its wall ratio
+does not isolate the cost of host persistence.
+
+The warm comparison inventories native directory tables, 76-byte
+file records, file IDs, and declared payloads from both complete
+committed NOR banks. It can attribute the four-byte clock word at
+file-row `+4` to the packed-clock code at
+`0x03B2D9CE–0x03B2DA40`. It requires the same other live logical bytes
+before calling a changed layout timing-derived. Unreadable or unexplained
+differences leave the verdict open.
+
+The paired nine-minute settle slices reached the original storage
+worker with no kick. Both queues initially grew from 23 to 51. At the
+cap, stock had executed 16,276 quanta and 148 NOR operations with
+30 jobs left. Timing-modified settle had executed 16,364 quanta and
+1,438 NOR operations with 29 jobs left. Neither had reached five idle
+queries, so neither snapshot qualified as warm. The bounded-run
+verdict is **STOP** for Phase 6A. Native queue processing was the
+remaining bottleneck, and these slices cannot certify timing
+equivalence or the warm MIDI receipts.
 
 ## Validation scope
 
