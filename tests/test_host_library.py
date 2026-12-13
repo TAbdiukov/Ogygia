@@ -55,6 +55,7 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         controls = {action: rect for rect, action in window.buttons}
         for action, color in ((window.open_firmware, PANEL), (window.launch_selected, INSET)):
             rect = controls[action]
+            assert rect.height == 40
             assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(color)
         footer = window.screen.subsurface((0, window.screen.get_height() - 29, window.screen.get_width(), 29))
         assert bytes((166, 172, 181)) in sdl.image.tobytes(footer, 'RGB')

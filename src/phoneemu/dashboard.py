@@ -18,8 +18,8 @@ class Dashboard(LibraryWindow):
     def __init__(self, directory, only_device=None):
         palette_path = user_data_root() / 'dashboard' / 'screen-palette.txt'
         super().__init__(f'{APP_NAME} · Firmware', (914, 674), palette_path=palette_path)
-        regular = self.pg.font.match_font(('segoeui', 'arial', 'liberationsans', 'dejavusans'))
-        self.action_font = HostFont(self.pg, regular, 15) if regular else self.small
+        semibold = self.pg.font.match_font('segoe ui semibold')
+        self.action_font = HostFont(self.pg, semibold, 16) if semibold else self.small
         self.media_devices = frozenset(player_devices())
         self.directory = directory.resolve()
         self.only_device = only_device
@@ -163,19 +163,20 @@ class Dashboard(LibraryWindow):
         self.paint_text('Firmware library', 25, 59, font=self.large)
         self.paint_text(str(self.directory), 27, 98, font=self.small, color=MUTED, width=max(20, width - 335) if self.cards else max(20, width - 220))
         if width >= 520 and self.cards:
-            self.button(pg.Rect(width - 148, 66, 121, 36), 'Run selected', self.launch_selected,
+            self.button(pg.Rect(width - 148, 64, 121, 40), 'Run selected', self.launch_selected,
                         subdued=True, font=self.action_font)
-            self.button(pg.Rect(width - 306, 66, 146, 36), 'Open firmware…', self.open_firmware,
+            self.button(pg.Rect(width - 306, 64, 146, 40), 'Open firmware…', self.open_firmware,
                         font=self.action_font)
         elif width >= 380:
-            self.button(pg.Rect(width - 173, 66, 146, 36), 'Open firmware…', self.open_firmware,
+            self.button(pg.Rect(width - 173, 64, 146, 40), 'Open firmware…', self.open_firmware,
                         font=self.action_font)
         if not self.cards:
             if not self.loading:
                 self.paint_text('No firmware found', 27, 162)
                 self.paint_text('Add phone dumps to the firmware folder, or open a file.',
                                 27, 191, font=self.small, color=MUTED, width=width - 54)
-                self.button(pg.Rect(27, 227, 162, 36), 'Choose folder…', self.choose_directory)
+                self.button(pg.Rect(27, 225, 162, 40), 'Choose folder…', self.choose_directory,
+                            font=self.action_font)
             return
         gap, card_height = 14, 224
         columns = self.columns = min(4, max(1, (width - 36) // 218))
