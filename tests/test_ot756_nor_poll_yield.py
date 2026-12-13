@@ -157,6 +157,23 @@ def test_legacy_path_does_not_call_busy_cycle_witness(controlled_library, monkey
     assert m.flash.pending is not None
 
 
+def test_replaced_byte_comparator_keeps_the_ordinary_live_read(controlled_library, monkeypatch):
+    m = busy(controlled_library)
+    witness = m.flash_execute._poll_witness
+
+    def foreign(*_args):
+        pytest.fail('FT17 witness called a replacement RAM comparator')
+
+    monkeypatch.setattr(m.memory, '_compare_bytes', foreign)
+    start = m.instruction_entries
+    m._frame_poll_run = (144, start)
+    try:
+        assert not witness.observe(m.flash_execute, poll.FIRST, 2)
+        assert witness.samples[poll.FIRST][0] == start
+    finally:
+        m._frame_poll_run = None
+
+
 @pytest.mark.parametrize('change',['legacy','code','pool','tcb','stack','r10','r2','kind','suspended',
     'ready','irq','peer','machine-read','device-read','device-write','board-read','board-write',
     'timer-write','irq-read','flash-read','class-board-write', 'uart-instance', 'uart-class',

@@ -186,6 +186,55 @@ operations complete and the interrupted CPU is restored. The committed NVRAM
 container SHA-256 is
 `823d1fc3764661d03eff080b3145e41143ddbeed73e908312f2d74c1c2ff5f93`.
 
+#### Why this JPEG takes 11,358 NOR operations
+
+A headless replay from the same Home archive recorded every completed NOR
+operation with stock program and erase timing. The first drain ran 11 native
+jobs on worker `0x1DFC` after the file close. The guest queue's request at
+`0x03B6F108` gives the logical record, offset, operation byte and input length.
+The committed directory index identifies the logical records as follows.
+
+| Logical record | Native jobs | Copy existing bytes | Write queued bytes | Bookkeeping | Total programs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 679 — parent directory index | 2 | 1,745 | 47 | 66 | 1,858 |
+| 727 — Pictures file table, `/UD/PHO/IMA` | 5 | 2,896 | 804 | 99 | 3,799 |
+| 728 — photo links, `/UD/PHO/LINK` | 2 | 1,810 | 1,102 | 84 | 2,996 |
+| 1042 — `TestPhoto.JPG` payload record | 2 | 1,024 | 1,641 | 40 | 2,705 |
+| **Total** | **11** | **7,475** | **3,594** | **289** | **11,358** |
+
+All counts are halfword programs. The first three records account for 8,653
+programs. The payload record's two jobs supply 2,048 and 1,234 bytes, and
+the second job copies the first 2,048 bytes again. Updating part of an
+existing record allocates replacement fragments, copies the surviving bytes,
+programs the new bytes, then writes the extent-list entries and record markers.
+Of the 929 programs in the 92-byte directory-index job, 46 write its input, 850 copy
+1,700 old bytes, and 33 handle bookkeeping. A four-byte Pictures-table update
+takes 1,051 programs. Original `0x03B6E7B4`, `0x03B6E7FA` and
+`0x03B6E866` call `0x03B6B13C` for the retained ranges. That veneer reaches
+the copied helper at `0x000139D8`, which takes destination, source and byte
+count in `R0–R2`. The JPEG's second job reaches the same helper from
+`0x03B6C88E`. The trace checks all 14,950 copied bytes against the live
+source ranges as it replays the committed writes in order.
+
+Physical sector 0 receives 11,349 programs and sector 27 receives nine.
+The garbage collector stays in its idle state 5 and the replay records zero
+erases. This amplification comes from native record updates. A separate
+Actraiser run illustrates the original sector collector and its different
+write pattern. [Native compaction evidence](jar-transfer-evidence.md#finite-native-compaction-during-the-import-drain)
+
+Applying the recorded program values to the archive's original committed
+array reconstructs the final durable array exactly. Of the 11,358 programs,
+149 write a halfword that already contains the same value. The completed
+image contains the original JPEG in two fragments of 2,048 and 1,248
+allocated bytes. Native readback and independent inspection of the durable
+image both recover the exact 3,282-byte input. The two full runs match all
+11,358 ordered writes, 66,212 raw ticks, the final guest state and all 51
+archive blobs, and the durable storage file byte for byte.
+The baseline took 572 s and the detailed optimized replay took 627 s.
+They ran alongside other work, and the detailed replay includes extra
+native copy observers.
+[Host-side NOR validation cost](nor-busy-poll-yield.md#live-storage-proof-cost)
+
 <a id="storage-contention-before-the-first-byte-19-november-2026"></a>
 <a id="idle-wake-and-storage-progress-18-november-2026"></a>
 

@@ -50,6 +50,16 @@ _NONZERO_ORBITS = (_orbit(_ERASE, _ERASE_STATUS), _orbit(_PROGRAM, _PROGRAM_STAT
                    _orbit(_PROGRAM_MODE2, _PROGRAM_STATUS))
 _ZERO_ORBITS = (_orbit((), _ERASE_STATUS), _orbit((), _PROGRAM_STATUS), _orbit((), _PROGRAM_STATUS))
 _TCB_POOL = bytes.fromhex('3c1a00003200000040000000')
+_TASKS = {
+    base: (base + size, (
+        (0x660, _TCB_POOL),
+        (0x2D30, tcb.to_bytes(4, 'little')),
+        (tcb + 0x18, base.to_bytes(4, 'little') + size.to_bytes(4, 'little')),
+        (base, entry.to_bytes(4, 'little')),
+    ))
+    for tcb, base, size, entry in ((0x1DFC, STACK_BASE, STACK_SIZE, ENTRY),
+                                   (MAIN_TCB, MAIN_STACK_BASE, MAIN_STACK_SIZE, MAIN_ENTRY))
+}
 
 # Import occurs at the END of machine.py, before any machine can be constructed.
 # Capture originals now, never lazily capture a customized first-use owner.
@@ -60,7 +70,7 @@ _CLASS_SCAN_CAPTURE = _CLASSES
 _CLASS_SCAN_BUILTINS = (vars, len, any)
 _INSTANCE_METHODS = (
     (OT756Machine, frozenset(('read', 'context', 'device_read', 'device_write', 'bus_write', 'mapped_write'))),
-    (AddressSpace, frozenset(('read', 'write', 'write_code'))),
+    (AddressSpace, frozenset(('read', 'write', 'write_code', 'first_mismatch'))),
     (UnicornCPU, frozenset(('snapshot', 'reg'))),
     (Board, frozenset(('read', 'write', '_record'))),
     (Timers, frozenset(('read', 'write'))),
@@ -104,8 +114,9 @@ _DISPATCH_FIELDS = (
     ('queued_timer', _board.QueuedTimerCounter, ('handles',)),
     ('interrupts', InterruptController, ('handles',)),
     ('timers', Timers, ('handles',)))
-_DISPATCH_OWNERS = tuple((field, cls, tuple(vars(cls).items()),
-    tuple((name, getattr(cls, name)) for name in names)) for field, cls, names in _DISPATCH_FIELDS)
+_DISPATCH_OWNERS = tuple((field, cls, frozenset(names)) for field, cls, names in _DISPATCH_FIELDS)
+_DISPATCH_CLASSES = tuple((cls, tuple(vars(cls).items())) for _, cls, _ in _DISPATCH_FIELDS)
+_DISPATCH_PREDICATES_OWNED = all(names <= vars(cls).keys() for _, cls, names in _DISPATCH_OWNERS)
 _DISPATCH_MODULES = tuple(dict.fromkeys((
     _board, sys.modules[_board.aux_owns.__module__], _board.card_pin_mode, _board.e000_config,
     _board.pin810_config, _board.mailbox_selector_gate, _board.channel_parameters,
@@ -140,28 +151,25 @@ def _dispatch_stock(board):
         current = vars(module)
         if len(current) != len(shape) or any(current.get(k) is not v for k, v in shape):
             return False
-    for field, cls, shape, methods in _DISPATCH_OWNERS:
-        current = vars(cls)
-        if len(current) != len(shape) or any(current.get(k) is not v for k, v in shape):
-            return False
+    if not _DISPATCH_PREDICATES_OWNED:
+        return False
+    native_classes = (vars is _CLASS_SCAN_BUILTINS[0] and len is _CLASS_SCAN_BUILTINS[1]
+                      and any is _CLASS_SCAN_BUILTINS[2]
+                      and _native_class_shapes_match(_DISPATCH_CLASSES) is True)
+    if not native_classes:
+        for cls, shape in _DISPATCH_CLASSES:
+            current = vars(cls)
+            if len(current) != len(shape) or any(current.get(k) is not v for k, v in shape):
+                return False
+    for field, cls, methods in _DISPATCH_OWNERS:
         if cls.__getattribute__ is not object.__getattribute__:
             return False
         owner = getattr(board, field, None)
         if owner is None and field == 'external_link' and not board.machine.profile.virtual_external_port:
             continue
-        if type(owner) is not cls:
-            return False
-        for name, original in methods:
-            method = getattr(owner, name, None)
-            if method is original:
-                continue
-            if getattr(original, '__self__', None) is cls:
-                if (getattr(method, '__self__', None) is cls
-                        and getattr(method, '__func__', None) is original.__func__):
-                    continue  # Timers.handles is an original classmethod.
-            elif (getattr(method, '__self__', None) is owner
-                    and getattr(method, '__func__', None) is original):
-                continue
+        # The pinned classes define these predicates directly. An instance
+        # shadow retains ordinary dispatch without binding a foreign value.
+        if type(owner) is not cls or not vars(owner).keys().isdisjoint(methods):
             return False
     return True
 
@@ -192,14 +200,15 @@ def _stock(m, view):
     for owner, (cls, methods) in zip(owners, _INSTANCE_METHODS):
         # The class proof already pins the descriptors, including inherited
         # machine.read. Reject any instance shadow without binding methods.
-        if type(owner) is not cls or not methods.isdisjoint(vars(owner)):
+        if type(owner) is not cls or not vars(owner).keys().isdisjoint(methods):
             return False
     return True
 
 
 class BusyPollWitness:
     """One sampled phase per continuous orbit, fresh at each native run."""
-    def __init__(self):
+    def __init__(self, compare_bytes):
+        self._compare_bytes = compare_bytes
         self.clear()
 
     def clear(self):
@@ -251,7 +260,8 @@ class BusyPollWitness:
         if not _classes_stock() or not _stock(m, view):
             self.clear()
             return False
-        descriptors = m.memory.descriptors
+        memory = m.memory
+        descriptors = memory.descriptors
         if (type(descriptors) is not list
                 or any(type(region) is not MemoryRegion or type(region.base) is not int
                        or type(region.size) is not int or type(region.permissions) is not str
@@ -301,27 +311,28 @@ class BusyPollWitness:
         self.last_entry = entry
         frame_size = 0x44 if mode == 2 else 0x40
         # Two exact native owners; every context bound and sentinel is live.
-        if regs[10] == STACK_BASE:
-            expected_tcb, stack_base, stack_size, entry_word = 0x1DFC, STACK_BASE, STACK_SIZE, ENTRY
-        elif regs[10] == MAIN_STACK_BASE:
-            expected_tcb, stack_base, stack_size, entry_word = MAIN_TCB, MAIN_STACK_BASE, MAIN_STACK_SIZE, MAIN_ENTRY
-        else:
+        stack_base = regs[10]
+        task = _TASKS.get(stack_base)
+        if task is None:
             self.clear()
             return False
+        stack_end, task_words = task
         # All sampled storage is bounded ordinary RAM, not a new bus access.
-        if (sp & 3 or not stack_base <= sp < sp+frame_size <= stack_base+stack_size
-                or not all(any(type(r) is MemoryRegion and r.base <= start < start+size <= r.base+r.size
-                                and 'r' in r.permissions and 'w' in r.permissions
-                                for r in descriptors)
-                           for start, size in ((0x660,12), (0x2D30,4), (0x5020,2), (sp,frame_size), (stack_base,4)))):
+        writable = tuple((r.base, r.base + r.size) for r in descriptors
+                         if 'r' in r.permissions and 'w' in r.permissions)
+        if (sp & 3 or not stack_base <= sp < sp + frame_size <= stack_end
+                or not all(any(lo <= start and end <= hi for lo, hi in writable)
+                           for start, end in ((0x660, 0x66C), (0x2D30, 0x2D34), (0x5020, 0x5022),
+                                              (sp, sp + frame_size), (stack_base, stack_base + 4)))):
             self.clear()
             return False
-        tcb = int.from_bytes(m.read(0x2D30,4),'little')
-        if (m.read(0x660,12) != _TCB_POOL
-                or tcb != expected_tcb
-                or m.read(tcb+0x18,8) != stack_base.to_bytes(4,'little')+stack_size.to_bytes(4,'little')
-                or m.read(stack_base,4) != entry_word.to_bytes(4,'little')
-                or mode == 2 and m.read(sp+0x40,4) != b'\2\0\0\0'):
+        # Cached mapping/expected bytes only. This compares the actual live RAM
+        # each time, then checks the call-dependent mode2 argument in place.
+        if self._compare_bytes is not None and memory._compare_bytes is self._compare_bytes:
+            changed = memory.first_mismatch(task_words) is not None
+        else:
+            changed = any(memory.read(address, len(expected)) != expected for address, expected in task_words)
+        if changed or mode == 2 and m.read(sp+0x40,4) != b'\2\0\0\0':
             self.clear()
             return False
         length = len(cycle)

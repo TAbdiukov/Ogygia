@@ -103,6 +103,51 @@ the native close and move. The 192 committed bytes at `/UD/SOUND/MELO/CTL.MID`
 matched the factory SHA-256
 `b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
 
+## Live storage proof cost
+
+In a profiled block of 256 ordinary epochs from a retained stock provider
+write interval, the FT17 witness accounts for 4.98 of 14.21 profiled
+seconds. The 255 durable commits account for another 2.62 seconds inside
+the device-epoch path. The
+[JPEG write attribution](file-transfer.md#why-this-jpeg-takes-11358-nor-operations)
+records the native work that keeps invoking both paths.
+
+The witness now checks the small set of relevant method names against each
+live instance dictionary's keys. The SERVICE dispatch proof uses the
+existing native class-identity scan when available. The full Python scan
+remains the fallback. The four fixed worker RAM fields use the existing
+batched live comparison when its original address-space helper is attached.
+A changed or unavailable helper uses ordinary live reads. The witness still
+checks the mode2 stack argument separately at its current address.
+
+The same live class, instance, dispatch-table, RAM, stack and code
+requirements apply before a yield. The FT17 commands, program and erase
+ticks, completion count and per-operation atomic persistence retain their
+existing behavior.
+
+In the full JPEG profiles, which sample every 128th epoch, witness time
+falls from 2.44 s to 2.30 s across the same 7,998 calls. The two
+instrumented transfers ran under different host load, with extra
+copy observers in the final run.
+
+A separate CPU-only diagnostic restores the same native busy writer and
+holds device time fixed for 512 calls per leg. Four ordered pairs each
+retire 29,184 native instructions and match the final PC, watchdog writes,
+and pending NOR state. One pair also matches the complete archives. Median
+process CPU time falls from 2.84 s to 2.33 s. Each of the four pairs takes
+less CPU time with the new checks.
+
+Four ordered pairs replayed 256 epochs at 2,000 instructions and four raw
+ticks per epoch. Every leg completed 255 NOR operations. Final CPU state,
+the device graph, all 51 archive blobs and the durable delta matched. The
+median went from 12.61 s to 11.99 s wall time and from 10.79 s to 10.01 s
+process CPU time. These runs overlapped other validation, and one of the
+four pairs took longer after the change. In two longer 512-epoch pairs
+without the transfer and tests running, each leg completed 510 operations
+with the same state and durable bytes. Mean wall time was 18.07 s before
+and 19.50 s after. Mean process CPU time was 15.30 s before and 16.61 s
+after. These measurements give mixed results for the complete storage path.
+
 ## Native comparison,27 October2026
 
 The same normal Q2320 checkpoint was continued for200 ordinary q16000 epochs
