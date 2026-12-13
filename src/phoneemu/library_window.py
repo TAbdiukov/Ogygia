@@ -3,7 +3,9 @@
 from queue import Empty, SimpleQueue
 from threading import Thread
 
+from . import host_actions
 from .host_font import HostFont
+from .info_dialog import draw_about_dialog, layout_info_dialog
 from .menu_bar import (ACCENT, BORDER, MENU_FONT_SIZE, MUTED, PANEL, STATUS_FONT_SIZE, TEXT,
                        draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs,
                        popup_capacity)
@@ -28,7 +30,7 @@ class LibraryWindow:
         self.screen = pg.display.set_mode(size, pg.RESIZABLE)
         pg.display.set_caption(title)
         self.font = HostFont(pg, None, 21)
-        self.menu_font = self.font if self.player_menus else HostFont(pg, None, MENU_FONT_SIZE)
+        self.menu_font = HostFont(pg, None, MENU_FONT_SIZE)
         self.small = HostFont(pg, None, STATUS_FONT_SIZE)
         self.palette_font = HostFont(pg, None, 16)
         self.large = HostFont(pg, None, 36)
@@ -45,6 +47,9 @@ class LibraryWindow:
         self.palette_menu = None
         self.default_palette = None
         self.status = ''
+        self.about = None
+        self.about_close = None
+        self.about_scroll = self.about_scroll_limit = 0
         self.messages = SimpleQueue()
         self.clock = pg.time.Clock()
 
@@ -80,14 +85,15 @@ class LibraryWindow:
             text = text[:end] + '…'
         self.screen.blit(font.render(text, True, color), (x, y))
 
-    def button(self, rect, text, action, *, primary=False):
+    def button(self, rect, text, action, *, primary=False, font=None):
+        font = self.font if font is None else font
         color = ACCENT if primary and action else PANEL
         fg = BACKGROUND if primary and action else TEXT if action else MUTED
         self.pg.draw.rect(self.screen, color, rect, border_radius=5)
         if not primary or action is None:
             self.pg.draw.rect(self.screen, BORDER, rect, 1, border_radius=5)
-        x = rect.centerx - self.font.size(text)[0] // 2
-        self.paint_text(text, x, rect.centery - self.font.get_height() // 2, color=fg)
+        x = rect.centerx - font.size(text)[0] // 2
+        self.paint_text(text, x, rect.centery - font.get_height() // 2, font=font, color=fg)
         if action:
             self.buttons.append((rect, action))
 
@@ -126,7 +132,8 @@ class LibraryWindow:
         menus = self.menus()
         if self.menu is not None and self.menu not in menus:
             self.select_menu(None)
-        self.menu_tabs = layout_tabs(self.pg, self.menu_font, menus, player=self.player_menus)
+        self.menu_tabs = layout_tabs(self.pg, self.menu_font, menus, player=self.player_menus,
+                                     screen_width=self.screen.get_width())
         draw_bar(self.pg, self.screen, self.menu_font, self.menu_tabs, self.menu,
                  player=self.player_menus)
         self.palette_menu = PaletteMenu(self.pg, self.screen.get_width(), self.menu_tabs['Screen'].x)
@@ -162,12 +169,52 @@ class LibraryWindow:
             self.paint_text(self.status, rect.left, rect.centery - self.small.get_height() // 2,
                             font=self.small, color=MUTED, width=rect.width)
 
+    def help_menu(self):
+        return [*((label, lambda name=name: self.show_help_link(name))
+                  for name, (label, _) in host_actions.HELP_LINKS.items()),
+                (host_actions.ABOUT_LABEL, self.show_about)]
+
+    def show_help_link(self, name):
+        if not host_actions.open_help_link(name):
+            self.set_status('Cannot open ' + host_actions.HELP_LINKS[name][0])
+
+    def show_about(self):
+        self.about = host_actions.about_details()
+        self.about_scroll = self.about_scroll_limit = 0
+        self.dirty = True
+
+    def draw_about(self):
+        rect, self.about_close = layout_info_dialog(self.pg, self.screen.get_width())
+        version, devices = self.about
+        self.about_scroll, self.about_scroll_limit = draw_about_dialog(
+            self.pg, self.screen, self.font, self.small, version, devices, rect, self.about_close,
+            self.about_scroll)
+
+    def dispatch_about(self, event):
+        pg = self.pg
+        if event.type == pg.KEYDOWN:
+            if event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                self.about = None
+            else:
+                self.about_scroll += {pg.K_UP: -1, pg.K_DOWN: 1}.get(event.key, 0)
+        elif event.type == pg.MOUSEWHEEL:
+            self.about_scroll -= event.y
+        elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+            if self.about_close is not None and self.about_close.collidepoint(event.pos):
+                self.about = None
+        else:
+            return
+        self.about_scroll = min(max(0, self.about_scroll), self.about_scroll_limit)
+        self.dirty = True
+
     def dispatch(self, event):
         pg = self.pg
         if event.type in (pg.QUIT, pg.WINDOWCLOSE):
             self.closed = True
         elif event.type in (pg.VIDEORESIZE, pg.WINDOWRESIZED, pg.WINDOWEXPOSED):
             self.dirty = True
+        elif self.about is not None:
+            self.dispatch_about(event)
         elif event.type == pg.WINDOWFOCUSLOST:
             self.select_menu(None)
         elif event.type == pg.WINDOWLEAVE:
@@ -256,6 +303,8 @@ class LibraryWindow:
                     self.draw()
                     self.draw_status()
                     self.draw_menus()
+                    if self.about is not None:
+                        self.draw_about()
                     self.pg.display.flip()
                     self.dirty = False
                 for event in self.pg.event.get():

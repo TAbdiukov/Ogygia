@@ -6,9 +6,11 @@ from time import monotonic
 
 from . import APP_NAME
 from .device_definition import get_device_definition, load_device_entrypoint, select_firmware_device
+from .firmware_library import FirmwareSource, discover_firmware, identify_firmware, library_directory
 from .firmware_preview import read_device_preview
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
+from .menu_bar import ACTIVE_TAB
 from .player_media import guest_tracks, open_track, player_devices, render_track, save_wav
 
 
@@ -22,98 +24,167 @@ def _validate_source(path, device_id):
 class Player(LibraryWindow):
     player_menus = True
 
-    def __init__(self, device_id, firmware=None, volume=None):
-        definition = get_device_definition(device_id)
-        model = definition.display_name
-        self.extensions = definition.media_extensions
-        if not self.extensions:
+    def __init__(self, device_id=None, firmware=None, volume=None, *, directory=None, only_device=None):
+        self.devices = {model: get_device_definition(model) for model in player_devices()
+                        if only_device in (None, model)}
+        if device_id is not None and device_id not in self.devices:
             raise ValueError('No Media Player is available for this phone.')
-        super().__init__(f'{APP_NAME} {MEDIA_PLAYER_LABEL} · {model}', (870, 620))
-        self.device_id = device_id
-        self.model = model
-        self.firmware = firmware
-        self.volume = volume
+        super().__init__(f'{APP_NAME} {MEDIA_PLAYER_LABEL}', (870, 620))
+        self.directory = library_directory() if directory is None else directory
+        self.sources = {}
+        self.recent_sources = {}
+        self.device_tabs = ()
+        self.device_id = None
+        self.source = None
+        self.handoff = (device_id, firmware)
+        self.handoff_volume = volume
         self.preview = None
         self.guest = ()
         self.track = None
         self.clip = None
         self.first = 0
         self.visible = 1
-        self.loading = False
-        self.rendering = False
+        self.guest_request = None
+        self.render_request = None
         self.channel = None
         self.sound = None
         self.started = 0
         if firmware is not None:
-            self.load_guest()
+            self.open_source(FirmwareSource.for_device(firmware, device_id))
+        elif device_id is not None:
+            self.select_device(device_id)
+        else:
+            self.set_status('Looking for firmware…')
+        self.background(lambda: discover_firmware(self.directory, only_device=only_device), self.load_devices)
 
-    def load_guest(self):
-        firmware, volume = self.firmware, self.volume
-        self.preview = None
-        self.default_palette = None
+    @property
+    def firmware(self):
+        return self.source.path if self.source is not None else None
+
+    def remember_sources(self, sources):
+        for source in sources:
+            if source.device_id in self.devices:
+                self.sources.setdefault(source.device_id, {})[source.path] = source
+        self.update_device_tabs()
+
+    def update_device_tabs(self):
+        models = self.sources.keys() | self.recent_sources.keys()
+        self.device_tabs = tuple(sorted(models, key=lambda device: (
+            self.devices[device].release_year or 10000,
+            self.devices[device].display_name.casefold(), device)))
+
+    def load_devices(self, result, error):
+        if error:
+            if self.device_id is None:
+                self.set_status(error)
+            return
+        sources, _ = result
+        self.remember_sources(sources)
+        if self.device_id is None:
+            if self.device_tabs:
+                self.select_device(self.device_tabs[0])
+            else:
+                self.set_status('Choose firmware to add a device.')
+        elif self.source is None and self.track is None and self.device_id in self.sources:
+            self.select_device(self.device_id)
+
+    def select_device(self, device_id):
+        source = self.recent_sources.get(device_id)
+        if source is None and device_id in self.sources:
+            source = min(self.sources[device_id].values(), key=lambda item: item.order)
+        self.switch_source(device_id, source)
+
+    def open_source(self, source):
+        self.remember_sources((source,))
+        self.switch_source(source.device_id, source)
+
+    def switch_source(self, device_id, source):
+        if (self.device_id, self.source) == (device_id, source):
+            return
+        self.device_id, self.source = device_id, source
+        self.recent_sources[device_id] = source
+        self.update_device_tabs()
+        self.select(None)
+        self.guest_request = None
+        self.preview = self.default_palette = None
         self.guest = ()
         self.first = 0
-        self.loading = True
+        if source is not None:
+            self.load_guest(source)
+
+    def load_guest(self, source):
+        request = self.guest_request = object()
+        device_id, firmware = source.device_id, source.path
+        volume = self.handoff_volume if (device_id, firmware) == self.handoff else None
         self.set_status('Reading phone sounds…')
 
-        def cover(value, error):
-            if firmware == self.firmware:
+        def cover(value, _):
+            if self.guest_request is request:
                 self.preview = value
                 self.default_palette = value.default_palette if value is not None else None
 
         def tracks(value, error):
-            if firmware != self.firmware:
+            if self.guest_request is not request:
                 return
-            self.loading = False
-            if error:
-                self.set_status(error)
-                return
-            self.guest = tuple(sorted(value, key=lambda row: row.name.casefold()))
-            self.set_status('' if value else 'No supported guest sounds were found in this image.')
+            if not error:
+                self.guest = tuple(sorted(value, key=lambda row: row.name.casefold()))
+            if self.track is None:
+                self.set_status(error or ('' if value else 'No supported guest sounds were found in this image.'))
 
-        self.background(lambda: read_device_preview(firmware, self.device_id), cover)
-        self.background(lambda: guest_tracks(self.device_id, firmware, volume), tracks)
+        self.background(lambda: read_device_preview(firmware, device_id), cover)
+        self.background(lambda: guest_tracks(device_id, firmware, volume), tracks)
 
     def choose_guest(self):
-        path = choose_firmware()
+        path = choose_firmware(initial=self.directory)
         if path:
             candidate = Path(path).resolve(strict=True)
-            _validate_source(candidate, self.device_id)
-            self.firmware, self.volume = candidate, None
-            self.select(None)
-            self.load_guest()
+            source = identify_firmware(candidate)
+            if source is None and self.device_id is not None:
+                _validate_source(candidate, self.device_id)
+                source = FirmwareSource.for_device(candidate, self.device_id)
+            if source is None:
+                raise ValueError('Choose a recognized phone firmware image.')
+            if source.device_id not in self.devices:
+                raise ValueError('No Media Player is available for this phone.')
+            self.open_source(source)
 
     def open_external(self):
-        source = choose_player_file(self.extensions)
+        if self.device_id is None:
+            return
+        source = choose_player_file(self.devices[self.device_id].media_extensions)
         if source:
             self.select(open_track(source, self.device_id))
 
     def select(self, track):
         self.stop()
         self.track, self.clip = track, None
+        self.render_request = None
         self.set_status('')
 
     def _use_clip(self, action):
-        if self.track is None or self.rendering:
+        if self.track is None or self.render_request is not None:
             return
         if self.clip is not None:
             action(self.clip)
             return
-        track, firmware = self.track, self.firmware
-        self.rendering = True
+        device_id, track, firmware = self.device_id, self.track, self.firmware
+        request = self.render_request = object()
         self.set_status('Rendering audio…')
 
         def complete(clip, error):
-            self.rendering = False
-            if self.track is not track:
+            if self.render_request is not request:
                 return
+            self.render_request = None
             if error:
                 self.set_status(error)
             else:
                 self.clip = clip
                 self.set_status('')
-                self.invoke(lambda: action(clip))
-        self.background(lambda: render_track(self.device_id, track, firmware), complete)
+                try:
+                    action(clip)
+                except Exception as error:
+                    self.set_status(error)
+        self.background(lambda: render_track(device_id, track, firmware), complete)
 
     def _play(self, clip):
         mixer = self.pg.mixer
@@ -139,25 +210,33 @@ class Player(LibraryWindow):
             self.set_status('Stopped')
 
     def export(self):
-        track = self.track
+        track, firmware = self.track, self.firmware
         destination = choose_player_file((), wav_name=Path(track.name).stem + '.wav')
         if not destination:
             return
 
         def save(clip):
-            save_wav(clip, destination, protected=(track.path, self.firmware))
+            save_wav(clip, destination, protected=(track.path, firmware))
             self.set_status(f'Saved {destination}')
         self._use_clip(save)
 
     def menus(self):
-        available = self.track is not None and not self.rendering
-        return {'File': [('Open sound file…', self.open_external),
-                         ('Open guest sound library…', self.choose_guest),
-                         ('Save as WAV…', self.export if available else None),
-                         (f'Close {MEDIA_PLAYER_LABEL}', lambda: setattr(self, 'closed', True))],
-                'Playback': [('Play', self.play if available else None),
-                             ('Stop', self.stop if self.channel is not None else None)],
-                'Screen': ()}
+        available = self.track is not None and self.render_request is None
+        menus = {'File': [('Choose firmware…', self.choose_guest),
+                          ('Open sound file…', self.open_external if self.device_id else None),
+                          ('Save as WAV…', self.export if available else None),
+                          (f'Close {MEDIA_PLAYER_LABEL}', lambda: setattr(self, 'closed', True))],
+                 'Playback': [('Play', self.play if available else None),
+                              ('Stop', self.stop if self.channel is not None else None)]}
+        if self.device_tabs:
+            menus['Device'] = [(self.devices[model].display_name, lambda model=model: self.select_device(model))
+                               for model in self.device_tabs]
+        sources = self.sources.get(self.device_id, {})
+        if len(sources) > 1:
+            menus['Firmware'] = [(source.filename_label, lambda source=source: self.open_source(source))
+                                 for source in sorted(sources.values(), key=lambda item: item.order)]
+        menus['Screen'] = ()
+        return menus
 
     def key(self, event):
         pg = self.pg
@@ -165,6 +244,10 @@ class Player(LibraryWindow):
             self.invoke(self.stop if self.channel is not None else self.play)
         elif event.key == pg.K_o and event.mod & pg.KMOD_CTRL:
             self.invoke(self.open_external)
+        elif event.key == pg.K_TAB and event.mod & pg.KMOD_CTRL and self.device_tabs:
+            index = self.device_tabs.index(self.device_id)
+            step = -1 if event.mod & pg.KMOD_SHIFT else 1
+            self.select_device(self.device_tabs[(index + step) % len(self.device_tabs)])
         elif event.key in (pg.K_UP, pg.K_DOWN) and self.guest:
             found = next((index for index, row in enumerate(self.guest) if row is self.track), -1)
             index = min(len(self.guest) - 1, max(0, found + (1 if event.key == pg.K_DOWN else -1)))
@@ -191,13 +274,43 @@ class Player(LibraryWindow):
         minutes, seconds = divmod(int(seconds), 60)
         return f'{minutes}:{seconds:02d}'
 
+    def open_device_menu(self):
+        self.select_menu('Device')
+        self.menu_index = self.device_tabs.index(self.device_id)
+
+    def draw_device_tabs(self, width):
+        if not self.device_tabs or width < 220:
+            return
+        pg = self.pg
+        tabs = [(model, self.devices[model].display_name) for model in self.device_tabs]
+        gap = 5
+        room = width - 44
+        overflow = sum(self.small.size(label)[0] + 20 + gap for _, label in tabs) - gap > room
+        if overflow:
+            tabs = [(self.device_id, self.devices[self.device_id].display_name)]
+            room -= 122
+        x = 22
+        for model, label in tabs:
+            rect = pg.Rect(x, 56, min(max(1, room), self.small.size(label)[0] + 20), 34)
+            active = model == self.device_id
+            pg.draw.rect(self.screen, ACTIVE_TAB if active else PANEL, rect, border_radius=5)
+            if active:
+                pg.draw.line(self.screen, ACCENT, (rect.left + 6, rect.bottom - 2),
+                             (rect.right - 7, rect.bottom - 2))
+            self.paint_text(label, rect.x + 10, rect.centery - self.small.get_height() // 2,
+                            font=self.small, width=rect.width - 20)
+            self.buttons.append((rect, lambda model=model: self.select_device(model)))
+            x = rect.right + gap
+        if overflow:
+            self.button(pg.Rect(x, 56, 116, 34), 'All devices…', self.open_device_menu, font=self.small)
+
     def draw(self):
         pg = self.pg
         width, height = self.screen.get_size()
-        side = min(302, max(182, width // 3))
+        side = min(302, max(144, width // 3))
         x = side + 47
-        self.paint_text(self.model, 22, 58, font=self.large, width=width - 44)
-        cover = pg.Rect(22, 110, side, min(248, max(70, height - 272)))
+        self.draw_device_tabs(width)
+        cover = pg.Rect(22, 110, side, min(226, max(64, height - 348)))
         pg.draw.rect(self.screen, INSET, cover, border_radius=8)
         if self.preview:
             self.artwork(self.preview, cover.inflate(-24, -24))
@@ -216,19 +329,20 @@ class Player(LibraryWindow):
                          border_radius=2)
         self.paint_text(f'{self._time(elapsed)}  /  {self._time(duration)}', 22, y + 42,
                         font=self.small, color=MUTED)
-        ready = self.track is not None and not self.rendering
+        ready = self.track is not None and self.render_request is None
         self.button(pg.Rect(22, y + 69, 67, 35), 'Play', self.play if ready else None, primary=True)
         self.button(pg.Rect(95, y + 69, 66, 35), 'Stop',
                     self.stop if self.channel is not None else None)
-        self.button(pg.Rect(22, y + 112, 139, 35), 'Save as WAV…', self.export if ready else None)
+        self.button(pg.Rect(22, y + 112, 139, 35), 'Open sound file…',
+                    self.open_external if self.device_id else None, font=self.small)
+        self.button(pg.Rect(22, y + 154, 139, 35), 'Save as WAV…', self.export if ready else None)
         if width - x < 145:
             return
-        self.paint_text('Guest sound library', x, 113, width=width-x-22)
-        if self.firmware is not None:
-            self.paint_text(self.firmware.name, x, 143, font=self.small, color=MUTED, width=width-x-22)
-        self.button(pg.Rect(x, 165, 139, 33), 'Open file…', self.open_external)
-        self.button(pg.Rect(x, 204, 139, 33), 'Choose firmware…', self.choose_guest)
-        row_top = 253
+        self.paint_text('Guest sound library', x, 113, width=width - x - 22)
+        if self.source is not None:
+            self.paint_text(self.source.filename_label, x, 143, font=self.small, color=MUTED, width=width - x - 22)
+        self.button(pg.Rect(x, 165, 139, 33), 'Choose firmware…', self.choose_guest, font=self.small)
+        row_top = 214
         row_width = width - x - 22
         self.visible = max(1, (height - row_top - 52) // 33)
         self.first = min(self.first, max(0, len(self.guest) - self.visible))
@@ -252,12 +366,14 @@ class Player(LibraryWindow):
 def main(argv, *, only_device=None):
     parser = argparse.ArgumentParser(prog='ogygia --player', description=f'Open the {APP_NAME} {MEDIA_PLAYER_LABEL}')
     models = tuple(device_id for device_id in player_devices() if only_device in (None, device_id))
-    parser.add_argument('model', choices=models)
+    parser.add_argument('model', nargs='?', choices=models)
     parser.add_argument('firmware', nargs='?', type=Path)
+    parser.add_argument('--firmware-directory', type=Path, help='directory to scan for available devices')
     parser.add_argument('--volume-handoff', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     volume = receive_player_volume(args.volume_handoff) if args.volume_handoff else None
     firmware = args.firmware.resolve(strict=True) if args.firmware is not None else None
     if firmware is not None:
         _validate_source(firmware, args.model)
-    return Player(args.model, firmware, volume).run()
+    directory = args.firmware_directory.resolve() if args.firmware_directory is not None else None
+    return Player(args.model, firmware, volume, directory=directory, only_device=only_device).run()

@@ -10,6 +10,7 @@ import tempfile
 import uuid
 from types import MappingProxyType
 
+from . import APP_NAME
 from .device_definition import definition_directory
 from .errors import MissingSaveStateError
 
@@ -17,6 +18,7 @@ from .errors import MissingSaveStateError
 REBOOT_PHONE_LABEL = 'Reboot phone'
 PHONE_OFF_REBOOT_STATUS = f'Phone is off — choose {REBOOT_PHONE_LABEL}'
 MEDIA_PLAYER_LABEL = 'Media Player'
+ABOUT_LABEL = f'About {APP_NAME}…'
 
 
 HELP_LINKS = MappingProxyType({
@@ -219,10 +221,16 @@ def receive_player_volume(token):
         path.unlink(missing_ok=True)
 
 
-def launch_player(device_id, firmware=None, *, volume=None):
-    args = ['--player', device_id]
+def launch_player(device_id=None, firmware=None, *, volume=None, library_directory=None):
+    args = ['--player']
+    if device_id is not None:
+        args.append(device_id)
+    elif firmware is not None or volume is not None:
+        raise ValueError('Choose the device for the supplied Player source')
     if firmware is not None:
         args.append(str(Path(firmware).resolve(strict=True)))
+    if library_directory is not None:
+        args.extend(('--firmware-directory', str(library_directory)))
     if volume is None:
         return subprocess.Popen(_launcher_command(*args))
     token = uuid.uuid4().hex

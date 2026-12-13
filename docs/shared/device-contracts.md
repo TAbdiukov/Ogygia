@@ -15,6 +15,14 @@ The accompanying [JSON schema](../../devices/schema.json) describes version 1;
 runtime validation enforces its required identity, entrypoint, evidence and host
 preference fields without an additional JSON-schema dependency.
 
+The optional `release_year` records the handset's release year for display and
+ordering in the dashboard and Media Player. Firmware revisions and regional
+variants of one device share that year. See the launch records for the
+[Alcatel OT-715](https://gsmonline.pl/artykuly/premiera-nowego-telefonu-alcatel-ot-715),
+[LG W5200](https://www.mforum.ru/phones/lgw5200.htm),
+[Alcatel OT-756](https://www.gsmarena.com/alcatel_ot_756-676.php) and
+[Alcatel OT-208](https://mobile.softpedia.com/phones/Alcatel/Alcatel-OT-208.shtml).
+
 The optional `media_player` declaration gives the Media Player its external
 file extensions. Its `media_library` entrypoint takes a firmware path and
 an optional read-only storage snapshot and yields tracks. Its `media_render`

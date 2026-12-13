@@ -79,8 +79,11 @@ let a phone adjust its presentation without copying the renderer.
 Launch Ogygia without arguments or use `--dashboard` to open the firmware
 library. It scans the working directory's `firmware` folder. **File →
 Firmware folder…** selects another directory, and **File → Refresh** rescans
-it. OT-208 cards identify the verified locked and unlocked variants. Select
-a card and choose **Run selected** or press Enter. The phone's
+it. Cards show the device's release year from its bundled definition.
+The library sorts oldest first, uses model names for same-year devices and
+keeps firmware variants next to each other. Models without a release year
+appear last. OT-208 cards identify the verified locked and unlocked variants.
+Select a card and choose **Run selected** or press Enter. The phone's
 **File → Return to dashboard** closes the phone through the normal storage
 cleanup path and returns to the same library folder.
 
@@ -90,9 +93,10 @@ image with its palette eligibility and default palette. Hover or use the
 arrow keys in **Screen** to preview a monochrome palette. Click a swatch
 or press Enter to remember the choice for the dashboard. **Device default**
 restores each phone's colors. Native RGB artwork keeps its original colors. The
-library decodes files in a worker. It keeps the displayed images for
-repainting and reads each source again on refresh. Artwork requires neither
-guest execution nor a previous run.
+library identifies files in a worker, publishes the sorted cards and then
+decodes their previews in the same order. It keeps the displayed images for
+repainting and reads each source again on refresh. Preview extraction reads
+the firmware directly without starting the guest.
 
 | Firmware | Resource evidence | Default preview |
 | --- | --- | --- |
@@ -103,12 +107,18 @@ guest execution nor a previous run.
 
 ### Media Player
 
-The dashboard's **Media Player** menu appears when the library finds
-firmware with Media Player support and lists only those images. An open
-handset offers **File → Media Player…** with that firmware selected. Use
-**Open file…** for a host file or select an entry in the **Guest sound
-library**, then choose **Play** or **Save as WAV…**. The Player uses the same
-firmware artwork as the library cover and opens its own window and audio
+The dashboard's **Media Player** menu opens one Player for the current
+firmware folder. Use the device tabs, **Ctrl+Tab**, or the scrollable
+**Device** menu to switch between phones. When tabs exceed the available
+width, **All devices…** opens the same menu. **Firmware** lists the images
+and variants for the active phone when more than one is available. **Choose
+firmware…** adds a local image to the Player.
+
+An open handset offers **File → Media Player…** with its device and firmware
+selected. The Player loads the active phone's cover and sounds on demand.
+Choose an entry in the **Guest sound library** or use **Open sound file…**
+for a host file, then choose **Play** or **Save as WAV…**. The Player uses the
+same firmware artwork as the dashboard and opens its own window and audio
 output in a separate process.
 
 | Model | Formats | Guest library |
@@ -125,8 +135,9 @@ browsing for W5200, OT-715 and OT-208 currently covers the original ROM
 resources. OT-756 takes a read-only snapshot of committed NOR at Player
 launch. Open a new Player from the phone to see later storage changes.
 
-The graphical entry point is `ogygia --player MODEL [FIRMWARE]`. Existing
-headless MIDI commands remain available.
+Use `ogygia --player` to open the Player on its own, add `MODEL [FIRMWARE]`
+to focus a phone, or use `--firmware-directory DIR` to scan a different folder.
+Existing headless MIDI commands remain available.
 
 ### File transfer
 

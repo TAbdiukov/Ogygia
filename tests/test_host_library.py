@@ -7,10 +7,11 @@ import wave
 
 import pytest
 
-from phoneemu import dashboard, host_actions, player
+from phoneemu import dashboard, firmware_library, host_actions, player
+from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
-from phoneemu.player_media import guest_tracks, open_track, render_track, save_wav
+from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
 
@@ -35,14 +36,15 @@ def wait_for(window, ready):
 def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, tmp_path):
     firmware = tmp_path / 'phone.bif'
     firmware.touch()
-    card = dashboard.FirmwareCard(firmware, 'lg-w5200', 'LG W5200', None)
-    monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: card)
+    card = FirmwareSource(firmware, 'lg-w5200', 'LG W5200', 2002)
+    monkeypatch.setattr(firmware_library, 'identify_firmware', lambda path, **kw: card)
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
     launched = []
     monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launched.append((path, kw)))
     players = []
-    monkeypatch.setattr(dashboard, 'launch_player', lambda device, path: players.append((device, path)))
+    monkeypatch.setattr(dashboard, 'launch_player', lambda *args, **kw: players.append((args, kw)))
     links = []
-    monkeypatch.setattr(dashboard, 'open_help_link', lambda name: links.append(name) or True)
+    monkeypatch.setattr(host_actions, 'open_help_link', lambda name: links.append(name) or True)
     window = dashboard.Dashboard(tmp_path)
     try:
         wait_for(window, lambda: not window.loading)
@@ -59,10 +61,10 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         file_labels = [row[0] for row in window.menus()['File']]
         assert 'Return to dashboard' not in file_labels
         assert all('Media Player' not in label for label in file_labels)
-        assert [label for label, _ in window.menus()['Media Player']] == ['LG W5200']
+        assert [label for label, _ in window.menus()['Media Player']] == ['Open Media Player…']
         click(window.menu_tabs['Media Player'])
         click(window.menu_rows[0][0])
-        assert players == [('lg-w5200', firmware)]
+        assert players == [(('lg-w5200', firmware), dict(library_directory=tmp_path))]
         assert not window.closed
         click(window.menu_tabs['Screen'])
         tab = window.menu_tabs['Screen']
@@ -75,6 +77,14 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         click(window.menu_tabs['Help'])
         click(window.menu_rows[0][0])
         assert links == ['wiki']
+        click(window.menu_tabs['Help'])
+        click(window.menu_rows[-1][0])
+        window.draw_about()
+        colors = sdl.image.tobytes(window.screen, 'RGB')
+        assert bytes((166, 172, 181)) in colors  # Shared gray heart in About.
+        assert 'LG W5200' in window.about[1]
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RETURN))
+        assert window.about is None and not window.closed
         window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RETURN))
         assert window.closed
         assert launched == [(firmware, dict(library_directory=tmp_path))]
@@ -149,12 +159,13 @@ def test_dashboard_shows_media_menu_only_for_detected_firmware(sdl, monkeypatch,
         locked.touch()
         unlocked.touch()
         cards = {
-            locked: dashboard.FirmwareCard(locked, 'alcatel-ot208', 'Alcatel OT-208', None, 'Locked'),
-            unlocked: dashboard.FirmwareCard(unlocked, 'alcatel-ot208', 'Alcatel OT-208', None, 'Unlocked'),
+            locked: FirmwareSource(locked, 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Locked'),
+            unlocked: FirmwareSource(unlocked, 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Unlocked'),
         }
-        monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: cards.get(path))
+        monkeypatch.setattr(firmware_library, 'identify_firmware', lambda path, **kw: cards.get(path))
+        monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
         launches = []
-        monkeypatch.setattr(dashboard, 'launch_player', lambda device, path: launches.append((device, path)))
+        monkeypatch.setattr(dashboard, 'launch_player', lambda *args, **kw: launches.append((args, kw)))
         window.refresh()
         wait_for(window, lambda: not window.loading)
         shown = []
@@ -163,10 +174,9 @@ def test_dashboard_shows_media_menu_only_for_detected_firmware(sdl, monkeypatch,
         assert f'Locked · {locked.name}' in shown
         assert f'Unlocked · {unlocked.name}' in shown
         menu = window.menus()['Media Player']
-        assert [label for label, _ in menu] == ['Alcatel OT-208 · Locked', 'Alcatel OT-208 · Unlocked']
-        for _, launch in menu:
-            launch()
-        assert launches == [('alcatel-ot208', locked), ('alcatel-ot208', unlocked)]
+        assert len(menu) == 1
+        menu[0][1]()
+        assert launches == [(('alcatel-ot208', locked), dict(library_directory=tmp_path))]
         window.select_menu('Media Player')
         locked.unlink()
         unlocked.unlink()
@@ -187,9 +197,9 @@ def test_dashboard_identifies_ot208_variant_from_firmware(variable, variant):
     if variable not in os.environ:
         pytest.skip(f'Set {variable} to the external firmware source')
     path = Path(os.environ[variable])
-    card = dashboard.inspect_card(path)
+    card = firmware_library.identify_firmware(path)
     assert (card.device_id, card.variant, card.path) == ('alcatel-ot208', variant, path)
-    assert card.preview is not None
+    assert dashboard.read_device_preview(path, card.device_id) is not None
 
 
 def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_path):
@@ -200,7 +210,7 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
     wav = tmp_path / 'sample.wav'
     monkeypatch.setattr(player, 'choose_player_file',
                         lambda *args, **kwargs: str(wav if kwargs else midi))
-    window = player.Player('alcatel-ot208')
+    window = player.Player('alcatel-ot208', directory=tmp_path)
     try:
         window.draw_menus()
         assert window.screen.get_at((0, 0)) == sdl.Color(CHROME)
@@ -220,6 +230,135 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
             save_wav(window.clip, midi, protected=(midi,))
     finally:
         window.close()
+
+
+def test_dashboard_decodes_previews_in_release_order_and_keeps_selection(sdl, monkeypatch, tmp_path):
+    sources = [
+        FirmwareSource(tmp_path / 'a.bin', 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Unlocked'),
+        FirmwareSource(tmp_path / 'b.bin', 'alcatel-ot756', 'Alcatel OT-756', 2004),
+        FirmwareSource(tmp_path / 'c.bif', 'lg-w5200', 'LG W5200', 2002),
+        FirmwareSource(tmp_path / 'd.dat', 'alcatel-ot715', 'Alcatel OT-715', 2002),
+        FirmwareSource(tmp_path / 'e.bin', 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Locked'),
+    ]
+    by_path = {source.path: source for source in sources}
+    for path in by_path:
+        path.touch()
+    monkeypatch.setattr(firmware_library, 'identify_firmware', lambda path, **kw: by_path[path])
+    previews = []
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda path, device_id: previews.append(path))
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(window, lambda: not window.loading)
+        expected = [sources[i] for i in (3, 2, 1, 4, 0)]
+        assert window.cards == expected
+        assert previews == [source.path for source in expected]
+        window.select_card(4)
+        window.refresh()
+        wait_for(window, lambda: not window.loading)
+        assert window.selected_card() == sources[0]
+    finally:
+        window.close()
+
+
+def test_global_player_switches_devices_and_variants_without_reloading_other_libraries(
+        sdl, monkeypatch, tmp_path):
+    lg = FirmwareSource(tmp_path / 'lg.bif', 'lg-w5200', 'LG W5200', 2002)
+    locked = FirmwareSource(tmp_path / 'locked.bin', 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Locked')
+    unlocked = FirmwareSource(tmp_path / 'unlocked.7z', locked.device_id, locked.model, 2010, 'Unlocked')
+    monkeypatch.setattr(player, 'discover_firmware', lambda *args, **kwargs: ([lg, locked, unlocked], 0))
+    work = []
+    monkeypatch.setattr(player.Player, 'background', lambda self, run, receive: work.append((run, receive)))
+    reads = []
+
+    def read_tracks(device, firmware, volume):
+        reads.append((device, firmware, volume))
+        return [Track(firmware.name, b'track')]
+
+    monkeypatch.setattr(player, 'guest_tracks', read_tracks)
+    monkeypatch.setattr(player, 'render_track', lambda *args: AudioClip(b'\x01\x00', 22050))
+    window = player.Player(directory=tmp_path)
+    try:
+        assert window.device_id is None
+        discover, receive = work.pop()
+        receive(discover(), None)
+        assert window.device_tabs == (lg.device_id, locked.device_id)
+        assert window.source == lg
+        lg_tracks = work.pop()
+        work.clear()  # Artwork I/O is independent of the guest catalogue.
+        lg_tracks[1](lg_tracks[0](), None)
+        assert reads == [(lg.device_id, lg.path, None)]
+        window.select(window.guest[0])
+        window.play()
+        render, rendered = work.pop()
+
+        window.draw()
+        # The locked and unlocked images share one device tab.
+        alcatel_tab = [rect for rect, _ in window.buttons if rect.top == 56][1]
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=alcatel_tab.center))
+        assert window.source == locked
+        window.screen = sdl.display.set_mode((365, 540), sdl.RESIZABLE)
+        window.draw_menus()
+        assert window.menu_tabs['Screen'].right <= window.screen.get_width()
+        locked_tracks = work.pop()
+        firmware_rows = window.menus()['Firmware']
+        assert [label for label, _ in firmware_rows] == [locked.filename_label, unlocked.filename_label]
+        firmware_rows[1][1]()
+        unlocked_tracks = work.pop()
+        assert window.source == unlocked
+        unlocked_tracks[1](unlocked_tracks[0](), None)
+        locked_tracks[1](locked_tracks[0](), None)
+        rendered(render(), None)
+        assert [track.name for track in window.guest] == [unlocked.path.name]
+        assert window.clip is None and window.channel is None
+
+        window.select_device(lg.device_id)
+        window.select_device(locked.device_id)
+        assert window.source == unlocked
+    finally:
+        window.close()
+
+
+def test_player_device_picker_scrolls_beyond_the_visible_tabs(sdl, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    devices = [f'phone-{i:02d}' for i in range(24)]
+    definitions = {model: SimpleNamespace(display_name=model, release_year=2000) for model in devices}
+    sources = [FirmwareSource(tmp_path / f'{model}.bin', model, model, 2000) for model in devices]
+    monkeypatch.setattr(player, 'player_devices', lambda: devices)
+    monkeypatch.setattr(player, 'get_device_definition', definitions.__getitem__)
+    monkeypatch.setattr(player, 'discover_firmware', lambda *args, **kwargs: (sources, 0))
+    monkeypatch.setattr(player, 'read_device_preview', lambda *args: None)
+    monkeypatch.setattr(player, 'guest_tracks', lambda *args: [])
+    window = player.Player(directory=tmp_path)
+    try:
+        wait_for(window, lambda: bool(window.device_tabs))
+        window.screen = sdl.display.set_mode((365, 540), sdl.RESIZABLE)
+        window.draw()
+        window.draw_menus()
+        assert any(action == window.choose_guest for _, action in window.buttons)
+        overflow = next(rect for rect, action in window.buttons if action == window.open_device_menu)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=overflow.center))
+        assert window.menu == 'Device'
+        window.dispatch(sdl.event.Event(sdl.MOUSEWHEEL, y=-len(devices)))
+        window.draw_menus()
+        assert len(window.menu_rows) < len(devices)
+        last, _ = window.menu_rows[-1]
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=last.center))
+        assert window.device_id == devices[-1]
+    finally:
+        window.close()
+
+
+def test_global_player_accepts_a_custom_firmware_directory(monkeypatch, tmp_path):
+    calls = []
+
+    def window(model, firmware, volume, **kwargs):
+        calls.append((model, firmware, volume, kwargs))
+        return type('Window', (), {'run': lambda self: 0})()
+
+    monkeypatch.setattr(player, 'Player', window)
+    assert player.main(['--firmware-directory', str(tmp_path)]) == 0
+    assert calls == [(None, None, None, dict(directory=tmp_path, only_device=None))]
 
 
 def test_volume_handoff_launches_a_separate_process_and_is_consumed(tmp_path, monkeypatch):

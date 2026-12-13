@@ -16,7 +16,7 @@ def build_parser():
     p.add_argument('--machine',choices=['auto',*device_ids()],
                    help='Detect supported firmware or select hardware explicitly (unknown images use LG)')
     p.add_argument('firmware',nargs='?',help='External original firmware image. Omit all options to open the dashboard.')
-    p.epilog = 'Host windows: --dashboard or --player MODEL [FIRMWARE]'
+    p.epilog = 'Host windows: --dashboard or --player [MODEL [FIRMWARE]]'
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')
     p.add_argument('--host-config',help='Editable shared host settings JSON/TOML')

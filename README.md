@@ -62,11 +62,11 @@ without it. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-a
 
 The graphical firmware library opens when Ogygia starts without arguments.
 Put your dumps in the working directory's `firmware` folder or choose
-**File → Firmware folder…**. Select a preview card to choose a firmware.
-OT-208 cards identify the locked and unlocked firmware. **Screen** previews
-and applies monochrome palettes. The dashboard's **Media Player** menu lists
-supported firmware in the library. Choose an entry to play host or guest
-sounds and save them as WAV.
+**File → Firmware folder…**. The library shows devices from oldest to newest,
+and OT-208 cards identify the locked and unlocked firmware. Select a preview
+card to choose a firmware. **Screen** previews and applies monochrome palettes.
+Open **Media Player** from the dashboard to switch between supported phones,
+play host or guest sounds and save them as WAV.
 See the [firmware library and Player guide](docs/shared/shared-host-window.md#firmware-library).
 
 ## Configuration and storage

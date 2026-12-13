@@ -11,7 +11,8 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME, window_placement
-from .host_actions import MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
+from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
+from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
 from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, STATUS_FONT_SIZE,
                        STATUS_INSET, draw_bar, draw_popup, draw_row, draw_status_strip, layout_popup,
                        layout_tabs, status_strip_rect, tab_label, tab_width)
@@ -515,9 +516,7 @@ class SharedPhoneWindow:
         self.delete_button = self.nvram_items['delete_nvram']
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
-        help_width = min(560, self.screen.get_width() - 40)
-        self.language_help_rect = pg.Rect((self.screen.get_width() - help_width) // 2, 64, help_width, 220)
-        self.language_close_rect = pg.Rect(self.language_help_rect.right - 96, 0, 80, 30)
+        self.language_help_rect, self.language_close_rect = layout_info_dialog(pg, self.screen.get_width())
         self.about_rect = self.language_help_rect.copy()
         self.about_close_rect = self.language_close_rect.copy()
         self.footer_rect = status_strip_rect(self.screen).inflate(-2 * STATUS_INSET, 0)
@@ -1831,7 +1830,7 @@ class SharedPhoneWindow:
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
-            labels['about'] = f'About {APP_NAME}…'
+            labels['about'] = ABOUT_LABEL
             items = self._host_menu_items()
             for index, (name, rect) in enumerate(items.items()):
                 draw_row(pg, self.screen, self.menu_font, rect, labels[name],
@@ -2076,12 +2075,7 @@ class SharedPhoneWindow:
         self.dirty = True
 
     def _fit_text(self, text, width, color):
-        text = str(text)
-        if self.small.size(text)[0] > width:
-            while text and self.small.size(text + '…')[0] > width:
-                text = text[:-1]
-            text += '…'
-        return self.small.render(text, True, color)
+        return fit_text(self.small, str(text), width, color)
 
     def _draw_interfaces(self):
         pg, manager = self.pg, self.at_interfaces
@@ -2213,84 +2207,18 @@ class SharedPhoneWindow:
                                self.language_help_rect, self.language_close_rect)
 
     def _draw_about(self):
-        devices = ', '.join(self.about_devices) or 'Device list unavailable'
-        self._draw_info_dialog(f'About {APP_NAME}', f'Version {self.about_version} · Apache License 2.0',
-                               ('Original-firmware phone emulator.',
-                                'Supported devices: ' + devices + '.',
-                                'Current phone: ' + self.spec.title + '.',
-                                'Supply your own firmware. Cellular service is outside scope.'),
-                               self.about_rect, self.about_close_rect, attribution=True)
+        self.info_scroll, self.info_scroll_limit = draw_about_dialog(
+            self.pg, self.screen, self.font, self.small, self.about_version, self.about_devices,
+            self.about_rect, self.about_close_rect, self.info_scroll, current_phone=self.spec.title)
 
-    def _draw_info_dialog(self, title, subtitle, paragraphs, rect, close, *, attribution=False):
-        """Shared, bounded host popup; long per-device guidance can scroll."""
-        pg = self.pg
-        lines = []
-        for paragraph in paragraphs:
-            if lines:
-                lines.append('')
-            line = ''
-            for word in paragraph.split():
-                candidate = (line + ' ' + word).strip()
-                if line and self.small.size(candidate)[0] > rect.width - 32:
-                    lines.append(line)
-                    line = word
-                else:
-                    line = candidate
-            lines.append(line)
-        extra = 32 if attribution else 0
-        rect.height = min(114 + len(lines) * 19 + extra, self.screen.get_height() - 32)
-        rect.centery = self.screen.get_height() // 2
-        close.top = rect.bottom - 44
-        body = pg.Rect(rect.left + 16, rect.top + 70, rect.width - 32, rect.height - 114 - extra)
-        visible = max(1, body.height // 19)
-        self.info_scroll_limit = max(0, len(lines) - visible)
-        self.info_scroll = min(self.info_scroll, self.info_scroll_limit)
-        shade = pg.Surface(self.screen.get_size(), pg.SRCALPHA)
-        shade.fill((0, 0, 0, 150))
-        self.screen.blit(shade, (0, 0))
-        pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
-        self.screen.blit(self.font.render(title, True, (242, 244, 248)),
-                         (rect.left + 16, rect.top + 16))
-        self.screen.blit(self._fit_text(subtitle, rect.width - 32, (177, 187, 201)),
-                         (rect.left + 16, rect.top + 42))
-        clip = self.screen.get_clip()
-        self.screen.set_clip(body)
-        for index, line in enumerate(lines[self.info_scroll:self.info_scroll + visible]):
-            self.screen.blit(self.small.render(line, True, (238, 242, 249)),
-                             (body.left, body.top + index * 19))
-        self.screen.set_clip(clip)
-        if attribution:
-            self._draw_attribution(pg.Rect(rect.left + 16, rect.bottom - 76, rect.width - 32, 24))
-        if self.info_scroll_limit:
-            self.screen.blit(self._fit_text('Scroll: wheel / Up / Down', rect.width - 128, (177, 187, 201)),
-                             (rect.left + 16, rect.bottom - 36))
-        pg.draw.rect(self.screen, (65, 78, 94), close, border_radius=4)
-        label = self.small.render('Close', True, (242, 244, 248))
-        self.screen.blit(label, label.get_rect(center=close.center))
+    def _draw_info_dialog(self, title, subtitle, paragraphs, rect, close):
+        self.info_scroll, self.info_scroll_limit = draw_info_dialog(
+            self.pg, self.screen, self.font, self.small, title, subtitle, paragraphs, rect, close,
+            self.info_scroll)
 
     def _draw_footer(self):
         draw_status_strip(self.pg, self.screen)
-        self._draw_attribution(self.footer_rect, align_right=True)
-
-    def _draw_attribution(self, rect, *, align_right=False):
-        """Render the exact attribution with a gray heart independent of fonts."""
-        pg = self.pg
-        font = self.status_font if align_right else self.small
-        before = font.render("With ", True, MUTED)
-        after = font.render(" by Tim Abdiukov", True, MUTED)
-        heart_width = 16
-        width = before.get_width() + heart_width + after.get_width()
-        x = rect.right - width if align_right else rect.centerx - width // 2
-        y = rect.centery
-        self.screen.blit(before, (x, y - before.get_height() // 2))
-        x += before.get_width()
-        # U+1FA76 is absent from many SDL default fonts. Drawing the symbol
-        # avoids a missing-glyph box while retaining its requested gray color.
-        color = (166, 172, 181)
-        pg.draw.circle(self.screen, color, (x + 4, y - 3), 4)
-        pg.draw.circle(self.screen, color, (x + 11, y - 3), 4)
-        pg.draw.polygon(self.screen, color, [(x, y - 2), (x + 15, y - 2), (x + 8, y + 7)])
-        self.screen.blit(after, (x + heart_width, y - after.get_height() // 2))
+        draw_attribution(self.pg, self.screen, self.status_font, self.footer_rect, align_right=True)
 
     def _draw_rotation(self):
         if self.rotation_label_rect is None:

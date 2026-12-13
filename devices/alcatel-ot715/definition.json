@@ -3,6 +3,7 @@
   "schema_version": 1,
   "id": "alcatel-ot715",
   "display_name": "Alcatel OT-715",
+  "release_year": 2002,
   "entrypoints": {"cli": "ot715.cli:main", "parser": "ot715.cli:build_parser", "machine": "ot715.machine:OT715Machine", "settings": "ot715.profile:load_profile", "detector": "ot715.hardware:matches_firmware", "state_adapter": "ot715.state:state_adapter", "firmware_preview": "ot715.preview:capture_preview", "media_library": "ot715.media_player:guest_tracks", "media_render": "ot715.media_player:render_track"},
   "media_player": {"extensions": [".vox", ".seq", ".ial"]},
   "cpu": {"architecture": "ARMv4T", "silicon": null, "silicon_confidence": "UNKNOWN", "silicon_hypothesis": "ARM7TDMI", "silicon_hypothesis_confidence": "TENTATIVE", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-clock-calibration-evidence.md", "docs/shared/architecture.md"]},

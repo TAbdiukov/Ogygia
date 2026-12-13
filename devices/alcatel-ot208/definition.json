@@ -3,6 +3,7 @@
   "schema_version": 1,
   "id": "alcatel-ot208",
   "display_name": "Alcatel OT-208",
+  "release_year": 2010,
   "entrypoints": {
     "cli": "ot208.cli:main",
     "parser": "ot208.cli:build_parser",

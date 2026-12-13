@@ -3,6 +3,7 @@
   "schema_version": 1,
   "id": "alcatel-ot756",
   "display_name": "Alcatel OT-756",
+  "release_year": 2004,
   "entrypoints": {
     "cli": "ot756.cli:main",
     "parser": "ot756.cli:build_parser",

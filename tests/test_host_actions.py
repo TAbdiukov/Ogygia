@@ -204,15 +204,15 @@ def test_unavailable_browser_keeps_phone_running_with_notice(ui, monkeypatch, fa
 
 @pytest.mark.parametrize('method', ['mouse', 'keyboard'])
 def test_about_uses_shared_version_registry_attribution_and_blocks_guest_input(ui, method, monkeypatch):
-    from phoneemu import __version__
+    from phoneemu import __version__, info_dialog
     titles = []
-    draw_info = ui._draw_info_dialog
+    draw_info = info_dialog.draw_info_dialog
 
-    def record_title(title, *args, **kwargs):
+    def record_title(pg, screen, font, small, title, *args, **kwargs):
         titles.append(title)
-        return draw_info(title, *args, **kwargs)
+        return draw_info(pg, screen, font, small, title, *args, **kwargs)
 
-    monkeypatch.setattr(ui, '_draw_info_dialog', record_title)
+    monkeypatch.setattr(info_dialog, 'draw_info_dialog', record_title)
     ui.set_option('input.allow_any', True)
     ui.host_commands.clear()
     click(ui, ui.menu_tabs['help'])

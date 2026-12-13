@@ -65,6 +65,10 @@ class DeviceDefinition:
     data: Mapping
 
     @property
+    def release_year(self):
+        return self.data.get('release_year')
+
+    @property
     def entrypoints(self):
         return self.data['entrypoints']
 
@@ -130,6 +134,10 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
     if (data.get('id') != device_id or not isinstance(data.get('display_name'), str)
             or not data['display_name']):
         raise ValueError('Device definition identity does not match its directory')
+    if 'release_year' in data:
+        year = data['release_year']
+        if type(year) is not int or not 1 <= year <= 9999:
+            raise ValueError('Device release_year must be a calendar year')
     entrypoints = data.get('entrypoints')
     if (not isinstance(entrypoints, dict) or not {'cli', 'parser', 'machine', 'settings'} <= entrypoints.keys() or
             any(not isinstance(value, str) or not _ENTRYPOINT.fullmatch(value)

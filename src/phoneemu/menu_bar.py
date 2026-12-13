@@ -32,11 +32,13 @@ def tab_width(font, name, *, player=False):
     return _OGYGIA_WIDTHS[name.lower()]
 
 
-def layout_tabs(pg, font, names, *, player=False):
+def layout_tabs(pg, font, names, *, player=False, screen_width=None):
     left = MENU_MARGIN
+    widths = {name: tab_width(font, name, player=player) for name in names}
+    if player and screen_width is not None and left + sum(widths.values()) > screen_width:
+        widths = {name: font.size(tab_label(name))[0] + 16 for name in widths}
     tabs = {}
-    for name in names:
-        width = tab_width(font, name, player=player)
+    for name, width in widths.items():
         tabs[name] = pg.Rect(left, 4, width, 30 if player else 32)
         left += width
     return tabs
