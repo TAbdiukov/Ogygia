@@ -35,9 +35,11 @@ NorFlash pending operation must own R5, its matching kind/data and unlocked
 unit, with busy status0 and positive remaining time. This grants no additional
 write aperture or executable permission.
 
-The host witness records at most36 phase samples. Consecutive actual native
-instruction admissions must follow the complete original orbit in the current
-CPU call. A repeated phase must have identical current GPR/CPSR, writer-frame
+The host witness samples the one phase of a continuous orbit that can end the
+current instruction budget without changing the final PC. Consecutive actual
+native instruction admissions still validate ownership and must follow the
+complete original orbit in the current CPU call. The repeated phase must have
+identical current GPR/CPSR, writer-frame
 bytes, RAM5020, service values, IRQ state, pending operation and board time,
 with exactly one additional actual service write. The remaining instruction
 allowance must be a positive whole number of those cycles. Every phase can
@@ -65,6 +67,41 @@ The witness belongs to the excluded host-only FlashExecute attachment. Every
 exceptions; an unexpected original PC or admission gap clears the sequence.
 Each resumed CPU call and restored archive must execute another real full
 cycle. No saved field, archive identity, clock, IRQ or timer policy is added.
+
+## Storage hook cost
+
+The live class check already pins the original method descriptors. The
+per-instruction instance check now rejects shadows by inspecting instance keys
+without binding each method. The legacy policy bypasses an idle FT17 witness.
+ROM memory imports and FT17 byte-lane assists call their prepare hooks only at
+the PCs in their existing dispatch tables. All reached guards and the normal
+NOR persistence path still run.
+
+A retained TH42V-3EALRU1 Melody PUT checkpoint was replayed into separate
+durable delta files with both versions. The source is
+`profile-host/last-0.ppst` from the storage settling campaign, SHA-256
+`79ca37152e2dc81250fa453e654d3e988b80c413b9ad0beaa9d59bd3af0a2332`.
+The instruction-budget comparisons started from the same contents and enabled
+that policy on both machines. All runs kept the checkpoint's clock grid and
+the stock NOR program/erase delays. The 2,000-instruction, 4-tick allowance
+matches the runtime defaults. That row gives the median of four runs per
+version, with the order reversed on alternating pairs.
+
+| Epoch policy | Instructions / ticks per invocation | Invocations | Completed NOR operations | Before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Instruction budget | 2,000 / 4 | 64 | 64 | 1.89 s | 1.50 s |
+| Instruction budget | 10,000 / 32 | 64 | 62 | 1.72 s | 1.32 s |
+| Legacy yields | 10,000 / 32 | 24 | 24 | 2.85 s | 1.90 s |
+
+For each policy, the two versions matched the full CPU and adapter state,
+device graph, all 49 archive blobs and the durable NOR delta byte for byte.
+The archive creation time differed. The host timings cover this write interval
+and its durable commits.
+
+A separate replay resumed the timing-modified MIDI checkpoint and completed
+the native close and move. The 192 committed bytes at `/UD/SOUND/MELO/CTL.MID`
+matched the factory SHA-256
+`b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
 
 ## Native comparison,27 October2026
 

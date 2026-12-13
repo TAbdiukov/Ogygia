@@ -14,10 +14,10 @@ from .flash import NorFlash
 from .battery_factory import build_overlay
 from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
-from .rom_library import RomLibrary
+from .rom_library import IMPORTS as ROM_LIBRARY_IMPORTS, RomLibrary
 from .rom_gif import GifLibrary
 from .rom_jpeg import JpegLibrary
-from .nor_byte_tail import NorByteTail
+from .nor_byte_tail import CASES as NOR_BYTE_TAIL_CASES, NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
 from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget
@@ -177,8 +177,10 @@ class OT756Machine(CoreMachine):
             if poll_yield_boundary(self, address, width):
                 uc.emu_stop()
                 return
-        if 0x3C6D2 <= address < 0x3C778 or self.flash_execute._poll_witness.active:
-            if self.flash_execute._poll_witness.observe(self.flash_execute, address, width):
+        witness = self.flash_execute._poll_witness
+        if (witness.active or (0x3C6D2 <= address < 0x3C778
+                               and self.profile.virtual_epoch_policy == 'instruction-budget')):
+            if witness.observe(self.flash_execute, address, width):
                 uc.emu_stop()
                 return
         if address in (0x16E5A,0x16E5C,0x16E5E):
@@ -237,16 +239,18 @@ class OT756Machine(CoreMachine):
                 self.pending = ('rom_gif', prepared)
                 uc.emu_stop()
                 return
-        prepared = self.rom_library.prepare(address, width)
-        if prepared is not None:
-            self.pending = ('rom_hle', prepared)
-            uc.emu_stop()
-            return
-        prepared = self.nor_byte_tail.prepare(address, width)
-        if prepared is not None:
-            self.pending = ('nor_byte_tail', prepared)
-            uc.emu_stop()
-            return
+        if address in ROM_LIBRARY_IMPORTS:
+            prepared = self.rom_library.prepare(address, width)
+            if prepared is not None:
+                self.pending = ('rom_hle', prepared)
+                uc.emu_stop()
+                return
+        if address in NOR_BYTE_TAIL_CASES:
+            prepared = self.nor_byte_tail.prepare(address, width)
+            if prepared is not None:
+                self.pending = ('nor_byte_tail', prepared)
+                uc.emu_stop()
+                return
         self.instruction_entries += 1
         self.last_instruction = (address, width)
         # ARMv4T two-byte instructions are Thumb; four-byte Thumb BL and

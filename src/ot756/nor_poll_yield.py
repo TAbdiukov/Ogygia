@@ -46,18 +46,18 @@ _CLASSES = tuple((cls, tuple(vars(cls).items())) for cls in
      Timers, InterruptController, NorFlash, FlashExecute, Source1PeriodicClock, RomLibrary))
 _CLASS_SCAN_CAPTURE = _CLASSES
 _CLASS_SCAN_BUILTINS = (vars, len, any)
-_METHODS = ((CoreMachine, ('read',)),
-    (OT756Machine, ('context', 'device_read', 'device_write', 'bus_write', 'mapped_write')),
-    (AddressSpace, ('read', 'write', 'write_code')),
-    (UnicornCPU, ('snapshot', 'reg')),
-    (Board, ('read', 'write', '_record')),
-    (Timers, ('read', 'write')),
-    (InterruptController, ('read', 'eligible_irq')),
-    (NorFlash, ('read', 'write', '_unit')),
-    (FlashExecute, ('_read', '_write', '_image', '_before_instruction')),
-    (Source1PeriodicClock, ('_poll_peers_quiescent',)),
-    (RomLibrary, ('_image',)))
-_ORIGINALS = tuple((cls, tuple((name, getattr(cls, name)) for name in names)) for cls, names in _METHODS)
+_INSTANCE_METHODS = (
+    (OT756Machine, frozenset(('read', 'context', 'device_read', 'device_write', 'bus_write', 'mapped_write'))),
+    (AddressSpace, frozenset(('read', 'write', 'write_code'))),
+    (UnicornCPU, frozenset(('snapshot', 'reg'))),
+    (Board, frozenset(('read', 'write', '_record'))),
+    (Timers, frozenset(('read', 'write'))),
+    (InterruptController, frozenset(('read', 'eligible_irq'))),
+    (NorFlash, frozenset(('read', 'write', '_unit'))),
+    (FlashExecute, frozenset(('_read', '_write', '_image', '_before_instruction'))),
+    (Source1PeriodicClock, frozenset(('_poll_peers_quiescent',))),
+    (RomLibrary, frozenset(('_image',))),
+)
 
 # Board.write reaches each of these original address predicates BEFORE SERVICE.
 # Pin that complete false-dispatch closure too: a foreign UART.handles could
@@ -174,28 +174,19 @@ def _classes_stock():
 
 
 def _stock(m, view):
-    """Custom accessors/dispatch keep their original per-instruction callbacks."""
+    """Check instance shadowing after the caller verifies all original classes."""
     owners = (m, m.memory, m.cpu, m.board, m.board.timers, m.board.interrupts,
               m.flash, view, m.board.frame_clock, m.rom_library)
-    expected = (OT756Machine, AddressSpace, UnicornCPU, Board, Timers,
-                InterruptController, NorFlash, FlashExecute, Source1PeriodicClock, RomLibrary)
-    if any(type(owner) is not cls for owner, cls in zip(owners, expected)):
-        return False
-    for cls, methods in _ORIGINALS:
-        owner = next((item for item in owners if isinstance(item, cls)), None)
-        for name, original in methods:
-            method = getattr(owner, name, None)
-            if name == '_unit':  # Original static, pure bounded geometry.
-                if method is not original:
-                    return False
-            elif (getattr(method, '__self__', None) is not owner
-                    or getattr(method, '__func__', None) is not original):
-                return False
+    for owner, (cls, methods) in zip(owners, _INSTANCE_METHODS):
+        # The class proof already pins the descriptors, including inherited
+        # machine.read. Reject any instance shadow without binding methods.
+        if type(owner) is not cls or not methods.isdisjoint(vars(owner)):
+            return False
     return True
 
 
 class BusyPollWitness:
-    """At most36 phase samples, fresh at every native run and archive join."""
+    """One sampled phase per continuous orbit, fresh at each native run."""
     def __init__(self):
         self.clear()
 
@@ -321,16 +312,21 @@ class BusyPollWitness:
                 or mode == 2 and m.read(sp+0x40,4) != b'\2\0\0\0'):
             self.clear()
             return False
+        length = len(cycle)
+        used = entry - run[1]
+        remaining = run[0] - used
+        # At a given phase the budget remainder changes only by whole orbits.
+        # Other phases still establish continuity and ownership, but cannot
+        # end this CPU call without changing its final architectural PC.
+        if remaining < length or remaining % length:
+            return False
         sample = (entry, regs, cpsr, m.read(sp,frame_size), m.read(0x5020,2),
                   timer.service_word, timer.service_payload, timer.service_writes,
                   timer.elapsed_ticks, timer.epochs, irq.depth, irq.mask, irq.causes,
                   tuple(operation.items()))
         previous = self.samples.get(address)
         self.samples[address] = sample
-        length = len(cycle)
-        used, remaining = entry-run[1], run[0]-(entry-run[1])
         if (previous is None or entry-previous[0] != length or used < length
-                or remaining < length or remaining % length
                 or sample[1:7] != previous[1:7] or sample[8:] != previous[8:]
                 or sample[7] != previous[7]+1 or sample[4] != b'\x10\x27'
                 or (sample[5],sample[6]) != (0xA814,0x14)):

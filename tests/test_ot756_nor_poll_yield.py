@@ -125,6 +125,38 @@ def test_never_skips_without_one_actual_current_run_cycle(controlled_library,tmp
     assert a.instruction_entries==b.instruction_entries
 
 
+def test_samples_only_the_phase_that_can_end_the_budget(controlled_library, monkeypatch):
+    m = busy(controlled_library)
+    original = poll.BusyPollWitness.observe
+    sampled = set()
+
+    def observe(self, view, address, width):
+        closed = original(self, view, address, width)
+        sampled.update(self.samples)
+        return closed
+
+    monkeypatch.setattr(poll.BusyPollWitness, 'observe', observe)
+    m.run(1, quantum=144, device_ticks=1)
+    assert sampled == {poll.FIRST}
+    assert m.cpu.reg(15) == poll.FIRST
+    assert m.flash.pending is not None
+
+
+def test_legacy_path_does_not_call_busy_cycle_witness(controlled_library, monkeypatch):
+    m = busy(controlled_library, factory=False)
+    m.profile = replace(m.profile, virtual_epoch_policy='legacy-yields')
+
+    def unexpected(*_args):
+        pytest.fail('legacy-yields called the busy-cycle witness')
+
+    monkeypatch.setattr(poll.BusyPollWitness, 'observe', unexpected)
+    start = m.instruction_entries
+    m.run(1, quantum=144, device_ticks=1)
+    assert m.instruction_entries - start == 144
+    assert m.cpu.reg(15) == poll.FIRST
+    assert m.flash.pending is not None
+
+
 @pytest.mark.parametrize('change',['legacy','code','pool','tcb','stack','r10','r2','kind','suspended',
     'ready','irq','peer','machine-read','device-read','device-write','board-read','board-write',
     'timer-write','irq-read','flash-read','class-board-write', 'uart-instance', 'uart-class',
