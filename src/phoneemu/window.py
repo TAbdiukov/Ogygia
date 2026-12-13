@@ -1912,8 +1912,10 @@ class SharedPhoneWindow:
             if occupied:
                 pg.draw.circle(self.screen, (131, 222, 204), (rect.right - 9, rect.top + 9), 3)
             if slot == self.state_slot:
-                outline = (238, 242, 249) if focused == 'state_slot' else (143, 180, 248)
-                pg.draw.rect(self.screen, outline, rect, 2, border_radius=8)
+                pg.draw.rect(self.screen, (143, 180, 248), rect, 2, border_radius=8)
+                if focused == 'state_slot':
+                    pg.draw.line(self.screen, bright, (rect.centerx - 8, rect.bottom + 3),
+                                 (rect.centerx + 8, rect.bottom + 3), 2)
             label = self.font.render(str(slot), True, bright)
             self.screen.blit(label, label.get_rect(center=rect.center))
         for action, label in (('save_state', 'Save state (F2)'), ('load_state', 'Load state (F4)')):

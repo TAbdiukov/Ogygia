@@ -11,7 +11,7 @@ from phoneemu import dashboard, firmware_library, host_actions, player
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.library_window import INSET, PANEL
-from phoneemu.menu_bar import ACTIVE_TAB, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
+from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
@@ -64,7 +64,7 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
             window.draw_menus()
 
         assert tuple(window.menu_tabs) == ('File', 'Screen', 'Media Player', 'Help')
-        assert window.screen.get_at((0, 0)) == sdl.Color(MENU_CHROME)
+        assert window.screen.get_at((0, 0)) == sdl.Color('#26303d')
         assert window.screen.get_at((0, MENU_HEIGHT - 1)) == sdl.Color(MENU_BORDER)
         file_labels = [row[0] for row in window.menus()['File']]
         assert 'Return to dashboard' not in file_labels
@@ -77,6 +77,8 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         click(window.menu_tabs['Screen'])
         tab = window.menu_tabs['Screen']
         assert window.screen.get_at((tab.centerx, tab.bottom - 5)) == sdl.Color(ACTIVE_TAB)
+        other = window.menu_tabs['File']
+        assert window.screen.get_at((other.centerx, other.bottom - 5)) == sdl.Color(MENU_CHROME)
         click(window.palette_menu.buttons['green'])
         assert window.palette == 'green'
         assert window.menu == 'Screen'
@@ -221,7 +223,12 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
     window = player.Player('alcatel-ot208', directory=tmp_path)
     try:
         window.draw_menus()
-        assert window.screen.get_at((0, 0)) == sdl.Color(MENU_CHROME)
+        assert window.screen.get_at((0, 0)) == sdl.Color(CHROME)
+        window.select_menu('Playback')
+        window.draw_menus()
+        tab = window.menu_tabs['Playback']
+        assert window.screen.get_at((tab.centerx, tab.bottom - 5)) == sdl.Color(ACTIVE_TAB)
+        window.select_menu(None)
         assert sdl.display.get_caption()[0].startswith('Ogygia Media Player')
         window.open_external()
         assert window.track.name == 'sample.MID'

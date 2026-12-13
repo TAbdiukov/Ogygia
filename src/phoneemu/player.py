@@ -11,7 +11,6 @@ from .firmware_preview import read_device_preview
 from .host_font import wrap_lines
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .menu_bar import ACTIVE_TAB
 from .player_media import guest_tracks, open_track, player_devices, render_track, save_wav
 
 
@@ -298,7 +297,7 @@ class Player(LibraryWindow):
         for model, label in tabs:
             rect = pg.Rect(x, 56, min(max(1, room), self.small.size(label)[0] + 20), 34)
             active = model == self.device_id
-            pg.draw.rect(self.screen, ACTIVE_TAB if active else PANEL, rect, border_radius=5)
+            pg.draw.rect(self.screen, '#2e434b' if active else PANEL, rect, border_radius=5)
             if active:
                 pg.draw.line(self.screen, ACCENT, (rect.left + 6, rect.bottom - 2),
                              (rect.right - 7, rect.bottom - 2))

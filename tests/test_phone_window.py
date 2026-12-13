@@ -603,6 +603,18 @@ def test_compact_slots_select_and_show_current_firmware_archive_presence(ui, slo
         post(ui, pg.MOUSEBUTTONUP, button=1, pos=button.center)
         assert ui.menu_open and ui.state_slot == slot
     assert list(ui.host_commands) == [('select_state_slot', slot) for slot in (3, 5, 2, 4)]
+    selected = ui.state_slot_buttons[3]
+    marker = (selected.centerx, selected.bottom + 3)
+    ui.present()
+    assert ui.screen.get_at(selected.midleft) == pg.Color(143, 180, 248)
+    assert ui.screen.get_at(marker) == pg.Color(242, 244, 248)
+    for _ in range(2):
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    assert ui.menu_open and ui.state_slot == 4
+    ui.present()
+    assert ui.screen.get_at(selected.midleft) == pg.Color(143, 180, 248)
+    assert ui.screen.get_at(marker) != pg.Color(242, 244, 248)
     (directory / 'slot4.ppst').unlink()
     ui.set_savestates(slot_store)
     assert ui.state_slot == 4 and not ui.occupied_state_slots
