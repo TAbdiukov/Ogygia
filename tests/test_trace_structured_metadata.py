@@ -26,9 +26,10 @@ def test_console_formats_addresses_and_registers_without_changing_trace_data(tmp
         registers=['0x00000000', '0x00001234'])
 
 
-def test_first_ui_key_success_stays_in_trace_but_skips_console(tmp_path, capsys):
-    hidden = ('MILESTONE_FIRST_UI_KEY_EVENT', 'key_event', 'key_received')
-    other_name = 'MILESTONE_FIRST_KEYPAD_IRQ'
+def test_input_milestone_success_stays_in_trace_but_skips_console(tmp_path, capsys):
+    hidden = ('key_event', 'key_received', 'frame_after_key',
+              'MILESTONE_FIRST_KEYPAD_IRQ', 'MILESTONE_FIRST_UI_KEY_EVENT')
+    other_name = 'MILESTONE_FIRST_TIMER_IRQ'
     trace = Trace(tmp_path)
     try:
         for name in (*hidden, other_name):

@@ -2,7 +2,7 @@ import argparse
 import json
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
-from phoneemu.trace import is_console_milestone
+from phoneemu.trace import console_run_result, is_console_milestone
 from .config import load_config
 from .timing import normalize_tick_hz
 from .trace import Trap
@@ -187,7 +187,7 @@ def _main(argv=None):
                     if result=='window_closed' and status==0:
                         print(f'[{APP_NAME}] {APP_NAME} closed. Session files: '+result_summary['output_directory'],flush=True)
                     else:
-                        console_summary = result_summary.copy()
+                        console_summary = dict(result_summary, result=console_run_result(result_summary['result']))
                         for field in ('milestones', 'milestone_status'):
                             if field in console_summary:
                                 console_summary[field] = {

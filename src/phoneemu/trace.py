@@ -13,12 +13,23 @@ _HEX_FIELDS = {
 }
 _HEX_SUFFIXES = ('_addr', '_address', '_base', '_cpsr', '_entry', '_lr',
                  '_pc', '_pointer', '_ptr', '_sp', '_spsr', '_tcb')
-_TRACE_ONLY_MILESTONES = ('MILESTONE_FIRST_UI_KEY_EVENT', 'key_event', 'key_received')
+_TRACE_ONLY_MILESTONES = (
+    'key_event', 'key_received', 'frame_after_key',
+    'MILESTONE_FIRST_KEYPAD_IRQ', 'MILESTONE_FIRST_UI_KEY_EVENT',
+)
 
 
 def is_console_milestone(name):
     """Select milestones for live console output and terminal summaries."""
     return name not in _TRACE_ONLY_MILESTONES
+
+
+def console_run_result(result):
+    """Report a diagnostic milestone stop without printing its name."""
+    reason, separator, detail = result.partition('; ')
+    if is_console_milestone(reason):
+        return result
+    return 'milestone_reached' + separator + detail
 
 
 def _console_value(field, value):

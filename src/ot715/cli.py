@@ -14,7 +14,7 @@ from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import Trap
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu import startup_settings as startup_prefs
-from phoneemu.trace import Trace, is_console_milestone
+from phoneemu.trace import Trace, console_run_result, is_console_milestone
 from phoneemu.artifacts import device_artifact_root
 from .machine import OT715Machine
 from .display import OT715Window
@@ -497,7 +497,7 @@ def _main(argv=None):
             trace.close()
     console_milestones = {name: passed for name, passed in summary.get('milestones', {}).items()
                           if is_console_milestone(name)}
-    print(json.dumps(dict(result=result, milestones=console_milestones,
+    print(json.dumps(dict(result=console_run_result(result), milestones=console_milestones,
                           output_directory=str(output.resolve())), indent=2))
     # Opening another ROM is a host action. Preserve the old guest's trap
     # result/status while allowing its requested replacement after clean shutdown.

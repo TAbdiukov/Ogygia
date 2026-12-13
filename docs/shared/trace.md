@@ -6,8 +6,12 @@ file; it does not suppress recent history or counters. Diagnostic-only tracing
 never substitutes a device response or advances the guest clock.
 
 First UI key milestones appear on the console during initial device bring-up
-while input is being validated. For established devices, first-key evidence
-is recorded in the diagnostic trace and run summary.
+while input is being validated. For established devices, successful first-key
+milestones such as the LG W5200's `frame_after_key` and the OT-715's
+`MILESTONE_FIRST_KEYPAD_IRQ` are recorded in the diagnostic trace and run
+summary. An explicit stop at one of these milestones reports
+`milestone_reached` on the console and records the exact milestone in the
+run summary.
 
 Rate-limit keys use category, event, target, address and task. Existing hashable
 scalar values keep their exact keys. Structured JSON-compatible metadata uses

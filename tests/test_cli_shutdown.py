@@ -95,19 +95,27 @@ def test_window_close_is_success_with_concise_output_and_cleanup(shutdown_cli, c
     assert not rig.traces
 
 
-def test_lg_console_summary_omits_first_key_proofs(shutdown_cli, capsys):
+@pytest.mark.parametrize('result, args, status, console_result', [
+    ('budget_exhausted', (), 2, 'budget_exhausted'),
+    ('frame_after_key', ('--stop-at', 'frame_after_key'), 0, 'milestone_reached'),
+])
+def test_lg_console_summary_omits_first_key_proofs(shutdown_cli, capsys, result, args, status, console_result):
     rig = shutdown_cli
-    rig.result = 'budget_exhausted'
+    rig.result = result
+    milestones = dict(first_frame=True, key_event=True, key_received=True, frame_after_key=True)
+    milestone_status = dict.fromkeys(milestones, 'PASS')
     rig.summary_fields = {
-        'milestones': {'key_event': True, 'key_received': True, 'frame_after_key': True},
-        'milestone_status': {'key_event': 'PASS', 'key_received': 'PASS', 'frame_after_key': 'PASS'},
+        'milestones': milestones.copy(),
+        'milestone_status': milestone_status.copy(),
     }
-    assert rig.invoke(('--headless',)) == 2
+    assert rig.invoke(('--headless', *args)) == status
     console = json.loads(capsys.readouterr().out)
-    assert console['milestones'] == {'frame_after_key': True}
-    assert console['milestone_status'] == {'frame_after_key': 'PASS'}
-    assert rig.summary['milestones']['key_event'] and rig.summary['milestones']['key_received']
-    assert rig.summary['milestone_status']['key_event'] == rig.summary['milestone_status']['key_received'] == 'PASS'
+    assert console['result'] == console_result
+    assert console['milestones'] == {'first_frame': True}
+    assert console['milestone_status'] == {'first_frame': 'PASS'}
+    assert rig.summary['result'] == result
+    assert rig.summary['milestones'] == milestones
+    assert rig.summary['milestone_status'] == milestone_status
 
 
 @pytest.mark.parametrize('message', ['CPU invalid instruction', 'window_closed'])

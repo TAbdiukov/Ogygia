@@ -928,8 +928,9 @@ def test_headless_default_remains_bounded(lifecycle):
     assert lifecycle.run_calls == [(10000, {'quantum': None, 'ui': None})]
 
 
-def test_ot715_console_summary_omits_first_ui_key_milestone(lifecycle, capsys):
+def test_ot715_console_summary_omits_first_key_milestones(lifecycle, capsys):
     lifecycle.result = 'budget_exhausted'
+    lifecycle.milestones['MILESTONE_FIRST_KEYPAD_IRQ'] = True
     lifecycle.milestones['MILESTONE_FIRST_UI_KEY_EVENT'] = True
     assert lifecycle.invoke('--headless') == 2
     console = json.loads(capsys.readouterr().out)
@@ -937,10 +938,12 @@ def test_ot715_console_summary_omits_first_ui_key_milestone(lifecycle, capsys):
     assert lifecycle.summary()['milestones'] == lifecycle.milestones
 
 
-def test_explicit_unlimited_headless_run_stops_at_native_milestone(lifecycle):
+def test_explicit_unlimited_headless_run_stops_at_native_milestone(lifecycle, capsys):
     lifecycle.run_results = ['budget_exhausted', 'MILESTONE_FIRST_UI_KEY_EVENT']
-    assert lifecycle.invoke('--headless', '--max-quanta', '0') == 0
+    assert lifecycle.invoke('--headless', '--max-quanta', '0',
+                            '--stop-at', 'MILESTONE_FIRST_UI_KEY_EVENT') == 0
     assert [limit for limit, _ in lifecycle.run_calls] == [1000, 1000]
+    assert json.loads(capsys.readouterr().out)['result'] == 'milestone_reached'
     assert lifecycle.summary()['result'] == 'MILESTONE_FIRST_UI_KEY_EVENT'
 
 
