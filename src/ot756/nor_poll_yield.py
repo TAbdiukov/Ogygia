@@ -39,6 +39,18 @@ _PROGRAM_MODE2 = (0x3C6D8, 0x3C6DA, 0x3C6EA, 0x3C6EC)
 _PROGRAM_STATUS = (0x3C73C, 0x3C73E, 0x3C740, 0x3C742, 0x3C75C, 0x3C75E, 0x3C760, 0x3C762, 0x3C764, 0x3C766)
 _ERASE_STATUS = (0x3C70E, 0x3C710, 0x3C712, 0x3C714, 0x3C72E, 0x3C730, 0x3C732, 0x3C734, 0x3C736, 0x3C738)
 
+# Native PC sequences only. Every live ownership and repeated-phase check
+# still runs before a yield can be admitted.
+def _orbit(branch, status):
+    cycle = _HEAD + branch + _FEED + status + _TAIL
+    return cycle, dict(zip(cycle, cycle[1:] + cycle[:1]))
+
+
+_NONZERO_ORBITS = (_orbit(_ERASE, _ERASE_STATUS), _orbit(_PROGRAM, _PROGRAM_STATUS),
+                   _orbit(_PROGRAM_MODE2, _PROGRAM_STATUS))
+_ZERO_ORBITS = (_orbit((), _ERASE_STATUS), _orbit((), _PROGRAM_STATUS), _orbit((), _PROGRAM_STATUS))
+_TCB_POOL = bytes.fromhex('3c1a00003200000040000000')
+
 # Import occurs at the END of machine.py, before any machine can be constructed.
 # Capture originals now, never lazily capture a customized first-use owner.
 _CLASSES = tuple((cls, tuple(vars(cls).items())) for cls in
@@ -274,9 +286,9 @@ class BusyPollWitness:
                 or board.frame_clock.machine is not m or m.rom_library.machine is not m):
             self.clear()
             return False
-        cycle = _HEAD + (() if data == 0 else _PROGRAM if mode == 1 else _PROGRAM_MODE2 if mode == 2 else _ERASE) + _FEED + (
-            _PROGRAM_STATUS if mode else _ERASE_STATUS) + _TAIL
-        if address not in cycle:
+        cycle, successors = (_NONZERO_ORBITS if data else _ZERO_ORBITS)[mode]
+        next_pc = successors.get(address)
+        if next_pc is None:
             self.clear()
             return False
         entry = m.instruction_entries
@@ -285,7 +297,7 @@ class BusyPollWitness:
             self.clear()
             self.cycle = cycle
         self.active = True
-        self.next_pc = cycle[(cycle.index(address)+1) % len(cycle)]
+        self.next_pc = next_pc
         self.last_entry = entry
         frame_size = 0x44 if mode == 2 else 0x40
         # Two exact native owners; every context bound and sentinel is live.
@@ -305,7 +317,7 @@ class BusyPollWitness:
             self.clear()
             return False
         tcb = int.from_bytes(m.read(0x2D30,4),'little')
-        if (m.read(0x660,12) != bytes.fromhex('3c1a00003200000040000000')
+        if (m.read(0x660,12) != _TCB_POOL
                 or tcb != expected_tcb
                 or m.read(tcb+0x18,8) != stack_base.to_bytes(4,'little')+stack_size.to_bytes(4,'little')
                 or m.read(stack_base,4) != entry_word.to_bytes(4,'little')

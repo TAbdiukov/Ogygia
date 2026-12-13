@@ -17,6 +17,8 @@ from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import IMPORTS as ROM_LIBRARY_IMPORTS, RomLibrary
 from .rom_gif import GifLibrary
 from .rom_jpeg import JpegLibrary
+from .gif_abi import ARM_IMPORT_SITES as GIF_IMPORT_SITES
+from .jpeg_abi import APIS as JPEG_IMPORT_SITES
 from .nor_byte_tail import CASES as NOR_BYTE_TAIL_CASES, NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
@@ -227,13 +229,15 @@ class OT756Machine(CoreMachine):
                 self.pending = ('image_widget_layout', prepared)
                 uc.emu_stop()
                 return
-        if self.jpeg_library.recognizes(address):
+        if address in JPEG_IMPORT_SITES or (self.jpeg_library.active is not None
+                                           and self.jpeg_library.recognizes(address)):
             prepared = self.jpeg_library.prepare(address, width)
             if prepared is not None:
                 self.pending = ('rom_jpeg', prepared)
                 uc.emu_stop()
                 return
-        if self.gif_library.recognizes(address):
+        if address in GIF_IMPORT_SITES or (self.gif_library.active is not None
+                                          and self.gif_library.recognizes(address)):
             prepared = self.gif_library.prepare(address, width)
             if prepared is not None:
                 self.pending = ('rom_gif', prepared)

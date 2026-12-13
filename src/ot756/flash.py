@@ -315,18 +315,26 @@ class NorFlash:
         if operation['remaining']:
             return
         sector = (operation['address'] - BASE) // SECTOR_SIZE
-        data = bytearray(self.sectors.get(sector, self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]))
+        sector_start = sector * SECTOR_SIZE
+        current = self.sectors.get(sector)
+        if current is None:
+            current = self._baseline[sector_start:sector_start + SECTOR_SIZE]
         if operation['kind'] == 'erase':
-            _,start,size=self._unit(operation['address'])
-            offset=start-BASE-sector*SECTOR_SIZE
-            data[offset:offset+size]=bytes([0xFF])*size
+            _, start, size = self._unit(operation['address'])
+            offset = start - BASE - sector_start
+            replacement = b'\xFF' * size
         else:
             offset = (operation['address'] - BASE) % SECTOR_SIZE
-            data[offset:offset + 2] = operation['value'].to_bytes(2, 'little')
-        data=bytes(data)
+            replacement = operation['value'].to_bytes(2, 'little')
+        end = offset + len(replacement)
+        if type(current) is bytes and current[offset:end] == replacement:
+            # A no-op still commits durably, but retains the same cached encoding.
+            data = current
+        else:
+            span = memoryview(current)
+            data = b''.join((span[:offset], replacement, span[end:]))
         candidate = dict(self.sectors)
-        baseline = self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]
-        if data == baseline:
+        if self._baseline.startswith(data, sector_start):
             candidate.pop(sector, None)
         else:
             candidate[sector] = data
@@ -376,12 +384,17 @@ class NorFlash:
             return
         if self.read_only:
             raise Trap('OT756 read-only NOR attempted a durable commit')
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        parent = self.path.parent
         temporary = None
         compressed = {}
         try:
-            with tempfile.NamedTemporaryFile('wb', dir=self.path.parent,
-                                             prefix=self.path.name + '.', suffix='.tmp', delete=False) as stream:
+            options = dict(dir=parent, prefix=self.path.name + '.', suffix='.tmp', delete=False)
+            try:
+                stream = tempfile.NamedTemporaryFile('wb', **options)
+            except FileNotFoundError:
+                parent.mkdir(parents=True, exist_ok=True)
+                stream = tempfile.NamedTemporaryFile('wb', **options)
+            with stream:
                 temporary = Path(stream.name)
                 document = self._document(sectors, compressed=compressed)
                 records = document['sectors']
@@ -395,6 +408,7 @@ class NorFlash:
                 stream.flush()
                 os.fsync(stream.fileno())
             replace_storage_file(temporary, self.path)
+            temporary = None  # The successful replacement moved this path.
         except OSError as error:
             raise Trap(f'OT756 NOR durable commit failed: {error}') from error
         finally:

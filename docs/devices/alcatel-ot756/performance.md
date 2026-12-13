@@ -9,6 +9,68 @@ and acceptance scope. Native work, raw ticks and host elapsed time are
 separate. Physical clock rates, display FPS and real-time pacing require
 independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status](OT756_STATUS.md)
 
+## Stock NOR profile of the native file importer
+
+The full replay sends the established 3,282-byte `TestPhoto.JPG` from the
+initialized Home archive using the same transfer backend as **Send file to
+phone**. A headless driver includes admission and GUI wake, exclusive create,
+all writes, close, both queue drains, native readback through EOF, and CPU
+restoration. It uses the normal 2,000-instruction, four-raw-tick
+`counter32768` profile. Each program and erase keeps its modeled NOR delay,
+and each completed operation writes and syncs its durable delta.
+[Original transfer evidence](file-transfer.md#native-menu-import-4-november-2026)
+
+The firmware creates the file and accepts its bytes before the storage worker
+finishes. The first drain accounts for most of the transfer. It includes
+metadata writes and native storage work beyond the file's payload. The
+profile attributes substantial host time to ordinary instruction callbacks,
+the FT17 busy-poll proof, and per-epoch clock and queued-timer validation.
+Compressing modified NOR sectors and syncing the durable file add host time
+once each operation finishes.
+
+The emulator now uses the known JPEG/GIF import addresses before calling
+their idle recognizers. Active decoder return gates still use the live
+recognizers. The FT17 proof reuses the known instruction sequences and
+successors and continues to check live ownership. A changed NOR sector is
+assembled as one immutable result, and an identical program reuses its
+existing compressed record. The write path creates the destination directory
+when needed and cleans up the temporary file on failure. Every operation
+still flushes, syncs, and atomically replaces the durable delta before it
+publishes completion.
+
+The source Home archive `native033-final-Home-resaved.ppst` has SHA-256
+`bed0b2bb7b99e7bf5ea86928e6152c4b04266f315b1445f8f0a5bba63d4cd7f9`.
+Both legs take 16,553 epochs and 66,212 raw ticks. All 11,358 NOR operations
+finish during the first drain. The complete CPU, adapter, device graph and
+51 archived blobs match apart from the archive creation timestamp.
+A separate read of the durable NOR delta recovers the 3,282-byte file at
+`/UD/PHO/IMA/TestPhoto.JPG`, with SHA-256
+`8dee4a0ce45daa97aa3e854d50343feda48f2dcb4252c011be163d3e8ff1cddb`.
+The durable delta itself is byte-identical, SHA-256
+`823d1fc3764661d03eff080b3145e41143ddbeed73e908312f2d74c1c2ff5f93`.
+
+| Full replay | Before (`b4554eb`) | After |
+| --- | ---: | ---: |
+| Host wall time | 858.58 s | 741.89 s |
+| Process CPU time | 682.06 s | 629.27 s |
+| Native flush sleep, host wall time | 737.42 s | 501.80 s |
+| Sampled FT17 witness | 6.78 s | 4.83 s |
+| Sampled NOR persistence | 2.87 s | 2.15 s |
+| Sampled queued-timer structure validation | 2.76 s | 2.85 s |
+
+The profiler records every 64th epoch. Sampled routine times are cumulative
+and overlap their callers. Both profiles include 177 disk syncs. Compression
+falls from 177 to 175 calls, and the previously idle JPEG and GIF recognizers
+each go from 187,609 calls to zero in this workload. The full runs overlap
+other test and build work, so their wall times reflect that host load.
+
+Separate ordered pairs replayed a retained, stock-timing provider write
+interval after the other jobs had finished. Each 512-epoch run completed
+510 NOR operations and matched the guest state and durable bytes. Mean wall
+time was 10.03 s before and 9.97 s after, and mean process CPU time was
+8.53 s before and 8.35 s after. Four shorter pairs showed mixed results.
+These controls establish a small gain at most in the retained write interval.
+
 ## Fresh class-identity scans, 4 November 2026
 
 The NOR witness optionally compares each complete live class namespace in C,

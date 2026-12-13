@@ -97,9 +97,15 @@ def test_identical_program_still_durably_completes_without_changing_disk_format(
     monkeypatch.setattr(module.os,'fsync',sync)
     commit(f)
     assert f.completed_operations==2 and len(syncs)==1
-    # advance creates a new immutable sector object, even for equal bytes.
-    # Identity-only reuse intentionally recompresses that one new object.
-    assert len(calls)==1 and f.path.read_bytes()==before==canonical_bytes(f)
+    assert not calls and f.path.read_bytes()==before==canonical_bytes(f)
+
+
+def test_first_commit_creates_missing_storage_directory(synthetic_flash, tmp_path):
+    path = tmp_path/'storage'/'phone.nv'
+    f = synthetic_flash(path)
+    commit(f)
+    assert path.read_bytes() == canonical_bytes(f)
+    assert list(path.parent.iterdir()) == [path]
 
 
 def test_erased_baseline_sector_is_evicted_without_recompressing_unchanged_sectors(
