@@ -333,12 +333,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         console_milestones = [name for name in observed if is_console_milestone(name)]
         print(json.dumps(dict(machine=machine.model_id, result=result, exit_status=status,
                               observed_milestones=console_milestones, output=str(output)), indent=2))
-        if host_window is not None and host_window['open_firmware_path']:
-            # Retire this window/trace before the shared host launches another image.
-            trace.close()
-            trace = None
-            from phoneemu.host_actions import launch_firmware
-            launch_firmware(host_window['open_firmware_path'])
+        if host_window is not None:
+            from phoneemu.host_actions import launch_after_phone
+            launch_after_phone(host_window.get('open_firmware_path'), host_window.get('dashboard_requested'))
         return status
     except (ValueError, OSError, Trap) as error:
         print(f'[{APP_NAME}] ' + str(error), flush=True)

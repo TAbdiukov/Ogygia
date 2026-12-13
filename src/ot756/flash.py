@@ -161,6 +161,13 @@ class NorFlash:
             raise Trap('OT756 NOR status read outside its halfword transaction owner')
         return self.status
 
+    def committed_volume(self):
+        """Snapshot guest file storage without reading NOR command/status registers."""
+        if not any(index < SECTOR_COUNT for index in self.sectors):
+            return None
+        return b''.join(self.sectors.get(index, self._baseline[index * SECTOR_SIZE:(index + 1) * SECTOR_SIZE])
+                        for index in range(SECTOR_COUNT))
+
     def read_array_bytes(self, address, size):
         """Batch side-effect-free bytes after the ROM import's live NOR guard.
 

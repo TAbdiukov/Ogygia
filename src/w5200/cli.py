@@ -15,7 +15,8 @@ def build_parser():
     p=argparse.ArgumentParser(description=f'{APP_NAME} runs original LG W5200 and Alcatel firmware')
     p.add_argument('--machine',choices=['auto',*device_ids()],
                    help='Detect supported firmware or select hardware explicitly (unknown images use LG)')
-    p.add_argument('firmware',nargs='?',help='External original firmware image (required except for channel discovery)')
+    p.add_argument('firmware',nargs='?',help='External original firmware image. Omit all options to open the dashboard.')
+    p.epilog = 'Host windows: --dashboard or --player MODEL [FIRMWARE]'
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')
     p.add_argument('--host-config',help='Editable shared host settings JSON/TOML')
@@ -52,8 +53,15 @@ def main(argv=None):
 
 
 def _main(argv=None):
+    import sys
     from phoneemu.device_definition import device_ids, load_device_entrypoint, get_device_definition
     from .machine_selection import select_machine
+
+    argv = list(sys.argv[1:] if argv is None else argv)
+    from phoneemu.host_startup import start_host_window
+    host_result = start_host_window(argv)
+    if host_result is not None:
+        return host_result
     p=build_parser()
     try:
         model_parsers = [p] + [load_device_entrypoint(model, 'parser')()
@@ -112,6 +120,7 @@ def _main(argv=None):
         if not args.headless:
             ui=PygameUI(session.machine.display,config['input'],emulation_config=config,
                         host_settings=host_settings)
+            ui.player_firmware = args.firmware
             ui.set_savestates(session.savestates)
             ui.set_at_interfaces(interfaces)
         interfaces.start_requests(requests)
@@ -192,11 +201,12 @@ def _main(argv=None):
             window_closed=False
         finally:
             if ui: ui.close()
-    if window_closed and ui and getattr(ui, 'open_firmware_path', None):
-        from phoneemu.host_actions import launch_firmware
+    if window_closed and ui:
+        from phoneemu.host_actions import launch_after_phone
         try:
-            launch_firmware(ui.open_firmware_path)
+            launch_after_phone(getattr(ui, 'open_firmware_path', None),
+                               getattr(ui, 'dashboard_requested', False))
         except (OSError, ValueError) as error:
-            print(f'[{APP_NAME}] Could not open selected firmware: ' + str(error), flush=True)
+            print(f'[{APP_NAME}] Could not open the selected window: {error}', flush=True)
             return 1
     return status

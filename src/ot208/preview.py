@@ -1,28 +1,16 @@
-"""OT-208 native RGB565 preview for either supported firmware variant."""
-from dataclasses import replace
-from PIL import Image
+"""Original OT-208 startup logo from the common ROM resource bank."""
 
-from phoneemu.device_definition import definition_directory
+from phoneemu.firmware_preview import read_firmware_gif
 
-from .machine import OT208Machine
-from .profile import load_profile
-from .variant import is_unlocked
+from .firmware import validate_image
+from .variant import is_unlocked, load_unlocked
 
 
-def capture_preview(firmware, output, capture):
-    config = definition_directory().parent / 'profiles' / 'ot208-unlocked.toml' if is_unlocked(firmware) else None
-    profile = load_profile(config)
-    if profile.keytone_cycle_policy == 'virtual-cycle3-start':
-        profile = replace(profile, audio_cycle_policy='virtual-request-cycles')
-    machine = OT208Machine(firmware, profile)
-
-    def step():
-        result = machine.run(1)
-        for frame in machine.drain_frames():
-            if capture.stopped():
-                break
-            image = Image.frombytes('RGB', (frame.width, frame.height), frame.rgb)
-            capture.offer(image, palette_affected=False)
-        return result
-
-    capture.run(step)
+def capture_preview(firmware):
+    if is_unlocked(firmware):
+        raw = load_unlocked(firmware)[0].data
+    else:
+        raw = firmware.read_bytes()
+        validate_image(raw)
+    image = read_firmware_gif(raw, 0x2A1A14, (128, 128))
+    return (image, None) if image is not None else None

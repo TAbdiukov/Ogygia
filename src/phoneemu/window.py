@@ -214,6 +214,8 @@ class SharedPhoneWindow:
         self.language_steps = language_guide(spec.device_id)
         self.no_sim_steps = no_sim_guide(spec.device_id)
         self.open_firmware_path = None
+        self.dashboard_requested = False
+        self.player_firmware = None
         self._nvram_path = None
         self._file_path = None
         from .file_transfer_view import FileTransferPanel
@@ -487,7 +489,9 @@ class SharedPhoneWindow:
         self.numpad_original_rect = pg.Rect(control_left, ny, 94, control_height)
         phone_left = self.numpad_original_rect.right + control_gap
         self.numpad_phone_rect = pg.Rect(phone_left, ny, control_right - phone_left, control_height)
-        file_actions = ('open_firmware', 'screenshot', 'close')
+        from .player_media import FORMATS
+        player_actions = ('player',) if self.spec.device_id in FORMATS else ()
+        file_actions = ('open_firmware', 'dashboard', *player_actions, 'screenshot', 'close')
         self.file_menu_rect = pg.Rect(12, 38, 304, len(file_actions) * 43 + 20)
         self.file_items = {name: pg.Rect(20, 48 + index * 43, 288, 36)
                            for index, name in enumerate(file_actions)}
@@ -1464,6 +1468,17 @@ class SharedPhoneWindow:
             self._take_screenshot()
         elif action == 'close':
             self.closed = True
+        elif action == 'dashboard':
+            self.dashboard_requested = True
+            self.closed = True
+        elif action == 'player':
+            from .host_actions import launch_player
+            try:
+                launch_player(self.spec.device_id, self.player_firmware,
+                              volume=self.player_volume())
+            except (ValueError, OSError) as error:
+                self.set_notice(f'Cannot open Player: {error}', timeout=None)
+            self._close_menu()
         elif action == 'open_firmware':
             from .host_actions import choose_firmware, firmware_command
             try:
@@ -1478,6 +1493,9 @@ class SharedPhoneWindow:
             self._close_menu()
         self._sync_text_input()
         self.dirty = True
+
+    def player_volume(self):
+        return None
 
     def _take_screenshot(self):
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -1844,7 +1862,8 @@ class SharedPhoneWindow:
             self._draw_interfaces()
             return
         if self.menu_group != 'emulation':
-            labels = {'open_firmware': 'Open another ROM…', 'screenshot': 'Take screenshot (F12)',
+            labels = {'open_firmware': 'Open another ROM…', 'dashboard': 'Return to dashboard',
+                      'player': 'Sound Player…', 'screenshot': 'Take screenshot (F12)',
                       'close': 'Close emulator',
                       'import_nvram': 'Import…', 'export_nvram': 'Export…',
                       'delete_nvram': _RESET_NVRAM_LABEL, 'reset': REBOOT_PHONE_LABEL,

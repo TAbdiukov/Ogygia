@@ -49,7 +49,13 @@ def _prepare(args,observer_factory,diagnostic_profile):
     if not source.is_file() or not 0<source.stat().st_size<=MAX_BYTES:
         raise ValueError('MIDI input must be an existing regular file of at most one MiB')
     with source.open('rb') as stream:data=stream.read(MAX_BYTES+1)
-    if len(data)>MAX_BYTES or not data.startswith(b'MThd'):
+    return dict(image=image, source=source, data=data, output=output, volume=float(volume),
+                **render_midi(data))
+
+
+def render_midi(data):
+    """Share CLI MIDI validation and rendering with the graphical Player."""
+    if not 0 < len(data) <= MAX_BYTES or not data.startswith(b'MThd'):
         raise ValueError('MIDI input requires a bounded complete Standard MIDI header')
     live_error=None;details=None
     try:score=decode(data)
@@ -69,8 +75,8 @@ def _prepare(args,observer_factory,diagnostic_profile):
         details={};pcm=render_score(score,22050,stats=details);rate=22050
         engine='OT756 voices with explicit bounded offline score/window renderer'
     if not pcm or len(pcm)&1:raise ValueError('MIDI renderer produced no complete audio samples')
-    return dict(image=image,source=source,data=data,output=output,volume=float(volume),
-                score=score,pcm=pcm,rate=rate,engine=engine,live_limit=live_error,details=details)
+    return dict(score=score, pcm=pcm, rate=rate, engine=engine,
+                live_limit=live_error, details=details)
 
 
 def _play_complete(audio,pcm,rate,level,audible):

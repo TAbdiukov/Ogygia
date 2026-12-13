@@ -120,6 +120,7 @@ class OT756Window(SharedPhoneWindow):
         try:
             super().__init__(self._view, spec=OT756_WINDOW,
                              host_settings=host_settings)
+            self.player_firmware = getattr(getattr(machine, 'firmware', None), 'path', None)
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
@@ -127,6 +128,9 @@ class OT756Window(SharedPhoneWindow):
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT756 display initialization failed: {error}') from error
+
+    def player_volume(self):
+        return self.machine.flash.committed_volume()
 
     @property
     def lcd_rect(self):

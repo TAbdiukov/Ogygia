@@ -422,6 +422,7 @@ def _main(argv=None, *, retain_machine=None):
                 window = OT208SharedWindow(machine, scale=args.scale, host_settings=host_settings,
                     output_dir=args.output,
                     on_key_event=lambda **fields: trace('input', 'host_scancode', **fields))
+                window.player_firmware = args.firmware
                 window.set_keypad_clock(lambda: window.machine.device_clock() * 12 /
                     (window.machine.profile.tdma_divisor * 13_000_000), owner=window)
                 window.set_savestates(states)
@@ -725,6 +726,10 @@ def _main(argv=None, *, retain_machine=None):
                 if args.save_state is not None and not _save_state_result(machine, args.save_state, diagnostic, protected_inputs, window):
                     code = 1
                 _save_diagnostic(machine, diagnostic, args.output, profile)
+            if window is not None and getattr(window, 'dashboard_requested', False) and storage_error is None:
+                window.close()
+                from phoneemu.host_actions import launch_dashboard
+                launch_dashboard()
             return code
     except (ValueError, OSError) as error:
         print(f'OT-208: {error}', file=sys.stderr)

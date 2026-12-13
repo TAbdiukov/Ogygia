@@ -1,0 +1,160 @@
+"""Host menu and Player coverage with SDL's dummy video and audio drivers."""
+
+import os
+from pathlib import Path
+from time import monotonic, sleep
+import wave
+
+import pytest
+
+from phoneemu import dashboard, host_actions, player
+from phoneemu.player_media import guest_tracks, open_track, render_track, save_wav
+
+
+@pytest.fixture
+def sdl(monkeypatch):
+    pg = pytest.importorskip('pygame')
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    yield pg
+    pg.quit()
+
+
+def wait_for(window, ready):
+    deadline = monotonic() + 15
+    while not ready() and monotonic() < deadline:
+        window.update()
+        sleep(0.01)
+    assert ready(), window.status
+
+
+def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, tmp_path):
+    firmware = tmp_path / 'phone.bif'
+    firmware.touch()
+    card = dashboard.FirmwareCard(firmware, 'lg-w5200', 'LG W5200', None)
+    monkeypatch.setattr(dashboard, 'inspect_card', lambda path, **kw: card)
+    launched = []
+    monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launched.append((path, kw)))
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.draw()
+        window.draw_menus()
+        screen = dict((label, rect) for rect, label in window.menu_tabs)['Screen']
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=screen.center))
+        window.draw_menus()
+        target = window.menu_rows[5][0]
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=target.center))
+        assert window.palette == 'green'
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RETURN))
+        assert window.closed
+        assert launched == [(firmware, dict(library_directory=tmp_path))]
+    finally:
+        window.close()
+
+
+def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_path):
+    midi = tmp_path / 'sample.MID'
+    events = bytes.fromhex('00c0730090457f7880450000ff2f00')
+    midi.write_bytes(bytes.fromhex('4d54686400000006000000010078')
+                     + b'MTrk' + len(events).to_bytes(4, 'big') + events)
+    wav = tmp_path / 'sample.wav'
+    monkeypatch.setattr(player, 'choose_player_file',
+                        lambda *args, **kwargs: str(wav if kwargs else midi))
+    window = player.Player('alcatel-ot208')
+    try:
+        window.open_external()
+        assert window.track.name == 'sample.MID'
+        window.play()
+        wait_for(window, lambda: window.clip is not None)
+        assert window.channel is not None
+        window.stop()
+        assert window.channel is None
+        window.export()
+        with wave.open(str(wav), 'rb') as capture:
+            assert (capture.getnchannels(), capture.getsampwidth(), capture.getframerate()) == (1, 2, 22050)
+            assert capture.readframes(capture.getnframes()) == window.clip.pcm
+        with pytest.raises(ValueError, match='preserve the input'):
+            save_wav(window.clip, midi, protected=(midi,))
+    finally:
+        window.close()
+
+
+def test_volume_handoff_launches_a_separate_process_and_is_consumed(tmp_path, monkeypatch):
+    from ot756.sound_inspection import SECTOR_SIZE, SECTORS
+
+    commands = []
+    monkeypatch.setattr(host_actions.tempfile, 'gettempdir', lambda: str(tmp_path))
+    monkeypatch.setattr(host_actions.subprocess, 'Popen', lambda command: commands.append(command))
+    data = bytes(SECTOR_SIZE * SECTORS)
+    host_actions.launch_player('alcatel-ot756', volume=data)
+    assert commands[0][-4:-1] == ['--player', 'alcatel-ot756', '--volume-handoff']
+    assert host_actions.receive_player_volume(commands[0][-1]) == data
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('env,device,magic', [
+    ('W5200_FIRMWARE', 'lg-w5200', b'MMMD'),
+    ('OT715_FIRMWARE', 'alcatel-ot715', b'.VOX'),
+    ('OT715_FIRMWARE', 'alcatel-ot715', b'.SEQ'),
+    ('OT715_FIRMWARE', 'alcatel-ot715', b'.IAL'),
+    ('OT756_FIRMWARE', 'alcatel-ot756', b'MThd'),
+    ('OT756_FIRMWARE', 'alcatel-ot756', b'RIFF'),
+    ('OT208_FIRMWARE', 'alcatel-ot208', b'MThd'),
+    ('OT208_UNLOCKED_FIRMWARE', 'alcatel-ot208', b'MThd'),
+])
+def test_guest_sound_can_be_rendered_and_opened_as_an_external_file(env, device, magic, tmp_path):
+    if env not in os.environ:
+        pytest.skip(f'Set {env} to the external firmware source')
+    if magic == b'.VOX':
+        from ot715.vox_codec import _load_library
+        try:
+            _load_library()
+        except OSError as error:
+            pytest.skip(str(error))
+    source = Path(os.environ[env])
+    candidates = (track for track in guest_tracks(device, source) if track.data.startswith(magic))
+    track = next(candidates)
+    rendered = render_track(device, track, source)
+    assert rendered.duration > 0 and any(rendered.pcm)
+    path = tmp_path / track.name
+    path.write_bytes(track.data)
+    assert render_track(device, open_track(path, device), source) == rendered
+
+
+
+def test_ot756_player_reads_a_changed_committed_guest_filename():
+    from struct import unpack_from
+    from ot756.sound_inspection import DIRECTORY_BLOCK, SECTORS, SECTOR_SIZE, SOUND_DIRECTORY, _Volume
+
+    source = os.environ.get('OT756_FIRMWARE')
+    if source is None:
+        pytest.skip('Set OT756_FIRMWARE to the external firmware source')
+    firmware = Path(source)
+    raw = firmware.read_bytes()
+    volume = _Volume(raw)
+    directories, _ = volume.read(DIRECTORY_BLOCK)
+    directory = next(directories[i:i+92] for i in range(0, len(directories)-91, 92)
+                     if directories[i+30:i+92].split(b'\0', 1)[0] == SOUND_DIRECTORY.encode())
+    table_id = unpack_from('<H', directory)[0]
+    table, extents = volume.read(table_id)
+    files = volume.files()
+    index = next(index for index, row in enumerate(files)
+                 if row['payload'] and row['payload'].startswith(b'MThd'))
+    offset = index * 76 + 30
+    assert table[offset:offset + len(files[index]['name'])] == files[index]['name'].encode()
+    selected = bytearray(raw[:SECTORS * SECTOR_SIZE])
+    new_name = b'Player snapshot.mid'
+    for extent in extents:
+        start = extent['payload']
+        size = extent['units'] * 32
+        if offset + 46 <= size:
+            selected[start+offset:start+offset+46] = new_name.ljust(46, b'\0')
+            break
+        offset -= size
+    else:
+        pytest.fail('Selected name did not fit in a native allocation span')
+    tracks = guest_tracks('alcatel-ot756', firmware, bytes(selected))
+    track = next(item for item in tracks if item.name == new_name.decode())
+    assert track.data == files[index]['payload']
+    assert render_track('alcatel-ot756', track, firmware).duration > 0

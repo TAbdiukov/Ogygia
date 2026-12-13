@@ -238,6 +238,27 @@ def inspect_library(raw):
     return result
 
 
+def inspect_guest_sounds(raw, lower_bank):
+    """Inspect the current committed NOR volume without opening its writer."""
+    validate_image(raw)
+    volume_size = SECTORS * SECTOR_SIZE
+    if len(lower_bank) != volume_size:
+        raise InspectionError('Invalid OT756 Player NOR snapshot size')
+    volume = _Volume(lower_bank + raw[volume_size:])
+    table, _ = volume.read(DIRECTORY_BLOCK)
+    rows = _factory_sounds(raw)
+    for offset in range(0, len(table)-91, 92):
+        record = table[offset:offset+92]
+        name = record[30:].split(b'\0', 1)[0]
+        sound_folder = name in (b'/UD/SOUND/MELO', b'/UD/SOUND/CRAZ',
+                                b'/UD/SOUND/PRG_MELO', b'/UD/SOUND/REC')
+        if not struct.unpack_from('<H', record, 26)[0]:
+            continue
+        if sound_folder or name.startswith(b'/UD/SOUND/D/') or name == b'/UD/INBOX':
+            rows.extend(volume.files(name.decode('utf-8')))
+    return rows
+
+
 def export_files(files, directory):
     """Explicit export into a new directory; never replace existing inputs."""
     directory=Path(directory)

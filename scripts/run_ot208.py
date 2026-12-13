@@ -8,6 +8,10 @@ def main():
         source = str(Path(__file__).resolve().parents[1] / 'src')
         if source not in sys.path:
             sys.path.insert(0, source)
+    from phoneemu.host_startup import start_host_window
+    host_result = start_host_window(sys.argv[1:], only_device='alcatel-ot208')
+    if host_result is not None:
+        return host_result
     from ot208.cli import main as run
     return run()
 

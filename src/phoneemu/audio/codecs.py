@@ -133,12 +133,8 @@ def _smaf_variable(data, index):
     return 128 + ((first & 127) << 7) + data[index + 1], index + 2
 
 
-def decode_smaf_wave(data):
-    """Decode one mono ATR/Awa sample; reject score tracks and complex sequences.
-
-    The returned PCM is the selected wave itself. SMAF event delays, gates,
-    repeat scheduling, and synthesis are not a complete hardware sequencer.
-    """
+def parse_smaf_wave(data):
+    """Read one complete bounded mono ATR/Awa sample and its sequence metadata."""
     if len(data) < 18 or data[:4] != b'MMMD':
         raise ValueError('Expected a complete SMAF MMMD container')
     end = 8 + int.from_bytes(data[4:8], 'big')
@@ -182,7 +178,14 @@ def decode_smaf_wave(data):
         raise ValueError('Complex SMAF sequence is unsupported')
     if not encoded or len(encoded) * 2 > rate * 5:
         raise ValueError('SMAF wave must be positive and at most five seconds')
-    return decode_yamaha_adpcm(encoded), rate, dict(wave_id=wave_id, encoded_bytes=len(encoded),
+    return encoded, rate, dict(wave_id=wave_id, encoded_bytes=len(encoded),
             sequence_delay=delay, sequence_gate=gate, sequence_elapsed=elapsed,
             time_base_duration=track[4], time_base_gate=track[5],
             rendering='selected wave PCM; event timing and repeats remain unsupported')
+
+
+
+def decode_smaf_wave(data):
+    """Decode the selected wave. The native timeline and repeats are separate."""
+    encoded, rate, metadata = parse_smaf_wave(data)
+    return decode_yamaha_adpcm(encoded), rate, metadata

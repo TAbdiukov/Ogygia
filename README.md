@@ -60,6 +60,13 @@ For OT‑208, both launchers accept the unlocked scatter folder or the original
 default. OT‑208 opens in the shared window. Use `--headless` for capture runs
 without it. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-and-configuration)
 
+The graphical firmware library opens when Ogygia starts without arguments.
+Put your dumps in the working directory's `firmware` folder or choose
+**File → Firmware folder…**. Select a preview card to choose a firmware.
+**Screen** changes the monochrome preview palette. The **Player** menu can
+open host sound files or audition guest sounds and save them as WAV.
+See the [firmware library and Player guide](docs/shared/shared-host-window.md#firmware-library).
+
 ## Configuration and storage
 
 | Option | Purpose |
@@ -100,7 +107,8 @@ The default **Phone** numpad layout maps PC Numpad7 to phone digit 1; choose
 
 The shared menu bar provides these actions where the device supports them:
 
-- **File** opens firmware, takes a PNG screenshot (**F12**), or closes the emulator.
+- **File** opens firmware and the Sound Player, returns to the dashboard,
+  takes a PNG screenshot (**F12**), or closes the emulator.
 - **Emulation** contains scale, numpad layout, rotation, save states and optional direct typing.
 - **NVRAM** imports or exports portable `.ppnv` storage. **Reset NVRAM**
   clears saved phone data after confirmation.

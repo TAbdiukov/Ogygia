@@ -1,30 +1,10 @@
-"""OT-756 native color GRAM preview."""
-from PIL import Image
+"""Original OT-756 startup logo stored as a native GIF resource."""
 
-from .machine import OT756Machine
-from .profile import load_runtime_profile
-from .state import dispose
+from phoneemu.firmware_preview import read_firmware_gif
+
+from .firmware import load_ot756
 
 
-def capture_preview(firmware, output, capture):
-    machine = OT756Machine(firmware, load_runtime_profile(), output=output, fresh=True,
-                           audio_config={'enabled': False, 'playback': False})
-    try:
-        lcd = machine.board.lcd
-        previous_writes = 0
-
-        def step():
-            nonlocal previous_writes
-            result = machine.run(1)
-            if lcd.gram_pixel_writes != previous_writes:
-                previous_writes = lcd.gram_pixel_writes
-                projection = lcd.projection()
-                if projection['available']:
-                    size = (projection['width'], projection['height'])
-                    capture.offer(Image.frombytes('RGB', size, projection['rgb']),
-                                  palette_affected=False)
-            return result
-
-        capture.run(step)
-    finally:
-        dispose(machine)
+def capture_preview(firmware):
+    image = read_firmware_gif(load_ot756(firmware).data, 0x57E9D8, (128, 160))
+    return (image, None) if image is not None else None

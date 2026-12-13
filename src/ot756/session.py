@@ -365,7 +365,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         transfer.close()
         host.update(resets=resets, loads=loads, requested_opportunities=total,
                     opportunities_since_restart=used,
-                    open_firmware_path=ui.open_firmware_path)
+                    open_firmware_path=ui.open_firmware_path,
+                    dashboard_requested=getattr(ui, 'dashboard_requested', False))
         try:
             ui.close()
         except Exception as error:

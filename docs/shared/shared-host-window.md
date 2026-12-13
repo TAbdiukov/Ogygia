@@ -74,25 +74,56 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
-### Firmware selection previews
+### Firmware library
 
-The firmware store can call `phoneemu.firmware_preview.capture_firmware_preview`
-with a firmware path and an optional `device_id`. The shared device registry
-uses the launcher's image-selection rules. The call boots a fresh, muted
-guest on demand, with temporary storage and no frame dumps or preview cache.
-Call it on a worker and pass a cancellation callback such as an event's
-`is_set`. The timeout and cancellation are checked between execution slices.
-A timeout, cancellation or normal stop before an image is available returns
-`None`. Loader and boot errors before a frame remain available to the caller.
+Launch Ogygia without arguments or use `--dashboard` to open the firmware
+library. It scans the working directory's `firmware` folder. **File →
+Firmware folder…** selects another directory, and **File → Refresh** rescans
+it. Select a card and choose **Run selected** or press Enter. The phone's
+**File → Return to dashboard** closes the phone through the normal storage
+cleanup path and returns to the same library folder.
 
-The result contains the native-size Pillow image and `palette_affected`.
-The store can apply its selected screen palette to monochrome previews.
-OT-756 and OT-208 previews use the firmware's native colors. OT-715, OT-756
-and both OT-208 firmware variants use the first nonuniform native LCD image
-available from their display adapters. W5200 uses the main LCD and waits
-until at least one percent of the pixels differ from its dominant shade
-to skip its sparse loading animation. The supplied BIF reaches its native
-Insert SIM screen.
+`phoneemu.firmware_preview.capture_firmware_preview` identifies the original
+firmware and decodes its artwork directly. It returns a native-size Pillow
+image with its palette eligibility and default palette. **Screen** can
+override monochrome previews and **Device default** restores each model's
+own presentation. Native RGB artwork retains its original colors. The
+library decodes files in a worker. It keeps the displayed images for
+repainting and reads each source again on refresh. Artwork requires neither
+guest execution nor a previous run.
+
+| Firmware | Resource evidence | Default preview |
+| --- | --- | --- |
+| LG W5200 V309 | Thumb `0x011C51E0` indexes the wallpaper bank at `0x0131432C` in `0xA00`-byte steps. The fourth image starts at `0x0131612C` and holds four vertical pixels per byte, least significant pair first. | “Горы” (Mountains), 128×80, LG Blue |
+| OT-715 BF51G | The startup animation bitmap at file offset `0x120062` has byte dimensions and 19 vertical pages. Each column's two bytes hold eight 2-bit pixels in the original LCD packing. | Handset startup image, 100×150, OT-715 |
+| OT-756 TH42V | An on-device GIF at file offset `0x57E9D8` contains the original startup logo. | Alcatel startup art, 128×160, native RGB |
+| OT-208 locked and ALNL1 | A GIF at offset `0x2A1A14` in the mapped ROM is shared by both variants. The unlocked loader verifies and composes the original scatter package before reading the resource. | Alcatel startup art, 128×128, native RGB |
+
+### Sound Player
+
+The dashboard's **Player** menu selects a phone's sound model. An open
+handset offers **File → Sound Player…** with that firmware selected. Use
+**Open file…** for a host file or select an entry in the **Guest sound
+library**, then choose **Play** or **Save as WAV…**. The Player uses the same
+firmware artwork as the library cover and opens its own window and audio
+output in a separate process.
+
+| Model | Formats | Guest library |
+| --- | --- | --- |
+| LG W5200 | SMAF/MMF | Supported Yamaha sample and score resources in the supplied ROM |
+| OT-715 | VOX, SEQ, IAL | Named ringtone and game-sound banks in the supplied ROM |
+| OT-756 | MIDI, PCM WAV, supported SEQ and IAL | Original sound catalogue and supported files in the current committed sound folders and Inbox when opened from an active phone |
+| OT-208 | MIDI | Factory ringtones and F1 Race music from locked and unlocked ROMs |
+
+The decoders use Ogygia's existing host sound models. Synthesized voices,
+nominal IAL tuning and some SMAF timing are approximations. WAV export uses
+the complete decoded mono PCM at its rendered sample rate. Guest file
+browsing for W5200, OT-715 and OT-208 currently covers the original ROM
+resources. OT-756 takes a read-only snapshot of committed NOR at Player
+launch. Open a new Player from the phone to see later storage changes.
+
+The graphical entry point is `ogygia --player MODEL [FIRMWARE]`. Existing
+headless MIDI commands remain available.
 
 ### File transfer
 

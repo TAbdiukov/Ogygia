@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import uuid
 from types import MappingProxyType
 
 from .device_definition import definition_directory
@@ -77,7 +80,7 @@ def _operating_guide(device_id, filename):
     return tuple(value['steps'])
 
 
-def choose_firmware():
+def choose_firmware(*, initial=None):
     """Use the platform file chooser; no firmware path is inferred or overwritten."""
     import tkinter
     from tkinter import filedialog
@@ -85,8 +88,44 @@ def choose_firmware():
     try:
         root.withdraw()
         root.attributes('-topmost', True)
+        directory = initial if initial is not None and Path(initial).is_dir() else None
         return filedialog.askopenfilename(parent=root, title='Open phone firmware',
-            filetypes=(('Phone firmware', '*.bif *.dat *.bin'), ('All files', '*.*'))) or None
+            initialdir=directory, filetypes=(('Phone firmware', '*.bif *.dat *.bin *.rom *.img *.7z'),
+                                             ('All files', '*.*'))) or None
+    finally:
+        root.destroy()
+
+
+def choose_firmware_directory(initial):
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes('-topmost', True)
+        directory = initial if initial.is_dir() else initial.parent
+        return filedialog.askdirectory(parent=root, title='Firmware folder', initialdir=directory,
+                                        mustexist=True) or None
+    finally:
+        root.destroy()
+
+
+def choose_player_file(extensions, *, wav_name=None):
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes('-topmost', True)
+        if wav_name is not None:
+            return filedialog.asksaveasfilename(parent=root, title='Save as WAV',
+                initialfile=wav_name, defaultextension='.wav',
+                filetypes=(('WAV audio', '*.wav'),)) or None
+        patterns = ' '.join('*' + extension for extension in extensions)
+        return filedialog.askopenfilename(parent=root, title='Open sound file',
+            filetypes=(('Phone sounds', patterns), ('All files', '*.*'))) or None
     finally:
         root.destroy()
 
@@ -130,15 +169,79 @@ def choose_phone_file(filetypes=()):
         root.destroy()
 
 
+def _launcher_command(*arguments):
+    if getattr(sys, 'frozen', False):
+        return [sys.executable, *map(str, arguments)]
+    return [sys.executable, str(Path(__file__).resolve().parents[2] / 'run.py'), *map(str, arguments)]
+
+
 def firmware_command(path):
     image = Path(path).resolve()
     if not image.is_file():
-        raise ValueError('Choose an existing firmware image')
-    if getattr(sys, 'frozen', False):
-        return [sys.executable, str(image)]
-    return [sys.executable, str(Path(__file__).resolve().parents[2] / 'run.py'), str(image)]
+        from ot208.variant import is_unlocked
+        if not image.is_dir() or not is_unlocked(image):
+            raise ValueError('Choose an existing firmware image or verified OT-208 scatter folder')
+    return _launcher_command(image)
 
 
-def launch_firmware(path):
+def launch_firmware(path, *, library_directory=None):
     """Called after the old runtime has saved its storage and released resources."""
-    return subprocess.Popen(firmware_command(path))
+    env = None
+    if library_directory is not None:
+        env = dict(os.environ, OGYGIA_FIRMWARE_DIRECTORY=str(library_directory))
+    return subprocess.Popen(firmware_command(path), env=env)
+
+
+def launch_dashboard():
+    return subprocess.Popen(_launcher_command('--dashboard'))
+
+
+def _player_handoff(token):
+    if len(token) != 32 or any(c not in '0123456789abcdef' for c in token):
+        raise ValueError('Invalid Player handoff token')
+    return Path(tempfile.gettempdir()) / f'ogygia-player-{token}.nor'
+
+
+def receive_player_volume(token):
+    """Consume one owned snapshot, bounded to the OT-756 NOR volume."""
+    from ot756.sound_inspection import SECTOR_SIZE, SECTORS
+
+    path = _player_handoff(token)
+    size = SECTORS * SECTOR_SIZE
+    try:
+        with path.open('rb') as stream:
+            data = stream.read(size + 1)
+        if len(data) != size:
+            raise ValueError('Invalid Player snapshot extent')
+        return data
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def launch_player(device_id, firmware=None, *, volume=None):
+    args = ['--player', device_id]
+    if firmware is not None:
+        args.append(str(Path(firmware).resolve(strict=True)))
+    if volume is None:
+        return subprocess.Popen(_launcher_command(*args))
+    token = uuid.uuid4().hex
+    path = _player_handoff(token)
+    with path.open('xb') as stream:
+        try:
+            stream.write(volume)
+        except BaseException:
+            stream.close()
+            path.unlink(missing_ok=True)
+            raise
+    try:
+        return subprocess.Popen(_launcher_command(*args, '--volume-handoff', token))
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def launch_after_phone(open_firmware_path, dashboard_requested):
+    if dashboard_requested:
+        launch_dashboard()
+    elif open_firmware_path:
+        launch_firmware(open_firmware_path)

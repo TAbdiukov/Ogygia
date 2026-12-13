@@ -252,6 +252,7 @@ def _main(argv=None):
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
+            ui.player_firmware = args.firmware
             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
             if startup_mode != startup_prefs.DEFAULT_MODE:
                 ui.set_optimization_mode(startup_mode)
@@ -500,11 +501,12 @@ def _main(argv=None):
                           output_directory=str(output.resolve())), indent=2))
     # Opening another ROM is a host action. Preserve the old guest's trap
     # result/status while allowing its requested replacement after clean shutdown.
-    if shutdown_succeeded and ui and getattr(ui, 'open_firmware_path', None):
-        from phoneemu.host_actions import launch_firmware
+    if shutdown_succeeded and ui:
+        from phoneemu.host_actions import launch_after_phone
         try:
-            launch_firmware(ui.open_firmware_path)
+            launch_after_phone(getattr(ui, 'open_firmware_path', None),
+                               getattr(ui, 'dashboard_requested', False))
         except (OSError, ValueError) as error:
-            print(f'[{APP_NAME}] Could not open selected firmware: ' + str(error), flush=True)
+            print(f'[{APP_NAME}] Could not open the selected window: {error}', flush=True)
             return 1
     return status

@@ -10,7 +10,7 @@ import math
 import struct
 
 from phoneemu.errors import Trap
-from phoneemu.audio.codecs import fade_pcm_edges
+from phoneemu.audio.codecs import _pcm_bytes, fade_pcm_edges
 from phoneemu.audio.host import SHORT_TRANSITION_MS
 
 
@@ -73,6 +73,10 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_fra
         return fade_pcm_edges(bytes(2 * frames), sample_rate,
                               start_frame=start_frame, total_frames=total_frames)
     frequency = register_frequency(value)
+    return _render_pulse(frequency, frames, sample_rate, start_frame, total_frames)
+
+
+def _render_pulse(frequency, frames, sample_rate, start_frame=0, total_frames=None, gain=1):
     if frequency >= sample_rate / 2:
         raise ValueError('OT715 tone exceeds the host Nyquist bound')
     # Electrical duty, analogue filtering and physical gain remain unknown.
@@ -81,12 +85,31 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_fra
     samples = []
     for index in range(frames):
         phase = 2 * math.pi * frequency * (index+start_frame) / sample_rate
-        samples.append(round(32767 * _pulse_value(phase, harmonics)))
-    pcm = struct.pack('<' + 'h' * len(samples), *samples)
+        samples.append(round(32767 * gain * _pulse_value(phase, harmonics)))
+    pcm = _pcm_bytes(samples)
     # The substitute oscillator previously jumped from a large final sample
     # straight to silence. De-click within the original native note interval;
     # this is host presentation, not recovered electrical envelope behavior.
     return fade_pcm_edges(pcm, sample_rate, start_frame=start_frame, total_frames=total_frames)
+
+
+def render_ial(data):
+    """Audition native IAL notation at nominal pitch with the handset pulse model."""
+    from .ial import decode_ial
+
+    score = decode_ial(data)
+    rate = 22050
+    pcm = bytearray(round(score.duration_us * rate / 1_000_000) * 2)
+    volume = score.initial_volume
+    for event in score.events:
+        volume = max(0, min(15, volume + (0, 1, -1)[event.volume_change]))
+        if event.kind != 'note' or not volume:
+            continue
+        first = round(event.start_us * rate / 1_000_000)
+        end = round((event.start_us + event.duration_us) * rate / 1_000_000)
+        frequency = 440 * 2 ** ((event.midi_pitch - 69) / 12)
+        pcm[first * 2:end * 2] = _render_pulse(frequency, end - first, rate, gain=volume / 15)
+    return bytes(pcm), rate
 
 
 @lru_cache(maxsize=64)

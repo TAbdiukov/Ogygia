@@ -1,28 +1,27 @@
-"""LG W5200 native main-screen preview."""
-from .config import load_config
-from .models.lg_w5200.machine import LGW5200Machine
+"""Decode the LG W5200's built-in Mountains wallpaper (Горы)."""
+
+from PIL import Image
+
+from .loader import Firmware
+
+# Thumb 0x011C51E0 indexes a 128x80 wallpaper bank with a 0xA00 stride.
+# Its PC-relative pointer at payload offset 0x1C551C identifies the bank.
+BANK_POINTER = 0x1C551C
+BANK_ADDRESS = 0x0131432C
+MOUNTAINS_INDEX = 3
 
 
-class _BootTrace:
-    def __init__(self, directory):
-        self.directory = directory
-
-    def __call__(self, category, event, **fields):
-        pass
-
-
-def capture_preview(firmware, output, capture):
-    config = load_config()
-    config['display']['dump_frames'] = False
-    config['audio'].update(enabled=False, playback=False)
-    config['nvram'].update(path=None, fresh=True)
-    machine = LGW5200Machine(firmware, config, _BootTrace(output))
-    try:
-        screen = machine.display.screen()
-        # Early native animation can consist of a single dot. Wait for the
-        # first substantial main LCD image so the store shows readable content.
-        minimum_detail = (screen.width * screen.height + 99) // 100
-        capture.watch_display(machine.display, minimum_detail=minimum_detail)
-        capture.run(lambda: machine.run(1))
-    finally:
-        machine.audio.close()
+def capture_preview(firmware):
+    rom = Firmware(firmware)
+    if rom.data[BANK_POINTER:BANK_POINTER + 4] != BANK_ADDRESS.to_bytes(4, 'little'):
+        return None
+    width, height = 128, 80
+    extent = width * height // 4
+    start = BANK_ADDRESS - rom.base + MOUNTAINS_INDEX * extent
+    pixels = rom.data[start:start + extent]
+    if len(pixels) != extent:
+        return None
+    # Each byte encodes four vertical pixels, from the least significant pair.
+    samples = bytes(255 - 85 * ((pixels[y // 4 * width + x] >> (2 * (y % 4))) & 3)
+                    for y in range(height) for x in range(width))
+    return Image.frombytes('L', (width, height), samples), 'lg-blue'
