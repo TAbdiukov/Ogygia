@@ -1347,7 +1347,7 @@ records the initial table and directory evidence.
 | P2. NOR timing option | Confirmed at the NOR transaction level | The optional poll hook uses the stock commit and ready-status path. The isolated erase/program comparison matched exactly. |
 | P3. Scheduled equivalence | Unresolved | The native readback prefix matches through the first busy query. A committed-image and directory-record comparison requires two drained runs. |
 | P4. Resumable provider harness | Confirmed | The harness resumed an active named open, accepted all three native Body chunks, and checkpointed the completion wait. The stock tables have no Inbox selection. |
-| P5. MIDI acceptance | Unresolved | Named open and Body succeeded. See the [scheduled receive result](java-obex-export.md#phase-5-scheduled-receive-control) for the completion and readback evidence. |
+| P5. MIDI acceptance | Confirmed with modified NOR timing | Resuming the one-job checkpoint completed the move to Melody. Native readback and committed NOR both matched the factory MIDI. Stock completion remains unverified. [Continuation evidence](java-obex-export.md#timing-modified-continuation) |
 
 ### Timing method
 
@@ -1443,13 +1443,18 @@ measure a copy cycle lasting an hour. Durable equivalence remains
 unverified. Treat `--fast-nor` as a diagnostic experiment with its
 timing change disclosed.
 
-1. Resume the paired Melody checkpoints inside `0x02EF5528` with
+The later continuation completed the timing-modified MIDI control.
+Its storage query reached zero, and the original reader and the committed
+NOR backing each produced the exact 192-byte factory MIDI at
+`/UD/SOUND/MELO/CTL.MID`. The continuation took 644.46 wall seconds.
+The original 305-byte copy comparison remains open.
+
+1. Resume the stock Melody checkpoint inside `0x02EF5528` with
    `CTL.MID` already accepted. Observe whether the queue reaches zero at
    `0x03B35174`, whether the wait at `0x03B30D42` retires, and whether
    `0x03C365D8` accepts selector 5 and `0x03C43D84` moves the same
-   file ID. An original lookup/open/read-through-EOF of
-   `/UD/SOUND/MELO/CTL.MID` after a zero-busy query would establish
-   the destination and factory digest.
+   file ID. Compare the stock native readback through EOF and the committed
+   Melody entry with the completed timing-modified receive.
 2. Replay the two 305-byte copies from the same address-entry checkpoint.
    At `0x03B35174` wait for zero, then require identical full committed
    NOR banks, native directory and file records, file IDs, and call
@@ -1485,8 +1490,10 @@ The targeted OT-756 NOR, flash, ROM-library and IrDA tests passed
 (295 tests with the external firmware). The full emulator suite was
 outside this pass. The paired receive receipts and their last snapshots
 are under `provider-reenable-stock/` and `provider-reenable-fast/` in the
-disposable Phase 5 output. The paired short copy receipts are under
-`copy-stock-observe/` and `copy-fast-observe/`.
+disposable Phase 5 output. The completed timing-modified receipt and
+verified NOR backing are under `provider-reenable-fast-completion/`.
+The paired short copy receipts are under `copy-stock-observe/` and
+`copy-fast-observe/`.
 
 ## Validation scope
 

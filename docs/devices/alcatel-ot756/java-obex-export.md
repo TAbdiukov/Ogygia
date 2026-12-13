@@ -548,11 +548,45 @@ Both runs reached End-of-Body with identical named-open and Body
 journals. Both recorded zero visits to the MIDI validator at
 `0x03C365D8`, the Album move at `0x03C43D84`, and the Java archive
 handler at `0x03EC6FC0`. The factory digest above identifies the
-input. The final Melody path and its readback SHA-256 remain unverified.
-The last saved states are resumable inside End-of-Body. The earlier
-activation trial, which verified resume, also capped in End-of-Body
-after 2,183.9 seconds across two timing-modified segments, 49,815
-quanta at 23.64 quanta/s, and 27,941 NOR operations.
+input. At the initial caps the final Melody path and its readback
+SHA-256 were still unverified. Both saved states could resume inside
+End-of-Body. The earlier activation trial also resumed successfully.
+It capped in End-of-Body after 2,183.9 seconds across two timing-modified
+segments, 49,815 quanta at 23.64 quanta/s, and 27,941 NOR operations.
+
+### Timing-modified continuation
+
+The continuation restored the re-enable checkpoint with one queued
+storage job and kept the timing flag enabled. The write queue reached
+zero while reclamation was still active (state 3 at `0x031615B8`).
+End-of-Body subsequently returned 0 with provider status `0x20`.
+The MIDI validator at `0x03C365D8` ran with selector 5, then the
+Album move at `0x03C43D84` ran with destination category 5 (Melody).
+Both calls used file ID `0x80000674`. The first storage query after
+the move returned busy mask 2, indicating further queued writes.
+
+The sixteenth query at `0x03B35174` returned a zero busy byte. The
+original file lookup, open and read calls then found
+`/UD/SOUND/MELO/CTL.MID` with ID `0x80000674`, returned all 192 bytes,
+and returned zero bytes on the next read. The post-read storage query
+also returned a zero busy byte. The readback was byte-identical to
+factory `tada.MID`, with SHA-256
+`b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
+
+Reopening the committed NOR backing independently found one matching
+76-byte entry in Melody (directory table `0x02DD`, file logical block
+`0x0412`). Its ID, size and payload matched the native readback. The
+committed Inbox directory had zero rows named `CTL.MID`. The lower
+8 MiB NOR bank reconstructed from disk had SHA-256
+`8912eaa348ddd98965d5f192774523326ee5b23440e5c5f78eb86c28411a09ae`.
+
+The continuation took 644.46 wall seconds and 28,675 quanta
+(45.18 quanta/s measured inside run calls). Across the two segments the
+timing-modified run took 1,845.39 wall seconds and 59,127 quanta
+(33.01 quanta/s), with 50,162 NOR operations. The validator and move
+each ran once. The Java archive handler at `0x03EC6FC0` and the Java
+notification at `0x03B025BC` each had zero visits. Stock completion
+remains unverified.
 
 The harness exercises the file-provider API. IrDA IAS discovery, TinyTP,
 OBEX CONNECT/Target negotiation, SETPATH and wire-level responses still
