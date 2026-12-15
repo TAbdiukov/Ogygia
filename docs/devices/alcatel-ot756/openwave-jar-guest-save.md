@@ -1677,6 +1677,45 @@ well as the labelled lazy receive cases. `--fast-nor` extends modified
 timing to the paired short persistence proof. Isolate any case with
 `--case NAME`.
 
+#### Retained smoke and settle receipts
+
+All three receipts use repo revision `539e44d153d0dbe7bb45939df996e694d43b960b`,
+Python 3.15.2, Unicorn 2.1.4, the TH42V-3EALRU1 image, and re-enable
+checkpoint SHA-256 `058944142ea141507583183fd6aeb9ad307b43837ceb982af9c6b425ccb865cf`.
+The runtime outputs are retained externally. These hashes identify the
+reports used here.
+
+| Retained report | SHA-256 |
+| --- | --- |
+| `settle-smoke-01/PASTE_ME.md` | `3d33f8cf4ab7a884481645d271bed05de35a40ac54e559afe6a9da55dc9d2c2f` |
+| `settle-short-01/settle-summary.md` | `126ad6e9eeab03c4285ac659bf27038ca907cb8115b9ee7cc8bc1725ec32f851` |
+| `settle-idle-01/settle-summary.md` | `3996ff09c906d7e2698776a093f09fb4a8f30e1c78d7e378ef519da79c376fb5` |
+
+The five-worker smoke reached all eleven cases. Nine runtime cases hit
+their wall caps before the first NOR commit. Both offline comparisons
+reported incomplete prerequisites. The four receive cases used the cold
+re-enable checkpoint because a warm checkpoint was unavailable. Each
+runtime case that reported a committed bank retained the starting hash
+`1883b61f7b5ccd48cf236b8278c94c02263cbefc732b0a39e461d5521042a4ec`.
+The smoke checks dispatch and checkpoint wiring. The warm-equivalence
+and receive acceptance gates remained open.
+
+| Smoke case | Timing and persistence | Outcome | Wall seconds |
+| --- | --- | --- | ---: |
+| `profile-host` | L1, per operation | Incomplete at cap | 181.81 |
+| `proof-eager` | L1, per operation | Incomplete at cap | 181.52 |
+| `proof-lazy` | L1, lazy | Incomplete at cap | 181.47 |
+| `compare-persistence` | Offline | Both prerequisite proofs incomplete | 0.00 |
+| `warm-stock` | L1, per operation | Incomplete at cap | 182.61 |
+| `warm-fast` | L2 timing-modified, per operation | Incomplete at cap | 182.67 |
+| `compare-warm` | Offline | Both idle prerequisites incomplete | 0.00 |
+| `receive-stock` | L1, per operation | Incomplete at cap | 181.53 |
+| `receive-stock-lazy` | L1, lazy | Incomplete at cap | 181.34 |
+| `receive-fast` | L2 timing-modified, per operation | Incomplete at cap | 181.41 |
+| `receive-fast-lazy` | L2 timing-modified, lazy | Incomplete at cap | 181.34 |
+
+#### Host cost and persistence
+
 The stock ten-minute CTL.MID slice times the original delta encoder,
 buffered flush, fsync and atomic replacement separately. Total
 per-operation persistence also includes file creation, writing and
@@ -1697,8 +1736,9 @@ also matched. The full committed banks reopened from disk had the
 same SHA-256
 `cb9c7083bfef847e0c8d4b80a55612110cb742076c6d7601deae128c35385019`.
 Eager took 534.41 wall seconds and lazy took 504.28, a 1.06× ratio for
-this prefix under concurrent test load. Both cases were still in
-End-of-Body at that point.
+this prefix under concurrent test load. Time inside run calls was
+490.83 and 465.60 seconds, a 1.05× ratio. Both cases were still in
+End-of-Body at the shared operation boundary.
 
 In the 600-second stock CTL.MID profile, 834 operations completed. The
 profiler first exposed a missing host replacement method in its
@@ -1722,6 +1762,8 @@ The ratio depends on how much of the slice is spent committing NOR. The
 paired proof includes the inherited queue wait, and its wall ratio
 does not isolate the cost of host persistence.
 
+#### Paired idle comparison
+
 The warm comparison inventories native directory tables, 76-byte
 file records, file IDs, and declared payloads from both complete
 committed NOR banks. It can attribute the four-byte clock word at
@@ -1730,15 +1772,19 @@ file-row `+4` to the packed-clock code at
 before calling a changed layout timing-derived. Unreadable or unexplained
 differences leave the verdict open.
 
-The paired nine-minute settle slices reached the original storage
-worker with no kick. Both queues initially grew from 23 to 51. At the
-cap, stock had executed 16,276 quanta and 148 NOR operations with
-30 jobs left. Timing-modified settle had executed 16,364 quanta and
-1,438 NOR operations with 29 jobs left. Neither had reached five idle
-queries, so neither snapshot qualified as warm. The bounded-run
-verdict is **STOP** for the warm receive experiments. Native queue processing was the
-remaining bottleneck, and these slices cannot certify timing
-equivalence or the warm MIDI receipts.
+The paired nine-minute settle slices used original status queries and
+sleeps, with no kick. Both queues initially grew from 23 to 51. The
+storage worker then made progress in both cases.
+
+| Idle case | Outcome | Wall seconds | Quanta | NOR operations | Queue at cap | Reclaim at cap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| L1 stock | Incomplete | 540.75 | 16,276 | 148 | 30 | 0 |
+| L2 timing-modified | Incomplete | 541.40 | 16,364 | 1,438 | 29 | 0 |
+
+Neither snapshot reached the five-query idle gate. The bounded-run
+verdict remains **STOP** for the warm receive experiments. Native queue
+processing was the remaining bottleneck. Bank equivalence and warm MIDI
+receipts require completed warm states.
 
 ## Phase 6A static predictions
 

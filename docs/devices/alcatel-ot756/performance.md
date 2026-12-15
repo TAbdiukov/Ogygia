@@ -9,6 +9,59 @@ and acceptance scope. Native work, raw ticks and host elapsed time are
 separate. Physical clock rates, display FPS and real-time pacing require
 independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status](OT756_STATUS.md)
 
+## Home-to-main-menu latency and fast NOR
+
+`--fast-nor` is a diagnostic option in the provider and settle harnesses.
+It expires an eligible pending operation at the original FT17 writer's
+first status poll, then uses the normal completion and durable write path.
+Stock programs take three raw ticks and erases take twenty. Normal
+emulation already accelerates a proved whole-cycle poll while retaining
+those delays. [Stock poll witness](nor-busy-poll-yield.md)
+
+Four alternating-order pairs started from the same idle Home archive
+`native033-final-Home-resaved.ppst` (SHA-256
+`bed0b2bb7b99e7bf5ea86928e6152c4b04266f315b1445f8f0a5bba63d4cd7f9`)
+at revision `ccca2db`. The headless
+[menu measurement](../../../scripts/measure_ot756_menu.py) used the
+saved `counter32768` grid and normal instruction budget of 2,000
+instructions and four raw ticks per epoch. It applied the same Select
+contact at tick 0 and released at tick 2,048. The timing-modified legs
+attached the existing provider hook after identical warmup. Host wall
+time excludes restore, warmup, archive export and desktop presentation.
+
+| Ordered pair | Stock to menu | Fast NOR to menu | Stock to complete LCD | Fast NOR to complete LCD |
+| --- | ---: | ---: | ---: | ---: |
+| Stock, fast | 7.51 s | 8.45 s | 12.10 s | 14.67 s |
+| Fast, stock | 10.50 s | 9.77 s | 16.87 s | 18.56 s |
+| Stock, fast | 8.81 s | 9.29 s | 14.66 s | 15.21 s |
+| Fast, stock | 10.48 s | 9.01 s | 17.17 s | 14.94 s |
+| Median | 9.64 s | 9.15 s | 15.77 s | 15.08 s |
+
+All eight legs published the native menu at 2,240 ticks and reached
+20,480 new pixels by the 3,584-tick measurement endpoint. The final
+CPU, adapter, device state, all 51 saved blobs and LCD hashes matched.
+Zero NOR operations completed, and zero were shortened. Time to first
+menu favored each arm in two pairs. The spread in host timings supplies
+no evidence of a speedup from the NOR flag on this route.
+
+Two matched pairs from the retained `profile-host/last-0.ppst` provider
+checkpoint tested a busy interval. Both legs used 2,000 instructions
+and four raw ticks per epoch and kept the archive's `legacy1024` grid.
+The stop condition was the first returned epoch with at least 128 new
+completions. Stock (L3) reached 128 operations in 128 epochs and 512
+raw ticks, taking 3.54 and 4.97 wall seconds. Timing-modified NOR
+reached 135 operations in nine epochs and 36 raw ticks, taking 2.08
+and 2.64 wall seconds. It shortened 128 programs in each replay.
+The two modes reached different CPU positions and committed bank hashes
+at their respective stop boundaries. This measures time to a storage
+threshold with overshoot in the fast arm. It establishes no completed-file
+or full-state equivalence.
+
+Keep stock timing as the emulator default. The flag cuts host time in
+the sampled busy writer by changing when the guest sees completion.
+The normal Home-to-menu route saw no opportunity to use it.
+[Receive lineages and longer storage controls](speed-ledger.md)
+
 ## Stock NOR profile of the native file importer
 
 The full replay sends the established 3,282-byte `TestPhoto.JPG` from the

@@ -176,4 +176,4 @@ stop or output. Keep firmware, reference C, phone data and captures external.
 | Photo, Video and sound | [Photo](camera.md), [Video](video-camera.md), [image layout](shared-image-widget-layout.md), [sound](sound.md), [offline ringtone anthology](ringtone-anthology.md) |
 | SIM, calls and ports | [SIM](sim-card.md), [SOS and Hands-Free](calls.md), [Infrared](infrared.md), [UART/AT](uart.md), [serial acquisition](uart-dump.md) |
 | Native platform and diagnostics | [Reset](reset-evidence.md), [IRQs](irq-evidence.md), [timers](timer-evidence.md), [native contexts](native-contexts.md), [ROM library](rom-library.md), [debug channel](debug-channel.md), [platform evidence](status-history.md) |
-| Performance and shared contracts | [Performance](performance.md), [device contracts](../../shared/device-contracts.md), [CPU](../../shared/cpu-backend.md), [save states](../../shared/save-states.md) |
+| Performance and shared contracts | [Performance](performance.md), [storage speed ledger](speed-ledger.md), [device contracts](../../shared/device-contracts.md), [CPU](../../shared/cpu-backend.md), [save states](../../shared/save-states.md) |
