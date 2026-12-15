@@ -1,0 +1,55 @@
+# OT-756 named PUT speed ledger
+
+TH42V-3EALRU1. L1 uses legacy yields and stock NOR, L2 uses legacy yields and shortened NOR, and L3 uses instruction-budget and stock NOR. The re-enable archive supplies the original `legacy1024` clock grid in all three provider cases. Wall rates include restore, initial waits and persistence. [Methods and per-run policy audit](openwave-jar-guest-save.md#stage-5d-stock-scheduler-and-storage-cost).
+
+## Observed rates
+
+| Lineage and run | Instructions / ticks | Wall s | NOR operations | Admitted yields | Wall s/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| L1 re-enable cap | 10,000 / 32 | 1,201.02 | 2,113 | 0 | 0.5684 |
+| L2 re-enable cap | 10,000 / 32 | 1,201.03 | 9,862 | 0 | 0.1218 |
+| L2 re-enable completed | 10,000 / 32 | 1,845.39 | 50,162 | 0 | 0.0368 |
+| L3 smoke, first D2 segment | 2,000 / 4 | 295.49 | 6,766 | 6,766 | 0.0437 |
+| L3 D2 cap, cumulative | 2,000 / 4 | 878.09 | 23,315 | 23,315 | 0.0377 |
+| L3 earlier busy-window benchmark | 2,000 / 4 | 1.50 | 64 | unlogged | 0.0234 |
+| L3 JPEG, baseline Home import | 2,000 / 4 | 572 | 11,358 | unlogged | 0.0504 |
+
+## D2. CTL.MID to Melody
+
+Both branches accepted three 64-byte Body calls for factory SHA-256 `b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`. L2 completed at 59,127 quanta, with validator 5, move category 5 and file ID `0x80000674`. Native readback and a reopened NOR bank agreed on `/UD/SOUND/MELO/CTL.MID`. [L2 continuation](java-obex-export.md#timing-modified-continuation).
+
+L3 capped in End-of-Body at 29,097 epochs and 116,388 ticks, with queue 0 and reclaim 3. Both Java counts were zero in both lineages. L3 had zero validator and move visits through the cap. Its partial bank reopened with the recorded hash, and its active relocation footer prevented a settled directory decode. File ID, final path, payload readback and timing/content comparison await completion. [Stock cap and cold evidence](java-obex-export.md#stock-scheduler-replay).
+
+## D3. Halfword programs
+
+| Destination | Folder bytes / link bytes | 305 B scenario | 108,981 B scenario |
+| --- | ---: | ---: | ---: |
+| Inbox staging only | 0 / 0 | 2,477 | 112,783 |
+| HTML | 0 / 0 | 4,721 | 115,027 |
+| Melody | 2,912 / 6,400 | 5,579–9,795 | 115,885–120,101 |
+| Camera | 1,216 / 8,160 | 5,163–9,379 | 115,469–119,685 |
+
+The two scenarios use zero link updates and a representative set of link updates. Direct body floors are 153 and 54,491 programs. The model assumes new names, no inherited jobs or reclamation, and a repeated 2 KiB copy on every body-fragment append. Large-file append cost is unverified. The parent index is 7,104 allocated bytes.
+
+| Control | Model | Observed |
+| --- | ---: | ---: |
+| L3 JPEG parent / picture table / link table / payload | 1,852 / 3,166 / 4,216 / 2,705 | 1,858 / 3,799 / 2,996 / 2,705 |
+| L3 JPEG total | 11,939 | 11,358 |
+| L2 192 B Melody | 5,522–9,738 transfer-only programs | 50,162 operations including inherited work and reclamation |
+
+HTML is the lowest modeled final destination for XHTML, WML, WMLC and WMLSC. For JPA, HTML is cheaper if common reader preparation succeeds for the selected row. Camera is the specialized fallback. Inbox is an internal staging destination. [Model assumptions and stock paths](openwave-jar-guest-save.md#directory-and-program-cost-model).
+
+## D4 and D5
+
+CTL2.MID requires the completed L3 state and a fresh output folder. Its incremental time and count remain unresolved. The L3 deferred-persistence pairing was optional and has no result.
+
+## Resume the stock control
+
+Set `OT756_FIRMWARE` to the external firmware image and run from the repo root with `src` on `PYTHONPATH`. Use the original re-enable archive and the saved L3 output directory.
+
+```text
+python scripts/audit_ot756_provider_receive.py provider REENABLE.ppst MIDI_L3 --directory Melody --epoch-policy runtime-default --resume --seconds 900
+python scripts/audit_ot756_provider_receive.py provider MIDI_L3/finished.ppst MIDI2_L3 --directory Melody --epoch-policy runtime-default --filename CTL2.MID --seconds 900
+```
+
+**PROCEED-L3** — The stock scheduler is runnable and makes durable progress. Native reclamation keeps End-of-Body waiting after the queue drains.

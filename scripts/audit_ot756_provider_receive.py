@@ -7,11 +7,13 @@ import json
 import os
 from pathlib import Path
 from struct import pack, unpack_from
-from time import perf_counter
+from time import perf_counter, sleep
+from types import SimpleNamespace
 
 from audit_ot756_obex_put import archive_fixture
+from ot756_campaign.epoch_policy import EPOCH_POLICIES, lineage, select_epoch_policy
 from ot756.file_transfer import CLOSE, FLUSH_QUERY, LOOKUP, OPEN, READ, SLEEP, WRITE
-from ot756.flash import BANK_SIZE, SECTOR_SIZE
+from ot756.flash import BANK_SIZE, SECTOR_SIZE, NorFlash
 from ot756.machine import OT756Machine
 from ot756.nor_byte_tail import COPY_BASE, COPY_RAW, COPY_SIZE
 from ot756.profile import OT756Profile
@@ -24,8 +26,11 @@ PROVIDER = 0x033A9EAC
 TARGET = 0x033AA178
 TCB_CURRENT = 0x2D30
 GUI = 0x03E3D585
-QUANTUM = 10000
 FILE_MODE = 0x700
+HEARTBEAT_SECONDS = 60
+FACTORY_MIDI_SHA = "b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c"
+QUEUE_POINTER, QUEUE_COUNT, RECLAIM = 0x03161594, 0x1C, 0x031615B8
+WORKER = 0x1DFC
 PUT, PUT_WRITE, PUT_CLOSE = 0x02EF511A, 0x02EF54AE, 0x02EF5528
 POLL = 0x0003C708
 IDLE_RETURN = (0x03B7FCA6, 0x03B7FCAA, 0x03B8057C, 0x03B80582, 0x03B5D59E)
@@ -47,6 +52,18 @@ def digest(data):
 
 def emit(message):
     print(json.dumps(message), flush=True)
+
+
+def replace_checkpoint(source, target):
+    # On Windows a concurrent reader can temporarily prevent an atomic replace.
+    for attempt in range(10):
+        try:
+            source.replace(target)
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32) or attempt == 9:
+                raise
+            sleep(0.05)
 
 
 def committed_files(machine, paths, payload=None):
@@ -95,16 +112,31 @@ class Audit:
         self.state_file = args.out / "checkpoint.json"
         self.checkpoint = args.out / checkpoint_name
         self.cursor = 0
+        self.epoch_selection = getattr(args, "epoch_policy", "checkpoint")
+        self.filename = getattr(args, "filename", "CTL.MID")
         inputs = dict(snapshot=digest(args.snapshot.read_bytes()), case=args.case,
-                      directory=args.directory, fast_nor=args.fast_nor, omit_type=args.omit_type)
+                      directory=args.directory, fast_nor=args.fast_nor, omit_type=args.omit_type,
+                      epoch_policy=self.epoch_selection, filename=self.filename)
         if args.resume:
-            self.state = json.loads(self.state_file.read_text(encoding="utf8"))
-            checkpoint_inputs = {"omit_type": False, **self.state["inputs"]}
-            if checkpoint_inputs != inputs or self.state["checkpoint_sha"] != digest(self.checkpoint.read_bytes()):
+            self.state = json.loads(self.state_file.read_text(encoding="utf8")) if self.state_file.is_file() else {}
+            saved_sha = digest(self.checkpoint.read_bytes())
+            staged = self.state_file.with_name("next.json")
+            recover_receipt = self.state.get("checkpoint_sha") != saved_sha and staged.is_file()
+            if recover_receipt:
+                # The archive was published before the matching receipt.
+                candidate = json.loads(staged.read_text(encoding="utf8"))
+                if candidate["checkpoint_sha"] == saved_sha:
+                    self.state = candidate
+            checkpoint_inputs = {"omit_type": False, "epoch_policy": "checkpoint",
+                                 "filename": "CTL.MID", **self.state.get("inputs", {})}
+            if checkpoint_inputs != inputs or self.state.get("checkpoint_sha") != saved_sha:
                 raise ValueError("Checkpoint, input snapshot or run settings differ")
+            if recover_receipt:
+                replace_checkpoint(staged, self.state_file)
         else:
             args.out.mkdir(parents=True, exist_ok=existing_out)
         profile = OT756Profile(**json.loads(args.snapshot.with_suffix(".json").read_text())["profile"])
+        continuation, (self.quantum, self.device_ticks) = select_epoch_policy(profile, self.epoch_selection)
         firmware = Path(os.environ["OT756_FIRMWARE"])
         backing = args.out / (backing_name or "scratch.nv")
         if backing_name is None and args.resume and backing.exists():
@@ -112,9 +144,13 @@ class Audit:
             backing = args.out / f"resume-{self.state['segments']}.nv"
             if backing.exists():
                 raise ValueError("Resume backing already exists")
-        self.m = load_state(OT756Machine(firmware, profile, output=args.out, nvram=backing,
+        self.m = load_state(OT756Machine(firmware, continuation if args.resume else profile,
+                                         output=args.out, nvram=backing,
                                          sim_inserted=True, audio_config={"enabled": False}),
                             self.checkpoint if args.resume else args.snapshot)
+        self.m.profile = continuation
+        self.epoch_policy = continuation.virtual_epoch_policy
+        self.clock_grid = continuation.virtual_frame_timebase
         if self.m.flash.path != backing:
             raise ValueError("Restore changed the disposable backing")
         if not args.resume:
@@ -130,7 +166,8 @@ class Audit:
                               original=export_context(cpu.save(), cpu), active=None, calls=[],
                               visits={}, time={}, samples={}, native_events=[], shortened={},
                               quanta=0, scheduler_seconds=0, segments=0,
-                              first_nor=self.m.flash.completed_operations,
+                              first_nor=self.m.flash.completed_operations, first_epoch=self.m.quanta,
+                              first_ticks=self.m.flash.elapsed_ticks,
                               original_directory=self.m.u32(PROVIDER))
         self.state["segments"] += 1
         self.wall_before = self.state.get("saved_wall_seconds", 0)
@@ -142,6 +179,21 @@ class Audit:
         self.times = Counter(self.state["time"])
         self.samples = Counter(self.state["samples"])
         self.shortened = Counter(self.state["shortened"])
+        self.yields = Counter(self.state.get("nor_yield_owners", {}))
+        # Count accepted polls after the original witness has made its decision.
+        if self.epoch_policy == "instruction-budget":
+            witness = self.m.flash_execute._poll_witness
+            original_observe = witness.observe
+
+            def count_yield(view, address, width):
+                admitted = original_observe(view, address, width)
+                if admitted:
+                    tcb = self.m.u32(TCB_CURRENT)
+                    mode = self.m.cpu.reg(6)
+                    self.yields[f"{tcb:04X}/R6={mode}"] += 1
+                return admitted
+
+            witness.observe = count_yield
         for address in (self.stop, *WATCH):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe, begin=address, end=address)
         if args.fast_nor:
@@ -149,6 +201,26 @@ class Audit:
             if self.m.read(COPY_BASE, COPY_SIZE) != copied:
                 raise ValueError("Snapshot NOR poll code differs from the original copied writer")
             self.m.uc.hook_add(UC_HOOK_CODE, self.finish_nor, begin=POLL, end=POLL)
+
+    def policy_receipt(self):
+        m = self.m
+        stack = m.u32(WORKER + 0x18)
+        return dict(epoch_selection=self.epoch_selection, epoch_policy=self.epoch_policy,
+                    lineage=lineage(self.epoch_policy, (self.quantum, self.device_ticks), self.args.fast_nor),
+                    clock_grid=self.clock_grid, instructions_per_epoch=self.quantum,
+                    ticks_per_epoch=self.device_ticks, nor_yields=self.yields.total(),
+                    nor_yield_owners=dict(self.yields), worker0x1dfc=dict(
+                        stack_base=stack, stack_size=m.u32(WORKER + 0x1C),
+                        entry=m.u32(stack) if stack else None,
+                        copied_writer_matches=m.read(COPY_BASE, COPY_SIZE)
+                        == m.firmware.data[COPY_RAW:COPY_RAW + COPY_SIZE]))
+
+    def storage_progress(self):
+        m = self.m
+        handle = m.u32(QUEUE_POINTER)
+        return dict(nor_operations=m.flash.completed_operations - self.state["first_nor"],
+                    native_queue=int.from_bytes(m.read(handle + QUEUE_COUNT, 2), "little") if handle else None,
+                    reclaim=m.read(RECLAIM, 1)[0], nor_yields=self.yields.total())
 
     def finish_nor(self, uc, address, width, data):
         flash = self.m.flash
@@ -182,21 +254,22 @@ class Audit:
                      operand=self.m.cpu.reg(3 if event == "close_validator" else 1)))
 
     def checkpoint_now(self):
-        self.state.update(visits=self.visits, samples=self.samples, time=self.times, shortened=self.shortened)
+        self.state.update(visits=self.visits, samples=self.samples, time=self.times, shortened=self.shortened,
+                          nor_yield_owners=self.yields)
         next_file = self.checkpoint.with_name("next.ppst")
         save_state(self.m, next_file)
         self.state["checkpoint_sha"] = digest(next_file.read_bytes())
         self.state["saved_wall_seconds"] = self.wall_before + perf_counter() - self.started
-        next_file.replace(self.checkpoint)
         next_state = self.state_file.with_name("next.json")
         next_state.write_text(json.dumps(self.state), encoding="utf8")
-        next_state.replace(self.state_file)
+        replace_checkpoint(next_file, self.checkpoint)
+        replace_checkpoint(next_state, self.state_file)
         self.last_checkpoint = perf_counter()
 
     def run_quantum(self):
         m = self.m
         before = perf_counter()
-        result = m.run(1, quantum=QUANTUM, device_ticks=32)
+        result = m.run(1, quantum=self.quantum, device_ticks=self.device_ticks)
         duration = perf_counter() - before
         pc = m.cpu.reg(15)
         if POLL <= pc <= 0x3C776:
@@ -215,11 +288,13 @@ class Audit:
 
     def wait_after_quantum(self, name):
         now = perf_counter()
-        if now - self.last_progress >= 30:
-            emit(dict(active=name, quanta=self.state["quanta"], pc=f"{self.m.cpu.reg(15):08X}",
+        if now - self.last_progress >= HEARTBEAT_SECONDS:
+            emit(dict(active=name, lineage=lineage(self.epoch_policy, (self.quantum, self.device_ticks),
+                                                  self.args.fast_nor),
+                      wall_seconds=self.wall_before + now - self.started,
+                      quanta=self.state["quanta"], pc=f"{self.m.cpu.reg(15):08X}",
                       tcb=f"{self.m.u32(TCB_CURRENT):04X}",
-                      nor_operations=self.m.flash.completed_operations - self.state["first_nor"],
-                      shortened=self.shortened))
+                      shortened=self.shortened, **self.storage_progress()))
             self.last_progress = now
         if now - self.started >= self.args.seconds + 5:
             raise RuntimeError(f"{name} did not reach a checkpoint boundary after the wall cap")
@@ -239,6 +314,8 @@ class Audit:
                 raise ValueError("Checkpoint call order changed")
             return record["return"], [bytes.fromhex(value) for value in record["read"]]
         if state["active"] is None:
+            if m.pending is None and perf_counter() - self.started >= self.args.seconds:
+                raise TimeLimit(name)
             if m.u32(TCB_CURRENT) != state["owner"]:
                 raise ValueError("Call would start on another task's stack")
             for pointer, value in writes:
@@ -319,7 +396,7 @@ class Audit:
         if directory is None:
             raise ValueError(f"The initialized provider has no writable {self.args.directory} record")
         api_status = (PROVIDER + 4, 1)
-        filename, mime = b"CTL.MID\0", b"audio/midi\0"
+        filename, mime = self.filename.encode("ascii") + b"\0", b"audio/midi\0"
         type_pointer, type_size = (0, 0) if self.args.omit_type else (s + 0x50, len(mime))
         opened, [status] = self.invoke("named-put", PUT, PROVIDER, s, len(filename), type_pointer,
                                        type_size, len(payload),
@@ -339,9 +416,10 @@ class Audit:
         if status != b"\x20":
             raise ValueError(f"Provider completion status {status.hex()}")
         self.drain("provider-drain")
-        identifier = self.read_file("provider-readback", folder + "/CTL.MID", payload)
+        destination = folder + "/" + self.filename
+        identifier = self.read_file("provider-readback", destination, payload)
         self.drain("readback-drain")
-        return dict(directory=directory, destination=folder + "/CTL.MID", file_id=identifier)
+        return dict(directory=directory, destination=destination, file_id=identifier)
 
     def copy(self, payload):
         s = self.scratch
@@ -396,10 +474,11 @@ class Audit:
     def run(self):
         payload = archive_fixture() if self.args.case == "copy" else next(
             row["payload"] for row in _factory_sounds(self.m.firmware.data) if row["name"].lower() == "tada.mid")
-        if self.args.case == "provider" and (len(payload) != 192 or payload[:4] != b"MThd"):
+        if self.args.case == "provider" and (len(payload) != 192 or digest(payload) != FACTORY_MIDI_SHA):
             raise ValueError("Unexpected factory MIDI control")
         start = perf_counter()
-        emit(dict(start=self.args.case, fast_nor=self.args.fast_nor, restore_seconds=start - self.started))
+        emit(dict(start=self.args.case, fast_nor=self.args.fast_nor, restore_seconds=start - self.started,
+                  **self.policy_receipt()))
         status = "passed"
         detail = {}
         records = {}
@@ -412,6 +491,21 @@ class Audit:
             self.m.cpu.restore(import_context(self.m.cpu, self.state["original"]))
             paths = [detail[key] for key in ("source", "destination") if key in detail]
             committed_sha, records = committed_files(self.m, paths, payload)
+            if self.args.case == "provider":
+                # Verify the disposable disk backing through a fresh NOR owner,
+                # with no RAM, CPU snapshot or live flash sectors from the run.
+                backing = self.m.flash.path
+                cold = NorFlash(self.m.firmware.data, backing, read_only=True)
+                cold_sha, cold_records = committed_files(
+                    SimpleNamespace(firmware=self.m.firmware, flash=cold), paths, payload)
+                if (cold_sha, cold_records) != (committed_sha, records):
+                    raise ValueError("Fresh NOR backing read differs from the live committed image")
+                final = self.args.out / "finished.ppst"
+                save_state(self.m, final)
+                final.with_suffix(".json").write_text(json.dumps({"profile": self.m.profile.snapshot()},
+                    indent=2) + "\n", encoding="utf8")
+                detail.update(cold_backing=backing.name, cold_nor_readback_sha256=digest(payload),
+                              finished_snapshot=final.name)
         except TimeLimit as error:
             status, detail = "capped", {"blocked_call": str(error)}
             if self.args.case == "provider":
@@ -427,13 +521,17 @@ class Audit:
                        bytes=len(payload), sha256=digest(payload), wall_seconds=self.wall_before + segment_wall,
                        segment_wall_seconds=segment_wall,
                        quanta=self.state["quanta"], scheduler_seconds=self.state["scheduler_seconds"],
+                       native_epochs=m.quanta - self.state["first_epoch"] if "first_epoch" in self.state else None,
+                       elapsed_nor_ticks=m.flash.elapsed_ticks - self.state["first_ticks"]
+                       if "first_ticks" in self.state else None,
                        quanta_per_second=self.state["quanta"] / max(1e-9, self.state["scheduler_seconds"]),
                        native_events=self.state["native_events"], calls=self.state["calls"],
                        visits={event: self.visits[event] for event in WATCH.values()},
                        shortened_operations=self.shortened, final_pc=f"{m.cpu.reg(15):08X}",
                        committed_nor_sha256=committed_sha, directory_records=records,
-                       nor_operations=m.flash.completed_operations - self.state["first_nor"],
+                       **self.policy_receipt(),
                        samples=[(key, self.samples[key], seconds) for key, seconds in self.times.most_common()])
+        receipt.update(self.storage_progress())
         (self.args.out / "results.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf8")
         emit({key: value for key, value in receipt.items() if key not in ("calls", "samples", "directory_records")})
         return 0 if status == "passed" else 2 if status == "capped" else 1
@@ -447,11 +545,25 @@ def main():
     parser.add_argument("--directory", choices=DIRECTORIES, default="Melody")
     parser.add_argument("--seconds", type=int, default=600)
     parser.add_argument("--fast-nor", action="store_true")
+    parser.add_argument("--epoch-policy", choices=EPOCH_POLICIES, default="checkpoint")
+    parser.add_argument("--filename", choices=("CTL.MID", "CTL2.MID"), default="CTL.MID")
+    parser.add_argument("--plan", action="store_true", help="Print the selected schedule without running firmware")
     parser.add_argument("--omit-type", action="store_true", help="Omit the OBEX Type field")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.seconds <= 3600 or args.resume and args.case != "provider":
         parser.error("Use a wall budget of 1–3600 seconds and resume only a provider run")
+    if args.filename != "CTL.MID" and args.case != "provider":
+        parser.error("Select a MIDI filename only for provider receives")
+    if args.plan:
+        profile = OT756Profile(**json.loads(args.snapshot.with_suffix(".json").read_text())["profile"])
+        continuation, (quantum, ticks) = select_epoch_policy(profile, args.epoch_policy)
+        emit(dict(case=args.case, filename=args.filename, directory=args.directory,
+                  snapshot=str(args.snapshot), epoch_policy=continuation.virtual_epoch_policy,
+                  lineage=lineage(continuation.virtual_epoch_policy, (quantum, ticks), args.fast_nor),
+                  clock_grid=continuation.virtual_frame_timebase, instructions_per_epoch=quantum,
+                  ticks_per_epoch=ticks, fast_nor=args.fast_nor, seconds=args.seconds, resume=args.resume))
+        return 0
     return Audit(args).run()
 
 

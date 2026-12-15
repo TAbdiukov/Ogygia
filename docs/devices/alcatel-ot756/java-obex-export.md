@@ -580,13 +580,46 @@ committed Inbox directory had zero rows named `CTL.MID`. The lower
 8 MiB NOR bank reconstructed from disk had SHA-256
 `8912eaa348ddd98965d5f192774523326ee5b23440e5c5f78eb86c28411a09ae`.
 
-The continuation took 644.46 wall seconds and 28,675 quanta
+The L2 continuation took 644.46 wall seconds and 28,675 quanta
 (45.18 quanta/s measured inside run calls). Across the two segments the
 timing-modified run took 1,845.39 wall seconds and 59,127 quanta
 (33.01 quanta/s), with 50,162 NOR operations. The validator and move
 each ran once. The Java archive handler at `0x03EC6FC0` and the Java
-notification at `0x03B025BC` each had zero visits. Stock completion
-remains unverified.
+notification at `0x03B025BC` each had zero visits.
+
+### Stock scheduler replay
+
+Stage 5D replayed the same factory control, including its Name and Type
+and the three accepted Body writes, under L3. It kept stock NOR timing
+and enabled the 2,000-instruction, four-tick instruction budget after
+restoring the re-enable archive. The first five minutes reached 6,766
+operations and yielded on every operation. In the continuation the
+queue reached zero while reclamation was still active (state 3). A zero
+queue is insufficient for the native close to finish. The first such
+sample had 11,970 operations. The cumulative cap arrived at 878.09 s,
+29,097 epochs and 23,315 operations with the same queue and reclaim
+state. Both Java visit counters and both validator/move counters were
+zero. The first four call journal entries equal the completed L2
+journal. The final file readback is still unverified.
+[Stage 5D comparison](speed-ledger.md#d2-ctlmid-to-melody).
+
+The partial L3 bank reopened from disk with SHA-256
+`e495dd9fb4b19ae943d20e64f6bb3d87df2659bf5d64e19b7d6468ac97f7fbce`.
+Physical sector 0's footer changed from `ffffffffffffffff` in the
+re-enable checkpoint to `fefffffffffff0f0`. The bounded committed
+directory parser rejects this active relocation footer. The file ID,
+final directory records, final path, and cold file hash remain open.
+Classifying content and timing differences requires two completed
+receives. The matching L3 checkpoint archive has SHA-256
+`cd6b976a00760a864eea64098fa7f9ad7e8ba1af3ba50e2433cfba2e85877883`.
+
+The eligible archive candidates still are XHTML, WML, WMLC, WMLSC and
+JPA after successful common reader preparation. The committed input
+has no live HTML table, which makes HTML the lowest modeled final
+destination. For JPA, Camera passes the specialized category gate, and
+HTML's unconditional category gate leaves the reader preparation and
+final archive readback open. Named PUT to Inbox is the common temporary
+step. [Record sizes and forecast](openwave-jar-guest-save.md#directory-and-program-cost-model).
 
 ### What lets the storage queue advance
 

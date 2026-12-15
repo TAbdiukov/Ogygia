@@ -1355,10 +1355,11 @@ records the initial table and directory evidence.
 
 ### Timing method
 
-The diagnostic uses one `Machine.run` quantum at a time with an allowance of
-10,000 instructions and 32 virtual device ticks. It retains the checkpoint's
-legacy-yields epoch policy. A copy import can end the quantum at its
-continuation. For the path under test, `0x0001611E` calls the byte-copy
+The original Phase 5 runs used one `Machine.run` quantum at a time with an
+allowance of 10,000 instructions and 32 virtual device ticks. They retained
+the checkpoint's legacy-yields epoch policy. Stage 5D replays named PUT
+with the current runtime budget and stock NOR. A copy import can end the
+quantum at its continuation. The path under test uses `0x0001611E` to call the byte-copy
 veneer at `0x00010E8C` and resumes at `0x00016122`. Quanta ending there
 sample the import boundary and charge the wall time of the entire quantum.
 They include dispatch and device-epoch overhead. Kernel idle samples use
@@ -1453,7 +1454,7 @@ NOR backing each produced the exact 192-byte factory MIDI at
 `/UD/SOUND/MELO/CTL.MID`. The continuation took 644.46 wall seconds.
 The original 305-byte copy comparison remains open.
 
-1. Resume the stock Melody checkpoint inside `0x02EF5528` with
+1. Resume the L3 stock Melody checkpoint inside `0x02EF5528` with
    `CTL.MID` already accepted. Observe whether the queue reaches zero at
    `0x03B35174`, whether the wait at `0x03B30D42` retires, and whether
    `0x03C365D8` accepts selector 5 and `0x03C43D84` moves the same
@@ -1469,6 +1470,153 @@ The original 305-byte copy comparison remains open.
    Observe the stock provider calls, final wire response and committed
    readback. That would extend the direct-provider evidence to the
    transport path.
+
+### Stage 5D stock scheduler and storage cost
+
+The original provider script supplied `quantum=10000, device_ticks=32`
+per call. The historical re-enable profile omits the epoch policy and
+therefore restores `legacy-yields`. With that policy the emulator skips
+the whole-cycle witness, so the eligible count and the admitted count
+were both zero for each established L1/L2 run. The old receipts did not
+have yield counters. `--fast-nor` controls a separate first-poll diagnostic.
+
+| Retained receipt | Lineage | Quanta | NOR operations | Wall s/op |
+| --- | --- | ---: | ---: | ---: |
+| `provider-reenable-stock` | L1 | 9,450 | 2,113 | 0.5684 |
+| `provider-reenable-fast` | L2 | 30,452 | 9,862 | 0.1218 |
+| `provider-reenable-fast-completion` | L2 | 59,127 | 50,162 | 0.0368 |
+| `provider-fast-02` activation | L2 | 49,815 | 27,941 | 0.0782 using 2,183.9 s across both segments |
+| `copy-fast-03` | L2 | 25,499 | 6,983 | 0.1289 |
+| `copy-fast-observe` | L2 | 5,600 | 320 | 0.5631 |
+| `copy-stock-observe` | L1 | 5,638 | 78 | 3.0853 |
+| `copy-stock-01` | L1 | 229 | 0 | — |
+| `copy-trace-False` / `copy-trace-True` | Stock NOR, epoch settings unverified | 229 / 211 | 0 / 0 | — |
+| `settle-idle-01/warm-stock` | L1 | 16,276 | 148 | 3.6537 |
+| `settle-idle-01/warm-fast` | L2 | 16,364 | 1,438 | 0.3765 |
+| `settle-interrupt-01/warm-stock` | L1 | 460 | 0 | — |
+| `settle-native-wait-01/warm-stock` | L1 | 17,593 | 1,172 | 0.3075 |
+| `settle-short-01/profile-host` | L1 | 7,761 | 834 | 0.7208 |
+| `settle-short-01/proof-eager` | L1 | 6,934 | 128 | 4.1751 |
+| `settle-short-01/proof-lazy` | L1 | 6,934 | 128 | 3.9397 |
+| `settle-smoke-01` stock cases | L1 | 2,456–3,009 | 0 each | — |
+| `settle-smoke-01` fast cases | L2 | 2,350–3,094 | 0 each | — |
+
+`copy-fast-limit` and `copy-stock-03` retain backing files without run
+receipts. The Inbox guard rejected directory selection before entering
+the guest. The campaign's file comparisons are offline. The activation
+receipt's wall field is shorter than its accumulated scheduler time, so
+the table uses the separately recorded two-segment wall interval. A rate
+at a cap describes the work reached and includes pre-write wall time.
+
+`--epoch-policy runtime-default` restores the input under its saved
+profile and selects 2,000 instructions, 4 ticks and `instruction-budget`
+for continuation. It retains the archive's `legacy1024` grid, existing
+deadlines and peripheral policy. `--epoch-policy checkpoint` keeps the
+original diagnostic schedule by default. In the campaign the fast NOR
+reference cases keep that schedule when the stock cases use L3. The
+schedule and admitted counts are included in resumable receipts.
+
+The re-enable worker at TCB `0x1DFC` has stack base `0x0314DB38`, size
+`0x3E8` and Thumb entry `0x03B6EFBD`. The copied writer at `0x0003C418`
+matches the ROM slice. The 295.49 s smoke reached 12,065 epochs, 48,260
+ticks and 6,766 stock NOR operations. The witness admitted 770 yields in
+mode 1 and 5,996 in mode 2, all on `0x1DFC`. Mode 0 remains covered by
+the original short equivalence proof. At the smoke cap the queue held 18
+jobs and reclaim was 0. [Witness conditions and baseline](nor-busy-poll-yield.md#storage-hook-cost).
+
+The L3 continuation capped inside End-of-Body after 878.09 cumulative
+wall seconds and 23,315 stock NOR operations. Worker `0x1DFC` admitted
+1,098 mode-1 and 10,264 mode-2 yields. Main `0x1FFC` admitted another
+82 and 11,871, respectively. The measured run includes time alongside
+verification work. At least 11,345 additional operations completed
+after the first sample with queue 0 and reclaim 3.
+
+During the continuation a live receipt read collided with Windows'
+checkpoint replace. The staged receipt already matched the published
+archive SHA-256, and the audit resumed from that pair. The harness now
+retries transient Windows replacement failures and validates a staged
+receipt against the archive before recovering it.
+[Final cap and resume commands](speed-ledger.md).
+
+#### Directory and program cost model
+
+The [read-only estimator](../../../scripts/ot756_campaign/storage_cost.py)
+overlays the committed archive sectors on the original image. The re-enable
+input bank SHA-256 is
+`1883b61f7b5ccd48cf236b8278c94c02263cbefc732b0a39e461d5521042a4ec`.
+Logical 679 allocates 7,104 bytes in 2,048, 2,048, 1,792, 736 and 480-byte
+extents, plus a 64-byte extent list. Each parent occupies 92 bytes,
+with the table reference at +0 and the row count at +26. Each child
+occupies 76 bytes.
+
+| Path | Logical | Rows | Allocated bytes | Extents in order | Extent list bytes |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `/UD/INBOX` | 711 | 0 | 0 | No live record | 0 |
+| `/UD/HTML` | 710 | 0 | 0 | No live record | 0 |
+| `/UD/SOUND/MELO` | 733 | 36 | 2,912 | 2,048 / 384 / 480 | 32 |
+| `/UD/SOUND/LINK` | 732 | 78 | 6,400 | 2,048 / 2,048 / 768 / 608 / 608 / 320 | 64 |
+| `/UD/PHO/CAM` | 723 | 7 | 1,216 | 1,216 | 0 |
+| `/UD/PHO/IMA` | 727 | 41 | 3,296 | 2,048 / 992 / 256 | 32 |
+| `/UD/PHO/LINK` | 728 | 106 | 8,160 | 2,048 / 2,048 / 2,048 / 1,760 / 256 | 32 |
+
+For a new name, the create at `0x03C43648` accounts for two distinct
+logical metadata records, the parent index and the Inbox table. Body
+write adds one logical payload record, across as many physical fragments
+as needed. Cross-directory rename `0x03B306F2` budgets three metadata
+records, the parent index and both file tables. It uses a 92-byte parent
+write at `0x03B309F4–0x03B30A0A` on the allocation branch and reads or
+writes 76-byte table entries around `0x03B30ADE–0x03B30B2E`. The model
+keeps the payload identity on rename. Optional link work at
+`0x03C44128–0x03C44136` can add another table. On the cleanup branch,
+`0x03C439F8 → 0x03B318F4 → 0x03B315BC` updates the parent and folder
+table and retires the payload if allocated. At most two metadata records
+plus the payload are involved in the modeled Inbox deletion, with no link
+record. These counts describe distinct logical objects. The exact request
+sequence, including whether an empty source table can be retired with
+fewer programs, requires a write-attributed run.
+
+The scenario charges two parent updates and three file-table replacements
+plus two in-place halfword pairs for staging and close, as in the JPEG.
+It budgets one parent update and one table replacement per side of a
+cross-directory move, using the live fragments that span each parent row
+and the largest existing file-table fragment for a representative rewrite.
+It charges 30 bookkeeping programs per such rewrite. The optional link
+case budgets two jobs touching two fragments each. The payload floor is
+the size rounded up to a halfword. The scenario adds eight bookkeeping
+programs on its first 2 KiB job, then a 2 KiB copy and 32 bookkeeping
+programs on every append. Body buffering, repeated list growth, shared
+fragments and reclamation can move the measured total outside this scenario.
+
+Applied to the L3 JPEG record sizes and observed job structure, these
+assumptions predict 11,939 against 11,358. The link allowance is high by
+1,220 programs and the file-table allowance is low by 633. The payload
+estimate uses the measured second-fragment copy. The large-archive append
+assumption remains unverified. The L2 Melody total exceeds the
+5,522–9,738 program estimates by 40,424–44,640 operations. The starting
+queue held 23 jobs and the completed L2 run went through reclaim state 3.
+Background writes and reclamation are the simplest explanation for the
+gap. Repeated replacements or link work specific to this receive could
+also contribute. The total cannot identify the per-file share.
+[Estimates by destination](speed-ledger.md#d3-halfword-programs).
+
+#### Stage 5D open questions
+
+1. Finish L3 at `0x02EF5528` with the original CTL.MID and Melody
+   selection. Observe the selector-5 native check, category-5 move, both
+   Java visit counts, EOF and the cold backing SHA-256. Compare the two
+   completed banks with [the receipt comparator](../../../scripts/ot756_campaign/compare_receive.py).
+   A proved change solely at file-row +4 is timing-derived. A changed
+   file ID, payload or unclassified live row is recorded independently.
+2. Use L3's resulting `finished.ppst` and factory CTL2.MID in another
+   Melody PUT at `0x02EF511A`. Compare distinct worker requests at
+   `0x03B6F108`, operations and wall time with CTL.MID. A smaller
+   queue or shorter reclaim interval would help identify a one-time cost.
+3. Use selector 43, 44, 45, 46 or 30 at `0x03C365D8` with the full
+   archive fixtures and the stock directory row. Observe whether common
+   reader preparation succeeds, the basename survives the move, both
+   Java visit counts remain zero and the exact bytes survive cold reload.
+   Attribute the storage requests by logical ID and reclaim state to
+   test the folder and large-body predictions.
 
 ### Reproduction
 

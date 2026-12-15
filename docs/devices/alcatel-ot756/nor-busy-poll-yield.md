@@ -96,9 +96,24 @@ version, with the order reversed on alternating pairs.
 For each policy, the two versions matched the full CPU and adapter state,
 device graph, all 49 archive blobs and the durable NOR delta byte for byte.
 The archive creation time differed. The host timings cover this write interval
-and its durable commits.
+and its durable commits. The 2,000/4 stock row is L3 at 0.0234 s per
+operation after the change. The 10,000/32 legacy stock row is L1 at
+0.0792 s per operation. The 10,000/32 instruction-budget row is a
+separate schedule outside L1–L3. The benchmark did not log admitted
+yields as a separate counter.
 
-A separate replay resumed the timing-modified MIDI checkpoint and completed
+The Stage 5D provider smoke began earlier, at the original IrDA re-enable
+checkpoint. It admitted 6,766 yields over 6,766 stock operations in
+295.49 s, including restore and the initial wait. Modes 1 and 2 ran on
+`0x1DFC`. The continuation also admitted polls on the already verified
+Main TCB `0x1FFC` while the write queue was empty and native reclamation
+was active. The cumulative L3 cap was 878.09 s for 23,315 operations
+and 23,315 admitted yields, or 0.0377 s per operation. The native close
+was still waiting on reclamation. These observations include the
+normal per-operation durable commit path.
+[Stage 5D rates and cap](speed-ledger.md#observed-rates).
+
+A separate L2 replay resumed the timing-modified MIDI checkpoint and completed
 the native close and move. The 192 committed bytes at `/UD/SOUND/MELO/CTL.MID`
 matched the factory SHA-256
 `b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.

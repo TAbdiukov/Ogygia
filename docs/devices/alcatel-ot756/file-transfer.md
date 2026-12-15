@@ -235,6 +235,14 @@ They ran alongside other work, and the detailed replay includes extra
 native copy observers.
 [Host-side NOR validation cost](nor-busy-poll-yield.md#live-storage-proof-cost)
 
+Both JPEG replays are L3 and start with an empty native queue. Named OBEX
+PUT stages in Inbox and can then update another folder and Album links.
+The cold re-enable checkpoint already has pending work and later enters
+reclaim state 3 while End-of-Body is still running. The 50,162-operation
+L2 MIDI receipt measures that entire interval. The JPEG trace attributes
+its 11,358 programs to one import and establishes how much an individual
+metadata update can amplify. [Named PUT folder costs and controls](speed-ledger.md#d3-halfword-programs).
+
 <a id="storage-contention-before-the-first-byte-19-november-2026"></a>
 <a id="idle-wake-and-storage-progress-18-november-2026"></a>
 

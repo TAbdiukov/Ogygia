@@ -31,6 +31,7 @@ sys.path[:0] = [str(REPO / "src"), str(REPO / "scripts")]
 
 import unicorn
 from audit_ot756_provider_receive import Audit, PROVIDER, committed_files, digest
+from ot756_campaign.epoch_policy import EPOCH_POLICIES
 from ot756 import flash
 from ot756.firmware import validate_image
 from ot756.sound_inspection import DIRECTORY_BLOCK, _Volume, _factory_sounds
@@ -253,6 +254,7 @@ class CampaignAudit(Audit):
             raise ValueError("Unexpected checkpoint filename")
         base_args = Namespace(snapshot=source, out=self.output, resume=resume, case="provider",
                               directory="Melody", fast_nor=case.fast, omit_type=False,
+                              epoch_policy="checkpoint" if case.fast else args.epoch_policy,
                               seconds=SMOKE_SECONDS if args.mode == "smoke" else args.segment_seconds)
         # Restoring replaces guest NOR from the archive even when an interrupted
         # segment previously used this disposable backing slot.
@@ -308,7 +310,7 @@ class CampaignAudit(Audit):
                     calls=self.state["calls"], native_events=self.state["native_events"],
                     call_count=len(self.state["calls"]), visits=dict(self.visits),
                     persist_seconds=dict(self.profile_cost.seconds), persist_writes=self.profile_cost.writes,
-                    **detail)
+                    **self.policy_receipt(), **detail)
 
     @property
     def nor_operations(self):
@@ -332,6 +334,7 @@ class CampaignAudit(Audit):
                           saved_wall_seconds=self.wall_before + perf_counter() - self.started,
                           visits=dict(self.visits), samples=dict(self.samples), time=dict(self.times),
                           shortened=dict(self.shortened), pcs=dict(self.pcs), worker_events=dict(self.worker_events),
+                          nor_yield_owners=dict(self.yields),
                           persist_seconds=dict(self.profile_cost.seconds), persist_writes=self.profile_cost.writes)
         write_json(self.state_file, self.state)
         self.checkpoint = snapshot
@@ -353,7 +356,7 @@ class CampaignAudit(Audit):
         if now - self.last_progress >= HEARTBEAT_SECONDS:
             row = self.progress("RUNNING")
             log(self.case, f"HEARTBEAT {row['wall_seconds']:.1f}s, {row['quanta']} quanta, "
-                f"{row['nor_operations']} NOR operations, queue {row['native_queue']}, "
+                f"{row['nor_operations']} NOR operations, {row['nor_yields']} FT17 yields, queue {row['native_queue']}, "
                 f"reclaim {row['reclaim']}, top PCs {row['top_pcs']}")
             self.last_progress = now
         if now - self.last_checkpoint >= CHECKPOINT_SECONDS:
@@ -705,6 +708,8 @@ def format_command(parts):
 def public_command(args, mode, cases=(), resume=False):
     parts = ["python", ENTRY, f"--{mode}", "--out", str(args.out), "--checkpoint", str(args.checkpoint),
              "--jobs", str(args.jobs)]
+    if args.epoch_policy != "checkpoint":
+        parts.extend(("--epoch-policy", args.epoch_policy))
     if args.fast_nor:
         parts.append("--fast-nor")
     if args.lazy_persist:
@@ -739,6 +744,7 @@ def source_description(case):
 def print_plan(args, cases):
     print(f"Input checkpoint {args.checkpoint}")
     print(f"Firmware {os.environ.get('OT756_FIRMWARE', 'set OT756_FIRMWARE to the external image')}")
+    print(f"Stock epoch policy {args.epoch_policy}. Fast NOR references use the checkpoint schedule.")
     print(f"Allow 384 MiB per case and approximately 512 MiB RAM per active worker ({args.jobs} requested).")
     print("Times are estimates from Phase 5 and depend on native reclamation. Stock can take several hours.")
     for case in cases:
@@ -925,7 +931,8 @@ def prepare_campaign(args, cases):
                     provider_script_sha256=file_hash(REPO / "scripts/audit_ot756_provider_receive.py"),
                     firmware_sha256=digest(firmware), checkpoint_sha256=file_hash(args.checkpoint),
                     profile_sha256=file_hash(args.checkpoint.with_suffix(".json")), mode=args.mode,
-                    fast_nor=args.fast_nor, lazy_persist=args.lazy_persist, kick_native_wait=args.kick_native_wait)
+                    fast_nor=args.fast_nor, lazy_persist=args.lazy_persist, kick_native_wait=args.kick_native_wait,
+                    epoch_policy=args.epoch_policy)
     args.out.mkdir(parents=True, exist_ok=args.resume)
     return metadata
 
@@ -935,8 +942,9 @@ def publish_campaign(args, cases, metadata):
     if manifest.exists():
         previous = read_json(manifest)
         for key in ("firmware_sha256", "checkpoint_sha256", "profile_sha256", "mode", "fast_nor", "lazy_persist",
-                    "kick_native_wait"):
-            if previous.get(key, False) != metadata[key]:
+                    "kick_native_wait", "epoch_policy"):
+            default = "checkpoint" if key == "epoch_policy" else False
+            if previous.get(key, default) != metadata[key]:
                 raise ValueError(f"Resume settings differ for {key}")
     write_json(manifest, metadata)
     write_predictions(args, cases)
@@ -1083,6 +1091,8 @@ def parse_args():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--checkpoint", type=Path, default=Path(os.environ.get("OT756_CHECKPOINT", DEFAULT_CHECKPOINT)))
+    parser.add_argument("--epoch-policy", choices=EPOCH_POLICIES, default="checkpoint",
+                        help="Apply the runtime-default scheduler to restored stock cases")
     parser.add_argument("--fast-nor", action="store_true", help="Use fast NOR in the paired persistence proof as well")
     parser.add_argument("--lazy-persist", action="store_true", help="Defer backing writes in both warm-up cases as well")
     parser.add_argument("--kick-native-wait", action="store_true",
