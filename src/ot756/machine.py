@@ -1,5 +1,6 @@
 """Original OT-756 reset and scatterload with model-owned board I/O."""
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, UcError
@@ -109,6 +110,16 @@ class OT756Machine(CoreMachine):
                 self.map_device(base, 0x1000, self.board, 'OT756 guarded virtual external link')
         self.uc.hook_add(UC_HOOK_CODE, self._instruction)
         self.cpu.enable_exception_vectors()
+        if self.profile.fast_nor:
+            self.flash_execute.set_fast_nor(True)
+
+    def set_fast_nor(self, enabled):
+        """Change future flash polls at a host boundary without resetting the guest."""
+        if self._frame_poll_run is not None or self.device_transaction is not None:
+            raise ValueError('Fast NOR can only change between native CPU opportunities')
+        profile = replace(self.profile, fast_nor=enabled)
+        self.flash_execute.set_fast_nor(profile.fast_nor)
+        self.profile = profile
 
     def context(self):
         cpsr = self.cpu.cpsr

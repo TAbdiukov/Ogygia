@@ -11,6 +11,7 @@ from ot208.shared_window import OT208SharedWindow
 from ot715.input import Keypad
 from ot715.window import OT715Window
 from ot756 import window as ot756_window
+from ot756.profile import OT756Profile
 from phoneemu.savestates import SlotStore
 from test_ot208_shared_window import HostOnlyMachine, native_frame
 from test_ot715_window import frame_display
@@ -49,7 +50,7 @@ def phone(request, monkeypatch):
         monkeypatch.setattr(ot756_window, 'NativeTextInput', inactive_bridge)
         keypad = SimpleNamespace(set_host_key=record,
                                  release_host_contacts=held.clear)
-        machine = SimpleNamespace(board=SimpleNamespace(keypad=keypad,
+        machine = SimpleNamespace(profile=OT756Profile(), board=SimpleNamespace(keypad=keypad,
             lcd=SimpleNamespace(projection=lambda: {'available': False})),
             sim_card=SimpleNamespace(inserted=False, operator_name='Test'),
             trace=lambda *args, **kwargs: None)

@@ -8,7 +8,7 @@ from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
-from .window import OT756Window, report_error
+from .window import FAST_NOR_ACTIONS, OT756Window, report_error
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -210,6 +210,12 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                 pass
                     elif action == 'cancel_file_transfer_requested':
                         transfer.cancel()
+                    elif action in FAST_NOR_ACTIONS:
+                        enabled = FAST_NOR_ACTIONS[action]
+                        machine.set_fast_nor(enabled)
+                        ui.set_hack_enabled('fast_nor', enabled)
+                        ui.set_notice('Fast NOR enabled. Flash completes at the first eligible poll.'
+                                      if enabled else 'Stock NOR timing restored.')
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)

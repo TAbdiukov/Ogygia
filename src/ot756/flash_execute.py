@@ -150,6 +150,8 @@ NAME = 'OT756 protected NOR execute/command view'
 PAGE_SIZE = 0x1000
 _MACHINE_READ, _MEMORY_READ = CoreMachine.read, AddressSpace.read
 _STATUS_SUCCESSORS = {0x3C6D4: 0x3C6D2, 0x3C70A: 0x3C708}
+# First bit-7 status read in the copied FT17 writer.
+FAST_NOR_POLL = 0x3C708
 # A compatibility/evidence catalog, never a hook or per-instruction scan.
 PAGES = tuple(range(EXEC_BASE, EXEC_END, PAGE_SIZE))
 MODES = frozenset((0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F))
@@ -162,6 +164,7 @@ class FlashExecute:
         self.machine = machine
         self.firmware = None
         self.hooks = []
+        self._fast_nor_hook = None
         self._pending = []
         self._pending_reads_only = False  # Host-only shadow origin; never write/retry authority.
         self._ram_pending = {}
@@ -206,6 +209,33 @@ class FlashExecute:
     @property
     def flash(self):
         return self.machine.flash
+
+    def set_fast_nor(self, enabled):
+        if enabled and self._fast_nor_hook is None:
+            self._fast_nor_hook = self.machine.uc.hook_add(
+                UC_HOOK_CODE, self._fast_nor, begin=FAST_NOR_POLL, end=FAST_NOR_POLL)
+        elif not enabled and self._fast_nor_hook is not None:
+            self.machine.uc.hook_del(self._fast_nor_hook)
+            self._fast_nor_hook = None
+
+    def _fast_nor(self, uc, address, width, data):
+        self.complete_at_fast_nor_poll(address, width)
+
+    def complete_at_fast_nor_poll(self, address, width):
+        """Expose ready at the original poll, using the normal durable commit."""
+        machine, flash = self.machine, self.flash
+        operation = flash.pending
+        if (address != FAST_NOR_POLL or width != 2 or machine.pending is not None
+                or machine.device_transaction is not None
+                or operation is None or operation['suspended'] or operation['remaining'] <= 0
+                or flash.mode != 'status' or flash.status != 0 or flash.phase is not None
+                or operation['address'] != flash.status_address
+                or machine.cpu.reg(5) != flash.status_address
+                or machine.read(COPY_BASE, COPY_SIZE) != machine.firmware.data[COPY_RAW:COPY_RAW + COPY_SIZE]):
+            return None
+        flash._validate_commit_owner()
+        flash._complete_operation(operation)
+        return operation['kind']
 
     @staticmethod
     def handles(address):

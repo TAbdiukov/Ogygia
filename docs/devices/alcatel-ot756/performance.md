@@ -11,9 +11,10 @@ independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status
 
 ## Home-to-main-menu latency and fast NOR
 
-`--fast-nor` is a diagnostic option in the provider and settle harnesses.
-It expires an eligible pending operation at the original FT17 writer's
-first status poll, then uses the normal completion and durable write path.
+The provider and settle harnesses use the explicit `--fast-nor` switch.
+The emulator exposes the same timing change through **Emulation → Hacks →
+Fast NOR**. It completes an eligible pending operation at the original
+FT17 writer's first status poll, then uses the normal durable write path.
 Stock programs take three raw ticks and erases take twenty. Normal
 emulation already accelerates a proved whole-cycle poll while retaining
 those delays. [Stock poll witness](nor-busy-poll-yield.md)
@@ -57,7 +58,7 @@ at their respective stop boundaries. This measures time to a storage
 threshold with overshoot in the fast arm. It establishes no completed-file
 or full-state equivalence.
 
-Keep stock timing as the emulator default. The flag cuts host time in
+Stock timing is the emulator default. The option cuts host time in
 the sampled busy writer by changing when the guest sees completion.
 The normal Home-to-menu route saw no opportunity to use it.
 [Receive lineages and longer storage controls](speed-ledger.md)

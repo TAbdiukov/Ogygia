@@ -195,7 +195,7 @@ def test_failed_replacement_preserves_queue_until_the_existing_native_stop(ui, m
         return 'CONTROLLED_NATIVE_STOP'
     live.reset = rejected
     live.run = ordinary_run
-    states = SimpleNamespace(machine=live, slot=1, load=rejected)
+    states = SimpleNamespace(machine=live, slot=1, load=rejected, occupied_slots=lambda: frozenset())
     monkeypatch.setattr(session, 'SlotStore', lambda *args, **kwargs: states)
     monkeypatch.setattr(session, 'OT756Window', lambda *args, **kwargs: ui)
     actions = iter([action])

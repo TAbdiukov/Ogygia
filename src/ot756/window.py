@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from phoneemu import APP_NAME
 from phoneemu.display import Frame
 from phoneemu.keypad_icons import call_icon
-from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
+from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
@@ -43,6 +43,7 @@ KEY_LABELS = {
     'down': 'Down', 'back': 'C', 'camera': 'Camera',
     'accept': 'Accept', 'deny': 'Deny', 'alternate_phone': 'Call / End (alt)',
 }
+FAST_NOR_ACTIONS = {'enable_fast_nor_requested': True, 'disable_fast_nor_requested': False}
 
 
 def validate_scale(value):
@@ -97,6 +98,8 @@ OT756_WINDOW = PhoneWindowSpec(
     interface_submenus=True,
     file_transfer_supported=True,
     startup_optimizations=True,
+    hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
+                                 'enable_fast_nor_requested', 'disable_fast_nor_requested'),),
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -122,6 +125,7 @@ class OT756Window(SharedPhoneWindow):
                              host_settings=host_settings)
             self.player_firmware = getattr(getattr(machine, 'firmware', None), 'path', None)
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
+            self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
             self.native_errors = NativeErrorObserver(machine)
@@ -268,6 +272,8 @@ class OT756Window(SharedPhoneWindow):
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
+            elif action in FAST_NOR_ACTIONS:
+                self._action = action
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]
                 self._action = 'optimization_apply_requested'
@@ -316,6 +322,7 @@ class OT756Window(SharedPhoneWindow):
         self._view = _WindowDisplay(machine, self.scale_mode)
         super().rebind_display(self._view, {}, preserve_input_latches=True)
         self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
+        self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
         if cleanup_error is not None:
             raise cleanup_error
 

@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from dataclasses import replace
 from hashlib import sha256
 import json
 import os
@@ -14,6 +15,7 @@ from audit_ot756_obex_put import archive_fixture
 from ot756_campaign.epoch_policy import EPOCH_POLICIES, lineage, select_epoch_policy
 from ot756.file_transfer import CLOSE, FLUSH_QUERY, LOOKUP, OPEN, READ, SLEEP, WRITE
 from ot756.flash import BANK_SIZE, SECTOR_SIZE, NorFlash
+from ot756.flash_execute import FAST_NOR_POLL as POLL
 from ot756.machine import OT756Machine
 from ot756.nor_byte_tail import COPY_BASE, COPY_RAW, COPY_SIZE
 from ot756.profile import OT756Profile
@@ -32,7 +34,6 @@ FACTORY_MIDI_SHA = "b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf
 QUEUE_POINTER, QUEUE_COUNT, RECLAIM = 0x03161594, 0x1C, 0x031615B8
 WORKER = 0x1DFC
 PUT, PUT_WRITE, PUT_CLOSE = 0x02EF511A, 0x02EF54AE, 0x02EF5528
-POLL = 0x0003C708
 IDLE_RETURN = (0x03B7FCA6, 0x03B7FCAA, 0x03B8057C, 0x03B80582, 0x03B5D59E)
 COPY_RETURNS = {0x16122: "copy_import", 0x13AAE: "copy_import_volume", 0x153DC: "copy_import_fragment"}
 DIRECTORIES = {"HTML": (30, "/UD/HTML"), "Melody": (5, "/UD/SOUND/MELO"),
@@ -137,6 +138,8 @@ class Audit:
             args.out.mkdir(parents=True, exist_ok=existing_out)
         profile = OT756Profile(**json.loads(args.snapshot.with_suffix(".json").read_text())["profile"])
         continuation, (self.quantum, self.device_ticks) = select_epoch_policy(profile, self.epoch_selection)
+        # The audit's explicit switch owns the timing and its per-operation receipt.
+        continuation = replace(continuation, fast_nor=False)
         firmware = Path(os.environ["OT756_FIRMWARE"])
         backing = args.out / (backing_name or "scratch.nv")
         if backing_name is None and args.resume and backing.exists():
@@ -148,6 +151,8 @@ class Audit:
                                          output=args.out, nvram=backing,
                                          sim_inserted=True, audio_config={"enabled": False}),
                             self.checkpoint if args.resume else args.snapshot)
+        if self.m.profile.fast_nor:
+            self.m.set_fast_nor(False)
         self.m.profile = continuation
         self.epoch_policy = continuation.virtual_epoch_policy
         self.clock_grid = continuation.virtual_frame_timebase
@@ -223,18 +228,9 @@ class Audit:
                     reclaim=m.read(RECLAIM, 1)[0], nor_yields=self.yields.total())
 
     def finish_nor(self, uc, address, width, data):
-        flash = self.m.flash
-        pending = flash.pending
-        if (pending is not None and not pending["suspended"] and pending["remaining"] > 0
-                and flash.mode == "status" and flash.status == 0 and flash.phase is None
-                and pending["address"] == self.m.cpu.reg(5) == flash.status_address):
-            # Enter the original commit path at this operation's first native
-            # ready-bit poll. No timer or dispatcher time is added here.
-            pending["remaining"] = 0
-            flash.advance(0)
-            if flash.pending is not None or flash.status != 0x80:
-                raise ValueError("Shortened NOR operation did not reach the original ready status")
-            self.shortened[pending["kind"]] += 1
+        kind = self.m.flash_execute.complete_at_fast_nor_poll(address, width)
+        if kind is not None:
+            self.shortened[kind] += 1
 
     def observe(self, uc, address, width, data):
         if address == self.stop:

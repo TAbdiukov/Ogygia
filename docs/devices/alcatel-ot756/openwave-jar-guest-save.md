@@ -1375,18 +1375,19 @@ by 32 ticks in their normal order. Both busy durations fit in one such
 epoch, so simply shortening three ticks to one would retain the first
 busy-poll epoch.
 
-`--fast-nor` is off by default and scoped to the diagnostic harness. It
-first compares the copied writer with the stock ROM slice. At the first
-native status read at `0x0003C708`, it can expire an unsuspended pending
-operation whose address matches both register r5 and the model's status
-owner. It calls the same `NorFlash.advance(0)` completion path, which
-programs the original halfword or erases the original range, persists the
-candidate and publishes ready status `0x80`. This adds zero device ticks.
-Native error paths, original instruction bytes and the dispatcher are
-unchanged. Earlier ready visibility can still change when native tasks
-run or when they read the clock. The per-operation compressed NOR delta,
-flush, fsync and atomic replacement remain in the cost of every durable
-commit.
+The diagnostic harness enables this timing change with `--fast-nor`. At
+the first native status read at `0x0003C708`, the hook checks the copied
+writer against the stock ROM slice and can complete an unsuspended busy
+operation whose address matches register r5 and the model's status owner.
+The original diagnostic reached the normal completion path through
+`NorFlash.advance(0)`. The harness and emulator menu now call the shared
+completion code directly, which programs the original halfword or erases
+the original range, persists the candidate and publishes ready status
+`0x80` with zero additional device ticks. Earlier ready visibility can
+change when native tasks run or read the clock. The per-operation compressed
+NOR delta, flush, fsync and atomic replacement remain in the cost of every
+durable commit.
+[Fast NOR controls and benchmarks](performance.md#home-to-main-menu-latency-and-fast-nor)
 
 ### Guest-copy reference and first drain checkpoint
 

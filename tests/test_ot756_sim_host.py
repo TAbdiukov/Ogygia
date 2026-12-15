@@ -7,13 +7,15 @@ import pytest
 from ot756.window import OT756Window
 from ot756 import session, window as window_module
 from ot756.cli import main
+from ot756.profile import OT756Profile
 from test_ot756_machine import firmware  # noqa:F401
 
 
-def host_machine(inserted=False):
+def host_machine(inserted=False, *, fast_nor=False):
     keys = SimpleNamespace(set_host_key=lambda *args: None,
                            release_host_contacts=lambda: None)
-    return SimpleNamespace(sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
+    return SimpleNamespace(profile=OT756Profile(fast_nor=fast_nor),
+        sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
         board=SimpleNamespace(keypad=keys, lcd=SimpleNamespace(projection=lambda: {'available': False})),
         trace=lambda *args, **kwargs: None)
 
@@ -37,6 +39,28 @@ def window(monkeypatch):
 def post(ui, kind, **fields):
     ui.pg.event.post(ui.pg.event.Event(kind, **fields))
     assert ui.pump()
+
+
+def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(window):
+    ui, pg = window, window.pg
+    assert not ui.hack_enabled['fast_nor']
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    item = ui.hack_items['fast_nor']
+    assert ui.hack_heading_rect.bottom <= item.top
+    assert item.bottom <= ui.menu_items['save_state'].top
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
+    assert ui.take_action() == 'enable_fast_nor_requested'
+    assert not ui.hack_enabled['fast_nor']
+
+    ui.rebind(host_machine(fast_nor=True))
+    assert ui.hack_enabled['fast_nor']
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    ui.menu_focus = ui.MENU_NAMES.index('hack:fast_nor')
+    post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    assert ui.take_action() == 'disable_fast_nor_requested'
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])

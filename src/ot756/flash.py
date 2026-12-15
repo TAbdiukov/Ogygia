@@ -314,6 +314,9 @@ class NorFlash:
         operation['remaining'] -= min(ticks, operation['remaining'])
         if operation['remaining']:
             return
+        self._complete_operation(operation)
+
+    def _complete_operation(self, operation):
         sector = (operation['address'] - BASE) // SECTOR_SIZE
         sector_start = sector * SECTOR_SIZE
         current = self.sectors.get(sector)

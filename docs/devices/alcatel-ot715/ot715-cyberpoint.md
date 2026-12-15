@@ -7,8 +7,7 @@ press OK to open its native menu. Changing this
 option resets the phone through its original reset vector and retains committed
 phone storage and SIM files.
 The option is off by default and can be disabled through the same menu.
-The Hacks heading and option appear only for OT-715; LG's Emulation menu does
-not include them. The heading is not an action or a separate window/submenu.
+The OT-715 Emulation menu shows this checkbox directly under the Hacks heading.
 Headless runs can select it in the OT hardware profile with
 `{"enable_cyberpoint": true}`.
 

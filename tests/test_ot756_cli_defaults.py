@@ -208,6 +208,18 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
     return current, replacement, ui, calls, {'save_state_directory': str(tmp_path / 'states')}
 
 
+def test_fast_nor_menu_changes_live_policy_before_resuming_guest_work(monkeypatch, tmp_path):
+    machine, _, ui, calls, settings = window_fixture(
+        monkeypatch, tmp_path, ['enable_fast_nor_requested', 'disable_fast_nor_requested'])
+    machine.set_fast_nor = lambda enabled: calls.append(('fast_nor', enabled))
+    ui.set_hack_enabled = lambda name, enabled: calls.append((name, 'checked', enabled))
+    adopted, result, status, host = session.run_windowed(machine, settings, max_quanta=0)
+    assert calls == [('fast_nor', True), ('fast_nor', 'checked', True), ('old', 1),
+                     ('fast_nor', False), ('fast_nor', 'checked', False), ('old', 1)]
+    assert adopted is machine and host['resets'] == 0 and status == 0
+    assert result == 'window_closed'
+
+
 def test_zero_window_limit_keeps_running_ordinary_work_until_window_close(monkeypatch, tmp_path):
     machine, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 6)
     adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)

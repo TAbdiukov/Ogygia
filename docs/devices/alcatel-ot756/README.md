@@ -100,6 +100,12 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   settings. Choose **Apply** to save. The every-startup modes confirm before
   restarting. Startup settings require writable storage and run independently
   of the virtual clock profile. [Startup settings](startup-optimizations.md)
+- **Emulation → Hacks → Fast NOR** applies during play. It completes an
+  eligible NOR program or erase at the original writer's first status poll,
+  using the usual durable commit path. Stock timing is the default. Use
+  `{"fast_nor": true}` in the OT-756 profile for headless runs. Select the
+  same Fast NOR setting when loading a save state.
+  [Fast NOR benchmarks](performance.md#home-to-main-menu-latency-and-fast-nor)
 - **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
   exclusive peripheral, and UART 1 requires its native initialization.

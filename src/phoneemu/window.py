@@ -1140,8 +1140,8 @@ class SharedPhoneWindow:
     def _activate_hack(self, index):
         option = self.spec.hack_options[index]
         action = option.disable_action if self.hack_enabled[option.name] else option.enable_action
-        # A reset may fail. Keep the checkmark tied to the active guest until
-        # the model adapter reports the successfully installed replacement.
+        # Keep the checkmark tied to the active guest until the model adapter
+        # applies the action successfully.
         self._request_restart(action)
 
     def _request_restart(self, action):
