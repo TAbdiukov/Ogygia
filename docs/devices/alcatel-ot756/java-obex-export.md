@@ -408,10 +408,11 @@ gives the exact suffix and MIME strings.
 | 72–73 | 36 | JAR | 40 | Java |
 
 An occupied initial Inbox name can be deleted and recreated by named
-open. An occupied **final destination** reaches a different path.
-`0x03C44114` calls `0x03B306F2` with the replacement argument zero.
-The existing-target branch at `0x03B30796–0x03B307BA` refuses that
-rename. The provider cleans up its new Inbox file at `0x02EF56BE`.
+open. The preflight lookup rejects an already occupied final destination
+with `0x43` before creating an Inbox object. If the target becomes occupied
+after preflight, `0x03C44114` calls `0x03B306F2` with the replacement
+argument zero. The branch at `0x03B30796–0x03B307BA` refuses the rename.
+The provider cleans up its new Inbox file at `0x02EF56BE`.
 A same-path no-op or Album link handling has separate branches. There is
 no generated alternate basename in the final move examined here.
 
@@ -442,7 +443,7 @@ the earlier filename and Type admission.
 | 21 BMP, 22 JPEG, 23 PNG | `0x03C34F3E`, `0x03C35042`, `0x03C350A8`. The wrappers inspect format-specific headers and pass the body to the shared image reader `0x03C34E54` for properties and dimension limits. The acceptance path does not demonstrate full pixel decoding. |
 | 24 GIF | `0x03C351B6` checks GIF87a/GIF89a and invokes `0x03C34E54`, enforcing bounds of 640 on both checked dimensions. The second dispatch in `0x03C36834` at `0x03C3691C` invokes that shared reader again. Failure deletes the Inbox file. A zero result byte combined with size above 122,880 takes separate deletion/status `0x4D` at `0x02EF560E`. |
 | 27 ANI | `0x03C35258` checks proprietary image header fields and derives bounds for its entries. The full semantic meaning of the fields is unresolved. |
-| 30 JPA, 43–46 browser documents | These cases set acceptance 1 directly at `0x03C3681C`. The normal file/reader preparation still has to succeed. No format-specific content validation in these cases. |
+| 30 JPA, 43–46 browser documents | After the shared file-ID reader opens, gets file information, allocates a buffer and reads successfully, these cases set acceptance 1 at `0x03C3681C` without inspecting the format. [Reader conditions](#s0a-closed-file-and-shared-reader) |
 | 39 JAD, 40 JAR | `0x03CF0B00` passes kind 0 or 1 and the closed file ID to `0x03B0264E`. It opens the selected file through the Java service, runs the staged parser/metadata checks through `0x03B0102A` and `0x03B00F80`, and returns the Java acceptance byte. A live valid JAD/JAR pair has not been tested through this route. |
 | 41 3GP, 42 MP4 | `0x03B345D6` gets the file and a 153,600-byte bound, with variant operand 0 or 1. The outer check requires both a successful parser result and a set property byte. Named open rejects MP4 before this branch. |
 
@@ -667,6 +668,228 @@ OBEX CONNECT/Target negotiation, SETPATH and wire-level responses still
 need a separate transport run. See the [run cost and equivalence
 evidence](openwave-jar-guest-save.md#phase-5-scheduled-storage).
 
+
+## Phase 6A static predictions
+
+Named PUT can store archive bytes under the XHTML, WML, WMLC, WMLSC and
+JPA types if the original filesystem operations succeed. The peer supplies
+the stem and selects a directory from the firmware's provider tree. The
+provider's suffix and optional Type match selects the media, and firmware
+builds the canonical name. The candidate storage destinations are HTML
+for the four document types and Camera for JPA. These are static
+predictions for TH42V-3EALRU1. Complete byte preservation, cold readback
+and the final provider status for these cases still need a run.
+
+### S0a. Closed file and shared reader
+
+End-of-Body closes the PUT handle at `0x02EF5568`, then gets the stored
+object information at `0x02EF5584`. The provider packages the file ID
+and input kind 2 at `0x02EF559A–0x02EF55A0` for the validator at
+`0x03C365D8`. For selectors 30 and 43–46, `0x03C36706` calls
+`0x03C34AEE` before the byte switch at `0x03C3671C`. Kind 2 uses
+the Album-managed file-ID reader at `0x03C34A26`. It must:
+
+1. Obtain a read handle for the staged ID through `0x03C4395C` at
+   `0x03C34A3E`. That wrapper can reuse a matching reader through
+   `0x03C4648E` or open read-only through `0x03B2DCC8` at
+   `0x03C43976`.
+2. Get file information through `0x03C45096 → 0x03B1B068` and save its
+   size at `0x03C450B0`.
+3. Allocate a 2,048-byte reader buffer at `0x03C34A56`.
+4. Get a zero return from the initial read at
+   `0x03C34A70 → 0x03C44512 → 0x03B2E53E`. The lower reader clamps
+   the request to the remaining bytes at `0x03B2E58C–0x03B2E596`.
+   Preparation records the returned count at `0x03C34AD4–0x03C34AD6`.
+
+Neither the common reader nor these five dispatch entries tests that
+the size or returned count is positive. The five entries go straight to
+`0x03C3681C`, set acceptance 1 and return zero after reader cleanup
+at `0x03C36828`. The actual result for an empty object can still
+depend on the earlier create, close and filesystem calls. For a readable
+305-byte `FX.XHTML`, the initial request is capped at 305 bytes. The branch
+has no requirement for a recognized header, an XHTML signature or a
+full 2,048-byte read. The later named PUT property call to `0x03C36834`
+is guarded by selector 24 (GIF) at `0x02EF55D6–0x02EF55F2`.
+Selector 30 has its own property-table entry returning 4 at `0x03C36922`,
+and 43–46 are outside that table. None of those property cases runs
+in the five named PUT candidates.
+
+If reader preparation returns zero, the validator returns 1 via
+`0x03C3670C → 0x03C36624`. The provider requires both a zero validator
+return and acceptance byte 1. Failure deletes the staged ID at
+`0x02EF55C2` and sets status `0x4F`. A fresh `FX.XHTML` also needs
+an admissible name and Length, a writable HTML row, a usable Inbox
+object containing all 305 accepted bytes, and a successful category-30
+move to an available final name.
+
+### S0b. Native category gate
+
+The byte switch at `0x03C41DA0` dispatches the category from
+`0x03C41D90`. The result is 1 at `0x03C41E3E` for the following cases.
+
+| Category | Media accepted by this gate | Branch |
+| ---: | --- | --- |
+| 5 (Melody) | 0, 2, 3, 4, 5, 6, 7 | `0x03C41E0E` |
+| 12 (Camera) | 15 and 24. JPA is 24 and passes. | `0x03C41DCC` |
+| 28 (Java) | Unconditional over the media operand | `0x03C41E3E` |
+| 30 (HTML) | Unconditional over the media operand. XHTML is 37 and passes. | `0x03C41E3E` |
+
+This gate only admits a category and media combination. The selected
+row, earlier validator and actual filesystem move impose their own
+requirements. The re-enable archive has one enabled callback in the
+five slots at `0x033BA7F4`. It is `0x03B025BD` (Thumb), category 28,
+media wildcard 34. The checks at `0x03C42D16–0x03C42D2A` keep it
+out of the HTML and Camera moves. The inspected receive and close paths
+for those moves contain no call to the Openwave installer at
+`0x03EC6FC0`. The predictions still use both visit counters as a
+run-time check.
+
+### S0c. Declared lengths, storage checks and filenames
+
+The 32-bit little-endian value at row +`0x4C` is an inclusive ceiling
+in bytes on the declared object Length. The unsigned comparison at
+`0x02EF518A–0x02EF5198` skips a zero ceiling. A Length above a nonzero
+ceiling returns `0x4D` before path preparation or Inbox creation. The
+exact image uses a nonzero ceiling in all 74 rows.
+
+| Zero-based rows at `0x02F01EF4` | Ceiling bytes | 305 B | 108,981 B | 112,211 B |
+| --- | ---: | --- | --- | --- |
+| 26 | 256 | Over | Over | Over |
+| 31 | 2,048 | Fits | Over | Over |
+| 63 | 10,240 | Fits | Over | Over |
+| 27–28, 64, 71 | 51,200 | Fits | Over | Over |
+| 0–11 | 98,304 | Fits | Over | Over |
+| 32–37 | 122,880 | Fits | Fits | Fits |
+| 12–25 | 153,600 | Fits | Fits | Fits |
+| 29–30 | 245,760 | Fits | Fits | Fits |
+| 65–70, 72–73 | 262,144 | Fits | Fits | Fits |
+| 38–62 | 307,200 | Fits | Fits | Fits |
+
+These results cover the Length field only. For example, row 38 has its
+own close-stage bound and the MP4 family in rows 39–62 is denied in named
+open independently of Length. The provider passes flag words `0xE000`
+at `0x02EF51BE–0x02EF51E0` and does not pass the declared body length
+to the Inbox creator. The new-file path's capacity check at
+`0x03B2D94C–0x03B2D954` asks `0x03B72D38` to account for `0x4C` (76)
+bytes of directory metadata. That helper checks projected usage against
+configured capacity in the folder and its ancestors. The creator must
+also find a free logical record at `0x03B2D980–0x03B2D9A6`. There is no
+whole-body free-space reservation at named open. When Body grows the
+object, `0x03B2E364–0x03B2E374` checks the added bytes through the same
+capacity helper. A successful Length check by itself does not establish
+that the write can finish.
+
+The scan at `0x02EF3D2C` finds the last dot and a nonempty suffix.
+A name without a dot and recognized suffix supplies no eligible row.
+`0x02EF3ECC` temporarily NUL-terminates the stem at that dot and
+restores it after the lookup. Suffix matching at `0x02EFAC18` folds
+ASCII lowercase. The stem is copied in its supplied case, apart from
+the substitutions in `0x03C41792`. That routine changes each of
+`* / . ? " : , \ > < ; |` to `-` and leaves the other bytes alone.
+An embedded stem dot is therefore sanitized. Letters, digits, spaces,
+hyphens and underscores pass unchanged. The provider and Album
+routine supply no general ASCII allowlist or normalization of other
+encodings for this path.
+
+`0x03C417E6–0x03C417EC` accepts a stem up to 41 bytes. The filesystem
+component check at `0x03B7369E` caps the final basename including
+the canonical suffix at 45 bytes. The effective maxima are 39 bytes
+for XHTML and WMLSC, 40 for WMLC, and 41 for WML and JPA. The builder's
+length check admits an empty stem. No result for a bare `.XHTML`
+basename is inferred from that check alone.
+
+### S0d. Unchecked rows for a large archive
+
+XHTML, WML, WMLC and WMLSC tie at 262,144 bytes. Each fits the
+108,981-byte GulosTale archive and the 112,211-byte comparison length.
+JPA is next at 51,200 bytes and cannot admit either larger Length.
+All five allow 305 bytes. C7 chooses XHTML because it keeps the name
+format, selector and destination the same as the small C2 control.
+
+### S0e. Directory selection, empty folders and collisions
+
+The provider's initializer stores index 0 at `0x02EF434C`, and the
+root-reset entry does the same at `0x02EF4452`. Named directory
+navigation at `0x02EF4458` calls `0x02EF3D58`, which walks the
+selected row's first-child field at +`0x48` and its siblings at
++`0x44`, matching the name and length. It writes the matched index at
+`0x02EF446E`. The up entry writes the parent from row +`0x40`
+at `0x02EF45BA`. The global current index is the word at
+`0x033A9EAC`. The row accessor at `0x02EF57D8` bounds the unsigned
+index by the count and computes `base + 0x54 * index`. Named open at
+`0x02EF5130–0x02EF5150` then requires access `RW` or `RWD` at
+row +`0x4C`, returning `0x43` for an access mismatch. This code
+assumes a valid current row. It does not add another null-row check
+after the accessor.
+
+The retained re-enable archive starts at index 0. Its 28 rows at
+`0x03036320` include HTML (4, category 30), Melody (6, category 5),
+Recorded Melody (7, category 4), Image (12, category 9), Camera
+(15, category 12), and Java (16, category 28), all `RW`. Inbox has
+no provider row. Committed parent index 679 has `/UD/HTML` at byte
+offset 2,852, child table logical 710, and count zero. The folder
+exists and its file table has no live allocation. The rename can
+add its first entry. A missing parent would instead cause filesystem
+lookup to return `0x10003479` at `0x03B72FB8`. The rename propagates
+that error and the provider maps it to `0x50` and deletes the Inbox
+object. The move path has no missing-parent directory creation.
+
+The initial path preparation uses `0x03C45BF8` to look up the
+final canonical destination. Its zero return means an existing
+target. `0x02EF3F5E` returns zero to named open, which then takes the
+`0x43` edge at `0x02EF51AA`. The final-name collision in C5 therefore
+stops before creation. If a target first appears after that lookup,
+`0x03B30796–0x03B307BA` returns `0x10003467` on the no-replacement
+rename. The Album conversion at `0x03C412CE` returns 5 and the provider
+converts 5 to `0x43` after cleanup at `0x02EF56BE`. These edges
+preserve the existing final file and generate no alternate basename.
+
+### S0f. Browser lookup after storage
+
+See the [HTML root and local read prediction](openwave-jar-guest-save.md#phase-6a-static-predictions).
+The archive storage predictions use native readback as the persistence
+check. Browser document parsing is a separate observation.
+
+### S0g. Campaign predictions
+
+Use the original 74-row provider and stock NOR timing. Omit the optional
+Type header for these cases so each name chooses its first matching row.
+Start from the retained re-enable directory records with free metadata and
+payload capacity and no pre-existing test name unless specified. Statuses
+are provider bytes. A success prediction assumes a fully accepted Body,
+successful close, and completed storage work. Verify an accepted file by
+native readback through EOF and by SHA-256 after a cold NOR reopen. For
+an ordinary-file result also require zero visits to `0x03EC6FC0` and
+`0x03B025BC`.
+
+| Case | Expected provider status and check | Expected final path or cleanup | Confidence and reason |
+| --- | --- | --- | --- |
+| C1 · `CTL3.MID`, 192-byte factory MIDI, Melody | `0x20`, selector 5 → `0x03B4DA72` | `/UD/SOUND/MELO/CTL3.MID` | High for the guest branch. The original MIDI passed this check and move in the earlier L2 timing-modified control. Stock completion time remains open. |
+| C2 · `FX.XHTML`, 305-byte archive, HTML | `0x20`, selector 43 → `0x03C3681C` after reader setup | `/UD/HTML/FX.XHTML` | High for the code path. The size and category gates pass, the directory exists, and the selector applies no XHTML format check. |
+| C3a · `FX.WML`, 305-byte archive, HTML | `0x20`, selector 44 → `0x03C3681C` after reader setup | `/UD/HTML/FX.WML` | High for the code path. The WML selector uses the same acceptance branch. |
+| C3b · `FX.WMLC`, 305-byte archive, HTML | `0x20`, selector 45 → `0x03C3681C` after reader setup | `/UD/HTML/FX.WMLC` | High for the code path. The compiled WML selector uses the same acceptance branch. |
+| C3c · `FX.WMLSC`, 305-byte archive, HTML | `0x20`, selector 46 → `0x03C3681C` after reader setup | `/UD/HTML/FX.WMLSC` | High for the code path. The compiled WMLScript selector uses the same acceptance branch. |
+| C3d · `FX.JPA`, 305-byte archive, Camera | `0x20`, selector 30 → `0x03C3681C` after reader setup | `/UD/PHO/CAM/FX.JPA` | High for the type gate and close branch, medium for completion. Camera admits media 24. The Album move still has ordinary metadata work to complete. |
+| C4a · `FX.MID`, 305-byte archive, Melody | `0x4F`, selector 5 → `0x03B4DA72` | Delete `/UD/INBOX/FX.MID` | High. The ZIP signature fails the MIDI header check. |
+| C4b · `FX.GIF`, 305-byte archive, Image | `0x4F`, selector 24 → `0x03C351B6` | Delete `/UD/INBOX/FX.GIF` | High. The ZIP signature fails GIF87a/GIF89a before the second property check. |
+| C4c · `FX.AMR`, 305-byte archive, Recorded Melody | `0x4F`, selector 2 → `0x03C35DC6` | Delete `/UD/INBOX/FX.AMR` | High. The length passes and the body fails the narrowband AMR signature. |
+| C5 · Repeat C2 after its file is committed | `0x43` at named open, with no close selector reached | Preserve the first `/UD/HTML/FX.XHTML`. No new Inbox object. | High. A successful final-name lookup rejects the new open. If a rival creates the target after preflight, the later no-replacement rename also returns `0x43` and deletes the new Inbox object. |
+| C6 · Optional `FX.JAR`, 305-byte archive, Java | Expect `0x4F`, selector 40 → `0x03CF0B00` → `0x03B0264E`. If Java accepts, expect `0x20` and the category-28 callback. | Expected Inbox deletion. If accepted, `/UD/JAVA/FX.JAR` reaches the Java notification before any claim about final installation. | Medium for rejection. The fixture has a manifest version and README with no MIDlet entry or suite attributes. The precise Java acceptance result remains open. |
+| C7 · `FX.XHTML`, 108,981-byte GulosTale archive, HTML | `0x20`, selector 43 → `0x03C3681C` after reader setup | `/UD/HTML/FX.XHTML` in a fresh case | High for the row ceiling and close branch, medium for completion. The length fits and the selector checks reader setup. Total file growth, durable readback and reclamation time remain open. |
+
+C7 uses XHTML to hold the type and destination constant with C2. WML,
+WMLC and WMLSC have the same ceiling. Run C7 against a fresh case so C5's
+occupied-name result stays distinct. Image and Recorded Melody give C4
+writable destinations that admit GIF and AMR. C6 stays optional and
+installer-linked. C5 tests early rejection with an already committed
+target. A late collision is a separate condition.
+
+The image and input archive hashes were checked during static table
+decoding. Fixture inspection used the original 305-byte ZIP members and
+the factory GulosTale bytes at raw offsets `[0x9EDFBE, 0xA08973)`.
+The archived RAM and NOR overlays were read without advancing the
+emulator. The [campaign copy](../../../scripts/ot756_campaign/predictions.md)
+records the same predictions.
 
 ## JBlend launch and preservation sources
 

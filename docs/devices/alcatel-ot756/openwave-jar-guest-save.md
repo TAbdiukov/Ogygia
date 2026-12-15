@@ -1736,9 +1736,26 @@ cap, stock had executed 16,276 quanta and 148 NOR operations with
 30 jobs left. Timing-modified settle had executed 16,364 quanta and
 1,438 NOR operations with 29 jobs left. Neither had reached five idle
 queries, so neither snapshot qualified as warm. The bounded-run
-verdict is **STOP** for Phase 6A. Native queue processing was the
+verdict is **STOP** for the warm receive experiments. Native queue processing was the
 remaining bottleneck, and these slices cannot certify timing
 equivalence or the warm MIDI receipts.
+
+## Phase 6A static predictions
+
+For an object stored as `/UD/HTML/FX.XHTML`, Openwave's helper
+`0x03F1F2B4` selects its HTML root on first use by opening
+`/UD/HTML/TEST.XHTML` at `0x03F1F2CE`. Success caches `/UD/HTML` and
+closes the probe. Failure caches `/SDM/HTML`. In the re-enable archive
+the cached pointer at `0x032F9724` is zero and the committed HTML
+directory has zero files. With that state and no `TEST.XHTML`, a new
+`FX.XHTML` leaves `file://FX.XHTML` pointed at the ROM HTML root.
+`file:/UD/HTML/FX.XHTML` instead takes the absolute-stem branch at
+`0x03F1F356`, stripping the final suffix before the `.dsc` probe
+`0x03F1F4C8` and native directory fallback `0x03F1F8AC`. The local
+loader needs a resolvable typed entry and a readable file. A successful
+lookup can still lead to a document parse failure for a ZIP body, so
+browser rendering remains open even when native readback preserves
+every byte. [Named PUT predictions and checks](java-obex-export.md#phase-6a-static-predictions).
 
 ## Validation scope
 
