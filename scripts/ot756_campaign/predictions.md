@@ -31,3 +31,8 @@ occupied-name result stays distinct. Image and Recorded Melody give C4
 writable destinations that admit GIF and AMR. C6 stays optional and
 installer-linked. C5 tests early rejection with an already committed
 target. A late collision is a separate condition.
+
+The [OT-756 receive report](../../docs/devices/alcatel-ot756/java-obex-export.md#phase-6a-static-predictions)
+records the firmware branches behind these predictions. The
+[guest storage report](../../docs/devices/alcatel-ot756/openwave-jar-guest-save.md#phase-5-scheduled-storage)
+records the measured receive controls, storage costs and settling evidence.

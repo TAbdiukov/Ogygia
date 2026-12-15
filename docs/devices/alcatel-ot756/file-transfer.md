@@ -34,6 +34,13 @@ a physical cable protocol. The existing native filesystem, RTOS worker,
 interrupts and NOR programming still execute. File data is not inserted by
 editing a directory table, a save state or a rendered screen.
 
+The stock OBEX named PUT provider uses its own type, destination and
+close checks. The receive report covers the completed timing-modified MIDI
+control and the bounded stock replay. The archive cases are static
+predictions awaiting stored-byte verification.
+[OBEX receive evidence](java-obex-export.md#phase-5-scheduled-receive-control) ·
+[Campaign predictions](../../../scripts/ot756_campaign/predictions.md)
+
 ## Accepted files
 
 - JPG/JPEG, GIF, BMP and PNG are assigned native image media types.
