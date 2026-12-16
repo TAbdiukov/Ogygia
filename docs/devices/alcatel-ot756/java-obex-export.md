@@ -601,7 +601,8 @@ sample had 11,970 operations. The cumulative cap arrived at 878.09 s,
 29,097 epochs and 23,315 operations with the same queue and reclaim
 state. Both Java visit counters and both validator/move counters were
 zero. The first four call journal entries equal the completed L2
-journal. The final file readback is still unverified.
+journal. The final file readback was pending at this cap. See the
+[completed L3 controls](#phase-6a-stock-runs-and-campaign).
 [Stage 5D comparison](speed-ledger.md#d2-ctlmid-to-melody).
 
 The partial L3 bank reopened from disk with SHA-256
@@ -610,8 +611,8 @@ Physical sector 0's footer changed from `ffffffffffffffff` in the
 re-enable checkpoint to `fefffffffffff0f0`. The bounded committed
 directory parser rejects this active relocation footer. The file ID,
 final directory records, final path, and cold file hash remain open.
-Classifying content and timing differences requires two completed
-receives. The matching L3 checkpoint archive has SHA-256
+The completed L3 controls are recorded under [Phase 6A](#phase-6a-stock-runs-and-campaign).
+The matching initial L3 checkpoint archive has SHA-256
 `cd6b976a00760a864eea64098fa7f9ad7e8ba1af3ba50e2433cfba2e85877883`.
 
 The eligible archive candidates still are XHTML, WML, WMLC, WMLSC and
@@ -890,6 +891,118 @@ the factory GulosTale bytes at raw offsets `[0x9EDFBE, 0xA08973)`.
 The archived RAM and NOR overlays were read without advancing the
 emulator. The [campaign copy](../../../scripts/ot756_campaign/predictions.md)
 records the same predictions.
+
+## Phase 6A stock runs and campaign
+
+The two L3 Melody controls used stock NOR timing with a 2,000-instruction,
+four-tick runtime epoch. CTL.MID repeated the completed L2 operation count.
+CTL2.MID began from CTL.MID's finished archive with queue 0 and reclaim state
+5. Both accepted three 64-byte Body calls, returned `0x20`, and ran the
+selector-5 validator and category-5 move once each. The native lookup, EOF read,
+and independent cold NOR backing agreed with the 192-byte factory MIDI at both
+final IDs. Neither run visited `0x03EC6FC0` or `0x03B025BC`.
+
+| Receive | Final path ID | Completed NOR operations | Cumulative wall seconds |
+| --- | --- | ---: | ---: |
+| CTL.MID | `0x80000674` | 50,162 | 2,927.05 |
+| CTL2.MID | `0x80000677` | 39,629 | 1,671.03 |
+
+The receipts journal call order and busy bytes without timestamps per call.
+The checkpoint journal, earlier L3 live samples, and supplied 60-second
+heartbeat observations bound the timeline below. The retained campaign
+directory contains the archives and JSON receipts. Standalone heartbeat
+logs with the original timestamps were unavailable there. Ranges and
+estimates indicate the resolution of the evidence.
+
+| Milestone | CTL.MID NOR operations / cumulative wall seconds | CTL2.MID NOR operations / wall seconds |
+| --- | --- | --- |
+| Provider returned after validation and move | After the 23,315-operation, 878.09 s checkpoint. At or before the 2,922.39 s checkpoint with End-of-Body already journaled. | About 1,300 / 120–180 s. A later heartbeat saw queue 10. |
+| First observed drain to queue 1 | No isolated count or timestamp survives. It precedes the first observed queue 0. | About 11,800 / between provider return and final idle. |
+| First observed drain to queue 0 | 11,970 / after the first 300 s slice and by 878.09 s. Reclaim was already 3. The move later requeued work. | About 14,000 during the post-return drain. The preceding End-of-Body also drains the initial stage to run validation. |
+| Reclaim state 3 starts | At or before the first queue-0 sample at 11,970 / by 878.09 s. | About 14,000 / at the queue-0 part of the heartbeat sequence. |
+| Reclaim state 3 ends | About 26,000 operations after entry, before the provider returned. | Near 39,600 / by 1,671.03 s. |
+| Final idle | 50,162 / by 2,927.05 s, with queue 0 and reclaim 5. | 39,629 / by 1,671.03 s, with queue 0 and reclaim 5. |
+
+The ownership counters count admitted NOR-poll yields. Their sums exceed
+each run's completed-operation count by three, so they cannot be treated as
+exact per-phase program counts.
+
+| Receive | `1DFC` R6=1 / R6=2 | `1FFC` R6=1 / R6=2 / R6=0 |
+| --- | ---: | ---: |
+| CTL.MID | 5,283 / 17,982 | 239 / 26,656 / 5 |
+| CTL2.MID | 4,476 / 8,112 | 175 / 26,864 / 5 |
+
+The storage worker `1DFC` services queued records. Its threshold branch at
+`0x03B6F0FE–0x03B6F0B6` compares the original free-space sum from
+`0x03B6DA30(0)` against descriptor `+0x10` (204,800 bytes in the recorded
+geometry) and raises event 8 when below the watermark and no request is
+outstanding. It can re-arm the request at `0x03B6F132–0x03B6F166` after the
+collector reaches idle. The `1FFC` service checks event 8 at
+`0x03B5CDB2–0x03B5CDC4` and calls `0x03B35872(1)`. The binary also has a
+synchronous free-space caller at `0x03B35766` passing 0. The state stores to
+`0x031615B8` are `0x03B3587A` (1), `0x03B35960` (2),
+`0x03B3597E` (3, copy), `0x03B35CCC` (4, finalize), and `0x03B35DA8`
+(5, idle). The no-candidate exit stores 5 at `0x03B3592C`. The warm control's
+long queue-zero interval and the owner counts place the repeated collection
+on `1FFC`. Exact task-by-phase operation counts are unavailable from
+these receipt totals.
+
+Original status polling at `0x03B35174` reads the two independent busy
+bits. Bit 0 reports a collector state other than 0, 5 or 6 and bit 1
+reports queued work. It does not raise event 8 or write the collector state.
+The harness sleeps through `0x03B7C0E8(100)` between busy queries, which lets
+the original scheduler run either task. These observations establish the
+request gate and recurrence. They do not quantify the timing difference of
+changing how often the harness polls.
+
+### Early lookup and readback
+
+A single short stock L3 replay took CTL.MID's finished archive and sent
+factory MIDI as CTL3.MID. The provider returned at 124.17 s with
+1,325 completed halfword programs, ten queued jobs, reclaim state 5 and
+both selector-5 events for ID `0x80000677`. Immediately afterward the
+original reader looked up the final pathname, opened it, returned 192
+matching bytes and returned zero bytes on the next read. Close completed
+by 125.11 s. The queue and NOR counters had not advanced, and inspection
+of the committed NOR at provider return did not find the final directory
+entry. This demonstrates cached visibility with queued writes. Its source
+and readback SHA-256 were
+`b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
+
+Lookup at `0x03B31578`, open through `0x03B2D6B0` and read at
+`0x03B2E53E` acquire filesystem mutex `0x0316084C`. The contended
+path links the waiter at mutex +4 and sleeps at `0x03B7FA82`.
+Reclaim state 3 alone says nothing about ownership of this mutex.
+The short replay saw no wait and stayed in reclaim state 5 throughout
+readback. Whether a read waits while reclamation is active remains
+unmeasured. The campaign records that original mutex path and falls
+back to an idle read if an early call waits or disagrees.
+
+### Phase 6A campaign harness
+
+The [campaign command](../../../scripts/audit_ot756_provider_receive.py)
+accepts `campaign FINISHED.ppst OUT --plan|--smoke|--run`. Use the finished
+CTL.MID checkpoint with its sibling profile. Quick mode attempts cached
+readback after native provider return. Durable mode additionally waits for
+queue 0 and reclaim 5, checks the exact committed directory record and
+opens the persisted NOR through a fresh owner. C2 and C7 always take the
+durable path. C5 starts from matching durable C2 and checks that an open
+return of `0x43` preserves C2's ID and bytes. Negative cases check the
+Inbox deletion and absence at the final path. The optional archives stay
+within their predicted categories, with Java visits checked separately.
+
+The bounded smoke used 16-byte bodies, two independent workers, and caps
+of 12 s or 64 NOR completions per case. Eleven cases started and stopped
+at a cap inside End-of-Body. C5 remained blocked by the missing durable
+C2 checkpoint. The smoke validates scheduling, receipts, checkpointing,
+and the dependency gate. The full archive cases await native completion.
+See [the case table](../../../scripts/ot756_campaign/predictions.md) and the
+[cost model](openwave-jar-guest-save.md#phase-6a-cost-refit).
+
+Retain `MIDI_L3/results.json`, `MIDI2_L3/results.json`, both finished
+archives and profiles, `artifacts/phase-6a-probe/run/probe.json`, and the
+campaign's `receive-ledger.md` with its per-case results and worker logs.
+The probe and archives are external runtime evidence.
 
 ## JBlend launch and preservation sources
 

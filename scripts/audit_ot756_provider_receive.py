@@ -1,4 +1,4 @@
-"""Replay the OT-756 guest copy or send the factory MIDI through its native provider."""
+"""Exercise the OT-756 guest copy, MIDI control, or Phase 6A provider campaign."""
 
 import argparse
 from collections import Counter
@@ -10,6 +10,9 @@ from pathlib import Path
 from struct import pack, unpack_from
 from time import perf_counter, sleep
 from types import SimpleNamespace
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from audit_ot756_obex_put import archive_fixture
 from ot756_campaign.epoch_policy import EPOCH_POLICIES, lineage, select_epoch_policy
@@ -37,7 +40,9 @@ PUT, PUT_WRITE, PUT_CLOSE = 0x02EF511A, 0x02EF54AE, 0x02EF5528
 IDLE_RETURN = (0x03B7FCA6, 0x03B7FCAA, 0x03B8057C, 0x03B80582, 0x03B5D59E)
 COPY_RETURNS = {0x16122: "copy_import", 0x13AAE: "copy_import_volume", 0x153DC: "copy_import_fragment"}
 DIRECTORIES = {"HTML": (30, "/UD/HTML"), "Melody": (5, "/UD/SOUND/MELO"),
-               "Camera": (12, "/UD/PHO/CAM"), "Inbox": (1, "/UD/INBOX")}
+               "Camera": (12, "/UD/PHO/CAM"), "Image": (9, "/UD/PHO/IMA"),
+               "Recorded Melody": (4, "/UD/SOUND/REC"), "Java": (28, "/UD/JAVA"),
+               "Inbox": (1, "/UD/INBOX")}
 WATCH = {0x03EC6FC0: "java_archive", 0x03B025BC: "java_notification",
          0x03F5EDA8: "save_items", 0x03EF121C: "local_resource",
          0x03C365D8: "close_validator", 0x03C43D84: "move"}
@@ -67,25 +72,27 @@ def replace_checkpoint(source, target):
             sleep(0.05)
 
 
-def committed_files(machine, paths, payload=None):
+def committed_files(machine, paths, payload=None, *, absent=()):
     flash = machine.flash
     image = bytearray(machine.firmware.data)
     for sector, data in flash.sectors.items():
         start = sector * SECTOR_SIZE
         image[start:start + SECTOR_SIZE] = data
     image = bytes(image)
-    if not paths:
+    if not paths and not absent:
         return digest(image[:BANK_SIZE]), {}
     volume = _Volume(image)
     directories, _ = volume.read(DIRECTORY_BLOCK)
-    target_names = {path.encode("ascii"): path for path in paths}
+    target_names = {path.encode("ascii"): path for path in (*paths, *absent)}
     parents = {name.rsplit(b"/", 1)[0] for name in target_names}
+    seen_parents = set()
     records = {}
     for offset in range(0, len(directories) - 91, 92):
         parent = directories[offset:offset + 92]
         directory = parent[30:].split(b"\0", 1)[0]
         if directory not in parents:
             continue
+        seen_parents.add(directory)
         table, count = unpack_from("<H", parent)[0], unpack_from("<H", parent, 26)[0]
         children = volume.read(table)[0] if count else b""
         if count * 76 > len(children):
@@ -94,12 +101,18 @@ def committed_files(machine, paths, payload=None):
             entry = children[index * 76:(index + 1) * 76]
             path = target_names.get(directory + b"/" + entry[30:].split(b"\0", 1)[0])
             if path is not None:
+                if path in absent:
+                    raise ValueError(f"Unexpected committed directory record {path}")
+                if path in records:
+                    raise ValueError(f"Duplicate committed directory record {path}")
                 size = unpack_from("<I", entry)[0]
                 logical = unpack_from("<H", entry, 20)[0]
                 data, _ = volume.read(logical)
                 if size != len(payload) or data[:size] != payload or len(data) >= size + 32:
                     raise ValueError(f"Committed file extent differs for {path}")
                 records[path] = {"directory": parent.hex(), "file": entry.hex()}
+    if seen_parents != parents:
+        raise ValueError("The committed directory scan did not find every parent directory")
     if set(records) != set(paths):
         raise ValueError("The committed directory scan did not find every readback path")
     return digest(image[:BANK_SIZE]), records
@@ -117,7 +130,8 @@ class Audit:
         self.filename = getattr(args, "filename", "CTL.MID")
         inputs = dict(snapshot=digest(args.snapshot.read_bytes()), case=args.case,
                       directory=args.directory, fast_nor=args.fast_nor, omit_type=args.omit_type,
-                      epoch_policy=self.epoch_selection, filename=self.filename)
+                      epoch_policy=self.epoch_selection, filename=self.filename,
+                      **getattr(args, "identity", {}))
         if args.resume:
             self.state = json.loads(self.state_file.read_text(encoding="utf8")) if self.state_file.is_file() else {}
             saved_sha = digest(self.checkpoint.read_bytes())
@@ -375,8 +389,8 @@ class Audit:
             raise ValueError(f"Native readback differs for {path}")
         return int.from_bytes(identifier, "little")
 
-    def provider(self, payload):
-        m, s = self.m, self.scratch
+    def provider_target(self):
+        m = self.m
         if (m.u32(PROVIDER + 0x5C) & 0xFFFF == 0
                 or m.u32(PROVIDER + 0x60) != 0x02F01EF4
                 or m.u32(PROVIDER + 0x64) != 74
@@ -391,24 +405,34 @@ class Audit:
                           and m.read(table + 0x54 * i + 0x4C, 4).split(b"\0")[0] in (b"RW", b"RWD")), None)
         if directory is None:
             raise ValueError(f"The initialized provider has no writable {self.args.directory} record")
-        api_status = (PROVIDER + 4, 1)
+        return directory, folder
+
+    def provider_open(self, directory, size):
+        s = self.scratch
         filename, mime = self.filename.encode("ascii") + b"\0", b"audio/midi\0"
         type_pointer, type_size = (0, 0) if self.args.omit_type else (s + 0x50, len(mime))
-        opened, [status] = self.invoke("named-put", PUT, PROVIDER, s, len(filename), type_pointer,
-                                       type_size, len(payload),
-                                       writes=((PROVIDER, pack("<I", directory)), (s, filename), (s + 0x50, mime)),
-                                       reads=(api_status,))
+        return self.invoke("named-put", PUT, PROVIDER, s, len(filename), type_pointer,
+                           type_size, size,
+                           writes=((PROVIDER, pack("<I", directory)), (s, filename), (s + 0x50, mime)),
+                           reads=((PROVIDER + 4, 1),))
+
+    def provider_body(self, handle, offset, chunk):
+        s = self.scratch
+        return self.invoke(f"body-{offset}", PUT_WRITE, PROVIDER, handle, s + 0x90, s + 0x200,
+                           len(chunk), writes=((s + 0x200, chunk), (s + 0x90, bytes(4))),
+                           reads=((s + 0x90, 4), (PROVIDER + 4, 1)))
+
+    def provider(self, payload):
+        directory, folder = self.provider_target()
+        opened, [status] = self.provider_open(directory, len(payload))
         if not opened or status != b"\x20":
             raise ValueError(f"Named PUT refused open: {opened:#x}, status {status.hex()}")
         for offset in range(0, len(payload), 64):
             chunk = payload[offset:offset + 64]
-            accepted, status = self.checked(f"body-{offset}", PUT_WRITE, PROVIDER, opened, s + 0x90,
-                                            s + 0x200, len(chunk),
-                                            writes=((s + 0x200, chunk), (s + 0x90, bytes(4))),
-                                            reads=((s + 0x90, 4), api_status))
-            if int.from_bytes(accepted, "little") != len(chunk) or status != b"\x20":
+            result, (accepted, status) = self.provider_body(opened, offset, chunk)
+            if result != 0 or int.from_bytes(accepted, "little") != len(chunk) or status != b"\x20":
                 raise ValueError("Provider did not accept the complete native Body chunk")
-        [status] = self.checked("end-of-body", PUT_CLOSE, PROVIDER, opened, reads=(api_status,))
+        [status] = self.checked("end-of-body", PUT_CLOSE, PROVIDER, opened, reads=((PROVIDER + 4, 1),))
         if status != b"\x20":
             raise ValueError(f"Provider completion status {status.hex()}")
         self.drain("provider-drain")
@@ -534,7 +558,11 @@ class Audit:
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["campaign"]:
+        from ot756_campaign.receive_campaign import main as campaign_main
+        return campaign_main(sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Use campaign --help for the Phase 6A case runner.")
     parser.add_argument("case", choices=("copy", "provider"))
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("out", type=Path)

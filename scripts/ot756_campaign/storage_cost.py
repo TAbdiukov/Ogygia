@@ -21,9 +21,12 @@ FOLDERS = {
     "HTML": "/UD/HTML",
     "Melody": "/UD/SOUND/MELO",
     "Camera": "/UD/PHO/CAM",
-    "Pictures": "/UD/PHO/IMA",
+    "Image": "/UD/PHO/IMA",
+    "Recorded Melody": "/UD/SOUND/REC",
+    "Java": "/UD/JAVA",
 }
-LINKS = {"Melody": "/UD/SOUND/LINK", "Camera": "/UD/PHO/LINK", "Pictures": "/UD/PHO/LINK"}
+LINKS = {"Melody": "/UD/SOUND/LINK", "Recorded Melody": "/UD/SOUND/LINK",
+         "Camera": "/UD/PHO/LINK", "Image": "/UD/PHO/LINK"}
 FRAGMENT = 2048
 JPEG = {"root": 1858, "table": 3799, "links": 2996, "payload": 2705}
 
@@ -128,6 +131,48 @@ def estimate(folders, root, link_tables):
     return estimates
 
 
+def checkpoint_estimates(firmware, checkpoint):
+    image = snapshot_bank(firmware, checkpoint)
+    volume = _Volume(image)
+    tables = directory_tables(volume)
+    folders = {name: tables[path] for name, path in FOLDERS.items()}
+    links = {name: tables[path] for name, path in LINKS.items()}
+    return dict(bank_sha256=sha256(image[:BANK_SIZE]).hexdigest(), folders=folders, links=links,
+                root=allocation(volume, DIRECTORY_BLOCK))
+
+
+def refit(layout, name, size, *, cleanup=False):
+    """Calibrate against the warm Melody control and predict halfword programs before reclaim."""
+    folders, links, root = layout["folders"], layout["links"], layout["root"]
+    inbox = folders["Inbox"]
+    inbox_parent = parent_rewrite(root, inbox["parent_offset"])
+    inbox_row = fragment_rewrite(inbox, 76)
+    # The seven executed jobs total 1,325, including 104 for the 192-byte payload.
+    front = 1_221 + payload_work(size)[1]
+    if cleanup:
+        # Early rejection retires the Inbox payload and updates its row and parent.
+        # Whole-fragment rewrites can repeat, so carry a second update as sensitivity.
+        retirement = inbox_parent + inbox_row
+        return front + retirement, front + 2 * retirement + 60
+
+    def destination_cost(folder):
+        target = folders[folder]
+        return parent_rewrite(root, target["parent_offset"]) + fragment_rewrite(target, 76)
+
+    # Ten requests were queued after the move. Their aggregate later cost is
+    # fitted from CTL2, with a separate explicit allowance for folder topology.
+    shift = destination_cost(name) - destination_cost("Melody")
+    link = links.get(name)
+    melody_link = links["Melody"]
+    # The missing post-return work is measured in aggregate. Use one to two
+    # affected link fragments as sensitivity until each folder has a receipt.
+    link_shift = fragment_rewrite(link, 76) - fragment_rewrite(melody_link, 76) if link else -fragment_rewrite(melody_link, 76)
+    link_low, link_high = sorted((link_shift, 2 * link_shift))
+    return front + 10_475 + shift + link_low, front + 11_275 + shift + link_high
+
+
+RECLAIM_FIT = (25_000, 27_000)  # Completed warm controls, one native pass when it runs.
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
@@ -140,19 +185,20 @@ def main():
 
     firmware = Path(os.environ["OT756_FIRMWARE"]).read_bytes()
     validate_image(firmware)
-    image = snapshot_bank(firmware, args.checkpoint)
-    volume = _Volume(image)
-    tables = directory_tables(volume)
-    root = allocation(volume, DIRECTORY_BLOCK)
-    folders = {name: tables[path] for name, path in FOLDERS.items()}
-    link_tables = {name: tables[path] for name, path in LINKS.items()}
-    jpeg_prediction = dict(root=2 * parent_rewrite(root, folders["Pictures"]["parent_offset"]),
-                           table=3 * fragment_rewrite(folders["Pictures"], 76) + 4,
-                           links=4 * fragment_rewrite(link_tables["Pictures"], 76),
+    layout = checkpoint_estimates(firmware, args.checkpoint)
+    folders, links, root = layout["folders"], layout["links"], layout["root"]
+    jpeg_prediction = dict(root=2 * parent_rewrite(root, folders["Image"]["parent_offset"]),
+                           table=3 * fragment_rewrite(folders["Image"], 76) + 4,
+                           links=4 * fragment_rewrite(links["Image"], 76),
                            payload=payload_work(3282)[1])
-    print(json.dumps(dict(committed_bank_sha256=sha256(image[:BANK_SIZE]).hexdigest(), root=root,
-                          folders=folders, photo_links=link_tables["Pictures"], sound_links=link_tables["Melody"],
-                          named_put=estimate(folders, root, link_tables),
+    names = ("HTML", "Melody", "Camera", "Image", "Recorded Melody")
+    forecast = {name: {str(size): dict(accepted=refit(layout, name, size),
+                                    rejected=refit(layout, name, size, cleanup=True))
+                       for size in (192, 305, 108_981)} for name in names}
+    print(json.dumps(dict(committed_bank_sha256=layout["bank_sha256"], root=root,
+                          folders=folders, photo_links=links["Image"], sound_links=links["Melody"],
+                          previous_named_put=estimate(folders, root, links),
+                          named_put=forecast, reclaim_per_pass=RECLAIM_FIT,
                           jpeg_prediction=jpeg_prediction, jpeg_observed=JPEG), indent=2))
 
 

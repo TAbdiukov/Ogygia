@@ -11,6 +11,8 @@ TH42V-3EALRU1. L1 uses legacy yields and stock NOR, L2 uses legacy yields and sh
 | L2 re-enable completed | 10,000 / 32 | 1,845.39 | 50,162 | 0 | 0.0368 |
 | L3 smoke, first D2 segment | 2,000 / 4 | 295.49 | 6,766 | 6,766 | 0.0437 |
 | L3 D2 cap, cumulative | 2,000 / 4 | 878.09 | 23,315 | 23,315 | 0.0377 |
+| L3 CTL.MID completed | 2,000 / 4 | 2,927.05 | 50,162 | 50,165 | 0.0584 |
+| L3 CTL2.MID completed from CTL.MID | 2,000 / 4 | 1,671.03 | 39,629 | 39,632 | 0.0422 |
 | L3 earlier busy-window benchmark | 2,000 / 4 | 1.50 | 64 | unlogged | 0.0234 |
 | L3 JPEG, baseline Home import | 2,000 / 4 | 572 | 11,358 | unlogged | 0.0504 |
 
@@ -18,9 +20,14 @@ TH42V-3EALRU1. L1 uses legacy yields and stock NOR, L2 uses legacy yields and sh
 
 Both branches accepted three 64-byte Body calls for factory SHA-256 `b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`. L2 completed at 59,127 quanta, with validator 5, move category 5 and file ID `0x80000674`. Native readback and a reopened NOR bank agreed on `/UD/SOUND/MELO/CTL.MID`. [L2 continuation](java-obex-export.md#timing-modified-continuation).
 
-L3 capped in End-of-Body at 29,097 epochs and 116,388 ticks, with queue 0 and reclaim 3. Both Java counts were zero in both lineages. L3 had zero validator and move visits through the cap. Its partial bank reopened with the recorded hash, and its active relocation footer prevented a settled directory decode. File ID, final path, payload readback and timing/content comparison await completion. [Stock cap and cold evidence](java-obex-export.md#stock-scheduler-replay).
+The earlier L3 checkpoint capped in End-of-Body at 29,097 epochs and
+116,388 ticks, with queue 0, reclaim 3, and no validator or move visits.
+Its active relocation footer prevented a settled directory decode.
+The continuation reached idle with the same 50,162 operations and file ID
+as L2, one validator and move visit, zero Java visits, and matching native
+and cold NOR readback. [Stock completion](java-obex-export.md#phase-6a-stock-runs-and-campaign).
 
-## D3. Halfword programs
+## D3. Pre-refit halfword program estimates
 
 | Destination | Folder bytes / link bytes | 305 B scenario | 108,981 B scenario |
 | --- | ---: | ---: | ---: |
@@ -41,7 +48,11 @@ HTML is the lowest modeled final destination for XHTML, WML, WMLC and WMLSC. For
 
 ## D4 and D5
 
-CTL2.MID requires the completed L3 state and a fresh output folder. Its incremental time and count remain unresolved. The L3 deferred-persistence pairing was optional and has no result.
+CTL2.MID completed from the finished L3 CTL.MID checkpoint with 39,629 NOR
+operations in 1,671.03 s. A second collection pass again accounted for about
+26,000 operations. The later [refit](openwave-jar-guest-save.md#phase-6a-cost-refit)
+models transfer and reclamation separately. The optional deferred-persistence
+comparison remains open.
 
 ## Resume the stock control
 

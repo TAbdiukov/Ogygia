@@ -1297,13 +1297,14 @@ Persistence between sessions would not establish an ordinary export path.
 
 ## Phase 4 decision gate
 
-For current scheduling evidence, the MIDI control completed with
-modified timing. The [settling campaign](#settling-campaign) records
-what is still needed to compare warm stock and timing-modified runs.
+The stock L3 MIDI controls now establish durable Melody receives through
+the native provider. The quick replay establishes cached lookup and EOF
+before the queued writes finish.
+[Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-campaign).
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | Named create/write/close and Album move exist, with supported media selectors and canonical basename. | Validating body type, selecting an allowed folder and avoiding collisions are independent requirements. No completed transport receipt. | **Run first.** Put a small valid MIDI in Melody or a sound subfolder under a real provider session. Check initial Inbox ID, close validator acceptance and exact committed destination bytes. |
+| OBEX non-Java | CTL.MID and CTL2.MID passed original selector 5 and the category-5 move. Original EOF readback and cold NOR matched in both L3 Melody controls, with zero Java visits. CTL3.MID was visible before its queued writes committed. | The harness exercises the original provider callbacks. Optical transport and the archive-as-ordinary-file matrix remain open. | **Continue with Phase 6A.** Require durable C2 and C7, compare duplicate C5 against C2's completed state, and check both negative cleanup and Java visit counts. |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. Writer uses selected media/category and supplied bytes; the first write path does not recheck body signature. | Java save rows reject, and the object may never become selectable for an invalid media response. Retained typed archive runs returned to address entry. | **Run after the non-Java PUT control.** Deliver valid MIDI and GIF responses in a live document and select Save Items. Once the control works, compare a preserved Java-archive body declared as one admitted type, watching selection, callbacks and exact readback. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1618,6 +1619,54 @@ also contribute. The total cannot identify the per-file share.
    Java visit counts remain zero and the exact bytes survive cold reload.
    Attribute the storage requests by logical ID and reclaim state to
    test the folder and large-body predictions.
+
+#### Phase 6A cost refit
+
+The previous warm Melody estimate was 5,579–9,795 halfword programs for a
+192-byte transfer. The warm L3 control places transfer work near 11,800–12,000
+operations before reclamation, with 12,588 admitted storage-worker polls
+across the full run. The later collector repeats at around 26,000 operations.
+Its cost is separate from the named-file payload and metadata writes.
+
+The short CTL3.MID replay records seven jobs at `0x03B6F108` on `1DFC`
+before the provider's move. The observer decoded the original request
+pointer at `SP+0x18` and the native input length at `SP+0x14`.
+
+| Logical record | Jobs · input length | Programs | Observed copied bytes |
+| --- | --- | ---: | ---: |
+| Parent index 679 | 92 B update at offset 2,944 | 1,057 | 1,956 |
+| Inbox table 711 | 76 B create, 4 B update, 4 B in-place, 76 B update, 4 B in-place | 164 | 112 |
+| Payload 1007 | 192 B write | 104 | 0 |
+| Total before End-of-Body return | Seven jobs | 1,325 | 2,068 |
+
+The 92-byte parent update copies 978 old halfwords and commits 1,057
+programs. The payload uses 96 halfwords and eight additional programs.
+By provider return, the earlier queue had reached zero and the native move
+had published ten more jobs. This later metadata work is the missing
+dominant component. The short replay stops before the ten jobs are
+consumed, so their exact record and link-table distribution is unresolved.
+The fit budgets 10,475–11,275 programs after provider return for Melody
+and adjusts other destinations for their live table and link extents.
+The small archiving cases use the same file-system staging path.
+The rejection scenario budgets the earlier staging, Inbox retirement
+and a repeated replacement allowance.
+
+| Destination | 305 B accepted, transfer-only programs | 305 B rejected with cleanup |
+| --- | ---: | ---: |
+| HTML | 8,891–10,745 | 2,504–3,686 |
+| Camera | 11,441–12,241 | 2,504–3,686 |
+| Image | 11,857–12,657 | 2,504–3,686 |
+| Recorded Melody | 10,871–11,671 | 2,504–3,686 |
+
+These predictions use the committed CTL.MID finished state. The HTML
+108,981-byte append scenario estimates 119,197–121,051 transfer programs.
+Fragment recopy frequency at that size is provisional. Add
+25,000–27,000 operations separately for each observed collection pass.
+At the measured warm rate of about 42 ms per operation, a 38,000–40,000
+operation durable control takes about 1,600–1,680 s. A quick control instead
+targets the sampled provider-return interval of 120–180 s.
+[Estimator](../../../scripts/ot756_campaign/storage_cost.py) ·
+[stock receipts and early readback](java-obex-export.md#phase-6a-stock-runs-and-campaign)
 
 ### Reproduction
 

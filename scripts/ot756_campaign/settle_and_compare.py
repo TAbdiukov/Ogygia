@@ -32,6 +32,7 @@ sys.path[:0] = [str(REPO / "src"), str(REPO / "scripts")]
 import unicorn
 from audit_ot756_provider_receive import Audit, PROVIDER, committed_files, digest
 from ot756_campaign.epoch_policy import EPOCH_POLICIES
+from ot756_campaign.receipts import campaign_lock
 from ot756 import flash
 from ot756.firmware import validate_image
 from ot756.sound_inspection import DIRECTORY_BLOCK, _Volume, _factory_sounds
@@ -986,26 +987,6 @@ def launch_worker(args, case):
     command = public_command(args, args.mode, args.case, resume=True)
     command[0], command[1] = sys.executable, str(REPO / ENTRY)
     return subprocess.Popen(command + ["--worker", case.name], cwd=REPO)
-
-
-@contextmanager
-def campaign_lock(directory):
-    """Release the host lock on process exit, including an abandoned campaign."""
-    with (directory / ".campaign-running").open("a+b") as stream:
-        if stream.tell() == 0:
-            stream.write(b"\0")
-            stream.flush()
-        stream.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            raise ValueError("Another process owns this campaign output") from error
-        yield
 
 
 def schedule(args, cases, metadata):

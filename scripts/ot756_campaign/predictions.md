@@ -12,7 +12,7 @@ an ordinary-file result also require zero visits to `0x03EC6FC0` and
 
 | Case | Expected provider status and check | Expected final path or cleanup | Confidence and reason |
 | --- | --- | --- | --- |
-| C1 · `CTL3.MID`, 192-byte factory MIDI, Melody | `0x20`, selector 5 → `0x03B4DA72` | `/UD/SOUND/MELO/CTL3.MID` | High for the guest branch. The original MIDI passed this check and move in the earlier L2 timing-modified control. Stock completion time remains open. |
+| C1 · optional `CTL3.MID`, 192-byte factory MIDI, Melody | `0x20`, selector 5 → `0x03B4DA72` | `/UD/SOUND/MELO/CTL3.MID` | The CTL.MID and CTL2.MID L3 controls are durable. The short CTL3.MID replay verified cached lookup and EOF before the queued writes. Enable this case with `--control`. |
 | C2 · `FX.XHTML`, 305-byte archive, HTML | `0x20`, selector 43 → `0x03C3681C` after reader setup | `/UD/HTML/FX.XHTML` | High for the code path. The size and category gates pass, the directory exists, and the selector applies no XHTML format check. |
 | C3a · `FX.WML`, 305-byte archive, HTML | `0x20`, selector 44 → `0x03C3681C` after reader setup | `/UD/HTML/FX.WML` | High for the code path. The WML selector uses the same acceptance branch. |
 | C3b · `FX.WMLC`, 305-byte archive, HTML | `0x20`, selector 45 → `0x03C3681C` after reader setup | `/UD/HTML/FX.WMLC` | High for the code path. The compiled WML selector uses the same acceptance branch. |
