@@ -36,6 +36,36 @@ WATCH = {
 }
 
 
+def queue_navigation(m, scratch, url, invoke):
+    def string_handle(value):
+        m.write(scratch + 0x500, value + b"\0")
+        return invoke(0x03ED2A10, scratch + 0x500)
+
+    # Compiled WMLScript f() calls only WMLBrowser.go(url). The native
+    # script completion runs the original navigation and local worker.
+    raw_url = url.encode("ascii")
+    functions = bytes.fromhex("00 01 01 00 01 66 00 00 05 50 0a 02 04 3a")
+    body = bytes((1, 106, 4, len(raw_url))) + raw_url + functions
+    if len(body) >= 128:
+        raise ValueError("URL too long for the compiled fixture")
+    program_bytes = bytes((1, len(body))) + body
+    controller = invoke(0x03EC66E8)
+    owner = invoke(0x03ECBA74, controller)
+    base = string_handle(b"http://example.test/probe.wmlsc")
+    function = string_handle(b"f()")
+    program = invoke(0x03ECBDA8, len(program_bytes), 0)
+    m.write(invoke(0x03ECBA74, program), program_bytes)
+    invoke(0x03EF5C80, controller, program, base, function)
+    if not (m.u32(owner + 552) and m.u32(owner + 564)):
+        raise RuntimeError("Native VM did not accept WMLBrowser.go fixture")
+    if m.u32(0x0339879C):
+        invoke(0x03EF5E9C)
+    else:
+        invoke(0x03F0C048, controller)
+        invoke(0x03F4EB58)
+        invoke(0x03F4EAB8, controller, 0)
+
+
 def trace_navigation(firmware, state, profile, directory, url, quanta, scheduled):
     # Disposable writable backing admits original staging/cleanup writes.
     m = load_state(OT756Machine(firmware, profile, output=directory,
@@ -111,34 +141,8 @@ def trace_navigation(firmware, state, profile, directory, url, quanta, scheduled
                 break
         raise RuntimeError(f"{entry:08X} stopped with {result} at PC {m.cpu.reg(15):08X}")
 
-    def string_handle(value):
-        m.write(scratch + 0x500, value + b"\0")
-        return invoke(0x03ED2A10, scratch + 0x500)
-
     try:
-        # Compiled WMLScript f() calls only WMLBrowser.go(url). The native
-        # script completion runs the original navigation and local worker.
-        raw_url = url.encode("ascii")
-        functions = bytes.fromhex("00 01 01 00 01 66 00 00 05 50 0a 02 04 3a")
-        body = bytes((1, 106, 4, len(raw_url))) + raw_url + functions
-        if len(body) >= 128:
-            raise ValueError("URL too long for the compiled fixture")
-        program_bytes = bytes((1, len(body))) + body
-        controller = invoke(0x03EC66E8)
-        owner = invoke(0x03ECBA74, controller)
-        base = string_handle(b"http://example.test/probe.wmlsc")
-        function = string_handle(b"f()")
-        program = invoke(0x03ECBDA8, len(program_bytes), 0)
-        m.write(invoke(0x03ECBA74, program), program_bytes)
-        invoke(0x03EF5C80, controller, program, base, function)
-        if not (m.u32(owner + 552) and m.u32(owner + 564)):
-            raise RuntimeError("Native VM did not accept WMLBrowser.go fixture")
-        if m.u32(0x0339879C):
-            invoke(0x03EF5E9C)
-        else:
-            invoke(0x03F0C048, controller)
-            invoke(0x03F4EB58)
-            invoke(0x03F4EAB8, controller, 0)
+        queue_navigation(m, scratch, url, invoke)
         if scheduled:
             m.cpu.restore(context)
             result = m.run(quanta, quantum=10000, device_ticks=32)
