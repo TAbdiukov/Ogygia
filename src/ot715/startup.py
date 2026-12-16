@@ -5,11 +5,14 @@ This adapter supplies board inputs only; it never changes CPU or RTOS state.
 """
 from phoneemu.errors import Trap
 
+from .input import KEY_LOGICAL_CODES
+
 
 class StartupPowerKey:
     SOURCE_LATCH = 0x0600080C
     SOURCE_BIT = 0x10
     CONTACT = (4, 0)
+    KNOWN_KEY_CODES = frozenset((0x19, *KEY_LOGICAL_CODES.values()))
     # The UI performs a second native held-key check after low-level input
     # initialization. Releasing at 03C25802 passed the early source check but
     # selected the later, legitimate shutdown path at 03DB4D42.
@@ -49,9 +52,13 @@ class StartupPowerKey:
             return
         self._validate()
         cpu = self.machine.cpu
+        cached_key = self.machine.read(0x0308001D, 1)[0]
+        # The native UI checks the held bit. The keypad IRQ can cache a
+        # navigation key while our separate power contact remains held.
         if (cpu.reg(15) != self.RELEASE_PC or cpu.cpsr & 0x3F != 0x33 or
                 cpu.reg(0) != 0 or self.machine.read(0x03080010, 2) != b'\1\0' or
-                self.machine.read(0x0308001D, 1) != b'\x19'):
+                cached_key not in self.KNOWN_KEY_CODES or
+                self.CONTACT not in self.machine.keypad.pressed):
             raise Trap('OT715 startup-power release requires native UI held-key acceptance')
         current = self.machine.u32(self.CURRENT_TASK)
         task = next((task for task in self.machine.tasks
@@ -65,7 +72,7 @@ class StartupPowerKey:
         self.machine.keypad.set_matrix(*self.CONTACT, False)
         self.released = True
         self.release_time = self.machine.time
-        self.machine.trace('hle', 'startup_power_key_released', contact=self.CONTACT,
+        self.machine.trace('hle', 'startup_power_key_released', contact=self.CONTACT, cached_key=cached_key,
                            confidence='PROVISIONAL release after native UI startup acceptance',
                            **self.machine.context())
 

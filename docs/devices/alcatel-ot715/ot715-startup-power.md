@@ -47,12 +47,16 @@ context2/state2 and entry action `03D8BF40`. That action enabled a close request
 which ultimately selected native shutdown reason46 and DSP packet0129.
 Completing that packet would merely advance shutdown.
 
-The new release boundary requires the native zero result, reset counter,
-held-key cache, Thumb/SVC mode, original code and the real UI task/callback
-stack. Other native startup causes converge on the same PC with nonzero R0;
-they do not authorize this automatic release. Timing the host action to
-firmware readiness is explicit HLE convenience, not a claimed electrical
-duration. The action is one-shot and leaves other host keys held.
+The release boundary requires the native zero result, reset counter,
+held-key state, Thumb/SVC mode, original code, and the real UI task/callback
+stack. Repeated Down presses during cold boot can leave logical key
+`0D` cached at `0308001D` while the synthetic contact at drive4/sense0
+remains held. The original UI check still returns zero and reaches
+`03DB4C92`. The adapter accepts the startup code or a supported host
+keycode once it verifies the native check and the synthetic contact.
+Other native startup causes converge on the same PC with nonzero R0.
+Timing the host action to firmware readiness is a virtual-board policy.
+The one-shot release drops only the synthetic power contact.
 
 No final startup flag, guest instruction, function return, shutdown condition
 or scheduler state is patched. The factory adapter still requires the exact
@@ -87,3 +91,6 @@ conditions. The nonzero released return is `10003C00`, loaded from literal
 also executes the original check through the real release hook under both
 backends, verifies that the old release site leaves the contact held, and
 checks unchanged CPU/RAM, strict mode, one-shot release and unrelated contacts.
+The cold-reset regression taps Down ahead of the original UI check and
+verifies that the power contact is released after the last tap, with Down
+still reported in the native cache.

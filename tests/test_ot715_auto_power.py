@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from ot715.input import KEY_CONTACTS, KEY_LOGICAL_CODES
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.startup import StartupPowerKey
@@ -70,7 +71,7 @@ def test_automatic_release_preserves_cpu_and_unrelated_host_keys(startup):
 @pytest.mark.parametrize('invalid', ['arm', 'wrong-pc', 'no-held-cache', 'wrong-code',
                                    'changed-code', 'changed-ui-code', 'rejected-key',
                                    'counter-not-reset', 'foreign-task', 'foreign-entry',
-                                   'wrong-stack', 'wrong-caller'])
+                                   'wrong-stack', 'wrong-caller', 'missing-power-contact'])
 def test_unverified_release_leaves_contact_held(startup, invalid):
     ready(startup)
     if invalid == 'arm':
@@ -97,11 +98,14 @@ def test_unverified_release_leaves_contact_held(startup, invalid):
         startup.cpu.set_reg(13, 0x03073900)
     elif invalid == 'wrong-caller':
         startup.w32(0x03075924, 0x03DC3745)
+    elif invalid == 'missing-power-contact':
+        startup.keypad.set_matrix(*StartupPowerKey.CONTACT, False)
     before = startup.cpu.snapshot()
+    contacts = startup.keypad.pressed.copy()
     with pytest.raises(Trap, match='startup-power'):
         release(startup)
     assert startup.cpu.snapshot() == before
-    assert startup.keypad.pressed == {(4, 0)}
+    assert startup.keypad.pressed == contacts
     assert not startup.startup_power_key.released
 
 
@@ -117,11 +121,14 @@ def test_original_early_release_site_now_keeps_startup_contact_held(startup):
     assert not startup.startup_power_key.released
 
 
-def test_original_ui_acceptance_releases_actual_contact_once(startup):
+@pytest.mark.parametrize('key', ['1', 'down'])
+def test_original_ui_acceptance_releases_actual_contact_once(startup, key):
     ready(startup)
     startup.write(0x03080011, b'\x09')
     startup.write(0x03084118, b'\xff\xff')  # Native inactive retry timer.
-    startup.keypad.set_key('1', True)
+    startup.keypad.set_key(key, True)
+    if key == 'down':
+        startup.write(0x0308001D, bytes((KEY_LOGICAL_CODES[key],)))
     transitions = startup.keypad.transitions
     returns = []
 
@@ -145,11 +152,35 @@ def test_original_ui_acceptance_releases_actual_contact_once(startup):
     assert startup.cpu.reg(15) == 0x03DB4C94
     assert startup.cpu.reg(13) == 0x03075900
     assert startup.startup_power_key.released
-    assert startup.keypad.pressed == {(2, 3)}
+    assert startup.keypad.pressed == KEY_CONTACTS[key]
     assert startup.keypad.pending_events & 1
     assert startup.keypad.transitions == transitions + 1
     assert startup.read(0x03080010, 2) == b'\1\0'
     assert_virtual_nor_views(startup)
+
+
+def test_cold_boot_accepts_native_startup_after_repeated_down_taps(firmware, tmp_path):
+    releases = []
+
+    def trace(category, event, **fields):
+        if event == 'startup_power_key_released':
+            releases.append(fields['cached_key'])
+
+    machine = OT715Machine(firmware, trace=trace, output_dir=tmp_path, fresh_nvram=True,
+                           audio_config={'enabled': False, 'playback': False})
+    # These physical transitions leave Down cached even after the host key is up.
+    for opportunity in range(5000):
+        if opportunity >= 3000 and (opportunity - 3000) % 101 == 0:
+            machine.keypad.set_key('down', (opportunity - 3000) % 202 == 0)
+        assert machine.run(1) == 'budget_exhausted'
+        if releases:
+            break
+
+    assert releases == [KEY_LOGICAL_CODES['down']]
+    assert machine.startup_power_key.released
+    assert not machine.keypad.pressed and not machine.keypad.held_keys
+    assert machine.run(32) == 'budget_exhausted'
+    assert releases == [KEY_LOGICAL_CODES['down']]
 
 
 @pytest.mark.parametrize('value', [None, 1, 'true'])
