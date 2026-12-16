@@ -3,13 +3,12 @@
 **Enable Cyberpoint game**, directly in **Emulation** under the **Hacks** section,
 exposes Cyberpoint as a visible choice in the supported OT-715 firmware's game
 chooser. Select Cyberpoint and
-press OK to open its native menu. Changing this
-option resets the phone through its original reset vector and retains committed
-phone storage and SIM files.
+press OK to open its native menu. Changing this option reboots through the
+original reset vector so the native chooser initializes with consistent
+code, menu state and ROM views. Committed phone storage and SIM files survive.
 The option is off by default and can be disabled through the same menu.
 The OT-715 Emulation menu shows this checkbox directly under the Hacks heading.
-Headless runs can select it in the OT hardware profile with
-`{"enable_cyberpoint": true}`.
+Launch with `--cyberpoint` or set `{"enable_cyberpoint": true}` in the OT hardware profile.
 
 Wait for each phone screen to finish drawing before pressing the next key.
 With screen rotation at 0°, open Games, wait for its splash and press OK.

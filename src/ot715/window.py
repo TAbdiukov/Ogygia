@@ -132,7 +132,8 @@ OT715_WINDOW = PhoneWindowSpec(
     file_transfer_supported=True, file_transfer_types=FILE_TYPES,
     startup_optimizations=True, interface_submenus=True, default_screen_palette='ot715-blue',
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',
-                                 'enable_cyberpoint_requested', 'disable_cyberpoint_requested'),),
+                                 'enable_cyberpoint_requested', 'disable_cyberpoint_requested',
+                                 requires_restart=True),),
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Call | F9: SIM")
 
 

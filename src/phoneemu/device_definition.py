@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 from . import APP_SLUG
-from .screen_palettes import SCREEN_PALETTES, resolve_palette_id
+from .screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES, resolve_palette_id
 
 
 SCHEMA_VERSION = 1
@@ -104,8 +104,9 @@ def _validate_host_values(value):
         raise ValueError('Host rotation_controls must be a boolean')
     if type(value.get('rotation')) is not int or value['rotation'] not in (0, 90, 180, 270):
         raise ValueError('Host rotation must be 0, 90, 180 or 270 degrees')
-    if 'screen_palette' in value and resolve_palette_id(value['screen_palette']) is None:
-        raise ValueError('Host screen_palette must be ' + ', '.join(SCREEN_PALETTES))
+    if ('screen_palette' in value and value['screen_palette'] != DEVICE_DEFAULT
+            and resolve_palette_id(value['screen_palette']) is None):
+        raise ValueError('Host screen_palette must be ' + ', '.join((DEVICE_DEFAULT, *SCREEN_PALETTES)))
     if value.get('timing_mode') not in ('auto', 'realtime', 'deterministic'):
         raise ValueError('Host timing_mode must be auto, realtime or deterministic')
     if type(value.get('native_poll_cache')) is not bool:

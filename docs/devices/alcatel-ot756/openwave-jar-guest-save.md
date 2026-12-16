@@ -1376,7 +1376,7 @@ epoch, so simply shortening three ticks to one would retain the first
 busy-poll epoch.
 
 The diagnostic harness enables this timing change with `--fast-nor`. At
-the first native status read at `0x0003C708`, the hook checks the copied
+the ready-bit status read at `0x0003C708`, the hook checks the copied
 writer against the stock ROM slice and can complete an unsuspended busy
 operation whose address matches register r5 and the model's status owner.
 The original diagnostic reached the normal completion path through

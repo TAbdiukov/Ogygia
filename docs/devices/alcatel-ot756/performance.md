@@ -14,7 +14,10 @@ independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status
 The provider and settle harnesses use the explicit `--fast-nor` switch.
 The emulator exposes the same timing change through **Emulation → Hacks →
 Fast NOR**. It completes an eligible pending operation at the original
-FT17 writer's first status poll, then uses the normal durable write path.
+FT17 writer's ready-bit poll at `0x0003C708`, using the normal durable write
+path. Idle array reads in the storage volume and protected ROM view return in
+the reading instruction under both settings. The model schedules busy
+delays only for programs and erases. Fast NOR shortens their status wait.
 Stock programs take three raw ticks and erases take twenty. Normal
 emulation already accelerates a proved whole-cycle poll while retaining
 those delays. [Stock poll witness](nor-busy-poll-yield.md)
@@ -58,9 +61,10 @@ at their respective stop boundaries. This measures time to a storage
 threshold with overshoot in the fast arm. It establishes no completed-file
 or full-state equivalence.
 
-Stock timing is the emulator default. The option cuts host time in
-the sampled busy writer by changing when the guest sees completion.
-The normal Home-to-menu route saw no opportunity to use it.
+The emulator now enables Fast NOR on ordinary launch. It cut host time
+in the sampled busy writer by changing when the guest saw completion.
+The sampled Home-to-menu route saw no opportunity to use it. Uncheck
+**Fast NOR** for stock timing or launch with `--no-fast-nor`.
 [Receive lineages and longer storage controls](speed-ledger.md)
 
 ## Stock NOR profile of the native file importer

@@ -87,6 +87,14 @@ Select a card and choose **Run selected** or press Enter. The phone's
 **File → Return to dashboard** closes the phone through the normal storage
 cleanup path and returns to the same library folder.
 
+Select **Launch settings…** or press **F2** on a card to configure future
+dashboard launches of that model. The form shows the local SIM, available
+hacks, startup optimization override and screen palette as supported by
+the selected firmware. **Save** applies the choices to subsequent launches.
+Use the default or phone preference in each row to clear its override.
+OT-208's locked firmware exposes only its screen palette. The dashboard's
+**Screen** menu controls the previews independently.
+
 `phoneemu.firmware_preview.capture_firmware_preview` identifies the original
 firmware and decodes its artwork directly. It returns a native-size Pillow
 image with its palette eligibility and default palette. Hover or use the

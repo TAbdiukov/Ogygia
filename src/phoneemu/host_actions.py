@@ -178,21 +178,21 @@ def _launcher_command(*arguments):
     return [sys.executable, str(Path(__file__).resolve().parents[2] / 'run.py'), *map(str, arguments)]
 
 
-def firmware_command(path):
+def firmware_command(path, *, arguments=()):
     image = Path(path).resolve()
     if not image.is_file():
         from ot208.variant import is_unlocked
         if not image.is_dir() or not is_unlocked(image):
             raise ValueError('Choose an existing firmware image or verified OT-208 scatter folder')
-    return _launcher_command(image)
+    return _launcher_command(image, *arguments)
 
 
-def launch_firmware(path, *, library_directory=None):
+def launch_firmware(path, *, library_directory=None, arguments=()):
     """Called after the old runtime has saved its storage and released resources."""
     env = None
     if library_directory is not None:
         env = dict(os.environ, OGYGIA_FIRMWARE_DIRECTORY=str(library_directory))
-    return subprocess.Popen(firmware_command(path), env=env)
+    return subprocess.Popen(firmware_command(path, arguments=arguments), env=env)
 
 
 def launch_dashboard():

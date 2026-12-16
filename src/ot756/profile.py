@@ -154,6 +154,7 @@ RUNTIME_DEFAULTS = MappingProxyType({
     'virtual_dsp_mailbox': True,
     'virtual_external_port': True,
     'virtual_full_battery': True,
+    'fast_nor': True,
 })
 
 

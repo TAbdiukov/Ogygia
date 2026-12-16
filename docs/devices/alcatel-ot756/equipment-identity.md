@@ -51,7 +51,7 @@ the old complete profile. Select the existing NOR delta separately:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --nvram C:\phone-state\ot756.nv --output artifacts/devices/alcatel-ot756/identity-current
 ```
 
-Use your existing NOR path and omit `--sim` when appropriate. Keep the output
+Use your existing NOR path and pass `--no-sim` for an empty slot. Keep the output
 directory separate from that file. Do not request `--fresh-nvram` to retain its
 committed settings. An explicitly supplied profile may instead select
 `"virtual_nor_property": "9a09570600000071"`. This is a reproduction procedure,

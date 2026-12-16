@@ -7,14 +7,14 @@ import pytest
 from ot756.window import OT756Window
 from ot756 import session, window as window_module
 from ot756.cli import main
-from ot756.profile import OT756Profile
+from ot756.profile import load_runtime_profile
 from test_ot756_machine import firmware  # noqa:F401
 
 
-def host_machine(inserted=False, *, fast_nor=False):
+def host_machine(inserted=False, *, fast_nor=None):
     keys = SimpleNamespace(set_host_key=lambda *args: None,
                            release_host_contacts=lambda: None)
-    return SimpleNamespace(profile=OT756Profile(fast_nor=fast_nor),
+    return SimpleNamespace(profile=load_runtime_profile(fast_nor=fast_nor),
         sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
         board=SimpleNamespace(keypad=keys, lcd=SimpleNamespace(projection=lambda: {'available': False})),
         trace=lambda *args, **kwargs: None)
@@ -43,7 +43,7 @@ def post(ui, kind, **fields):
 
 def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(window):
     ui, pg = window, window.pg
-    assert not ui.hack_enabled['fast_nor']
+    assert ui.hack_enabled['fast_nor']
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
     item = ui.hack_items['fast_nor']
@@ -51,16 +51,17 @@ def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(wind
     assert item.bottom <= ui.menu_items['save_state'].top
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
-    assert ui.take_action() == 'enable_fast_nor_requested'
-    assert not ui.hack_enabled['fast_nor']
-
-    ui.rebind(host_machine(fast_nor=True))
+    assert ui.restart_requested is None
+    assert ui.take_action() == 'disable_fast_nor_requested'
     assert ui.hack_enabled['fast_nor']
+
+    ui.rebind(host_machine(fast_nor=False))
+    assert not ui.hack_enabled['fast_nor']
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
     ui.menu_focus = ui.MENU_NAMES.index('hack:fast_nor')
     post(ui, pg.KEYDOWN, key=pg.K_RETURN)
-    assert ui.take_action() == 'disable_fast_nor_requested'
+    assert ui.take_action() == 'enable_fast_nor_requested'
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])
@@ -187,7 +188,8 @@ def test_cli_selects_card_presence_without_atr_or_irq_before_native_initializati
         firmware, tmp_path, inserted):
     args = [str(firmware), '--headless', '--stop-at', 'RESET_VECTOR',
             '--max-quanta', '1', '--output', str(tmp_path)]
-    if inserted: args.append('--sim')
+    if not inserted:
+        args.append('--no-sim')
     assert main(args) == 0
     summary = json.loads((tmp_path/'summary.json').read_text())
     card = summary['card_channel_transport']

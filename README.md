@@ -51,8 +51,8 @@ agree. For the selected model's options:
 .\.venv\Scripts\ogygia.exe --machine alcatel-ot715 --help
 ```
 
-Add `--sim` where supported to insert a local test card before boot; the card
-is absent by default. Source audio may require a local decoder build; see the
+Use `--sim` or `--no-sim` to choose a local test card before boot. OT-756
+starts with a card inserted by default. Source audio may require a local decoder build. See the
 [audio/VOX setup](docs/devices/alcatel-ot715/ot715-vox-playback.md).
 
 For OT‑208, both launchers accept the unlocked scatter folder or the original
@@ -64,7 +64,9 @@ The graphical firmware library opens when Ogygia starts without arguments.
 Put your dumps in the working directory's `firmware` folder or choose
 **File → Firmware folder…**. The library shows devices from oldest to newest,
 and OT-208 cards identify the locked and unlocked firmware. Select a preview
-card to choose a firmware. **Screen** previews and applies monochrome palettes.
+card to choose a firmware. **Launch settings…** saves overrides for that model,
+including its test SIM, supported hacks, startup optimizations and screen
+palette. **Screen** adjusts the dashboard previews.
 Open **Media Player** from the dashboard to switch between supported phones,
 play host or guest sounds and save them as WAV.
 See the [firmware library and Player guide](docs/shared/shared-host-window.md#firmware-library).

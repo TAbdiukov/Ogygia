@@ -6,7 +6,7 @@ import pytest
 from ot756.profile import OT756Profile, RUNTIME_DEFAULTS, load_profile, load_runtime_profile
 
 
-# Native144/147 startup inputs with the corrected virtual clock/work defaults.
+# Native144/147 startup inputs with the current virtual clock/work and NOR defaults.
 # SIM presence is not a profile field.
 EXPECTED = {
     'machine': 'alcatel-ot756', 'quantum': 2000,
@@ -19,7 +19,7 @@ EXPECTED = {
     'virtual_property_word': 2564, 'virtual_property_pair': 270472716,
     'virtual_nor_property': '9a09570600000071', 'virtual_task_query_status': 0,
     'virtual_dsp_mailbox': True, 'virtual_external_port': True,
-    'virtual_full_battery': True,
+    'virtual_full_battery': True, 'fast_nor': True,
 }
 
 
@@ -46,6 +46,7 @@ def test_diagnostic_constructor_and_loader_keep_existing_minimal_defaults(tmp_pa
     assert diagnostic.hold_startup_contact is False and diagnostic.startup_latch == 0
     assert diagnostic.counter_ticks_per_opportunity == 1
     assert diagnostic.virtual_periodic_clock is False
+    assert diagnostic.fast_nor is False
     assert diagnostic.virtual_dsp_mailbox is False and diagnostic.virtual_external_port is False
     assert diagnostic.virtual_property_word is None and diagnostic.virtual_task_query_status is None
 
@@ -61,7 +62,7 @@ def test_partial_json_merges_with_runtime_defaults_then_cli_quantum(tmp_path):
 @pytest.mark.parametrize('field', [
     'virtual_reset_remap', 'rom_library_hle', 'hold_startup_contact',
     'virtual_startup_sample', 'virtual_periodic_clock', 'virtual_dsp_mailbox',
-    'virtual_external_port', 'virtual_full_battery',
+    'virtual_external_port', 'virtual_full_battery', 'fast_nor',
 ])
 def test_explicit_false_is_never_replaced_by_a_truthy_default(tmp_path, field):
     assert getattr(load_runtime_profile(config(tmp_path, {field: False})), field) is False
@@ -81,19 +82,19 @@ def test_complete_explicit_legacy_profile_remains_exact(tmp_path):
     old = OT756Profile(quantum=71, virtual_full_battery=False).snapshot()
     path = config(tmp_path, old)
     assert load_profile(path).snapshot() == old
-    # Historical snapshots omit legacy clock fields; the runtime loader fills
-    # omitted fields from fresh launch defaults. Exact legacy replay explicitly
-    # selects those fields, as the --legacy-clock option does.
+    # Historical snapshots omit legacy clock fields and stock NOR. Exact
+    # runtime replay explicitly selects the historical clock and NOR options.
     assert load_runtime_profile(path).snapshot() == dict(old,
-        virtual_frame_timebase='counter32768',virtual_epoch_policy='instruction-budget')
-    explicit=dict(old,virtual_frame_timebase='legacy1024',virtual_epoch_policy='legacy-yields')
+        virtual_frame_timebase='counter32768', virtual_epoch_policy='instruction-budget', fast_nor=True)
+    explicit = dict(old, virtual_frame_timebase='legacy1024',
+                    virtual_epoch_policy='legacy-yields', fast_nor=False)
     assert load_runtime_profile(config(tmp_path,explicit)).snapshot() == old
     assert load_runtime_profile(config(tmp_path, EXPECTED)).snapshot() == EXPECTED
 
 
 @pytest.mark.parametrize('values', [
     [], {'machine': 'alcatel-ot715'}, {'sim_inserted': True},
-    {'virtual_dsp_mailbox': 0}, {'virtual_full_battery': 1},
+    {'virtual_dsp_mailbox': 0}, {'virtual_full_battery': 1}, {'fast_nor': 1},
     {'virtual_periodic_clock': None}, {'counter_ticks_per_opportunity': True},
     {'quantum': 0}, {'startup_latch': 1},
 ])

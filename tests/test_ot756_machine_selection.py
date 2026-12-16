@@ -25,14 +25,14 @@ def identity_claim(tmp_path, monkeypatch):
     """Exercise routing with a claimed identity, not a fake supported binary."""
     image = tmp_path / 'routing-only.bin'
     image.write_bytes(b'synthetic model-routing fixture, never executed')
-    original = routing.load_device_entrypoint
+    original = definitions.load_device_entrypoint
 
     def entrypoint(device_id, name='cli'):
         if device_id == 'alcatel-ot756' and name in ('image_identity', 'detector'):
             return lambda path: Path(path) == image
         return original(device_id, name)
 
-    monkeypatch.setattr(routing, 'load_device_entrypoint', entrypoint)
+    monkeypatch.setattr(definitions, 'load_device_entrypoint', entrypoint)
     return image
 
 
@@ -70,10 +70,12 @@ def test_no_image_identity_matches_preserve_default_lg_routing(tmp_path):
 def test_ambiguous_registered_identity_claims_fail_before_routing(tmp_path, monkeypatch):
     image = tmp_path / 'routing-only.bin'
     image.write_bytes(b'synthetic identity conflict; never executed')
-    monkeypatch.setattr(routing, 'MACHINES', ('candidate-a', 'candidate-b'))
-    monkeypatch.setattr(routing, 'get_device_definition',
-                        lambda model: SimpleNamespace(entrypoints={'image_identity': 'test:identity'}))
-    monkeypatch.setattr(routing, 'load_device_entrypoint', lambda *args: lambda path: True)
+    candidates = ('candidate-a', 'candidate-b')
+    monkeypatch.setattr(routing, 'MACHINES', candidates)
+    monkeypatch.setattr(definitions, 'device_ids', lambda: candidates)
+    monkeypatch.setattr(definitions, 'get_device_definition',
+                        lambda model: SimpleNamespace(entrypoints={'image_identity': f'test:{model}'}))
+    monkeypatch.setattr(definitions, 'load_device_entrypoint', lambda *args: lambda path: True)
     with pytest.raises(ValueError, match='Ambiguous firmware identity: candidate-a, candidate-b'):
         routing.select_machine(['--machine', 'candidate-a', str(image)], parsers())
 

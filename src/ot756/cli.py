@@ -24,6 +24,8 @@ def build_parser():
     parser.add_argument('--play-midi', metavar='FILE',
                         help='With --headless, play external MIDI using OT756 voices and capture audio.wav; no guest boot')
     parser.add_argument('--config', help='JSON overrides for the OT756 virtual startup profile')
+    parser.add_argument('--fast-nor', action=argparse.BooleanOptionalAction, default=None,
+                        help='Complete eligible NOR operations at the writer status poll (default: enabled)')
     parser.add_argument('--host-config')
     parser.add_argument('--host-set', action='append', default=[])
     parser.add_argument('--output', default=str(device_artifact_root('alcatel-ot756') / 'latest'))
@@ -41,8 +43,10 @@ def build_parser():
     parser.add_argument('--nvram')
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
-    parser.add_argument('--sim', action='store_true',
-                        help='Insert the local test SIM at boot. The card is absent by default and has no radio service.')
+    parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
+                        help='Start with the local test SIM (default: inserted). The card has no radio service.')
+    parser.add_argument('--startup-settings', choices=startup_settings.MODES,
+                        help='Override the saved startup optimization mode for this session')
     parser.add_argument('--mute', action='store_true')
     parser.add_argument('--volume', type=float)
     parser.add_argument('--operator-name')
@@ -182,9 +186,13 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                                      counter_ticks_per_opportunity=32)
         if args.quantum is not None:
             profile_overrides['quantum'] = args.quantum
+        if args.fast_nor is not None:
+            profile_overrides['fast_nor'] = args.fast_nor
         profile = profile_loader(args.config, **profile_overrides)
-        startup_mode = (startup_settings.load_preferences(preferences) if preferences is not None
-                        else startup_settings.DEFAULT_MODE)
+        startup_mode = args.startup_settings or (
+            startup_settings.load_preferences(preferences) if preferences is not None
+            else startup_settings.DEFAULT_MODE)
+        sim_inserted = args.sim if args.sim is not None else not diagnostic_profile
         identity = tree_identity()
         start_storage = dict(path=str(nvram), fresh_baseline=args.fresh_nvram,
             firmware_baseline=image.sha256, read_only=args.read_only_nvram,
@@ -199,10 +207,10 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             trace = Trace(output, args.trace)
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
             nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram,
-            stop_at=args.stop_at, sim_inserted=args.sim,
+            stop_at=args.stop_at, sim_inserted=sim_inserted,
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
-        if preferences is not None:
+        if preferences is not None or args.startup_settings is not None:
             startup_settings.arm(machine, startup_mode)
         if observer_factory is None and not diagnostic_profile:
             boot_progress.attach(machine)

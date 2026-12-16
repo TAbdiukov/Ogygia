@@ -8,11 +8,11 @@ validation, not another complete Home run. The supported image remains external.
 
 ```powershell
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --no-sim
 ```
 
-The first command starts without a SIM. `--sim` inserts the local test card
-before reset. It does not supply cellular service. A loaded save state retains
+The first command starts with the local test SIM. `--no-sim` starts with the
+slot empty. The card supplies local identity only. A loaded save state retains
 its captured card presence and pending protocol work. Explicit
 `--machine alcatel-ot756` remains available.
 
@@ -47,7 +47,9 @@ The preceding Home profile retains its historical hash
 Those hashes describe historical profiles. Fresh runtime launch selects
 `counter32768` with `instruction-budget` device epochs, a 2000-instruction
 work allowance and four raw ticks per completed device epoch. The canonical
-runtime profile SHA-256 is
+runtime profile with Fast NOR enabled has SHA-256
+`61d8604cd0ca18182faa35e74269f2bb7478d161f2a57ae5f0fce4b1fe3c9669`.
+The stock-NOR profile has SHA-256
 `991f56973c1bae6089cf064f2b4484cf1568f822178968dd1fbcfde6c50325a0`.
 Internal HLE/IRQ
 yields do not each charge a whole device epoch. Exact integer/rational joins
@@ -58,6 +60,9 @@ underlying evidence and physical limits.
 
 `--config` is optional. Partial JSON overrides the runtime defaults; explicit
 false/null values remain explicit. A supplied `--quantum` overrides the JSON.
+Use `--no-fast-nor` or set `{"fast_nor": false}` for stock flash timing.
+`--startup-settings` overrides the saved startup optimization mode for a launch.
+The Fast NOR setting is independent of the clock and work settings below.
 `--legacy-clock` explicitly selects `legacy1024`, `legacy-yields`, 32 raw ticks
 and the old 1000-instruction default, overriding all four JSON fields; an explicit
 `--quantum` still wins. For example:

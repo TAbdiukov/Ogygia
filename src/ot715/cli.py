@@ -135,6 +135,8 @@ def build_parser():
     parser.add_argument('--read-only-nvram', action='store_true')
     parser.add_argument('--startup-settings', choices=startup_prefs.MODES,
                         help='Override the saved startup optimization mode for this session')
+    parser.add_argument('--cyberpoint', action=argparse.BooleanOptionalAction, default=None,
+                        help='Show Cyberpoint in the native Games menu')
     parser.add_argument('--factory-resource-fallback', action=argparse.BooleanOptionalAction,
                         default=None,
                         help='Use guarded factory-resource HLE (enabled by default for OT-715)')
@@ -222,6 +224,8 @@ def _main(argv=None):
             overrides['factory_resource_fallback'] = args.factory_resource_fallback
         if args.auto_power_on is not None:
             overrides['auto_power_on'] = args.auto_power_on
+        if args.cyberpoint is not None:
+            overrides['enable_cyberpoint'] = args.cyberpoint
         if args.sim is not None:
             overrides['sim_inserted'] = args.sim
         if args.operator_name is not None:

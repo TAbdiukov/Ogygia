@@ -23,7 +23,8 @@ def build_parser():
     p.add_argument('--host-set',action='append',default=[],help='Shared host setting key=value')
     p.add_argument('--set',dest='overrides',action='append',default=[])
     p.add_argument('--headless',action='store_true')
-    p.add_argument('--sim',action='store_true',help='Insert the configured local test SIM at startup')
+    p.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
+                   help='Start with the configured local test SIM inserted or absent')
     p.add_argument('--operator-name',help='SIM and local operator name (1-16 printable ASCII characters, no percent sign)')
     p.add_argument('--mute',action='store_true',help='Disable sound output')
     p.add_argument('--volume',type=float,help='Sound volume from 0 to 1')
@@ -99,7 +100,7 @@ def _main(argv=None):
             base={'numpad_arrangement':config['input']['numpad_arrangement'],
                   'allow_any_input':config['input']['allow_any']})
         config['input']['allow_any'] = host_settings['allow_any_input']
-        if args.sim: config['sim']['inserted']=True
+        if args.sim is not None: config['sim']['inserted']=args.sim
         if args.operator_name: config['sim']['operator_name']=args.operator_name
         if args.headless: config['audio']['playback']=False
         if args.mute: config['audio']['enabled']=False

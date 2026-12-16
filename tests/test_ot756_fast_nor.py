@@ -2,14 +2,29 @@
 
 import pytest
 
-from ot756.flash import ERASE_TICKS, PROGRAM_TICKS, NorFlash
+from ot756.flash import BASE, ERASE_TICKS, PROGRAM_TICKS, NorFlash
 from ot756.flash_execute import FAST_NOR_POLL
 from ot756.nor_byte_tail import COPY_BASE
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
+from test_ot756_flash_execute import TARGET, enter
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_nor_poll_yield import busy
 from test_ot756_rom_library import controlled_library  # noqa: F401
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+@pytest.mark.parametrize('address', [BASE + 0x1000, TARGET], ids=['volume', 'protected'])
+def test_idle_array_read_returns_in_one_native_instruction_without_nor_ticks(
+        controlled_library, enabled, address):
+    machine = controlled_library
+    machine.set_fast_nor(enabled)
+    before = machine.flash.snapshot()
+    enter(machine, b'\x0A\x88', ((1, address),))
+    machine.cpu.run(1)
+    offset = address - BASE
+    assert machine.cpu.reg(2) == int.from_bytes(machine.firmware.data[offset:offset + 2], 'little')
+    assert machine.flash.snapshot() == before
 
 
 @pytest.mark.parametrize('enabled', [False, True])

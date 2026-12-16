@@ -5,7 +5,9 @@ from threading import Event
 
 from . import APP_NAME
 from .artifacts import user_data_root
-from .firmware_library import discover_firmware, library_directory
+from .dashboard_launch import launch_arguments, launch_settings, save_launch_settings, selected_values
+from .device_definition import select_firmware_device
+from .firmware_library import FirmwareSource, discover_firmware, library_directory
 from .firmware_preview import read_device_preview
 from .host_actions import (MEDIA_PLAYER_LABEL, choose_firmware, choose_firmware_directory,
                            launch_firmware, launch_player)
@@ -20,6 +22,9 @@ class Dashboard(LibraryWindow):
         super().__init__(f'{APP_NAME} · Firmware', (914, 674), palette_path=palette_path)
         semibold = self.pg.font.match_font('segoe ui semibold')
         self.action_font = HostFont(self.pg, semibold, 16) if semibold else self.small
+        self.launch_settings_path = palette_path.with_name('launch-settings.json')
+        self.editing_launch = None
+        self.launch_focus = 0
         self.media_devices = frozenset(player_devices())
         self.directory = directory.resolve()
         self.only_device = only_device
@@ -96,19 +101,47 @@ class Dashboard(LibraryWindow):
     def open_firmware(self):
         path = choose_firmware(initial=self.directory)
         if path:
-            self.boot(path)
+            path = Path(path)
+            device, _ = select_firmware_device(path)
+            self.boot(FirmwareSource.for_device(path, device))
 
     def selected_card(self):
         return self.cards[self.selected] if self.cards else None
 
-    def boot(self, path):
-        launch_firmware(path, library_directory=self.directory)
+    def boot(self, source):
+        arguments = launch_arguments(self.launch_settings_path, source)
+        launch_firmware(source.path, library_directory=self.directory, arguments=arguments)
         self.closed = True
 
     def launch_selected(self):
         card = self.selected_card()
         if card is not None:
-            self.boot(card.path)
+            self.boot(card)
+
+    def edit_launch_settings(self):
+        card = self.selected_card()
+        if card is not None:
+            self.editing_launch = (card, launch_settings(card), selected_values(self.launch_settings_path, card))
+            self.launch_focus = 0
+            self.dirty = True
+
+    def close_launch_settings(self):
+        self.editing_launch = None
+        self.dirty = True
+
+    def apply_launch_settings(self):
+        card, _, values = self.editing_launch
+        save_launch_settings(self.launch_settings_path, card, values)
+        self.close_launch_settings()
+        self.set_status(f'Saved launch settings for {card.model}')
+
+    def change_launch_setting(self, index, step):
+        _, settings, values = self.editing_launch
+        option = settings[index]
+        choices = tuple(value for value, _ in option.choices)
+        values[option.name] = choices[(choices.index(values[option.name]) + step) % len(choices)]
+        self.launch_focus = index
+        self.dirty = True
 
     def select_card(self, index):
         if index == self.selected:
@@ -124,12 +157,16 @@ class Dashboard(LibraryWindow):
             launch_player(library_directory=self.directory)
 
     def menus(self):
+        if self.editing_launch is not None:
+            return {'File': [('Save launch settings', self.apply_launch_settings),
+                             ('Cancel', self.close_launch_settings)],
+                    'Screen': (), 'Help': self.help_menu()}
         menus = {'File': [('Open firmware…', self.open_firmware),
                           ('Firmware folder…', self.choose_directory),
                           ('Run selected firmware', self.launch_selected if self.cards else None),
+                          ('Launch settings…', self.edit_launch_settings if self.cards else None),
                           ('Refresh', self.refresh),
-                          ('Quit', lambda: setattr(self, 'closed', True))],
-                 'Screen': ()}
+                          ('Quit', lambda: setattr(self, 'closed', True))], 'Screen': ()}
         if any(card.device_id in self.media_devices for card in self.cards):
             menus[MEDIA_PLAYER_LABEL] = [(f'Open {MEDIA_PLAYER_LABEL}…', self.open_player)]
         menus['Help'] = self.help_menu()
@@ -137,8 +174,20 @@ class Dashboard(LibraryWindow):
 
     def key(self, event):
         pg = self.pg
-        if event.key in (pg.K_RETURN, pg.K_KP_ENTER):
+        if self.editing_launch is not None:
+            if event.key == pg.K_ESCAPE:
+                self.close_launch_settings()
+            elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
+                self.invoke(self.apply_launch_settings)
+            elif event.key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
+                step = -1 if event.key == pg.K_UP else 1
+                self.launch_focus = (self.launch_focus + step) % len(self.editing_launch[1])
+            elif event.key in (pg.K_LEFT, pg.K_RIGHT):
+                self.change_launch_setting(self.launch_focus, 1 if event.key == pg.K_RIGHT else -1)
+        elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
             self.invoke(self.launch_selected)
+        elif event.key == pg.K_F2:
+            self.invoke(self.edit_launch_settings)
         elif event.key == pg.K_F5:
             self.refresh()
         elif event.key == pg.K_o and event.mod & pg.KMOD_CTRL:
@@ -152,21 +201,31 @@ class Dashboard(LibraryWindow):
             self.follow_selection = True
 
     def scroll(self, amount):
+        if self.editing_launch is not None:
+            return
         last_row = (max(0, len(self.cards) - 1) // self.columns) * self.columns
         self.first = min(max(0, self.first + amount * self.columns),
                          max(0, last_row - self.visible + self.columns))
         self.dirty = True
 
     def draw(self):
+        if self.editing_launch is not None:
+            self.draw_launch_settings()
+            return
         pg = self.pg
         width, height = self.screen.get_size()
         self.paint_text('Firmware library', 25, 59, font=self.large)
-        self.paint_text(str(self.directory), 27, 98, font=self.small, color=MUTED, width=max(20, width - 335) if self.cards else max(20, width - 220))
+        actions_width = 476 if self.cards and width >= 720 else 335 if self.cards else 220
+        self.paint_text(str(self.directory), 27, 98, font=self.small, color=MUTED,
+                        width=max(20, width - actions_width))
         if width >= 520 and self.cards:
             self.button(pg.Rect(width - 148, 64, 121, 40), 'Run selected', self.launch_selected,
                         subdued=True, font=self.action_font)
             self.button(pg.Rect(width - 306, 64, 146, 40), 'Open firmware…', self.open_firmware,
                         font=self.action_font)
+            if width >= 720:
+                self.button(pg.Rect(width - 448, 64, 130, 40), 'Launch settings…',
+                            self.edit_launch_settings, font=self.action_font)
         elif width >= 380:
             self.button(pg.Rect(width - 173, 64, 146, 40), 'Open firmware…', self.open_firmware,
                         font=self.action_font)
@@ -212,6 +271,37 @@ class Dashboard(LibraryWindow):
         if len(self.cards) > self.visible and height >= 391:
             label = f'{self.first + 1}–{min(len(self.cards), self.first + self.visible)} of {len(self.cards)}'
             self.paint_text(label, 27, height - 48, font=self.small, color=MUTED)
+
+    def draw_launch_settings(self):
+        pg = self.pg
+        width, height = self.screen.get_size()
+        card, settings, values = self.editing_launch
+        self.paint_text('Launch settings', 25, 59, font=self.large)
+        self.paint_text(card.model, 27, 103, color=MUTED)
+        wide = width >= 610
+        row_width = min(660, width - 54)
+        row_height = min(70, max(50, (height - 223) // len(settings)))
+        top = 146
+        for index, option in enumerate(settings):
+            row = pg.Rect(27, top + index * row_height, row_width, row_height - 6)
+            pg.draw.rect(self.screen, PANEL, row, border_radius=5)
+            pg.draw.rect(self.screen, ACCENT if index == self.launch_focus else BORDER,
+                         row, 1, border_radius=5)
+            label_y = row.centery - self.font.get_height() // 2 if wide else row.y + 4
+            self.paint_text(option.label, row.x + 12, label_y, font=self.small if not wide else self.font)
+            area = pg.Rect(row.right - 354 if wide else row.x + 8,
+                           row.centery - 15 if wide else row.bottom - 29,
+                           342 if wide else row.width - 16, 30 if wide else 25)
+            self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
+                        lambda index=index: self.change_launch_setting(index, -1))
+            self.button(pg.Rect(area.right - 27, area.y, 27, area.height), '›',
+                        lambda index=index: self.change_launch_setting(index, 1))
+            label = dict(option.choices)[values[option.name]]
+            self.paint_text(label, area.x + 37, area.centery - self.small.get_height() // 2,
+                            font=self.small, width=max(15, area.width - 74))
+        bottom = top + len(settings) * row_height + 12
+        self.button(pg.Rect(27, bottom, 120, 38), 'Save', self.apply_launch_settings, primary=True)
+        self.button(pg.Rect(157, bottom, 100, 38), 'Cancel', self.close_launch_settings)
 
     def close(self):
         self.cancel_scan.set()

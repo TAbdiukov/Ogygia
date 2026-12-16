@@ -65,13 +65,14 @@ def launch(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
-@pytest.mark.parametrize('inserted', [False, True], ids=['absent', 'sim-flag'])
-def test_default_runtime_profile_and_sim_are_separate_constructor_inputs(launch, headless, inserted):
-    options = (['--headless'] if headless else []) + (['--sim'] if inserted else [])
+@pytest.mark.parametrize('sim_flag', [None, '--no-sim', '--sim'], ids=['default', 'absent', 'sim-flag'])
+def test_default_runtime_profile_and_sim_are_separate_constructor_inputs(launch, headless, sim_flag):
+    options = (['--headless'] if headless else []) + ([sim_flag] if sim_flag else [])
     assert cli.main(launch.arguments + options) == (2 if headless else 0)
     machine, = launch.machines
     assert machine.profile == load_runtime_profile()
-    assert machine.options['sim_inserted'] is inserted
+    assert machine.profile.fast_nor is True
+    assert machine.options['sim_inserted'] is (sim_flag != '--no-sim')
     assert launch.startup == ['optimized-first']
     manifest = json.loads((launch.output / 'run-manifest.json').read_text())
     assert manifest['profile'] == machine.profile.snapshot()
@@ -84,13 +85,25 @@ def test_default_runtime_profile_and_sim_are_separate_constructor_inputs(launch,
 def test_cli_partial_config_false_null_and_explicit_quantum_win(launch, tmp_path):
     config = tmp_path / 'overrides.json'
     config.write_text(json.dumps({'virtual_dsp_mailbox': False, 'virtual_property_word': None,
-                                  'virtual_full_battery': False, 'quantum': 77}))
+                                  'virtual_full_battery': False, 'fast_nor': False, 'quantum': 77}))
     assert cli.main(launch.arguments + ['--headless', '--config', str(config), '--quantum', '99']) == 2
     profile = launch.machines[0].profile
     assert profile.virtual_dsp_mailbox is False and profile.virtual_full_battery is False
+    assert profile.fast_nor is False
     assert profile.virtual_property_word is None and profile.quantum == 99
     assert profile.virtual_periodic_clock is True and profile.counter_ticks_per_opportunity == 4
-    assert launch.machines[0].options['sim_inserted'] is False
+    assert launch.machines[0].options['sim_inserted'] is True
+
+
+def test_explicit_fast_nor_and_startup_override_profile_and_saved_preference(launch, tmp_path):
+    config = tmp_path / 'launch.json'
+    config.write_text(json.dumps({'fast_nor': True}), encoding='utf8')
+    startup_settings.save_preferences(launch.preferences, 'optimized-always')
+    options = ['--headless', '--config', str(config), '--no-fast-nor', '--startup-settings', 'no-action']
+    assert cli.main(launch.arguments + options) == 2
+    assert launch.machines[0].profile.fast_nor is False
+    assert launch.startup == ['no-action']
+    assert startup_settings.load_preferences(launch.preferences) == 'optimized-always'
 
 
 @pytest.mark.parametrize('budget', [1, 73])
@@ -275,6 +288,7 @@ def test_programmatic_diagnostic_profile_preserves_named_recipe_inputs(launch, t
         expected = OT756Profile(quantum=77, virtual_full_battery=False, virtual_revision_id=None)
     assert cli.main(launch.arguments + options, diagnostic_profile=True) == 2
     assert launch.machines[0].profile == expected
+    assert launch.machines[0].profile.fast_nor is False
     assert launch.machines[0].options['sim_inserted'] is False
 
 

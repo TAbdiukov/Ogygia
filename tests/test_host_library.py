@@ -8,6 +8,8 @@ import wave
 import pytest
 
 from phoneemu import dashboard, firmware_library, host_actions, player
+from phoneemu.dashboard_launch import launch_settings
+from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.library_window import INSET, PANEL
@@ -98,9 +100,66 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert window.about is None and not window.closed
         window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RETURN))
         assert window.closed
-        assert launched == [(firmware, dict(library_directory=tmp_path))]
+        assert launched == [(firmware, dict(library_directory=tmp_path, arguments=[]))]
     finally:
         window.close()
+
+
+def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tmp_path):
+    image = tmp_path / 'ot756.bin'
+    image.touch()
+    card = FirmwareSource(image, 'alcatel-ot756', 'Alcatel OT-756')
+    monkeypatch.setattr(firmware_library, 'identify_firmware', lambda path, **kw: card)
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
+    launches = []
+    monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launches.append((path, kw)))
+    window = dashboard.Dashboard(tmp_path)
+    def key(window, code):
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=code))
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.draw()
+        settings = next(rect for rect, action in window.buttons if action == window.edit_launch_settings)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=settings.center))
+        window.draw()
+        for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT):
+            key(window, direction)
+            key(window, sdl.K_DOWN)
+        key(window, sdl.K_RETURN)
+        assert window.editing_launch is None
+    finally:
+        window.close()
+
+    reopened = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(reopened, lambda: not reopened.loading)
+        key(reopened, sdl.K_F2)
+        assert reopened.editing_launch[2] == {
+            'sim': 'off', 'fast-nor': 'off', 'startup-settings': 'original-always',
+            'screen_palette': DEVICE_DEFAULT,
+        }
+        key(reopened, sdl.K_RIGHT)
+        key(reopened, sdl.K_ESCAPE)
+        key(reopened, sdl.K_RETURN)
+        path, command = launches.pop()
+        from ot756.cli import build_parser
+        args = build_parser().parse_args([str(path), *command['arguments']])
+        assert path == image and args.sim is False and args.fast_nor is False
+        assert args.startup_settings == 'original-always'
+        assert load_host_settings(card.device_id, overrides=args.host_set)['screen_palette'] == DEVICE_DEFAULT
+    finally:
+        reopened.close()
+
+
+@pytest.mark.parametrize(('device_id', 'variant', 'names'), [
+    ('lg-w5200', None, ('sim', 'screen_palette')),
+    ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette')),
+    ('alcatel-ot208', 'Locked', ('screen_palette',)),
+    ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings', 'screen_palette')),
+])
+def test_dashboard_offers_only_supported_launch_settings(device_id, variant, names):
+    source = FirmwareSource(Path('firmware.bin'), device_id, device_id, variant=variant)
+    assert tuple(option.name for option in launch_settings(source)) == names
 
 
 def test_dashboard_previews_and_remembers_palettes_like_the_phone_window(sdl, tmp_path):

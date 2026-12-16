@@ -1,8 +1,8 @@
 # OT-756 local test SIM
 
 The local test SIM supports native card initialization and the recorded
-[reset-to-Home route](home-acceptance.md). It starts absent; `--sim` inserts it
-at boot, and the SIM menu/F9 changes presence by rebooting the phone while
+[reset-to-Home route](home-acceptance.md). It starts inserted on ordinary
+launches. Use `--no-sim` for an empty slot. The SIM menu/F9 changes presence by rebooting the phone while
 retaining committed NOR. The card is a bounded virtual policy and supplies no
 cellular service. Use [launch defaults](launch-defaults.md) for ordinary runs.
 
@@ -74,8 +74,8 @@ provides that separate reset-path evidence below.
 
 ## Host and lifecycle
 
-SIM starts absent. `--sim` selects a synthetic local test card named
-`OT756 Lab`; custom operator names remain explicitly unavailable. The host
+The synthetic local test card is named `OT756 Lab`. The launcher accepts
+`--sim` to explicitly insert it and `--no-sim` to leave the slot empty. The host
 SIM menu/F9 requests insertion/ejection through `machine.reset(sim_inserted=...)`.
 Only a successfully constructed replacement is adopted. Hot-insertion retry
 and a presence GPIO are UNKNOWN. The host sets no ATR, IRQ or guest flag.
@@ -131,7 +131,7 @@ $env:OT756_FIRMWARE='C:\external-firmware\ot756.bin'
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --config C:\external-config\ot756-sim.json --legacy-clock --sim --output artifacts/devices/alcatel-ot756/sim-investigation --max-quanta 100000 --lcd-capture
 ```
 
-Omit `--sim` for absent-card startup. Omit `--fresh-nvram` when reusing completed
+Use `--no-sim` for absent-card startup. Omit `--fresh-nvram` when reusing completed
 phone NOR deltas. These are investigation commands, not a passed inserted-card
 or fresh-storage boot procedure. Exit2 means the work budget ended.
 

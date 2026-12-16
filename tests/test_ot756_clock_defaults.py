@@ -56,6 +56,7 @@ def test_legacy_flag_selects_matching_clock_and_explicit_quantum_wins(launch, he
     assert cli.main(launch.arguments+options) == (2 if headless else 0)
     assert clock(launch.machines[0].profile) == ('legacy1024', 'legacy-yields',
                                               1000 if explicit is None else int(explicit), 32)
+    assert launch.machines[0].profile.fast_nor is True
 
 
 def test_legacy_flag_overrides_json_clock_work_settings(launch, tmp_path):
@@ -67,8 +68,10 @@ def test_legacy_flag_overrides_json_clock_work_settings(launch, tmp_path):
     assert clock(launch.machines[0].profile) == ('legacy1024', 'legacy-yields', 1000, 32)
 
 
-def test_legacy_optout_preserves_the_historical_complete_runtime_hash(launch):
-    assert cli.main(launch.arguments+['--headless', '--legacy-clock']) == 2
+def test_legacy_clock_and_stock_nor_preserve_the_historical_complete_runtime_hash(launch, tmp_path):
+    path = tmp_path / 'stock-nor.json'
+    path.write_text(json.dumps({'fast_nor': False}), encoding='utf8')
+    assert cli.main(launch.arguments+['--headless', '--legacy-clock', '--config', str(path)]) == 2
     snapshot=launch.machines[0].profile.snapshot()
     canonical=json.dumps(snapshot,sort_keys=True,separators=(',',':')).encode()
     assert sha256(canonical).hexdigest() == '9b266d6bbf2b24ac005a639b7525b888a2d060183888d57cd97de5d8532988d1'

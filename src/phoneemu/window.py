@@ -29,11 +29,12 @@ _RESET_NVRAM_LABEL = 'Reset NVRAM'
 
 @dataclass(frozen=True)
 class PhoneHackOption:
-    """Model-declared, opt-in guest changes exposed by the host menu."""
+    """Model-declared guest changes exposed by the host menu."""
     name: str
     label: str
     enable_action: str
     disable_action: str
+    requires_restart: bool = False
 
     def __post_init__(self):
         if any(not isinstance(value, str) or not value.strip() for value in
@@ -41,6 +42,8 @@ class PhoneHackOption:
             raise ValueError("Host hack names, labels and actions must be nonempty strings")
         if self.enable_action == self.disable_action:
             raise ValueError("Host hack enable and disable actions must differ")
+        if type(self.requires_restart) is not bool:
+            raise ValueError("Host hack restart policy must be boolean")
 
 
 @dataclass(frozen=True)
@@ -148,7 +151,9 @@ class SharedPhoneWindow:
         host_settings = host_settings or {}
         self._palette_preference = palette_preference_path(spec.device_id) if spec.device_id else None
         saved = load_palette_preference(self._palette_preference) if self._palette_preference else None
-        self._screen_palette_choice = resolve_palette_id(host_settings.get('screen_palette')) or saved or DEVICE_DEFAULT
+        palette = host_settings.get('screen_palette')
+        self._screen_palette_choice = (DEVICE_DEFAULT if palette == DEVICE_DEFAULT else
+                                      resolve_palette_id(palette) or saved or DEVICE_DEFAULT)
         self._palette_preview = None
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
@@ -1142,7 +1147,11 @@ class SharedPhoneWindow:
         action = option.disable_action if self.hack_enabled[option.name] else option.enable_action
         # Keep the checkmark tied to the active guest until the model adapter
         # applies the action successfully.
-        self._request_restart(action)
+        if option.requires_restart:
+            self._request_restart(action)
+        else:
+            self.host_commands.append((action, None))
+            self._close_menu()
 
     def _request_restart(self, action):
         self.pending_key_events.extend(self._release_all())

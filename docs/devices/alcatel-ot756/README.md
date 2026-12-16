@@ -40,7 +40,8 @@ $env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --output C:\captures\ot756
 ```
 
-Omit `--sim` to boot without a card. **SIM** or F9 changes the local card and
+The local test SIM is inserted by default. Use `--no-sim` to boot without
+a card. **SIM** or F9 changes the local card and
 restarts the phone. Use a separate `--nvram` path if you change the output
 directory and need to retain the same storage.
 
@@ -100,11 +101,12 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   settings. Choose **Apply** to save. The every-startup modes confirm before
   restarting. Startup settings require writable storage and run independently
   of the virtual clock profile. [Startup settings](startup-optimizations.md)
-- **Emulation → Hacks → Fast NOR** applies during play. It completes an
-  eligible NOR program or erase at the original writer's first status poll,
-  using the usual durable commit path. Stock timing is the default. Use
-  `{"fast_nor": true}` in the OT-756 profile for headless runs. Select the
-  same Fast NOR setting when loading a save state.
+- **Emulation → Hacks → Fast NOR** starts checked. It completes an eligible
+  NOR program or erase at the original writer's ready-bit poll using the
+  usual durable commit path. Idle NOR reads already return immediately.
+  Uncheck it during play to restore stock timing, or launch with `--no-fast-nor`.
+  Use stock timing to load a save state captured with Fast NOR off, including
+  states from before the option was introduced.
   [Fast NOR benchmarks](performance.md#home-to-main-menu-latency-and-fast-nor)
 - **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
