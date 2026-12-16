@@ -1120,11 +1120,12 @@ The relative `file://FX.XHTML` searched `/SDM/HTML` and returned no body
 after the absent `/UD/HTML/TEST.XHTML` selected the ROM root.
 The factory XHTML control matched its ROM bytes. All four lookups
 completed with zero NOR operations. A separate native navigation
-compiled the C2 body and dispatched it as class 16. The LCD remained
-on the Tools menu when the file-open observer stopped both C2 and
-the ROM control. Neither run recorded rejection or a Java entry.
-**Unknown.** Visible rendering after the trace correction, optical
-IrDA and limits beyond the tested C7 size remain open.
+compiled the C2 body and dispatched it as class 16. The corrected
+retry passed the former unmapped-read site. Both C2 and the ROM
+control ended on the same native infrared activation warning. Neither
+run recorded rejection or a Java entry. **Unknown.** Visible browser
+rendering, optical IrDA and limits beyond the tested C7 size remain
+open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
 and [C2 navigation evidence](openwave-jar-guest-save.md#c2-openwave-navigation).
 

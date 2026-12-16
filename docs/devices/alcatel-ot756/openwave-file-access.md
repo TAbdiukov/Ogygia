@@ -241,9 +241,11 @@ looked only under `/SDM/HTML` because the root probe found no
 `file://a_default.XHTML` returned the expected 3,048 ROM bytes from
 the same starting state. The probe observed resource lookup and returned bytes.
 A later native navigation took the same C2 bytes through markup
-compilation and class-16 dispatch. Its file-open observer stopped both
-C2 and the ROM control before an LCD update. The captures still show
-the Tools menu. No rejection or Java entry was recorded.
+compilation and class-16 dispatch. The corrected retry completed
+without the previous unmapped read. Both the C2 and ROM control
+captures changed from the Tools menu to the same infrared activation
+warning. No browser page was visible, and no rejection or Java entry
+was recorded.
 [Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
 and [navigation evidence](openwave-jar-guest-save.md#c2-openwave-navigation).
 

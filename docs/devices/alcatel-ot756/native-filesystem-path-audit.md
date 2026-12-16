@@ -67,3 +67,8 @@ as values. Pathnames are read only through a bounded RAM or ROM
 inspection, and unreadable operands are retained as pointer values.
 This keeps the original filesystem and guest memory checks in charge
 of the operation.
+
+In the corrected C2 navigation retry, both runs passed the former
+file-open stop and logged four tagged IDs from the Album caller at
+LR `0x03C4397B` on task `0x1CBC`. Neither run recorded an unmapped
+read. [C2 navigation results](openwave-jar-guest-save.md#c2-openwave-navigation).
