@@ -170,10 +170,11 @@ With explicit user authorization, `src/ot715/approximate_synthesis.py` adds
 (bass),56 (brass),80 (lead synthesizer). Their family labels agree with the
 contemporary Alcatel
 [MSEQ submission](https://www.3gpp.org/ftp/TSG_SA/TSG_SA/TSGS_10/Docs/PDF/SP-000690.pdf).
-Harmonic weights and envelopes are implementation choices; they are not
-recovered patches, measured hardware, General MIDI assets or reference-WAV
-playback. Metadata exposes this distinction. Unsupported family variants remain
-explicit errors. No missing channel state is supplied by the renderer.
+The harmonic weights and envelopes are host approximations. Valid melodic
+programs without a dedicated OT-715 voice now use the generic OT-756 voice,
+with OT-715's decoded notes, timebase, pitch calibration and volume. The
+renderer reports that substitution in its instrument metadata. Channel 9 uses
+the original ROM kit lookup.
 
 The renderer takes already-decoded gate/tick/pitch/volume events, retains
 same-channel polyphony, filters partials above Nyquist and saturates signed16
@@ -196,7 +197,10 @@ does not start DSP work and does not change the firmware-visible sound policy.
 
 ## Reproduction and validation
 
-The separate [native IAL implementation](ot715-ial-tone.md) now admits the ten
+Both phones use the same bounded IAL decoder for Media Player input. OT-715's
+recording-constrained pulse approximation has stronger device-specific evidence
+than the OT-756 generic IAL voice. The separate
+[native IAL implementation](ot715-ial-tone.md) admits the ten
 original notation files for the checked two-pass, non-ramping native preview.
 The ARM interpreter writes the real tone register, advances its original
 frame countdown and reports completion. Host output uses the

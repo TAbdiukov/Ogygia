@@ -5,6 +5,7 @@ import hashlib
 import math
 import os
 from pathlib import Path
+import struct
 import sys
 
 import pytest
@@ -12,6 +13,9 @@ import pytest
 from ot715.approximate_synthesis import instrument_metadata, render_approximate_sequence
 from ot715.sequence import SequenceNote, SequenceScore, decode_pitch_table, decode_sequence
 from ot715.synthesis import render_sequence
+from ot756.sound_formats import Audio, Note, render
+from phoneemu.audio import additive
+from phoneemu.player_media import Track, render_track
 
 
 def score(*notes, ticks=400, tick_us=1000):
@@ -118,12 +122,49 @@ def test_partials_above_nyquist_are_omitted_rather_than_aliased():
     assert magnitude(values, 2600) < magnitude(values, 1800) / 100
 
 
-@pytest.mark.parametrize('program', [-1, 1, 9, 33, 127, True, None])
-def test_unsupported_variants_and_unknown_programs_remain_explicit(program):
+@pytest.mark.parametrize('program', [-1, 128, True, None])
+def test_invalid_programs_remain_explicit(program):
     with pytest.raises(ValueError, match='program|instrument'):
         instrument_metadata(program)
     with pytest.raises(ValueError):
         render_approximate_sequence(score(note(program)), 8000)
+
+
+@pytest.mark.parametrize('scalar', [False, True], ids=['default-backend', 'python-mixer'])
+def test_missing_seq_program_uses_ot756_voice_with_ot715_timing_and_level(monkeypatch, scalar):
+    if scalar:
+        monkeypatch.setattr(additive, '_library', lambda: None)
+    program = 33
+    assert instrument_metadata(program)['classification'] == 'APPROXIMATE OT-756 substitute'
+    source = score(note(program, volume=127, velocity=63, start=50, gate=120))
+    actual = samples(render_approximate_sequence(source, 8000))
+    reference, _ = render(Audio('OT SEQ', source.duration_us,
+                               (Note(0, 69, program, 127, 127, 50000, 120000),)), 8000)
+    assert len(actual) == 3200 and not any(actual[:400])
+    assert any(actual[500:1300])
+    assert all(abs(a * 5000 / 12000 - b) <= 1
+               for a, b in zip(actual[500:1300], samples(reference)[500:1300]))
+
+
+def test_player_renders_valid_seq_file_with_an_unmodeled_melodic_program():
+    program = 73
+    words = (program << 9 | 3, 127 << 9 | 4, 69 << 9 | 2, 40 << 6 | 63, 80 << 5 | 0x16, 0x01FE)
+    body = struct.pack('<6H', *words)
+    header = bytearray(32)
+    header[:5] = b'.SEQ\x01'
+    header[18:21] = (5000).to_bytes(3, 'little')
+    header[22] = 1
+    header[24] = 0x9E
+    header[26] = 1
+    header[27:30] = ((len(body) + 8) // 2).to_bytes(3, 'little')
+    track = Track('Flute.SEQ', bytes(header) + body + b'\x1f\x00')
+    clip = render_track('alcatel-ot715', track)
+    assert clip.rate == 22050 and len(clip.pcm) == 2 * round(clip.rate * .4) and any(clip.pcm)
+
+
+def test_generic_melodic_voice_does_not_guess_unresolved_percussion():
+    with pytest.raises(ValueError, match='ROM percussion'):
+        render_approximate_sequence(score(note(73, channel=9)))
 
 
 @pytest.mark.parametrize('rate', [True, 7999, 96001])

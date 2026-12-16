@@ -9,10 +9,11 @@ from array import array
 from collections import defaultdict,deque
 from dataclasses import dataclass
 import io
-import math
 import struct
 import sys
 import wave
+
+from phoneemu.audio.melodic import mix_voice, voice_for_program
 
 MAX_BYTES=1<<20
 MAX_EVENTS=32768
@@ -211,7 +212,7 @@ def render(audio,rate=22050):
     if type(rate)is not int or not 8000<=rate<=96000:raise ValueError('Bounded host sample rate required')
     duration=max(1,audio.duration_us)
     if duration>MAX_DURATION_US:raise ValueError('Sound exceeds sixty-second host clip')
-    from phoneemu.audio.additive import Partial,Voice,render_additive
+    from phoneemu.audio.additive import render_additive
     while True:
         voices=voices_for_notes(audio.notes,rate)
         try:
@@ -233,10 +234,7 @@ def render(audio,rate=22050):
             first=max(0,round(voice.start*rate));end=min(frames,round((voice.start+voice.gate+.1)*rate))
             work+=(end-first)*len(voice.partials)
             if work>4_000_000:raise ValueError('Python sound rendering work bound exceeded')
-            for i in range(first,end):
-                t=i/rate-voice.start;envelope=min(1,max(0,t/voice.attack))*math.exp(-max(0,t-voice.gate)/voice.release)
-                mixed[i]+=voice.gain*envelope*sum(p.amplitude*math.sin(math.tau*p.frequency*t)*
-                    (p.sustain+(1-p.sustain)*math.exp(-t/p.decay)) for p in voice.partials)
+            mix_voice(mixed,voice,rate,first,end)
         values=array('h',(max(-32768,min(32767,round(v))) for v in mixed))
         if sys.byteorder!='little':values.byteswap()
         pcm=values.tobytes()
@@ -246,15 +244,10 @@ def render(audio,rate=22050):
 
 def voices_for_notes(notes,rate):
     """The model's approximate voice mapping, shared by live/offline rendering."""
-    from phoneemu.audio.additive import Partial,Voice
     voices=[]
     for n in notes:
         frequency=440*2**((n.pitch-69)/12)
         if not n.velocity or not n.volume or n.duration_us<=0 or frequency>=rate/2:continue
-        family=n.program>>3
-        harmonics=((1,.8),(2,.25),(3,.1)) if family not in (4,5,6) else ((1,.65),(2,.3),(3,.2),(4,.1))
-        partials=tuple(Partial(frequency*k,level,1.2,0,.65 if family in (4,5,6) else .1)
-                       for k,level in harmonics if frequency*k<rate/2)
-        voices.append(Voice(n.start_us/1e6,n.duration_us/1e6,.004,.025,
-                            5000*(n.velocity/127)*(n.volume/127),partials))
+        voices.append(voice_for_program(n.program,frequency,rate,start=n.start_us/1e6,
+                      gate=n.duration_us/1e6,gain=5000*(n.velocity/127)*(n.volume/127)))
     return voices

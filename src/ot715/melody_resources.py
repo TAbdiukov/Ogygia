@@ -7,8 +7,8 @@ repeating a section. Plans describe those original bytes without opening a
 guest file, allocating RAM, starting DSP work or supplying a completion.
 
 Strict admission requires explicit program8 and channel volume. Approximate
-admission is a separate policy: other evidenced program IDs and missing
-channel initial state are reported explicitly, never written into guest data.
+admission reports substitute voices and missing channel initial state in the
+host plan.
 This planner admits SEQ only. The shared catalogue also supplies IAL files to
 the separate native tone-register path. VOX codecs and unknown SEQ commands
 remain unsupported under either policy.
@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import struct
 
+from .approximate_synthesis import MODELED_PROGRAMS
 from .sequence import MAX_BYTES, SequenceScore, decode_sequence
 from .instrument_resources import InstrumentResources
 
@@ -28,7 +29,6 @@ IMAGE_BASE = 0x03A00000
 BANK_ADDRESS, CATALOGUE_ADDRESS = 0x03AFB644, 0x03B3DE50
 CATALOGUE_COUNT_ADDRESS = 0x03B3DE4C
 RECORD_BYTES, TRANSPORT_CHUNK_BYTES = 56, 14
-APPROXIMATE_PROGRAMS = frozenset((0, 8, 32, 56, 80))
 MELODIC_RESET_POLICY = 'mseq-melodic-reset-piano-rom-kit-v2'
 
 
@@ -246,13 +246,17 @@ class MelodyResources:
         programs = {control.argument >> 4 for control in score.controls
                     if control.opcode == 3 and control.argument & 15 != 9}
         programs.update(note.program for note in score.notes if note.instrument is None)
-        supported = APPROXIMATE_PROGRAMS if approximate else {8}
-        if not programs.issubset(supported):
+        if not approximate and programs - {8}:
             raise ValueError(f'OT715 melody instrument programs are unsupported under this policy: {sorted(programs)}')
         if not score.notes or not 0 < score.duration_us <= 60_000_000 or len(score.notes) > 1024:
             raise ValueError('OT715 melody exceeds its bounded sixty-second/1024-note synthesis plan')
         for program in sorted(programs - {8}):
-            approximations.append(f'Program {program} timbre requires explicit approximate synthesis; original DSP patch unknown')
+            if program in MODELED_PROGRAMS:
+                approximations.append(f'Program {program} timbre requires explicit approximate synthesis; '
+                                      'original DSP patch unknown')
+            else:
+                approximations.append(f'Program {program} uses the generic OT-756 voice; '
+                                      'original DSP patch unknown')
         padding = (-len(body)) % TRANSPORT_CHUNK_BYTES
         return MelodyPlan(descriptor, source, kind, format_id, repeats, multiplier,
                           resource.filename, resource.catalogue_address, resource.address, resource.data,

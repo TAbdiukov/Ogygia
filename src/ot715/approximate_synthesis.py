@@ -6,6 +6,7 @@ and envelopes below are APPROXIMATE compatibility sounds authorized by the
 user, not recovered DSP patches or General MIDI samples. Original event pitch,
 gate, tick, channel volume and velocity are preserved. ROM-selected kit voices
 are delegated to percussion_synthesis, including its original noise basis.
+Melodic programs without a dedicated OT-715 voice use the generic OT-756 voice.
 No field recordings, device flags, channel defaults or synthetic firmware
 responses enter the generator.
 
@@ -18,6 +19,8 @@ from array import array
 from dataclasses import asdict, dataclass
 import math
 import sys
+
+from phoneemu.audio.melodic import mix_voice, voice_for_program
 
 from .sequence import SequenceScore
 from .percussion_synthesis import metadata as percussion_metadata, mix_percussion
@@ -57,17 +60,20 @@ _INSTRUMENTS = {
         .008, .6, .8, .12),
 }
 
+MODELED_PROGRAMS = frozenset((8, *_INSTRUMENTS))
+
 
 def instrument_metadata(program: int) -> dict:
     """Expose uncertainty alongside every supported packed native program."""
-    if type(program) is not int:
-        raise ValueError('OT715 approximate program must be an integer')
+    if type(program) is not int or not 0 <= program <= 127:
+        raise ValueError('OT715 approximate program must be a seven-bit integer')
     if program == 8:
         return dict(program=8, family_name='chromatic percussion',
                     classification='PROVISIONAL empirical startup modal model',
                     original_dsp_algorithm=False, **asdict(STARTUP_PERCUSSION))
     if program not in _INSTRUMENTS:
-        raise ValueError(f'OT715 approximate synthesis has no instrument for program {program}')
+        return dict(program=program, family_name='generic melodic voice',
+                    classification='APPROXIMATE OT-756 substitute', original_dsp_algorithm=False)
     return _INSTRUMENTS[program].metadata()
 
 
@@ -105,6 +111,8 @@ def _validate(score, sample_rate, pitch_table):
             percussion_metadata(note.instrument)
         else:
             instrument_metadata(note.program)
+            if note.channel == 9 and note.program not in MODELED_PROGRAMS:
+                raise ValueError('OT715 channel 9 requires ROM percussion resolution for this program')
 
 
 def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
@@ -134,30 +142,39 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
         start = note.start_tick * score.tick_microseconds / 1_000_000
         duration = note.duration_ticks * score.tick_microseconds / 1_000_000
         first_index = round(note.start_tick * score.tick_microseconds * sample_rate / 1_000_000)
+        generic = None
         if note.program == 8:
             first, upper = note_modes(note.pitch, 8, pitch_table)
             partials = ((first, 1.0),) + (((upper, STARTUP_PERCUSSION.upper_mode_level),)
                        if upper < sample_rate / 2 else ())
             release = duration * STARTUP_PERCUSSION.release_fraction
-        else:
+        elif note.program in _INSTRUMENTS:
             model = _INSTRUMENTS[note.program]
             first = _frequency(note.pitch, pitch_table)
             partials = tuple((first * harmonic, amplitude)
                 for harmonic, amplitude in model.harmonics if first * harmonic < sample_rate / 2)
             release = duration * model.release_fraction
+        else:
+            first = _frequency(note.pitch, pitch_table)
+            generic = voice_for_program(note.program, first, sample_rate, start=start, gate=duration,
+                                        gain=12000 * (note.volume / 127) * (note.velocity / 63))
+            release, partials = generic.release, generic.partials
         if first >= sample_rate / 2:
             raise ValueError('OT715 approximate instrument fundamental exceeds output Nyquist')
         last_index = min(count, round((start + duration + release * 8) * sample_rate))
-        work += (last_index - first_index) * len(partials)
+        work += max(0, last_index - first_index) * len(partials)
         if work > MAX_OSCILLATOR_STEPS:
             raise ValueError('OT715 approximate render exceeds bounded oscillator work')
-        plans.append((note, start, duration, release, first_index, last_index, partials))
+        plans.append((note, start, duration, release, first_index, last_index, partials, generic))
 
     # Optional generic host arithmetic; firmware work/deadlines are unchanged.
     # The short startup branch above deliberately keeps its established bytes.
     from phoneemu.audio.additive import Partial, Voice, render_additive
     voices = []
-    for note, start, duration, release, first_index, last_index, partials in plans:
+    for note, start, duration, release, _, _, partials, generic in plans:
+        if generic is not None:
+            voices.append(generic)
+            continue
         level = 12000 * (note.volume / 127) * (note.velocity / 63)
         if note.program == 8:
             model = STARTUP_PERCUSSION
@@ -185,7 +202,10 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
         return native
 
     mixed = kit_mix if kit_mix is not None else [0.0] * count
-    for note, start, duration, release, first_index, last_index, partials in plans:
+    for note, start, duration, release, first_index, last_index, partials, generic in plans:
+        if generic is not None:
+            mix_voice(mixed, generic, sample_rate, first_index, last_index)
+            continue
         level = 12000 * (note.volume / 127) * (note.velocity / 63)
         if note.program == 8:
             # Same empirical parameters and expression order as the established

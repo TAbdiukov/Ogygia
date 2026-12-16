@@ -68,6 +68,8 @@ results under current duration/track-count/track-ending limits; MP3 and AMR are
 not decoded. The renderer reuses generic shared additive arithmetic and the pure
 IAL/SEQ decoders. No OT-715 image address, startup asset, oscillator calibration,
 VOX packing, sample rate, mailbox ABI or completion flag is transferred.
+OT-715 uses the same generic melodic voice for SEQ programs that lack a
+dedicated OT-715 instrument. [OT-715 instrument evidence](../alcatel-ot715/ot715-ringtone-assets.md#instrumentdsp-boundary)
 
 ## Host controls, errors and state
 
