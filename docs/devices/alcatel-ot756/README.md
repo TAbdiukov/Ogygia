@@ -108,6 +108,10 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   Use stock timing to load a save state captured with Fast NOR off, including
   states from before the option was introduced.
   [Fast NOR benchmarks](performance.md#home-to-main-menu-latency-and-fast-nor)
+- **Emulation → Hacks → Larger Java heap** starts unchecked. Enable it with
+  Java closed to give the next JBlend launch a 4 MiB buffer. It is also available
+  in Dashboard launch settings and as `--large-java-heap`.
+  [Memory map and validation](memory.md#optional-larger-java-heap)
 - **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
   exclusive peripheral, and UART 1 requires its native initialization.

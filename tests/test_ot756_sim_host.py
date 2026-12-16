@@ -48,7 +48,8 @@ def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(wind
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
     item = ui.hack_items['fast_nor']
     assert ui.hack_heading_rect.bottom <= item.top
-    assert item.bottom <= ui.menu_items['save_state'].top
+    assert item.bottom <= ui.hack_items['large_java_heap'].top
+    assert ui.hack_items['large_java_heap'].bottom <= ui.menu_items['save_state'].top
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
     assert ui.restart_requested is None
@@ -62,6 +63,18 @@ def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(wind
     ui.menu_focus = ui.MENU_NAMES.index('hack:fast_nor')
     post(ui, pg.KEYDOWN, key=pg.K_RETURN)
     assert ui.take_action() == 'enable_fast_nor_requested'
+
+
+def test_larger_heap_hack_starts_unchecked_and_requests_a_live_change(window):
+    ui, pg = window, window.pg
+    assert ui.hack_enabled['large_java_heap'] is False
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    item = ui.hack_items['large_java_heap']
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
+    assert ui.restart_requested is None
+    assert ui.take_action() == 'enable_java_heap_requested'
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])

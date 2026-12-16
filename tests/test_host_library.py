@@ -122,7 +122,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         settings = next(rect for rect, action in window.buttons if action == window.edit_launch_settings)
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=settings.center))
         window.draw()
-        for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT):
+        for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT, sdl.K_RIGHT):
             key(window, direction)
             key(window, sdl.K_DOWN)
         key(window, sdl.K_RETURN)
@@ -135,7 +135,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         wait_for(reopened, lambda: not reopened.loading)
         key(reopened, sdl.K_F2)
         assert reopened.editing_launch[2] == {
-            'sim': 'off', 'fast-nor': 'off', 'startup-settings': 'original-always',
+            'sim': 'off', 'fast-nor': 'off', 'large-java-heap': 'on', 'startup-settings': 'original-always',
             'screen_palette': DEVICE_DEFAULT,
         }
         key(reopened, sdl.K_RIGHT)
@@ -144,7 +144,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         path, command = launches.pop()
         from ot756.cli import build_parser
         args = build_parser().parse_args([str(path), *command['arguments']])
-        assert path == image and args.sim is False and args.fast_nor is False
+        assert path == image and args.sim is False and args.fast_nor is False and args.large_java_heap is True
         assert args.startup_settings == 'original-always'
         assert load_host_settings(card.device_id, overrides=args.host_set)['screen_palette'] == DEVICE_DEFAULT
     finally:

@@ -113,28 +113,53 @@ fixture's proposed payload `[0x030AEEA4,0x031AEEA4)` also covers the native task
 `0x1007` stack `[0x0314BC28,0x0314C268)`.
 [Native task stack evidence](aux-serial-config.md)
 
-### Proposed opt-in emulator trial
+### Optional larger Java heap
 
-Start with a **576 KiB launch buffer** (`0x90000` bytes), 64 KiB above the
-original 512 KiB. At the Actraiser failure checkpoint, the 32,640-byte request
-exceeded the 5,196 bytes of total free payload by 27,444 bytes. A 64 KiB
-increase gives a first trial some margin for that request. The usable increase
-depends on the VM's reservations and heap layout, and later level loading can
-require more memory. [Actraiser heap accounting](#free-space-at-the-actraiser-failure)
+**Emulation → Hacks → Larger Java heap** gives JBlend a **4 MiB launch
+buffer** (`0x400000` bytes), up from the stock 512 KiB. It starts unchecked.
+Change it with the Java application closed, or set it in the Dashboard launch
+settings. The command-line flags are `--large-java-heap` and
+`--no-large-java-heap`. The profile field is `large_java_heap`.
 
-The proposed option would map a dedicated guest-RAM region for the full
-576 KiB buffer. The emulator would supply its base and size at the mode-1
-launch-buffer boundary and handle release of that allocation. JBlend would
-continue to manage objects and garbage collection. The option would preserve
-the external firmware image, existing RAM layout, native allocator pool,
-50,000-byte parser path and original default. The selected layout and buffer
-ownership would need to be represented in save states.
-[Allocator ownership checks](rom-library.md#native-allocator-ownership-for-table-copy-exceptions)
+| Boundary | Address |
+| --- | --- |
+| Native transformed-code RAM page mapping ends | `0x03400000` |
+| Virtual JBlend launch buffer | `[0x03400000,0x03800000)` |
+| Original upper NOR mapping starts | `0x03800000` |
 
-The larger arena is a development proposal. Validation would start with a
-fresh Actraiser launch, trace the previously failing allocation and native GC
-under load, and verify that gameplay is reached. Native exit, relaunch and
-restoration of a matching save state also need verification.
+The read/write arena fills the entire page-aligned gap between those mappings.
+This is additional virtual RAM in the emulator. The stock pool and its adjacent
+allocator keep their original addresses and capacities.
+
+The emulator supplies the base and capacity at the original mode-1 allocation
+call at `0x03B1959C` from the application-launch caller `0x03B077E4`. The firmware
+returns the cached pair and passes it to JBlend through the original launch job
+and configuration callback. The release boundary at `0x03B1955E` lets the
+original wrapper clear the cached pair. The 50,000-byte descriptor allocation
+still follows the native path. Memory imports can copy data within the
+active arena after checking the full extent. JBlend continues to manage object
+allocation, garbage collection and upper reservations.
+
+The setting takes effect on the next Java launch when the native buffer cache
+is idle. Save states record the setting and include the arena bytes when it is
+enabled. Use the matching setting when loading a state. Older states use the
+unchecked setting.
+
+With the original Actraiser catalogue selection, a Select contact at Q38573
+led to the virtual allocation at Q38614. The original configuration callback
+ran at Q38660. At Q39025 the native cache held `0x03400000` and `0x400000`,
+and the VM arena's upper bound was `0x03800000`. A matching save state restored
+those values. At Q39526 the published Java frames included Actraiser's
+`b.startApp` and `c` reading resources through `DataInputStream`.
+
+Two independent controlled calls from the live Q40026 checkpoint entered the
+original VM allocation bridge at `0x03B190B6`. Both the 32,640-byte request from
+the stock failure and a 1 MiB request returned `0x03401EE0` at `0x03B190BE`.
+Both extents fit in the enlarged arena. Controlled runs of the launch and free
+wrappers also verified the stock size, descriptor path, release and the
+boundary against upper NOR. The VM still determines usable bytes from its
+alignment and reservations. Full level loading with the option enabled
+remains unverified.
 
 ## Free space at the Actraiser failure
 

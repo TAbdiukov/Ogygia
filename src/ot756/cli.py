@@ -26,6 +26,8 @@ def build_parser():
     parser.add_argument('--config', help='JSON overrides for the OT756 virtual startup profile')
     parser.add_argument('--fast-nor', action=argparse.BooleanOptionalAction, default=None,
                         help='Complete eligible NOR operations at the writer status poll (default: enabled)')
+    parser.add_argument('--large-java-heap', action=argparse.BooleanOptionalAction, default=None,
+                        help='Give JBlend a dedicated 4 MiB launch buffer (default: disabled)')
     parser.add_argument('--host-config')
     parser.add_argument('--host-set', action='append', default=[])
     parser.add_argument('--output', default=str(device_artifact_root('alcatel-ot756') / 'latest'))
@@ -188,6 +190,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             profile_overrides['quantum'] = args.quantum
         if args.fast_nor is not None:
             profile_overrides['fast_nor'] = args.fast_nor
+        if args.large_java_heap is not None:
+            profile_overrides['large_java_heap'] = args.large_java_heap
         profile = profile_loader(args.config, **profile_overrides)
         startup_mode = args.startup_settings or (
             startup_settings.load_preferences(preferences) if preferences is not None

@@ -27,6 +27,8 @@ def launch_settings(source):
     if device == 'alcatel-ot756':
         settings.append(LaunchSetting('fast-nor', 'Fast NOR',
                                       ((None, 'Machine default (On)'), ('on', 'On'), ('off', 'Off'))))
+        settings.append(LaunchSetting('large-java-heap', 'Larger Java heap',
+                                      ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
     elif device == 'alcatel-ot715':
         settings.append(LaunchSetting('cyberpoint', 'Cyberpoint',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))

@@ -23,7 +23,7 @@ from .jpeg_abi import APIS as JPEG_IMPORT_SITES
 from .nor_byte_tail import CASES as NOR_BYTE_TAIL_CASES, NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget
+from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget, java_heap
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -112,6 +112,9 @@ class OT756Machine(CoreMachine):
         self.cpu.enable_exception_vectors()
         if self.profile.fast_nor:
             self.flash_execute.set_fast_nor(True)
+        self._java_heap_hooks = ()
+        if self.profile.large_java_heap:
+            java_heap.install(self)
 
     def set_fast_nor(self, enabled):
         """Change future flash polls at a host boundary without resetting the guest."""
@@ -119,6 +122,21 @@ class OT756Machine(CoreMachine):
             raise ValueError('Fast NOR can only change between native CPU opportunities')
         profile = replace(self.profile, fast_nor=enabled)
         self.flash_execute.set_fast_nor(profile.fast_nor)
+        self.profile = profile
+
+    def set_large_java_heap(self, enabled):
+        """Change the dedicated JBlend mapping when its launch buffer is idle."""
+        profile = replace(self.profile, large_java_heap=enabled)
+        if profile.large_java_heap == self.profile.large_java_heap:
+            return
+        if self._frame_poll_run is not None or self.device_transaction is not None:
+            raise ValueError('Change the Java heap between native CPU opportunities')
+        if java_heap.cached(self) != (0, 0):
+            raise ValueError('Close the Java application before changing the heap size')
+        if enabled:
+            java_heap.install(self)
+        else:
+            java_heap.uninstall(self)
         self.profile = profile
 
     def context(self):

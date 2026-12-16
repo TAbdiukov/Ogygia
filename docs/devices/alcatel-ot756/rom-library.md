@@ -31,6 +31,9 @@ Return-minus-four remains a journal diagnostic, not a caller or BL proof.
 
 Positive destinations require bounded writable ordinary RAM. Sources require
 bounded readable RAM/ROM, or the existing owned idle ARRAY NOR read endpoint.
+With the [larger Java heap](memory.md#optional-larger-java-heap) enabled, these
+data operands may also lie wholly inside the cached JBlend arena. Stack,
+return-address and specialized native pool checks keep their original bounds.
 The one understood MMIO source is move16 with source `0x0600F804` and count1,
 through the [typed property input](property-word.md). Preparation binds its
 uint16 value without a bus read. Apply re-proves the packet, performs exactly

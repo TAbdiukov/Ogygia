@@ -9,6 +9,7 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .java_heap import owns_span
 from . import copied_data
 
 POLICY = 'ot756-memory-imports-general-abi-v11'
@@ -238,9 +239,10 @@ class RomLibrary:
 
     def _ram_source(self,address,size):
         from .machine import LOW_RAM_END,MAIN_RAM_END
-        if (not any(a<=address<z and address+size<=z for a,z in
-                    ((0,LOW_RAM_END),(0x03000000,MAIN_RAM_END)))
-                or address+size>1<<32):self._fail('source outside bounded ordinary RAM')
+        ordinary = any(a <= address < z and address + size <= z for a, z in
+                       ((0, LOW_RAM_END), (0x03000000, MAIN_RAM_END)))
+        if address + size > 1 << 32 or not (ordinary or owns_span(self.machine, address, size)):
+            self._fail('source outside bounded ordinary RAM')
         self._mapped(address,size,'r','source')
 
     def _property_source(self, source, operation, count):
@@ -290,7 +292,10 @@ class RomLibrary:
         input_word = None
         if size>=1<<32:self._fail('memory-operation extent overflow')
         if size:
-            self._ram(destination,size,'destination')
+            if owns_span(machine, destination, size):
+                self._mapped(destination, size, 'w', 'JBlend destination')
+            else:
+                self._ram(destination,size,'destination')
             if any(destination<a+n and a<destination+size for a,_,n in instructions):
                 self._fail('destination overlaps copied instructions')
             # SP may name a caller's ordinary buffer. This virtual leaf uses
