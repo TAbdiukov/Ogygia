@@ -1993,9 +1993,14 @@ Visible browser rendering remains unverified.
 The follow-up script
 [audit_ot756_openwave_wap.py](../../../scripts/audit_ot756_openwave_wap.py)
 restores the durable C2 checkpoint separately for each URL. It waits for the
-native infrared notice, dismisses it with C, opens the WAP menu and submits
-each URL from the original Enter address editor. The receipt records native
-submission, document dispatch, Java boundary stops and staged LCD captures.
+native infrared notice and dismisses it with C. It opens Homepage, waits
+for a foreground browser document, then uses the right softkey and the
+browser's Go To URL command. The WAP menu's Homepage row is read at
+`0x03D8BCD4`. Openwave's menu handler `0x03F37A90` and address handler
+`0x03F36C1C` correspond to `internal:main-menu` and `internal:goto-url`.
+The receipt records the Options screen, native URL submission, document
+dispatch, Java boundary stops and staged LCD captures.
+[OT-756 manual, section 11.5](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=34).
 A rendering verdict requires the foreground browser to paint the document
 view that the matched compiled-document handler installed. Retain
 `navigation-results.json` and both case directories when comparing the

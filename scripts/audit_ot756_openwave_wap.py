@@ -18,20 +18,24 @@ from ot756.input import KEY_LOGICAL_CODES
 from ot756.state import dispose
 from ot756.text_input import NativeTextInput
 from ot756.text_targets import (
-    ACTIVE_COUNT, ACTIVE_IDS, BOUND_ROOT, BROWSER_VIEW_INDEX, BROWSER_VIEWS, CURRENT,
+    ACTIVE_COUNT, ACTIVE_IDS, BOUND_ROOT, BROWSER_HEAP, BROWSER_HEAP_SIZE,
+    BROWSER_VIEW_INDEX, BROWSER_VIEWS, CURRENT,
     ROOTS, focused_text_target,
 )
 from ot756_campaign.receive_campaign import atomic_json
 
 
 INPUT_ROUTER = 0x03B4C0EC
-ADDRESS_COMMIT = 0x03D89220  # R4 + 6 is the native submission buffer.
+BROWSER_OPTIONS = 0x03F37A90     # internal:main-menu
+BROWSER_GO_TO_URL = 0x03F36C1C   # internal:goto-url and its ?ok? submission
+NATIVE_ADDRESS_COMMIT = 0x03D89220
+GO_TO_URL = "internal:goto-url"
 BROWSER_EVENT = 0x03EC2688
 COMPILED_HANDLER = 0x03EC71B0
 BROWSER_PAINT = 0x03E7C0E2
 PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
 IR_NOTICES = {556, 558}
-WAP_ITEM, ADDRESS_ROW = 148, 3
+WAP_ITEM, HOMEPAGE_ROW = 148, 0
 
 
 def active_view(memory):
@@ -69,7 +73,8 @@ class WapNavigation(Navigation):
         self.contact_events = set()
         self.paint_calls = {}
         self.paint_returns = set()
-        for site in (INPUT_ROUTER, ADDRESS_COMMIT, BROWSER_EVENT, BROWSER_PAINT):
+        for site in (INPUT_ROUTER, BROWSER_OPTIONS, BROWSER_GO_TO_URL, NATIVE_ADDRESS_COMMIT,
+                     BROWSER_EVENT, BROWSER_PAINT):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_ui, begin=site, end=site)
 
     def ram(self, address, size):
@@ -135,9 +140,17 @@ class WapNavigation(Navigation):
             if r1 in (0x1680, 0x1684):
                 self.contact_events.add((r0, r1))
             return
+        if address == BROWSER_OPTIONS:
+            self.row["options_handler_reached"] = True
+        elif address == BROWSER_GO_TO_URL:
+            query = self.read_string(cpu.reg(2))
+            if self.submitting and query and query.startswith("?ok?"):
+                self.row["native_address_commit"] = query[4:]
+            elif not query or not query.startswith("?"):
+                self.row["go_to_url_handler_reached"] = True
         if not self.submitting:
             return
-        if address == ADDRESS_COMMIT:
+        if address == NATIVE_ADDRESS_COMMIT:
             self.row["native_address_commit"] = self.read_string(cpu.reg(4) + 6)
         elif address == BROWSER_EVENT and self.ram(r0, 2) == b"\x0b\x00":
             url = self.read_string(self.word(r0 + 4))
@@ -253,8 +266,8 @@ class WapNavigation(Navigation):
         else:
             raise RuntimeError("WAP icon was not reached")
         self.press("select")
-        self.wait("open WAP", self.wap_selection)
-        self.capture("wap-menu")
+        self.wait("open WAP", lambda: self.wap_selection() or self.browser_document())
+        self.capture("wap-menu" if self.wap_selection() else "wap-direct")
 
     def icon_selection(self):
         count, selected, depth = self.m.read(0x032D266A, 3)
@@ -277,34 +290,144 @@ class WapNavigation(Navigation):
         current = self.wap_selection()
         return current if current and current[0] != previous else None
 
-    def editor(self):
-        target = focused_text_target(self.m)
-        if target and (target["kind"], target["view"], target["id"]) == ("native_editor", 346, 109):
-            raw = self.m.read(target["buffer"], target["count"])
-            return raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("ascii")
+    def open_homepage(self):
+        menu = self.wap_selection()
+        if menu is not None:
+            selected, last = menu
+            for _ in range(last):
+                if selected == HOMEPAGE_ROW:
+                    break
+                previous = selected
+                self.press("up")
+                selected, _ = self.wait("WAP selection change", lambda: self.changed_wap_row(previous))
+            if selected != HOMEPAGE_ROW:
+                raise ValueError("Homepage was not reached")
+            self.press("select")
+        # WAP direct access already opens the current profile's homepage.
+        self.homepage_document = self.wait("foreground browser after Homepage", self.browser_document, sample=16)
+        self.capture("homepage")
+
+    def browser_allocation(self, handle, minimum):
+        # ECBAD0 heap cells and their original 12-byte allocation headers.
+        heap, size = self.m.u32(BROWSER_HEAP), self.m.u32(BROWSER_HEAP_SIZE)
+        if not (handle % 4 == 0 and heap <= handle < heap + 0x7800
+                and 0x7810 <= size and 0x03000000 <= heap < heap + size <= 0x033CEBB8):
+            return None
+        pointer = self.word(handle)
+        header = self.ram(pointer - 12, 12)
+        if not header or pointer % 4 or not heap + 0x780C <= pointer < heap + size - 4:
+            return None
+        flags, owner, capacity = unpack("<3I", header)
+        if (flags & 3 != 1 or not flags >> 16 or owner != handle or capacity < minimum
+                or pointer - 12 + ((capacity + 15) & ~3) > heap + size - 4):
+            return None
+        return pointer, capacity
+
+    def option_position(self, document, nested=False):
+        # The native tag resolver reads the heap handle array and selected tag here.
+        header = self.ram(document, 8)
+        if not header:
+            return None
+        handle, count, selected = unpack("<Ihh", header)
+        table = self.browser_allocation(handle, count * 4) if 0 < count <= 256 else None
+        if not table or not -1 <= selected < count:
+            return None
+        options = []
+        for index, tag in enumerate(unpack(f"<{count}I", self.ram(table[0], count * 4))):
+            tag_data = self.browser_allocation(tag, 28)
+            if not tag_data:
+                continue
+            address = tag_data[0]
+            kind = self.ram(address, 1)[0]
+            payload_handle = self.word(address + 24)
+            if kind == 0x45 and not nested:
+                # F2A9C0 and EC1088 route key input into this embedded list.
+                child = self.browser_allocation(payload_handle, 0x1D2)
+                if (child and self.ram(child[0] + 0x1D1, 1) == b"\x0b"
+                        and (position := self.option_position(child[0], nested=True))):
+                    if selected != index:
+                        return selected, index, False
+                    if not self.ram(child[0] + 0x1D0, 1)[0]:
+                        return index, index, True
+                    return position
+            if kind in (0x0A, 0x17) and self.ram(address + 12, 1)[0] & 1:
+                # EBFA58/EC1778 resolve an anchor or GO action from these fields.
+                offset = 0 if kind == 0x0A else 0x1C
+                payload = self.browser_allocation(payload_handle, offset + 4)
+                if payload:
+                    action = self.browser_allocation(self.word(payload[0] + offset), len(GO_TO_URL) + 1)
+                    if action and self.read_string(action[0]) == GO_TO_URL:
+                        options.append(index)
+        if options:
+            target = min(options, key=lambda index: abs(index - selected))
+            return selected, target, False
         return None
 
-    def enter_address(self):
-        # Native WAP331 selection 3 owns the Enter address command.
-        selected, last = self.wap_selection()
-        for _ in range(last):
-            if selected == ADDRESS_ROW:
+    def go_to_url_position(self):
+        document = self.browser_document()
+        if document and (document != self.homepage_document or self.row.get("options_handler_reached")):
+            return self.option_position(BROWSER_VIEWS + 612 * document["index"])
+        return None
+
+    def open_browser_editor(self):
+        self.press("right_soft")
+        position = self.wait("browser Options and Go To URL row", self.go_to_url_position, sample=16)
+        self.capture("browser-options")
+        for _ in range(20):
+            selected, target, open_list = position
+            if selected == target and not open_list:
                 break
-            previous = selected
-            self.press("down" if selected < ADDRESS_ROW else "up")
-            selected, _ = self.wait("WAP selection change", lambda: self.changed_wap_row(previous))
-        if selected != ADDRESS_ROW:
-            raise ValueError("Enter address was not reached")
+            self.press("select" if open_list else "down" if selected < target else "up")
+            previous = position
+            position = self.wait("browser option selection change",
+                                 lambda: self.changed_option_position(previous), sample=8)
+        else:
+            raise RuntimeError("Browser Go To URL row was not reached")
+        self.row["selected_browser_option"] = GO_TO_URL
         self.press("select")
-        self.wait("address editor", lambda: self.editor() is not None, sample=16)
+        self.wait("browser Go To URL editor", self.editor, sample=16)
         self.capture("address-editor")
 
-        prefix = self.editor()
-        if prefix not in ("http://", ""):
-            raise ValueError(f"Unexpected initial address field: {prefix!r}")
+    def changed_option_position(self, previous):
+        current = self.go_to_url_position()
+        return current if current != previous else None
+
+    def editor(self):
+        target = focused_text_target(self.m)
+        if target is None:
+            return None
+        if target["kind"] == "native_browser" and self.row.get("go_to_url_handler_reached"):
+            if not target["read_only"]:
+                self.row["address_editor_kind"] = "native_browser"
+                return target["content"].decode("utf-8"), target["cursor"], target["count"]
+        if (target["kind"], target["view"], target["id"]) == ("native_editor", 346, 109):
+            raw = self.m.read(target["buffer"], target["count"])
+            self.row["address_editor_kind"] = "native_editor"
+            value = raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("ascii")
+            return value, target["cursor"], target["count"]
+        return None
+
+    def editor_text(self):
+        field = self.editor()
+        return field[0] if field else None
+
+    def advanced_cursor(self, text, previous):
+        field = self.editor()
+        return field if field and field[0] == text and field[1] > previous else None
+
+    def enter_address(self):
+        self.open_browser_editor()
+        prefix, cursor, length = self.editor()
+        if not prefix.isascii() or len(prefix) > 245:
+            raise ValueError("Unexpected in-browser address prefill")
+        while cursor < length:
+            previous = cursor
+            self.press("right")
+            _, cursor, length = self.wait("move to end of address",
+                                          lambda: self.advanced_cursor(prefix, previous), sample=16)
         for size in range(len(prefix) - 1, -1, -1):
             self.press("back")
-            self.wait("remove address prefix", lambda: self.editor() == prefix[:size], sample=16)
+            self.wait("clear address prefill", lambda: self.editor_text() == prefix[:size], sample=16)
         url = self.row["url"]
         typing = NativeTextInput(self.m)
         try:
@@ -313,20 +436,21 @@ class WapNavigation(Navigation):
             if entry["rejected"]:
                 raise ValueError(f"Address input refused: {entry['rejected']}")
             self.wait("type exact local URL", lambda: not typing.pending and not typing.busy
-                      and self.editor() == url, typing=typing, sample=16)
+                      and self.editor_text() == url, typing=typing, sample=16)
         finally:
             self.row["typing"] = dict(typing.counts)
             typing.close(disposing=typing.busy)
-        self.row["entered_url"] = self.editor()
+        self.row["entered_url"] = self.editor_text()
         self.capture("before-submit")
 
     def navigate(self, settle):
         try:
             self.open_wap()
+            self.open_homepage()
             self.enter_address()
             self.submitting = True
-            self.press("select")
-            self.wait("native address confirmation", lambda: "native_address_commit" in self.row
+            self.press("left_soft" if self.row["address_editor_kind"] == "native_browser" else "select")
+            self.wait("native address confirmation", lambda: self.row.get("native_address_commit") == self.row["url"]
                       or self.row["url"] in self.row["browser_urls"] or self.row["presentation"])
             self.row["submitted"] = True
             for epoch in range(settle):
@@ -364,7 +488,7 @@ def main(argv=None):
     receipt, archive = validate_handoff(snapshot, firmware)
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, firmware[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
-    plan = dict(lineage="L3", route="infrared dismissal / WAP / Enter address",
+    plan = dict(lineage="L3", route="infrared dismissal / WAP / Homepage / browser Options / Go To URL",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 seconds_per_case=args.seconds, settle_epochs=args.settle_epochs,
                 cases={name: dict(url=url, path=path, body_sha256=digest(body))

@@ -331,3 +331,60 @@ def test_wap_contacts_follow_observed_infrared_and_menu_state(campaign):
     assert not route
     assert captures == ["restored", "infrared-notice-556", "after-infrared", "wap-menu"]
     assert probe.row["view_after_dismissal"] == 266
+
+
+def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):
+    from audit_ot756_openwave_wap import GO_TO_URL, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    events = []
+    route = iter([(2, 4), (1, 4), (0, 4)])
+    positions = iter([(0, 2, False), (2, 2, False)])
+    probe.wap_selection = lambda: next(route)
+    probe.go_to_url_position = lambda: next(positions)
+    probe.browser_document = lambda: {"index": 1}
+    probe.editor = lambda: ("", 0, 0)
+    probe.press = events.append
+    probe.capture = events.append
+    probe.wait = lambda _stage, ready, **_: ready()
+    probe.row = {}
+
+    probe.open_homepage()
+    probe.open_browser_editor()
+
+    assert events == ["up", "up", "select", "homepage", "right_soft", "browser-options",
+                      "down", "select", "address-editor"]
+    assert probe.row["selected_browser_option"] == GO_TO_URL
+
+
+def test_browser_options_match_action_and_use_nested_selection(campaign):
+    from struct import pack
+    from audit_ot756_openwave_wap import GO_TO_URL, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    memory = {
+        (100, 8): pack("<Ihh", 1, 1, 0),
+        (200, 4): pack("<I", 2),
+        (300, 1): b"\x45",
+        (400, 8): pack("<Ihh", 4, 2, 0),
+        (400 + 0x1D1, 1): b"\x0b",
+        (400 + 0x1D0, 1): b"\0",
+        (500, 8): pack("<2I", 5, 6),
+        (600, 1): b"\x0a",
+        (700, 1): b"\x0a",
+        (612, 1): b"\x01",
+        (712, 1): b"\x01",
+    }
+    words = {324: 3, 624: 7, 724: 8, 800: 9, 900: 10}
+    allocations = {i: (100 * (i + 1), 512) for i in range(1, 11)}
+    urls = {1000: "device:home", 1100: GO_TO_URL}
+    probe.ram = lambda address, size: memory.get((address, size), b"")
+    probe.word = words.get
+    probe.browser_allocation = lambda handle, _: allocations.get(handle)
+    probe.read_string = urls.get
+
+    assert probe.option_position(100) == (0, 0, True)
+    memory[400 + 0x1D0, 1] = b"\x01"
+    assert probe.option_position(100) == (0, 1, False)
+    urls[1100] = "internal:show-url"
+    assert probe.option_position(100) is None
