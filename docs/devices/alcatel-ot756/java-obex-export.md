@@ -992,6 +992,15 @@ Inbox deletion and absence at the final path. Java visits are recorded
 separately. [Campaign predictions](../../../scripts/ot756_campaign/predictions.md)
 and [cost model](openwave-jar-guest-save.md#phase-6a-cost-refit).
 
+On Windows, the [PowerShell launcher](../../../scripts/ot756_campaign/run_archive_receive_l3.ps1)
+runs the full remaining matrix in durable mode, including C7 and the
+installer-linked C6 comparator. It starts C2 first, preserves terminal
+receipts and resumes capped cases in the same output directory. C5 still
+depends on a matching durable C2. Pass `-Checkpoint`, `-OutputDirectory`
+and `-Firmware`, or set `OT756_FIRMWARE`. Use `-Plan` to inspect the cases
+without executing the guest. `-IncludeControl` adds the optional C1 rerun.
+Resume with the same checkout revision, checkpoint and case options.
+
 ### Task D ledger interpretation
 
 **Confirmed.** The available ledger is the L3 smoke at revision `b2c9920`
