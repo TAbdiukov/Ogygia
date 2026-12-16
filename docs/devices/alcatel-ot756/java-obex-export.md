@@ -1021,6 +1021,17 @@ rejected without a write. Cold verification still reopens the disk backing
 and compares it with the live committed array. Retry into a new output
 directory to preserve the failed recovery receipts.
 
+The `C2_C5_L3_HANDOFF_RETRY` run at `fcbf77f` produced two durable
+matches. C2 returned the complete 305-byte archive from native EOF and
+cold NOR at `/UD/HTML/FX.XHTML`, ID `0x80000677`. Its finished checkpoint
+SHA-256 is `71aacd868b2574d8e13d7390b5c5594a6d5524429e78f8e1e3c8281c0f38b376`.
+C5 returned `0x43` with no open handle and no Body call. The duplicate
+was prepared with a different payload hash. C5 preserved the original
+bytes, ID, directory record and full committed NOR bank, with zero NOR
+operations, zero installer visits and no Inbox result. This covers the
+occupied name at preflight. A name appearing after preflight remains a
+separate untested race.
+
 ### Task D ledger interpretation
 
 **Confirmed.** The full L3 campaign at revision `c24789b` completed from
@@ -1028,8 +1039,9 @@ the finished CTL.MID checkpoint (SHA-256
 `97c7d02866f2c7cac7ce327c404aa4b39b8b170237adcbda5da42cf96fa700a0`).
 All ten started cases accepted all Body bytes and reached End-of-Body,
 then queue 0 and reclaim state 5. Every provider status and recorded
-check matched the prediction. The raw ledger marked each case
-`MISMATCH` after an Inbox absence check. C5 was blocked by that verdict.
+check matched the prediction. The first full-run ledger marked each case
+`MISMATCH` after an Inbox absence check. That verdict blocked C5 until
+the successful handoff retry above.
 The full run supersedes the `b2c9920` smoke, which capped after 64 operations
 with shortened bodies. C1 was omitted because the two factory MIDI
 controls already completed. [Original case predictions](../../../scripts/ot756_campaign/predictions.md).
@@ -1044,7 +1056,7 @@ controls already completed. [Original case predictions](../../../scripts/ot756_c
 | C3b | `0x20`, selector 45, category 30 move | `/UD/HTML/FX.WMLC`, all 305 bytes |
 | C3c | `0x20`, selector 46, category 30 move | `/UD/HTML/FX.WMLSC`, all 305 bytes |
 | C3d | `0x20`, selector 30, category 12 move | `/UD/PHO/CAM/FX.JPA`, all 305 bytes |
-| C5 | Predicted `0x43` at open, with C2 unchanged | Blocked before open. Duplicate behavior remains untested. |
+| C5 | Predicted `0x43` at open, with C2 unchanged | Blocked in this full run. The handoff retry later verified the prediction and matched the original cold NOR bank. |
 | C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
 | C6 | Predicted rejection occurred. `0x4F`, selector 40, `0x03CF0B00` and `0x03B0264E`, Inbox deleted. | No `FX.JAR` in Inbox or Java |
 
@@ -1100,17 +1112,14 @@ the received name, and retains the sanitized peer stem. The harness
 selected a native directory row directly. The independent NOR reopen
 satisfies the C2 storage gate.
 
-**Unknown.** Optical IrDA, browser lookup and display, the occupied-name
-C5 check, and limits beyond the tested C7 size remain open. **Task E is
-worth running** as the next check beyond storage. If it consumes a
-settled save state, run the corrected C2 and C5 launcher against the
-retained campaign. The rolling checkpoint resumes during the drain
-and leaves the original artifacts intact. The new run is needed to
-publish the finished save state and test the occupied name. Keep
-relative and absolute browser name lookups distinct when testing
-what Openwave can do with the stored file.
+**Unknown.** Optical IrDA, Openwave lookup and display, and limits
+beyond the tested C7 size remain open. **Task E is ready.** Its
+[local-resource probe](../../../scripts/audit_ot756_openwave_lookup.py)
+uses the retry's `C2/finished.ppst` and compares relative and absolute
+Openwave lookups in disposable copies of that state. It records the
+original file opens, response status, MIME and body hash.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
-and [browser lookup evidence](openwave-jar-guest-save.md#phase-6a-static-predictions).
+and [Task E lookup plan](openwave-jar-guest-save.md#task-e-openwave-lookup).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final

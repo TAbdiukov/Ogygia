@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes, with native EOF, an independent cold NOR match, and zero Java visits. XHTML also retained the 108,981-byte factory archive. | **Unknown.** Optical transport, browser use and occupied-name C5 remain untested. A lookup-status error in the harness interrupted receipt finalization and prevented a finished C2 checkpoint. | **Proceed to Task E.** C2 meets the storage gate. Use the corrected C2/C5 launcher to produce a settled C2 handoff and test the occupied name. [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. The durable handoff matched C2 and C5. C5 returned `0x43` at open and preserved C2's ID, bytes, directory record and whole NOR bank. | **Unknown.** Optical transport, browser use and a collision after preflight remain untested. | **Proceed to Task E.** Use `C2/finished.ppst` from the successful retry for the [Openwave lookup check](#task-e-openwave-lookup). [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1901,6 +1901,29 @@ loader needs a resolvable typed entry and a readable file. A successful
 lookup can still lead to a document parse failure for a ZIP body, so
 browser rendering remains open even when native readback preserves
 every byte. [Named PUT predictions and checks](java-obex-export.md#phase-6a-static-predictions).
+
+### Task E Openwave lookup
+
+The successful C2 checkpoint has the browser MIME registry populated
+with 25 rows and its HTML-root cache unset. The [Task E script](../../../scripts/audit_ot756_openwave_lookup.py)
+checks the finished C2 receipt and compares the save state's NOR with
+its sibling cold backing. It then calls the original synchronous
+resource wrapper at `0x03EF0614` from a fresh copy for each URL.
+
+| Probe | Purpose |
+| --- | --- |
+| `file://a_default.XHTML` | Factory control against the known ROM page bytes |
+| `file://FX.XHTML` | Observe the chosen HTML root and relative-name result |
+| `file:/UD/HTML/FX.XHTML` | Check whether the absolute name opens the exact C2 file and returns its 305 bytes |
+| `file:/UD/HTML/FX` | Check the same resource through an absolute stem |
+
+Pass the finished C2 checkpoint, a new output directory and
+`--firmware` with the external image. Add `--plan` for offline handoff
+verification. A run records the HTML root, native stages, file opens,
+status, MIME, size and SHA-256 in `task-e-results.json`. The local loader
+probe stops before a navigation dispatch, Java handler or file write.
+It tests resource lookup and returned bytes. Browser parsing and display
+remain separate observations. No Task E runtime result has been recorded.
 
 ## Validation scope
 

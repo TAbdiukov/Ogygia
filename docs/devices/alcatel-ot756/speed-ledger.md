@@ -72,7 +72,9 @@ and the L3 epoch policy held throughout, including C7's resume. C7's
 two collector windows begin at operations 28,067 and 89,299.
 A host lookup-status error followed the idle observations. The separate
 cold backing review verifies the accepted bytes and rejected paths.
-The optional deferred-persistence comparison remains open.
+The C2/C5 handoff retry preserved the 3,543-operation C2 total and
+finished C5 in 3.97 s with zero NOR operations. C5's cold bank matched
+C2's. The optional deferred-persistence comparison remains open.
 [Cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs) and
 [case results](java-obex-export.md#task-d-ledger-interpretation).
 
