@@ -171,10 +171,11 @@ With explicit user authorization, `src/ot715/approximate_synthesis.py` adds
 contemporary Alcatel
 [MSEQ submission](https://www.3gpp.org/ftp/TSG_SA/TSG_SA/TSGS_10/Docs/PDF/SP-000690.pdf).
 The harmonic weights and envelopes are host approximations. Valid melodic
-programs without a dedicated OT-715 voice now use the generic OT-756 voice,
-with OT-715's decoded notes, timebase, pitch calibration and volume. The
-renderer reports that substitution in its instrument metadata. Channel 9 uses
-the original ROM kit lookup.
+programs without a dedicated OT-715 voice use shared melodic HLE. It
+generates PCM from OT-715's decoded notes, timebase, pitch calibration and
+volume with built-in oscillator and envelope parameters. It uses no OT-756
+firmware or instrument samples. The renderer reports the substitution in its
+instrument metadata. Channel 9 uses the original OT-715 ROM kit lookup.
 
 The renderer takes already-decoded gate/tick/pitch/volume events, retains
 same-channel polyphony, filters partials above Nyquist and saturates signed16

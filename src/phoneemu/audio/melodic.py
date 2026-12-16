@@ -1,4 +1,4 @@
-"""Generic melodic voice used by the Alcatel OT-756 sound renderer."""
+"""Firmware-independent melodic HLE shared by the Alcatel sound renderers."""
 
 import math
 
@@ -6,7 +6,7 @@ from .additive import Partial, Voice
 
 
 def voice_for_program(program, frequency, sample_rate, *, start, gate, gain):
-    """Build the generic OT-756 voice at the caller's pitch, time and level."""
+    """Synthesize an approximate additive voice from the caller's note data."""
     sustained = (program >> 3) in (4, 5, 6)
     harmonics = ((1, .65), (2, .3), (3, .2), (4, .1)) if sustained else ((1, .8), (2, .25), (3, .1))
     partials = tuple(Partial(frequency * harmonic, level, 1.2, sustain=.65 if sustained else .1)

@@ -255,7 +255,7 @@ class MelodyResources:
                 approximations.append(f'Program {program} timbre requires explicit approximate synthesis; '
                                       'original DSP patch unknown')
             else:
-                approximations.append(f'Program {program} uses the generic OT-756 voice; '
+                approximations.append(f'Program {program} uses the generic melodic HLE; '
                                       'original DSP patch unknown')
         padding = (-len(body)) % TRANSPORT_CHUNK_BYTES
         return MelodyPlan(descriptor, source, kind, format_id, repeats, multiplier,

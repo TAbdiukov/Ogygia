@@ -6,7 +6,7 @@ and envelopes below are APPROXIMATE compatibility sounds authorized by the
 user, not recovered DSP patches or General MIDI samples. Original event pitch,
 gate, tick, channel volume and velocity are preserved. ROM-selected kit voices
 are delegated to percussion_synthesis, including its original noise basis.
-Melodic programs without a dedicated OT-715 voice use the generic OT-756 voice.
+Melodic programs without a dedicated OT-715 voice use the shared melodic HLE.
 No field recordings, device flags, channel defaults or synthetic firmware
 responses enter the generator.
 
@@ -73,7 +73,7 @@ def instrument_metadata(program: int) -> dict:
                     original_dsp_algorithm=False, **asdict(STARTUP_PERCUSSION))
     if program not in _INSTRUMENTS:
         return dict(program=program, family_name='generic melodic voice',
-                    classification='APPROXIMATE OT-756 substitute', original_dsp_algorithm=False)
+                    classification='APPROXIMATE melodic HLE substitute', original_dsp_algorithm=False)
     return _INSTRUMENTS[program].metadata()
 
 

@@ -13,7 +13,6 @@ import pytest
 from ot715.approximate_synthesis import instrument_metadata, render_approximate_sequence
 from ot715.sequence import SequenceNote, SequenceScore, decode_pitch_table, decode_sequence
 from ot715.synthesis import render_sequence
-from ot756.sound_formats import Audio, Note, render
 from phoneemu.audio import additive
 from phoneemu.player_media import Track, render_track
 
@@ -132,10 +131,12 @@ def test_invalid_programs_remain_explicit(program):
 
 @pytest.mark.parametrize('scalar', [False, True], ids=['default-backend', 'python-mixer'])
 def test_missing_seq_program_uses_ot756_voice_with_ot715_timing_and_level(monkeypatch, scalar):
+    from ot756.sound_formats import Audio, Note, render
+
     if scalar:
         monkeypatch.setattr(additive, '_library', lambda: None)
     program = 33
-    assert instrument_metadata(program)['classification'] == 'APPROXIMATE OT-756 substitute'
+    assert instrument_metadata(program)['classification'] == 'APPROXIMATE melodic HLE substitute'
     source = score(note(program, volume=127, velocity=63, start=50, gate=120))
     actual = samples(render_approximate_sequence(source, 8000))
     reference, _ = render(Audio('OT SEQ', source.duration_us,
@@ -146,7 +147,15 @@ def test_missing_seq_program_uses_ot756_voice_with_ot715_timing_and_level(monkey
                for a, b in zip(actual[500:1300], samples(reference)[500:1300]))
 
 
-def test_player_renders_valid_seq_file_with_an_unmodeled_melodic_program():
+@pytest.mark.parametrize('use_firmware', [False, True], ids=['seq-only', 'ot715-firmware'])
+def test_player_renders_hle_seq_without_ot756_firmware(monkeypatch, use_firmware):
+    monkeypatch.delenv('OT756_FIRMWARE', raising=False)
+    firmware = None
+    if use_firmware:
+        filename = os.environ.get('OT715_FIRMWARE')
+        if not filename:
+            pytest.skip('Set OT715_FIRMWARE to the external original OT-715 raw image')
+        firmware = Path(filename)
     program = 73
     words = (program << 9 | 3, 127 << 9 | 4, 69 << 9 | 2, 40 << 6 | 63, 80 << 5 | 0x16, 0x01FE)
     body = struct.pack('<6H', *words)
@@ -158,7 +167,7 @@ def test_player_renders_valid_seq_file_with_an_unmodeled_melodic_program():
     header[26] = 1
     header[27:30] = ((len(body) + 8) // 2).to_bytes(3, 'little')
     track = Track('Flute.SEQ', bytes(header) + body + b'\x1f\x00')
-    clip = render_track('alcatel-ot715', track)
+    clip = render_track('alcatel-ot715', track, firmware)
     assert clip.rate == 22050 and len(clip.pcm) == 2 * round(clip.rate * .4) and any(clip.pcm)
 
 
