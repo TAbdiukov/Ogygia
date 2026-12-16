@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The C2 and factory control retries both ended on the same infrared activation warning. No rejection or Java boundary was recorded. Optical transport, visible page rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** A display check still needs an identifiable browser page on the LCD, with a visible factory control. [Navigation results](#c2-openwave-navigation) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The keypad run dismissed Infrared and reached the Openwave splash in both cases. Both cases timed out before submitting either URL. Optical transport, visible page rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate requires a usable browser session, a visible factory control and a submitted C2 URL. [Active WAP run](#active-wap-options-run) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2002,9 +2002,40 @@ The receipt records the Options screen, native URL submission, document
 dispatch, Java boundary stops and staged LCD captures.
 [OT-756 manual, section 11.5](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=34).
 A rendering verdict requires the foreground browser to paint the document
-view that the matched compiled-document handler installed. Retain
-`navigation-results.json` and both case directories when comparing the
-factory control with C2. This follow-up is awaiting a run.
+view that the matched compiled-document handler installed.
+
+#### Active WAP Options run
+
+**Confirmed.** The user-run L3 receipt identifies the Homepage and browser
+Options route from `68a6e005`. It is retained as
+`C2_ACTIVE_WAP_L3/navigation-results.json`, SHA-256
+`78fca6e4a520450e55c0a544811971dea64c34a22510e25bb39ab34a5fd4faa4`.
+Both cases acknowledged C press and release on the infrared notice
+(view 556), returned to Tools (view 266), then selected WAP from the main
+menu (view 264). The alert-stage and Tools captures still show the same
+Tools frame. The last frames show the Openwave startup splash, with the
+hourglass and RSA BSAFE logo. Both have 405,376 pixel writes and their
+`after.png` files are byte-identical, SHA-256
+`4054056e11f1821a10c11224c3c8c7ad16db98936e37b1ac587a2d418bd7cd21`.
+
+| Case | Last native state | L3 epochs | NOR operations | Wall seconds | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| ROM control, `file://a_default.XHTML` | View 1, browser app state 5 | 24,958 | 14,438 | 900.04 | Inconclusive at `open WAP` |
+| C2, `file:/UD/HTML/FX.XHTML` | View 1, browser app state 5 | 30,373 | 19,354 | 900.04 | Inconclusive at `open WAP` |
+
+**Confirmed.** The harness timed out waiting for either the WAP menu
+(view 331) or a browser document that passed its foreground and active
+document checks. No Homepage, Options or address capture was recorded.
+The target-URL observers arm at submission, so the empty open, dispatch,
+rejection and Java fields provide no evidence about handling either URL.
+Keep the receipt and both case LCD directories with the earlier navigation
+captures.
+
+**Unknown.** The run does not distinguish a stalled browser startup from a
+document state the current readiness check did not recognize. The receipt
+counts NOR operations without attributing them to a startup stage or a
+worker. The next display check needs to observe browser startup and the
+first usable page or menu before submitting the ROM control and C2.
 
 ## Validation scope
 

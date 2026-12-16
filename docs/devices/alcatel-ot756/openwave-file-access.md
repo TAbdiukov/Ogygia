@@ -244,10 +244,12 @@ A later native navigation took the same C2 bytes through markup
 compilation and class-16 dispatch. The corrected retry completed
 without the previous unmapped read. Both the C2 and ROM control
 captures changed from the Tools menu to the same infrared activation
-warning. No browser page was visible, and no rejection or Java entry
-was recorded.
+warning. The keypad follow-up dismissed the warning and reached the
+Openwave startup splash in both cases. The WAP-open wait timed out before
+address entry. The foreground rendering result, rejection and Java
+dispatch remain untested for both URLs on that route.
 [Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
-and [navigation evidence](openwave-jar-guest-save.md#c2-openwave-navigation).
+and [active WAP run](openwave-jar-guest-save.md#active-wap-options-run).
 
 ### Lookup limits
 

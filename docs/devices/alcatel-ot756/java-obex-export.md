@@ -1121,13 +1121,15 @@ after the absent `/UD/HTML/TEST.XHTML` selected the ROM root.
 The factory XHTML control matched its ROM bytes. All four lookups
 completed with zero NOR operations. A separate native navigation
 compiled the C2 body and dispatched it as class 16. The corrected
-retry passed the former unmapped-read site. Both C2 and the ROM
-control ended on the same native infrared activation warning. Neither
-run recorded rejection or a Java entry. **Unknown.** Visible browser
-rendering, optical IrDA and limits beyond the tested C7 size remain
-open.
+retry passed the former unmapped-read site and ended on the infrared
+activation warning in both cases. The later keypad run dismissed that
+warning and reached the Openwave startup splash. Both cases timed out at
+`open WAP` before either URL was submitted. **Unknown.** The keypad run
+leaves rendering, rejection and Java dispatch through the active browser
+unresolved for both URLs. Optical IrDA and limits beyond the tested C7
+size also remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
-and [C2 navigation evidence](openwave-jar-guest-save.md#c2-openwave-navigation).
+and [active WAP run](openwave-jar-guest-save.md#active-wap-options-run).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final
