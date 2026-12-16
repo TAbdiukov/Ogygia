@@ -82,6 +82,47 @@ The captured native stall also recovered with the production correction at the
 unchanged 100,000-instruction quantum: the queued native ticks and original
 `AT` response completed within 10 outer quanta (0.255 seconds in that replay).
 
+## Rapid Up/Down in Messages (2026-12-17)
+
+A headless elapsed-time run on the same V309 image opened the original Messages
+menu and alternated physical Up and Down. Under sustained input the host queued
+presses and releases faster than it delivered them. After 60 Up/Down pairs and
+15 seconds of recovery, task 64 had received the same 61 key edges the host had
+completed, including the two menu-opening edges. Most later edges were still
+waiting on the host. The native GUI mailbox had a waiting receiver and the menu
+was still drawing. A shorter baseline burst eventually drained and accepted a
+new key. These observations establish a long input delay from the host backlog.
+
+Between native callbacks the guest resumes normal execution. On the elapsed-time
+path, that often used a full 100,000-instruction slice before the host could
+check admission again. While a key callback is queued or running and task 64
+exists, the emulator now caps these CPU slices at 1,000 instructions. This
+gives queued keys and ticks more frequent admission opportunities. The original
+key helper still sends each message through the native queue. FIFO order,
+safe-task admission, and the monotonic timer source are preserved. Deterministic
+runs retain their configured instruction cadence for quantum-based scripts.
+
+The headless regression opens native Messages, sends 48 alternating physical
+key edges 25 ms apart on a controlled host clock, and checks that task 64 receives
+them in order within a fixed CPU slice budget. It also verifies that the guest
+held count clears, native time advances, and a subsequent right softkey renders
+native Home. With the old 100,000-instruction slices, only nine of the 48 edges
+reached the GUI within the same budget in the comparison run.
+
+In a separate elapsed-time stress run, the shorter slices delivered all 240
+navigation edges from 60 Up/Down pairs. The backlog cleared about 10 seconds
+after the burst, and a fresh Up tap changed the menu frame. This wall time is
+specific to the test host and its load. A separate synthetic run queued all 48
+edges at one clock instant and later hit a four-byte unmapped read at
+`0x20259030`, from `ldr r2, [r4, #8]` at `0x01028B58` in the native timer-list
+insertion routine. The cause of the invalid link remains unresolved. The paced
+regression and the elapsed-time stress run completed without this diagnostic.
+
+```powershell
+$env:W5200_FIRMWARE='C:\firmware\W5200P16_7_V309_040827.bif'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_rapid_navigation_firmware.py -q
+```
+
 ## OT715 optimization assessment
 
 LG-specific profiling found the DSP initialization poll and shared handshake

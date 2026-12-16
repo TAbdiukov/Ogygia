@@ -37,6 +37,11 @@ class NativeCallbacks:
         else:
             self.queue.append(dict(kind='tick', delta=delta))
 
+    @property
+    def key_work_pending(self):
+        return ((self.active is not None and self.active['kind'] == 'key')
+                or any(work['kind'] == 'key' for work in self.queue))
+
     def queue_key(self, code, action, physical=None):
         if not isinstance(code, int) or not 0 <= code <= 0xffff:
             raise ValueError('Logical key code must fit u16')

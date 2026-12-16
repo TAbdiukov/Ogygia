@@ -28,6 +28,7 @@ from ...input import validate_numpad_arrangement
 # Keep the SDL event loop responsive during long native boot instruction bursts.
 WINDOW_CPU_SLICE = 10000
 WINDOW_POLL_INTERVAL = 1 / 60
+REALTIME_KEY_SERVICE_QUANTUM = 1000
 VOICE_MEMO_IMAGE_SHA256 = "a0314fdbe71140b1553a2681a1a3d40126112deb8ce64e7869bf6db709cb71ed"
 VOICE_MEMO_CONTEXT_LOAD_OFFSET = 0x1F3ED6
 
@@ -480,6 +481,11 @@ class LGW5200Machine(CoreMachine):
                 quantum=self.config["scheduler"]["quantum"]
                 if (self.sim.active and self.sim.active["kind"] in ("rx","tx")) or self.sim.pending_tx or self.sim.card.rx:
                     quantum=min(quantum,self.config["sim"]["service_quantum"])
+                if realtime and self.milestones.get('task64_created') and self.callbacks.key_work_pending:
+                    # Give the guest time to resume after each callback, then
+                    # check admission again before a full idle quantum delays
+                    # the next key edge and any ticks queued alongside it.
+                    quantum=min(quantum,REALTIME_KEY_SERVICE_QUANTUM)
                 if probe_safe_point: self._run_safe_point_probe()
                 elif window_slicing and quantum > WINDOW_CPU_SLICE:
                     window_action=self._run_window_quantum(quantum,ui)

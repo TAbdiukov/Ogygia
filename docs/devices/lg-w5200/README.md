@@ -80,6 +80,9 @@ physical-key scenarios from the still-unconfirmed cause of the original stall.
 The later [timer/input stall investigation](scheduling-stalls.md) reproduces a
 native scheduling-phase stall and sustained AT traffic starving time/input.
 Bounded safe-point sampling and fair service admission correct those defects.
+[Rapid Up/Down in Messages](scheduling-stalls.md#rapid-updown-in-messages-2026-12-17)
+also exposed an input backlog. While keys are pending, elapsed-time runs use
+shorter CPU slices to give the native callbacks more frequent admission checks.
 
 **Phone** contains **Reboot phone** and **Change language** instructions.
 **NVRAM** contains shared [storage import/export/reset](../../shared/nvram.md).
