@@ -29,6 +29,7 @@ class Dashboard(LibraryWindow):
         self.directory = directory.resolve()
         self.only_device = only_device
         self.cards = []
+        self.card_rects = []
         self.previews = {}
         self.follow_selection = False
         self.selected = 0
@@ -45,6 +46,7 @@ class Dashboard(LibraryWindow):
         selected = self.selected_card()
         directory = self.directory
         self.cards.clear()
+        self.card_rects.clear()
         self.previews.clear()
         self.selected = self.first = 0
         self.loading = True
@@ -172,6 +174,16 @@ class Dashboard(LibraryWindow):
         menus['Help'] = self.help_menu()
         return menus
 
+    def dispatch(self, event):
+        if (event.type == self.pg.MOUSEBUTTONDOWN and event.button == 3
+                and self.menu is None and self.about is None and self.editing_launch is None):
+            for rect, index in self.card_rects:
+                if rect.collidepoint(event.pos):
+                    self.selected = index
+                    self.invoke(self.edit_launch_settings)
+                    return
+        super().dispatch(event)
+
     def key(self, event):
         pg = self.pg
         if self.editing_launch is not None:
@@ -209,6 +221,7 @@ class Dashboard(LibraryWindow):
         self.dirty = True
 
     def draw(self):
+        self.card_rects.clear()
         if self.editing_launch is not None:
             self.draw_launch_settings()
             return
@@ -267,6 +280,7 @@ class Dashboard(LibraryWindow):
             self.paint_text(model, rect.x + 12, rect.y + 178, width=rect.width - 24)
             self.paint_text(card.filename_label, rect.x + 12, rect.y + 203, font=self.small,
                             color=MUTED, width=rect.width - 24)
+            self.card_rects.append((rect, index))
             self.buttons.append((rect, lambda index=index: self.select_card(index)))
         if len(self.cards) > self.visible and height >= 391:
             label = f'{self.first + 1}–{min(len(self.cards), self.first + self.visible)} of {len(self.cards)}'

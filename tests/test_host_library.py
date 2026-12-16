@@ -105,6 +105,38 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         window.close()
 
 
+def test_right_click_opens_settings_for_the_clicked_firmware(sdl, monkeypatch, tmp_path):
+    lg = FirmwareSource(tmp_path / 'lg.bif', 'lg-w5200', 'LG W5200', 2002)
+    alcatel = FirmwareSource(tmp_path / 'ot756.bin', 'alcatel-ot756', 'Alcatel OT-756', 2004)
+    monkeypatch.setattr(dashboard, 'discover_firmware', lambda *args, **kwargs: ([lg, alcatel], 0))
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
+    launched = []
+    monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kwargs: launched.append(path))
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.draw()
+        assert window.selected_card() == lg
+        assert window.editing_launch is None
+
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=3, pos=(1, 120)))
+        assert window.editing_launch is None
+        rect, _ = window.card_rects[1]
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=3, pos=rect.center))
+        assert window.selected_card() == alcatel
+        assert window.editing_launch[0] == alcatel
+        assert window.editing_launch[1] == launch_settings(alcatel)
+        assert not launched and not window.closed
+
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_ESCAPE))
+        window.buttons.clear()
+        window.draw()
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+        assert launched == [alcatel.path]
+    finally:
+        window.close()
+
+
 def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tmp_path):
     image = tmp_path / 'ot756.bin'
     image.touch()

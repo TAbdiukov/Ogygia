@@ -87,8 +87,9 @@ Select a card and choose **Run selected** or press Enter. The phone's
 **File → Return to dashboard** closes the phone through the normal storage
 cleanup path and returns to the same library folder.
 
-Select **Launch settings…** or press **F2** on a card to configure future
-dashboard launches of that model. The form shows the local SIM, available
+Right-click a firmware card to configure future dashboard launches of that
+model. You can also select a card and choose **Launch settings…** or press
+**F2**. The form shows the local SIM, available
 hacks, startup optimization override and screen palette as supported by
 the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
