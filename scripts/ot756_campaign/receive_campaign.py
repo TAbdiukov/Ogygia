@@ -114,6 +114,14 @@ def case_payload(case, firmware, smoke, duplicate=False):
     return payload
 
 
+def seed_durable_backing(flash):
+    # A save-state restore populates the live NOR array without writing the
+    # case backing. A read-only receive or verification may never program NOR.
+    if flash.path is None or flash.path.exists():
+        raise ValueError("Durable receive requires a fresh disposable NOR backing")
+    flash._persist(flash.sectors)
+
+
 class Receive(Audit):
     def __init__(self, args, case, mode, smoke, duplicate):
         self.case, self.mode, self.smoke, self.duplicate = case, mode, smoke, duplicate
@@ -127,6 +135,8 @@ class Receive(Audit):
         initial = self.storage_progress()
         if not args.resume and (initial["native_queue"], initial["reclaim"]) != (0, 5):
             raise ValueError("Input must be a finished checkpoint with queue 0 and reclaim state 5")
+        if mode == "DURABLE":
+            seed_durable_backing(self.m.flash)
         self.details = self.state.setdefault("receive", {
             "moments": {}, "queue_drains": [], "reclaim_changes": [], "calls": {}, "checks": [],
             "cleanup_file_ids": [], "contended": [], "fallback": None,
@@ -312,7 +322,10 @@ class Receive(Audit):
         observed_mode = "CACHED"
         if self.mode == "DURABLE":
             committed_sha, records = committed_files(self.m, paths, payload, absent=absent)
-            cold = NorFlash(self.m.firmware.data, self.m.flash.path, read_only=True)
+            backing = self.m.flash.path
+            if not backing.is_file():
+                raise ValueError(f"Missing durable NOR backing {backing.name}")
+            cold = NorFlash(self.m.firmware.data, backing, read_only=True)
             reopened = SimpleNamespace(firmware=self.m.firmware, flash=cold)
             if committed_files(reopened, paths, payload, absent=absent) != (committed_sha, records):
                 raise ValueError("Cold NOR backing differs from the live committed directory")

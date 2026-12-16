@@ -1011,6 +1011,16 @@ committed file record after the duplicate is refused. Choose `-C2C5`
 without `-RetainedCampaign` to start just those two cases from CTL.MID.
 Both forms support `-Plan`.
 
+The first recovery at `2202a88` matched the C2 native readback and Inbox
+absence. It completed zero additional NOR operations, so the restored
+sectors never reached the disposable disk backing. Cold reopen fell back
+to the firmware baseline and C5 stayed blocked. The revised launcher
+materializes the snapshot's committed NOR in each durable case's new
+backing before native calls. This also covers C5 when the duplicate is
+rejected without a write. Cold verification still reopens the disk backing
+and compares it with the live committed array. Retry into a new output
+directory to preserve the failed recovery receipts.
+
 ### Task D ledger interpretation
 
 **Confirmed.** The full L3 campaign at revision `c24789b` completed from

@@ -179,6 +179,7 @@ def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monke
     record = (bytes(8) + file_id.to_bytes(4, "little") + bytes(64)).hex()
     upstream = record[:-2] + "01" if changed_record else record
     backing = tmp_path / "scratch.nv"
+    backing.touch()
     copied = []
 
     def save(machine, path):
@@ -217,3 +218,23 @@ def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monke
     assert details["cold_reload_equal"] is True
     if not duplicate:
         assert details["inferred_acceptance_byte"] == 1 and "acceptance_byte" not in details
+
+
+
+def test_durable_backing_is_seeded_with_restored_sectors_without_guest_writes(campaign, tmp_path, monkeypatch):
+    from ot756 import flash
+
+    # Use the real NOR delta serializer with a synthetic image. No guest is constructed.
+    monkeypatch.setattr(flash, "validate_image", lambda data: None)
+    image = bytes(flash.BANK_SIZE)
+    path = tmp_path / "scratch.nv"
+    live = flash.NorFlash(image, path, fresh=True)
+    live.sectors[0] = b"X" + bytes(flash.SECTOR_SIZE - 1)
+    assert not path.exists()
+    assert not flash.NorFlash(image, path, read_only=True).sectors
+    campaign.seed_durable_backing(live)
+    cold = flash.NorFlash(image, path, read_only=True)
+    assert cold.sectors == live.sectors
+    assert live.completed_operations == 0
+    with pytest.raises(ValueError, match="fresh disposable"):
+        campaign.seed_durable_backing(live)
