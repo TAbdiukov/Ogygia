@@ -847,9 +847,10 @@ preserve the existing final file and generate no alternate basename.
 
 ### S0f. Browser lookup after storage
 
-See the [HTML root and local read prediction](openwave-jar-guest-save.md#phase-6a-static-predictions).
-The archive storage predictions use native readback as the persistence
-check. Browser document parsing is a separate observation.
+The archive storage predictions use native EOF and cold NOR as the
+persistence checks. The later [Task E lookup](openwave-jar-guest-save.md#task-e-openwave-lookup)
+confirmed that both absolute URL forms reach the C2 file. The relative
+URL missed after the browser selected the ROM HTML root.
 
 ### S0g. Campaign predictions
 
@@ -1112,14 +1113,16 @@ the received name, and retains the sanitized peer stem. The harness
 selected a native directory row directly. The independent NOR reopen
 satisfies the C2 storage gate.
 
-**Unknown.** Optical IrDA, Openwave lookup and display, and limits
-beyond the tested C7 size remain open. **Task E is ready.** Its
-[local-resource probe](../../../scripts/audit_ot756_openwave_lookup.py)
-uses the retry's `C2/finished.ppst` and compares relative and absolute
-Openwave lookups in disposable copies of that state. It records the
-original file opens, response status, MIME and body hash.
+**Confirmed.** Task E returned the same 305-byte C2 archive from
+`file:/UD/HTML/FX.XHTML` and `file:/UD/HTML/FX`. Both requests opened
+`/UD/HTML/FX.XHTML` and returned status 200, class 26 and `text/html`.
+The relative `file://FX.XHTML` searched `/SDM/HTML` and returned no body
+after the absent `/UD/HTML/TEST.XHTML` selected the ROM root.
+The factory XHTML control matched its ROM bytes. All four lookups
+completed with zero NOR operations. **Unknown.** Optical IrDA, browser
+parsing and display, and limits beyond the tested C7 size remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
-and [Task E lookup plan](openwave-jar-guest-save.md#task-e-openwave-lookup).
+and [Task E lookup results](openwave-jar-guest-save.md#task-e-openwave-lookup).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final

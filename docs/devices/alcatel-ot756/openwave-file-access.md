@@ -229,6 +229,20 @@ The resource and bitmap results are in
 `xhtml-small-resources/fetch-results.json` and
 `xhtml-small-image/fetch-results.json`.
 
+### Openwave readback of an OBEX receive
+
+On the finished stock L3 C2 state, the synchronous resource wrapper
+opened `/UD/HTML/FX.XHTML` for both `file:/UD/HTML/FX.XHTML` and
+`file:/UD/HTML/FX`. Both results were status 200 and `text/html`
+(class 26). All 305 bytes matched the C2 archive stored by the native
+provider and verified in cold NOR. The relative `file://FX.XHTML`
+looked only under `/SDM/HTML` because the root probe found no
+`/UD/HTML/TEST.XHTML`. It returned no body. The factory
+`file://a_default.XHTML` returned the expected 3,048 ROM bytes from
+the same starting state. The probe observed resource lookup and
+returned bytes. Page rendering was outside its scope.
+[Task E receipts and method](openwave-jar-guest-save.md#task-e-openwave-lookup).
+
 ### Lookup limits
 
 | Request | Native result |

@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. The durable handoff matched C2 and C5. C5 returned `0x43` at open and preserved C2's ID, bytes, directory record and whole NOR bank. | **Unknown.** Optical transport, browser use and a collision after preflight remain untested. | **Proceed to Task E.** Use `C2/finished.ppst` from the successful retry for the [Openwave lookup check](#task-e-openwave-lookup). [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 returned `0x43` at open and preserved C2's ID, bytes, directory record and whole NOR bank. Task E returned the exact C2 archive through both absolute Openwave URLs. | The relative C2 URL resolved under `/SDM/HTML` and returned no body. **Unknown.** Optical transport, browser rendering and a collision after preflight remain open. | **Storage and absolute lookup verified for C2.** The result supports the original provider and synchronous resource read. [Task E results](#task-e-openwave-lookup) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1904,26 +1904,41 @@ every byte. [Named PUT predictions and checks](java-obex-export.md#phase-6a-stat
 
 ### Task E Openwave lookup
 
-The successful C2 checkpoint has the browser MIME registry populated
-with 25 rows and its HTML-root cache unset. The [Task E script](../../../scripts/audit_ot756_openwave_lookup.py)
-checks the finished C2 receipt and compares the save state's NOR with
-its sibling cold backing. It then calls the original synchronous
-resource wrapper at `0x03EF0614` from a fresh copy for each URL.
+The completed L3 run used a fresh copy of the durable C2 state for each
+URL. The state had 25 browser MIME rows and an unset HTML-root cache.
+The [Task E script](../../../scripts/audit_ot756_openwave_lookup.py)
+called the original synchronous resource wrapper at `0x03EF0614`.
 
-| Probe | Purpose |
+| URL | Native lookup and response |
 | --- | --- |
-| `file://a_default.XHTML` | Factory control against the known ROM page bytes |
-| `file://FX.XHTML` | Observe the chosen HTML root and relative-name result |
-| `file:/UD/HTML/FX.XHTML` | Check whether the absolute name opens the exact C2 file and returns its 305 bytes |
-| `file:/UD/HTML/FX` | Check the same resource through an absolute stem |
+| `file://a_default.XHTML` | Opened `/SDM/HTML/a_default.XHTML`. Status 200, class 26, `text/html`, and 3,048 bytes matching the ROM page. |
+| `file://FX.XHTML` | Probed `/SDM/HTML/fx.xhtml.dsc` and `/SDM/HTML`. Returned a null response handle with no body or response status. |
+| `file:/UD/HTML/FX.XHTML` | Opened `/UD/HTML/FX.XHTML`. Status 200, class 26, `text/html`, and all 305 C2 bytes. |
+| `file:/UD/HTML/FX` | Resolved the same `/UD/HTML/FX.XHTML` file and returned the same status, MIME class and bytes. |
 
-Pass the finished C2 checkpoint, a new output directory and
-`--firmware` with the external image. Add `--plan` for offline handoff
-verification. A run records the HTML root, native stages, file opens,
-status, MIME, size and SHA-256 in `task-e-results.json`. The local loader
-probe stops before a navigation dispatch, Java handler or file write.
-It tests resource lookup and returned bytes. Browser parsing and display
-remain separate observations. No Task E runtime result has been recorded.
+**Confirmed.** In all four copies, the root selection probed
+`/UD/HTML/TEST.XHTML`, which was absent on the committed C2 volume,
+and cached `/SDM/HTML`. The double-slash C2 request searched that ROM
+directory and never opened the archived file. Both single-slash absolute
+requests probed `/UD/HTML/FX.dsc` and entered the directory fallback.
+The trace then recorded `/UD/HTML/FX.XHTML` and the content reader.
+Their body SHA-256 was
+`89ad9a1af450e0595787b4921e9a62de39e075566246b3954aa7b6325aa97d34`,
+matching the C2 source, native EOF and cold NOR.
+
+All four calls completed with zero NOR operations and reached none
+of the monitored navigation, Java or write boundaries. The response's
+`text/html` label is the firmware's resource type for this file.
+Document parsing, display and physical IrDA remain unverified.
+The retained `TASK_E_OPENWAVE_L3/task-e-results.json` identifies
+C2 checkpoint SHA-256
+`71aacd868b2574d8e13d7390b5c5594a6d5524429e78f8e1e3c8281c0f38b376`.
+The offline review verified that checkpoint and its cold NOR backing
+and recomputed the factory control hash from ROM.
+
+To repeat the probe, pass the finished C2 checkpoint, a new output
+directory and `--firmware` with the external image. Add `--plan` for
+offline handoff verification.
 
 ## Validation scope
 
