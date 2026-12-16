@@ -1003,81 +1003,99 @@ Resume with the same checkout revision, checkpoint and case options.
 
 ### Task D ledger interpretation
 
-**Confirmed.** The available ledger is the L3 smoke at revision `b2c9920`
-under `artifacts/phase-6a-b2c9920`. Its manifest identifies TH42V-3EALRU1
-and the finished CTL.MID checkpoint. Its per-case receipts show the same
-result in all eleven started cases. Named open returned `0x20`, one
-16-byte Body was fully accepted, and End-of-Body was still in flight at
-64 NOR operations with seven queued jobs and reclaim state 5. No close
-check, acceptance byte, move, deletion or readback was recorded. Both Java
-counters were zero through the cap. The CACHED and DURABLE labels in the
-ledger mark the requested mode. All proof fields are empty. The operation
-cap and C5's dependency account for every unfinished row. The ledger has
-no terminal MATCH or MISMATCH. The `0x20` at open for C4 and C6 is
-consistent with a later rejection because the body checks run at close.
+**Confirmed.** The full L3 campaign at revision `c24789b` completed from
+the finished CTL.MID checkpoint (SHA-256
+`97c7d02866f2c7cac7ce327c404aa4b39b8b170237adcbda5da42cf96fa700a0`).
+All ten started cases accepted all Body bytes and reached End-of-Body,
+then queue 0 and reclaim state 5. Every provider status and recorded
+check matched the prediction. The raw ledger marked each case
+`MISMATCH` after an Inbox absence check. C5 was blocked by that verdict.
+The full run supersedes the `b2c9920` smoke, which capped after 64 operations
+with shortened bodies. C1 was omitted because the two factory MIDI
+controls already completed. [Original case predictions](../../../scripts/ot756_campaign/predictions.md).
 
-| Case | Inferred full-case result from the original code | Confirmed smoke observation and remaining question |
+| Case | Predicted and observed provider result | Independent result from the final NOR backing |
 | --- | --- | --- |
-| C2, XHTML | `0x20`, selector 43, `/UD/HTML/FX.XHTML`. | No selector 43 check was recorded before the cap. Archive move, EOF and cold hash are unknown. |
-| C4a, MID | `0x4F`, selector 5 rejects the archive header. | Capped before validation. Rejection and Inbox cleanup are unknown. |
-| C4b, GIF | `0x4F`, selector 24 rejects the archive header. | Capped before validation. Rejection and Inbox cleanup are unknown. |
-| C4c, AMR | `0x4F`, selector 2 rejects the archive header. | Capped before validation. Rejection and Inbox cleanup are unknown. |
-| C3a, WML | `0x20`, selector 44, `/UD/HTML/FX.WML`. | Capped before validation and move. Exact bytes and final path are unknown. |
-| C3b, WMLC | `0x20`, selector 45, `/UD/HTML/FX.WMLC`. | Capped before validation and move. Exact bytes and final path are unknown. |
-| C3c, WMLSC | `0x20`, selector 46, `/UD/HTML/FX.WMLSC`. | Capped before validation and move. Exact bytes and final path are unknown. |
-| C3d, JPA | `0x20`, selector 30, `/UD/PHO/CAM/FX.JPA`. | Capped before validation and the Camera move. Exact bytes and Album bookkeeping are unknown. |
-| C5, repeat C2 | `0x43` at open, with C2's original ID and bytes preserved and no new Inbox record. | Blocked by the missing durable C2 checkpoint. Duplicate open was never called. |
-| C7, GulosTale as XHTML | `0x20`, selector 43, `/UD/HTML/FX.XHTML` if storage permits. | Only 16 bytes were offered. A capacity refusal, collection count and cold readback of the 108,981-byte archive are unknown. |
-| C6, JAR | Selector 40 likely returns `0x4F` and deletes Inbox. Acceptance would invoke the category-28 notification. | Capped before the Java-specific check. Neither rejection nor the accepted Java branch was exercised. |
-| C1, CTL3.MID | `0x20`, selector 5, `/UD/SOUND/MELO/CTL3.MID`. | Capped in this ledger. The separate full-body CTL3.MID probe demonstrated cached EOF and lookup for this MIDI. CTL.MID and CTL2.MID are the durable controls. |
+| C2 | `0x20`, selector 43, category 30 move | `/UD/HTML/FX.XHTML`, all 305 bytes |
+| C4a | `0x4F`, selector 5 and MIDI check, Inbox deleted | No `FX.MID` in Inbox or Melody |
+| C4b | `0x4F`, selector 24 and GIF check, Inbox deleted | No `FX.GIF` in Inbox or Image |
+| C4c | `0x4F`, selector 2 and AMR check, Inbox deleted | No `FX.AMR` in Inbox or Recorded Melody |
+| C3a | `0x20`, selector 44, category 30 move | `/UD/HTML/FX.WML`, all 305 bytes |
+| C3b | `0x20`, selector 45, category 30 move | `/UD/HTML/FX.WMLC`, all 305 bytes |
+| C3c | `0x20`, selector 46, category 30 move | `/UD/HTML/FX.WMLSC`, all 305 bytes |
+| C3d | `0x20`, selector 30, category 12 move | `/UD/PHO/CAM/FX.JPA`, all 305 bytes |
+| C5 | Predicted `0x43` at open, with C2 unchanged | Blocked before open. Duplicate behavior remains untested. |
+| C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
+| C6 | Predicted rejection occurred. `0x4F`, selector 40, `0x03CF0B00` and `0x03B0264E`, Inbox deleted. | No `FX.JAR` in Inbox or Java |
 
-**Confirmed.** The offline L2/L3 comparison reopened the retained CTL.MID
-backings and found the same path, ID `0x80000674`, 192-byte source hash,
-selector and move sequence, and zero Java visits. Six sectors differ.
-Four decoded file-row differences are packed clock words, and five
-unrelated payloads are unresolved in the comparator, leaving whole-bank
-equivalence unknown. A separate cold decode of the CTL2.MID backing
-verified its new file and the retained CTL.MID. The warm run started at
-idle and went through reclaim state 3 again. The `1DFC` worker's short
-trace shows that a 92-byte parent update alone copied 1,956 earlier bytes.
-[Offline comparison tool](../../../scripts/ot756_campaign/compare_receive.py).
+**Confirmed.** For the six accepted cases, the original reader reached
+lookup, open, read through EOF and close. The code verifies bytes and EOF
+before calling the Inbox lookup that raised the recorded error. The
+receipts retain call completion markers. The review rehashed the bytes
+from the separately reopened final NOR files and compared them
+byte for byte with each original fixture. The 305-byte archive SHA-256 is
+`89ad9a1af450e0595787b4921e9a62de39e075566246b3954aa7b6325aa97d34`.
+The GulosTale SHA-256 is
+`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+The accepted records use ID `0x80000677` in their separate copies of the
+checkpoint. No tested name remained in Inbox, and both Java visit
+counters stayed zero in every started case. C6 reached the separate
+suite check and rejected before the installer notification.
 
-**Inferred.** The queue-zero interval and `1FFC` ownership place about
-26,000 operations in collection. The ten post-move jobs and their
-metadata rewrites are the simpler explanation for the warm transfer-model
-shortfall. An operation-aligned trace would resolve how much work came
-from extra records, link tables and repeated fragment copies. A completed
-archive case is needed to measure its own transfer cost.
-[Cost attribution](openwave-jar-guest-save.md#phase-6a-cost-refit).
+#### Why the ledger reports MISMATCH
 
-**Inferred.** XHTML, WML, WMLC and WMLSC in HTML, and JPA in Camera,
-remain the leading stock provider candidates. Firmware resolves the target
-folder from the selected session directory and derives the type and canonical
-suffix from the received suffix and optional Type. The peer supplies the
-stem, subject to native cleanup. The shared reader must succeed before
-selectors 30 and 43–46 accept without inspecting format. These move paths
-exclude the registered category-28 notification. Their prerequisites leave
-room for reader setup, move or storage failure. [Static receive predictions](#phase-6a-static-predictions).
+**Confirmed.** For all ten started cases the first negative lookup
+returned `0x10003462` with ID `0xFFFFFFFF`. On the internal-volume branch
+the native file resolver `0x03B72F48` returns this code at
+`0x03B730A4` when the table is empty or its name scan finds no match.
+The resolver takes a separate error branch when the parent is missing.
+The metadata lookup at `0x03B314F6` propagates the result and sets the
+invalid ID at `0x03B31502`. The harness recognizes only
+`0x10003465` with that ID. The closed Inbox paths and their committed
+absence agree with the original firmware. The harness exception
+prevented publication of its readback fields and `finished.ppst`.
+[Native path branches](native-filesystem-path-audit.md) and
+[campaign checker](../../../scripts/ot756_campaign/receive_campaign.py).
 
-**Unknown.** No available receipt verifies a complete archive retained
-that way, or demonstrates the exchange over optical IrDA. A durable C2
-result is the next gate. It needs selector 43 acceptance, a move to
-`/UD/HTML/FX.XHTML` under the peer stem, the full native EOF hash, matching
-committed bytes after cold reload, and zero Java visits through completion.
-Task E is premature until C2 matches. If C2 completes with a discrepancy,
-the reader result, acceptance byte, move status and two hashes can locate
-it at the close check, destination move or durability boundary. For
-preservation now, the explicit guest save has verified full native EOF for
-the factory archive. Its cold restart remains unverified. Stock Save Items
-remains a research alternative until a selectable object and complete
-archive save are observed together.
-[Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate).
+Two more receipt checks need correction before a clean campaign verdict.
+The End-of-Body rejection branch at `0x02EF55C0–0x02EF55CC` deletes the
+object and returns 1 with provider status `0x4F`. The harness expects a
+zero return for every case. The acceptance hook also misses the caller's
+low stack. The checkpoint records SP `0x00036B90`, and the native caller
+passes SP-relative storage at `0x02EF55A4–0x02EF55B0` while the hook
+accepts only `0x03000000–0x033FFFFF`. The accepted paths reached the
+original acceptance store at `0x03C3681E` and completed the move. The
+literal acceptance-byte field remains missing from the receipts.
 
-Retain the smoke manifest, ledger, per-case receipts and worker logs
-alongside `compare-ctl-l2-l3.json`. Retain `MIDI_L3/results.json` and
-`MIDI2_L3/results.json` with their finished archives, profiles and backings,
-the L2 completion receipt and backing, and the short CTL3.MID probe receipt.
-The review used these external artifacts with no emulator execution.
+#### Route and next gate
+
+**Confirmed.** Under the native provider callbacks, the tested XHTML,
+WML, WMLC and WMLSC rows in HTML and JPA in Camera preserved complete
+archive bytes as ordinary guest files. The firmware maps the selected
+session directory to the folder, derives type and canonical suffix from
+the received name, and retains the sanitized peer stem. The harness
+selected a native directory row directly. The independent NOR reopen
+satisfies the C2 storage gate.
+
+**Unknown.** Optical IrDA, browser lookup and display, the occupied-name
+C5 check, and limits beyond the tested C7 size remain open. **Task E is
+worth running** as the next check beyond storage. If it consumes a
+settled save state, first produce a clean C2 handoff with corrected
+receipt checks. The retained rolling checkpoint was taken during the
+drain. The confirmed NOR contents do not supply the missing finished
+save state. Keep the browser's relative and absolute name lookups
+distinct when testing what Openwave can do with the stored file.
+[Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
+and [browser lookup evidence](openwave-jar-guest-save.md#phase-6a-static-predictions).
+
+Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
+receipts, worker logs, rolling checkpoints and NOR backings. The final
+C7 backing is `resume-1.nv`. The other started cases use `scratch.nv`.
+The earlier offline L2/L3 comparison still establishes identical CTL.MID
+path, ID, payload and monitored close/move behavior. Whole-bank
+equivalence remains unresolved because five unrelated payloads could
+not be decoded. The full L3 review used the retained artifacts only.
+[Campaign storage costs](openwave-jar-guest-save.md#full-l3-archive-costs).
 
 ## JBlend launch and preservation sources
 

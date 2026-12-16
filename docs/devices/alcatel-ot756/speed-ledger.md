@@ -57,11 +57,24 @@ and 27,044 on `1FFC`. These are admitted yields. The combined count
 is three above the number of completed operations. The [refit](openwave-jar-guest-save.md#phase-6a-cost-refit)
 budgets the metadata shortfall and repeated collection separately.
 
-The Phase 6A smoke reached 64 operations before any End-of-Body returned.
-The cases had 16-byte bodies and seven queued jobs at the cap. They supply
-no measured transfer-only operations or durable archive wall rate.
+## Full L3 archive campaign
+
+| Cases | Provider return, operations | Queue zero, operations | Final idle, operations / wall s | Collection |
+| --- | ---: | ---: | ---: | --- |
+| C2 and C3a–c, small HTML | 1,382 | 3,543 | 3,543 / 292–319 | None |
+| C4a–c and C6, rejected | 1,382 | 1,385 | 1,385 / 259–413 | None |
+| C3d, Camera | 1,382 | 10,001 | 37,194 / 1,890 | 27,040 operations after queue zero |
+| C7, large HTML | 117,964 | 120,125 | 120,125 / 5,542 | 27,040 and 28,512 operations before provider return |
+
+Queue zero here is the first observed drain after provider return. Final
+idle is the original status query returning clear. Stock NOR timing
+and the L3 epoch policy held throughout, including C7's resume. C7's
+two collector windows begin at operations 28,067 and 89,299.
+A host lookup-status error followed the idle observations. The separate
+cold backing review verifies the accepted bytes and rejected paths.
 The optional deferred-persistence comparison remains open.
-[Case results](java-obex-export.md#task-d-ledger-interpretation).
+[Cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs) and
+[case results](java-obex-export.md#task-d-ledger-interpretation).
 
 ## Resume the stock control
 

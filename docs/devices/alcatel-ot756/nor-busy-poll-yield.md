@@ -129,6 +129,17 @@ bits. The worker's free-space check requests collection. The effect of
 changing the polling cadence remains unmeasured.
 [Stock timeline and ownership](java-obex-export.md#phase-6a-stock-runs-and-campaign).
 
+**Confirmed.** From the same finished stock checkpoint, small HTML and
+rejected transfers had zero collections. Camera collected once after
+its queue reached zero. The large XHTML transfer collected twice before
+the provider returned. Camera recorded 10,154 admitted worker polls
+and 27,044 on `1FFC`, with 27,040 completed operations in the collector
+interval. Large XHTML recorded 64,569 worker polls and 55,560 on
+`1FFC`, with 55,552 completed operations in the two intervals.
+The sums exceed total completed operations by four in both cases.
+The observed separation of tasks and native state transitions supports
+recurrent collection. [Full L3 cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs).
+
 ## Live storage proof cost
 
 In a profiled block of 256 ordinary epochs from a retained stock provider

@@ -1297,16 +1297,16 @@ Persistence between sessions would not establish an ordinary export path.
 
 ## Phase 4 decision gate
 
-The stock L3 MIDI controls now establish durable Melody receives through
-the native provider. The quick replay establishes cached lookup and EOF
-before the queued writes finish.
-[Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-campaign).
+Stock L3 establishes durable MIDI receives and preserves complete archive
+bytes through five ordinary provider type and folder combinations. A
+separate MIDI replay establishes cached lookup and EOF before queued writes
+finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-campaign).
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed** for valid MIDI in Melody. Both L3 controls matched at native EOF and on cold NOR with zero Java visits. **Inferred** archive candidates are XHTML, WML, WMLC and WMLSC in HTML, and JPA in Camera. | **Unknown** for full archive retention and optical transport. C2 and every started archive smoke case capped in End-of-Body. C5 never started. | **Gate on durable C2.** Require matching native EOF and cold NOR, the firmware-resolved path, and zero Java visits. Defer Task E until C2 matches. [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes, with native EOF, an independent cold NOR match, and zero Java visits. XHTML also retained the 108,981-byte factory archive. | **Unknown.** Optical transport, browser use and occupied-name C5 remain untested. A lookup-status error in the harness interrupted receipt finalization and prevented a finished C2 checkpoint. | **Proceed to Task E.** C2 meets the storage gate. If a settled guest state is required, correct the receipt checks and produce a clean C2 handoff first. [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
-| Save Items with a declared type | Media response registration and user-selected save continuation are distinct. Writer uses selected media/category and supplied bytes; the first write path does not recheck body signature. | Java save rows reject, and the object may never become selectable for an invalid media response. Retained typed archive runs returned to address entry. | **Run after the non-Java PUT control.** Deliver valid MIDI and GIF responses in a live document and select Save Items. Once the control works, compare a preserved Java-archive body declared as one admitted type, watching selection, callbacks and exact readback. |
+| Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
 
 ### Open runtime questions for this decision
@@ -1681,6 +1681,41 @@ operation durable control takes about 1,600–1,680 s. A quick control instead
 targets the sampled provider-return interval of 120–180 s.
 [Estimator](../../../scripts/ot756_campaign/storage_cost.py) ·
 [stock receipts and early readback](java-obex-export.md#phase-6a-stock-runs-and-campaign)
+
+#### Full L3 archive costs
+
+The full receipts reached idle before the host verification error.
+Observed transfer counts subtract the recorded collector intervals from
+the completed NOR operation count. The forecast remains the pre-run
+comparison.
+
+| Case | Forecast transfer programs | Observed outside collection | Collector operations | Total NOR operations |
+| --- | ---: | ---: | ---: | ---: |
+| C2, C3a–c, 305 B HTML, each | 8,891–10,745 | 3,543 | 0 | 3,543 |
+| C3d, 305 B Camera | 11,441–12,241 | 10,154 | 27,040 | 37,194 |
+| C4a–c and C6, 305 B rejected, each | 2,504–3,686 | 1,385 | 0 | 1,385 |
+| C7, 108,981 B HTML | 119,197–121,051 | 64,573 | 55,552 | 120,125 |
+
+**Confirmed.** Each 305-byte case reached provider return at 1,382
+operations. HTML queued four jobs and used 2,161 further operations.
+Rejections queued three jobs and used three further operations. Camera
+queued eight jobs and started collection after the queue drained at
+10,001 operations. C7 ran two collection passes during End-of-Body,
+spending 27,040 and 28,512 operations in their recorded intervals. It
+returned at 117,964 operations and used the same 2,161 post-move
+operations as small HTML. The fixed one-pass allowance overpredicts
+small HTML and rejection cases and undercounts collection on C7.
+
+**Inferred.** The Melody-derived metadata budget overstates the tested
+HTML move and rejection cleanup. The C7 estimate assumes one 2 KiB
+old-fragment copy per append. The observed worker split was 60,494
+mode-1 and 4,075 mode-2 admitted polls on `1DFC`. That is consistent
+with a much smaller repeated-copy bill than the modeled append
+scenario. Poll admissions show ownership, while the collector intervals
+supply the completed-operation totals. A trace aligned to requests at
+`0x03B6F108` would resolve the exact copy frequency and link-table
+share. The observed counts apply to this starting volume.
+[Full L3 receipt review](java-obex-export.md#task-d-ledger-interpretation).
 
 ### Reproduction
 

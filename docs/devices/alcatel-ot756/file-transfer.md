@@ -257,9 +257,13 @@ individual metadata updates.
 EOF and in reopened NOR. A separate CTL3.MID replay found the exact file
 through the original reader after provider return while the ten post-move
 jobs were queued and the final pathname was still absent in committed
-NOR. That observation establishes cached file visibility. **Unknown.**
-The archive smoke produced no EOF or cold NOR result. The queued-write
-MIDI observation also leaves read behavior during active collection open.
+NOR. That observation establishes cached file visibility. The later
+full L3 archive campaign establishes native EOF at idle and independent
+cold NOR byte equality for the four HTML suffixes and JPA in Camera.
+The 108,981-byte XHTML case completed after two collections. Rejected
+MIDI, GIF, AMR and JAR cases had no remaining Inbox or destination
+entry. The review covers native provider callbacks. Physical optical
+transport and read behavior during active collection remain open.
 [Named PUT controls and ledger](java-obex-export.md#task-d-ledger-interpretation).
 
 <a id="storage-contention-before-the-first-byte-19-november-2026"></a>
