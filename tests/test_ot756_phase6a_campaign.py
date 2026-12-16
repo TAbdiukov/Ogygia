@@ -1,5 +1,7 @@
 """Phase 6A case ordering, bounded reads, and ledger evidence rules."""
 
+import json
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -29,8 +31,6 @@ def test_modes_and_optional_case_order(campaign):
 
 @pytest.mark.parametrize("bad_eof", [False, True])
 def test_large_readback_chunks_and_checks_eof_before_claiming_a_hash(campaign, bad_eof):
-    from hashlib import sha256
-
     payload = b"original" * 143
     position = 0
     read_sizes = []
@@ -75,3 +75,145 @@ def test_smoke_ledger_distinguishes_capped_durable_case_from_proof(campaign, tmp
     assert "| — | — | — / 64 |" in row
     assert row.endswith("| SMOKE CAP |")
     assert len(lines) <= 120
+
+
+@pytest.mark.parametrize("status, identifier, absent", [
+    (0x10003462, 0xFFFFFFFF, True),
+    (0x10003465, 0xFFFFFFFF, True),
+    (0x10003479, 0xFFFFFFFF, False),
+    (0x10003462, 0x80000677, False),
+])
+def test_lookup_requires_the_absence_status_and_invalid_id(campaign, status, identifier, absent):
+    receiver = SimpleNamespace(scratch=0x1000,
+                               invoke=lambda *args, **kwargs: (status, [identifier.to_bytes(4, "little")]))
+    if absent:
+        assert campaign.Receive.lookup(receiver, "absent", "/UD/INBOX/FX.XHTML") is None
+    else:
+        with pytest.raises(ValueError, match="native lookup"):
+            campaign.Receive.lookup(receiver, "absent", "/UD/INBOX/FX.XHTML")
+
+
+@pytest.mark.parametrize("value", [0, 1])
+def test_observer_reads_acceptance_at_the_original_low_stack_return(campaign, value):
+    sp = 0x36B10
+    reads = []
+
+    def read(address, size):
+        reads.append((address, size))
+        return bytes([value])
+
+    cpu = SimpleNamespace(reg=lambda number: sp if number == 13 else 0)
+    machine = SimpleNamespace(u32=lambda address: 0x1BBC, read=read, cpu=cpu)
+    receiver = SimpleNamespace(m=machine, state={"owner": 0x1BBC, "active": "end-of-body"}, details={})
+    campaign.Receive.observe_case(receiver, None, campaign.VALIDATION_RETURN, 2, None)
+    assert reads == [(0x36B6C, 1)]
+    assert receiver.details["acceptance_byte"] == value
+
+
+@pytest.mark.parametrize("return_value", [0, 1])
+def test_negative_close_requires_one_and_rejected_paths_to_be_clear(campaign, return_value, monkeypatch):
+    payload = b"archive"
+    case = campaign.BY_ID["C4a"]
+    monkeypatch.setattr(campaign, "case_payload", lambda *args, **kwargs: payload)
+    details = dict(checks=["0x03B4DA72"], cleanup_file_ids=[0x80000677], acceptance_byte=0,
+                   contended=[], fallback=None)
+    receiver = SimpleNamespace(
+        case=case, mode="CACHED", smoke=False, duplicate=None, details=details,
+        args=SimpleNamespace(recovery=None), m=SimpleNamespace(firmware=SimpleNamespace(data=b"")),
+        send=lambda data: dict(open_status=0x20, completion_status=0x4F, completion_return=return_value),
+        lookup=lambda label, path: None, mark=lambda label: None,
+        state={"native_events": [dict(event="close_validator", operand=5, file_id=0x80000677)]},
+        visits={"java_archive": 0, "java_notification": 0},
+    )
+    errors = campaign.Receive.run_case(receiver)
+    assert errors == ([] if return_value == 1 else ["End-of-Body return differs from the predicted native result"])
+    assert details["absent_lookups"] == {"/UD/INBOX/FX.MID": None, case.destination: None}
+
+
+def test_recovered_c2_copies_matching_journal_without_changing_old_artifacts(campaign, tmp_path):
+    old = tmp_path / "old"
+    old_c2 = old / "C2"
+    old_c2.mkdir(parents=True)
+    new = tmp_path / "new"
+    new.mkdir()
+    args = SimpleNamespace(c2_c5=True, mode="quick", durable_cases=())
+    cases = campaign.selected_cases(args)
+    assert [case.id for case in cases] == ["C2", "C5"]
+    assert all(campaign.mode_for(args, case) == "DURABLE" for case in cases)
+    config = dict(firmware_sha256="fw", checkpoint_sha256="input", profile_sha256="profile",
+                  epoch_policy="runtime-default", smoke=False)
+    manifest = dict(config, revision="old-revision", code_sha256="old-code",
+                    cases={"C2": {"spec": campaign.asdict(cases[0]), "mode": "DURABLE"}})
+    (old / "campaign.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (old / "receive-ledger.md").write_text("completed", encoding="utf-8")
+    snapshot = b"saved checkpoint"
+    (old_c2 / "checkpoint.ppst").write_bytes(snapshot)
+    events = [dict(event="close_validator", operand=43, file_id=1), dict(event="move", operand=30, file_id=1)]
+    (old_c2 / "results.json").write_text(json.dumps(dict(
+        status="MISMATCH", native_events=events,
+        errors=["idle-reader-absent-0: native lookup 0x10003462 ID 0xffffffff at /UD/INBOX/FX.XHTML"],
+    )), encoding="utf-8")
+    journal = dict(checkpoint_sha=sha256(snapshot).hexdigest(), active="post-provider-drain-sleep-0",
+                   inputs=dict(snapshot="input", phase_6a=dict(case="C2", mode="DURABLE", smoke=False,
+                                                               revision="old-revision", duplicate_id=None)),
+                   calls=[dict(name="end-of-body", address="02EF5528", **{"return": 0}, read=["20"])],
+                   native_events=events, receive={"checks": ["0x03C3681C"]})
+    (old_c2 / "checkpoint.json").write_text(json.dumps(journal), encoding="utf-8")
+    recovery = campaign.retained_c2(old, config)
+    originals = {path.name: path.read_bytes() for path in old_c2.iterdir()}
+    campaign.stage_retained_c2(new / "C2", recovery)
+    assert {path.name: path.read_bytes() for path in old_c2.iterdir()} == originals
+    assert {path.name: path.read_bytes() for path in (new / "C2").iterdir()} == {
+        "checkpoint.json": originals["checkpoint.json"], "checkpoint.ppst": snapshot,
+    }
+    (new / "C2" / "checkpoint.ppst").write_bytes(b"new progress")
+    campaign.stage_retained_c2(new / "C2", recovery)
+    assert (new / "C2" / "checkpoint.ppst").read_bytes() == b"new progress"
+
+
+@pytest.mark.parametrize("case_id, changed_record", [("C2", False), ("C5", False), ("C5", True)])
+def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monkeypatch, case_id, changed_record):
+    payload = b"archive"
+    case = campaign.BY_ID[case_id]
+    file_id = 0x80000677
+    record = (bytes(8) + file_id.to_bytes(4, "little") + bytes(64)).hex()
+    upstream = record[:-2] + "01" if changed_record else record
+    backing = tmp_path / "scratch.nv"
+    copied = []
+
+    def save(machine, path):
+        copied.append(path)
+        path.write_bytes(b"finished")
+
+    monkeypatch.setattr(campaign, "case_payload", lambda *args, **kwargs: payload)
+    monkeypatch.setattr(campaign, "committed_files", lambda *args, **kwargs: ("nor", {case.destination: {"file": record}}))
+    monkeypatch.setattr(campaign, "NorFlash", lambda data, path, read_only: SimpleNamespace(path=path))
+    monkeypatch.setattr(campaign, "save_state", save)
+    monkeypatch.setattr(campaign, "import_context", lambda cpu, context: context)
+    machine = SimpleNamespace(firmware=SimpleNamespace(data=b""), flash=SimpleNamespace(path=backing),
+                              write=lambda *args: None, cpu=SimpleNamespace(restore=lambda context: None),
+                              profile=SimpleNamespace(snapshot=lambda: {}))
+    duplicate = case_id == "C5"
+    details = dict(checks=["0x03C3681C"], cleanup_file_ids=[], fallback=None)
+    events = [] if duplicate else [
+        dict(event="close_validator", operand=43, file_id=file_id),
+        dict(event="move", operand=30, file_id=file_id),
+    ]
+    result = dict(open_status=0x43, open_handle=0, body=[], completion_status=None) if duplicate else dict(
+        open_status=0x20, completion_status=0x20, completion_return=0)
+    receiver = SimpleNamespace(
+        case=case, mode="DURABLE", smoke=False, duplicate=file_id if duplicate else None,
+        details=details, args=SimpleNamespace(recovery=None if duplicate else {"revision": "old"},
+                                              out=tmp_path, duplicate_record=upstream),
+        m=machine, send=lambda data: result, read_through_eof=lambda *args: (file_id, sha256(payload).hexdigest()),
+        lookup=lambda label, path: None, drain_and_mark=lambda: None, drain=lambda label: None,
+        state=dict(native_events=events, original_directory=0, original={}),
+        visits={"java_archive": 0, "java_notification": 0},
+    )
+    errors = campaign.Receive.run_case(receiver)
+    assert errors == (["Occupied-name rejection changed the committed file record"] if changed_record else [])
+    assert (tmp_path / "finished.ppst").is_file() == (not changed_record)
+    assert bool(copied) == (not changed_record)
+    assert details["cold_reload_equal"] is True
+    if not duplicate:
+        assert details["inferred_acceptance_byte"] == 1 and "acceptance_byte" not in details

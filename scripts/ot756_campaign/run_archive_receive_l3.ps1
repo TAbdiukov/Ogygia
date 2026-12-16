@@ -4,6 +4,8 @@ param(
     [string]$Firmware = $env:OT756_FIRMWARE,
     [string]$Python = $env:OGYGIA_PYTHON,
     [int]$Jobs = 2,
+    [switch]$C2C5,
+    [string]$RetainedCampaign,
     [switch]$IncludeControl,
     [switch]$Plan
 )
@@ -24,7 +26,17 @@ $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 $manifest = Join-Path $output 'campaign.json'
 $ledger = Join-Path $output 'receive-ledger.md'
 $arguments = @('-u', $entry, 'campaign', $checkpointPath, $output,
-    '--mode', 'durable', '--include-large', '--include-java', '--jobs', "$Jobs")
+    '--mode', 'durable', '--jobs', "$Jobs")
+if ($RetainedCampaign) {
+    $C2C5 = $true
+    $retained = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RetainedCampaign)
+    $arguments += @('--recover-c2', $retained)
+}
+if ($C2C5) {
+    $arguments += '--c2-c5'
+} else {
+    $arguments += @('--include-large', '--include-java')
+}
 if ($IncludeControl) { $arguments += '--control' }
 
 $oldFirmware = $env:OT756_FIRMWARE

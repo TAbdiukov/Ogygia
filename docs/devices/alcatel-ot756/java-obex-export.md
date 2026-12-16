@@ -1001,6 +1001,16 @@ and `-Firmware`, or set `OT756_FIRMWARE`. Use `-Plan` to inspect the cases
 without executing the guest. `-IncludeControl` adds the optional C1 rerun.
 Resume with the same checkout revision, checkpoint and case options.
 
+For the Task E handoff, pass `-RetainedCampaign` with the old completed
+campaign directory and a separate `-OutputDirectory`. The launcher checks
+the old C2 archive and journal hashes, then copies the pair and resumes
+at the saved post-provider drain. The recovered C2 reads through EOF and
+reopens cold NOR before it publishes `C2/finished.ppst` and its profile.
+C5 starts from that snapshot and checks the original bytes, file ID and
+committed file record after the duplicate is refused. Choose `-C2C5`
+without `-RetainedCampaign` to start just those two cases from CTL.MID.
+Both forms support `-Plan`.
+
 ### Task D ledger interpretation
 
 **Confirmed.** The full L3 campaign at revision `c24789b` completed from
@@ -1057,15 +1067,18 @@ prevented publication of its readback fields and `finished.ppst`.
 [Native path branches](native-filesystem-path-audit.md) and
 [campaign checker](../../../scripts/ot756_campaign/receive_campaign.py).
 
-Two more receipt checks need correction before a clean campaign verdict.
+The original harness had two more receipt checks to correct.
 The End-of-Body rejection branch at `0x02EF55C0–0x02EF55CC` deletes the
-object and returns 1 with provider status `0x4F`. The harness expects a
-zero return for every case. The acceptance hook also misses the caller's
+object and returns 1 with provider status `0x4F`. The old harness expected a
+zero return for every case. Its acceptance hook also missed the caller's
 low stack. The checkpoint records SP `0x00036B90`, and the native caller
-passes SP-relative storage at `0x02EF55A4–0x02EF55B0` while the hook
-accepts only `0x03000000–0x033FFFFF`. The accepted paths reached the
+passes SP-relative storage at `0x02EF55A4–0x02EF55B0` while that hook
+accepted only `0x03000000–0x033FFFFF`. The accepted paths reached the
 original acceptance store at `0x03C3681E` and completed the move. The
-literal acceptance-byte field remains missing from the receipts.
+original receipts lack the literal byte. The corrected observer reads
+the caller's stack at `0x02EF55B4` for new transfers. In recovery, C2
+has already passed that caller's byte-equals-one check. Its new receipt
+labels the value inferred from the preserved check and move evidence.
 
 #### Route and next gate
 
@@ -1080,11 +1093,12 @@ satisfies the C2 storage gate.
 **Unknown.** Optical IrDA, browser lookup and display, the occupied-name
 C5 check, and limits beyond the tested C7 size remain open. **Task E is
 worth running** as the next check beyond storage. If it consumes a
-settled save state, first produce a clean C2 handoff with corrected
-receipt checks. The retained rolling checkpoint was taken during the
-drain. The confirmed NOR contents do not supply the missing finished
-save state. Keep the browser's relative and absolute name lookups
-distinct when testing what Openwave can do with the stored file.
+settled save state, run the corrected C2 and C5 launcher against the
+retained campaign. The rolling checkpoint resumes during the drain
+and leaves the original artifacts intact. The new run is needed to
+publish the finished save state and test the occupied name. Keep
+relative and absolute browser name lookups distinct when testing
+what Openwave can do with the stored file.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
 and [browser lookup evidence](openwave-jar-guest-save.md#phase-6a-static-predictions).
 

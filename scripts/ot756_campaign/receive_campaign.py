@@ -13,6 +13,7 @@ import sys
 from threading import Event
 from time import perf_counter
 from types import SimpleNamespace
+from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 
@@ -35,10 +36,10 @@ SMOKE_SECONDS = 12
 SMOKE_OPERATIONS = 64
 RUN_SECONDS = 3600
 HEARTBEAT_SECONDS = 60
-FILE_NOT_FOUND = 0x10003465
+LOOKUP_ABSENT = frozenset({0x10003462, 0x10003465})
 GULOS_START, GULOS_END = 0x9EDFBE, 0xA08973
 GULOS_SHA = "b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa"
-VALIDATOR = 0x03C365D8
+VALIDATION_RETURN = 0x02EF55B4
 DELETE = 0x03C439F8
 
 
@@ -117,9 +118,8 @@ class Receive(Audit):
     def __init__(self, args, case, mode, smoke, duplicate):
         self.case, self.mode, self.smoke, self.duplicate = case, mode, smoke, duplicate
         backing = None
-        if not args.resume and (args.out / "scratch.nv").exists():
-            # A process can stop before its first checkpoint. Retain that orphaned backing.
-            from uuid import uuid4
+        if (not args.resume or args.recovery) and (args.out / "scratch.nv").exists():
+            # A stopped segment can leave a backing ahead of its saved checkpoint.
             backing = f"restart-{uuid4().hex}.nv"
         super().__init__(args, existing_out=True, backing_name=backing)
         if self.policy_receipt()["lineage"] != "L3":
@@ -131,17 +131,16 @@ class Receive(Audit):
             "moments": {}, "queue_drains": [], "reclaim_changes": [], "calls": {}, "checks": [],
             "cleanup_file_ids": [], "contended": [], "fallback": None,
         })
-        self.acceptance_hooks = []
+        if args.recovery:
+            self.details["recovered_c2"] = args.recovery
         queue = self.m.u32(QUEUE_POINTER)
         if not queue:
             raise ValueError("Missing native storage queue")
         for address, size, label in ((queue + QUEUE_COUNT, 2, "queue"), (RECLAIM, 1, "reclaim")):
             self.m.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_storage, label,
                                begin=address, end=address + size - 1)
-        for address in CHECKS | {VALIDATOR, DELETE, FILESYSTEM_MUTEX_WAIT}:
+        for address in CHECKS | {VALIDATION_RETURN, DELETE, FILESYSTEM_MUTEX_WAIT}:
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_case, begin=address, end=address)
-        if "acceptance_pending" in self.details:
-            self.watch_acceptance(*self.details["acceptance_pending"])
 
     def point(self, now=None):
         return dict(wall_seconds=round(self.wall_before + (perf_counter() if now is None else now) - self.started, 3),
@@ -163,38 +162,14 @@ class Receive(Audit):
                                                         pc=f"{self.m.cpu.reg(15):08X}",
                                                         nor_yield_owners=dict(self.yields)))
 
-    def watch_acceptance(self, pointer, stop):
-        if self.acceptance_hooks:
-            for hook in self.acceptance_hooks:
-                self.m.uc.hook_del(hook)
-        self.acceptance_hooks = [
-            self.m.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_acceptance, begin=pointer, end=pointer),
-            self.m.uc.hook_add(UC_HOOK_CODE, self.finish_acceptance, begin=stop, end=stop),
-        ]
-
-    def observe_acceptance(self, uc, access, address, width, value, data):
-        if self.m.u32(TCB_CURRENT) == self.state["owner"] and width == 1:
-            self.details["acceptance_byte"] = value
-
-    def finish_acceptance(self, uc, address, size, data):
-        if self.m.u32(TCB_CURRENT) != self.state["owner"]:
-            return
-        pointer, _ = self.details.pop("acceptance_pending")
-        self.details["acceptance_byte"] = self.m.read(pointer, 1)[0]
-        for hook in self.acceptance_hooks:
-            self.m.uc.hook_del(hook)
-        self.acceptance_hooks = []
-
     def observe_case(self, uc, address, width, data):
         cpu = self.m.cpu
         if self.m.u32(TCB_CURRENT) != self.state["owner"] or not self.state["active"]:
             return
-        if address == VALIDATOR:
-            pointer = self.m.u32(cpu.reg(13))  # Original fifth argument is the acceptance-byte output.
-            if 0x03000000 <= pointer < 0x03400000:
-                stop = cpu.reg(14) & ~1
-                self.details["acceptance_pending"] = [pointer, stop]
-                self.watch_acceptance(pointer, stop)
+        if address == VALIDATION_RETURN and self.state["active"] == "end-of-body":
+            # Named PUT passes SP+0x5C to the validator and tests the byte on return.
+            # Use the caller's stack address, including the GUI task's low RAM stack.
+            self.details["acceptance_byte"] = self.m.read(cpu.reg(13) + 0x5C, 1)[0]
         elif address in CHECKS:
             self.details["checks"].append(f"0x{address:08X}")
         elif address == DELETE:
@@ -225,7 +200,7 @@ class Receive(Audit):
         status, (raw,) = self.invoke(label, LOOKUP, name, count,
                                      writes=((name, path.encode("ascii") + b"\0"),), reads=((count, 4),))
         identifier = int.from_bytes(raw, "little")
-        if status == FILE_NOT_FOUND and identifier == 0xFFFFFFFF:
+        if status in LOOKUP_ABSENT and identifier == 0xFFFFFFFF:
             return None
         if status or identifier == 0xFFFFFFFF:
             raise ValueError(f"{label}: native lookup {status:#x} ID {identifier:#x} at {path}")
@@ -344,18 +319,10 @@ class Receive(Audit):
             if paths and any(int.from_bytes(bytes.fromhex(row["file"])[8:12], "little")
                              != self.details["file_id"] for row in records.values()):
                 raise ValueError("Cold NOR directory ID differs from the original reader")
-            self.m.write(PROVIDER, pack("<I", self.state["original_directory"]))
-            self.m.cpu.restore(import_context(self.m.cpu, self.state["original"]))
-            final = self.args.out / "finished.ppst"
-            staging = final.with_name("finished.next.ppst")
-            save_state(self.m, staging)
-            replace_checkpoint(staging, final)
-            atomic_json(final.with_suffix(".json"), {"profile": self.m.profile.snapshot()})
             self.details.update(directory_records=records, committed_nor_sha256=committed_sha,
                                 cold_directory_matches=True, cold_reload_equal=True if paths else None,
-                                cold_nor_readback_sha256=digest(payload) if paths else None,
-                                finished_snapshot=final.name, finished_snapshot_sha256=digest(final.read_bytes()),
-                                finished_profile_sha256=digest(final.with_suffix(".json").read_bytes()))
+                                cold_backing=cold.path.name,
+                                cold_nor_readback_sha256=digest(payload) if paths else None)
             observed_mode = "DURABLE"
         self.details["proof"] = observed_mode
 
@@ -364,8 +331,9 @@ class Receive(Audit):
             errors.append("Named-open status differs from the predicted byte")
         if status != case.status:
             errors.append("provider status differs from the predicted byte")
-        if result.get("completion_return", 0) != 0:
-            errors.append("End-of-Body function returned an error")
+        expected_close = None if reject_duplicate else int(case.status != 0x20)
+        if result.get("completion_return") != expected_close:
+            errors.append("End-of-Body return differs from the predicted native result")
         if result.get("first_refused_body") is not None:
             errors.append("A Body chunk was refused or short")
         if reject_duplicate:
@@ -373,12 +341,12 @@ class Receive(Audit):
                 errors.append("Occupied-name rejection created, checked, moved, or deleted an object")
             if self.details.get("file_id") != self.duplicate:
                 errors.append("Occupied-name rejection changed the original file ID")
+            if self.mode == "DURABLE" and records[case.destination]["file"] != self.args.duplicate_record:
+                errors.append("Occupied-name rejection changed the committed file record")
         else:
             if (len(validator) != 1 or validator[0]["operand"] != case.selector
                     or f"0x{case.check:08X}" not in self.details["checks"]):
                 errors.append("Native validation selector or check differs")
-            if self.details.get("acceptance_byte") != int(case.status == 0x20):
-                errors.append("Native acceptance byte differs")
             if case.id == "C6" and "0x03B0264E" not in self.details["checks"]:
                 errors.append("Native Java suite check was not observed")
             if case.status == 0x20:
@@ -389,8 +357,25 @@ class Receive(Audit):
                     errors.append("Native Album move did not match the original-reader ID and category")
             elif moves or not validator or validator[0]["file_id"] not in self.details["cleanup_file_ids"]:
                 errors.append("Native rejection did not delete the checked Inbox object")
+            acceptance = self.details.get("acceptance_byte")
+            if acceptance is None and self.args.recovery and saved and not errors:
+                # The retained C2 passed the original byte==1 gate before moving.
+                # The old observer did not capture the byte itself.
+                acceptance = self.details["inferred_acceptance_byte"] = 1
+            if acceptance != int(case.status == 0x20):
+                errors.append("Native acceptance byte differs")
         if case.id != "C6" and (self.visits["java_archive"] or self.visits["java_notification"]):
             errors.append("An ordinary-file case entered a Java path")
+        if not errors and self.mode == "DURABLE":
+            self.m.write(PROVIDER, pack("<I", self.state["original_directory"]))
+            self.m.cpu.restore(import_context(self.m.cpu, self.state["original"]))
+            final = self.args.out / "finished.ppst"
+            staging = final.with_name("finished.next.ppst")
+            save_state(self.m, staging)
+            replace_checkpoint(staging, final)
+            atomic_json(final.with_suffix(".json"), {"profile": self.m.profile.snapshot()})
+            self.details.update(finished_snapshot=final.name, finished_snapshot_sha256=digest(final.read_bytes()),
+                                finished_profile_sha256=digest(final.with_suffix(".json").read_bytes()))
         return errors
 
     def receipt(self):
@@ -407,7 +392,6 @@ class Receive(Audit):
         except (ValueError, RuntimeError) as error:
             state = "MISMATCH"
             errors.append(str(error))
-        self.details.pop("acceptance_pending", None)
         provider = self.details["moments"].get("provider_returned")
         end = self.point()
         after_return = [row for row in self.details["queue_drains"]
@@ -450,12 +434,15 @@ class Receive(Audit):
 
 
 def selected_cases(args):
+    if getattr(args, "c2_c5", False):
+        return BY_ID["C2"], BY_ID["C5"]
     options = {"C7": args.include_large, "C6": args.include_java, "C1": args.control}
     return tuple(case for case in CASES if options.get(case.id, True))
 
 
 def mode_for(args, case):
-    return "DURABLE" if args.mode == "durable" or case.id in {"C2", "C7", *args.durable_cases} else "CACHED"
+    durable = getattr(args, "c2_c5", False) or args.mode == "durable"
+    return "DURABLE" if durable or case.id in {"C2", "C7", *args.durable_cases} else "CACHED"
 
 
 def case_forecast(layout, case, mode):
@@ -478,13 +465,72 @@ def campaign_code_sha256():
                   + Path(__file__).with_name("storage_cost.py").read_bytes())
 
 
+def retained_c2(source, config):
+    with campaign_lock(source):
+        if not (source / "receive-ledger.md").is_file():
+            raise ValueError("C2 recovery requires a published source ledger")
+        previous = read_json(source / "campaign.json")
+        same_run = ("firmware_sha256", "checkpoint_sha256", "profile_sha256", "epoch_policy", "smoke")
+        if any(previous[key] != config[key] for key in same_run):
+            raise ValueError("Retained C2 used different firmware, checkpoint or timing")
+        source_c2 = previous["cases"]["C2"]
+        if source_c2["spec"] != asdict(BY_ID["C2"]) or source_c2["mode"] != "DURABLE":
+            raise ValueError("Retained campaign has no full durable C2 case")
+
+        case_dir = source / "C2"
+        result = read_json(case_dir / "results.json")
+        inbox = "/UD/INBOX/" + BY_ID["C2"].filename
+        lookup_error = f"idle-reader-absent-0: native lookup 0x10003462 ID 0xffffffff at {inbox}"
+        if result["status"] != "MISMATCH" or result["errors"] != [lookup_error]:
+            raise ValueError("Retained C2 did not end at the known Inbox lookup check")
+        journal_bytes = (case_dir / "checkpoint.json").read_bytes()
+        journal = json.loads(journal_bytes)
+        archived_sha = digest((case_dir / "checkpoint.ppst").read_bytes())
+        close = next((call for call in journal["calls"] if call["name"] == "end-of-body"), None)
+        phase = dict(case="C2", mode="DURABLE", smoke=False, revision=previous["revision"], duplicate_id=None)
+        events = journal["native_events"]
+        if (archived_sha != journal["checkpoint_sha"] or journal["inputs"]["phase_6a"] != phase
+                or journal["inputs"]["snapshot"] != config["checkpoint_sha256"]
+                or not close or (close["address"], close["return"], close["read"]) != (f"{PUT_CLOSE:08X}", 0, ["20"])
+                or not (journal["active"] or "").startswith("post-provider-drain-")
+                or events != result["native_events"]
+                or [(event["event"], event["operand"]) for event in events] != [("close_validator", 43), ("move", 30)]
+                or events[0]["file_id"] != events[1]["file_id"]
+                or "0x03C3681C" not in journal["receive"]["checks"]):
+            raise ValueError("Retained C2 checkpoint and journal do not record a completed provider move")
+        return dict(source=str(source), revision=previous["revision"], code_sha256=previous["code_sha256"],
+                    checkpoint_sha256=archived_sha, journal_sha256=digest(journal_bytes), active=journal["active"])
+
+
+def stage_retained_c2(out, recovery):
+    if out.is_symlink() or out.resolve() != out:
+        raise ValueError(f"Unexpected linked case output {out}")
+    if (out / "checkpoint.ppst").is_file():
+        return
+    source = Path(recovery["source"])
+    # Publish the archive last so an incomplete copy can be staged again.
+    with campaign_lock(source):
+        retained = source / "C2"
+        journal = (retained / "checkpoint.json").read_bytes()
+        snapshot = (retained / "checkpoint.ppst").read_bytes()
+        if (digest(journal), digest(snapshot)) != (recovery["journal_sha256"], recovery["checkpoint_sha256"]):
+            raise ValueError("Retained C2 checkpoint changed after the recovery plan")
+    out.mkdir(exist_ok=True)
+    for filename, data in (("checkpoint.json", journal), ("checkpoint.ppst", snapshot)):
+        target = out / filename
+        staged = target.with_suffix(".seed" + target.suffix)
+        staged.write_bytes(data)
+        replace_checkpoint(staged, target)
+
+
 def worker(args, config):
     case = BY_ID[args.worker]
     case_config = config["cases"][case.id]
     mode = case_config["mode"]
     out = args.out / case.id
     snapshot = args.snapshot
-    duplicate = None
+    duplicate = duplicate_record = None
+    recovery = config.get("c2_recovery") if case.id == "C2" else None
     try:
         if campaign_code_sha256() != config["code_sha256"]:
             raise ValueError("The campaign scripts changed after the coordinator recorded the plan")
@@ -495,6 +541,7 @@ def worker(args, config):
                 raise ValueError("C5 requires the validated, durable C2 checkpoint")
             snapshot, duplicate = args.out / "C2" / "finished.ppst", upstream["file_id"]
             expected = upstream["finished_snapshot_sha256"], upstream["finished_profile_sha256"]
+            duplicate_record = upstream["directory_records"][case.destination]["file"]
         else:
             expected = config["checkpoint_sha256"], config["profile_sha256"]
         actual = digest(snapshot.read_bytes()), digest(snapshot.with_suffix(".json").read_bytes())
@@ -504,9 +551,11 @@ def worker(args, config):
             snapshot=snapshot, out=out, case="provider", directory=case.directory, fast_nor=False,
             omit_type=not case.control, epoch_policy="runtime-default", filename=case.filename,
             seconds=SMOKE_SECONDS if config["smoke"] else RUN_SECONDS, resume=args.resume,
-            prediction=case_config["estimate"]["transfer_only"],
+            prediction=case_config["estimate"]["transfer_only"], recovery=recovery,
+            duplicate_record=duplicate_record,
             identity={"phase_6a": {"case": case.id, "mode": mode, "smoke": config["smoke"],
-                                   "revision": config["revision"], "duplicate_id": duplicate}},
+                                   "revision": recovery["revision"] if recovery else config["revision"],
+                                   "duplicate_id": duplicate}},
         )
         emit(case.id, mode, "Resuming checkpoint" if args.resume else "Starting from committed checkpoint")
         return Receive(options, case, mode, config["smoke"], duplicate).receipt()
@@ -571,7 +620,8 @@ def dispatch(args, config, cases):
                         remember(case, record)
                     else:
                         out.mkdir(exist_ok=True)
-                        resume = args.resume and (out / "checkpoint.ppst").is_file()
+                        seeded = case.id == "C2" and "c2_recovery" in config
+                        resume = (args.resume or seeded) and (out / "checkpoint.ppst").is_file()
                         previous_path = out / "results.json"
                         previous_stamp = previous_path.stat().st_mtime_ns if previous else None
                         active[executor.submit(launch, case, resume)] = (case, previous_stamp)
@@ -640,11 +690,14 @@ def ledger(args, config, cases, records):
         java = record.get("java_visits", {})
         cold = ("yes" if record.get("cold_reload_equal") else
                 "absent on cold NOR" if record.get("cold_directory_matches") else "—")
+        acceptance = record.get("acceptance_byte", "—")
+        if "inferred_acceptance_byte" in record:
+            acceptance = f"{record['inferred_acceptance_byte']} (inferred)"
         columns = (
             f"L3 {pending_mode} {case.id}", f"{case.filename} · {case.directory}",
             f"{hexadecimal(case.status)} · {low:,}–{high:,} / {observed if observed is not None else '—'}",
             f"{hexadecimal(provider.get('open_status'))} / {hexadecimal(provider.get('completion_status'))}",
-            f"{validator.get('operand', '—')} · {check} · {record.get('acceptance_byte', '—')}",
+            f"{validator.get('operand', '—')} · {check} · {acceptance}",
             moves, f"{case.destination if read_sha else '—'} · {hexadecimal(file_id)}", matched,
             verified, cold, f"{returned.get('nor_operations', '—')} / {total.get('nor_operations', '—')}",
             str(len(record["reclaim_cycles"])) if "reclaim_cycles" in record else "—",
@@ -668,6 +721,9 @@ def ledger(args, config, cases, records):
               "- L3 CACHED / DURABLE · Keep campaign.json and each results.json and worker.log.",
               "- L3 CACHED / DURABLE · Keep checkpoint.ppst and checkpoint.json for resumable cases. "
               "Keep finished.ppst, its profile, and the cold NOR backing for durable cases."]
+    if recovery := config.get("c2_recovery"):
+        lines.insert(5, f"- L3 DURABLE · C2 resumed the retained {recovery['revision']} checkpoint "
+                        f"`{recovery['checkpoint_sha256']}`.")
     target = args.out / "receive-ledger.md"
     temp = target.with_suffix(".next.md")
     temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -686,6 +742,8 @@ def main(argv=None):
     parser.add_argument("--durable-cases", default="", type=lambda text: tuple(filter(None, text.split(","))))
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--c2-c5", action="store_true", help="Run only C2 and dependent C5, both durable")
+    parser.add_argument("--recover-c2", type=Path, help="Seed C2 from the retained Phase 6A campaign directory")
     for flag in ("include-large", "include-java", "control"):
         parser.add_argument("--" + flag, action="store_true")
     parser.add_argument("--worker", choices=BY_ID, help=argparse.SUPPRESS)
@@ -694,8 +752,16 @@ def main(argv=None):
         parser.error("Use a positive job count and known IDs in --durable-cases")
     if args.resume and not (args.smoke or args.run or args.worker):
         parser.error("--resume requires --smoke or --run")
+    if args.c2_c5 and (args.include_large or args.include_java or args.control):
+        parser.error("--c2-c5 selects only C2 and C5")
+    if args.recover_c2 and (not args.c2_c5 or args.smoke):
+        parser.error("--recover-c2 requires a full --c2-c5 plan or run")
     args.snapshot = args.snapshot.resolve()
     args.out = args.out.resolve()
+    if args.recover_c2:
+        args.recover_c2 = args.recover_c2.resolve()
+        if args.out.is_relative_to(args.recover_c2) or args.recover_c2.is_relative_to(args.out):
+            parser.error("Use a separate output directory for C2 recovery")
     config_path = args.out / "campaign.json"
     if args.worker:
         return worker(args, read_json(config_path))
@@ -714,11 +780,25 @@ def main(argv=None):
                   smoke=args.smoke, ordered_cases=[case.id for case in cases],
                   cases={case.id: dict(spec=asdict(case), mode=mode_for(args, case),
                                        estimate=case_forecast(layout, case, mode_for(args, case))) for case in cases})
+    if args.recover_c2:
+        if args.resume:
+            recovery = read_json(config_path).get("c2_recovery")
+            if not recovery or recovery["source"] != str(args.recover_c2):
+                raise ValueError("The retained C2 directory differs from the existing recovery")
+        else:
+            recovery = retained_c2(args.recover_c2, config)
+        config["c2_recovery"] = recovery
     if not (args.smoke or args.run):
+        if args.recover_c2:
+            emit("C2", "DURABLE", f"Resume {recovery['checkpoint_sha256']} at {recovery['active']} "
+                                  "from the retained campaign")
         emit("PLAN", mode_for(args, cases[0]), f"Checkpoint {config['checkpoint_sha256']} · {revision}")
         for case in cases:
             mode = mode_for(args, case)
             estimate = config["cases"][case.id]["estimate"]
+            if case.id == "C2" and args.recover_c2:
+                emit("C2", mode, "Verify the saved receive and publish its finished state")
+                continue
             dependency = " · starts from durable C2" if case.id == "C5" else ""
             emit(case.id, mode, f"{case.filename} → {case.directory}{dependency} · "
                  f"{hexadecimal(case.status)} · {estimate['planned_operations']} operations "
@@ -735,6 +815,8 @@ def main(argv=None):
             raise ValueError("Use a new artifact directory or --resume")
         else:
             atomic_json(config_path, config)
+        if args.recover_c2:
+            stage_retained_c2(args.out / "C2", config["c2_recovery"])
         records = dispatch(args, config, cases)
         ledger(args, config, cases, records)
     if any(record["status"] == "MISMATCH" for record in records.values()):
