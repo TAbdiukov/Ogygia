@@ -100,8 +100,10 @@ firmware and decodes its artwork directly. It returns a native-size Pillow
 image with its palette eligibility and default palette. Hover or use the
 arrow keys in **Screen** to preview a monochrome palette. Click a swatch
 or press Enter to remember the choice for the dashboard. **Device default**
-restores each phone's colors. Native RGB artwork keeps its original colors. The
-library identifies files in a worker, publishes the sorted cards and then
+restores each phone's colors. Native RGB artwork keeps its original colors.
+The dashboard and Player use Lanczos filtering for fractional resizing
+and replicate pixels evenly at whole-number enlargements.
+The library identifies files in a worker, publishes the sorted cards and then
 decodes their previews in the same order. It keeps the displayed images for
 repainting and reads each source again on refresh. Preview extraction reads
 the firmware directly without starting the guest.

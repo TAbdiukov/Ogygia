@@ -12,7 +12,7 @@ from phoneemu.dashboard_launch import launch_settings
 from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
-from phoneemu.library_window import INSET, PANEL
+from phoneemu.library_window import INSET, PANEL, LibraryWindow
 from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
@@ -160,6 +160,33 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
 def test_dashboard_offers_only_supported_launch_settings(device_id, variant, names):
     source = FirmwareSource(Path('firmware.bin'), device_id, device_id, variant=variant)
     assert tuple(option.name for option in launch_settings(source)) == names
+
+
+@pytest.mark.parametrize(('width', 'height'), [(7, 4), (10, 6)], ids=['fractional', 'integer'])
+def test_preview_resizing_keeps_thin_strokes_even(sdl, width, height):
+    from PIL import Image
+
+    image = Image.new('RGB', (5, 3))
+    image.paste('white', (2, 0, 3, 3))
+    preview = FirmwarePreview('alcatel-ot208', image, False)
+    window = LibraryWindow('Firmware preview', (320, 240))
+    try:
+        backdrop = (40, 60, 80)
+        window.screen.fill(backdrop)
+        area = sdl.Rect(30, 30, width, 16)
+        window.artwork(preview, area)
+
+        fitted = sdl.Rect(0, 0, width, height)
+        fitted.center = area.center
+        assert tuple(window.screen.get_at((area.centerx, fitted.top - 1)))[:3] == backdrop
+        stroke = [window.screen.get_at((x, area.centery)).r for x in range(area.left, area.right)]
+        if width == 7:
+            assert stroke == stroke[::-1]
+            assert stroke[3] > stroke[2] > 0
+        else:
+            assert stroke == [0, 0, 0, 0, 255, 255, 0, 0, 0, 0]
+    finally:
+        window.close()
 
 
 def test_dashboard_previews_and_remembers_palettes_like_the_phone_window(sdl, tmp_path):

@@ -3,6 +3,8 @@
 from queue import Empty, SimpleQueue
 from threading import Thread
 
+from PIL import Image
+
 from . import host_actions
 from .host_font import HostFont
 from .info_dialog import draw_about_dialog, draw_attribution, layout_info_dialog
@@ -100,10 +102,13 @@ class LibraryWindow:
     def artwork(self, preview, area):
         active = self.palette_preview or self.palette
         image = preview.display_image(None if active == DEVICE_DEFAULT else active).convert('RGB')
-        raw = self.pg.image.frombytes(image.tobytes(), image.size, 'RGB')
-        zoom = min(area.width / raw.get_width(), area.height / raw.get_height())
-        width, height = (max(1, round(side * zoom)) for side in image.size)
-        image_surface = self.pg.transform.scale(raw, (width, height))
+        zoom = min(area.width / image.width, area.height / image.height)
+        size = tuple(max(1, round(side * zoom)) for side in image.size)
+        if size != image.size:
+            # Fractional fits need even stroke weights on fine logo text.
+            resampling = Image.Resampling.NEAREST if zoom.is_integer() else Image.Resampling.LANCZOS
+            image = image.resize(size, resampling)
+        image_surface = self.pg.image.frombytes(image.tobytes(), image.size, 'RGB')
         self.screen.blit(image_surface, image_surface.get_rect(center=area.center))
 
     def preview_palette(self, palette):
