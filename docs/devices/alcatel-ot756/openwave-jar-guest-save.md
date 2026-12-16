@@ -1990,6 +1990,17 @@ pairs of LCD captures alongside the earlier stopped run. The receipt's
 `render-path-reached` result describes the observed document handler.
 Visible browser rendering remains unverified.
 
+The follow-up script
+[audit_ot756_openwave_wap.py](../../../scripts/audit_ot756_openwave_wap.py)
+restores the durable C2 checkpoint separately for each URL. It waits for the
+native infrared notice, dismisses it with C, opens the WAP menu and submits
+each URL from the original Enter address editor. The receipt records native
+submission, document dispatch, Java boundary stops and staged LCD captures.
+A rendering verdict requires the foreground browser to paint the document
+view that the matched compiled-document handler installed. Retain
+`navigation-results.json` and both case directories when comparing the
+factory control with C2. This follow-up is awaiting a run.
+
 ## Validation scope
 
 For the static pass, set `OT756_FIRMWARE` to the external image and

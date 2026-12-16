@@ -277,3 +277,57 @@ def test_navigation_records_open_file_id_without_touching_memory(campaign):
     Navigation.observe_navigation(observer, None, campaign.OPEN, 2, None)
     assert machine.pending is None and observer.row["opens"] == []
     assert observer.row["other_opens"] == [{"file_id": "0x80000677", "lr": "0x03C4397B", "task": "0x1CBC"}]
+
+
+def test_wap_needs_a_matched_browser_paint_to_claim_rendering(campaign):
+    from audit_ot756_openwave_wap import TARGET, outcome
+
+    before = dict(available=True, sha256="tools", pixel_writes=20)
+    after = dict(available=True, sha256="alert", pixel_writes=40)
+    row = dict(url="file:" + TARGET, submitted=True, opens=[TARGET], parser={"return": 16},
+               dispatch=[dict(request=1, status=200, matched_document=True, matched_input=False)],
+               dispatch_rejections=[], local_errors=[], presentation=[dict(before=before, after=after)],
+               after=after)
+    assert outcome(row, TARGET) == "compiled-display-unverified"
+    row["browser_paint_candidate"] = {"after": after}
+    assert outcome(row, TARGET) == "compiled-display-unverified"
+    row["matched_browser_paint"] = {"after": after}
+    assert outcome(row, TARGET) == "rendered"
+    row["diagnostic"] = "CPU stopped"
+    assert outcome(row, TARGET) == "inconclusive"
+    row["java_boundary"] = {"routine": "java-archive"}
+    assert outcome(row, TARGET) == "java-path-reached"
+
+
+def test_wap_contacts_follow_observed_infrared_and_menu_state(campaign):
+    from audit_ot756_openwave_wap import WapNavigation
+
+    route = [
+        (556, "back", 266),
+        (266, "back", 264),
+        (264, "left", 264),
+        (264, "down", 264),
+        (264, "select", 331),
+    ]
+    probe = WapNavigation.__new__(WapNavigation)
+    probe.view_id = lambda: state
+    captures = []
+    probe.capture = captures.append
+    probe.wait = lambda _stage, ready: ready()
+    probe.row = {}
+    state, selected = 556, 8
+
+    def press(key):
+        nonlocal state, selected
+        before, expected, after = route.pop(0)
+        assert (state, key) == (before, expected)
+        state = after
+        selected += {"left": -1, "down": 3}.get(key, 0)
+
+    probe.press = press
+    probe.icon_selection = lambda: (selected, 10)
+    probe.wap_selection = lambda: (0, 4) if state == 331 else None
+    probe.open_wap()
+    assert not route
+    assert captures == ["restored", "infrared-notice-556", "after-infrared", "wap-menu"]
+    assert probe.row["view_after_dismissal"] == 266
