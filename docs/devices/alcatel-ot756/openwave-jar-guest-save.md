@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The keypad run dismissed Infrared and reached the Openwave splash in both cases. Both cases timed out before submitting either URL. Optical transport, visible page rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate requires a usable browser session, a visible factory control and a submitted C2 URL. [Active WAP run](#active-wap-options-run) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The keypad run dismissed Infrared and reached the Openwave splash in both cases. Both cases timed out before submitting either URL. Optical transport, visible page rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate requires the native browser-ready transition, a visible factory control and a submitted C2 URL. [Startup diagnosis](#openwave-initialization-in-the-c2-checkpoint), [active WAP run](#active-wap-options-run) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2031,11 +2031,38 @@ rejection and Java fields provide no evidence about handling either URL.
 Keep the receipt and both case LCD directories with the earlier navigation
 captures.
 
-**Unknown.** The run does not distinguish a stalled browser startup from a
-document state the current readiness check did not recognize. The receipt
-counts NOR operations without attributing them to a startup stage or a
-worker. The next display check needs to observe browser startup and the
-first usable page or menu before submitting the ROM control and C2.
+#### Openwave initialization in the C2 checkpoint
+
+**Confirmed offline.** In C2's finished state, browser task `0x1CBC`
+is blocked in its ordinary receive loop at the call ending at
+`0x03E82C92`. The toolkit initialization flag is 1, wrapper state
+`0x032FC0FA` is 2, and the storage queue is empty with reclaim state 5.
+The application manager still has browser app 1 in state 6 and its
+GUI-ready byte `0x032D2D40` is zero. The saved GUI mailbox slot
+`0x0314A4B4` links through `0x03004990` and `0x03003AF0` to the
+`0x0300FCAC` packet carrying the native `0xEA` initialization reply,
+app 1 and status 0.
+
+On the supported image, `0x03E81864` puts the wrapper in state 2 before
+`0x03E818B4` calls the reply producer `0x03E815A8`. The GUI dispatcher
+`0x03E3FF08` forwards the reply to `0x03E3F794`, whose acceptance branch
+requires app state 6. A successful reply changes it to state 3, and the
+native lifecycle callback at `0x03DFDA18` publishes GUI-ready. The older
+native browser initialization run independently observed that transition.
+Its pre-transition archive contains the same reply payload.
+
+**Inferred.** The keypad probe selected WAP before the GUI completed that
+handshake. In the failing runs the app finished in foreground state 5,
+outside the reply's acceptance state. The old receipt has no lifecycle
+trace to establish when its reply reached the GUI. The observed NOR counts
+also lack worker attribution.
+
+The probe now lets the original GUI process the queued reply after
+infrared dismissal. It verifies the background app state and GUI-ready
+byte before it selects WAP. It captures that boundary and records native
+reply and GUI notifications with storage progress during long waits. It
+then uses the handset's Homepage and browser Options → Go To URL route.
+The revised route awaits the user-run L3 check.
 
 ## Validation scope
 

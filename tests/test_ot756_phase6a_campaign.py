@@ -299,7 +299,7 @@ def test_wap_needs_a_matched_browser_paint_to_claim_rendering(campaign):
     assert outcome(row, TARGET) == "java-path-reached"
 
 
-def test_wap_contacts_follow_observed_infrared_and_menu_state(campaign):
+def test_wap_waits_for_native_init_reply_before_opening_wap(campaign):
     from audit_ot756_openwave_wap import WapNavigation
 
     route = [
@@ -313,14 +313,33 @@ def test_wap_contacts_follow_observed_infrared_and_menu_state(campaign):
     probe.view_id = lambda: state
     captures = []
     probe.capture = captures.append
-    probe.wait = lambda _stage, ready: ready()
     probe.row = {}
     state, selected = 556, 8
+    metadata = {
+        0x032E63BC: bytes((6, 2)),
+        0x032D2D40: bytes((0,)),
+        0x032FC0FA: bytes((2,)),
+        0x03398878: (1).to_bytes(4, "little"),
+    }
+    probe.m = SimpleNamespace(read=lambda address, _: metadata[address])
+
+    def wait(stage, ready, **_):
+        if stage == "native Openwave initialization before WAP":
+            assert state == 266 and len(route) == 4
+            assert ready() is None  # The toolkit has finished, but EA is pending.
+            metadata[0x032E63BC] = bytes((3, 6))
+            assert ready() is None  # The app transition can precede the GUI signal.
+            metadata[0x032D2D40] = bytes((1,))
+        return ready()
+
+    probe.wait = wait
 
     def press(key):
         nonlocal state, selected
         before, expected, after = route.pop(0)
         assert (state, key) == (before, expected)
+        if state == 264 and key == "select":
+            assert probe.row["browser_ready_before_wap"]["gui_ready"] == 1
         state = after
         selected += {"left": -1, "down": 3}.get(key, 0)
 
@@ -329,8 +348,10 @@ def test_wap_contacts_follow_observed_infrared_and_menu_state(campaign):
     probe.wap_selection = lambda: (0, 4) if state == 331 else None
     probe.open_wap()
     assert not route
-    assert captures == ["restored", "infrared-notice-556", "after-infrared", "wap-menu"]
+    assert captures == ["restored", "infrared-notice-556", "after-infrared", "browser-ready", "wap-menu"]
     assert probe.row["view_after_dismissal"] == 266
+    assert probe.row["browser_at_restore"]["app_state"] == 6
+    assert probe.row["browser_ready_before_wap"]["app_state"] == 3
 
 
 def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):

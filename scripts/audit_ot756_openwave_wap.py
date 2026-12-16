@@ -7,6 +7,7 @@ from pathlib import Path
 from struct import unpack
 from time import perf_counter
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 from unicorn import UC_HOOK_CODE, UcError
 
@@ -31,6 +32,17 @@ BROWSER_GO_TO_URL = 0x03F36C1C   # internal:goto-url and its ?ok? submission
 NATIVE_ADDRESS_COMMIT = 0x03D89220
 GO_TO_URL = "internal:goto-url"
 BROWSER_EVENT = 0x03EC2688
+BROWSER_ACK_PRODUCER = 0x03E815A8
+BROWSER_ACK_CONSUMER = 0x03E3F794
+BROWSER_GUI_NOTIFICATION = 0x03DFDA18
+BROWSER_LIFECYCLE_HOOKS = {
+    BROWSER_ACK_PRODUCER: "init-reply-send",
+    BROWSER_ACK_CONSUMER: "init-reply-receive",
+    BROWSER_GUI_NOTIFICATION: "gui-ready-notification",
+}
+BROWSER_APP_STATE = 0x032E63BC
+BROWSER_GUI_READY = 0x032D2D40
+BROWSER_STARTUP_EPOCHS = 160_000
 COMPILED_HANDLER = 0x03EC71B0
 BROWSER_PAINT = 0x03E7C0E2
 PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
@@ -54,6 +66,19 @@ def active_view(memory):
     return int.from_bytes(memory.read(state, 2), "little"), view
 
 
+def browser_lifecycle(read):
+    state, previous = read(BROWSER_APP_STATE, 2)
+    return dict(app_state=state, previous_state=previous, gui_ready=read(BROWSER_GUI_READY, 1)[0],
+                wrapper_state=read(0x032FC0FA, 1)[0],
+                toolkit_initialized=int.from_bytes(read(0x03398878, 4), "little"))
+
+
+def saved_browser_lifecycle(snapshot):
+    with ZipFile(snapshot) as archive:
+        ram = archive.read("memory/03000000.bin")
+    return browser_lifecycle(lambda address, size: ram[address - 0x03000000:address - 0x03000000 + size])
+
+
 def outcome(row, path):
     result = classify(row, path)
     if result in {"rejected", "java-path-reached"}:
@@ -74,7 +99,7 @@ class WapNavigation(Navigation):
         self.paint_calls = {}
         self.paint_returns = set()
         for site in (INPUT_ROUTER, BROWSER_OPTIONS, BROWSER_GO_TO_URL, NATIVE_ADDRESS_COMMIT,
-                     BROWSER_EVENT, BROWSER_PAINT):
+                     BROWSER_EVENT, BROWSER_PAINT, *BROWSER_LIFECYCLE_HOOKS):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_ui, begin=site, end=site)
 
     def ram(self, address, size):
@@ -140,6 +165,13 @@ class WapNavigation(Navigation):
             if r1 in (0x1680, 0x1684):
                 self.contact_events.add((r0, r1))
             return
+        if address in BROWSER_LIFECYCLE_HOOKS:
+            if r0 == 1 and (address != BROWSER_GUI_NOTIFICATION or r1 == 3):
+                events = self.row.setdefault("browser_lifecycle_events", [])
+                if len(events) < 32:
+                    events.append(dict(site=BROWSER_LIFECYCLE_HOOKS[address], epoch=self.state["quanta"],
+                                       r1=r1, r2=cpu.reg(2), **browser_lifecycle(self.m.read)))
+            return
         if address == BROWSER_OPTIONS:
             self.row["options_handler_reached"] = True
         elif address == BROWSER_GO_TO_URL:
@@ -188,7 +220,15 @@ class WapNavigation(Navigation):
             self.row[field] = dict(document=document, before=before, after=self.frame(png))
 
     def step(self, stage, typing=None):
-        if perf_counter() - self.started >= self.args.seconds:
+        now = perf_counter()
+        if now - self.last_progress >= 60:
+            self.last_progress = now
+            progress = dict(stage=stage, elapsed=round(now - self.started, 2), epochs=self.state["quanta"],
+                            view=self.view_id(), pc=f"0x{self.m.cpu.reg(15):08X}",
+                            tcb=f"0x{self.m.u32(TCB_CURRENT):04X}",
+                            **browser_lifecycle(self.m.read), **self.storage_progress())
+            print(f"[L3 {self.row['case']}] {json.dumps(progress)}", flush=True)
+        if now - self.started >= self.args.seconds:
             raise TimeLimit(stage)
         result = self.run_quantum()
         if typing is not None:
@@ -196,8 +236,8 @@ class WapNavigation(Navigation):
         if result != "budget_exhausted":
             raise RuntimeError(f"{stage} stopped with {result} at PC 0x{self.m.cpu.reg(15):08X}")
 
-    def wait(self, stage, ready, *, typing=None, sample=1):
-        for n in range(40000):
+    def wait(self, stage, ready, *, typing=None, sample=1, epochs=40_000):
+        for n in range(epochs):
             if n % sample == 0 and (value := ready()):
                 return value
             self.step(stage, typing)
@@ -229,7 +269,24 @@ class WapNavigation(Navigation):
         view = self.view_id()
         return view if view not in (None, PENDING_VIEW, *ignored) else None
 
+    def browser_ready_to_launch(self):
+        state = browser_lifecycle(self.m.read)
+        # EA is accepted only in app state 6. Let the GUI consume it and
+        # publish readiness before keypad input can activate app 1.
+        if (state["app_state"] == 3 and state["gui_ready"] == 1
+                and state["wrapper_state"] == 2 and state["toolkit_initialized"] == 1):
+            return state
+        return None
+
+    def await_browser_init(self):
+        self.row["browser_before_ready_wait"] = browser_lifecycle(self.m.read)
+        self.row["browser_ready_before_wap"] = self.wait(
+            "native Openwave initialization before WAP", self.browser_ready_to_launch,
+            sample=16, epochs=BROWSER_STARTUP_EPOCHS)
+        self.capture("browser-ready")
+
     def open_wap(self):
+        self.row["browser_at_restore"] = browser_lifecycle(self.m.read)
         self.capture("restored")
         view = self.wait("infrared notification", self.bound_view_except)
         self.row["initial_view"] = view
@@ -241,6 +298,8 @@ class WapNavigation(Navigation):
             view = self.wait("infrared dismissal", lambda: self.bound_view_except(view))
         self.row["view_after_dismissal"] = view
         self.capture("after-infrared")
+        self.await_browser_init()
+        view = self.wait("handset menu after browser initialization", self.bound_view_except)
         if view in (266, 267):
             self.press("back")
             self.wait("leave Tools", lambda: self.view_id() in (HOME, MAIN_MENU))
@@ -266,7 +325,8 @@ class WapNavigation(Navigation):
         else:
             raise RuntimeError("WAP icon was not reached")
         self.press("select")
-        self.wait("open WAP", lambda: self.wap_selection() or self.browser_document())
+        self.wait("open WAP", lambda: self.wap_selection() or self.browser_document(),
+                  sample=16, epochs=BROWSER_STARTUP_EPOCHS)
         self.capture("wap-menu" if self.wap_selection() else "wap-direct")
 
     def icon_selection(self):
@@ -304,7 +364,8 @@ class WapNavigation(Navigation):
                 raise ValueError("Homepage was not reached")
             self.press("select")
         # WAP direct access already opens the current profile's homepage.
-        self.homepage_document = self.wait("foreground browser after Homepage", self.browser_document, sample=16)
+        self.homepage_document = self.wait("foreground browser after Homepage", self.browser_document,
+                                           sample=16, epochs=BROWSER_STARTUP_EPOCHS)
         self.capture("homepage")
 
     def browser_allocation(self, handle, minimum):
@@ -464,7 +525,8 @@ class WapNavigation(Navigation):
                     break
         finally:
             self.capture("after")
-            self.row["browser_app_state_after"] = self.m.read(0x032E63BC, 1)[0]
+            self.row["browser_after"] = browser_lifecycle(self.m.read)
+            self.row["browser_app_state_after"] = self.row["browser_after"]["app_state"]
             self.row["nor_operations"] = self.storage_progress()["nor_operations"]
             self.row["epochs"] = self.state["quanta"]
             self.row["wall_seconds"] = round(perf_counter() - self.started, 2)
@@ -475,7 +537,7 @@ def main(argv=None):
     parser.add_argument("snapshot", type=Path, help="Verified C2/finished.ppst beside its receipt and profile")
     parser.add_argument("out", type=Path, help="New directory for navigation-results.json and LCD captures")
     parser.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
-    parser.add_argument("--seconds", type=int, default=900, help="Wall budget per case (default 900)")
+    parser.add_argument("--seconds", type=int, default=3600, help="Wall budget per case (default 3600)")
     parser.add_argument("--settle-epochs", type=int, default=40000, help="L3 epochs to observe after submission")
     parser.add_argument("--plan", action="store_true", help="Verify the handoff without running firmware")
     args = parser.parse_args(argv)
@@ -488,8 +550,10 @@ def main(argv=None):
     receipt, archive = validate_handoff(snapshot, firmware)
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, firmware[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
-    plan = dict(lineage="L3", route="infrared dismissal / WAP / Homepage / browser Options / Go To URL",
+    plan = dict(lineage="L3",
+                route="infrared dismissal / native browser ready / WAP / Homepage / browser Options / Go To URL",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
+                checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 seconds_per_case=args.seconds, settle_epochs=args.settle_epochs,
                 cases={name: dict(url=url, path=path, body_sha256=digest(body))
                        for name, url, path, body in cases})
