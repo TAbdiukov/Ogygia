@@ -10,6 +10,7 @@ from struct import pack
 from time import perf_counter
 
 from audit_ot756_obex_put import archive_fixture
+from ot756.file_transfer import OPEN, describe_native_open
 from ot756.firmware import validate_image
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
@@ -31,7 +32,7 @@ WATCH = {
     0x03F47B68: "stage-validation", 0x03F46F84: "java-status",
     0x03F47A38: "java-continuation", 0x03EBBF64: "resource-create",
     0x03EBC5E8: "resource-write", 0x03EBBCC8: "resource-remove",
-    0x03EBBEC0: "resource-move", 0x03B2DCC8: "file-open",
+    0x03EBBEC0: "resource-move", OPEN: "file-open",
     0x03B2E80C: "file-write", 0x03B025BC: "java-notification",
 }
 INTERESTING_PATHS = ("/FILO", "/UD/JAVA", "/UD/INBOX", "/UD/PHO", "/UD/VID", "/UD/SOUND")
@@ -98,7 +99,8 @@ def run(args):
         print(json.dumps(record), flush=True)
 
     def c_string(address, maximum=96):
-        return machine.read(address, maximum).split(b"\0", 1)[0].decode("ascii", "replace")
+        text = machine.memory.peek_c_string(address, maximum)
+        return text.decode("ascii", "replace") if text is not None else None
 
     counts = Counter()
     quanta = 0
@@ -114,11 +116,12 @@ def run(args):
         event = WATCH[pc]
         r0, r1, r2, r3 = (machine.cpu.reg(index) for index in range(4))
         row = {}
-        if event in ("file-open", "resource-create", "resource-write", "resource-remove", "resource-move"):
-            path = c_string(r0)
-            if event == "file-open" and not path.startswith(INTERESTING_PATHS):
+        if pc == OPEN:
+            row = describe_native_open(machine.memory, r0)
+            if "path" in row and not row["path"].startswith(INTERESTING_PATHS):
                 return
-            row.update(path=path)
+        elif event in ("resource-create", "resource-write", "resource-remove", "resource-move"):
+            row["path"] = c_string(r0)
         if event == "document-dispatch":
             request = machine.u32(r0)
             mime, body = machine.u32(request + 56), machine.u32(request + 40)

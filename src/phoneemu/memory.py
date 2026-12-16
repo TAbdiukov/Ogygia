@@ -251,6 +251,18 @@ class AddressSpace:
                 return ctypes.string_at(span[2] + address - span[0], size)
         return bytes(self.uc.mem_read(address, size))
 
+    def peek_c_string(self, address, limit):
+        """Read a diagnostic string fully contained in one readable RAM or ROM region."""
+        if type(address) is not int or address <= 0 or type(limit) is not int or limit <= 0:
+            return None
+        for region in self.descriptors:
+            end = region.base + region.size
+            if 'r' in region.permissions and region.base <= address < end:
+                data = self.read(address, min(limit, end - address))
+                text, terminator, _ = data.partition(b'\0')
+                return text if terminator else None
+        return None
+
     def first_mismatch(self, proofs):
         """Compare complete live bytes, optionally batching shared spans in C.
 

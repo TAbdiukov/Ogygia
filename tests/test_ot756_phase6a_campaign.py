@@ -238,3 +238,42 @@ def test_durable_backing_is_seeded_with_restored_sectors_without_guest_writes(ca
     assert live.completed_operations == 0
     with pytest.raises(ValueError, match="fresh disposable"):
         campaign.seed_durable_backing(live)
+
+
+def test_native_open_trace_bounds_path_reads_to_declared_memory():
+    from ot756.file_transfer import describe_native_open
+    from phoneemu.memory import AddressSpace, MemoryRegion
+
+    reads = []
+    storage = b"xx/A\0no"
+    region = MemoryRegion(0x1000, len(storage), "path fixture", "r")
+
+    def read(address, size):
+        reads.append((address, size))
+        assert region.base <= address < address + size <= region.base + region.size
+        return storage[address - region.base:address - region.base + size]
+
+    memory = SimpleNamespace(descriptors=[region], read=read)
+    memory.peek_c_string = lambda address, limit: AddressSpace.peek_c_string(memory, address, limit)
+    assert describe_native_open(memory, 0x80000677) == {"file_id": "0x80000677"}
+    assert describe_native_open(memory, 0x90000012) == {"file_id": "0x90000012"}
+    assert describe_native_open(memory, 0x06000000) == {"path_pointer": "0x06000000"}
+    assert reads == []
+    assert describe_native_open(memory, 0x1002) == {"path": "/A"}
+    assert describe_native_open(memory, 0x1005) == {"path_pointer": "0x00001005"}
+    assert reads == [(0x1002, 5), (0x1005, 2)]
+
+
+def test_navigation_records_open_file_id_without_touching_memory(campaign):
+    from audit_ot756_openwave_render import Navigation
+
+    def unexpected_read(*args):
+        pytest.fail("The native file ID should never be dereferenced by the trace")
+
+    cpu = SimpleNamespace(reg={0: 0x80000677, 1: 0, 13: 0x0315BED4, 14: 0x03C4397B}.__getitem__)
+    machine = SimpleNamespace(cpu=cpu, u32=lambda address: 0x1CBC,
+                              memory=SimpleNamespace(peek_c_string=unexpected_read), pending=None)
+    observer = SimpleNamespace(m=machine, row={"opens": []})
+    Navigation.observe_navigation(observer, None, campaign.OPEN, 2, None)
+    assert machine.pending is None and observer.row["opens"] == []
+    assert observer.row["other_opens"] == [{"file_id": "0x80000677", "lr": "0x03C4397B", "task": "0x1CBC"}]

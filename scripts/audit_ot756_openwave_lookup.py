@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unicorn import UC_HOOK_CODE, UcError
 
 from audit_ot756_provider_receive import Audit, OPEN, TCB_CURRENT, TimeLimit, WRITE, digest
+from ot756.file_transfer import describe_native_open
 from ot756.firmware import validate_image
 from ot756_campaign.receive_campaign import BY_ID, atomic_json, case_payload
 from ot756_campaign.settle_and_compare import load_bank, volume_inventory
@@ -80,7 +81,8 @@ class OpenwaveLookup(Audit):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_lookup, begin=address, end=address)
 
     def string(self, pointer):
-        return self.m.read(pointer, 100).split(b"\0", 1)[0].decode("ascii", "replace") if pointer else None
+        text = self.m.memory.peek_c_string(pointer, 100)
+        return text.decode("ascii", "replace") if text is not None else None
 
     def observe_lookup(self, uc, address, _width, _data):
         if address in STOP_BEFORE:
@@ -89,7 +91,11 @@ class OpenwaveLookup(Audit):
             uc.emu_stop()
         elif self.m.u32(TCB_CURRENT) == self.state["owner"]:
             if address == OPEN:
-                self.row["opens"].append(self.string(self.m.cpu.reg(0)))
+                target = describe_native_open(self.m.memory, self.m.cpu.reg(0))
+                if "path" in target:
+                    self.row["opens"].append(target["path"])
+                else:
+                    self.row.setdefault("other_opens", []).append(target)
             else:
                 self.row["stages"].append(STAGES[address])
 

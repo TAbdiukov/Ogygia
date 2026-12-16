@@ -71,6 +71,17 @@ FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
 _owners, _borrowed, _unfinished = WeakKeyDictionary(), WeakKeyDictionary(), WeakKeyDictionary()
 
 
+def describe_native_open(memory, operand):
+    """Decode the original OPEN selector for host traces without dereferencing file IDs."""
+    # Native preparation at 0x03B730D6 branches on bit 31 before any string read.
+    if operand & 0x80000000:
+        return {"file_id": f"0x{operand:08X}"}
+    path = memory.peek_c_string(operand, 0x68)
+    if path is None:
+        return {"path_pointer": f"0x{operand:08X}"}
+    return {"path": path.decode("ascii", "replace")}
+
+
 def borrowed(machine):
     try:
         return machine in _borrowed

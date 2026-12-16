@@ -12,6 +12,7 @@ from unicorn import UC_HOOK_CODE, UcError
 
 from audit_ot756_openwave_lookup import CONTROL, TARGET, validate_handoff
 from audit_ot756_provider_receive import Audit, OPEN, TCB_CURRENT, TimeLimit, digest
+from ot756.file_transfer import describe_native_open
 from ot756.firmware import validate_image
 from ot756_campaign.receive_campaign import atomic_json
 from trace_ot756_openwave_navigation import queue_navigation
@@ -56,7 +57,8 @@ class Navigation(Audit):
         return self.invoke(label, address, *args)[0]
 
     def read_string(self, pointer):
-        return self.m.read(pointer, 100).split(b"\0", 1)[0].decode("ascii", "replace") if pointer else None
+        text = self.m.memory.peek_c_string(pointer, 100)
+        return text.decode("ascii", "replace") if text is not None else None
 
     def matches_input(self, handle):
         pointer = self.m.u32(handle) if handle else 0
@@ -88,7 +90,12 @@ class Navigation(Audit):
             self.m.pending = ("stop", "navigation_java_boundary")
             uc.emu_stop()
         elif address == OPEN:
-            self.row["opens"].append(self.read_string(r0))
+            target = describe_native_open(self.m.memory, r0)
+            if "path" in target:
+                self.row["opens"].append(target["path"])
+            else:
+                self.row.setdefault("other_opens", []).append(
+                    dict(target, lr=f"0x{cpu.reg(14):08X}", task=f"0x{task:04X}"))
         elif address == PARSER and self.matches_input(r1):
             self.parser_frames[task, sp - 16] = cpu.reg(2)
         elif address == PARSER_RESULT and (task, sp) in self.parser_frames:

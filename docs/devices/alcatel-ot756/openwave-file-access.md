@@ -239,9 +239,13 @@ provider and verified in cold NOR. The relative `file://FX.XHTML`
 looked only under `/SDM/HTML` because the root probe found no
 `/UD/HTML/TEST.XHTML`. It returned no body. The factory
 `file://a_default.XHTML` returned the expected 3,048 ROM bytes from
-the same starting state. The probe observed resource lookup and
-returned bytes. Page rendering was outside its scope.
-[Task E receipts and method](openwave-jar-guest-save.md#task-e-openwave-lookup).
+the same starting state. The probe observed resource lookup and returned bytes.
+A later native navigation took the same C2 bytes through markup
+compilation and class-16 dispatch. Its file-open observer stopped both
+C2 and the ROM control before an LCD update. The captures still show
+the Tools menu. No rejection or Java entry was recorded.
+[Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
+and [navigation evidence](openwave-jar-guest-save.md#c2-openwave-navigation).
 
 ### Lookup limits
 

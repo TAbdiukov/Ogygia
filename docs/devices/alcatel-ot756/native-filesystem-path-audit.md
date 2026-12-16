@@ -35,7 +35,7 @@ inspection of original instructions, literals, and call targets.
 
 | Stage | Original functions | Effect on the path |
 | --- | --- | --- |
-| Open argument preparation | `0x03B2DCC8` → `0x03B2D6B0` → `0x03B730BC` | Selects the string's volume by prefix. The internal-volume branch passes a scratch buffer to the copied directory resolver and carries the resulting string forward. |
+| Open argument preparation | `0x03B2DCC8` → `0x03B2D6B0` → `0x03B730BC` | Checks bit 31 for a numeric file ID. For a pathname, it selects the volume by prefix and carries the resolved name forward in scratch storage. |
 | Directory matching and rewriting | `0x03B72E80` → veneer `0x03B6B4E4` → `0x0001612C` | Makes a working copy, removes one trailing slash beyond the root, and compares directory names against the catalog. Its bounded prefix replacement reads the replacement text from a catalog record. |
 | File matching | `0x03B72F48`, with splitters `0x03B73604` and `0x03B73668` | Tries the complete path as a directory first. On the file lookup branch it splits at the final slash, resolves the directory text, and compares the final name in that directory. |
 | Metadata lookup | `0x03B31578` → `0x03B3144C` | Checks a complete directory name and uses the same file lookup on the internal-volume branch. |
@@ -55,3 +55,15 @@ See the [native copy and clear tables](reset-evidence.md#native-copy-and-clear-t
 JBlend RMS ordinarily supplies a suite-derived backing filename to this
 layer. See the [OT-756 RMS audit](java-rms-boundary.md#how-jblend-uses-the-recordstore-name)
 for the Java name and native filename handoff.
+
+### File open by ID
+
+The resolver tests bit 31 at `0x03B730D6–0x03B730E0`. An ID branches
+to `0x03B7310C`, checks the remaining tag bits and can resolve the name
+at `0x03B315BC`. The Album helper at `0x03C4395C` passes its original
+operand to the same open call at `0x03C43976`. Emulator trace hooks
+decode this argument before inspecting it. Numeric IDs are recorded
+as values. Pathnames are read only through a bounded RAM or ROM
+inspection, and unreadable operands are retained as pointer values.
+This keeps the original filesystem and guest memory checks in charge
+of the operation.

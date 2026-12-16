@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 returned `0x43` at open and preserved C2's ID, bytes, directory record and whole NOR bank. Task E returned the exact C2 archive through both absolute Openwave URLs. | The relative C2 URL resolved under `/SDM/HTML` and returned no body. **Unknown.** Optical transport, browser rendering and a collision after preflight remain open. | **Storage and absolute lookup verified for C2.** The result supports the original provider and synchronous resource read. [Task E results](#task-e-openwave-lookup) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. Navigation of the full absolute name accepted that body and dispatched its compiled document as class 16. | The relative URL missed under `/SDM/HTML`. The C2 navigation and ROM control both stopped in the file-open trace before an LCD update. No rejection or Java boundary was recorded. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** A new run with the corrected trace is needed to verify the display. [Navigation results](#c2-openwave-navigation) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1939,6 +1939,34 @@ and recomputed the factory control hash from ROM.
 To repeat the probe, pass the finished C2 checkpoint, a new output
 directory and `--firmware` with the external image. Add `--plan` for
 offline handoff verification.
+
+### C2 Openwave navigation
+
+The navigation run at `08e9477` used fresh copies of the same durable
+C2 state for the ROM control and `file:/UD/HTML/FX.XHTML`. The probe
+matched each input at the original markup compiler. Both returned
+compiler result 0 and parser class 16. The dispatcher received each
+compiled handle with status 200, and the compiled-document handler
+returned. Neither receipt recorded a rejection or a monitored Java
+entry. These results establish compiler acceptance and document dispatch.
+
+All four before-and-after LCD captures are identical. The screen
+remains on the Tools menu with Infrared selected, and the LCD write
+count stays at 319,488. Both cases stopped at PC `0x03B2DCC8`,
+LR `0x03C4397B`, SP `0x0315BED4`, with no pending guest memory trap.
+The receipt `C2_OPENWAVE_NAVIGATION_L3/navigation-results.json` and
+the PNGs are retained separately.
+
+**Inferred cause.** The stop is at the filesystem-open entry whose
+first instruction only pushes registers to the mapped stack. The
+previous trace tried to read 100 bytes from R0 as a path at that point.
+The original open resolver branches on bit 31 of R0 and supports a
+numeric file ID. The receipt did not save R0. The corrected trace
+records tagged IDs without reading them and bounds path inspection to
+readable memory. The native file-open behavior and guest fault checks
+remain in effect. The correction was checked offline. Rendering after
+this boundary needs a fresh navigation run.
+[Native file-open argument evidence](native-filesystem-path-audit.md#file-open-by-id).
 
 ## Validation scope
 

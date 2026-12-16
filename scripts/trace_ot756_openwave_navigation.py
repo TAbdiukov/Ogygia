@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
+from ot756.file_transfer import OPEN, describe_native_open
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from phoneemu.savestates import load_state
@@ -20,7 +21,7 @@ WATCH = {
     0x03EF0614: "synchronous-resource", 0x03EF121C: "local-loader",
     0x03EF12CC: "queued-local-loader", 0x03EBC364: "read-resource-content",
     0x03EF15A4: "worker", 0x03EF1900: "local-response", 0x03E73498: "generic-fallback",
-    0x03B2DCC8: "open", 0x03B2E80C: "write",
+    OPEN: "open", 0x03B2E80C: "write",
     0x03F32808: "dispatch", 0x03EC71B0: "media", 0x03F32CFC: "render",
     0x03EC6F04: "jad", 0x03EC6FC0: "jar", 0x03EC7048: "jar-epilogue",
     0x03F46F84: "java-status", 0x03F4708C: "java-context-cleanup",
@@ -83,7 +84,8 @@ def trace_navigation(firmware, state, profile, directory, url, quanta, scheduled
     events = []
 
     def c_string(address):
-        return m.read(address, 100).split(b"\0", 1)[0].decode("ascii", "replace")
+        text = m.memory.peek_c_string(address, 100)
+        return text.decode("ascii", "replace") if text is not None else None
 
     def observe(uc, pc, width, _):
         if pc == stop:
@@ -92,10 +94,10 @@ def trace_navigation(firmware, state, profile, directory, url, quanta, scheduled
             return
         event = {"pc": f"{pc:08X}", "event": WATCH[pc], "lr": f"{m.cpu.reg(14):08X}"}
         r0, r1, r2, r3 = (m.cpu.reg(reg) for reg in range(4))
-        if pc in (0x03B2DCC8, 0x03EBBF64, 0x03EBC5E8, 0x03EBBCC8, 0x03EBC364):
+        if pc in (0x03EBBF64, 0x03EBC5E8, 0x03EBBCC8, 0x03EBC364):
             event["path"] = c_string(r0)
-        if pc == 0x03B2DCC8:
-            event["mode"] = f"{r2:08X}"
+        if pc == OPEN:
+            event.update(describe_native_open(m.memory, r0), mode=f"{r2:08X}")
         if pc == 0x03EBBF64:
             event["mime"] = c_string(r2)
         if pc == 0x03F32808:
