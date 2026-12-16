@@ -50,9 +50,18 @@ HTML is the lowest modeled final destination for XHTML, WML, WMLC and WMLSC. For
 
 CTL2.MID completed from the finished L3 CTL.MID checkpoint with 39,629 NOR
 operations in 1,671.03 s. A second collection pass again accounted for about
-26,000 operations. The later [refit](openwave-jar-guest-save.md#phase-6a-cost-refit)
-models transfer and reclamation separately. The optional deferred-persistence
-comparison remains open.
+26,000 operations even though CTL2.MID started at idle.
+The queue drained to one at about 11,800 operations and reached zero
+around 14,000. Whole-run poll attribution was 12,588 on worker `1DFC`
+and 27,044 on `1FFC`. These are admitted yields. The combined count
+is three above the number of completed operations. The [refit](openwave-jar-guest-save.md#phase-6a-cost-refit)
+budgets the metadata shortfall and repeated collection separately.
+
+The Phase 6A smoke reached 64 operations before any End-of-Body returned.
+The cases had 16-byte bodies and seven queued jobs at the cap. They supply
+no measured transfer-only operations or durable archive wall rate.
+The optional deferred-persistence comparison remains open.
+[Case results](java-obex-export.md#task-d-ledger-interpretation).
 
 ## Resume the stock control
 

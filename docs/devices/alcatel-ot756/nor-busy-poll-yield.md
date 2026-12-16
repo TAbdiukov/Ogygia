@@ -118,6 +118,17 @@ the native close and move. The 192 committed bytes at `/UD/SOUND/MELO/CTL.MID`
 matched the factory SHA-256
 `b0be6943c5f517784959eb2eb0fe8ffa42e97e4e070451c9c20a44fc2acf0a9c`.
 
+**Confirmed.** Stock NOR L3 later completed CTL.MID with the same file
+ID and bytes. CTL2.MID started from that settled checkpoint and again
+entered reclaim state 3. **Inferred.** The latter queue-zero interval
+and ownership place roughly 26,000 collection operations on Main
+`0x1FFC`. The whole-run ownership counters count admitted polls, and
+their total is three above completed operations in each control.
+Original status polling at `0x03B35174` reads the queue and collector
+bits. The worker's free-space check requests collection. The effect of
+changing the polling cadence remains unmeasured.
+[Stock timeline and ownership](java-obex-export.md#phase-6a-stock-runs-and-campaign).
+
 ## Live storage proof cost
 
 In a profiled block of 256 ordinary epochs from a retained stock provider

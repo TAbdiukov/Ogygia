@@ -1304,7 +1304,7 @@ before the queued writes finish.
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | CTL.MID and CTL2.MID passed original selector 5 and the category-5 move. Original EOF readback and cold NOR matched in both L3 Melody controls, with zero Java visits. CTL3.MID was visible before its queued writes committed. | The harness exercises the original provider callbacks. Optical transport and the archive-as-ordinary-file matrix remain open. | **Continue with Phase 6A.** Require durable C2 and C7, compare duplicate C5 against C2's completed state, and check both negative cleanup and Java visit counts. |
+| OBEX non-Java | **Confirmed** for valid MIDI in Melody. Both L3 controls matched at native EOF and on cold NOR with zero Java visits. **Inferred** archive candidates are XHTML, WML, WMLC and WMLSC in HTML, and JPA in Camera. | **Unknown** for full archive retention and optical transport. C2 and every started archive smoke case capped in End-of-Body. C5 never started. | **Gate on durable C2.** Require matching native EOF and cold NOR, the firmware-resolved path, and zero Java visits. Defer Task E until C2 matches. [Ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. Writer uses selected media/category and supplied bytes; the first write path does not recheck body signature. | Java save rows reject, and the object may never become selectable for an invalid media response. Retained typed archive runs returned to address entry. | **Run after the non-Java PUT control.** Deliver valid MIDI and GIF responses in a live document and select Save Items. Once the control works, compare a preserved Java-archive body declared as one admitted type, watching selection, callbacks and exact readback. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1622,11 +1622,23 @@ also contribute. The total cannot identify the per-file share.
 
 #### Phase 6A cost refit
 
-The previous warm Melody estimate was 5,579–9,795 halfword programs for a
-192-byte transfer. The warm L3 control places transfer work near 11,800–12,000
-operations before reclamation, with 12,588 admitted storage-worker polls
-across the full run. The later collector repeats at around 26,000 operations.
-Its cost is separate from the named-file payload and metadata writes.
+The pre-refit range in the speed ledger is 5,522–9,738 halfword programs
+at 192 bytes and 5,579–9,795 at 305 bytes. The CTL2.MID heartbeats place
+the bulk of the 192-byte transfer work near 11,800–12,000 operations,
+before the queue-zero part of collection. Across the full warm L3 run
+the storage worker `1DFC` accounted for 12,588 admitted NOR polls and
+`1FFC` for 27,044. Their sum exceeds the 39,629 completed operations by
+three. The poll counts show ownership and the queue timeline bounds the
+phases. Exact program attribution would require operation-aligned traces.
+
+**Confirmed.** Collection recurred although the warm run started from
+queue 0 and reclaim state 5. **Inferred.** About 26,000 operations in
+each completed L3 control are attributable to collection, separate from
+payload and metadata. The smoke ledger stops at 64 operations with no
+provider return or collection interval, so none of its rows measures
+transfer-only cost or tests the archive predictions.
+[Speed ledger](speed-ledger.md#d4-and-d5) and
+[case results](java-obex-export.md#task-d-ledger-interpretation).
 
 The short CTL3.MID replay records seven jobs at `0x03B6F108` on `1DFC`
 before the provider's move. The observer decoded the original request
@@ -1647,9 +1659,11 @@ dominant component. The short replay stops before the ten jobs are
 consumed, so their exact record and link-table distribution is unresolved.
 The fit budgets 10,475–11,275 programs after provider return for Melody
 and adjusts other destinations for their live table and link extents.
-The small archiving cases use the same file-system staging path.
-The rejection scenario budgets the earlier staging, Inbox retirement
-and a repeated replacement allowance.
+The archive forecasts assume the same filesystem staging and adjust
+for destination metadata. Rejection budgets staging, Inbox retirement
+and repeated replacement. An operation-aligned trace through the
+post-move jobs at `0x03B6F108` would distinguish extra records, link-table
+writes and fragment copies.
 
 | Destination | 305 B accepted, transfer-only programs | 305 B rejected with cleanup |
 | --- | ---: | ---: |

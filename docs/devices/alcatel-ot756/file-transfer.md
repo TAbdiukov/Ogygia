@@ -245,10 +245,22 @@ native copy observers.
 Both JPEG replays are L3 and start with an empty native queue. Named OBEX
 PUT stages in Inbox and can then update another folder and Album links.
 The cold re-enable checkpoint already has pending work and later enters
-reclaim state 3 while End-of-Body is still running. The 50,162-operation
-L2 MIDI receipt measures that entire interval. The JPEG trace attributes
-its 11,358 programs to one import and establishes how much an individual
-metadata update can amplify. [Named PUT folder costs and controls](speed-ledger.md#d3-halfword-programs).
+reclaim state 3 while End-of-Body is still running. The MIDI control
+completed 50,162 operations with shortened NOR timing in L2 and the
+same count with stock timing in L3. A second stock receive
+from the finished state repeated collection. The JPEG trace attributes
+its 11,358 programs to one import and shows amplification during
+individual metadata updates.
+[Named PUT folder costs and controls](speed-ledger.md#d3-pre-refit-halfword-program-estimates).
+
+**Confirmed.** The two completed stock MIDI receives matched at native
+EOF and in reopened NOR. A separate CTL3.MID replay found the exact file
+through the original reader after provider return while the ten post-move
+jobs were queued and the final pathname was still absent in committed
+NOR. That observation establishes cached file visibility. **Unknown.**
+The archive smoke produced no EOF or cold NOR result. The queued-write
+MIDI observation also leaves read behavior during active collection open.
+[Named PUT controls and ledger](java-obex-export.md#task-d-ledger-interpretation).
 
 <a id="storage-contention-before-the-first-byte-19-november-2026"></a>
 <a id="idle-wake-and-storage-progress-18-november-2026"></a>
