@@ -43,7 +43,7 @@ while preserving native LCD captures.
 | Rotation buttons by default | Hidden | Visible | Hidden | Hidden |
 | Dedicated volume shortcuts | PageUp/PageDown, Numpad +/− | Native navigation contacts | Native navigation where supported | Host volume via launch option |
 | Local test SIM | Native card transition | Reboot retaining storage | Reboot retaining storage | [Explicit boot policy](../devices/alcatel-ot208/virtual-sim-card.md) reaches Idle/Searching |
-| Phone storage | Import / export / reset NVRAM | Import / export / reset NVRAM | Import / export / reset NVRAM | Import / export / reset NVRAM on the unlocked profile, with optional external backing |
+| Phone storage | Import / export / reset NVRAM | Import / export / reset NVRAM | Import / export / reset NVRAM | Persistent storage and import / export / reset NVRAM on the unlocked profile |
 | Serial services | Native AT | Native wired AT | Native wired AT and raw UART0/1 ([validation scope](../devices/alcatel-ot756/uart.md)) | Raw polled UART0/1 |
 | Direct typing | Optional native adapter | Optional native adapter | Optional native adapter | Unavailable |
 | Device keys/features | Secondary display | Personal key, optional Cyberpoint | Personal/Camera and alternate Call/End | Dedicated Star, Hash, Send and End bindings |

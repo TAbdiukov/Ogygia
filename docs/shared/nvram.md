@@ -6,8 +6,8 @@ These operate on persistent phone storage. They are separate from the
 complete CPU/RAM continuations in
 [save-state slots](save-states.md).
 
-Unlocked OT-208 uses an optional `--storage` (alias `--nvram`) local backing
-file. Without it, imported data survives in-window reboots. See
+Unlocked OT-208 uses a local backing file by default. Choose another file with
+`--nvram` or use `--no-storage` for a session that keeps its data in memory. See
 [OT-208 persistent storage](../devices/alcatel-ot208/persistent-storage.md).
 
 ## Import and export

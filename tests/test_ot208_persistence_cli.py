@@ -54,11 +54,38 @@ def test_parser_supports_explicit_storage_and_shared_nvram_alias():
     assert args.storage==Path('external.nv') and args.storage_read_only
 
 
-def test_locked_profile_and_readonly_without_storage_refuse_before_machine(tmp_path,monkeypatch):
+def test_disabled_profile_and_readonly_without_storage_refuse_before_machine(tmp_path,monkeypatch):
     machines=stub_machine(monkeypatch,cli.FIRMWARE_SHA256)
     assert cli.main(arguments(tmp_path)+['--storage',str(tmp_path/'phone.nv')])==1
     assert cli.main(arguments(tmp_path)+['--storage-read-only'])==1
     assert machines==[]
+
+
+def test_default_nvram_path_applies_read_only_without_an_explicit_path(tmp_path, monkeypatch):
+    _, _, records, args = setup(monkeypatch, tmp_path)
+    user_data = tmp_path / 'user-data'
+    monkeypatch.setattr(cli, 'user_data_root', lambda: user_data)
+    assert cli.main(args[:-2] + ['--read-only-nvram']) == 0
+    event, attachment = records[0]
+    assert event == 'construct'
+    assert attachment.path == user_data / 'ot208' / 'ot208.nv'
+    assert attachment.kwargs['read_only'] is True
+
+
+@pytest.mark.parametrize('option', ['--save-state', '--output'])
+def test_default_nvram_cannot_alias_state_or_capture_output(tmp_path, monkeypatch, option):
+    machines, _, records, args = setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(cli, 'user_data_root', lambda: tmp_path)
+    path = tmp_path / 'ot208' / 'ot208.nv'
+    assert cli.main(args[:-2] + [option, str(path)]) == 1
+    assert not machines and not records
+    assert not path.exists()
+
+
+def test_no_storage_cannot_be_combined_with_read_only(tmp_path, monkeypatch):
+    machines, _, records, args = setup(monkeypatch, tmp_path)
+    assert cli.main(args[:-2] + ['--no-storage', '--read-only-nvram']) == 1
+    assert not machines and not records
 
 
 def test_cold_restore_precedes_run_and_final_flush_uses_completed_boundary(tmp_path,monkeypatch):

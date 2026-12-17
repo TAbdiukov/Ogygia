@@ -89,7 +89,7 @@
       "name": "Configured NOR identity and bounded volatile program/sector erase",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
-      "limits": "The explicit unlocked virtual-storage profile permits halfword programming and exact sector erase in nine evidenced filesystem sectors. Configured IDs and immediate completion are policy; chip erase and persistence remain unsupported.",
+      "limits": "The unlocked virtual-storage profile permits halfword programming and exact sector erase in nine evidenced filesystem sectors and persists those sectors in the local NVRAM file by default. Configured IDs and immediate completion are emulator policies. Chip erase remains unsupported.",
       "implementation": "src/ot208/flash.py:NorFlash; src/ot208/flash_bus.py:FlashBus",
       "evidence": ["docs/devices/alcatel-ot208/flash-evidence.md", "docs/devices/alcatel-ot208/unlocked-variant.md"]
     },

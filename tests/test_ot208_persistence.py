@@ -60,6 +60,48 @@ def populate(m):
     return operation.output_bytes
 
 
+def test_default_nvram_survives_window_close_and_headless_relaunch(inputs, tmp_path, monkeypatch):
+    from ot208 import cli
+
+    user_data = tmp_path / 'user-data'
+    path = user_data / 'ot208' / 'ot208.nv'
+    monkeypatch.setattr(cli, 'user_data_root', lambda: user_data)
+    initial = []
+
+    def close_after_committing_phone_data():
+        yield None  # Let the native reset copy finish before using the NOR bus fixture.
+        assert not path.exists()
+        machine = windows[0].machine
+        assert machine.instruction_clock() > 0
+        cipher = populate(machine)
+        initial.append((cipher, dict(machine.security.nvram_codec._registry)))
+        yield 'close'
+
+    first_output = tmp_path / 'first-capture'
+    args = [str(inputs[0]), '--mute', '--startup-settings', 'no-action', '--set', 'quantum=2048']
+    windows = install_window(monkeypatch, close_after_committing_phone_data())
+    assert cli.main(args + ['--window', '--max-quanta', '2', '--output', str(first_output)]) == 0
+    diagnostic = json.loads((first_output / 'diagnostic.json').read_bytes())
+    assert diagnostic['result'] == 'window_closed'
+    assert diagnostic['persistent_storage']['durable_commits'] == 1
+    saved = path.read_bytes()
+
+    restored = []
+
+    def inspect_relaunched_phone(machine):
+        assert machine.instruction_clock() == 0
+        cipher = machine.read(machine.flash_bus.base + 0x3A1000, 8)
+        restored.append((cipher, dict(machine.security.nvram_codec._registry)))
+
+    second_output = tmp_path / 'second-capture'
+    assert cli.main(args + ['--headless', '--max-quanta', '1', '--output', str(second_output)],
+                    retain_machine=inspect_relaunched_phone) == 2
+    assert len(initial) == 1 and restored == initial
+    assert path.read_bytes() == saved
+    diagnostic = json.loads((second_output / 'diagnostic.json').read_bytes())
+    assert diagnostic['persistent_storage']['loaded'] is True
+
+
 @pytest.mark.parametrize('file_backed', [False, True])
 def test_nvram_menu_roundtrip_reboots_native_firmware(inputs, tmp_path, monkeypatch, file_backed):
     from ot208 import cli
@@ -115,6 +157,8 @@ def test_nvram_menu_roundtrip_reboots_native_firmware(inputs, tmp_path, monkeypa
         source = fresh(inputs)
         program(source, offset + 0x20, b'\x12\x34')
         assert storage(source, path, inputs).flush(source)
+    else:
+        args += ['--no-storage']
     assert cli.main(args, retain_machine=observe) == 2  # Each native boot reaches its short budget.
     assert len(boots) == 4
     window, = windows

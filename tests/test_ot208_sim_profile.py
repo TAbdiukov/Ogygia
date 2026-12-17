@@ -26,7 +26,7 @@ def test_sim_option_inserts_the_same_nts_profile_as_w5200(tmp_path, monkeypatch,
     args = arguments(tmp_path, stop_at='first-frame')
     if not headless:
         args.remove('--headless')
-    assert cli.main(args + ['--config', str(ACTIVE), '--sim']) == 0
+    assert cli.main(args + ['--config', str(ACTIVE), '--sim', '--no-storage']) == 0
     machine, = machines
     assert len(windows) == (0 if headless else 1)
     profile = machine.profile

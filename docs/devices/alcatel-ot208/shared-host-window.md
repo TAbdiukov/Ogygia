@@ -73,7 +73,7 @@ global `allow_any_input` preference.
 from the same external firmware. A normal reboot keeps the selected SIM state. Both actions archive
 the previous diagnostic and RAM under `sessions/<id>` and use a new frame
 directory. Both actions retain the unlocked phone's NOR and virtual records
-across the reboot. An [external storage file](persistent-storage.md) retains
+across the reboot. The [default storage file](persistent-storage.md) retains
 them across launches. The exact locked-image logo cap is reapplied
 after every reboot. Its persistent window status reads “Locked: startup logo is
 the support limit”; the diagnostic retains the full support-limit message.

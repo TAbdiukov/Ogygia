@@ -113,7 +113,8 @@ tuned polling and shorten the batch while a phone key is held.
 
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.
 **Phone → Reboot phone** starts a fresh native boot and retains unlocked phone
-storage. Use **NVRAM → Import…**, **Export…** or **Reset NVRAM** to restore,
+storage. Data is saved to `%LOCALAPPDATA%\ogygia\ot208\ot208.nv` by default.
+Use **NVRAM → Import…**, **Export…** or **Reset NVRAM** to restore,
 back up or clear that storage. The Interfacing menu opens Wired AT. Direct
 typing remains unavailable. The window retains the last frame when a
 run stops. Use `--exit-on-stop` for automated launches.

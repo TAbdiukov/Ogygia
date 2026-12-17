@@ -7,18 +7,21 @@ sequences and reads. This feature supplies no hardware cipher or filesystem HLE.
 
 ## Operation
 
-An explicit `--storage` path keeps phone data across application launches.
-Without one, phone data lives in memory and survives in-window phone reboots.
-Use the unlocked virtual-NVRAM profile and a path outside the repository and
-external firmware package:
+The unlocked profile saves phone data to
+`%LOCALAPPDATA%\ogygia\ot208\ot208.nv` by default. When `LOCALAPPDATA` is
+unset, Ogygia uses the home directory as its base. Windowed and headless
+launches use the same file, independent of the capture directory.
+Use `--nvram` or `--storage` to choose a different file outside the
+repository and external firmware package:
 
 ```powershell
 .\.venv\Scripts\python.exe -m ot208 C:\firmware\OT208_ALNL1_Unlocked --config profiles/ot208-unlocked.toml --storage C:\phone-data\ot208.json --window --output C:\captures\ot208
 ```
 
-`--nvram` aliases `--storage`. `--storage-read-only`/`--read-only-nvram` loads
-the existing container but diagnoses any attempted durable change. It requires
-an explicit storage path. The launcher lists and ignores storage options for
+`--read-only-nvram` (alias `--storage-read-only`) opens the default or selected
+container read-only and diagnoses any attempted durable change. `--no-storage`
+keeps phone data in memory until the app closes and supports in-window reboots.
+The launcher lists and ignores storage options for
 the recognized locked image, which stops at its native logo.
 
 Cold startup and **Phone → Reboot phone** restore storage into a fresh phone before
@@ -52,8 +55,8 @@ with or without a local backing file, including read-only sessions. Wait for
 native NOR and codec operations to finish if an export is refused.
 
 **NVRAM → Import…** validates the archive against the exact unlocked image and
-boots the phone with those saved bytes and records. An explicit local backing
-file receives the imported data immediately. Without a backing file, the
+boots the phone with those saved bytes and records. The default or selected
+backing file receives the imported data immediately. With `--no-storage`, the
 imported data stays in memory until the app closes or the user exports it.
 Import keeps the current compatibility options, SIM, and startup preferences.
 
@@ -113,7 +116,8 @@ fresh reset. A container exported after choosing English in the native
 Languages menu cold boots a separate phone to **Insert SIM / Options / SOS**,
 with all 17 no-SIM checkpoint guards passing. [Post-shutdown reboot](post-shutdown-cold-home.md) · [Changed-setting run](native-menu-settings.md#confirmed-changed-setting-cold-reboot)
 
-Regression coverage includes file-backed and in-memory menu export, bad-import
+Regression coverage includes closing and relaunching with the default backing
+file, file-backed and in-memory menu export, bad-import
 refusal, import, confirmed reset and ordinary reboot through the native reset
 window copy, as well as coupled volume/registry readback and unknown
 ciphertext, failed `fsync`/replace with retry, malformed metadata/checksums,

@@ -92,8 +92,11 @@ def build_parser():
         help='With --headless, play a local MIDI through the OT-208 host renderer and capture audio.wav')
     parser.add_argument('--load-state', type=Path, help='Resume a complete compatible state; external firmware is still required')
     parser.add_argument('--save-state', type=Path, help='Save a complete state when this run stops at a supported boundary')
-    parser.add_argument('--storage', '--nvram', type=Path,
-        help='External durable native NOR and virtual-NVRAM container (unlocked only)')
+    storage = parser.add_mutually_exclusive_group()
+    storage.add_argument('--storage', '--nvram', type=Path,
+        help='Local NVRAM path (unlocked only, defaults to ot208/ot208.nv in Ogygia user data)')
+    storage.add_argument('--no-storage', action='store_true',
+        help='Keep phone data in memory for this session')
     parser.add_argument('--storage-read-only', '--read-only-nvram', action='store_true',
         help='Load durable storage without committing changes')
     parser.add_argument('--startup-settings', choices=startup_prefs.MODES,
@@ -194,9 +197,12 @@ def _validate_capture_paths(args):
         if args.firmware.is_dir() and args.save_state.resolve().is_relative_to(args.firmware.resolve()):
             raise ValueError('State output must stay outside the external firmware package')
     storage = getattr(args, 'storage', None)
-    if storage is not None and any(_same_path(storage, path) for path in
-            (args.firmware, args.config, args.host_config, args.load_state, args.save_state) if path is not None):
-        raise ValueError('Persistent storage aliases firmware, configuration or a state archive')
+    if storage is not None:
+        if args.output.resolve().is_relative_to(storage.resolve()):
+            raise ValueError('The NVRAM file cannot contain the capture output directory')
+        if any(_same_path(storage, path) for path in
+                (args.firmware, args.config, args.host_config, args.load_state, args.save_state) if path is not None):
+            raise ValueError('Persistent storage aliases firmware, configuration or a state archive')
 
 
 def _rebind_window(window, machine):
@@ -270,10 +276,15 @@ def _main(argv=None, *, retain_machine=None):
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=args.headless)
-        if args.storage_read_only and args.storage is None:
-            raise ValueError('--storage-read-only requires --storage')
-        if args.storage is not None and (profile.variant != 'alnl1-unlocked' or profile.nvram_policy != 'virtual'):
-            raise ValueError('Durable storage requires the explicitly selected unlocked virtual-NVRAM profile')
+        storage_available = (profile.variant == 'alnl1-unlocked'
+                             and profile.nvram_policy == 'virtual' and profile.nor_identification)
+        if args.storage_read_only and args.no_storage:
+            raise ValueError('--storage-read-only cannot be used with --no-storage')
+        if (args.storage is not None or args.storage_read_only) and not storage_available:
+            raise ValueError('Durable storage requires the unlocked virtual-NVRAM profile with NOR enabled')
+        if storage_available and not args.no_storage and args.storage is None:
+            args.storage = user_data_root() / 'ot208' / 'ot208.nv'
+            _validate_capture_paths(args)
         frame_stop = args.stop_at in ('first-frame', 'first_native_frame')
         if args.stop_at == 'no-sim-ready' and profile.variant != 'alnl1-unlocked':
             raise ValueError('The no-SIM-ready checkpoint requires the explicitly selected unlocked profile')
@@ -361,8 +372,8 @@ def _main(argv=None, *, retain_machine=None):
             if args.storage is not None:
                 storage = persistence.OT208PersistentStorage(machine.firmware.data, args.storage,
                     protected_inputs=(*(path for path in protected_inputs if not _same_path(path, args.storage)),
-                                      args.load_state, args.save_state),
-                    firmware_root=args.firmware if args.firmware.is_dir() else args.firmware.parent,
+                                      args.load_state, args.save_state, preference_file),
+                    firmware_root=args.firmware,
                     read_only=args.storage_read_only)
                 if args.load_state is None:
                     storage.restore(machine)

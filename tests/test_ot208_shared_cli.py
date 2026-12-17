@@ -116,7 +116,7 @@ def test_sim_actions_restart_and_keep_the_selection_on_normal_reset(tmp_path, mo
                                           'sim_toggle_requested', 'close'])
     config = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
     args = arguments(tmp_path, window=True, stop_at='first-frame')
-    args += ['--config', str(config), '--sim' if launch_with_sim else '--no-sim',
+    args += ['--config', str(config), '--no-storage', '--sim' if launch_with_sim else '--no-sim',
              '--operator-name', 'Lab']
     assert cli.main(args) == 0
 
@@ -163,7 +163,7 @@ def test_unlocked_slider_uses_shared_default_and_preserves_overrides(
 
     monkeypatch.setattr(cli, '_run_window_batch', record_batch)
     config = Path(__file__).resolve().parents[1] / 'profiles/ot208-unlocked.toml'
-    args = arguments(tmp_path, window=True, stop_at='first-frame') + ['--config', str(config)]
+    args = arguments(tmp_path, window=True, stop_at='first-frame') + ['--config', str(config), '--no-storage']
     if override is not None:
         args += ['--startup-settings', override]
 

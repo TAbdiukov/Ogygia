@@ -39,9 +39,10 @@ their recorded paths verbatim when captures move. The local migration manifest
 under `artifacts/shared/artifact-migration-20261004/` maps old locations to their
 canonical locations and records file hashes; no redirect files or alias
 folders are created. Moving captures does not change a running emulator's
-selected storage. Keep an explicit `--nvram` path when phone data should outlive
-disposable runs. On unlocked OT-208, `--storage` is the equivalent option and
-durable storage is opt-in. See [OT-208 storage](../devices/alcatel-ot208/persistent-storage.md).
+selected storage. Unlocked OT-208 saves to
+`%LOCALAPPDATA%\ogygia\ot208\ot208.nv` independently of `--output`.
+Use `--nvram` (alias `--storage` on OT-208) to choose a separate file for a run.
+See [OT-208 storage](../devices/alcatel-ot208/persistent-storage.md).
 
 ## Migration validation history, 2026-10-04
 

@@ -126,7 +126,7 @@ def test_detected_unlocked_launch_enables_audio_cycles_unless_overridden(
         tmp_path, monkeypatch, options, expected):
     machines = stub_machine(monkeypatch, '2' * 64)
     monkeypatch.setattr(cli, 'is_unlocked', lambda path: True)
-    assert cli.main(arguments(tmp_path, stop_at='first-frame') + options) == 0
+    assert cli.main(arguments(tmp_path, stop_at='first-frame') + ['--no-storage', *options]) == 0
     machine, = machines
     assert machine.profile.audio_cycle_policy == expected
 
