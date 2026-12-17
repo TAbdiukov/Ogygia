@@ -16,7 +16,9 @@ from ot208.machine import OT208Machine
 from ot208.profile import load_profile
 from ot208.persistence import OT208PersistentStorage, _pack, _encode
 from phoneemu.errors import Trap
+from phoneemu.nvram import export_nvram
 from tests.test_ot208_nvram_codec import begin, finish, metadata, PLAIN
+from tests.test_ot208_shared_cli import install_window
 
 
 @pytest.fixture(scope='module')
@@ -56,6 +58,87 @@ def populate(m):
     finish(codec, operation)
     program(m, 0x3A1000, operation.output_bytes)
     return operation.output_bytes
+
+
+@pytest.mark.parametrize('file_backed', [False, True])
+def test_nvram_menu_roundtrip_reboots_native_firmware(inputs, tmp_path, monkeypatch, file_backed):
+    from ot208 import cli
+
+    path, bundle = tmp_path / 'local.json', tmp_path / 'phone.ppnv'
+    corrupt = tmp_path / 'bad.ppnv'
+    corrupt.write_bytes(b'invalid portable archive')
+    boots = []
+    offset = 0x3A1000
+
+    def observe(machine):
+        bus = machine.flash_bus
+        codec = machine.security.nvram_codec
+        sim = machine.virtual_sim_card.card
+        boots.append((machine.instruction_clock(), machine.read(bus.base + offset, 8),
+                      dict(codec._registry), path.exists(), sim.files[0x6F3A]))
+
+    def actions():
+        yield None
+        old = windows[0].machine
+        assert old.instruction_clock() > 0
+        before = path.read_bytes() if path.exists() else None
+        cipher = populate(old)
+        registry = dict(old.security.nvram_codec._registry)
+        sim_file = b'\x11' * len(old.virtual_sim_card.card.files[0x6F3A])
+        old.virtual_sim_card.card.files[0x6F3A] = sim_file
+        yield 'export_nvram_requested'
+        assert windows[0].machine is old and bundle.is_file()
+        assert (path.read_bytes() if path.exists() else None) == before
+        portable = bundle.read_bytes()
+        yield 'import_nvram_requested'
+        assert windows[0].machine is old
+        assert (path.read_bytes() if path.exists() else None) == before
+        assert windows[0].notices[-1][0].startswith('NVRAM import failed:')
+        yield 'delete_nvram_requested'
+        assert boots[-1] == (0, old.firmware.data[offset:offset + 8], {}, False, sim_file)
+        yield 'import_nvram_requested'
+        assert boots[-1] == (0, cipher, registry, file_backed, sim_file)
+        if file_backed:
+            local = json.loads(path.read_bytes())
+            assert local['format'] == 'ot208-native-storage'
+            assert len(local['virtual_nvram']['records']) == 1
+        yield 'reset_requested'
+        assert boots[-1] == (0, cipher, registry, file_backed, sim_file)
+        assert bundle.read_bytes() == portable
+
+    windows = install_window(monkeypatch, actions(), nvram_paths=(bundle, corrupt, bundle))
+    args = [str(inputs[0]), '--config', str(inputs[2]), '--window', '--mute', '--sim',
+            '--startup-settings', 'no-action', '--max-quanta', '1', '--set', 'quantum=2048',
+            '--trace', 'boot,assertion', '--output', str(tmp_path / 'capture')]
+    if file_backed:
+        args += ['--storage', str(path)]
+        source = fresh(inputs)
+        program(source, offset + 0x20, b'\x12\x34')
+        assert storage(source, path, inputs).flush(source)
+    assert cli.main(args, retain_machine=observe) == 2  # Each native boot reaches its short budget.
+    assert len(boots) == 4
+    window, = windows
+    assert len(window.rebindings) == 3
+    trace = (tmp_path / 'capture' / 'trace.jsonl').read_text(encoding='utf8').splitlines()
+    events = [json.loads(line) for line in trace]
+    assert sum(event['event'] == 'native_reset_window_copy' and event['passed']
+               for event in events) == 4
+
+
+def test_read_only_backing_allows_portable_export_but_refuses_changes(inputs, tmp_path):
+    source = fresh(inputs)
+    populate(source)
+    store = storage(source, tmp_path / 'local.json', inputs)
+    assert store.flush(source)
+    before = store.path.read_bytes()
+    current = fresh(inputs)
+    readonly = storage(current, store.path, inputs, read_only=True)
+    assert readonly.restore(current)
+    assert export_nvram(current, tmp_path / 'phone.ppnv').is_file()
+    for mutate in (readonly.save_import, readonly.reset):
+        with pytest.raises(ValueError, match='read-only'):
+            mutate(current)
+    assert store.path.read_bytes() == before
 
 
 def test_native_array_and_virtual_registry_survive_cold_restart_together(inputs, tmp_path):

@@ -23,7 +23,15 @@ FORMAT, VERSION = 'ot208-native-storage', 1
 POLICY = 'native-nor-and-approved-virtual-nvram-v1'
 MAX_CONTAINER_BYTES = 32 * 1024 * 1024
 MAX_REGISTRY_BYTES, MAX_RECORDS = 16 * 1024 * 1024, 1024
+VOLUME_START, VOLUME_END = 0x3A0000, 0x3F8000
 REPOSITORY = Path(__file__).resolve().parents[2]
+
+
+def supports_storage(machine):
+    return (machine.profile.variant == 'alnl1-unlocked'
+            and getattr(machine.profile, 'nvram_policy', None) == 'virtual'
+            and machine.profile.nor_identification
+            and getattr(machine, 'firmware_sha256', None) == UNLOCKED_IMAGE_SHA256)
 
 
 def _require(condition, detail):
@@ -156,55 +164,21 @@ def _read_codec(document):
     return registry, paths, total
 
 
-class OT208PersistentStorage:
-    """Host attachment; exclude it from warm archives and rebind after load.
-
-    ``restore`` is cold-reset-only. ``flush`` must run after the CPU returns,
-    after FlashBus.restore, and defers while command/crypto work is incomplete.
-    """
-    def __init__(self, firmware_data, path, *, protected_inputs=(), firmware_root=None, read_only=False):
+class OT208StorageImage:
+    """The coupled native NOR volume and virtual codec registry."""
+    def __init__(self, firmware_data):
         _require(isinstance(firmware_data, (bytes, bytearray, memoryview)), 'external image required')
         self._image = bytes(firmware_data)
         _require(len(self._image) == 0x400000 and sha256(self._image).hexdigest() == UNLOCKED_IMAGE_SHA256,
             'only the exact external unlocked image is supported')
-        _require(type(read_only) is bool, 'read-only policy must be boolean')
-        original = Path(path).expanduser()
-        _require(not original.is_symlink(), 'storage target must not be a symbolic link')
-        self.path = original.resolve()
-        self.read_only = read_only
-        self._protected = tuple(Path(p).expanduser().resolve() for p in protected_inputs if p is not None)
-        self._firmware_root = None if firmware_root is None else Path(firmware_root).expanduser().resolve()
-        self._last_digest = None
-        self.loaded = False
-        self.commits = 0
-        self.last_flush_deferred = False
-        self.last_sector_count = self.last_registry_blocks = 0
-        self._paths_guard()
-
-    def _paths_guard(self, machine=None):
-        _require(not self.path.is_relative_to(REPOSITORY) and not self.path.is_symlink(),
-            'storage must be external to the repository and not a symbolic link')
-        protected = list(self._protected)
-        if self._firmware_root is not None:
-            protected.append(self._firmware_root)
-        if machine is not None:
-            protected.append(Path(machine.firmware.path).resolve())
-            metadata = machine.variant_metadata or {}
-            protected.extend(Path(item['path']).resolve() for item in metadata.get('inputs', ()))
-            if metadata.get('scatter_path'):
-                protected.append(Path(metadata['scatter_path']).resolve())
-        for target in protected:
-            _require(self.path != target and not (target.is_dir() and self.path.is_relative_to(target))
-                and not (self.path.exists() and target.exists() and self.path.samefile(target)),
-                'target aliases firmware, configuration or another protected input')
 
     def _components(self, machine):
-        _require(machine.profile.variant == 'alnl1-unlocked' and machine.profile.nvram_policy == 'virtual'
-            and machine.firmware.sha256 == UNLOCKED_IMAGE_SHA256, 'machine firmware or virtual-storage profile differs')
+        _require(supports_storage(machine) and machine.firmware.sha256 == UNLOCKED_IMAGE_SHA256,
+            'machine firmware or virtual-storage profile differs')
         bus, codec = machine.flash_bus, getattr(machine.security, 'nvram_codec', None)
         _require(bus is not None and type(bus.baseline) is bytearray and len(bus.baseline) == len(self._image)
             and tuple(machine.flash.erase_sectors) == NATIVE_ERASE_SECTORS
-            and tuple(machine.flash.writable_regions) == ((0x3A0000, 0x3F8000),)
+            and tuple(machine.flash.writable_regions) == ((VOLUME_START, VOLUME_END),)
             and type(codec) is VirtualNvramCodec, 'native NOR geometry or approved virtual codec differs')
         return bus, codec
 
@@ -217,8 +191,8 @@ class OT208PersistentStorage:
 
     def _document(self, machine):
         bus, codec = self._components(machine)
-        _require(bytes(bus.baseline[:0x3A0000]) == self._image[:0x3A0000]
-            and bytes(bus.baseline[0x3F8000:]) == self._image[0x3F8000:],
+        _require(bytes(bus.baseline[:VOLUME_START]) == self._image[:VOLUME_START]
+            and bytes(bus.baseline[VOLUME_END:]) == self._image[VOLUME_END:],
             'native array changes protected firmware/factory bytes')
         sectors = []
         for offset, size in NATIVE_ERASE_SECTORS:
@@ -230,19 +204,32 @@ class OT208PersistentStorage:
         return dict(format=FORMAT, version=VERSION, policy=POLICY,
             firmware_sha256=UNLOCKED_IMAGE_SHA256, sectors=sectors, virtual_nvram=registry)
 
-    def restore(self, machine):
-        self._paths_guard(machine)
+    def _committed_document(self, machine):
+        bus, codec = self._components(machine)
+        _require(self._idle(machine, bus, codec),
+            'unfinished native NOR/cipher work; wait for the phone and try again')
+        return self._document(machine)
+
+    def capture(self, machine):
+        encoded = _json(self._committed_document(machine))
+        _require(len(encoded) <= MAX_CONTAINER_BYTES, 'container exceeds size bound')
+        return encoded
+
+    def _fresh_components(self, machine):
         bus, codec = self._components(machine)
         _require(machine.instruction_clock() == 0 and machine.device_clock() == 0
             and machine.board.remap_state == 0 and self._idle(machine, bus, codec)
             and bytes(bus.baseline) == self._image and not codec._registry and not codec._paths
             and codec._registry_bytes == codec._sequence == codec.completed_encryptions == codec.completed_decryptions == 0,
             'restore requires a genuine fresh reset, never a running or warm-restored phone')
-        if not self.path.exists():
-            self._last_digest = sha256(_json(self._document(machine))).hexdigest()
-            return False
-        _require(self.path.is_file() and self.path.stat().st_size <= MAX_CONTAINER_BYTES, 'container exceeds size bound')
-        document = json.loads(self.path.read_text(encoding='utf8'), object_pairs_hook=_pairs)
+        return bus, codec
+
+    def _decode(self, payload):
+        _require(len(payload) <= MAX_CONTAINER_BYTES, 'container exceeds size bound')
+        try:
+            document = json.loads(payload.decode('utf8'), object_pairs_hook=_pairs)
+        except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
+            raise ValueError('Invalid OT208 persistent storage: malformed JSON') from error
         _require(type(document) is dict and set(document) == {
             'format', 'version', 'policy', 'firmware_sha256', 'sectors', 'virtual_nvram'}
             and document['format'] == FORMAT and type(document['version']) is int and document['version'] == VERSION
@@ -260,6 +247,14 @@ class OT208PersistentStorage:
             candidate[row['offset']:row['offset']+row['size']] = data
             seen.add(row['offset'])
         registry, paths, total = _read_codec(document['virtual_nvram'])
+        return document, candidate, seen, registry, paths, total
+
+    def validate(self, payload):
+        self._decode(payload)
+
+    def restore_payload(self, machine, payload):
+        bus, codec = self._fresh_components(machine)
+        document, candidate, seen, registry, paths, total = self._decode(payload)
         # All identities, records, extents and payloads are checked before any
         # guest mutation. Only the external writable volume is restored.
         for offset, size in NATIVE_ERASE_SECTORS:
@@ -268,10 +263,90 @@ class OT208PersistentStorage:
                 machine.write(bus.base+offset, data)
         bus.baseline[:] = candidate
         codec._registry, codec._paths, codec._registry_bytes = registry, paths, total
+        return document, len(seen), len(registry)
+
+
+class OT208PersistentStorage(OT208StorageImage):
+    """File-backed storage, flushed between CPU runs after FlashBus.restore."""
+    def __init__(self, firmware_data, path, *, protected_inputs=(), firmware_root=None, read_only=False):
+        super().__init__(firmware_data)
+        _require(type(read_only) is bool, 'read-only policy must be boolean')
+        original = Path(path).expanduser()
+        _require(not original.is_symlink(), 'storage target must not be a symbolic link')
+        self.path = original.resolve()
+        self.read_only = read_only
+        self._protected = tuple(Path(p).expanduser().resolve() for p in protected_inputs if p is not None)
+        self._firmware_root = None if firmware_root is None else Path(firmware_root).expanduser().resolve()
+        self._last_digest = None
+        self.loaded = False
+        self.commits = 0
+        self.last_flush_deferred = False
+        self.last_sector_count = self.last_registry_blocks = 0
+        self._paths_guard()
+
+    def _paths_guard(self, machine=None):
+        _require(not self.path.is_relative_to(REPOSITORY) and not self.path.is_symlink(),
+            'storage must be external to the repository and not a symbolic link')
+        _require(not self.path.exists() or self.path.is_file(), 'storage target must be a regular file')
+        protected = list(self._protected)
+        if self._firmware_root is not None:
+            protected.append(self._firmware_root)
+        if machine is not None:
+            protected.append(Path(machine.firmware.path).resolve())
+            metadata = machine.variant_metadata or {}
+            protected.extend(Path(item['path']).resolve() for item in metadata.get('inputs', ()))
+            if metadata.get('scatter_path'):
+                protected.append(Path(metadata['scatter_path']).resolve())
+        for target in protected:
+            _require(self.path != target and not (target.is_dir() and self.path.is_relative_to(target))
+                and not (self.path.exists() and target.exists() and self.path.samefile(target)),
+                'target aliases firmware, configuration or another protected input')
+
+    def _read_file(self):
+        with self.path.open('rb') as stream:
+            return stream.read(MAX_CONTAINER_BYTES + 1)
+
+    def restore(self, machine):
+        self._paths_guard(machine)
+        if not self.path.exists():
+            self._fresh_components(machine)
+            self._last_digest = sha256(_json(self._document(machine))).hexdigest()
+            self.loaded = False
+            self.last_sector_count = self.last_registry_blocks = 0
+            return False
+        document, sectors, blocks = self.restore_payload(machine, self._read_file())
         self._last_digest = sha256(_json(document)).hexdigest()
         self.loaded = True
-        self.last_sector_count, self.last_registry_blocks = len(seen), len(registry)
+        self.last_sector_count, self.last_registry_blocks = sectors, blocks
         return True
+
+    def check_writable(self, machine):
+        if self.read_only:
+            raise ValueError('NVRAM is read-only; import and reset are unavailable')
+        self._paths_guard(machine)
+
+    def save_import(self, machine):
+        """Persist an already restored replacement before retiring the live phone."""
+        self.check_writable(machine)
+        document = self._committed_document(machine)
+        encoded = _json(document)
+        self._write(machine, encoded)
+        self._record_commit(document, sha256(encoded).hexdigest())
+        self.loaded = True
+        self.last_flush_deferred = False
+
+    def reset(self, machine):
+        """Remove the local container after a fresh replacement is ready."""
+        self.check_writable(machine)
+        self._fresh_components(machine)
+        digest = sha256(_json(self._document(machine))).hexdigest()
+        if self.path.exists():
+            self.validate(self._read_file())
+        self._paths_guard(machine)
+        self.path.unlink(missing_ok=True)
+        self._last_digest = digest
+        self.loaded = self.last_flush_deferred = False
+        self.last_sector_count = self.last_registry_blocks = 0
 
     def flush(self, machine):
         self._paths_guard(machine)
@@ -287,7 +362,7 @@ class OT208PersistentStorage:
             return False
         if (self._last_digest is None and self.path.is_file()
                 and self.path.stat().st_size <= MAX_CONTAINER_BYTES
-                and sha256(self.path.read_bytes()).hexdigest() == digest):
+                and sha256(self._read_file()).hexdigest() == digest):
             # A complete warm archive is authoritative; recognize an identical
             # existing container without cold-restoring over that live phone.
             self._last_digest = digest
@@ -295,6 +370,12 @@ class OT208PersistentStorage:
             return False
         if self.read_only:
             raise Trap('OT208 read-only persistent storage cannot commit changed native data')
+        self._write(machine, encoded)
+        self._record_commit(document, digest)
+        return True
+
+    def _write(self, machine, encoded):
+        _require(len(encoded) <= MAX_CONTAINER_BYTES, 'container exceeds size bound')
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
@@ -310,10 +391,11 @@ class OT208PersistentStorage:
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
+    def _record_commit(self, document, digest):
         self._last_digest = digest
         self.commits += 1
-        self.last_sector_count, self.last_registry_blocks = len(document['sectors']), len(codec._registry)
-        return True
+        self.last_sector_count = len(document['sectors'])
+        self.last_registry_blocks = len(document['virtual_nvram']['records'])
 
     def snapshot(self):
         return dict(policy=POLICY, path=str(self.path), read_only=self.read_only, loaded=self.loaded,

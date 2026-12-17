@@ -31,8 +31,9 @@ the tasks, queues, display updates and key callbacks.
   outside the accepted routes.
   [Host audio](host-midi-audio.md) · [Headset](virtual-headset.md) · [SOS results](sos-test-matrix.md)
 - **Storage and shutdown.** Complete save states restore supported native
-  continuations. External storage retains NOR changes and firmware-created
-  virtual records. Supported no-SIM and TEST SIM shutdown routes execute
+  continuations. The NVRAM menu imports, exports and resets the unlocked
+  phone's NOR changes and firmware-created virtual records. Supported
+  no-SIM and TEST SIM shutdown routes execute
   native cleanup before a virtual power cut. The observed no-SIM shutdown
   storage cold-boots to Home.
   [Save states](save-states.md) · [Durable storage](persistent-storage.md) · [Shutdown](virtual-rtc-power-off.md)
@@ -111,9 +112,10 @@ tuned polling and shorten the batch while a phone key is held.
 [Startup optimizations](startup-optimizations.md) · [Window polling](performance.md#window-execution-batching)
 
 Set host preferences with `--host-config`, `--host-set` or `--scale auto`.
-**Phone → Reboot phone** starts a fresh native boot and reloads explicitly configured external
-storage. The Interfacing menu opens Wired AT. Direct typing and portable
-NVRAM import/export are unavailable. The window retains the last frame when a
+**Phone → Reboot phone** starts a fresh native boot and retains unlocked phone
+storage. Use **NVRAM → Import…**, **Export…** or **Reset NVRAM** to restore,
+back up or clear that storage. The Interfacing menu opens Wired AT. Direct
+typing remains unavailable. The window retains the last frame when a
 run stops. Use `--exit-on-stop` for automated launches.
 [Durable storage](persistent-storage.md) · [Serial interfaces](serial-interfaces.md)
 

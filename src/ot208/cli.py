@@ -1,6 +1,7 @@
 """Diagnostic runner; authentic display/input are accepted only from firmware."""
 import argparse
 from contextlib import ExitStack
+from copy import deepcopy
 from dataclasses import replace
 import json
 import math
@@ -16,13 +17,15 @@ from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
+from phoneemu.nvram import export_nvram, read_nvram
 from phoneemu.savestates import SlotStore, load_state, save_state
 from phoneemu.at_interfaces import add_at_arguments, at_requests, ATInterfaceManager, list_channels
 from phoneemu.trace import print_trace_event
-from . import startup_settings
+from . import persistence, startup_settings
 from .display_views import display_view
 from .firmware import is_original
 from .machine import OT208Machine
+from .persistence import OT208StorageImage, supports_storage
 from .profile import FIRMWARE_SHA256, load_profile, select_sim
 from .variant import is_unlocked
 
@@ -356,8 +359,7 @@ def _main(argv=None, *, retain_machine=None):
                 raise ValueError('Startup optimizations require the verified ALNL1 unlocked profile')
             protected_inputs = _protected_state_inputs(machine, args)
             if args.storage is not None:
-                from .persistence import OT208PersistentStorage
-                storage = OT208PersistentStorage(machine.firmware.data, args.storage,
+                storage = persistence.OT208PersistentStorage(machine.firmware.data, args.storage,
                     protected_inputs=(*(path for path in protected_inputs if not _same_path(path, args.storage)),
                                       args.load_state, args.save_state),
                     firmware_root=args.firmware if args.firmware.is_dir() else args.firmware.parent,
@@ -502,6 +504,21 @@ def _main(argv=None, *, retain_machine=None):
                             diagnostic = machine.diagnostic('window_closed')
                         break
                     action = window.take_action()
+                    if action == 'export_nvram_requested':
+                        try:
+                            path = window.take_nvram_path()
+                            if path is None:
+                                raise ValueError('Choose a destination for the NVRAM export')
+                            captures = (args.output / name for name in ('trace.jsonl', 'diagnostic.json',
+                                'reset-window.bin', 'low-ram.bin', 'sram.bin', 'frames', 'sessions'))
+                            slots = (states.path.with_name(f'slot{slot}.ppst') for slot in range(1, 6))
+                            path = export_nvram(machine, path, protected_inputs=(
+                                *protected_inputs, args.load_state, args.save_state, preference_file,
+                                *captures, *slots))
+                            window.set_notice(f'Exported NVRAM to {path}')
+                        except (ValueError, OSError, Trap) as error:
+                            show_action_error(window, f'NVRAM export failed: {error}', error)
+                        continue
                     if action in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                         try:
                             if action == 'next_state_slot_requested':
@@ -589,22 +606,33 @@ def _main(argv=None, *, retain_machine=None):
                                 window.set_notice('Saved optimization mode for future startups.')
                             continue
                     sim_toggle = action == 'sim_toggle_requested'
-                    if action == 'reset_requested' or selection is not None or sim_toggle:
-                        if not flush_storage(required=True):
+                    nvram_import = action == 'import_nvram_requested'
+                    nvram_reset = action == 'delete_nvram_requested'
+                    if action == 'reset_requested' or selection is not None or sim_toggle or nvram_import or nvram_reset:
+                        changing_nvram = nvram_import or nvram_reset
+                        if not changing_nvram and not flush_storage(required=True):
                             continue
-                        # Retain the old CPU/frames before adopting a fresh reset.
-                        collect_frames()
-                        previous = diagnostic if stopped else machine.diagnostic('host_reset')
-                        previous.update(frames_directory=str(frames_directory) if saved_frames else None,
-                            support_limit=LOCKED_SUPPORT_LIMIT if locked_logo_cap else None,
-                            automatic_logo_cap=locked_logo_cap and args.stop_at is None)
-                        archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
-                        _save_diagnostic(machine, previous, archive, profile)
                         next_mode = startup_mode if selection is None else selection
-                        next_profile, next_automatic_profiles = profile, automatic_profiles
+                        next_profile = machine.profile if changing_nvram else profile
+                        next_automatic_profiles = automatic_profiles
                         replacement = None
                         from .state import dispose
                         try:
+                            payload = None
+                            if changing_nvram:
+                                path = window.take_nvram_path() if nvram_import else None
+                                if not supports_storage(machine):
+                                    raise ValueError('NVRAM requires the unlocked OT-208 virtual storage profile')
+                                if storage is not None:
+                                    storage.check_writable(machine)
+                                if nvram_import:
+                                    if path is None:
+                                        raise ValueError('Choose an NVRAM file to import')
+                                    if storage is not None and _same_path(path, storage.path):
+                                        raise ValueError('Choose a portable archive separate from local NVRAM')
+                                    payload = read_nvram(machine, path).data
+                            elif storage is None and supports_storage(machine):
+                                payload = OT208StorageImage(machine.firmware.data).capture(machine)
                             if sim_toggle:
                                 inserted = machine.profile.sim_policy != 'virtual-card'
                                 next_profile = select_sim(launch_profile, inserted)
@@ -614,16 +642,42 @@ def _main(argv=None, *, retain_machine=None):
                                 stop_at='first_native_frame' if frame_stop or locked_logo_cap else None)
                             if replacement.firmware_sha256 != machine.firmware_sha256:
                                 raise ValueError('External firmware changed; launch it as a new session')
-                            if storage is not None:
-                                storage.restore(replacement)
-                            startup_settings.arm(replacement, next_mode,
-                                                 existing_storage=storage is not None and storage.loaded)
+                            existing_storage = nvram_import
+                            if payload is not None:
+                                _, sectors, blocks = OT208StorageImage(replacement.firmware.data).restore_payload(
+                                    replacement, payload)
+                                existing_storage = existing_storage or bool(sectors or blocks)
+                            elif storage is not None and not nvram_reset:
+                                existing_storage = storage.restore(replacement)
+                            old_sim = getattr(machine, 'virtual_sim_card', None)
+                            new_sim = getattr(replacement, 'virtual_sim_card', None)
+                            if old_sim is not None and new_sim is not None:
+                                for field in ('files', 'invalidated', 'pin', 'pin_required', 'retries'):
+                                    setattr(new_sim.card, field, deepcopy(getattr(old_sim.card, field)))
+                                new_sim.card.pin_verified = not new_sim.card.pin_required
+                            startup_settings.arm(replacement, next_mode, existing_storage=existing_storage)
+                            # Keep diagnostics for the outgoing phone before committing a storage change.
+                            collect_frames()
+                            previous = diagnostic if stopped else machine.diagnostic('host_reset')
+                            previous.update(frames_directory=str(frames_directory) if saved_frames else None,
+                                support_limit=LOCKED_SUPPORT_LIMIT if locked_logo_cap else None,
+                                automatic_logo_cap=locked_logo_cap and args.stop_at is None)
+                            archive = args.output / 'sessions' / uuid.uuid4().hex[:12]
+                            _save_diagnostic(machine, previous, archive, profile)
                             if selection is not None:
                                 startup_prefs.save_preferences(preference_file, selection)
+                            if storage is not None and changing_nvram:
+                                if nvram_import:
+                                    storage.save_import(replacement)
+                                else:
+                                    storage.reset(replacement)
+                                storage_error = None
+                                last_storage_flush = time.monotonic()
                         except (ValueError, OSError, Trap) as error:
                             if replacement is not None:
                                 dispose(replacement)
-                            window.set_notice(f'Reboot failed: {error}', timeout=None)
+                            operation = 'NVRAM import' if nvram_import else 'NVRAM reset' if nvram_reset else 'Reboot'
+                            show_action_error(window, f'{operation} failed: {error}', error)
                             continue
                         profile, automatic_profiles = next_profile, next_automatic_profiles
                         startup_mode = next_mode
@@ -657,8 +711,10 @@ def _main(argv=None, *, retain_machine=None):
                             print(presentation_error)
                             continue
                         trace('boot', 'host_reset', generation=resets,
-                              policy=('fresh native reset with external durable phone storage' if storage is not None
-                                      else 'fresh native reset from external firmware; volatile storage is not persisted'))
+                              action=action, existing_storage=existing_storage)
+                        if changing_nvram:
+                            window.set_notice('Imported NVRAM. Rebooting phone.' if nvram_import else
+                                              'Local NVRAM reset. Rebooting phone.')
                         if sim_toggle:
                             trace('boot', 'host_sim_selected', inserted=inserted, generation=resets)
                             card_action = 'inserted' if inserted else 'ejected'

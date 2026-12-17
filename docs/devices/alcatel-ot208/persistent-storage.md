@@ -7,7 +7,8 @@ sequences and reads. This feature supplies no hardware cipher or filesystem HLE.
 
 ## Operation
 
-Persistence is explicit; omitting `--storage` keeps the existing volatile mode.
+An explicit `--storage` path keeps phone data across application launches.
+Without one, phone data lives in memory and survives in-window phone reboots.
 Use the unlocked virtual-NVRAM profile and a path outside the repository and
 external firmware package:
 
@@ -36,15 +37,32 @@ required pending work can be saved. A failed commit preserves the old file,
 keeps the current guest intact and reports a separate storage error. This is
 not a native filesystem-drained or physical power-off indication.
 
-The shared NVRAM import/export/delete menu remains separate and unsupported;
-the container is not a generic imported-phone NVRAM format.
-
 The [verified virtual shutdown](virtual-rtc-power-off.md) reaches the native
 NV/disk/FS returns and both RTC commands before the virtual cut. The host then
 commits the completed NOR and virtual records together. A fresh reset restores
 the mapped filesystem and record ownership before the first CPU instruction.
 A required flush failure retains a separate storage error even when the native
 power-off request is accepted. Independent native boots verify [post-shutdown Home](post-shutdown-cold-home.md) and [changed-language durability](native-menu-settings.md#confirmed-changed-setting-cold-reboot).
+
+### Shared NVRAM menu
+
+**NVRAM → Export…** writes a portable `.ppnv` archive containing the running
+phone's committed NOR volume changes and virtual record ownership. Export works
+with or without a local backing file, including read-only sessions. Wait for
+native NOR and codec operations to finish if an export is refused.
+
+**NVRAM → Import…** validates the archive against the exact unlocked image and
+boots the phone with those saved bytes and records. An explicit local backing
+file receives the imported data immediately. Without a backing file, the
+imported data stays in memory until the app closes or the user exports it.
+Import keeps the current compatibility options, SIM, and startup preferences.
+
+**NVRAM → Reset NVRAM** asks for confirmation, then removes the configured local
+storage file, clears the runtime's NOR changes and virtual records, and
+reboots from the supplied firmware baseline. Any later writes use the
+configured path. Import and Reset refuse a read-only backing file and keep the
+current phone on validation or storage failure. The locked firmware stays at
+its logo and has no portable storage. See the [shared NVRAM format](../../shared/nvram.md).
 
 ## Format and ownership
 
@@ -95,7 +113,9 @@ fresh reset. A container exported after choosing English in the native
 Languages menu cold boots a separate phone to **Insert SIM / Options / SOS**,
 with all 17 no-SIM checkpoint guards passing. [Post-shutdown reboot](post-shutdown-cold-home.md) · [Changed-setting run](native-menu-settings.md#confirmed-changed-setting-cold-reboot)
 
-Regression coverage includes coupled volume/registry readback, unknown
+Regression coverage includes file-backed and in-memory menu export, bad-import
+refusal, import, confirmed reset and ordinary reboot through the native reset
+window copy, as well as coupled volume/registry readback and unknown
 ciphertext, failed `fsync`/replace with retry, malformed metadata/checksums,
 protected extents/path aliases, pending-work deferral and host Reset/load/close
 routing. Firmware, records, storage containers and runtime captures stay

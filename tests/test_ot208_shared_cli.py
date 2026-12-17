@@ -15,7 +15,7 @@ from ot208.variant import UNLOCKED_IMAGE_SHA256
 from tests.test_ot208_launch_policy import arguments, stub_machine
 
 
-def install_window(monkeypatch, actions):
+def install_window(monkeypatch, actions, *, nvram_paths=()):
     """A host-only lifecycle double, never a guest or display implementation."""
     from ot208 import shared_window
     instances = []
@@ -25,6 +25,7 @@ def install_window(monkeypatch, actions):
             self.machine, self.scale, self.settings = machine, scale, host_settings
             self.output_dir = output_dir
             self.actions = iter(actions)
+            self.nvram_paths = iter(nvram_paths)
             self.action = None
             self.statuses, self.notices, self.gates, self.rebindings = [], [], [], []
             self.closed = False
@@ -39,6 +40,9 @@ def install_window(monkeypatch, actions):
 
         def take_action(self):
             return self.action
+
+        def take_nvram_path(self):
+            return next(self.nvram_paths)
 
         def rebind(self, machine):
             self.rebindings.append(machine)

@@ -98,6 +98,7 @@ def make_window(monkeypatch):
         if verified:
             machine.firmware_sha256 = UNLOCKED_IMAGE_SHA256
             machine.profile.nvram_policy = 'virtual'
+            machine.profile.nor_identification = True
         ui = OT208SharedWindow(machine, scale=2, **kwargs)
         ui.pg.event.clear()
         windows.append(ui)
@@ -458,7 +459,7 @@ def test_release_state_inputs_releases_once_without_mutating_guest_data(window):
 
 
 @pytest.mark.parametrize('action', ['import_nvram', 'export_nvram', 'delete_nvram', 'open_firmware'])
-def test_unimplemented_menu_services_remain_notices_without_machine_effects(window, monkeypatch, action):
+def test_unsupported_menu_services_remain_notices_without_machine_effects(window, monkeypatch, action):
     ui, machine = window
     from phoneemu import host_actions
 
@@ -473,6 +474,40 @@ def test_unimplemented_menu_services_remain_notices_without_machine_effects(wind
     assert ui.notice and ui._notice_deadline is None
     assert ui.take_action() is None and not machine.edges
     assert before == (machine.guest_memory, machine.pending_requests)
+
+
+@pytest.mark.parametrize('action', ['import_nvram', 'export_nvram'])
+def test_unlocked_nvram_menu_uses_shared_chooser(make_window, monkeypatch, action):
+    from phoneemu import host_actions
+
+    ui, machine = make_window(verified=True)
+    choices = []
+    monkeypatch.setattr(host_actions, 'choose_nvram',
+                        lambda **options: choices.append(options) or 'phone.ppnv')
+    ui.menu_open, ui.menu_group = True, 'nvram'
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.nvram_items[action].center)
+    assert choices == [dict(export=action == 'export_nvram', device_id='alcatel-ot208')]
+    assert ui.take_action() == action + '_requested'
+    assert ui.take_nvram_path() == 'phone.ppnv' and ui.take_nvram_path() is None
+    assert not machine.edges
+
+
+def test_unlocked_nvram_reset_waits_for_confirmation(make_window):
+    ui, machine = make_window(verified=True)
+    ui.menu_open, ui.menu_group = True, 'nvram'
+    reset = ui.nvram_items['delete_nvram'].center
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=reset)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=reset)
+    assert ui.delete_confirmation and ui.delete_focus == 1
+    assert ui.take_action() is None
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_RETURN)  # Cancel is selected by default.
+    assert not ui.delete_confirmation and ui.take_action() is None
+
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=reset)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=reset)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_confirm_rect.center)
+    assert ui.take_action() == 'delete_nvram_requested'
+    assert not machine.edges
 
 
 def test_strict_profile_blocks_sim_toggle_and_hidden_storage_effects(window):

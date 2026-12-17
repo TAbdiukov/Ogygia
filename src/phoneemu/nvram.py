@@ -54,8 +54,11 @@ def _export_target(machine, path, protected_inputs):
     path = Path(path).absolute()
     if path.is_symlink() or path.exists() and not path.is_file():
         raise ValueError('NVRAM export must be a regular file, not a symbolic link')
-    for source in (machine.firmware.path, machine.flash.path, *protected_inputs):
-        if source is not None and _aliases(path, Path(source)):
+    for source in (machine.firmware.path, getattr(machine.flash, 'path', None), *protected_inputs):
+        if source is None:
+            continue
+        source = Path(source)
+        if _aliases(path, source) or source.is_dir() and path.resolve().is_relative_to(source.resolve()):
             raise ValueError('NVRAM export aliases a protected firmware, local NVRAM or configuration input')
     return path.resolve()
 
@@ -85,6 +88,11 @@ def _configuration(machine):
         config.pop('scale', None)
         config.pop('sim_inserted', None)
         return config
+    if machine.model_id == 'alcatel-ot208':
+        from ot208.persistence import supports_storage
+        if not supports_storage(machine):
+            raise ValueError('NVRAM requires the unlocked OT-208 virtual storage profile')
+        return dict(variant=machine.profile.variant, nvram_policy=machine.profile.nvram_policy)
     raise ValueError('This device has no portable NVRAM adapter')
 
 
@@ -109,6 +117,10 @@ def _configuration_for_import(machine, value):
     elif machine.model_id == 'alcatel-ot756':
         from ot756.profile import OT756Profile
         local, cls = {}, OT756Profile
+    elif machine.model_id == 'alcatel-ot208':
+        if value != _configuration(machine):
+            raise ValueError('NVRAM requires the matching OT-208 virtual storage profile')
+        return value
     else:
         raise ValueError('This device has no portable NVRAM adapter')
     if set(value) - set(_configuration(machine)):
@@ -172,20 +184,34 @@ def _decode_deltas(payload, baseline, limit):
     return bytes(data)
 
 
+def _ot208_geometry(machine):
+    from ot208.persistence import VOLUME_END, VOLUME_START
+    return (machine.profile.image_base + VOLUME_START, VOLUME_END - VOLUME_START,
+            sha256(machine.firmware.data[VOLUME_START:VOLUME_END]).hexdigest())
+
+
 def export_nvram(machine, path, protected_inputs=()):
     """Write a complete self-describing portable file, even with no local backing."""
     path = _export_target(machine, path, protected_inputs)
-    data, baseline, base, size = _storage(machine)
-    if len(data) != size or size > MAX_STORAGE:
-        raise ValueError('Committed NVRAM does not match its geometry')
-    payload = data if baseline is None else _encode_deltas(data, baseline)
-    storage = dict(base=base, size=size, encoding='raw' if baseline is None else 'delta-runs',
-                   baseline_sha256=None if baseline is None else sha256(baseline).hexdigest(),
+    config = _configuration(machine)
+    if machine.model_id == 'alcatel-ot208':
+        from ot208.persistence import OT208StorageImage
+        payload = OT208StorageImage(machine.firmware.data).capture(machine)
+        base, size, baseline_sha256 = _ot208_geometry(machine)
+        encoding = 'ot208-native-storage'
+    else:
+        data, baseline, base, size = _storage(machine)
+        if len(data) != size or size > MAX_STORAGE:
+            raise ValueError('Committed NVRAM does not match its geometry')
+        payload = data if baseline is None else _encode_deltas(data, baseline)
+        encoding = 'raw' if baseline is None else 'delta-runs'
+        baseline_sha256 = None if baseline is None else sha256(baseline).hexdigest()
+    storage = dict(base=base, size=size, encoding=encoding, baseline_sha256=baseline_sha256,
                    payload_sha256=sha256(payload).hexdigest())
     manifest = dict(format=FORMAT, version=VERSION, device_id=machine.model_id,
                     firmware_sha256=machine.firmware.sha256,
                     created_utc=datetime.now(timezone.utc).isoformat(),
-                    config=_configuration(machine), storage=storage)
+                    config=config, storage=storage)
     metadata = json.dumps(manifest, sort_keys=True, allow_nan=False).encode('utf8')
     if len(metadata) > MAX_METADATA or len(payload) > MAX_PAYLOAD:
         raise ValueError('NVRAM export exceeds archive bounds')
@@ -224,12 +250,17 @@ def _reject_constant(value):
 def read_nvram(machine, path):
     """Validate an archive completely before any guest or local storage mutation."""
     try:
+        ot208 = machine.model_id == 'alcatel-ot208'
+        max_payload = MAX_PAYLOAD
+        if ot208:
+            from ot208.persistence import MAX_CONTAINER_BYTES, OT208StorageImage
+            max_payload = MAX_CONTAINER_BYTES
         with zipfile.ZipFile(path, 'r') as archive:
             entries = archive.infolist()
             if (len(entries) != 2 or {item.filename for item in entries} != {'manifest.json', 'nvram.bin'}
                     or any(item.flag_bits & 1 for item in entries)
                     or archive.getinfo('manifest.json').file_size > MAX_METADATA
-                    or archive.getinfo('nvram.bin').file_size > MAX_PAYLOAD):
+                    or archive.getinfo('nvram.bin').file_size > max_payload):
                 raise ValueError('Invalid NVRAM archive entries or size')
             manifest = json.loads(archive.read('manifest.json'), object_pairs_hook=_json_object,
                                   parse_constant=_reject_constant)
@@ -242,15 +273,24 @@ def read_nvram(machine, path):
         if manifest.get('firmware_sha256') != machine.firmware.sha256:
             raise ValueError('NVRAM requires the same external firmware image')
         config = _configuration_for_import(machine, manifest.get('config'))
-        _, baseline, base, size = _storage(machine, config)
+        if ot208:
+            base, size, baseline_sha256 = _ot208_geometry(machine)
+        else:
+            _, baseline, base, size = _storage(machine, config)
+            baseline_sha256 = None if baseline is None else sha256(baseline).hexdigest()
         storage = manifest.get('storage')
         if (not isinstance(storage, dict) or storage.get('base') != base
                 or type(storage.get('base')) is not int or storage.get('size') != size
                 or type(storage.get('size')) is not int
                 or storage.get('payload_sha256') != sha256(payload).hexdigest()
-                or storage.get('baseline_sha256') != (None if baseline is None else sha256(baseline).hexdigest())):
+                or storage.get('baseline_sha256') != baseline_sha256):
             raise ValueError('NVRAM integrity or storage geometry mismatch')
-        if baseline is None:
+        if ot208:
+            if storage.get('encoding') != 'ot208-native-storage':
+                raise ValueError('Unsupported NVRAM storage encoding')
+            OT208StorageImage(machine.firmware.data).validate(payload)
+            data = payload
+        elif baseline is None:
             if storage.get('encoding') != 'raw' or len(payload) != size:
                 raise ValueError('Invalid raw NVRAM extent')
             data = payload

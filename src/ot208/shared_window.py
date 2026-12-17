@@ -14,6 +14,7 @@ from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS
 from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 from . import native_audio_bridge, startup_settings
+from .persistence import supports_storage
 from .profile import sim_selection_available
 
 
@@ -292,9 +293,9 @@ class OT208SharedWindow(SharedPhoneWindow):
                            available=sim_selection_available(profile))
 
     def _activate_host_action(self, action):
-        if action in ('import_nvram', 'export_nvram', 'delete_nvram'):
+        if action in ('import_nvram', 'export_nvram', 'delete_nvram') and not supports_storage(self.machine):
             self._close_menu()
-            self.set_notice('Phone data uses the external storage file selected at launch.', timeout=None)
+            self.set_notice('NVRAM requires the unlocked OT-208 virtual storage profile.', timeout=None)
             return
         if action == 'open_firmware':
             self._close_menu()
@@ -324,7 +325,9 @@ class OT208SharedWindow(SharedPhoneWindow):
                     self.set_notice('OT-208 save states are not available yet.', timeout=None)
                 else:
                     self._action = action + '_requested'
-            elif action in ('text_input', 'import_nvram', 'export_nvram', 'delete_nvram'):
+            elif action in ('import_nvram', 'export_nvram', 'delete_nvram') and supports_storage(self.machine):
+                self._action = action + '_requested'
+            elif action == 'text_input':
                 self.set_notice('This OT-208 host service is not implemented.', timeout=None)
         if self.closed:
             self.close()

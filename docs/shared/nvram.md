@@ -1,14 +1,13 @@
 # Portable phone NVRAM
 
-LG W5200, Alcatel OT-715 and OT-756 support **Import…**,
+LG W5200, Alcatel OT-715, OT-756 and unlocked OT-208 support **Import…**,
 **Export…** and **Reset NVRAM** in the shared **NVRAM** menu.
 These operate on persistent phone storage. They are separate from the
 complete CPU/RAM continuations in
 [save-state slots](save-states.md).
 
-Unlocked OT-208 supports optional durable NOR and virtual record storage
-through `--storage` (alias `--nvram`). Its storage format is device-specific
-and the portable `.ppnv` menu actions are unavailable. See
+Unlocked OT-208 uses an optional `--storage` (alias `--nvram`) local backing
+file. Without it, imported data survives in-window reboots. See
 [OT-208 persistent storage](../devices/alcatel-ot208/persistent-storage.md).
 
 ## Import and export
@@ -18,6 +17,7 @@ you choose. The suggested filename uses the model ID, such as `lg-w5200.ppnv`.
 The bundle captures the running phone's committed storage, including
 changes not yet saved to its local `.nv` file. A pending program or erase
 operation is not completed early and is not exported as a completed change.
+OT-208 asks you to wait for pending NOR or codec work before exporting.
 Export is also available when local NVRAM is read-only.
 
 **Import…** opens a platform file dialog, validates the selected bundle
@@ -26,6 +26,7 @@ The imported storage becomes the phone's own NVRAM at its existing local
 backing location. The import file remains an independent portable copy;
 subsequent phone changes are saved locally rather than written into that copy.
 The bundle's supported device configuration is applied to the new phone.
+OT-208 checks the unlocked storage profile and keeps the active boot settings.
 Local output/storage paths and host presentation preferences remain those of
 the current session.
 
@@ -47,8 +48,9 @@ baseline. Firmware remains an external input.
 **Cancel** selected by default.
 Confirming deletes the configured local NVRAM file and reboots the phone
 with fresh storage. LG starts with erased NOR.
-OT-715 and OT-756 return to their supplied image baseline and retain
-the model's initialization and compatibility corrections. The firmware
+The Alcatel devices return to their supplied image baseline and retain their
+model's initialization and compatibility corrections. OT-208 also clears
+the virtual record registry. The firmware
 can create new settings during startup, which are saved as new local NVRAM.
 The retired runtime cannot restore the discarded settings.
 
@@ -68,8 +70,10 @@ and encoding, and `payload_sha256`. Alcatel metadata also identifies its
 firmware-derived baseline with `baseline_sha256`. The payload checksum
 detects corrupt storage data; no executable or pickled host objects are used.
 
-LG's encoding is `raw` NVRAM bytes. The Alcatel encoding is `delta-runs`:
-offset/length byte runs relative to the external baseline. Unchanged firmware
+LG's encoding is `raw` NVRAM bytes. OT-715 and OT-756 use `delta-runs`:
+offset/length byte runs relative to the external baseline. OT-208 uses
+`ot208-native-storage` for the existing bounded, versioned JSON payload of
+changed NOR sectors and virtual record ownership. Unchanged firmware
 bytes are reconstructed from the user's supplied image rather than bundled
 in an export. Storage extents and changed runs are checked against the selected
 device before application. Metadata does not select an arbitrary local path
@@ -86,7 +90,8 @@ Shared component tests cover container integrity, metadata, device/configuration
 validation, storage boundaries and protected paths. Window tests cover the
 common actions, file-dialog cancellation/failure and reset confirmation.
 Device integration tests use isolated local storage and external firmware
-through `W5200_FIRMWARE`, `OT715_FIRMWARE` and `OT756_FIRMWARE`.
+through `W5200_FIRMWARE`, `OT715_FIRMWARE`, `OT756_FIRMWARE` and
+`OT208_UNLOCKED_FIRMWARE`.
 An unset firmware input skips its tests; that is not a pass. Native startup
 evidence and compatibility policies remain in the relevant
 [device guides](../README.md).

@@ -182,9 +182,9 @@ locked image stops at its native logo. See
 
 The window exposes [raw UART0/1 endpoints](../devices/alcatel-ot208/serial-interfaces.md).
 Unlocked sessions can use [durable storage](../devices/alcatel-ot208/persistent-storage.md)
-through `--storage`. The SIM menu reboots the phone with the chosen local card
-state. Native AT, direct typing, portable NVRAM and Open ROM are
-unavailable. A stopped guest blocks further phone
+through `--storage` and use the shared [portable NVRAM menu](nvram.md).
+The SIM menu reboots the phone with the chosen local card state.
+Direct typing and Open ROM are unavailable. A stopped guest blocks further phone
 contacts and refuses a save while a host contact is held.
 
 The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its

@@ -72,10 +72,9 @@ global `allow_any_input` preference.
 **Phone → Reboot phone** and changing the SIM selection construct a fresh machine
 from the same external firmware. A normal reboot keeps the selected SIM state. Both actions archive
 the previous diagnostic and RAM under `sessions/<id>` and use a new frame
-directory. Without an explicit storage path, runtime storage
-is volatile. With [external storage](persistent-storage.md), rebooting flushes and
-cold-restores the selected native NOR/virtual-record timeline; this alone does
-not prove a complete second boot or changed-setting durability. The exact locked-image logo cap is reapplied
+directory. Both actions retain the unlocked phone's NOR and virtual records
+across the reboot. An [external storage file](persistent-storage.md) retains
+them across launches. The exact locked-image logo cap is reapplied
 after every reboot. Its persistent window status reads “Locked: startup logo is
 the support limit”; the diagnostic retains the full support-limit message.
 
@@ -86,8 +85,9 @@ This prevents late host edges from changing an already saved diagnostic.
 terminal closes the session with exit status 130 and retains any trap
 diagnostics already written.
 
-The phone reboots to apply SIM changes. Native AT, direct typing and
-portable NVRAM operations remain unimplemented. [Raw UART endpoints](serial-interfaces.md) are available with
+The phone reboots to apply SIM changes. The unlocked phone supports portable
+NVRAM Import, Export and confirmed Reset. Direct typing remains unavailable.
+[Wired AT and raw UART endpoints](serial-interfaces.md) are available with
 their stated limits. Unsupported actions report an unavailable notice and do not
 modify the phone. Open ROM is unavailable in this OT-208 session: a separate
 launch is required, so a selected ALNL1 package cannot silently lose its
