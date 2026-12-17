@@ -390,9 +390,11 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
 
     probe = WapNavigation.__new__(WapNavigation)
     probe.row = {}
+    probe.state = {"quanta": 0}
     events = []
     selection = initial
     menu_row = -1
+    menu_due = None
     next_badge = (7, 4, 2, 1, 1)
     probe.gprs_menu_selection = lambda: selection
     probe.go_to_url_position = lambda: None  # Reproduce the v3 resolver miss.
@@ -400,12 +402,12 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
     probe.capture = events.append
 
     def badge(*, at_start=False):
-        if menu_row < 0 or (at_start and menu_row != 0):
+        if menu_due is None or probe.state["quanta"] < menu_due or (at_start and menu_row != 0):
             return None
         return (*BROWSER_MENU_BADGES, next_badge)[menu_row]
 
     def press(key):
-        nonlocal selection, menu_row
+        nonlocal selection, menu_due, menu_row
         events.append(key)
         if key == "right_soft":
             selection = "exit"
@@ -418,17 +420,19 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
         elif key == "left_soft" and selection == "browser-menu":
             selection = None
             menu_row = 0
+            # v4 stopped after 8,192 epochs. v3 demonstrated the transition
+            # within 40,000. Simulate a late menu to catch the shorter cap.
+            menu_due = probe.state["quanta"] + 39_000
         elif key == "left_soft":
             assert menu_row == 6
             probe.row["go_to_url_handler_reached"] = True
 
-    def wait(_stage, ready, **_):
-        value = ready()
-        assert value
-        return value
+    def step(_stage, _typing):
+        probe.state["quanta"] += 1
 
     probe.press = press
-    probe.wait = wait
+    probe.step = step
+    probe.view_id = lambda: 1
     probe.numbered_menu_badge = badge
     probe.open_browser_editor()
 

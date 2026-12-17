@@ -55,7 +55,10 @@ BROWSER_MENU_BADGES = (
     (4, 6, 5, 7, 4), (7, 1, 3, 4, 3), (7, 1, 7, 5, 7),
 )
 BROWSER_MENU_START_SHA256 = "310df26c9bbe6f8fd95e8339a3dd6fc50c1370038a3e12dd70dfdf31992d5fec"
-MENU_ACTION_EPOCHS = 8192
+# The stock error-card activation reached main-menu during the 40,000-epoch
+# v3 wait. The v4 cap of 8,192 expired before the firmware called the handler.
+BROWSER_COMMAND_EPOCHS = 40_000
+MENU_HIGHLIGHT_EPOCHS = 8192
 PINK = b"\xff\x9a\x9c"
 
 
@@ -235,12 +238,14 @@ class WapNavigation(Navigation):
             return
         if address == BROWSER_OPTIONS:
             self.row["options_handler_reached"] = True
+            self.row.setdefault("options_handler_epoch", self.state["quanta"])
         elif address == BROWSER_GO_TO_URL:
             query = self.read_string(cpu.reg(2))
             if self.submitting and query and query.startswith("?ok?"):
                 self.row["native_address_commit"] = query[4:]
             elif not query or not query.startswith("?"):
                 self.row["go_to_url_handler_reached"] = True
+                self.row.setdefault("go_to_url_handler_epoch", self.state["quanta"])
         if not self.submitting:
             return
         if address == NATIVE_ADDRESS_COMMIT:
@@ -323,7 +328,8 @@ class WapNavigation(Navigation):
             self.step(f"{name} release settle")
 
     def capture(self, stage):
-        self.row["lcd"][stage] = dict(self.frame(stage + ".png"), native_view=self.view_id())
+        self.row["lcd"][stage] = dict(self.frame(stage + ".png"), native_view=self.view_id(),
+                                      epoch=self.state["quanta"])
         print(f"[L3 {self.row['case']}] {stage}", flush=True)
 
     def bound_view_except(self, *ignored):
@@ -524,11 +530,12 @@ class WapNavigation(Navigation):
         for number, badge in enumerate(BROWSER_MENU_BADGES[1:], start=2):
             self.press("down")
             self.wait(f"Browser menu row {number}", lambda: self.numbered_menu_badge() == badge,
-                      sample=16, epochs=MENU_ACTION_EPOCHS)
+                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
             self.row["browser_menu_verified_rows"].append(number)
         self.press("down")
         self.row["go_to_url_candidate_badge"] = self.wait(
-            "Browser menu row after Send", self.next_numbered_menu_badge, sample=16, epochs=MENU_ACTION_EPOCHS)
+            "Browser menu row after Send", self.next_numbered_menu_badge, sample=16,
+            epochs=MENU_HIGHLIGHT_EPOCHS)
 
     def open_browser_editor(self):
         if self.gprs_menu_selection() is None:
@@ -544,8 +551,9 @@ class WapNavigation(Navigation):
             self.capture("gprs-browser-menu-selected")
             self.press("left_soft")
             self.row["selected_gprs_menu_option"] = "browser-menu"
+            self.row["gprs_menu_wait_start_epoch"] = self.state["quanta"]
             source, position = self.wait("Browser menu after GPRS error", self.options_menu,
-                                         sample=16, epochs=MENU_ACTION_EPOCHS)
+                                         sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         self.capture("browser-options")
         if source == "numbered":
             self.select_numbered_address_row()
@@ -554,7 +562,7 @@ class WapNavigation(Navigation):
         self.capture("go-to-url-selected")
         self.press("left_soft" if source == "numbered" else "select")
         self.wait("native Go To URL handler", lambda: self.row.get("go_to_url_handler_reached"),
-                  sample=16, epochs=MENU_ACTION_EPOCHS)
+                  sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         self.row["selected_browser_option"] = GO_TO_URL
         self.wait("browser Go To URL editor", self.editor, sample=16)
         self.capture("address-editor")
@@ -676,6 +684,7 @@ def main(argv=None):
                       "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
+                browser_command_stage_epochs=BROWSER_COMMAND_EPOCHS,
                 seconds_per_case=args.seconds, settle_epochs=args.settle_epochs,
                 cases={name: dict(url=url, path=path, body_sha256=digest(body))
                        for name, url, path, body in cases})
