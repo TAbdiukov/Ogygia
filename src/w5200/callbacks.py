@@ -129,6 +129,14 @@ class NativeCallbacks:
         self.active = dict(self.queue.pop(0), origin_tcb=info['tcb'], origin_handle=info['handle'],
                            origin_task=info['logical_id'], origin_sp=self.cpu.reg(13),
                            target=target, saved_cpu=saved_cpu)
+        if work['kind'] == 'key':
+            # A host batch can reserve software timers faster than the guest
+            # timer worker can reclaim them. Let the oldest due tick run
+            # between keys, while preserving the order of key edges and ticks.
+            for index, pending in enumerate(self.queue):
+                if pending['kind'] == 'tick':
+                    self.queue.insert(0, self.queue.pop(index))
+                    break
         self._saved_context = saved
         for index, value in enumerate(args):
             self.cpu.set_reg(index, value)

@@ -74,6 +74,7 @@ def test_original_callbacks_yield_resume_restore_and_send_documented_keys(tmp_pa
         callbacks.queue_tick()
         callbacks.queue_key(6, 1, 'Numpad7')
         callbacks.queue_key(6, 0, 'Numpad7')
+        callbacks.queue_tick(2)
         completed = []
         for _ in range(40):
             callbacks.maybe_start()
@@ -91,10 +92,10 @@ def test_original_callbacks_yield_resume_restore_and_send_documented_keys(tmp_pa
             elif machine.pending:
                 pytest.fail(f'Unexpected callback stop: {machine.pending}')
         assert not callbacks.active and not callbacks.queue
-        assert callbacks.ticks >= 1
+        assert callbacks.ticks == 3
         assert callbacks.completed_keys >= 2
-        assert machine.u32(0x08007784) == before_ticks + 1
-        assert [event['kind'] for event in completed] == ['tick', 'key', 'key']
+        assert machine.u32(0x08007784) == before_ticks + 3
+        assert [event['kind'] for event in completed] == ['tick', 'key', 'tick', 'key']
         trace.close()
         rows = [json.loads(line) for line in (tmp_path / 'callback-trace' / 'trace.jsonl').read_text().splitlines()]
         keys = [row['message'] for row in rows if row.get('event') == 'native_send_complete'

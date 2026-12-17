@@ -1,5 +1,5 @@
 """Resumable guest state, banked exceptions, safe slots and external images."""
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -102,6 +102,7 @@ def test_archive_resumes_ram_aliases_queues_nor_and_fresh_cpu(toy_adapter, tmp_p
     original.cpu.run(20)
     original.write(0x3800, b'restored alias')
     original.flash.pending['ticks'] = 1
+    original.flash.pending['counts'] = Counter({'received': 3, 'discarded': 0, 'balance': -1})
     path = tmp_path/'slot.ppst'
     states.save_state(original, path)
     with zipfile.ZipFile(path) as archive:
@@ -111,7 +112,9 @@ def test_archive_resumes_ram_aliases_queues_nor_and_fresh_cpu(toy_adapter, tmp_p
     assert clone is not original and clone.uc is not original.uc
     assert clone.read(0x1800, 14) == b'restored alias'
     assert clone.queue[0] is clone.reference
-    assert clone.flash.pending == {'ticks': 1}
+    assert clone.flash.pending['ticks'] == 1
+    assert isinstance(clone.flash.pending['counts'], Counter)
+    assert dict(clone.flash.pending['counts']) == dict(original.flash.pending['counts'])
     clone.cpu.run(10)
     original.cpu.run(10)
     assert clone.cpu.snapshot() == original.cpu.snapshot()

@@ -83,6 +83,10 @@ Bounded safe-point sampling and fair service admission correct those defects.
 [Rapid Up/Down in Messages](scheduling-stalls.md#rapid-updown-in-messages-2026-12-17)
 also exposed an input backlog. While keys are pending, elapsed-time runs use
 shorter CPU slices to give the native callbacks more frequent admission checks.
+Pending ticks take a turn between queued key edges so the firmware can reclaim
+[its 152 software timer slots](scheduling-stalls.md#software-timer-pool-limit).
+On the verified V309 image, an attempted out-of-range timer allocation pauses
+the emulator with a diagnostic so the user can reboot or load a save state.
 
 **Phone** contains **Reboot phone** and **Change language** instructions.
 **NVRAM** contains shared [storage import/export/reset](../../shared/nvram.md).

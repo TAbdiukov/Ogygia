@@ -11,7 +11,8 @@ from w5200.machine import Machine
 from w5200.trace import Trace
 
 
-def test_rapid_up_down_leaves_native_menu_responsive(tmp_path, monkeypatch):
+@pytest.mark.parametrize('burst', [False, True], ids=['paced', 'overlapping-batch'])
+def test_rapid_up_down_leaves_native_menu_responsive(tmp_path, monkeypatch, burst):
     firmware = os.environ.get('W5200_FIRMWARE')
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to an external runtime firmware image')
@@ -88,18 +89,26 @@ def test_rapid_up_down_leaves_native_menu_responsive(tmp_path, monkeypatch):
         monkeypatch.setattr(machine.cpu, 'run', run_charged_slice)
         received.clear()
         ticks_before = machine.callbacks.ticks
-        pairs = 12
-        expected = [(26, 1), (26, 0), (29, 1), (29, 0)] * pairs
+        if burst:
+            # Both directions overlap and the whole batch arrives before
+            # another slice. Releasing Down while Up is selected makes the
+            # native scanner release and press Up again.
+            directions = [('ArrowDown', 1), ('ArrowUp', 1), ('ArrowDown', 0), ('ArrowUp', 0)] * 32
+            expected = [(29, 1), (29, 0), (26, 1), (26, 0), (26, 1), (26, 0)] * 32
+            spacing, budget = 0, 12_000_000
+        else:
+            directions = [('ArrowUp', 1), ('ArrowUp', 0), ('ArrowDown', 1), ('ArrowDown', 0)] * 12
+            expected = [(26, 1), (26, 0), (29, 1), (29, 0)] * 12
+            # Exercise the paced path with edges 25 ms apart on the host clock.
+            spacing, budget = 25_000, 3_000_000
         completed_after_burst = machine.callbacks.completed_keys + len(expected)
-        # Schedule edges 25 ms apart on the emulated host clock. This puts
-        # the timer and key work under load together during rapid input.
-        directions = [('ArrowUp', 1), ('ArrowUp', 0), ('ArrowDown', 1), ('ArrowDown', 0)]
-        for index, (name, action) in enumerate(directions * pairs):
-            advance_until(lambda: requested_instructions >= index * 25_000, seconds=15)
+        for index, (name, action) in enumerate(directions):
+            advance_until(lambda: requested_instructions >= index * spacing, seconds=15)
             key(name, action)
         advance_until(lambda: machine.callbacks.completed_keys == completed_after_burst,
-                      seconds=25, instruction_budget=3_000_000)
+                      seconds=45, instruction_budget=budget)
         assert received == expected
+        assert machine.callbacks.ticks > ticks_before
         assert machine.read(0x08141962, 1) == b'\x00'
         assert not keys.pressed and not machine.callbacks.matrix_sources
 
@@ -112,6 +121,46 @@ def test_rapid_up_down_leaves_native_menu_responsive(tmp_path, monkeypatch):
             and machine.callbacks.ticks > ticks_before, seconds=15)
         assert received[-2:] == [(21, 1), (21, 0)]
         assert machine.read(0x08141962, 1) == b'\x00'
+    finally:
+        machine.audio.close()
+        trace.close()
+
+
+@pytest.mark.parametrize(('cursor', 'slot', 'diagnostic'), [
+    (151, 151, None),
+    (152, 0, 'cursor 152 reached the 152-slot limit'),
+    (151, 152, 'invalid free-slot index 152'),
+])
+def test_native_timer_slot_read_stays_inside_original_pool(tmp_path, cursor, slot, diagnostic):
+    firmware = os.environ.get('W5200_FIRMWARE')
+    if not firmware:
+        pytest.skip('Set W5200_FIRMWARE to an external runtime firmware image')
+    config = load_config()
+    config['nvram'].update(path=str(tmp_path / 'w5200.nv'), fresh=True)
+    config['audio'].update(playback=False, wav_dump=False)
+    trace = Trace(tmp_path / 'timer', 'timer')
+    machine = Machine(firmware, config, trace)
+    try:
+        source = 0x08038DDD + cursor
+        machine.write(source, bytes([slot]))
+        machine.cpu.set_reg(0, cursor)
+        machine.cpu.set_reg(1, 0x08038DDD)
+        machine.cpu.set_reg(6, 0xFF)
+        # Execute the real V309 LDRB r6,[r1,r0] or take the production trap
+        # before the out-of-range byte can enter the allocator.
+        machine.cpu.branch(0x010288B1)
+        machine.cpu.run(1)
+        if diagnostic is None:
+            assert machine.pending is None
+            assert machine.cpu.reg(6) == slot
+            assert machine.cpu.reg(15) == 0x010288B2
+        else:
+            assert machine.pending[0] == 'trap'
+            assert diagnostic in machine.pending[1]
+            assert f'{source:#010x}, width=1, pc=0x010288b0' in machine.pending[1]
+            assert machine.cpu.reg(6) == 0xFF
+            assert machine.cpu.reg(15) == 0x010288B0
+        assert machine.read(source, 1) == bytes([slot])
     finally:
         machine.audio.close()
         trace.close()

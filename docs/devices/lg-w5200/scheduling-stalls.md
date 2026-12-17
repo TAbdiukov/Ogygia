@@ -115,13 +115,61 @@ after the burst, and a fresh Up tap changed the menu frame. This wall time is
 specific to the test host and its load. A separate synthetic run queued all 48
 edges at one clock instant and later hit a four-byte unmapped read at
 `0x20259030`, from `ldr r2, [r4, #8]` at `0x01028B58` in the native timer-list
-insertion routine. The cause of the invalid link remains unresolved. The paced
-regression and the elapsed-time stress run completed without this diagnostic.
+insertion routine. The paced regression and the elapsed-time stress run
+completed without this diagnostic. The follow-up below reproduces the native
+allocation overrun independently and records the guard.
 
 ```powershell
 $env:W5200_FIRMWARE='C:\firmware\W5200P16_7_V309_040827.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_rapid_navigation_firmware.py -q
 ```
+
+### Software timer pool limit
+
+The [handoff evidence index](evidence-index.json) identifies the V309 timer
+worker and its 152 descriptors. The original Thumb code at `0x01028A60`
+initializes the free-slot stack at `0x08038DDD` with indices 0 through 151.
+Each descriptor occupies 24 bytes from `0x08038E78`. At `0x010288B0` the
+allocator reads one byte from the stack using the reservation cursor at
+`0x08007778`. It increments the cursor and fills the selected descriptor
+before sending its start message. Cancellation and expiry return a slot to
+the stack. The cursor therefore includes reservations whose start messages
+are still queued.
+
+In a headless replay from native Messages, 120 instant key edges held
+completed native time at tick 8,541 while task 64 continued to reserve slots.
+At cursor 152 the allocator read one byte from `0x08038E75`, past the
+free-slot stack, and subsequent allocations repeatedly wrote into existing
+descriptors. The cursor reached 201 before the run stalled. Reusing a
+reserved descriptor can corrupt the timer list. The final link that produced
+the earlier read at `0x20259030` remains untraced.
+
+After admitting a key callback, the emulator moves the oldest pending tick
+ahead of the remaining key edges. Both key order and tick order are preserved.
+The native worker handles insertion, cancellation and expiry, and the existing
+callback admission and return checks still apply. Elapsed-time and
+deterministic runs use this same queue ordering. The V309-specific guard pauses
+at the original byte load if the cursor reaches 152 or a free-slot byte
+contains an invalid descriptor index. It records the access address, width,
+PC and task before the native allocation can mutate the cursor or descriptors.
+The pause retains the allocator state at the original instruction for diagnosis.
+
+The headless regression queues both directions together at one host-clock
+instant and checks all 192 scanner-equivalent edges in order, native tick
+progress during the burst, zero held keys and a subsequent return to native
+Home. Restoring the old scheduler while keeping the guard caused the same
+regression to stop at cursor 152. Separate checks execute the original allocator
+byte load at the last legal slot and verify the diagnostic for both an exhausted
+cursor and an invalid slot byte. Save-state restoration also preserves diagnostic
+counter keys and values, allowing JSON capture after reloading a state.
+
+Separate replays from the saved Messages screen finished 480 host edges per
+run as alternating taps and overlapping contacts. The overlap produced 720
+native key edges. Both replays accepted a subsequent right softkey, and the
+instrumented reservation cursor peaked at 16. An earlier instrumented
+480-edge attempt reached its 38-second wall-clock budget after 366 input edges
+had completed, with native ticks still advancing. It completed when rerun with
+a longer wall-clock budget.
 
 ## OT715 optimization assessment
 

@@ -309,7 +309,8 @@ class StateGraph:
                     {'int': int, 'list': list, 'set': set, 'dict': dict, None: None}[node['factory']]
                     ) if kind == 'defaultdict' else {}
                 objects[index] = obj
-                obj.update((decode(key), decode(value)) for key, value in node['items'])
+                # Counter.update would count the serialized pairs as keys.
+                dict.update(obj, ((decode(key), decode(value)) for key, value in node['items']))
                 if kind == 'mappingproxy':
                     obj = MappingProxyType(obj)
                     objects[index] = obj

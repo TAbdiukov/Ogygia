@@ -29,8 +29,11 @@ from ...input import validate_numpad_arrangement
 WINDOW_CPU_SLICE = 10000
 WINDOW_POLL_INTERVAL = 1 / 60
 REALTIME_KEY_SERVICE_QUANTUM = 1000
-VOICE_MEMO_IMAGE_SHA256 = "a0314fdbe71140b1553a2681a1a3d40126112deb8ce64e7869bf6db709cb71ed"
+W5200_V309_SHA256 = "a0314fdbe71140b1553a2681a1a3d40126112deb8ce64e7869bf6db709cb71ed"
 VOICE_MEMO_CONTEXT_LOAD_OFFSET = 0x1F3ED6
+TIMER_SLOT_LOAD_OFFSET = 0x288B8
+TIMER_SLOT_TABLE = 0x08038DDD
+TIMER_SLOT_COUNT = 152
 
 
 class LGW5200Machine(CoreMachine):
@@ -109,9 +112,11 @@ class LGW5200Machine(CoreMachine):
         self.network=NativeLocalNetwork(self)
         self.battery=NativeBatteryAdc(self)
         self.text_input=NativeTextInput(self)
-        if self.firmware.sha256 == VOICE_MEMO_IMAGE_SHA256:
+        if self.firmware.sha256 == W5200_V309_SHA256:
             site = self.code_base + VOICE_MEMO_CONTEXT_LOAD_OFFSET
             self.uc.hook_add(UC_HOOK_CODE, self.voice_memo_context_load, begin=site, end=site)
+            site = self.code_base + TIMER_SLOT_LOAD_OFFSET
+            self.uc.hook_add(UC_HOOK_CODE, self.check_timer_slot_load, begin=site, end=site)
         self.trace("bootstrap","entry",base=self.firmware.base,code_base=base,size=len(self.firmware.data),sha256=self.firmware.sha256,
                    pc=self.cpu.reg(15),initial_cpsr=self.cpu.initial_cpsr,payload_offset=self.firmware.payload_offset,irq=False,fiq=False)
 
@@ -244,6 +249,26 @@ class LGW5200Machine(CoreMachine):
         self.cpu.set_reg(1, context)
         self.trace("cpu", "voice_memo_context_load", address=context + 0x0E, width=1,
                    context_pointer=context, **self.context())
+
+    def check_timer_slot_load(self, uc, address, size, data):
+        # V309 reads the free-slot stack with no capacity check. The
+        # firmware increments the cursor immediately after this LDRB.
+        if size != 2 or self.cpu.reg(1) != TIMER_SLOT_TABLE:
+            return
+        cursor = self.cpu.reg(0)
+        source = TIMER_SLOT_TABLE + cursor
+        if cursor < TIMER_SLOT_COUNT:
+            slot = self.read(source, 1)[0]
+            if slot < TIMER_SLOT_COUNT:
+                return
+            detail = f'invalid free-slot index {slot} at cursor {cursor}'
+        else:
+            detail = f'free-slot cursor {cursor} reached the {TIMER_SLOT_COUNT}-slot limit'
+        self.trace('timer', 'native_timer_slot_blocked', address=source, width=1,
+                   cursor=cursor, detail=detail, **self.context())
+        self.pending = ('trap', f'W5200 software timer: {detail} '
+                        f'(read {source:#010x}, width=1, pc={address:#010x})')
+        uc.emu_stop()
 
     def boot_code(self,uc,address,size,data):
         if not self.config["boot"]["assertions"]: return
