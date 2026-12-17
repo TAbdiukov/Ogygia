@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The v5 ROM control reached the Go To URL form. | The relative URL missed under `/SDM/HTML`. The v5 probe stopped at the Edit softkey before submission. The Go To URL prefix check predicts scheme rejection for both planned inputs. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The v6 ROM control reached the Go To URL form and registered the Edit contact. | The relative URL missed under `/SDM/HTML`. V6 hit its wall limit before it observed writable focus. The Go To URL prefix check predicts scheme rejection for both planned inputs. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2174,6 +2174,23 @@ should reach the rejection branch at `0x03F36CF0` before resource lookup.
 The new receipt distinguishes this branch from a loader or renderer
 failure. The v5 ROM receipt predates text submission, so it does not
 establish a rejection, render or Java outcome.
+
+**Confirmed.** `C2_ACTIVE_WAP_L3_v6/navigation-results.json` has SHA-256
+`5f92d00e77d8245904aa9bb19fc3e9dc8234bcbe99924d916af42ff3c5bf53e8`.
+The ROM control captured the form at epoch 128,783. The keypad router
+acknowledged the Edit contact. The one-hour wall limit expired at epoch
+128,986, 203 epochs after the form capture. The final frame has the same
+RGB hash as the form capture, with 13,184 additional pixel writes.
+The receipt records neither an input mode toggle nor a URL submission.
+The retained C2 files end with an early Tools capture and have no case
+receipt. The reason that case ended is unknown.
+
+The wall cap is now opt-in with `--seconds`. Each stage still has a finite
+epoch budget. The receipt records the start of the editable-field wait,
+and Ctrl+C preserves a partial case receipt. PNG names use capture order
+within each case, for example `01-of-20-restored.png`. The denominator is
+the maximum number of captures on the route. Shorter runs end at their
+last captured step. The live editor response to Edit remains unverified.
 
 ## Validation scope
 

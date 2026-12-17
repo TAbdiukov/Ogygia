@@ -65,6 +65,8 @@ ADDRESS_UNFOCUSED_OK_SHA256 = "7c9d1d8f6ca3ab88378a13f655113e58704fa7a3cead1e862
 # v3 wait. The v4 cap of 8,192 expired before the firmware called the handler.
 BROWSER_COMMAND_EPOCHS = 40_000
 MENU_HIGHLIGHT_EPOCHS = 8192
+# The longest case can capture two infrared notices and both paint variants.
+MAX_SCREENSHOT_STEPS = 20
 PINK = b"\xff\x9a\x9c"
 
 
@@ -184,6 +186,7 @@ def outcome(row, path):
 class WapNavigation(Navigation):
     def __init__(self, options, row, expected):
         super().__init__(options, row, expected)
+        self.screenshot_step = 0
         self.submitting = False
         self.contact_events = set()
         self.paint_calls = {}
@@ -317,8 +320,8 @@ class WapNavigation(Navigation):
             return
         field = "matched_browser_paint" if matched else "browser_paint_candidate"
         if field not in self.row:
-            png = "browser-paint.png" if matched else "browser-paint-candidate.png"
-            self.row[field] = dict(document=document, before=before, after=self.frame(png))
+            stage = "browser-paint" if matched else "browser-paint-candidate"
+            self.row[field] = dict(document=document, before=before, after=self.saved_frame(stage))
 
     def step(self, stage, typing=None):
         now = perf_counter()
@@ -329,8 +332,8 @@ class WapNavigation(Navigation):
                             tcb=f"0x{self.m.u32(TCB_CURRENT):04X}",
                             **browser_lifecycle(self.m.read), **self.storage_progress())
             print(f"[L3 {self.row['case']}] {json.dumps(progress)}", flush=True)
-        if now - self.started >= self.args.seconds:
-            raise TimeLimit(stage)
+        if self.args.seconds is not None and now - self.started >= self.args.seconds:
+            raise TimeLimit(f"{stage}: {self.args.seconds} s wall limit")
         result = self.run_quantum()
         if typing is not None:
             result = typing.after_run(result)
@@ -362,10 +365,18 @@ class WapNavigation(Navigation):
         for _ in range(128):
             self.step(f"{name} release settle")
 
+    def saved_frame(self, stage):
+        step = self.screenshot_step + 1
+        frame = self.frame(f"{step:02d}-of-{MAX_SCREENSHOT_STEPS:02d}-{stage}.png")
+        if "png" in frame:
+            self.screenshot_step = step
+            frame.update(step=step, max_steps=MAX_SCREENSHOT_STEPS)
+        return frame
+
     def capture(self, stage):
-        self.row["lcd"][stage] = dict(self.frame(stage + ".png"), native_view=self.view_id(),
-                                      epoch=self.state["quanta"])
-        print(f"[L3 {self.row['case']}] {stage}", flush=True)
+        frame = self.saved_frame(stage)
+        self.row["lcd"][stage] = dict(frame, native_view=self.view_id(), epoch=self.state["quanta"])
+        print(f"[L3 {self.row['case']}] {frame.get('png', stage)}", flush=True)
 
     def bound_view_except(self, *ignored):
         view = self.view_id()
@@ -594,7 +605,9 @@ class WapNavigation(Navigation):
             self.row["address_form_seen"] = True
             self.capture("address-form")
             self.press("left_soft")
-            self.wait("editable Go To URL field after Edit", self.editor, sample=16)
+            self.row["edit_wait_start_epoch"] = self.state["quanta"]
+            self.wait("editable Go To URL field after Edit", self.editor, sample=16,
+                      epochs=BROWSER_COMMAND_EPOCHS)
         self.capture("address-editor")
 
     def select_tag_address_row(self, position):
@@ -733,11 +746,11 @@ def main(argv=None):
     parser.add_argument("snapshot", type=Path, help="Verified C2/finished.ppst beside its receipt and profile")
     parser.add_argument("out", type=Path, help="New directory for navigation-results.json and LCD captures")
     parser.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
-    parser.add_argument("--seconds", type=int, default=3600, help="Wall budget per case (default 3600)")
+    parser.add_argument("--seconds", type=int, help="Optional wall limit per case, in seconds")
     parser.add_argument("--settle-epochs", type=int, default=40000, help="L3 epochs to observe after submission")
     parser.add_argument("--plan", action="store_true", help="Verify the handoff without running firmware")
     args = parser.parse_args(argv)
-    if args.firmware is None or min(args.seconds, args.settle_epochs) < 1:
+    if args.firmware is None or args.settle_epochs < 1 or (args.seconds is not None and args.seconds < 1):
         parser.error("Supply firmware and positive execution budgets")
     firmware_path = args.firmware.resolve()
     firmware = firmware_path.read_bytes()
@@ -753,6 +766,7 @@ def main(argv=None):
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 browser_command_stage_epochs=BROWSER_COMMAND_EPOCHS,
                 seconds_per_case=args.seconds, settle_epochs=args.settle_epochs,
+                max_screenshot_steps=MAX_SCREENSHOT_STEPS,
                 cases={name: dict(url=url, path=path, body_sha256=digest(body))
                        for name, url, path, body in cases})
     if args.plan:
@@ -768,9 +782,13 @@ def main(argv=None):
                                   seconds=args.seconds, resume=False, omit_type=True, fast_nor=False,
                                   epoch_policy="runtime-default")
         audit = None
+        interrupted = False
         try:
             audit = WapNavigation(options, row, expected)
             audit.navigate(args.settle_epochs)
+        except KeyboardInterrupt:
+            row["diagnostic"] = "Interrupted by Ctrl+C"
+            interrupted = True
         except (RuntimeError, UcError, ValueError, TimeLimit) as error:
             if not row.get("java_boundary"):
                 row["diagnostic"] = str(error)
@@ -781,6 +799,8 @@ def main(argv=None):
         results.append(row)
         atomic_json(out / "navigation-results.json", dict(plan, results=results))
         print(f"[L3 {name}] {row['result']}", flush=True)
+        if interrupted:
+            return 130
     return 0 if results[0]["result"] == "rendered" and results[1]["result"] in {
         "rendered", "rejected", "java-path-reached"} else 2
 

@@ -299,6 +299,82 @@ def test_wap_needs_a_matched_browser_paint_to_claim_rendering(campaign):
     assert outcome(row, TARGET) == "java-path-reached"
 
 
+def test_wap_editor_wait_uses_epochs_unless_wall_limit_is_set(campaign, monkeypatch):
+    import audit_ot756_openwave_wap as wap
+
+    probe = wap.WapNavigation.__new__(wap.WapNavigation)
+    probe.started = 0
+    probe.last_progress = 3601
+    probe.view_id = lambda: 1
+    probe.state = {"quanta": 0}
+    probe.args = SimpleNamespace(seconds=None)
+    monkeypatch.setattr(wap, "perf_counter", lambda: 3601)
+
+    def run_quantum():
+        probe.state["quanta"] += 1
+        return "budget_exhausted"
+
+    probe.run_quantum = run_quantum
+    assert probe.wait("edit ready", lambda: probe.state["quanta"] == 200, epochs=300)
+    with pytest.raises(wap.TimeLimit, match="edit stalled, last bound view 1"):
+        probe.wait("edit stalled", lambda: False, epochs=10)
+    assert probe.state["quanta"] == 210
+
+    probe.args.seconds = 3600
+    with pytest.raises(wap.TimeLimit, match="edit ready: 3600 s wall limit"):
+        probe.wait("edit ready", lambda: False, epochs=300)
+    assert probe.state["quanta"] == 210
+
+
+def test_wap_numbers_lcd_and_paint_screenshots_in_capture_order(campaign):
+    from audit_ot756_openwave_wap import MAX_SCREENSHOT_STEPS, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    probe.row = {"lcd": {}, "case": "c2"}
+    probe.state = {"quanta": 0}
+    probe.screenshot_step = 0
+    probe.view_id = lambda: 1
+    probe.frame = lambda filename: {"png": filename} if "unavailable" not in filename else {"available": False}
+
+    probe.capture("restored")
+    probe.capture("unavailable")
+    paint = probe.saved_frame("browser-paint")
+    probe.capture("after")
+
+    limit = f"{MAX_SCREENSHOT_STEPS:02d}"
+    assert probe.row["lcd"]["restored"]["png"] == f"01-of-{limit}-restored.png"
+    assert "png" not in probe.row["lcd"]["unavailable"]
+    assert paint == {"png": f"02-of-{limit}-browser-paint.png", "step": 2, "max_steps": MAX_SCREENSHOT_STEPS}
+    assert probe.row["lcd"]["after"]["png"] == f"03-of-{limit}-after.png"
+
+
+def test_wap_keeps_partial_case_receipt_on_interrupt(campaign, monkeypatch, tmp_path):
+    import audit_ot756_openwave_wap as wap
+
+    class InterruptedNavigation:
+        def __init__(self, options, row, expected):
+            self.m = object()
+            row["lcd"]["after"] = {"epoch": 5}
+
+        def navigate(self, settle):
+            raise KeyboardInterrupt
+
+    firmware = tmp_path / "firmware.bin"
+    firmware.write_bytes(b"")
+    out = tmp_path / "run"
+    monkeypatch.setattr(wap, "validate_image", lambda image: None)
+    monkeypatch.setattr(wap, "validate_handoff", lambda snapshot, image: ({"finished_snapshot_sha256": "test"}, b""))
+    monkeypatch.setattr(wap, "saved_browser_lifecycle", lambda snapshot: {})
+    monkeypatch.setattr(wap, "WapNavigation", InterruptedNavigation)
+    monkeypatch.setattr(wap, "dispose", lambda machine: None)
+
+    assert wap.main([str(tmp_path / "finished.ppst"), str(out), "--firmware", str(firmware)]) == 130
+    result, = json.loads((out / "navigation-results.json").read_text())["results"]
+    assert result["diagnostic"] == "Interrupted by Ctrl+C"
+    assert result["result"] == "inconclusive"
+    assert result["lcd"]["after"] == {"epoch": 5}
+
+
 def test_wap_waits_for_native_init_reply_before_opening_wap(campaign):
     from audit_ot756_openwave_wap import WapNavigation
 
