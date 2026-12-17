@@ -1122,14 +1122,15 @@ The factory XHTML control matched its ROM bytes. All four lookups
 completed with zero NOR operations. A separate native navigation
 compiled the C2 body and dispatched it as class 16. The corrected
 retry passed the former unmapped-read site and ended on the infrared
-activation warning in both cases. The later keypad run dismissed that
-warning and reached the Openwave startup splash. Both cases timed out at
-`open WAP` before either URL was submitted. **Unknown.** The keypad run
-leaves rendering, rejection and Java dispatch through the active browser
-unresolved for both URLs. Optical IrDA and limits beyond the tested C7
-size also remain open.
+activation warning in both cases. The first keypad run dismissed the
+warning and timed out on the Openwave splash. The readiness retry confirmed
+the native initialization reply and GUI readiness before WAP. It reached
+the same GPRS-unavailable screen with a Browser menu entry in both cases
+and stopped before Go To URL. **Unknown.** Rendering, rejection and Java
+dispatch through the active browser remain untested for both URLs. Optical
+IrDA and limits beyond the tested C7 size also remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
-and [active WAP run](openwave-jar-guest-save.md#active-wap-options-run).
+and [readiness retry](openwave-jar-guest-save.md#active-wap-readiness-retry).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final

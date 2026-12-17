@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The keypad run dismissed Infrared and reached the Openwave splash in both cases. Both cases timed out before submitting either URL. Optical transport, visible page rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate requires the native browser-ready transition, a visible factory control and a submitted C2 URL. [Startup diagnosis](#openwave-initialization-in-the-c2-checkpoint), [active WAP run](#active-wap-options-run) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The readiness retry passed Openwave startup and reached the same GPRS-unavailable screen in both cases. It stopped before Go To URL or either submission. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** Check whether Browser menu on the error screen opens Go To URL. The display gate still needs a visible factory control and a submitted C2 URL. [Readiness retry](#active-wap-readiness-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2061,8 +2061,37 @@ The probe now lets the original GUI process the queued reply after
 infrared dismissal. It verifies the background app state and GUI-ready
 byte before it selects WAP. It captures that boundary and records native
 reply and GUI notifications with storage progress during long waits. It
-then uses the handset's Homepage and browser Options → Go To URL route.
-The revised route awaits the user-run L3 check.
+then starts the handset's Homepage and browser Options route.
+
+#### Active WAP readiness retry
+
+**Confirmed.** The readiness retry receipt is retained as
+`C2_ACTIVE_WAP_L3_v2/navigation-results.json`, SHA-256
+`e6ceab062edcf155ed97318221b613071ce6268384de0692f5fa754db9d6fcb9`.
+Both cases received the successful native initialization reply at L3 epoch
+108 with app state 6. The GUI callback at epoch 115 observed state 3,
+and the receipt verifies GUI-ready 1 before WAP selection. The handset
+took the direct-access branch. Both `homepage.png` captures show the
+Alcatel globe with an hourglass during Homepage loading.
+
+The right softkey press and release were acknowledged in native browser
+view 1. Both final LCD captures show `GPRS недоступен` (GPRS unavailable).
+The error screen had `Выход` (Exit) selected above `Меню браузера`
+(Browser menu). The final PNGs are byte-identical, SHA-256
+`77af2d24aa8dd633495294aab51b0cd473f9db3c292eae2dee51c6d4e1f83dc3`.
+
+| Case | L3 epochs | NOR operations | Wall seconds | Result |
+| --- | ---: | ---: | ---: | --- |
+| ROM control, `file://a_default.XHTML` | 119,465 | 47,808 | 2,483.95 | Inconclusive at the Options / Go To URL wait |
+| C2, `file:/UD/HTML/FX.XHTML` | 119,465 | 47,808 | 3,403.58 | Inconclusive at the Options / Go To URL wait |
+
+The probe waited for a Go To URL row after the right softkey and sent
+no further contacts. The receipt has no Options handler visit, address
+editor, or local-URL submission. The GPRS error concerns the Homepage
+attempt. The ROM control and C2 still need separate browser-rendering,
+rejection and Java-dispatch observations. The next display check is to
+select Browser menu on the GPRS error screen and observe its route to
+Go To URL. Keep the receipt and the two sets of LCD captures.
 
 ## Validation scope
 
