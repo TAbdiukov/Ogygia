@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The GPRS error's Browser menu opened in both v3 keypad cases. | The relative URL missed under `/SDM/HTML`. The v3 probe missed Go To URL on the open menu. The shorter v4 wait expired before the menu opened. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Browser menu retries](#active-wap-browser-menu-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The v5 ROM control reached the Go To URL form. | The relative URL missed under `/SDM/HTML`. The v5 probe stopped at the Edit softkey before submission. The Go To URL prefix check predicts scheme rejection for both planned inputs. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2145,7 +2145,35 @@ visit to each command handler, and the epoch of each LCD capture.
 Offline inspection of `native-wap-enter-address-211/progress-0005.ppst`
 also checked that the editor detector recognizes the earlier Enter
 Address screen, with view 346, field 109 and the `http://` prefill.
-The active keypad route to that screen from C2 still awaits a run.
+
+#### Active WAP Go To URL form retry
+
+**Confirmed.** In `C2_ACTIVE_WAP_L3_v5/rom-control`, the Browser menu
+handler ran at epoch 106,902 and Go To URL at 127,858. The selected row
+capture shows badge 7. `after.png` has SHA-256
+`c6624ec60bbb17d45ebfff7ca4719752007d006c5b38a43f871b9df065b605ad`
+and shows the Go To URL form, the `http://` draft, and the left softkey
+`Измен.` (Edit). The probe waited for an editable field without activating
+Edit. It stopped at epoch 167,871 before typing or submission.
+
+The Openwave input toggle at `0x03F2A98A` writes the mode bit the
+text target detector requires. The revised probe verifies the form and
+the Edit label, presses the left softkey, then waits for writable focus.
+It checks the full draft after typing and follows the form's OK button
+if accepting the edit returns to the form. The resource `0x506F` binds
+the accept action and the OK button to `internal:goto-url?ok?` with the
+`url` variable. The probe records the edit toggle and exact query.
+
+**Predicted from firmware.** At `0x03F36CB8` through `0x03F36CE8` the
+Go To URL handler compares the submitted address with `http://`,
+`https://`, `file://` and `device:`. The `file://` comparison at
+`0x03F36CD8` includes the literal's NUL as its eighth byte. Both the
+factory two-slash URL with a filename and the absolute single-slash C2
+URL fail that comparison. With those exact submitted bytes, the handler
+should reach the rejection branch at `0x03F36CF0` before resource lookup.
+The new receipt distinguishes this branch from a loader or renderer
+failure. The v5 ROM receipt predates text submission, so it does not
+establish a rejection, render or Java outcome.
 
 ## Validation scope
 

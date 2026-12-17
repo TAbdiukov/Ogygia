@@ -29,6 +29,8 @@ from ot756_campaign.receive_campaign import atomic_json
 INPUT_ROUTER = 0x03B4C0EC
 BROWSER_OPTIONS = 0x03F37A90     # internal:main-menu
 BROWSER_GO_TO_URL = 0x03F36C1C   # internal:goto-url and its ?ok? submission
+BROWSER_ADDRESS_REJECT = 0x03F36CF0  # Go To URL scheme checks fell through
+BROWSER_EDIT_TOGGLE = 0x03F2A98A    # stores bit 0 of the selected WML input's mode
 NATIVE_ADDRESS_COMMIT = 0x03D89220
 GO_TO_URL = "internal:goto-url"
 BROWSER_EVENT = 0x03EC2688
@@ -49,12 +51,16 @@ PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
 IR_NOTICES = {556, 558}
 WAP_ITEM, HOMEPAGE_ROW = 148, 0
 # Browser menu resource 0x500A orders device:home through internal:send-link
-# before internal:goto-url. These are the first six badge glyphs in L3 v3.
+# before internal:goto-url. The L3 v5 captures identify the seventh badge.
 BROWSER_MENU_BADGES = (
     (2, 3, 2, 2, 2), (3, 4, 4, 2, 7), (3, 4, 2, 4, 3),
-    (4, 6, 5, 7, 4), (7, 1, 3, 4, 3), (7, 1, 7, 5, 7),
+    (4, 6, 5, 7, 4), (7, 1, 3, 4, 3), (7, 1, 7, 5, 7), (7, 4, 2, 1, 1),
 )
 BROWSER_MENU_START_SHA256 = "310df26c9bbe6f8fd95e8339a3dd6fc50c1370038a3e12dd70dfdf31992d5fec"
+# L3 v5 Go To URL form. The heading and softkey crops exclude the URL text.
+ADDRESS_FORM_SHA256 = "33c39dc1c5d3c5823f76b0fe057984c8ea817c0d06856cafee0d6d67ead9407f"
+ADDRESS_EDIT_SOFTKEY_SHA256 = "07215f21076770189db7659695030df6af4e304f8846f14e73eb488f8f8d9600"
+ADDRESS_UNFOCUSED_OK_SHA256 = "7c9d1d8f6ca3ab88378a13f655113e58704fa7a3cead1e862368fff9333f0dbc"
 # The stock error-card activation reached main-menu during the 40,000-epoch
 # v3 wait. The v4 cap of 8,192 expired before the firmware called the handler.
 BROWSER_COMMAND_EPOCHS = 40_000
@@ -143,10 +149,30 @@ def browser_menu_badge(projection, *, at_start=False):
     return badges[0] if len(badges) == 1 else None
 
 
+def address_form_selection(projection):
+    """Recognize the Go To URL form and where it is safe to use its left softkey."""
+    if not projection["available"] or (projection["width"], projection["height"]) != (128, 160):
+        return None
+    rgb = projection["rgb"]
+    stride = 128 * 3
+    if digest(rgb[14 * stride:70 * stride]) != ADDRESS_FORM_SHA256:
+        return None
+    left_softkey = b"".join(rgb[y * stride:y * stride + 64 * 3] for y in range(143, 160))
+    if digest(left_softkey) == ADDRESS_EDIT_SOFTKEY_SHA256:
+        return "edit"
+    # In resource 0x506F the only other visible control is the OK button.
+    # Require a change around that button as well as the softkey.
+    if digest(rgb[96 * stride:115 * stride]) != ADDRESS_UNFOCUSED_OK_SHA256:
+        return "confirm"
+    return None
+
+
 def outcome(row, path):
     result = classify(row, path)
-    if result in {"rejected", "java-path-reached"}:
+    if result == "java-path-reached":
         return result
+    if result == "rejected" or row.get("address_scheme_rejection"):
+        return "rejected"
     if row.get("diagnostic") or not row.get("submitted"):
         return "inconclusive"
     matched = any(event["status"] == 200 and event["matched_document"] for event in row["dispatch"])
@@ -162,7 +188,8 @@ class WapNavigation(Navigation):
         self.contact_events = set()
         self.paint_calls = {}
         self.paint_returns = set()
-        for site in (INPUT_ROUTER, BROWSER_OPTIONS, BROWSER_GO_TO_URL, NATIVE_ADDRESS_COMMIT,
+        for site in (INPUT_ROUTER, BROWSER_OPTIONS, BROWSER_GO_TO_URL, BROWSER_ADDRESS_REJECT,
+                     BROWSER_EDIT_TOGGLE, NATIVE_ADDRESS_COMMIT,
                      BROWSER_EVENT, BROWSER_PAINT, *BROWSER_LIFECYCLE_HOOKS):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_ui, begin=site, end=site)
 
@@ -242,13 +269,21 @@ class WapNavigation(Navigation):
         elif address == BROWSER_GO_TO_URL:
             query = self.read_string(cpu.reg(2))
             if self.submitting and query and query.startswith("?ok?"):
+                self.row["go_to_url_query"] = query[4:]
                 self.row["native_address_commit"] = query[4:]
             elif not query or not query.startswith("?"):
                 self.row["go_to_url_handler_reached"] = True
                 self.row.setdefault("go_to_url_handler_epoch", self.state["quanta"])
+        elif address == BROWSER_EDIT_TOGGLE and self.row.get("selected_browser_option") == GO_TO_URL:
+            self.row.setdefault("browser_edit_events", []).append(
+                dict(active=bool(r1 & 1), epoch=self.state["quanta"]))
         if not self.submitting:
             return
-        if address == NATIVE_ADDRESS_COMMIT:
+        if address == BROWSER_ADDRESS_REJECT:
+            url = self.read_string(cpu.reg(4))
+            if url == self.row.get("go_to_url_query") == self.row["url"]:
+                self.row["address_scheme_rejection"] = dict(url=url, epoch=self.state["quanta"])
+        elif address == NATIVE_ADDRESS_COMMIT:
             self.row["native_address_commit"] = self.read_string(cpu.reg(4) + 6)
         elif address == BROWSER_EVENT and self.ram(r0, 2) == b"\x0b\x00":
             url = self.read_string(self.word(r0 + 4))
@@ -519,23 +554,13 @@ class WapNavigation(Navigation):
             return "gprs", selection
         return self.options_menu()
 
-    def next_numbered_menu_badge(self):
-        badge = self.numbered_menu_badge()
-        return badge if badge and badge not in BROWSER_MENU_BADGES else None
-
     def select_numbered_address_row(self):
-        # The six visible v3 rows match the first six onpick actions in 0x500A.
-        # Watch each highlight before moving to the immediately following row.
         self.row["browser_menu_verified_rows"] = [1]
         for number, badge in enumerate(BROWSER_MENU_BADGES[1:], start=2):
             self.press("down")
             self.wait(f"Browser menu row {number}", lambda: self.numbered_menu_badge() == badge,
                       sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
             self.row["browser_menu_verified_rows"].append(number)
-        self.press("down")
-        self.row["go_to_url_candidate_badge"] = self.wait(
-            "Browser menu row after Send", self.next_numbered_menu_badge, sample=16,
-            epochs=MENU_HIGHLIGHT_EPOCHS)
 
     def open_browser_editor(self):
         if self.gprs_menu_selection() is None:
@@ -564,7 +589,12 @@ class WapNavigation(Navigation):
         self.wait("native Go To URL handler", lambda: self.row.get("go_to_url_handler_reached"),
                   sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         self.row["selected_browser_option"] = GO_TO_URL
-        self.wait("browser Go To URL editor", self.editor, sample=16)
+        entry = self.wait("Go To URL form or editor", self.address_entry, sample=16)
+        if entry == "edit":
+            self.row["address_form_seen"] = True
+            self.capture("address-form")
+            self.press("left_soft")
+            self.wait("editable Go To URL field after Edit", self.editor, sample=16)
         self.capture("address-editor")
 
     def select_tag_address_row(self, position):
@@ -582,6 +612,16 @@ class WapNavigation(Navigation):
         current = self.go_to_url_position()
         return current if current != previous else None
 
+    def address_form(self):
+        if self.row.get("go_to_url_handler_reached") and self.view_id() == 1:
+            return address_form_selection(self.m.board.lcd.projection())
+        return None
+
+    def address_entry(self):
+        if self.editor() is not None:
+            return "editor"
+        return "edit" if self.address_form() == "edit" else None
+
     def editor(self):
         target = focused_text_target(self.m)
         if target is None:
@@ -594,7 +634,7 @@ class WapNavigation(Navigation):
             raw = self.m.read(target["buffer"], target["count"])
             self.row["address_editor_kind"] = "native_editor"
             value = raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("ascii")
-            return value, target["cursor"], target["count"]
+            return value, target["cursor"], len(value)
         return None
 
     def editor_text(self):
@@ -633,16 +673,43 @@ class WapNavigation(Navigation):
         self.row["entered_url"] = self.editor_text()
         self.capture("before-submit")
 
+    def address_submitted(self):
+        url = self.row["url"]
+        if self.row.get("go_to_url_query") == url:
+            return True
+        return not self.row.get("address_form_seen") and (
+            self.row.get("native_address_commit") == url or url in self.row["browser_urls"]
+            or bool(self.row["presentation"]))
+
+    def address_after_edit(self):
+        if self.address_submitted():
+            return "submitted"
+        if self.editor() is None:
+            return self.address_form()
+        return None
+
+    def submit_address(self):
+        self.submitting = True
+        self.press("left_soft" if self.row["address_editor_kind"] == "native_browser" else "select")
+        if self.row.get("address_form_seen"):
+            state = self.wait("Go To URL submission or return to form", self.address_after_edit,
+                              sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+            if state != "submitted":
+                self.capture("address-form-after-edit")
+                if state == "edit":
+                    self.press("down")
+                    self.wait("Go To URL OK button", lambda: self.address_form() == "confirm", sample=16)
+                self.capture("address-confirm-selected")
+                self.press("left_soft")
+        self.wait("native address confirmation", self.address_submitted, sample=16)
+        self.row["submitted"] = True
+
     def navigate(self, settle):
         try:
             self.open_wap()
             self.open_homepage()
             self.enter_address()
-            self.submitting = True
-            self.press("left_soft" if self.row["address_editor_kind"] == "native_browser" else "select")
-            self.wait("native address confirmation", lambda: self.row.get("native_address_commit") == self.row["url"]
-                      or self.row["url"] in self.row["browser_urls"] or self.row["presentation"])
-            self.row["submitted"] = True
+            self.submit_address()
             for epoch in range(settle):
                 self.step("browser observation")
                 if epoch % 256 == 0 and "browser_foreground" not in self.row and self.row["presentation"]:
@@ -681,7 +748,7 @@ def main(argv=None):
              ("c2", "file:" + TARGET, TARGET, archive))
     plan = dict(lineage="L3",
                 route="infrared dismissal / native browser ready / WAP / Homepage / "
-                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL",
+                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL / Edit / OK",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 browser_command_stage_epochs=BROWSER_COMMAND_EPOCHS,

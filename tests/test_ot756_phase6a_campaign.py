@@ -395,19 +395,21 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
     selection = initial
     menu_row = -1
     menu_due = None
-    next_badge = (7, 4, 2, 1, 1)
+    form_shown = False
+    editing = False
     probe.gprs_menu_selection = lambda: selection
     probe.go_to_url_position = lambda: None  # Reproduce the v3 resolver miss.
-    probe.editor = lambda: ("", 0, 0) if probe.row.get("go_to_url_handler_reached") else None
+    probe.editor = lambda: ("http://", 7, 7) if editing else None
+    probe.address_form = lambda: "edit" if form_shown else None
     probe.capture = events.append
 
     def badge(*, at_start=False):
         if menu_due is None or probe.state["quanta"] < menu_due or (at_start and menu_row != 0):
             return None
-        return (*BROWSER_MENU_BADGES, next_badge)[menu_row]
+        return BROWSER_MENU_BADGES[menu_row]
 
     def press(key):
-        nonlocal selection, menu_due, menu_row
+        nonlocal selection, menu_due, menu_row, form_shown, editing
         events.append(key)
         if key == "right_soft":
             selection = "exit"
@@ -425,7 +427,11 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
             menu_due = probe.state["quanta"] + 39_000
         elif key == "left_soft":
             assert menu_row == 6
-            probe.row["go_to_url_handler_reached"] = True
+            if form_shown:
+                editing = True
+            else:
+                probe.row["go_to_url_handler_reached"] = True
+                form_shown = True
 
     def step(_stage, _typing):
         probe.state["quanta"] += 1
@@ -441,11 +447,79 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
     if initial != "browser-menu":
         expected.append("down")
     assert events == (expected + ["gprs-browser-menu-selected", "left_soft", "browser-options"]
-                      + ["down"] * 6 + ["go-to-url-selected", "left_soft", "address-editor"])
+                      + ["down"] * 6 + ["go-to-url-selected", "left_soft", "address-form",
+                                        "left_soft", "address-editor"])
     assert probe.row["selected_gprs_menu_option"] == "browser-menu"
-    assert probe.row["browser_menu_verified_rows"] == [1, 2, 3, 4, 5, 6]
-    assert probe.row["go_to_url_candidate_badge"] == next_badge
+    assert probe.row["browser_menu_verified_rows"] == [1, 2, 3, 4, 5, 6, 7]
     assert probe.row["selected_browser_option"] == GO_TO_URL
+    assert probe.row["address_form_seen"]
+
+
+@pytest.mark.parametrize("after_edit", ["edit", "confirm", "submitted"])
+def test_wap_accepts_exact_submission_and_confirms_form_if_needed(campaign, after_edit):
+    from audit_ot756_openwave_wap import TARGET, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    url = "file:" + TARGET
+    probe.row = dict(url=url, address_form_seen=True, address_editor_kind="native_browser")
+    events = []
+    form = None
+    editing = True
+    probe.capture = events.append
+    probe.address_form = lambda: form
+    probe.editor = lambda: (url, len(url), len(url)) if editing else None
+
+    def press(key):
+        nonlocal form, editing
+        events.append(key)
+        if editing:
+            assert key == "left_soft"
+            editing = False
+            if after_edit == "submitted":
+                probe.row["go_to_url_query"] = url
+            else:
+                form = after_edit
+                probe.row["native_address_commit"] = url  # Text saved into form only.
+        elif key == "down" and form == "edit":
+            form = "confirm"
+        elif key == "left_soft" and form == "confirm":
+            probe.row["go_to_url_query"] = url
+
+    def wait(_stage, ready, **_):
+        value = ready()
+        assert value
+        return value
+
+    probe.press = press
+    probe.wait = wait
+    probe.submit_address()
+
+    expected = ["left_soft"]
+    if after_edit != "submitted":
+        expected.append("address-form-after-edit")
+        if after_edit == "edit":
+            expected.append("down")
+        expected += ["address-confirm-selected", "left_soft"]
+    assert events == expected
+    assert probe.row["submitted"]
+
+
+def test_wap_records_go_to_url_scheme_rejection_without_file_open(campaign):
+    from audit_ot756_openwave_wap import BROWSER_ADDRESS_REJECT, BROWSER_GO_TO_URL, TARGET, WapNavigation, outcome
+
+    probe = WapNavigation.__new__(WapNavigation)
+    url = "file:" + TARGET
+    probe.row = dict(url=url, opens=[], dispatch=[], dispatch_rejections=[], local_errors=[], presentation=[])
+    probe.state = {"quanta": 17}
+    probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=lambda register: register))
+    probe.submitting = True
+    probe.read_string = {2: "?ok?" + url, 4: url}.get
+    probe.observe_ui(None, BROWSER_ADDRESS_REJECT, 2, None)
+    assert outcome(probe.row, TARGET) == "inconclusive"
+    probe.observe_ui(None, BROWSER_GO_TO_URL, 2, None)
+    probe.observe_ui(None, BROWSER_ADDRESS_REJECT, 2, None)
+    assert probe.row["address_scheme_rejection"] == dict(url=url, epoch=17)
+    assert outcome(probe.row, TARGET) == "rejected"
 
 
 def test_wap_does_not_activate_gprs_exit_if_highlight_stays_put(campaign):
