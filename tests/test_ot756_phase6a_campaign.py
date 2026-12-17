@@ -363,6 +363,7 @@ def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):
     positions = iter([(0, 2, False), (2, 2, False)])
     probe.wap_selection = lambda: next(route)
     probe.go_to_url_position = lambda: next(positions)
+    probe.gprs_menu_selection = lambda: None
     probe.browser_document = lambda: {"index": 1}
     probe.editor = lambda: ("", 0, 0)
     probe.press = events.append
@@ -376,6 +377,72 @@ def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):
     assert events == ["up", "up", "select", "homepage", "right_soft", "browser-options",
                       "down", "select", "address-editor"]
     assert probe.row["selected_browser_option"] == GO_TO_URL
+
+
+@pytest.mark.parametrize("initial", [None, "exit", "browser-menu"])
+def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
+    from audit_ot756_openwave_wap import GO_TO_URL, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    probe.row = {}
+    events = []
+    selection = initial
+    probe.gprs_menu_selection = lambda: selection
+    probe.go_to_url_position = lambda: (3, 3, False) if "left_soft" in events else None
+    probe.editor = lambda: ("", 0, 0) if events[-1] == "select" else None
+    probe.capture = events.append
+
+    def press(key):
+        nonlocal selection
+        events.append(key)
+        if key == "right_soft":
+            selection = "exit"
+        elif key == "down":
+            assert selection == "exit"
+            selection = "browser-menu"
+        elif key == "left_soft":
+            assert selection == "browser-menu"
+            selection = None
+
+    def wait(_stage, ready, **_):
+        value = ready()
+        assert value
+        return value
+
+    probe.press = press
+    probe.wait = wait
+    probe.open_browser_editor()
+
+    expected = ["right_soft"] if initial is None else []
+    expected.append("gprs-unavailable")
+    if initial != "browser-menu":
+        expected.append("down")
+    assert events == expected + ["gprs-browser-menu-selected", "left_soft", "browser-options",
+                                 "select", "address-editor"]
+    assert probe.row == {"selected_gprs_menu_option": "browser-menu", "selected_browser_option": GO_TO_URL}
+
+
+def test_wap_does_not_activate_gprs_exit_if_highlight_stays_put(campaign):
+    from audit_ot756_openwave_wap import TimeLimit, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    probe.row = {}
+    events = []
+    probe.capture = events.append
+    probe.press = events.append
+    probe.gprs_menu_selection = lambda: "exit"
+
+    def wait(stage, ready, **_):
+        if value := ready():
+            return value
+        raise TimeLimit(stage)
+
+    probe.wait = wait
+    with pytest.raises(TimeLimit, match="GPRS Browser menu highlight"):
+        probe.open_browser_editor()
+
+    assert events == ["gprs-unavailable", "down"]
+    assert probe.row == {}
 
 
 def test_browser_options_match_action_and_use_nested_selection(campaign):

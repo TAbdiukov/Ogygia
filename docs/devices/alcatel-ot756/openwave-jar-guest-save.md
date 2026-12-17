@@ -1994,9 +1994,10 @@ The follow-up script
 [audit_ot756_openwave_wap.py](../../../scripts/audit_ot756_openwave_wap.py)
 restores the durable C2 checkpoint separately for each URL. It waits for the
 native infrared notice and dismisses it with C. It opens Homepage, waits
-for a foreground browser document, then uses the right softkey and the
-browser's Go To URL command. The WAP menu's Homepage row is read at
-`0x03D8BCD4`. Openwave's menu handler `0x03F37A90` and address handler
+for a foreground browser document, then uses Browser menu on the GPRS
+error screen or the browser Options route to reach Go To URL. The WAP
+menu's Homepage row is read at `0x03D8BCD4`. Openwave's menu handler
+`0x03F37A90` and address handler
 `0x03F36C1C` correspond to `internal:main-menu` and `internal:goto-url`.
 The receipt records the Options screen, native URL submission, document
 dispatch, Java boundary stops and staged LCD captures.
@@ -2089,9 +2090,16 @@ The probe waited for a Go To URL row after the right softkey and sent
 no further contacts. The receipt has no Options handler visit, address
 editor, or local-URL submission. The GPRS error concerns the Homepage
 attempt. The ROM control and C2 still need separate browser-rendering,
-rejection and Java-dispatch observations. The next display check is to
-select Browser menu on the GPRS error screen and observe its route to
-Go To URL. Keep the receipt and the two sets of LCD captures.
+rejection and Java-dispatch observations. Keep the receipt and the two
+sets of LCD captures.
+
+The follow-up probe recognizes the localized GPRS error by its title and
+two LCD rows from the retained retry. It moves Down when Exit is highlighted,
+verifies that Browser menu is highlighted, then presses the left softkey
+labeled Select. It looks for the native internal Go To URL action before
+entering a URL. The new captures are `gprs-unavailable.png` and
+`gprs-browser-menu-selected.png`. The probe still restores `C2/finished.ppst`
+independently for each URL. This keypad path awaits a firmware run.
 
 ## Validation scope
 

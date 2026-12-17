@@ -79,6 +79,29 @@ def saved_browser_lifecycle(snapshot):
     return browser_lifecycle(lambda address, size: ram[address - 0x03000000:address - 0x03000000 + size])
 
 
+def gprs_lcd_selection(projection):
+    """Read the selected row on the retained C2 profile's localized GPRS error screen."""
+    if not projection["available"] or (projection["width"], projection["height"]) != (128, 160):
+        return None
+    rgb = projection["rgb"]
+    stride = 128 * 3
+    # Match the title and both rows from C2_ACTIVE_WAP_L3_v2. Red and pink
+    # have the same red channel, so the row fingerprint ignores the highlight.
+    if digest(rgb[14 * stride:31 * stride]) != "75c9b5901e8942609156e9c3be14dad88b3b1dad4a58bd08462d0aa206abac10":
+        return None
+    if digest(rgb[104 * stride:143 * stride:3]) != "26b68e6a0c46ee9676998ca036115cd2255394aa869299539e3fc0f651aab97b":
+        return None
+    exit_pixel, menu_pixel = (y * stride + 117 * 3 for y in (114, 132))
+    exit_color = rgb[exit_pixel:exit_pixel + 3]
+    menu_color = rgb[menu_pixel:menu_pixel + 3]
+    pink, red = b"\xff\x9a\x9c", b"\xff\x00\x00"
+    if (exit_color, menu_color) == (pink, red):
+        return "exit"
+    if (exit_color, menu_color) == (red, pink):
+        return "browser-menu"
+    return None
+
+
 def outcome(row, path):
     result = classify(row, path)
     if result in {"rejected", "java-path-reached"}:
@@ -430,9 +453,33 @@ class WapNavigation(Navigation):
             return self.option_position(BROWSER_VIEWS + 612 * document["index"])
         return None
 
+    def gprs_menu_selection(self):
+        if self.view_id() == 1 and self.m.read(BROWSER_APP_STATE, 1) == b"\x05":
+            return gprs_lcd_selection(self.m.board.lcd.projection())
+        return None
+
+    def browser_address_menu(self):
+        if selection := self.gprs_menu_selection():
+            return "gprs", selection
+        if position := self.go_to_url_position():
+            return "options", position
+        return None
+
     def open_browser_editor(self):
-        self.press("right_soft")
-        position = self.wait("browser Options and Go To URL row", self.go_to_url_position, sample=16)
+        if self.gprs_menu_selection() is None:
+            self.press("right_soft")
+        source, position = self.wait("browser Options or GPRS unavailable menu", self.browser_address_menu,
+                                     sample=32, epochs=BROWSER_STARTUP_EPOCHS)
+        if source == "gprs":
+            self.capture("gprs-unavailable")
+            if position == "exit":
+                self.press("down")
+                self.wait("GPRS Browser menu highlight", lambda: self.gprs_menu_selection() == "browser-menu",
+                          sample=16)
+            self.capture("gprs-browser-menu-selected")
+            self.press("left_soft")
+            self.row["selected_gprs_menu_option"] = "browser-menu"
+            position = self.wait("Go To URL row after GPRS Browser menu", self.go_to_url_position, sample=16)
         self.capture("browser-options")
         for _ in range(20):
             selected, target, open_list = position
@@ -551,7 +598,8 @@ def main(argv=None):
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, firmware[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
     plan = dict(lineage="L3",
-                route="infrared dismissal / native browser ready / WAP / Homepage / browser Options / Go To URL",
+                route="infrared dismissal / native browser ready / WAP / Homepage / "
+                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 seconds_per_case=args.seconds, settle_epochs=args.settle_epochs,
