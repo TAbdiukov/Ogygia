@@ -366,7 +366,12 @@ def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):
     probe.gprs_menu_selection = lambda: None
     probe.browser_document = lambda: {"index": 1}
     probe.editor = lambda: ("", 0, 0)
-    probe.press = events.append
+    def press(key):
+        if key == "select" and events[-1] == "go-to-url-selected":
+            probe.row["go_to_url_handler_reached"] = True
+        events.append(key)
+
+    probe.press = press
     probe.capture = events.append
     probe.wait = lambda _stage, ready, **_: ready()
     probe.row = {}
@@ -375,34 +380,47 @@ def test_wap_address_entry_opens_homepage_and_uses_browser_options(campaign):
     probe.open_browser_editor()
 
     assert events == ["up", "up", "select", "homepage", "right_soft", "browser-options",
-                      "down", "select", "address-editor"]
+                      "down", "go-to-url-selected", "select", "address-editor"]
     assert probe.row["selected_browser_option"] == GO_TO_URL
 
 
 @pytest.mark.parametrize("initial", [None, "exit", "browser-menu"])
 def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
-    from audit_ot756_openwave_wap import GO_TO_URL, WapNavigation
+    from audit_ot756_openwave_wap import BROWSER_MENU_BADGES, GO_TO_URL, WapNavigation
 
     probe = WapNavigation.__new__(WapNavigation)
     probe.row = {}
     events = []
     selection = initial
+    menu_row = -1
+    next_badge = (7, 4, 2, 1, 1)
     probe.gprs_menu_selection = lambda: selection
-    probe.go_to_url_position = lambda: (3, 3, False) if "left_soft" in events else None
-    probe.editor = lambda: ("", 0, 0) if events[-1] == "select" else None
+    probe.go_to_url_position = lambda: None  # Reproduce the v3 resolver miss.
+    probe.editor = lambda: ("", 0, 0) if probe.row.get("go_to_url_handler_reached") else None
     probe.capture = events.append
 
+    def badge(*, at_start=False):
+        if menu_row < 0 or (at_start and menu_row != 0):
+            return None
+        return (*BROWSER_MENU_BADGES, next_badge)[menu_row]
+
     def press(key):
-        nonlocal selection
+        nonlocal selection, menu_row
         events.append(key)
         if key == "right_soft":
             selection = "exit"
         elif key == "down":
-            assert selection == "exit"
-            selection = "browser-menu"
-        elif key == "left_soft":
-            assert selection == "browser-menu"
+            if selection == "exit":
+                selection = "browser-menu"
+            else:
+                assert selection is None
+                menu_row += 1
+        elif key == "left_soft" and selection == "browser-menu":
             selection = None
+            menu_row = 0
+        elif key == "left_soft":
+            assert menu_row == 6
+            probe.row["go_to_url_handler_reached"] = True
 
     def wait(_stage, ready, **_):
         value = ready()
@@ -411,15 +429,19 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
 
     probe.press = press
     probe.wait = wait
+    probe.numbered_menu_badge = badge
     probe.open_browser_editor()
 
     expected = ["right_soft"] if initial is None else []
     expected.append("gprs-unavailable")
     if initial != "browser-menu":
         expected.append("down")
-    assert events == expected + ["gprs-browser-menu-selected", "left_soft", "browser-options",
-                                 "select", "address-editor"]
-    assert probe.row == {"selected_gprs_menu_option": "browser-menu", "selected_browser_option": GO_TO_URL}
+    assert events == (expected + ["gprs-browser-menu-selected", "left_soft", "browser-options"]
+                      + ["down"] * 6 + ["go-to-url-selected", "left_soft", "address-editor"])
+    assert probe.row["selected_gprs_menu_option"] == "browser-menu"
+    assert probe.row["browser_menu_verified_rows"] == [1, 2, 3, 4, 5, 6]
+    assert probe.row["go_to_url_candidate_badge"] == next_badge
+    assert probe.row["selected_browser_option"] == GO_TO_URL
 
 
 def test_wap_does_not_activate_gprs_exit_if_highlight_stays_put(campaign):
@@ -443,6 +465,28 @@ def test_wap_does_not_activate_gprs_exit_if_highlight_stays_put(campaign):
 
     assert events == ["gprs-unavailable", "down"]
     assert probe.row == {}
+
+
+def test_wap_stops_if_numbered_menu_skips_the_expected_row(campaign):
+    from audit_ot756_openwave_wap import BROWSER_MENU_BADGES, TimeLimit, WapNavigation
+
+    probe = WapNavigation.__new__(WapNavigation)
+    probe.row = {}
+    events = []
+    probe.press = events.append
+    probe.numbered_menu_badge = lambda: BROWSER_MENU_BADGES[2]
+
+    def wait(stage, ready, **_):
+        if value := ready():
+            return value
+        raise TimeLimit(stage)
+
+    probe.wait = wait
+    with pytest.raises(TimeLimit, match="Browser menu row 2"):
+        probe.select_numbered_address_row()
+
+    assert events == ["down"]
+    assert probe.row["browser_menu_verified_rows"] == [1]
 
 
 def test_browser_options_match_action_and_use_nested_selection(campaign):

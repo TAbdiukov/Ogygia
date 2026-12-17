@@ -48,6 +48,15 @@ BROWSER_PAINT = 0x03E7C0E2
 PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
 IR_NOTICES = {556, 558}
 WAP_ITEM, HOMEPAGE_ROW = 148, 0
+# Browser menu resource 0x500A orders device:home through internal:send-link
+# before internal:goto-url. These are the first six badge glyphs in L3 v3.
+BROWSER_MENU_BADGES = (
+    (2, 3, 2, 2, 2), (3, 4, 4, 2, 7), (3, 4, 2, 4, 3),
+    (4, 6, 5, 7, 4), (7, 1, 3, 4, 3), (7, 1, 7, 5, 7),
+)
+BROWSER_MENU_START_SHA256 = "310df26c9bbe6f8fd95e8339a3dd6fc50c1370038a3e12dd70dfdf31992d5fec"
+MENU_ACTION_EPOCHS = 8192
+PINK = b"\xff\x9a\x9c"
 
 
 def active_view(memory):
@@ -94,12 +103,41 @@ def gprs_lcd_selection(projection):
     exit_pixel, menu_pixel = (y * stride + 117 * 3 for y in (114, 132))
     exit_color = rgb[exit_pixel:exit_pixel + 3]
     menu_color = rgb[menu_pixel:menu_pixel + 3]
-    pink, red = b"\xff\x9a\x9c", b"\xff\x00\x00"
-    if (exit_color, menu_color) == (pink, red):
+    red = b"\xff\x00\x00"
+    if (exit_color, menu_color) == (PINK, red):
         return "exit"
-    if (exit_color, menu_color) == (red, pink):
+    if (exit_color, menu_color) == (red, PINK):
         return "browser-menu"
     return None
+
+
+def browser_menu_badge(projection, *, at_start=False):
+    """Read the glyph on the highlighted blue badge, even when the list scrolls."""
+    if not projection["available"] or (projection["width"], projection["height"]) != (128, 160):
+        return None
+    rgb = projection["rgb"]
+    stride = 128 * 3
+    if at_start:
+        # Menu heading and its six visible rows from C2_ACTIVE_WAP_L3_v3.
+        # The status bar, scrollbar and softkey labels are outside this crop.
+        crop = b"".join(rgb[y * stride:y * stride + 121 * 3] for y in range(14, 142))
+        if digest(crop) != BROWSER_MENU_START_SHA256:
+            return None
+    blue, white = b"\x00\x00\xf7", b"\xff\xff\xf7"
+    badges = []
+    for y in range(14, 143 - 8):
+        start = y * stride
+        if (rgb[start + 4 * stride + 6:start + 4 * stride + 9] == PINK
+                and rgb[start + 18:start + 39] == blue * 7
+                and rgb[start + 8 * stride + 18:start + 8 * stride + 39] == blue * 7):
+            rows = []
+            for line in range(y + 2, y + 7):
+                pixels = line * stride + 8 * 3
+                rows.append(sum(1 << bit for bit in range(3)
+                                if rgb[pixels + bit * 3:pixels + bit * 3 + 3] == white))
+            if any(rows):
+                badges.append(tuple(rows))
+    return badges[0] if len(badges) == 1 else None
 
 
 def outcome(row, path):
@@ -458,12 +496,39 @@ class WapNavigation(Navigation):
             return gprs_lcd_selection(self.m.board.lcd.projection())
         return None
 
+    def numbered_menu_badge(self, *, at_start=False):
+        if self.row.get("options_handler_reached") and self.view_id() == 1:
+            return browser_menu_badge(self.m.board.lcd.projection(), at_start=at_start)
+        return None
+
+    def options_menu(self):
+        if self.numbered_menu_badge(at_start=True) == BROWSER_MENU_BADGES[0]:
+            return "numbered", None
+        if position := self.go_to_url_position():
+            return "tags", position
+        return None
+
     def browser_address_menu(self):
         if selection := self.gprs_menu_selection():
             return "gprs", selection
-        if position := self.go_to_url_position():
-            return "options", position
-        return None
+        return self.options_menu()
+
+    def next_numbered_menu_badge(self):
+        badge = self.numbered_menu_badge()
+        return badge if badge and badge not in BROWSER_MENU_BADGES else None
+
+    def select_numbered_address_row(self):
+        # The six visible v3 rows match the first six onpick actions in 0x500A.
+        # Watch each highlight before moving to the immediately following row.
+        self.row["browser_menu_verified_rows"] = [1]
+        for number, badge in enumerate(BROWSER_MENU_BADGES[1:], start=2):
+            self.press("down")
+            self.wait(f"Browser menu row {number}", lambda: self.numbered_menu_badge() == badge,
+                      sample=16, epochs=MENU_ACTION_EPOCHS)
+            self.row["browser_menu_verified_rows"].append(number)
+        self.press("down")
+        self.row["go_to_url_candidate_badge"] = self.wait(
+            "Browser menu row after Send", self.next_numbered_menu_badge, sample=16, epochs=MENU_ACTION_EPOCHS)
 
     def open_browser_editor(self):
         if self.gprs_menu_selection() is None:
@@ -479,22 +544,31 @@ class WapNavigation(Navigation):
             self.capture("gprs-browser-menu-selected")
             self.press("left_soft")
             self.row["selected_gprs_menu_option"] = "browser-menu"
-            position = self.wait("Go To URL row after GPRS Browser menu", self.go_to_url_position, sample=16)
+            source, position = self.wait("Browser menu after GPRS error", self.options_menu,
+                                         sample=16, epochs=MENU_ACTION_EPOCHS)
         self.capture("browser-options")
+        if source == "numbered":
+            self.select_numbered_address_row()
+        else:
+            self.select_tag_address_row(position)
+        self.capture("go-to-url-selected")
+        self.press("left_soft" if source == "numbered" else "select")
+        self.wait("native Go To URL handler", lambda: self.row.get("go_to_url_handler_reached"),
+                  sample=16, epochs=MENU_ACTION_EPOCHS)
+        self.row["selected_browser_option"] = GO_TO_URL
+        self.wait("browser Go To URL editor", self.editor, sample=16)
+        self.capture("address-editor")
+
+    def select_tag_address_row(self, position):
         for _ in range(20):
             selected, target, open_list = position
             if selected == target and not open_list:
-                break
+                return
             self.press("select" if open_list else "down" if selected < target else "up")
             previous = position
             position = self.wait("browser option selection change",
                                  lambda: self.changed_option_position(previous), sample=8)
-        else:
-            raise RuntimeError("Browser Go To URL row was not reached")
-        self.row["selected_browser_option"] = GO_TO_URL
-        self.press("select")
-        self.wait("browser Go To URL editor", self.editor, sample=16)
-        self.capture("address-editor")
+        raise RuntimeError("Browser Go To URL row was not reached")
 
     def changed_option_position(self, previous):
         current = self.go_to_url_position()

@@ -245,12 +245,13 @@ compilation and class-16 dispatch. The corrected retry completed
 without the previous unmapped read. Both the C2 and ROM control
 captures changed from the Tools menu to the same infrared activation
 warning. The readiness retry dismissed the warning, observed native
-browser readiness and reached the GPRS-unavailable screen with a Browser
-menu entry. Both cases stopped there before Go To URL and submission.
+browser readiness and reached the GPRS-unavailable screen. The next
+keypad retry opened Browser menu in both cases. The probe timed out
+looking for Go To URL while the menu was open, before either submission.
 Foreground rendering, rejection and Java dispatch remain untested for
 both local URLs on that route.
 [Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
-and [readiness retry](openwave-jar-guest-save.md#active-wap-readiness-retry).
+and [Browser menu retry](openwave-jar-guest-save.md#active-wap-browser-menu-retry).
 
 ### Lookup limits
 

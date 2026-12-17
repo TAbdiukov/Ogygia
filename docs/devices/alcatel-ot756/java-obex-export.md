@@ -1125,12 +1125,13 @@ retry passed the former unmapped-read site and ended on the infrared
 activation warning in both cases. The first keypad run dismissed the
 warning and timed out on the Openwave splash. The readiness retry confirmed
 the native initialization reply and GUI readiness before WAP. It reached
-the same GPRS-unavailable screen with a Browser menu entry in both cases
-and stopped before Go To URL. **Unknown.** Rendering, rejection and Java
-dispatch through the active browser remain untested for both URLs. Optical
-IrDA and limits beyond the tested C7 size also remain open.
+the same GPRS-unavailable screen in both cases. The next keypad retry
+opened Browser menu and stopped before Go To URL. **Unknown.** Rendering,
+rejection and Java dispatch through the active browser remain untested
+for both URLs. Optical IrDA and limits beyond the tested C7 size also
+remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
-and [readiness retry](openwave-jar-guest-save.md#active-wap-readiness-retry).
+and [Browser menu retry](openwave-jar-guest-save.md#active-wap-browser-menu-retry).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final

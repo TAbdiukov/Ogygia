@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. | The relative URL missed under `/SDM/HTML`. The readiness retry passed Openwave startup and reached the same GPRS-unavailable screen in both cases. It stopped before Go To URL or either submission. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** Check whether Browser menu on the error screen opens Go To URL. The display gate still needs a visible factory control and a submitted C2 URL. [Readiness retry](#active-wap-readiness-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The GPRS error's Browser menu opened in both keypad cases. | The relative URL missed under `/SDM/HTML`. The keypad probe timed out looking for Go To URL on the open menu before either submission. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Browser menu retry](#active-wap-browser-menu-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2096,10 +2096,35 @@ sets of LCD captures.
 The follow-up probe recognizes the localized GPRS error by its title and
 two LCD rows from the retained retry. It moves Down when Exit is highlighted,
 verifies that Browser menu is highlighted, then presses the left softkey
-labeled Select. It looks for the native internal Go To URL action before
-entering a URL. The new captures are `gprs-unavailable.png` and
-`gprs-browser-menu-selected.png`. The probe still restores `C2/finished.ppst`
-independently for each URL. This keypad path awaits a firmware run.
+labeled Select. The captures are `gprs-unavailable.png` and
+`gprs-browser-menu-selected.png`.
+
+#### Active WAP Browser menu retry
+
+**Confirmed.** `C2_ACTIVE_WAP_L3_v3/navigation-results.json` has SHA-256
+`2fe2228e08cb577cf473b19d04323fb1d4b6626f52f83efb9e61079aae04d22d`.
+Both cases highlighted Browser menu, acknowledged the left softkey and
+visited `0x03F37A90`. The final LCD captures show the numbered Browser
+menu with Home highlighted and rows 1–6 visible. Both final PNGs have
+SHA-256 `28e8b30adf9a959fa9c59c370c26a5cd5afdfcc95fb0bfea24493b169e56d0f9`.
+Both stopped at epoch 132,029 with 47,808 NOR operations and reclaim idle
+after the 40,000-epoch row lookup. Neither reached the Go To URL handler
+or submitted a local URL. Their display, rejection and Java outcomes
+remain unknown.
+
+The stock menu response at `0x03F37B10` loads resource `0x500A`. Its
+`browmenu` card stores the row actions in WML `option onpick` attributes.
+The first six match the visible menu, ending with Send. The next option
+at `0x03FAF50F` names `internal:goto-url`. The previous probe's tag scan
+looked for an anchor or Go target backed by a URL string allocation.
+The v3 receipt establishes that the scan missed the menu. It carries
+no live tag records to isolate the precise failed check.
+
+The revised probe verifies the known menu and follows its highlighted
+number badges through row 6 before moving down to the next row. It
+captures the selected row and requires the native Go To URL handler
+`0x03F36C1C` before it will type the URL. Each case still independently
+restores `C2/finished.ppst`. The revised selection awaits a keypad run.
 
 ## Validation scope
 
