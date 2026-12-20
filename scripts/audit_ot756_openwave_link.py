@@ -28,6 +28,12 @@ from ot756_campaign.receive_campaign import atomic_json
 
 
 SOURCE_URL = "file://a_wap.xhtml"
+ROM_CONTROL_URL = "file://a_default.XHTML"
+# The native URI normalizer treats the two-slash filenames as authorities.
+CANONICAL_URLS = {
+    SOURCE_URL: "file://a_wap.xhtml/",
+    ROM_CONTROL_URL: "file://a_default.xhtml/",
+}
 SOURCE_ROM = slice(0xA37B5F, 0xA382E1)
 REQUEST_QUEUE = 0x03392BA4
 LOCAL_RESPONSE = 0x03EF1900
@@ -36,6 +42,10 @@ EDITOR_CONFIRM_SHA256 = "e92841f9c126c1ded0b00880cb9f7bb980fc2c93ee9283a532d4789
 # The selected XHTML anchor branch retains the tag in R5. The action
 # dispatcher takes its tag in R0 and also accepts anchors and GO actions.
 ACTIVATION_REGISTERS = {0x03EB9490: 5, 0x03EC1778: 0}
+
+
+def matches_browser_url(expected, observed):
+    return observed is not None and observed in (expected, CANONICAL_URLS.get(expected))
 
 
 def link_page(url):
@@ -167,7 +177,7 @@ class LinkNavigation(WapNavigation):
             return None
         tags = unpack(f"<{count}I", self.ram(table[0], count * 4))
         for index, tag in enumerate(tags):
-            if self.anchor_url(tag) == self.row["url"]:
+            if matches_browser_url(self.row["url"], self.anchor_url(tag)):
                 return selected, index, tag
         return None
 
@@ -176,7 +186,8 @@ class LinkNavigation(WapNavigation):
             return
         tag = self.browser_allocation(self.link_tag, 28)
         register = ACTIVATION_REGISTERS[address]
-        if tag and self.m.cpu.reg(register) == tag[0] and self.anchor_url(self.link_tag) == self.row["url"]:
+        if (tag and self.m.cpu.reg(register) == tag[0]
+                and matches_browser_url(self.row["url"], self.anchor_url(self.link_tag))):
             self.row["anchor_activation_epoch"] = self.state["quanta"]
             self.row["anchor_activation_site"] = f"0x{address:08X}"
             self.row["submitted"] = self.submitting = True
@@ -268,12 +279,15 @@ class LinkNavigation(WapNavigation):
         queue = self.browser_allocation(self.word(REQUEST_QUEUE), 4)
         request = self.word(queue[0]) if queue else 0
         record = self.browser_allocation(request, 0x50)
-        source = self.browser_allocation(self.word(record[0] + 4), len(SOURCE_URL) + 1) if record else None
-        if not source or self.read_string(source[0]) != SOURCE_URL:
-            raise ValueError("The queued request has a different fixture URL")
+        source = self.browser_allocation(self.word(record[0] + 4), 1) if record else None
+        raw = self.ram(source[0], min(source[1], 100)) if source else b""
+        text, terminator, _ = raw.partition(b"\0")
+        queued_url = text.decode("ascii", "replace") if terminator else None
+        self.row["fixture"].update(queued_epoch=self.state["quanta"], queued_url=queued_url)
+        if not matches_browser_url(SOURCE_URL, queued_url):
+            raise ValueError(f"The queued fixture URL is {queued_url!r}, expected {CANONICAL_URLS[SOURCE_URL]!r}")
         self.fixture_request = request
         self.fixture_payload = page
-        self.row["fixture"]["queued_epoch"] = self.state["quanta"]
         self.invoke_navigation(0x03EF15A4)
 
     def install_page(self, page):
@@ -348,7 +362,8 @@ def link_outcome(row, path):
     if row.get("go_to_url_reentered") or "anchor_activation_epoch" not in row:
         return "inconclusive"
     result = outcome(row, path)
-    if result == "inconclusive" and any(error["url"] == row["url"] for error in row["local_errors"]):
+    if result == "inconclusive" and any(matches_browser_url(row["url"], error["url"])
+                                        for error in row["local_errors"]):
         return "rejected"
     if result in ("rendered", "compiled-display-unverified") and not row.get("target_body_matches"):
         return "inconclusive"
@@ -378,11 +393,12 @@ def main(argv=None):
     handoff, archive = validate_handoff(snapshot, image)
     resume_sha = validate_link_checkpoint(retained, image, handoff, archive, resume_stage)
     original_source = image[SOURCE_ROM]
-    cases = (("rom-control", "file://a_default.XHTML", CONTROL, image[0xA17DEB:0xA189D3]),
+    cases = (("rom-control", ROM_CONTROL_URL, CONTROL, image[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
     pages = {name: pad_link_page(link_page(url), original_source) for name, url, _, _ in cases}
     plan = dict(lineage="L3", route="original XHTML anchor, activated by handset Select",
                 fixture_source=SOURCE_URL, fixture_delivery="stock local worker with a one-shot compiler fixture",
+                fixture_canonical_url=CANONICAL_URLS[SOURCE_URL],
                 fixture_original_sha256=digest(original_source),
                 resume_stage=resume_stage, resume_checkpoint_sha256=resume_sha,
                 checkpoint_sha256=handoff["finished_snapshot_sha256"],

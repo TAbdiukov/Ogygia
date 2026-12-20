@@ -292,9 +292,28 @@ must match byte for byte before substitution. The script checks the
 matching compiled-document dispatch and confirms the link in the active
 document before pressing the stock Select key. It records the source
 response, parser and dispatch separately from target opens, exact target
-parser input, LCD paint, rejection and Java visits. The new path remains
-unrun. Use `--resume-form` with `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION`
-to skip the modal editor, or add `--plan` to check the inputs offline.
+parser input, LCD paint, rejection and Java visits.
+
+**Local-worker retry inconclusive under L3.** In
+`C2_ACTIVE_WAP_L3_LINK_LOCAL_2`, both cases ended inline editing and
+queued one request. The host URL check stopped each case at epoch
+197,870, before the local worker ran. The foreground document, final
+LCD and pixel count still matched the Go To URL form. Neither link was
+selected and no Java boundary was recorded. The retry receipt
+`navigation-results.json` has SHA-256
+`cdc1419aa720abeba2ad9d75acaf12e09875caaa45214ce7464cecdca45fba0d`.
+
+The earlier `native-calls-v2/short-browser-names.json` receipt records
+`file://a_wap.xhtml/` as the canonical URL and a successful read of the
+1,922-byte help page. The queue path calls the same native URL normalizer
+at `0x03F33C90` before enqueueing. That explains the mismatch with the
+probe's comparison against `file://a_wap.xhtml`. The failed receipt did
+not capture the queued string. The probe now records it and accepts the
+two exact spellings of that source. It also recognizes the documented
+`file://a_default.xhtml/` spelling when attributing a ROM-control link or
+error. The corrected route remains unrun. Use `--resume-form` with
+`C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to skip the modal editor, or add
+`--plan` to check the inputs offline.
 
 ### Lookup limits
 

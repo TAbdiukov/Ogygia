@@ -912,6 +912,59 @@ def test_local_link_outcome_requires_native_activation_and_matching_target(campa
     assert link_outcome(row, TARGET) == "java-path-reached"
 
 
+def test_local_link_rejection_matches_the_canonical_rom_control(campaign):
+    from audit_ot756_openwave_link import CONTROL, ROM_CONTROL_URL, link_outcome
+
+    row = dict(url=ROM_CONTROL_URL, opens=[], dispatch_rejections=[], dispatch=[], presentation=[],
+               submitted=True, anchor_activation_epoch=1, local_errors=[{"url": "file://a_wap.xhtml/"}])
+    assert link_outcome(row, CONTROL) == "inconclusive"
+    row["local_errors"] = [{"url": "file://a_default.xhtml/"}]
+    assert link_outcome(row, CONTROL) == "rejected"
+
+
+@pytest.mark.parametrize(("raw_url", "accepted"), [
+    (b"file://a_wap.xhtml/\0", True),
+    (b"file://a_wap.xhtml\0", True),
+    (b"file://a_default.xhtml/\0", False),
+    (b"file://a_wap.xhtml//\0", False),
+    (b"file://a_wap.xhtml/", False),
+])
+def test_local_link_validates_the_queued_fixture_before_running_the_worker(campaign, raw_url, accepted):
+    from audit_ot756_openwave_link import REQUEST_QUEUE, SOURCE_URL, LinkNavigation
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    probe.row = {"fixture": {}}
+    probe.state = {"quanta": 50}
+    probe.scratch = 0x1000
+    probe.fixture_request = None
+    probe.fixture_payload = None
+    calls = []
+    writes = []
+    probe.m = SimpleNamespace(write=lambda address, data: writes.append((address, data)))
+    counts = iter((b"\0\0", b"\x01\0"))
+    probe.ram = lambda address, size: next(counts) if address == REQUEST_QUEUE + 4 else raw_url[:size]
+    probe.word = {REQUEST_QUEUE: 1, 1000: 2, 2004: 3}.get
+    probe.browser_allocation = lambda handle, _: {1: (1000, 16), 2: (2000, 100), 3: (3000, len(raw_url))}[handle]
+
+    def invoke(address, *args):
+        calls.append((address, args))
+        return {0x03EC66E8: 100, 0x03ED2A10: 101}.get(address)
+
+    probe.invoke_navigation = invoke
+    if accepted:
+        probe.deliver_page(b"fixture")
+        assert calls[-1] == (0x03EF15A4, ())
+        assert probe.fixture_request == 2
+        assert probe.fixture_payload == b"fixture"
+    else:
+        with pytest.raises(ValueError, match="queued fixture URL"):
+            probe.deliver_page(b"fixture")
+        assert calls[-1] == (0x03EFBC60, (100, 6, 101))
+        assert probe.fixture_request is None
+    assert writes == [(0x1500, SOURCE_URL.encode("ascii") + b"\0")]
+    assert probe.row["fixture"]["queued_url"] == (raw_url[:-1].decode() if raw_url.endswith(b"\0") else None)
+
+
 def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
     from audit_ot756_openwave_link import DISPATCH, LOCAL_RESPONSE, PARSER, LinkNavigation, pad_link_page
 
