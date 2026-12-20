@@ -361,6 +361,7 @@ def test_wap_keeps_partial_case_receipt_on_interrupt(campaign, monkeypatch, tmp_
 
     firmware = tmp_path / "firmware.bin"
     firmware.write_bytes(b"")
+    monkeypatch.setenv("OT756_FIRMWARE", str(firmware))
     out = tmp_path / "run"
     monkeypatch.setattr(wap, "validate_image", lambda image: None)
     monkeypatch.setattr(wap, "validate_handoff", lambda snapshot, image: ({"finished_snapshot_sha256": "test"}, b""))
@@ -531,13 +532,65 @@ def test_wap_selects_gprs_browser_menu_before_go_to_url(campaign, initial):
     assert probe.row["address_form_seen"]
 
 
+@pytest.mark.parametrize("form_seen, active", [(False, True), (True, False), (True, True)])
+def test_wap_recognizes_native_go_to_url_field_after_browser_edit(campaign, monkeypatch, form_seen, active):
+    import audit_ot756_openwave_wap as wap
+
+    probe = wap.WapNavigation.__new__(wap.WapNavigation)
+    probe.row = {"address_form_seen": form_seen, "browser_edit_events": [{"active": active}]}
+    data = b"\x80" + "http://".encode("utf-16-be")
+    probe.m = SimpleNamespace(read=lambda address, size: data[:size])
+    target = dict(kind="native_editor", view=481, id=109, cursor=7, count=len(data), buffer=0x03005000)
+    monkeypatch.setattr(wap, "focused_text_target", lambda machine: target)
+
+    if form_seen and active:
+        assert probe.editor() == ("http://", 7, 7)
+        assert probe.row["address_editor_kind"] == "native_editor"
+        assert probe.row["address_editor_view"] == 481
+        target["id"] = 110
+    assert probe.editor() is None
+
+
+def test_wap_waits_for_the_last_native_character_and_reports_a_changed_url(campaign, monkeypatch):
+    import audit_ot756_openwave_wap as wap
+
+    probe = wap.WapNavigation.__new__(wap.WapNavigation)
+    url = "file:" + wap.TARGET
+    probe.row = {"url": url}
+    probe.m = object()
+    probe.open_browser_editor = lambda: None
+    probe.editor = lambda: ("", 0, 0)
+    probe.editor_text = lambda: url[:-1]
+    typing = SimpleNamespace(pending=[], busy=False, browser_outstanding=True, counts={"native_rejected": 1})
+    typing.set_enabled = lambda enabled: None
+    typing.close = lambda disposing: None
+
+    def queue_text(text):
+        assert text == url
+        return {"rejected": []}
+
+    def wait(_stage, ready, **_):
+        assert not ready()
+        typing.browser_outstanding = None
+        return ready()
+
+    typing.queue_text = queue_text
+    probe.wait = wait
+    monkeypatch.setattr(wap, "NativeTextInput", lambda machine: typing)
+    with pytest.raises(RuntimeError, match="did not retain the exact typed URL"):
+        probe.enter_address()
+    assert probe.row["address_text_after_typing"] == url[:-1]
+    assert probe.row["typing"] == {"native_rejected": 1}
+
+
 @pytest.mark.parametrize("after_edit", ["edit", "confirm", "submitted"])
-def test_wap_accepts_exact_submission_and_confirms_form_if_needed(campaign, after_edit):
+@pytest.mark.parametrize("editor_kind, editor_view", [("native_browser", 1), ("native_editor", 481)])
+def test_wap_accepts_exact_submission_and_confirms_form_if_needed(campaign, after_edit, editor_kind, editor_view):
     from audit_ot756_openwave_wap import TARGET, WapNavigation
 
     probe = WapNavigation.__new__(WapNavigation)
     url = "file:" + TARGET
-    probe.row = dict(url=url, address_form_seen=True, address_editor_kind="native_browser")
+    probe.row = dict(url=url, address_form_seen=True, address_editor_kind=editor_kind, address_editor_view=editor_view)
     events = []
     form = None
     editing = True

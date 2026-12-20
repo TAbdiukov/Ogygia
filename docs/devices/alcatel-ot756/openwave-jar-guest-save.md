@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. The v6 ROM control reached the Go To URL form and registered the Edit contact. | The relative URL missed under `/SDM/HTML`. V6 hit its wall limit before it observed writable focus. The Go To URL prefix check predicts scheme rejection for both planned inputs. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave URLs returned the exact C2 body. The corrected navigation trace passed the former fault and dispatched the compiled C2 document as class 16. Both v7 retry cases opened the native Go To URL editor. | The relative URL missed under `/SDM/HTML`. The v7 probe was looking for the wrong editor view and stopped before typing. The Go To URL prefix check predicts scheme rejection for both planned inputs. Optical transport, visible rendering and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2.** The display gate still needs a visible factory control and a submitted C2 URL. [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2190,7 +2190,24 @@ epoch budget. The receipt records the start of the editable-field wait,
 and Ctrl+C preserves a partial case receipt. PNG names use capture order
 within each case, for example `01-of-20-restored.png`. The denominator is
 the maximum number of captures on the route. Shorter runs end at their
-last captured step. The live editor response to Edit remains unverified.
+last captured step.
+
+**Confirmed.** `C2_ACTIVE_WAP_L3_v7/navigation-results.json` has SHA-256
+`94507e03778b34ed4e606cfc02a8259388a1af0dbbc9c5e4d3309f00168db9c0`.
+The ROM control activated the Openwave input toggle at epoch 140,259 and
+opened native view 481. Its `12-of-20-after.png` shows the editable
+`http://` draft with the left softkey `Подтв.` (Confirm). The PNG file
+has SHA-256 `627f94864cf5d7643b8991578c7361ae9e4640359f382caa0717c87ed835a8a9`.
+The first C2 case was interrupted during startup. Both cases in
+`C2_ACTIVE_WAP_L3_v7-attempt3` repeated the same editor transition and
+stopped at epoch 168,919 before submitting a URL.
+
+The v7 probe accepted native view 346, which belongs to **WAP → Enter
+address**. The firmware descriptor for view 481 at `0x03E45B28` selects
+the same editor group 5 and style 54, with visible text widget 109. The
+updated probe accepts the focused widget in view 481 after observing the
+Go To URL form and its active edit event. It uses the shared direct
+typing adapter and sends the left softkey to confirm that modal.
 
 ## Validation scope
 

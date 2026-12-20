@@ -29,7 +29,7 @@ def browser():
     state,context,root,view=0x03001000,0x03001800,0x03002000,0x03003000
     for o,v in [(4,state),(8,state),(12,context),(16,root),(20,view)]:put(t.ROOTS+48+o,v)
     for a,v in [(t.BOUND_ROOT,root),(t.BOUND_VIEW,view),(t.BOUND_CONTEXT,context),(t.BOUND_HEADER,state)]:put(a,v)
-    put(state,1,2);put(t.BROWSER_VIEW_INDEX,1)
+    put(state,1,2);put(t.BROWSER_VIEW_INDEX,1,2)
     document=t.BROWSER_VIEWS+612;put(document-0x6C,1,1)
     put(document,table);put(document+4,1,2);put(document+6,0,2)
     put(table_data,tag);put(tag_data,27,1);put(tag_data+24,payload)
@@ -52,6 +52,14 @@ def test_original_browser_focus_uses_own_32bit_handle_cells_and_utf8(browser):
     assert b.data==before and target['owned_extents'] and target['insert_mode']
 
 
+def test_browser_focus_uses_the_view_halfword_without_adjacent_state(browser):
+    browser.put(t.BROWSER_VIEW_INDEX + 2, 1, 2)
+    target = t.focused_text_target(browser.m)
+    assert target is not None and target['content'] == b'http://'
+    assert (t.BROWSER_VIEW_INDEX, 2) in browser.reads
+    assert (t.BROWSER_VIEW_INDEX, 4) not in browser.reads
+
+
 @pytest.mark.parametrize('change',('other-app','background','platform-off','worker-off','not-initialized',
     'overlay','wrapper','binding','active-top','view-index','view-type','selection','tag-type',
     'disabled-tag','short-payload','disabled-payload','disabled-field','foreign-handle','freed','owner','refs','header-extent',
@@ -67,7 +75,7 @@ def test_incompatible_browser_focus_is_refused_without_writes(browser,change):
     elif change=='wrapper':b.put(b.state,556,2)
     elif change=='binding':b.put(t.BOUND_ROOT,b.root+4)
     elif change=='active-top':b.put(t.CURRENT,1,1)
-    elif change=='view-index':b.put(t.BROWSER_VIEW_INDEX,17)
+    elif change=='view-index':b.put(t.BROWSER_VIEW_INDEX,17,2)
     elif change=='view-type':b.put(b.document-0x6C,6,1)
     elif change=='selection':b.put(b.document+6,1,2)
     elif change=='tag-type':b.put(b.tag_data,26,1)

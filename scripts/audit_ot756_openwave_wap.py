@@ -50,6 +50,9 @@ BROWSER_PAINT = 0x03E7C0E2
 PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
 IR_NOTICES = {556, 558}
 WAP_ITEM, HOMEPAGE_ROW = 148, 0
+WAP_ADDRESS_EDITOR = 346
+GO_TO_URL_EDITOR = 481
+ADDRESS_WIDGET = 109
 # Browser menu resource 0x500A orders device:home through internal:send-link
 # before internal:goto-url. The L3 v5 captures identify the seventh badge.
 BROWSER_MENU_BADGES = (
@@ -235,7 +238,7 @@ class WapNavigation(Navigation):
         return view[0] if view else None
 
     def document_view(self):
-        index = self.m.u32(BROWSER_VIEW_INDEX)
+        index = int.from_bytes(self.m.read(BROWSER_VIEW_INDEX, 2), "little")
         if not 1 <= index <= 16:
             return None
         document = BROWSER_VIEWS + 612 * index
@@ -642,13 +645,22 @@ class WapNavigation(Navigation):
         if target["kind"] == "native_browser" and self.row.get("go_to_url_handler_reached"):
             if not target["read_only"]:
                 self.row["address_editor_kind"] = "native_browser"
+                self.row["address_editor_view"] = target["view"]
                 return target["content"].decode("utf-8"), target["cursor"], target["count"]
-        if (target["kind"], target["view"], target["id"]) == ("native_editor", 346, 109):
-            raw = self.m.read(target["buffer"], target["count"])
-            self.row["address_editor_kind"] = "native_editor"
-            value = raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("ascii")
-            return value, target["cursor"], len(value)
-        return None
+        if target["kind"] != "native_editor" or target["id"] != ADDRESS_WIDGET:
+            return None
+        view = target["view"]
+        if view == GO_TO_URL_EDITOR:
+            toggles = self.row.get("browser_edit_events", [])
+            if not (self.row.get("address_form_seen") and toggles and toggles[-1]["active"]):
+                return None
+        elif view != WAP_ADDRESS_EDITOR:
+            return None
+        raw = self.m.read(target["buffer"], target["count"])
+        self.row["address_editor_kind"] = "native_editor"
+        self.row["address_editor_view"] = view
+        value = raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("ascii")
+        return value, target["cursor"], len(value)
 
     def editor_text(self):
         field = self.editor()
@@ -673,13 +685,25 @@ class WapNavigation(Navigation):
             self.wait("clear address prefill", lambda: self.editor_text() == prefix[:size], sample=16)
         url = self.row["url"]
         typing = NativeTextInput(self.m)
+
+        def entered_exact_url():
+            if typing.pending or typing.busy or typing.browser_outstanding is not None:
+                return False
+            text = self.editor_text()
+            if text != url:
+                self.row["address_text_after_typing"] = text
+                raise RuntimeError("The native editor did not retain the exact typed URL")
+            return True
+
         try:
             typing.set_enabled(True)
             entry = typing.queue_text(url)
             if entry["rejected"]:
                 raise ValueError(f"Address input refused: {entry['rejected']}")
-            self.wait("type exact local URL", lambda: not typing.pending and not typing.busy
-                      and self.editor_text() == url, typing=typing, sample=16)
+            while not entered_exact_url():
+                completed = typing.counts.get("completed", 0)
+                self.wait("type exact local URL", lambda: entered_exact_url()
+                          or typing.counts.get("completed", 0) > completed, typing=typing, sample=16)
         finally:
             self.row["typing"] = dict(typing.counts)
             typing.close(disposing=typing.busy)
@@ -703,7 +727,11 @@ class WapNavigation(Navigation):
 
     def submit_address(self):
         self.submitting = True
-        self.press("left_soft" if self.row["address_editor_kind"] == "native_browser" else "select")
+        # The Go To URL modal shows Confirm on the left. The handset WAP
+        # address editor uses the established center Select route.
+        left_soft_confirm = (self.row["address_editor_kind"] == "native_browser"
+                             or self.row.get("address_editor_view") == GO_TO_URL_EDITOR)
+        self.press("left_soft" if left_soft_confirm else "select")
         if self.row.get("address_form_seen"):
             state = self.wait("Go To URL submission or return to form", self.address_after_edit,
                               sample=16, epochs=BROWSER_COMMAND_EPOCHS)
@@ -761,7 +789,8 @@ def main(argv=None):
              ("c2", "file:" + TARGET, TARGET, archive))
     plan = dict(lineage="L3",
                 route="infrared dismissal / native browser ready / WAP / Homepage / "
-                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL / Edit / OK",
+                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL / "
+                      "Edit / direct typing / Confirm / OK if needed",
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 browser_command_stage_epochs=BROWSER_COMMAND_EPOCHS,

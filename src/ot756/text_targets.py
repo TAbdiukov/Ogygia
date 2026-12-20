@@ -209,7 +209,8 @@ def _browser_document_target(machine):
             _ram(machine,data,capacity,4)
             read(data,minimum)
             return data,capacity,(flags>>8)&255
-        index = u(BROWSER_VIEW_INDEX)
+        # Openwave loads this halfword separately from the adjacent state.
+        index = u(BROWSER_VIEW_INDEX, 2)
         if not 1 <= index <= 16:
             return None
         document = BROWSER_VIEWS + 612*index

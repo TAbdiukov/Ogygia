@@ -116,8 +116,15 @@ The host verifies the active browser, focused DOM input, native heap owners,
 text class `0x03FBF238` and original callback for modes 0 through 4.
 It keeps one outstanding character until native progress. An accepted
 event remains in the guest when host typing is cancelled or detached.
-Coverage for this queue is controlled ABI validation. The Enter address
-results use the separate native wide editor above.
+The active document index at `0x033952E0` is a halfword. The Openwave
+event consumer at `0x03EC266E` and its document consumers read two bytes.
+On a retained Go To URL form, the four bytes there were `01 00 01 00`.
+Reading the adjacent state as part of the index hid the focused input.
+The corrected probe recognized the inline `http://` field and posted `f`
+through the native queue. The idle browser did not consume it during the
+short check. A handset Right contact made it consume `f` and also inserted
+a space, so that sequence did not establish exact inline typing. The
+native wide editor uses a different input path.
 
 ## Regression coverage
 
