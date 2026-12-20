@@ -245,13 +245,34 @@ compilation and class-16 dispatch. The corrected retry completed
 without the previous unmapped read. Both the C2 and ROM control
 captures changed from the Tools menu to the same infrared activation
 warning. The readiness retry dismissed the warning, observed native
-browser readiness and reached the GPRS-unavailable screen. The next
-keypad retry opened Browser menu in both cases. The probe timed out
-looking for Go To URL while the menu was open, before either submission.
-Foreground rendering, rejection and Java dispatch remain untested for
-both local URLs on that route.
-[Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
-and [Browser menu retry](openwave-jar-guest-save.md#active-wap-browser-menu-retry).
+browser readiness and reached the GPRS-unavailable screen. A later
+keypad run opened the Go To URL editor. Both exact URLs subsequently
+reached its scheme rejection before a target open, document dispatch or
+Java boundary. [Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
+and [full editor-checkpoint retry](openwave-jar-guest-save.md#full-editor-checkpoint-retry).
+
+### Local links and bookmarks
+
+**Confirmed from ROM.** Stock HTML contains an anchor to
+`file://a_default.xhtml` at mapped address `0x03A0A6E6`. The browser
+gets the selected document tag at `0x03EB93C0`. An XHTML anchor
+(tag `0x0A`) takes the `0x03EB9490` branch, and `0x03EBFA58`
+resolves the anchor's href. The stock bookmark markup at `0x03FB4BCC`
+includes the selected entry's `href`. Whether the bookmark editor
+accepts these two `file:` URLs remains unknown.
+
+**Pending L3 run.** The
+[local-link probe](../../../scripts/audit_ot756_openwave_link.py)
+restores independent copies of the retained Openwave editor checkpoint,
+leaves the existing form without submitting it, and supplies a one-link
+XHTML page at the native browser response boundary. The stock handset Select
+key activates the link to `file://a_default.XHTML` or
+`file:/UD/HTML/FX.XHTML`. The fixture supplies only the link page. The
+original browser must resolve and read the target itself. The receipt
+records native anchor activation, target opens and exact parser input,
+dispatch, target LCD paint or rejection, and any Java boundary. It also
+records any reentry into Go To URL. Use `--plan` to verify the retained
+checkpoint and both target hashes offline.
 
 ### Lookup limits
 

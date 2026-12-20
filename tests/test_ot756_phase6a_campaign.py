@@ -850,3 +850,60 @@ def test_browser_options_match_action_and_use_nested_selection(campaign):
     assert probe.option_position(100) == (0, 1, False)
     urls[1100] = "internal:show-url"
     assert probe.option_position(100) is None
+
+
+@pytest.mark.parametrize(("site", "register"), [(0x03EB9490, 5), (0x03EC1778, 0)])
+def test_local_link_activation_matches_the_selected_native_tag(campaign, site, register):
+    from audit_ot756_openwave_link import LinkNavigation
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    address, tag = 0x03008000, 0x03004000
+    probe.row = {"url": "file:/UD/HTML/FX.XHTML"}
+    probe.state = {"quanta": 24}
+    probe.link_tag = tag
+    probe.submitting = False
+    registers = {}
+    probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=registers.get))
+    probe.browser_allocation = lambda handle, _: (address, 28) if handle == tag else None
+    probe.anchor_url = lambda _: probe.row["url"]
+
+    registers[5 if register == 0 else 0] = address
+    probe.observe_link(None, site, 2, None)
+    assert not probe.submitting
+
+    registers.clear()
+    registers[register] = address
+    probe.observe_link(None, site, 2, None)
+    assert probe.submitting and probe.row["submitted"]
+    assert probe.row["anchor_activation_site"] == f"0x{site:08X}"
+    assert probe.row["anchor_activation_epoch"] == 24
+
+
+@pytest.mark.parametrize("url", ["file://a_default.XHTML", "file:/UD/HTML/FX.XHTML"])
+def test_local_link_fixture_keeps_the_exact_href(campaign, url):
+    from xml.etree.ElementTree import fromstring
+
+    from audit_ot756_openwave_link import link_page
+
+    root = fromstring(link_page(url))
+    links = root.findall(".//{http://www.w3.org/1999/xhtml}a")
+    assert [anchor.attrib for anchor in links] == [{"href": url}]
+
+
+def test_local_link_outcome_requires_native_activation_and_matching_target(campaign):
+    from audit_ot756_openwave_link import TARGET, link_outcome
+
+    row = dict(url="file:" + TARGET, opens=[TARGET], dispatch_rejections=[], local_errors=[],
+               presentation=[], submitted=True, matched_browser_paint=True,
+               dispatch=[dict(request=1, status=200, matched_document=True, matched_input=False)])
+    assert link_outcome(row, TARGET) == "inconclusive"
+    row["anchor_activation_epoch"] = 1
+    assert link_outcome(row, TARGET) == "inconclusive"
+    row["target_body_matches"] = True
+    assert link_outcome(row, TARGET) == "rendered"
+    row["go_to_url_reentered"] = True
+    assert link_outcome(row, TARGET) == "inconclusive"
+    row.update(go_to_url_reentered=False, opens=[], dispatch=[], local_errors=[{"url": row["url"]}])
+    assert link_outcome(row, TARGET) == "rejected"
+    row["java_boundary"] = {"routine": "java-archive"}
+    assert link_outcome(row, TARGET) == "java-path-reached"
