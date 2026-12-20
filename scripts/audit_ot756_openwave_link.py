@@ -13,7 +13,9 @@ from zipfile import ZipFile
 from unicorn import UC_HOOK_CODE, UcError
 
 from audit_ot756_openwave_lookup import CONTROL, TARGET, validate_handoff
-from audit_ot756_openwave_render import DISPATCH, JAVA_BOUNDARIES, LOCAL_ERROR, PARSER, PARSER_EXIT, Navigation
+from audit_ot756_openwave_render import (
+    DISPATCH, JAVA_BOUNDARIES, LOCAL_ERROR, PARSER, PARSER_EXIT, PRESENTERS, Navigation,
+)
 from audit_ot756_openwave_wap import (
     BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, GO_TO_URL_EDITOR, MENU_HIGHLIGHT_EPOCHS,
     WapNavigation, active_view, address_form_selection, browser_lifecycle, outcome,
@@ -25,6 +27,7 @@ from ot756.state import dispose
 from ot756.text_input import BOUNDARY, NativeTextInput
 from ot756.text_targets import BROWSER_VIEWS
 from ot756_campaign.receive_campaign import atomic_json
+from phoneemu.savestates import save_state
 
 
 SOURCE_URL = "file://a_wap.xhtml"
@@ -36,7 +39,15 @@ CANONICAL_URLS = {
 }
 SOURCE_ROM = slice(0xA37B5F, 0xA382E1)
 REQUEST_QUEUE = 0x03392BA4
+LOCAL_ENQUEUE = 0x03EF13D4
+LOCAL_WORKER_EVENT = 0x03EF0C56
+LOCAL_WORKER_CONTINUATION = 0x03EF0CD6
 LOCAL_RESPONSE = 0x03EF1900
+COMPILED_ADMISSION_RETURN = 0x03EC7500
+COMPILED_PRESENTER = 0x03F329A4
+PRESENTER_DISCARD = 0x03F329FC
+# The form paints Cancel on the right once inline editing has ended.
+FORM_CANCEL_SHA256 = "aaa183c7b4880f332738549776ac711d6afec692ad8c094796d0a63b393be19a"
 # Crop of the painted Confirm label in modal 481 from the L3 v7 and link captures.
 EDITOR_CONFIRM_SHA256 = "e92841f9c126c1ded0b00880cb9f7bb980fc2c93ee9283a532d478949babf1c1"
 # The selected XHTML anchor branch retains the tag in R5. The action
@@ -60,12 +71,16 @@ def pad_link_page(page, original):
     return page.ljust(len(original), b" ")
 
 
-def editor_confirm_visible(projection):
+def softkey_matches(projection, x0, x1, expected):
     if not projection["available"] or (projection["width"], projection["height"]) != (128, 160):
         return False
     rgb = projection["rgb"]
-    left_label = b"".join(rgb[y * 128 * 3:(y * 128 + 56) * 3] for y in range(143, 160))
-    return digest(left_label) == EDITOR_CONFIRM_SHA256
+    label = b"".join(rgb[(y * 128 + x0) * 3:(y * 128 + x1) * 3] for y in range(143, 160))
+    return digest(label) == expected
+
+
+def editor_confirm_visible(projection):
+    return softkey_matches(projection, 0, 56, EDITOR_CONFIRM_SHA256)
 
 
 def validate_link_checkpoint(directory, firmware, handoff, archive, stage):
@@ -96,13 +111,16 @@ class LinkNavigation(WapNavigation):
         self.fixture_parser_frame = None
         self.row["fixture"] = {}
         self.row["go_to_url_reentered"] = False
-        self.m.uc.hook_add(UC_HOOK_CODE, self.observe_navigation, begin=LOCAL_RESPONSE, end=LOCAL_RESPONSE)
+        for address in (LOCAL_ENQUEUE, LOCAL_WORKER_EVENT, LOCAL_WORKER_CONTINUATION, LOCAL_RESPONSE,
+                        COMPILED_ADMISSION_RETURN, PRESENTER_DISCARD):
+            self.m.uc.hook_add(UC_HOOK_CODE, self.observe_navigation, begin=address, end=address)
         for address in ACTIVATION_REGISTERS:
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_link, begin=address, end=address)
 
     def observe_ui(self, uc, address, width, data):
         if address == BROWSER_GO_TO_URL:
             self.row["go_to_url_reentered"] = True
+            self.row["unexpected_go_to_url_query"] = self.read_string(self.m.cpu.reg(2))
             self.m.pending = ("stop", "unexpected_go_to_url")
             uc.emu_stop()
             return
@@ -116,13 +134,37 @@ class LinkNavigation(WapNavigation):
             if address == PARSER and self.matches_input(self.m.cpu.reg(1)):
                 self.row["target_body_matches"] = True
             super().observe_navigation(uc, address, width, data)
-        elif self.fixture_request is not None:
+        elif self.fixture_request is not None or self.fixture_payload is not None:
             self.observe_fixture(address)
+
+    def fixture_enqueued(self, request):
+        # The firmware has normalized request+4 by the time it calls the
+        # enqueue routine. Bind the fixture before the next browser event.
+        record = self.browser_allocation(request, 0x58)
+        source = self.browser_allocation(self.word(record[0] + 4), 1) if record else None
+        raw = self.ram(source[0], min(source[1], 100)) if source else b""
+        text, terminator, _ = raw.partition(b"\0")
+        url = text.decode("ascii", "replace") if terminator else None
+        fixture = self.row["fixture"]
+        if matches_browser_url(SOURCE_URL, url):
+            self.fixture_request = request
+            fixture.update(queued_epoch=self.state["quanta"], queued_url=url,
+                           request_controller=self.word(record[0] + 0x54))
+        else:
+            fixture["other_queued_url"] = url
 
     def observe_fixture(self, address):
         cpu = self.m.cpu
         fixture = self.row["fixture"]
-        if address == LOCAL_RESPONSE and cpu.reg(0) == self.fixture_request:
+        if address == LOCAL_ENQUEUE and self.fixture_request is None:
+            self.fixture_enqueued(cpu.reg(0))
+        elif self.fixture_request is None:
+            return
+        elif address == LOCAL_WORKER_EVENT:
+            fixture.setdefault("worker_event", dict(epoch=self.state["quanta"], task=self.m.u32(TCB_CURRENT)))
+        elif address == LOCAL_WORKER_CONTINUATION and "worker_event" in fixture:
+            fixture.setdefault("worker_continuation_epoch", self.state["quanta"])
+        elif address == LOCAL_RESPONSE and cpu.reg(0) == self.fixture_request:
             fixture["local_response_epoch"] = self.state["quanta"]
         elif address == LOCAL_ERROR and cpu.reg(0) == self.fixture_request:
             fixture["local_error"] = cpu.reg(1)
@@ -145,10 +187,21 @@ class LinkNavigation(WapNavigation):
                 fixture["parser_return"] = cpu.reg(0)
                 fixture["document_handle"] = self.word(out)
                 self.fixture_parser_frame = None
-        elif address == DISPATCH and (document := fixture.get("document_handle")):
-            request = self.browser_allocation(cpu.reg(0), 0x41)
-            if request and self.word(request[0] + 40) == document:
-                fixture["dispatch"] = dict(status=cpu.reg(1), mime_class=self.ram(request[0] + 60, 1)[0])
+        elif document := fixture.get("document_handle"):
+            if address == DISPATCH:
+                request = self.browser_allocation(cpu.reg(0), 0x58)
+                if request and self.word(request[0] + 40) == document:
+                    fixture["dispatch"] = dict(status=cpu.reg(1), mime_class=self.ram(request[0] + 60, 1)[0])
+            elif address in PRESENTERS and cpu.reg(1) == document:
+                event = dict(routine=PRESENTERS[address], epoch=self.state["quanta"])
+                if address == COMPILED_PRESENTER:
+                    control = self.browser_allocation(cpu.reg(0), 0xE4)
+                    event["controller_display_gate"] = self.word(control[0] + 0xE0) if control else None
+                fixture.setdefault("presentation", []).append(event)
+            elif address == COMPILED_ADMISSION_RETURN and self.word(cpu.reg(13) + 0xA4) == document:
+                fixture["admission_return"] = cpu.reg(0)
+            elif address == PRESENTER_DISCARD and cpu.reg(4) == document:
+                fixture["presenter_discarded"] = True
 
     def anchor_url(self, handle):
         tag = self.browser_allocation(handle, 28)
@@ -238,6 +291,24 @@ class LinkNavigation(WapNavigation):
             sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         self.capture("browser-ready")
 
+    def dismiss_address_form(self):
+        form_document = self.row["browser_document_before_fixture"]
+
+        def cancel_visible():
+            return (self.address_form() in ("edit", "confirm")
+                    and softkey_matches(self.m.board.lcd.projection(), 64, 128, FORM_CANCEL_SHA256))
+
+        def returned_document():
+            document = self.browser_document()
+            return document if document and document != form_document and self.address_form() is None else None
+
+        self.wait("Go To URL Cancel softkey", cancel_visible, sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+        self.press("right_soft")
+        self.row["browser_document_before_fixture"] = self.wait(
+            "Go To URL form dismissed", returned_document, sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+        self.row["address_form_document"] = form_document
+        self.capture("address-form-dismissed")
+
     def receive_boundary(self, guard):
         owner = None
         token = object()
@@ -273,22 +344,12 @@ class LinkNavigation(WapNavigation):
         if not (controller and url):
             raise ValueError("The browser could not allocate the local fixture request")
         # The native browser uses selector 6 for local navigation (03EC2FE2).
-        self.invoke_navigation(0x03EFBC60, controller, 6, url)
-        if self.ram(REQUEST_QUEUE + 4, 2) != b"\x01\x00":
-            raise ValueError("The browser did not queue one local fixture request")
-        queue = self.browser_allocation(self.word(REQUEST_QUEUE), 4)
-        request = self.word(queue[0]) if queue else 0
-        record = self.browser_allocation(request, 0x50)
-        source = self.browser_allocation(self.word(record[0] + 4), 1) if record else None
-        raw = self.ram(source[0], min(source[1], 100)) if source else b""
-        text, terminator, _ = raw.partition(b"\0")
-        queued_url = text.decode("ascii", "replace") if terminator else None
-        self.row["fixture"].update(queued_epoch=self.state["quanta"], queued_url=queued_url)
-        if not matches_browser_url(SOURCE_URL, queued_url):
-            raise ValueError(f"The queued fixture URL is {queued_url!r}, expected {CANONICAL_URLS[SOURCE_URL]!r}")
-        self.fixture_request = request
+        # Let the scheduled event 0x52 call the worker after the GUI frame is restored.
         self.fixture_payload = page
-        self.invoke_navigation(0x03EF15A4)
+        self.invoke_navigation(0x03EFBC60, controller, 6, url)
+        if self.fixture_request is None:
+            observed = self.row["fixture"].get("other_queued_url")
+            raise ValueError(f"No matching local fixture request was enqueued (observed {observed!r})")
 
     def install_page(self, page):
         guard = NativeTextInput(self.m)
@@ -318,8 +379,11 @@ class LinkNavigation(WapNavigation):
         first_nor = self.m.flash.completed_operations
         try:
             self.finish_editor()
+            self.dismiss_address_form()
             self.install_page(page)
             fixture = self.row["fixture"]
+            self.wait("native browser request event 0x52", lambda: fixture.get("worker_event"),
+                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
             self.wait("stock local fixture response",
                       lambda: "local_response_epoch" in fixture or "local_error" in fixture,
                       sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
@@ -333,8 +397,31 @@ class LinkNavigation(WapNavigation):
                                  sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
             if (dispatch["status"], dispatch["mime_class"]) != (200, 16):
                 raise RuntimeError("Openwave did not accept the compiled link fixture")
-            selected, index, tag = self.wait("native XHTML link", self.link_position,
-                                              sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+            self.wait("native browser response continuation", lambda: "worker_continuation_epoch" in fixture,
+                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+
+            def foreground_link():
+                document = self.browser_document()
+                if not document or document == self.row["browser_document_before_fixture"]:
+                    return None
+                if position := self.link_position():
+                    fixture["foreground_document"] = document
+                    return position
+                return None
+
+            try:
+                selected, index, tag = self.wait("compiled fixture in the foreground", foreground_link,
+                                                  sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+            except (RuntimeError, TimeLimit):
+                # Retain the real guest state for offline inspection of the
+                # compiled body and foreground tables after a presentation miss.
+                try:
+                    path = self.args.out / "fixture-presentation.ppst"
+                    save_state(self.m, path)
+                    fixture["presentation_snapshot"] = path.name
+                except (OSError, RuntimeError, ValueError) as error:
+                    fixture["presentation_snapshot_error"] = str(error)
+                raise
             if selected != index:
                 self.press("down" if selected < index else "up")
                 selected, index, tag = self.wait(
@@ -397,7 +484,7 @@ def main(argv=None):
              ("c2", "file:" + TARGET, TARGET, archive))
     pages = {name: pad_link_page(link_page(url), original_source) for name, url, _, _ in cases}
     plan = dict(lineage="L3", route="original XHTML anchor, activated by handset Select",
-                fixture_source=SOURCE_URL, fixture_delivery="stock local worker with a one-shot compiler fixture",
+                fixture_source=SOURCE_URL, fixture_delivery="scheduled stock local worker after cancelling the address form",
                 fixture_canonical_url=CANONICAL_URLS[SOURCE_URL],
                 fixture_original_sha256=digest(original_source),
                 resume_stage=resume_stage, resume_checkpoint_sha256=resume_sha,

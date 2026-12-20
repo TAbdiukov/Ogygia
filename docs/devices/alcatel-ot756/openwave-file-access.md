@@ -311,7 +311,29 @@ probe's comparison against `file://a_wap.xhtml`. The failed receipt did
 not capture the queued string. The probe now records it and accepts the
 two exact spellings of that source. It also recognizes the documented
 `file://a_default.xhtml/` spelling when attributing a ROM-control link or
-error. The corrected route remains unrun. Use `--resume-form` with
+error.
+
+**Fixture compiled under L3, foreground navigation inconclusive.** In
+`C2_ACTIVE_WAP_L3_LINK_LOCAL_3`, both cases queued `file://a_wap.xhtml/`
+at epoch 197,870. The local response arrived at 198,132 and the original
+parser returned class 16 with document handle `0x032FF180`. Dispatch
+reported status 200 and class 16. The active view still referenced
+the original Go To URL tag table `0x032FEB54` at epoch 206,494. The final
+LCD was byte-identical to the browser-ready capture and showed Select
+and Cancel. Neither target opened and no Java boundary was recorded.
+The receipt SHA-256 is
+`d433cef7aa228726ea8884facd16f70b0fb1dd70612f039fd37a0922a0cec649`.
+
+Ending inline editing left the address form active. The probe now presses
+the displayed Cancel softkey and checks that a different document has
+returned before enqueueing. The old direct call to the worker also
+skipped the native event continuation. The revised probe identifies the
+request at `0x03EF13D4`, lets browser event `0x52` call the local worker at
+`0x03EF0C56`, then checks the native continuation at `0x03EF0CD6` and the
+fixture's anchor in the foreground document. It records document admission
+and presenter events and retains the guest state if a compiled fixture
+fails to reach the foreground. The prior run did not capture the exact
+presentation gate. The revised path remains unrun. Use `--resume-form` with
 `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to skip the modal editor, or add
 `--plan` to check the inputs offline.
 

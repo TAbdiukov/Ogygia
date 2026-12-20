@@ -929,8 +929,8 @@ def test_local_link_rejection_matches_the_canonical_rom_control(campaign):
     (b"file://a_wap.xhtml//\0", False),
     (b"file://a_wap.xhtml/", False),
 ])
-def test_local_link_validates_the_queued_fixture_before_running_the_worker(campaign, raw_url, accepted):
-    from audit_ot756_openwave_link import REQUEST_QUEUE, SOURCE_URL, LinkNavigation
+def test_local_link_arms_the_exact_fixture_at_native_enqueue(campaign, raw_url, accepted):
+    from audit_ot756_openwave_link import LOCAL_ENQUEUE, REQUEST_QUEUE, SOURCE_URL, LinkNavigation
 
     probe = LinkNavigation.__new__(LinkNavigation)
     probe.row = {"fixture": {}}
@@ -940,33 +940,39 @@ def test_local_link_validates_the_queued_fixture_before_running_the_worker(campa
     probe.fixture_payload = None
     calls = []
     writes = []
-    probe.m = SimpleNamespace(write=lambda address, data: writes.append((address, data)))
-    counts = iter((b"\0\0", b"\x01\0"))
-    probe.ram = lambda address, size: next(counts) if address == REQUEST_QUEUE + 4 else raw_url[:size]
-    probe.word = {REQUEST_QUEUE: 1, 1000: 2, 2004: 3}.get
-    probe.browser_allocation = lambda handle, _: {1: (1000, 16), 2: (2000, 100), 3: (3000, len(raw_url))}[handle]
+    probe.m = SimpleNamespace(cpu=SimpleNamespace(reg={0: 2}.get),
+                              write=lambda address, data: writes.append((address, data)))
+    probe.ram = lambda address, size: b"\0\0" if address == REQUEST_QUEUE + 4 else raw_url[:size]
+    probe.word = {2004: 3, 2084: 100}.get
+    probe.browser_allocation = lambda handle, _: {2: (2000, 100), 3: (3000, len(raw_url))}[handle]
 
     def invoke(address, *args):
         calls.append((address, args))
+        if address == 0x03EFBC60:
+            assert probe.fixture_payload == b"fixture"
+            probe.observe_fixture(LOCAL_ENQUEUE)
         return {0x03EC66E8: 100, 0x03ED2A10: 101}.get(address)
 
     probe.invoke_navigation = invoke
     if accepted:
         probe.deliver_page(b"fixture")
-        assert calls[-1] == (0x03EF15A4, ())
         assert probe.fixture_request == 2
         assert probe.fixture_payload == b"fixture"
+        assert probe.row["fixture"]["request_controller"] == 100
     else:
-        with pytest.raises(ValueError, match="queued fixture URL"):
+        with pytest.raises(ValueError, match="No matching local fixture request"):
             probe.deliver_page(b"fixture")
-        assert calls[-1] == (0x03EFBC60, (100, 6, 101))
         assert probe.fixture_request is None
+    assert calls == [(0x03EC66E8, ()), (0x03ED2A10, (0x1500,)), (0x03EFBC60, (100, 6, 101))]
     assert writes == [(0x1500, SOURCE_URL.encode("ascii") + b"\0")]
-    assert probe.row["fixture"]["queued_url"] == (raw_url[:-1].decode() if raw_url.endswith(b"\0") else None)
+    field = "queued_url" if accepted else "other_queued_url"
+    assert probe.row["fixture"][field] == (raw_url[:-1].decode() if raw_url.endswith(b"\0") else None)
 
 
 def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
-    from audit_ot756_openwave_link import DISPATCH, LOCAL_RESPONSE, PARSER, LinkNavigation, pad_link_page
+    from audit_ot756_openwave_link import (
+        DISPATCH, LOCAL_RESPONSE, LOCAL_WORKER_CONTINUATION, LOCAL_WORKER_EVENT, PARSER, LinkNavigation, pad_link_page,
+    )
 
     probe = LinkNavigation.__new__(LinkNavigation)
     probe.row = {"fixture": {}}
@@ -980,7 +986,7 @@ def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
     written = []
     probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=registers.get), u32=lambda _: 0x1BBC,
                               write=lambda pointer, data: written.append((pointer, data)))
-    probe.browser_allocation = lambda handle, _: {75: (1000, len(page) + 1), 50: (2000, 80)}.get(handle)
+    probe.browser_allocation = lambda handle, _: {75: (1000, len(page) + 1), 50: (2000, 100)}.get(handle)
     original = b"different XHTML"
     probe.ram = lambda address, _: original if address == 1000 else b"\x10"
     probe.word = {111: 3000, 2040: 3000}.get
@@ -988,6 +994,7 @@ def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
     probe.observe_fixture(LOCAL_RESPONSE)
     probe.observe_fixture(PARSER)
     assert not written
+    probe.observe_fixture(LOCAL_WORKER_EVENT)
     registers[0] = 50
     probe.observe_fixture(LOCAL_RESPONSE)
     probe.observe_fixture(PARSER)
@@ -1001,8 +1008,10 @@ def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
     probe.observe_fixture(0x03EB4B6E)
     registers.update({0: 50, 1: 200})
     probe.observe_fixture(DISPATCH)
-    assert probe.row["fixture"] == dict(local_response_epoch=123, parser_epoch=123, parser_return=16,
-                                        document_handle=3000, dispatch={"status": 200, "mime_class": 16})
+    probe.observe_fixture(LOCAL_WORKER_CONTINUATION)
+    assert probe.row["fixture"] == dict(worker_event={"epoch": 123, "task": 0x1BBC}, local_response_epoch=123,
+                                        parser_epoch=123, parser_return=16, document_handle=3000,
+                                        dispatch={"status": 200, "mime_class": 16}, worker_continuation_epoch=123)
 
 
 @pytest.mark.parametrize(("start", "expected_contacts", "first_capture"), [
@@ -1052,3 +1061,45 @@ def test_local_link_finishes_editing_without_following_form_ok(campaign, monkeyp
     assert captures[0] == first_capture
     assert captures[-1] == "browser-ready"
     assert probe.row["browser_document_before_fixture"] == document
+
+
+def test_local_link_waits_for_cancel_and_another_foreground_document(campaign, monkeypatch):
+    import audit_ot756_openwave_link as link
+
+    probe = link.LinkNavigation.__new__(link.LinkNavigation)
+    form = {"index": 1, "tag_table": 100}
+    previous = {"index": 1, "tag_table": 200}
+    probe.row = {"browser_document_before_fixture": form}
+    probe.m = SimpleNamespace(board=SimpleNamespace(lcd=SimpleNamespace(projection=lambda: {})))
+    probe.address_form = lambda: "confirm"
+    probe.browser_document = lambda: form
+    contacts, captures = [], []
+    probe.press = contacts.append
+    probe.capture = captures.append
+
+    monkeypatch.setattr(link, "softkey_matches", lambda *_: False)
+
+    def wait_for_cancel(stage, ready, **_):
+        assert stage == "Go To URL Cancel softkey" and not ready()
+        raise link.TimeLimit(stage)
+
+    probe.wait = wait_for_cancel
+    with pytest.raises(link.TimeLimit, match="Cancel softkey"):
+        probe.dismiss_address_form()
+    assert not contacts
+
+    def wait(stage, ready, **_):
+        if stage == "Go To URL Cancel softkey":
+            return ready()
+        assert contacts == ["right_soft"]
+        assert ready() is None
+        probe.address_form = lambda: None
+        assert ready() is None
+        probe.browser_document = lambda: previous
+        return ready()
+
+    monkeypatch.setattr(link, "softkey_matches", lambda *_: True)
+    probe.wait = wait
+    probe.dismiss_address_form()
+    assert probe.row == {"address_form_document": form, "browser_document_before_fixture": previous}
+    assert captures == ["address-form-dismissed"]
