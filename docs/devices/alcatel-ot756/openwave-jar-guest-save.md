@@ -1304,7 +1304,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave lookups returned the exact C2 body. The corrected navigation trace dispatched the compiled C2 document as class 16. Active Go To URL passed both exact addresses to the stock scheme check, which rejected them before any file open or Java boundary. | The relative lookup missed under `/SDM/HTML`. Optical transport, visible rendering through another entry point and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2. The active Go To URL route is closed for both tested addresses.** [Go To URL form retry](#active-wap-go-to-url-form-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave lookups returned the exact C2 body. The corrected navigation trace dispatched the compiled C2 document as class 16. The complete editor-checkpoint retry submitted both exact URLs. Stock Go To URL rejected both at the scheme check before target lookup, document dispatch or a Java boundary. | The relative lookup missed under `/SDM/HTML`. Optical transport, visible rendering through another entry point and a collision after preflight remain open. | **Storage, absolute lookup and compiler acceptance verified for C2. The active Go To URL route is closed for both tested addresses.** [Full editor-checkpoint retry](#full-editor-checkpoint-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -2249,13 +2249,38 @@ and took the scheme rejection at `0x03F36CF0`.
 | ROM control | `file://a_default.XHTML` | 176,698 | `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` |
 | C2 | `file:/UD/HTML/FX.XHTML` | 176,443 | `C2_ACTIVE_WAP_L3_C2_SUBMISSION` |
 
-Both `navigation-result.json` receipts record the exact query, zero
-file opens and zero Java boundary visits. The final `04-of-20-after.png`
+Both `navigation-result.json` receipts record the exact query, an empty
+path-open list and zero Java boundary visits. Each also records six
+open calls by native file ID. The final `04-of-20-after.png`
 captures show `Неверный ввод. Попробуйте еще раз.` (Invalid input. Try
 again.) and share RGB SHA-256
 `bf4bc3c1d8b6e5f73a01a3d9a88c11b582cb2c9fa0ef51904bd6c26bd744604f`.
 The two observed scheme rejections complete the audit. The earlier
 direct native loader results establish lookup and compilation separately.
+
+#### Full editor-checkpoint retry
+
+**Confirmed under L3.** The single two-case invocation in
+`C2_ACTIVE_WAP_L3_EDITOR_FINAL` restored independent copies of the same
+editor checkpoint at epoch 140,631. It completed all 22 queued
+characters in each case and recorded each exact submitted URL at
+`internal:goto-url?ok?`. The final receipt is `navigation-results.json`
+with SHA-256
+`db79092102264d9d2bf31716c49c899dbab45b4010607a598c8e389bdda8c24c`.
+
+| Case | Submitted URL | Scheme rejection epoch | Final epoch | Wall seconds |
+| --- | --- | ---: | ---: | ---: |
+| ROM control | `file://a_default.XHTML` | 176,698 | 180,800 | 488.29 |
+| C2 | `file:/UD/HTML/FX.XHTML` | 176,443 | 180,544 | 444.08 |
+
+Both took the rejection at `0x03F36CF0` and recorded zero path opens,
+document dispatches, presentation events and Java boundary visits.
+Each recorded five open calls for ID `0x90A4A420` and one for
+`0x90A4A41A`. The calls carry the same IDs in both cases and supply no
+target path. The two `05-of-20-after.png` captures are byte-identical
+and show the same invalid-input message as the earlier probes. The
+47,808 NOR operations reported in each case are cumulative from the
+original C2 handoff. The editor checkpoint already includes all 47,808.
 
 ## Validation scope
 
