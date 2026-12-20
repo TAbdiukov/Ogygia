@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 from struct import unpack
 from time import perf_counter
 from types import SimpleNamespace
@@ -24,6 +25,8 @@ from ot756.text_targets import (
     ROOTS, focused_text_target,
 )
 from ot756_campaign.receive_campaign import atomic_json
+from ot756_campaign.settle_and_compare import volume_inventory
+from ot756_campaign.storage_cost import snapshot_bank
 
 
 INPUT_ROUTER = 0x03B4C0EC
@@ -53,6 +56,10 @@ WAP_ITEM, HOMEPAGE_ROW = 148, 0
 WAP_ADDRESS_EDITOR = 346
 GO_TO_URL_EDITOR = 481
 ADDRESS_WIDGET = 109
+EDITOR_EVIDENCE = (
+    "go_to_url_handler_reached", "selected_browser_option", "address_form_seen",
+    "browser_edit_events", "address_editor_kind", "address_editor_view",
+)
 # Browser menu resource 0x500A orders device:home through internal:send-link
 # before internal:goto-url. The L3 v5 captures identify the seventh badge.
 BROWSER_MENU_BADGES = (
@@ -184,6 +191,27 @@ def outcome(row, path):
     if matched and path in row["opens"]:
         return "rendered" if row.get("matched_browser_paint") else "compiled-display-unverified"
     return "inconclusive"
+
+
+def validate_editor_checkpoint(directory, firmware, handoff, archive):
+    state = json.loads((directory / "checkpoint.json").read_text(encoding="utf-8"))
+    snapshot = directory / "checkpoint.ppst"
+    editor = state.get("openwave_editor", {})
+    toggles = editor.get("browser_edit_events", [])
+    if (state.get("inputs", {}).get("snapshot") != handoff["finished_snapshot_sha256"]
+            or state.get("checkpoint_sha") != digest(snapshot.read_bytes())
+            or (editor.get("address_editor_kind"), editor.get("address_editor_view"))
+            != ("native_editor", GO_TO_URL_EDITOR)
+            or editor.get("selected_browser_option") != GO_TO_URL
+            or not (editor.get("go_to_url_handler_reached") and editor.get("address_form_seen")
+                    and toggles and toggles[-1].get("active"))):
+        raise ValueError("Editor checkpoint does not match the durable C2 run")
+    _, inventory = volume_inventory(snapshot_bank(firmware, snapshot))
+    stored = inventory["files"].get(TARGET, {})
+    if (stored.get("id"), stored.get("size"), stored.get("sha256")) != (
+            handoff["file_id"], len(archive), digest(archive)):
+        raise ValueError("Editor checkpoint does not contain the exact durable C2 archive")
+    return state["checkpoint_sha"]
 
 
 class WapNavigation(Navigation):
@@ -671,7 +699,6 @@ class WapNavigation(Navigation):
         return field if field and field[0] == text and field[1] > previous else None
 
     def enter_address(self):
-        self.open_browser_editor()
         prefix, cursor, length = self.editor()
         if not prefix.isascii() or len(prefix) > 245:
             raise ValueError("Unexpected in-browser address prefill")
@@ -747,8 +774,19 @@ class WapNavigation(Navigation):
 
     def navigate(self, settle):
         try:
-            self.open_wap()
-            self.open_homepage()
+            if self.args.resume:
+                self.row.update(self.state["openwave_editor"])
+                if self.view_id() != GO_TO_URL_EDITOR or self.editor() is None:
+                    raise ValueError("Restored checkpoint is not at the focused native Go To URL editor")
+                self.row["resumed_editor_sha256"] = self.state["checkpoint_sha"]
+                self.capture("address-editor")
+            else:
+                self.open_wap()
+                self.open_homepage()
+                self.open_browser_editor()
+                if self.row["address_editor_view"] == GO_TO_URL_EDITOR:
+                    self.state["openwave_editor"] = {key: self.row[key] for key in EDITOR_EVIDENCE}
+                    self.checkpoint_now()
             self.enter_address()
             self.submit_address()
             for epoch in range(settle):
@@ -776,6 +814,8 @@ def main(argv=None):
     parser.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     parser.add_argument("--seconds", type=int, help="Optional wall limit per case, in seconds")
     parser.add_argument("--settle-epochs", type=int, default=40000, help="L3 epochs to observe after submission")
+    parser.add_argument("--resume-editor", type=Path,
+                        help="Reuse a saved Go To URL editor case directory from this C2 checkpoint")
     parser.add_argument("--plan", action="store_true", help="Verify the handoff without running firmware")
     args = parser.parse_args(argv)
     if args.firmware is None or args.settle_epochs < 1 or (args.seconds is not None and args.seconds < 1):
@@ -785,12 +825,14 @@ def main(argv=None):
     validate_image(firmware)
     snapshot, out = args.snapshot.resolve(), args.out.resolve()
     receipt, archive = validate_handoff(snapshot, firmware)
+    editor_checkpoint = args.resume_editor.resolve() if args.resume_editor else None
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, firmware[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
     plan = dict(lineage="L3",
-                route="infrared dismissal / native browser ready / WAP / Homepage / "
-                      "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL / "
-                      "Edit / direct typing / Confirm / OK if needed",
+                route=("saved Go To URL editor / direct typing / Confirm / OK if needed"
+                       if editor_checkpoint else "infrared dismissal / native browser ready / WAP / Homepage / "
+                       "GPRS unavailable: Browser menu (otherwise browser Options) / Go To URL / "
+                       "Edit / direct typing / Confirm / OK if needed"),
                 firmware_sha256=digest(firmware), checkpoint_sha256=receipt["finished_snapshot_sha256"],
                 checkpoint_browser=saved_browser_lifecycle(snapshot), startup_stage_epochs=BROWSER_STARTUP_EPOCHS,
                 browser_command_stage_epochs=BROWSER_COMMAND_EPOCHS,
@@ -798,6 +840,8 @@ def main(argv=None):
                 max_screenshot_steps=MAX_SCREENSHOT_STEPS,
                 cases={name: dict(url=url, path=path, body_sha256=digest(body))
                        for name, url, path, body in cases})
+    if editor_checkpoint:
+        plan["editor_checkpoint_sha256"] = validate_editor_checkpoint(editor_checkpoint, firmware, receipt, archive)
     if args.plan:
         print(json.dumps(plan, indent=2))
         return 0
@@ -808,11 +852,16 @@ def main(argv=None):
         row = dict(lineage="L3", case=name, url=url, opens=[], dispatch=[], dispatch_rejections=[],
                    local_errors=[], presentation=[], contacts=[], lcd={}, browser_urls=[])
         options = SimpleNamespace(snapshot=snapshot, out=out / name, case="active-wap", directory="HTML",
-                                  seconds=args.seconds, resume=False, omit_type=True, fast_nor=False,
+                                  seconds=args.seconds, resume=editor_checkpoint is not None,
+                                  omit_type=True, fast_nor=False,
                                   epoch_policy="runtime-default")
         audit = None
         interrupted = False
         try:
+            if editor_checkpoint:
+                options.out.mkdir()
+                for filename in ("checkpoint.ppst", "checkpoint.json"):
+                    copyfile(editor_checkpoint / filename, options.out / filename)
             audit = WapNavigation(options, row, expected)
             audit.navigate(args.settle_epochs)
         except KeyboardInterrupt:
@@ -824,6 +873,13 @@ def main(argv=None):
         finally:
             if audit is not None:
                 dispose(audit.m)
+        if editor_checkpoint is None and (options.out / "checkpoint.json").is_file():
+            try:
+                row["editor_checkpoint_sha256"] = validate_editor_checkpoint(options.out, firmware, receipt, archive)
+            except (OSError, ValueError) as error:
+                row["editor_checkpoint_error"] = str(error)
+            else:
+                editor_checkpoint = options.out
         row["result"] = outcome(row, path)
         results.append(row)
         atomic_json(out / "navigation-results.json", dict(plan, results=results))

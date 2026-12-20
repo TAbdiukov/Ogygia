@@ -2209,6 +2209,22 @@ updated probe accepts the focused widget in view 481 after observing the
 Go To URL form and its active edit event. It uses the shared direct
 typing adapter and sends the left softkey to confirm that modal.
 
+The probe saves `checkpoint.ppst` and `checkpoint.json` in the first
+case directory when view 481 is ready, before clearing the URL. C2 uses
+an independent copy of that editor state, so the two cases share the
+startup work and each begins with the same draft. A later invocation
+can pass that directory as `--resume-editor`. Keep the original
+`C2/finished.ppst` argument and its durable receipt. The probe checks
+the editor checkpoint's recorded C2 source, file ID, length and SHA-256
+before bypassing WAP startup. The older dashboard browser saves had no
+`/UD/HTML/FX.XHTML` in committed NOR.
+
+The C2-derived editor checkpoint had SHA-256
+`1665c8ec39a0d97c4a119d99ee3057aa0fc4ce71fc0cd904b64467291c83c0c6`.
+It was captured at epoch 140,631 with the `http://` draft and cursor at
+zero. A headless restart from the verified checkpoint began directly at
+view 481. Its first LCD capture was `01-of-20-address-editor.png`.
+
 ## Validation scope
 
 For the static pass, set `OT756_FIRMWARE` to the external image and

@@ -376,6 +376,69 @@ def test_wap_keeps_partial_case_receipt_on_interrupt(campaign, monkeypatch, tmp_
     assert result["lcd"]["after"] == {"epoch": 5}
 
 
+@pytest.mark.parametrize("explicit_resume", [False, True])
+def test_wap_reuses_the_verified_editor_checkpoint(campaign, monkeypatch, tmp_path, explicit_resume):
+    import audit_ot756_openwave_wap as wap
+
+    source = tmp_path / "editor"
+    source.mkdir()
+    snapshot = b"editor-archive"
+    archive = b"c2"
+    identity = wap.digest(snapshot)
+    (source / "checkpoint.ppst").write_bytes(snapshot)
+    handoff = {"finished_snapshot_sha256": "c2-snapshot", "file_id": "0x80000678"}
+    editor = dict(address_editor_kind="native_editor", address_editor_view=481,
+                  selected_browser_option=wap.GO_TO_URL, address_form_seen=True,
+                  go_to_url_handler_reached=True, browser_edit_events=[{"active": True}])
+    state = dict(inputs={"snapshot": "c2-snapshot"}, checkpoint_sha=identity, openwave_editor=editor)
+    (source / "checkpoint.json").write_text(json.dumps(state), encoding="utf-8")
+    files = {wap.TARGET: dict(id=handoff["file_id"], size=len(archive), sha256=wap.digest(archive))}
+    monkeypatch.setattr(wap, "snapshot_bank", lambda _firmware, _saved: b"bank")
+    monkeypatch.setattr(wap, "volume_inventory", lambda _bank: (None, {"files": files}))
+    assert wap.validate_editor_checkpoint(source, b"", handoff, archive) == identity
+
+    calls = []
+
+    class ResumedNavigation:
+        def __init__(self, options, row, _expected):
+            self.m = object()
+            calls.append((row["case"], options.resume))
+            if options.resume:
+                assert (options.out / "checkpoint.ppst").read_bytes() == snapshot
+                assert json.loads((options.out / "checkpoint.json").read_text()) == state
+            else:
+                options.out.mkdir()
+                (options.out / "checkpoint.ppst").write_bytes(snapshot)
+                (options.out / "checkpoint.json").write_text(json.dumps(state), encoding="utf-8")
+
+        def navigate(self, _settle):
+            pass
+
+    firmware = tmp_path / "firmware.bin"
+    firmware.write_bytes(b"")
+    monkeypatch.setenv("OT756_FIRMWARE", str(firmware))
+    monkeypatch.setattr(wap, "validate_image", lambda _image: None)
+    monkeypatch.setattr(wap, "validate_handoff", lambda _snapshot, _image: (handoff, archive))
+    monkeypatch.setattr(wap, "saved_browser_lifecycle", lambda _snapshot: {})
+    monkeypatch.setattr(wap, "WapNavigation", ResumedNavigation)
+    monkeypatch.setattr(wap, "dispose", lambda _machine: None)
+    monkeypatch.setattr(wap, "outcome", lambda _row, _path: "rendered")
+
+    out = tmp_path / "run"
+    args = [str(tmp_path / "finished.ppst"), str(out), "--firmware", str(firmware)]
+    if explicit_resume:
+        args.extend(["--resume-editor", str(source)])
+    assert wap.main(args) == 0
+    assert calls == [("rom-control", explicit_resume), ("c2", True)]
+    ledger = json.loads((out / "navigation-results.json").read_text())
+    receipt = ledger if explicit_resume else ledger["results"][0]
+    assert receipt["editor_checkpoint_sha256"] == identity
+
+    files.clear()
+    with pytest.raises(ValueError, match="does not contain the exact durable C2 archive"):
+        wap.validate_editor_checkpoint(source, b"", handoff, archive)
+
+
 def test_wap_waits_for_native_init_reply_before_opening_wap(campaign):
     from audit_ot756_openwave_wap import WapNavigation
 
@@ -558,7 +621,6 @@ def test_wap_waits_for_the_last_native_character_and_reports_a_changed_url(campa
     url = "file:" + wap.TARGET
     probe.row = {"url": url}
     probe.m = object()
-    probe.open_browser_editor = lambda: None
     probe.editor = lambda: ("", 0, 0)
     probe.editor_text = lambda: url[:-1]
     typing = SimpleNamespace(pending=[], busy=False, browser_outstanding=True, counts={"native_rejected": 1})
