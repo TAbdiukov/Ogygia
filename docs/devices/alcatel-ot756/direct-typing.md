@@ -58,11 +58,12 @@ handles stay outside the save-state graph.
 | Basic number editor, view 93, widget 109, mode 9 | Inserting `200` changes `1` to `1200`. A separate idle-field continuation changes `1200` to `12003`. Each unchanged equal-budget control retains its original text. |
 | SMS composer, view 236, widget 109, mode 5 | Inserting `A` and `Ж` yields native bytes `80 00 41 04 16` with byte count 5 and cursor 2. The native display agrees with the buffer. The control stays blank. |
 | Openwave Enter address, view 346, widget 109, mode 5 | The native editor appends `example.invalid` to `http://`, yielding `http://example.invalid`, 45 native bytes and cursor 22. The control retains the prefix and cursor 7. |
+| Openwave Go To URL, view 481, widget 109, mode 5 | Native lowercase mode preserves the exact ROM and C2 URLs, including their uppercase path characters. The confirmed text reaches the stock form's scheme check. [Go To URL evidence](openwave-jar-guest-save.md#active-wap-go-to-url-form-retry). |
 
-These are paired native continuation results with original editor calls,
-IRQs and renderer output. The complete CPU and receive objects are restored
-after each accepted call. General Unicode and arbitrary editor classes remain
-outside the verified routes.
+The number, SMS and Enter address checks use paired native continuations
+with original editor calls, IRQs and renderer output. The complete CPU and
+receive objects are restored after each accepted call. General Unicode and
+arbitrary editor classes remain outside the verified routes.
 
 ## Idle GUI availability and native timer-assisted wake
 

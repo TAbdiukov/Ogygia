@@ -936,6 +936,8 @@ def main(argv=None):
         print(f"[L3 {name}] {row['result']}", flush=True)
         if interrupted:
             return 130
+    if all(row["result"] == "rejected" and row.get("address_scheme_rejection") for row in results):
+        return 0  # Both exact submissions reached a conclusive firmware decision.
     return 0 if results[0]["result"] == "rendered" and results[1]["result"] in {
         "rendered", "rejected", "java-path-reached"} else 2
 

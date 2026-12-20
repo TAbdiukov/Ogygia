@@ -402,6 +402,7 @@ def test_wap_reuses_the_verified_editor_checkpoint(campaign, monkeypatch, tmp_pa
     class ResumedNavigation:
         def __init__(self, options, row, _expected):
             self.m = object()
+            self.row = row
             calls.append((row["case"], options.resume))
             if options.resume:
                 assert (options.out / "checkpoint.ppst").read_bytes() == snapshot
@@ -412,7 +413,8 @@ def test_wap_reuses_the_verified_editor_checkpoint(campaign, monkeypatch, tmp_pa
                 (options.out / "checkpoint.json").write_text(json.dumps(state), encoding="utf-8")
 
         def navigate(self, _settle):
-            pass
+            if explicit_resume:
+                self.row["address_scheme_rejection"] = {"url": self.row["url"]}
 
     firmware = tmp_path / "firmware.bin"
     firmware.write_bytes(b"")
@@ -422,7 +424,8 @@ def test_wap_reuses_the_verified_editor_checkpoint(campaign, monkeypatch, tmp_pa
     monkeypatch.setattr(wap, "saved_browser_lifecycle", lambda _snapshot: {})
     monkeypatch.setattr(wap, "WapNavigation", ResumedNavigation)
     monkeypatch.setattr(wap, "dispose", lambda _machine: None)
-    monkeypatch.setattr(wap, "outcome", lambda _row, _path: "rendered")
+    monkeypatch.setattr(wap, "outcome", lambda row, _path: "rejected" if row.get("address_scheme_rejection")
+                        else "rendered")
 
     out = tmp_path / "run"
     args = [str(tmp_path / "finished.ppst"), str(out), "--firmware", str(firmware)]

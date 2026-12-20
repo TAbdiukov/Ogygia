@@ -1127,10 +1127,15 @@ warning and timed out on the Openwave splash. The readiness retry confirmed
 the native initialization reply and GUI readiness before WAP. It reached
 the same GPRS-unavailable screen in both cases. The v7 retries opened
 the Go To URL form and its native text editor, view 481, in both cases.
-The probe was waiting for view 346 and stopped before typing. **Unknown.**
-Rendering, rejection and Java dispatch through the active browser remain
-untested for both URLs. Optical IrDA and limits beyond the tested C7
-size also remain open.
+The probe was waiting for view 346 and stopped before typing.
+**Confirmed.** The corrected probe used independent copies of the
+C2-derived editor checkpoint. Both exact URLs were entered and submitted.
+The active Go To URL handler rejected the ROM control and C2 at
+`0x03F36CF0` before any file open or Java boundary visit. The LCD showed
+the same invalid-input message in both cases. This closes the active
+Go To URL route for the two tested addresses. **Unknown.** Visible
+rendering through another entry point, optical IrDA and limits beyond
+the tested C7 size remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
 and [Go To URL form retry](openwave-jar-guest-save.md#active-wap-go-to-url-form-retry).
 
