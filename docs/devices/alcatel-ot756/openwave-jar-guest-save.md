@@ -2225,6 +2225,22 @@ It was captured at epoch 140,631 with the `http://` draft and cursor at
 zero. A headless restart from the verified checkpoint began directly at
 view 481. Its first LCD capture was `01-of-20-address-editor.png`.
 
+In the default automatic capitals mode, all 22 direct typing calls
+completed, but the native buffer began `File:`. The native editor state
+at offset `0x11` went from 1 to 2 to 3 on two `#` contacts. At 3, a
+focused run preserved both a leading lowercase `f` and an explicitly
+entered uppercase `X`. The probe selects this mode before queuing the
+exact URL. [OT-756 user manual](https://manualzz.com/doc/9548801/alcatel-one-touch-756-owner-manual).
+
+After the mode change, all 22 characters of each URL reached the exact
+native buffer. The last redraw can momentarily unbind the editor. The
+probe waits for it to become readable before comparing the finished
+draft. Confirm copies the URL into Openwave's inline field, which still
+shows `Конец` (End). The left softkey ends that edit and selects the form
+button. On the wrapped address, the two-line field shifts the button down
+and adds a scrollbar. The probe now verifies the heading outside the
+scrollbar and the `Выбор` (Select) softkey before activating the button.
+
 ## Validation scope
 
 For the static pass, set `OT756_FIRMWARE` to the external image and

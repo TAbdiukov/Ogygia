@@ -614,6 +614,33 @@ def test_wap_recognizes_native_go_to_url_field_after_browser_edit(campaign, monk
     assert probe.editor() is None
 
 
+def test_wap_selects_lowercase_through_the_original_editor_contact(campaign, monkeypatch):
+    import audit_ot756_openwave_wap as wap
+
+    probe = wap.WapNavigation.__new__(wap.WapNavigation)
+    probe.row = {}
+    mode = 1
+    contacts = []
+
+    def read(address, size):
+        assert (address, size) == (0x03005011, 1)
+        return bytes((mode,))
+
+    def press(key):
+        nonlocal mode
+        contacts.append(key)
+        mode += 1
+
+    probe.m = SimpleNamespace(read=read)
+    probe.press = press
+    probe.wait = lambda stage, ready, **options: ready()
+    target = dict(kind="native_editor", view=481, id=109, view_state=0x03005000)
+    monkeypatch.setattr(wap, "focused_text_target", lambda _machine: target)
+    probe.select_literal_case()
+    assert contacts == ["#", "#"]
+    assert probe.row["address_case_mode"] == 3
+
+
 def test_wap_waits_for_the_last_native_character_and_reports_a_changed_url(campaign, monkeypatch):
     import audit_ot756_openwave_wap as wap
 
@@ -622,7 +649,8 @@ def test_wap_waits_for_the_last_native_character_and_reports_a_changed_url(campa
     probe.row = {"url": url}
     probe.m = object()
     probe.editor = lambda: ("", 0, 0)
-    probe.editor_text = lambda: url[:-1]
+    redraw = iter([None, url[:-1]])
+    probe.editor_text = lambda: next(redraw)
     typing = SimpleNamespace(pending=[], busy=False, browser_outstanding=True, counts={"native_rejected": 1})
     typing.set_enabled = lambda enabled: None
     typing.close = lambda disposing: None
@@ -634,6 +662,7 @@ def test_wap_waits_for_the_last_native_character_and_reports_a_changed_url(campa
     def wait(_stage, ready, **_):
         assert not ready()
         typing.browser_outstanding = None
+        assert not ready()
         return ready()
 
     typing.queue_text = queue_text
@@ -692,6 +721,35 @@ def test_wap_accepts_exact_submission_and_confirms_form_if_needed(campaign, afte
             expected.append("down")
         expected += ["address-confirm-selected", "left_soft"]
     assert events == expected
+    assert probe.row["submitted"]
+
+
+def test_wap_ends_inline_edit_after_the_native_modal_copies_the_url(campaign, monkeypatch):
+    import audit_ot756_openwave_wap as wap
+
+    probe = wap.WapNavigation.__new__(wap.WapNavigation)
+    url = "file:" + wap.TARGET
+    probe.row = dict(url=url, address_editor_kind="native_editor", address_editor_view=481,
+                     address_form_seen=True)
+    probe.m = object()
+    actions = []
+
+    def press(key):
+        actions.append(key)
+        if len(actions) == 3:
+            probe.row["go_to_url_query"] = url
+
+    probe.press = press
+    probe.capture = lambda _stage: None
+    probe.address_form = lambda: {1: "inline-edit", 2: "confirm"}.get(len(actions))
+    probe.wait = lambda stage, ready, **options: ready()
+    target = dict(kind="native_browser", insert_mode=True, content=url.encode("ascii"))
+    monkeypatch.setattr(wap, "focused_text_target", lambda _machine: target)
+
+    probe.submit_address()
+
+    assert actions == ["left_soft", "left_soft", "left_soft"]
+    assert probe.row["address_inline_edit_seen"]
     assert probe.row["submitted"]
 
 

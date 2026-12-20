@@ -56,6 +56,8 @@ WAP_ITEM, HOMEPAGE_ROW = 148, 0
 WAP_ADDRESS_EDITOR = 346
 GO_TO_URL_EDITOR = 481
 ADDRESS_WIDGET = 109
+EDITOR_CASE_OFFSET = 0x11
+EDITOR_LOWERCASE = 3
 EDITOR_EVIDENCE = (
     "go_to_url_handler_reached", "selected_browser_option", "address_form_seen",
     "browser_edit_events", "address_editor_kind", "address_editor_view",
@@ -67,10 +69,11 @@ BROWSER_MENU_BADGES = (
     (4, 6, 5, 7, 4), (7, 1, 3, 4, 3), (7, 1, 7, 5, 7), (7, 4, 2, 1, 1),
 )
 BROWSER_MENU_START_SHA256 = "310df26c9bbe6f8fd95e8339a3dd6fc50c1370038a3e12dd70dfdf31992d5fec"
-# L3 v5 Go To URL form. The heading and softkey crops exclude the URL text.
-ADDRESS_FORM_SHA256 = "33c39dc1c5d3c5823f76b0fe057984c8ea817c0d06856cafee0d6d67ead9407f"
+# The heading and softkey crops exclude the URL text and the scrollbar.
+ADDRESS_FORM_SHA256 = "09108cf9dfd8ee8dc89b2a1a5d733875884943144b13a6f655187ac9a6c7a1ea"
 ADDRESS_EDIT_SOFTKEY_SHA256 = "07215f21076770189db7659695030df6af4e304f8846f14e73eb488f8f8d9600"
-ADDRESS_UNFOCUSED_OK_SHA256 = "7c9d1d8f6ca3ab88378a13f655113e58704fa7a3cead1e862368fff9333f0dbc"
+ADDRESS_END_SOFTKEY_SHA256 = "d057ec9f9a47fe507a817a75e48bd3a8a5420ed3c1c6cb3ba5fea908e3d0d3c1"
+ADDRESS_SELECT_SOFTKEY_SHA256 = "e2ab169ed1135d2b35f457d01052c54ea9df40e6e82cabef9c9933f9265a837b"
 # The stock error-card activation reached main-menu during the 40,000-epoch
 # v3 wait. The v4 cap of 8,192 expired before the firmware called the handler.
 BROWSER_COMMAND_EPOCHS = 40_000
@@ -167,14 +170,18 @@ def address_form_selection(projection):
         return None
     rgb = projection["rgb"]
     stride = 128 * 3
-    if digest(rgb[14 * stride:70 * stride]) != ADDRESS_FORM_SHA256:
+    heading = b"".join(rgb[y * stride:y * stride + 120 * 3] for y in range(14, 70))
+    if digest(heading) != ADDRESS_FORM_SHA256:
         return None
     left_softkey = b"".join(rgb[y * stride:y * stride + 64 * 3] for y in range(143, 160))
-    if digest(left_softkey) == ADDRESS_EDIT_SOFTKEY_SHA256:
+    left = digest(left_softkey)
+    if left == ADDRESS_EDIT_SOFTKEY_SHA256:
         return "edit"
-    # In resource 0x506F the only other visible control is the OK button.
-    # Require a change around that button as well as the softkey.
-    if digest(rgb[96 * stride:115 * stride]) != ADDRESS_UNFOCUSED_OK_SHA256:
+    if left == ADDRESS_END_SOFTKEY_SHA256:
+        return "inline-edit"
+    # The form's only Select action is its OK button. The button moves when
+    # the address wraps, while the Select softkey remains in the same place.
+    if left == ADDRESS_SELECT_SOFTKEY_SHA256:
         return "confirm"
     return None
 
@@ -698,6 +705,31 @@ class WapNavigation(Navigation):
         field = self.editor()
         return field if field and field[0] == text and field[1] > previous else None
 
+    def editor_case(self):
+        target = focused_text_target(self.m)
+        if target and (target["kind"], target["view"], target["id"]) == (
+                "native_editor", GO_TO_URL_EDITOR, ADDRESS_WIDGET):
+            return self.m.read(target["view_state"] + EDITOR_CASE_OFFSET, 1)[0]
+        return None
+
+    def select_literal_case(self):
+        # The native editor starts in automatic capitals and would turn the
+        # leading f into F. The handset's # contact cycles its entry case.
+        mode = self.editor_case()
+        for _ in range(3):
+            if mode == EDITOR_LOWERCASE:
+                break
+            if mode not in (1, 2, 4):
+                raise ValueError("Unexpected Go To URL editor case mode")
+            self.press("#")
+            previous = mode
+            mode = self.wait("Go To URL editor case change",
+                             lambda: current if (current := self.editor_case()) != previous else None,
+                             sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+        if mode != EDITOR_LOWERCASE:
+            raise ValueError("The Go To URL editor did not enter lowercase mode")
+        self.row["address_case_mode"] = mode
+
     def enter_address(self):
         prefix, cursor, length = self.editor()
         if not prefix.isascii() or len(prefix) > 245:
@@ -710,6 +742,8 @@ class WapNavigation(Navigation):
         for size in range(len(prefix) - 1, -1, -1):
             self.press("back")
             self.wait("clear address prefill", lambda: self.editor_text() == prefix[:size], sample=16)
+        if self.row.get("address_editor_view") == GO_TO_URL_EDITOR:
+            self.select_literal_case()
         url = self.row["url"]
         typing = NativeTextInput(self.m)
 
@@ -717,6 +751,8 @@ class WapNavigation(Navigation):
             if typing.pending or typing.busy or typing.browser_outstanding is not None:
                 return False
             text = self.editor_text()
+            if text is None:  # The native editor can unbind during the final redraw.
+                return False
             if text != url:
                 self.row["address_text_after_typing"] = text
                 raise RuntimeError("The native editor did not retain the exact typed URL")
@@ -748,9 +784,31 @@ class WapNavigation(Navigation):
     def address_after_edit(self):
         if self.address_submitted():
             return "submitted"
-        if self.editor() is None:
-            return self.address_form()
+        form = self.address_form()
+        if form != "inline-edit":
+            return form
+        target = focused_text_target(self.m)
+        if (target and target["kind"] == "native_browser" and target["insert_mode"]
+                and target["content"] == self.row["url"].encode("ascii")):
+            return form
         return None
+
+    def submit_address_form(self):
+        state = self.wait("Go To URL submission or return to form", self.address_after_edit,
+                          sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+        if state == "inline-edit":
+            self.row["address_inline_edit_seen"] = True
+            self.press("left_soft")  # The form labels this action End.
+            state = self.wait("Go To URL form after inline edit",
+                              lambda: form if (form := self.address_after_edit()) != "inline-edit" else None,
+                              sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+        if state != "submitted":
+            self.capture("address-form-after-edit")
+            if state == "edit":
+                self.press("down")
+                self.wait("Go To URL OK button", lambda: self.address_form() == "confirm", sample=16)
+            self.capture("address-confirm-selected")
+            self.press("left_soft")
 
     def submit_address(self):
         self.submitting = True
@@ -760,15 +818,7 @@ class WapNavigation(Navigation):
                              or self.row.get("address_editor_view") == GO_TO_URL_EDITOR)
         self.press("left_soft" if left_soft_confirm else "select")
         if self.row.get("address_form_seen"):
-            state = self.wait("Go To URL submission or return to form", self.address_after_edit,
-                              sample=16, epochs=BROWSER_COMMAND_EPOCHS)
-            if state != "submitted":
-                self.capture("address-form-after-edit")
-                if state == "edit":
-                    self.press("down")
-                    self.wait("Go To URL OK button", lambda: self.address_form() == "confirm", sample=16)
-                self.capture("address-confirm-selected")
-                self.press("left_soft")
+            self.submit_address_form()
         self.wait("native address confirmation", self.address_submitted, sample=16)
         self.row["submitted"] = True
 
