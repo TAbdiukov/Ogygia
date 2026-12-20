@@ -906,7 +906,50 @@ def test_local_link_outcome_requires_native_activation_and_matching_target(campa
     row.update(go_to_url_reentered=False, opens=[], dispatch=[], local_errors=[{"url": row["url"]}])
     assert link_outcome(row, TARGET) == "rejected"
     row["java_boundary"] = {"routine": "java-archive"}
+    row["java_stage"] = "setup"
+    assert link_outcome(row, TARGET) == "inconclusive"
+    row["java_stage"] = "target"
     assert link_outcome(row, TARGET) == "java-path-reached"
+
+
+def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
+    from audit_ot756_openwave_link import DISPATCH, LOCAL_RESPONSE, PARSER, LinkNavigation, pad_link_page
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    probe.row = {"fixture": {}}
+    probe.state = {"quanta": 123}
+    probe.original_source = b"original XHTML"
+    page = pad_link_page(b"<a>go</a>", probe.original_source)
+    probe.fixture_payload = page
+    probe.fixture_parser_frame = None
+    probe.fixture_request = 50
+    registers = {0: 49, 1: 75, 2: 111, 13: 200}
+    written = []
+    probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=registers.get), u32=lambda _: 0x1BBC,
+                              write=lambda pointer, data: written.append((pointer, data)))
+    probe.browser_allocation = lambda handle, _: {75: (1000, len(page) + 1), 50: (2000, 80)}.get(handle)
+    original = b"different XHTML"
+    probe.ram = lambda address, _: original if address == 1000 else b"\x10"
+    probe.word = {111: 3000, 2040: 3000}.get
+
+    probe.observe_fixture(LOCAL_RESPONSE)
+    probe.observe_fixture(PARSER)
+    assert not written
+    registers[0] = 50
+    probe.observe_fixture(LOCAL_RESPONSE)
+    probe.observe_fixture(PARSER)
+    assert not written
+    original = probe.original_source + b"\0"
+    probe.observe_fixture(PARSER)
+    probe.observe_fixture(PARSER)
+    assert written == [(1000, page)]
+
+    registers.update({0: 16, 13: 184})
+    probe.observe_fixture(0x03EB4B6E)
+    registers.update({0: 50, 1: 200})
+    probe.observe_fixture(DISPATCH)
+    assert probe.row["fixture"] == dict(local_response_epoch=123, parser_epoch=123, parser_return=16,
+                                        document_handle=3000, dispatch={"status": 200, "mime_class": 16})
 
 
 @pytest.mark.parametrize(("start", "expected_contacts", "first_capture"), [

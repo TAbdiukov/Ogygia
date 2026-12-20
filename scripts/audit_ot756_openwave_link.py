@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from shutil import copyfile
-from struct import pack, unpack
+from struct import unpack
 from time import perf_counter
 from types import SimpleNamespace
 from zipfile import ZipFile
@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from unicorn import UC_HOOK_CODE, UcError
 
 from audit_ot756_openwave_lookup import CONTROL, TARGET, validate_handoff
-from audit_ot756_openwave_render import JAVA_BOUNDARIES, PARSER, Navigation
+from audit_ot756_openwave_render import DISPATCH, JAVA_BOUNDARIES, LOCAL_ERROR, PARSER, PARSER_EXIT, Navigation
 from audit_ot756_openwave_wap import (
     BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, GO_TO_URL_EDITOR, MENU_HIGHLIGHT_EPOCHS,
     WapNavigation, active_view, address_form_selection, browser_lifecycle, outcome,
@@ -25,11 +25,12 @@ from ot756.state import dispose
 from ot756.text_input import BOUNDARY, NativeTextInput
 from ot756.text_targets import BROWSER_VIEWS
 from ot756_campaign.receive_campaign import atomic_json
-from trace_ot756_openwave_navigation import queue_navigation
 
 
-SOURCE_URL = "http://example.test/ogygia-local-link.xhtml"
+SOURCE_URL = "file://a_wap.xhtml"
+SOURCE_ROM = slice(0xA37B5F, 0xA382E1)
 REQUEST_QUEUE = 0x03392BA4
+LOCAL_RESPONSE = 0x03EF1900
 # Crop of the painted Confirm label in modal 481 from the L3 v7 and link captures.
 EDITOR_CONFIRM_SHA256 = "e92841f9c126c1ded0b00880cb9f7bb980fc2c93ee9283a532d478949babf1c1"
 # The selected XHTML anchor branch retains the tag in R5. The action
@@ -41,6 +42,12 @@ def link_page(url):
     return (f'<html xmlns="http://www.w3.org/1999/xhtml">'
             f'<head><title>Local link check</title></head>'
             f'<body><p><a href="{url}">Open target</a></p></body></html>').encode("ascii")
+
+
+def pad_link_page(page, original):
+    if not original or len(page) > len(original):
+        raise ValueError("The link page exceeds the stock source extent")
+    return page.ljust(len(original), b" ")
 
 
 def editor_confirm_visible(projection):
@@ -70,10 +77,16 @@ def validate_link_checkpoint(directory, firmware, handoff, archive, stage):
 
 
 class LinkNavigation(WapNavigation):
-    def __init__(self, options, row, expected):
+    def __init__(self, options, row, expected, original_source):
         super().__init__(options, row, expected)
         self.link_tag = None
+        self.original_source = original_source
+        self.fixture_request = None
+        self.fixture_payload = None
+        self.fixture_parser_frame = None
+        self.row["fixture"] = {}
         self.row["go_to_url_reentered"] = False
+        self.m.uc.hook_add(UC_HOOK_CODE, self.observe_navigation, begin=LOCAL_RESPONSE, end=LOCAL_RESPONSE)
         for address in ACTIVATION_REGISTERS:
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_link, begin=address, end=address)
 
@@ -93,6 +106,39 @@ class LinkNavigation(WapNavigation):
             if address == PARSER and self.matches_input(self.m.cpu.reg(1)):
                 self.row["target_body_matches"] = True
             super().observe_navigation(uc, address, width, data)
+        elif self.fixture_request is not None:
+            self.observe_fixture(address)
+
+    def observe_fixture(self, address):
+        cpu = self.m.cpu
+        fixture = self.row["fixture"]
+        if address == LOCAL_RESPONSE and cpu.reg(0) == self.fixture_request:
+            fixture["local_response_epoch"] = self.state["quanta"]
+        elif address == LOCAL_ERROR and cpu.reg(0) == self.fixture_request:
+            fixture["local_error"] = cpu.reg(1)
+        elif address == PARSER and self.fixture_payload is not None and "local_response_epoch" in fixture:
+            body = self.browser_allocation(cpu.reg(1), len(self.original_source))
+            if not body or not len(self.original_source) <= body[1] <= len(self.original_source) + 2:
+                return
+            pointer, size = body
+            if self.ram(pointer, size) != self.original_source.ljust(size, b"\0"):
+                return
+            # Substitute only the verified stock help buffer, once, at the
+            # original compiler boundary. Native loading and dispatch continue.
+            self.m.write(pointer, self.fixture_payload)
+            self.fixture_payload = None
+            self.fixture_parser_frame = (self.m.u32(TCB_CURRENT), cpu.reg(13) - 16, cpu.reg(2))
+            fixture["parser_epoch"] = self.state["quanta"]
+        elif address in PARSER_EXIT and self.fixture_parser_frame is not None:
+            task, sp, out = self.fixture_parser_frame
+            if (task, sp) == (self.m.u32(TCB_CURRENT), cpu.reg(13)):
+                fixture["parser_return"] = cpu.reg(0)
+                fixture["document_handle"] = self.word(out)
+                self.fixture_parser_frame = None
+        elif address == DISPATCH and (document := fixture.get("document_handle")):
+            request = self.browser_allocation(cpu.reg(0), 0x41)
+            if request and self.word(request[0] + 40) == document:
+                fixture["dispatch"] = dict(status=cpu.reg(1), mime_class=self.ram(request[0] + 60, 1)[0])
 
     def anchor_url(self, handle):
         tag = self.browser_allocation(handle, 28)
@@ -208,35 +254,27 @@ class LinkNavigation(WapNavigation):
         raise TimeLimit("No verified GUI receive for the link fixture")
 
     def deliver_page(self, page):
-        # Same request and response ABI as trace_ot756_typed_response.
-        # Supply the fixture in memory before scheduling the request worker.
         if self.ram(REQUEST_QUEUE + 4, 2) != bytes(2):
             raise ValueError("The browser already has a queued request")
-        queue_navigation(self.m, self.scratch, SOURCE_URL, self.invoke_navigation)
+        controller = self.invoke_navigation(0x03EC66E8)
+        self.m.write(self.scratch + 0x500, SOURCE_URL.encode("ascii") + b"\0")
+        url = self.invoke_navigation(0x03ED2A10, self.scratch + 0x500)
+        if not (controller and url):
+            raise ValueError("The browser could not allocate the local fixture request")
+        # The native browser uses selector 6 for local navigation (03EC2FE2).
+        self.invoke_navigation(0x03EFBC60, controller, 6, url)
         if self.ram(REQUEST_QUEUE + 4, 2) != b"\x01\x00":
-            raise ValueError("The browser did not queue one fixture request")
-        request = self.invoke_navigation(0x03EF1040, REQUEST_QUEUE)
+            raise ValueError("The browser did not queue one local fixture request")
+        queue = self.browser_allocation(self.word(REQUEST_QUEUE), 4)
+        request = self.word(queue[0]) if queue else 0
         record = self.browser_allocation(request, 0x50)
-        url = self.browser_allocation(self.word(record[0] + 4), 1) if record else None
-        if not url or self.read_string(url[0]) != SOURCE_URL:
-            raise ValueError("The pending request has a different URL")
-        headers = self.invoke_navigation(0x03ED3B78)
-        self.m.write(self.scratch + 0x500, b"text/html\0")
-        mime = self.invoke_navigation(0x03ED2A10, self.scratch + 0x500)
-        body = self.invoke_navigation(0x03ECBDA8, len(page) + 1, 0)
-        data = self.browser_allocation(body, len(page) + 1)
-        if not (headers and mime and data):
-            raise ValueError("The browser could not allocate the fixture response")
-        self.invoke_navigation(0x03ED35B4, headers, 23, mime)
-        # Reacquire the movable allocations after the last heap call.
-        record = self.browser_allocation(request, 0x50)
-        data = self.browser_allocation(body, len(page) + 1)
-        if not (record and data):
-            raise ValueError("The browser response allocations changed")
-        self.m.write(record[0] + 64, pack("<H", 200))
-        self.m.write(data[0], page + b"\0")
-        self.invoke_navigation(0x03EF1B54, request, 0, headers, body, 0)
-        self.row["fixture_response_delivered"] = True
+        source = self.browser_allocation(self.word(record[0] + 4), len(SOURCE_URL) + 1) if record else None
+        if not source or self.read_string(source[0]) != SOURCE_URL:
+            raise ValueError("The queued request has a different fixture URL")
+        self.fixture_request = request
+        self.fixture_payload = page
+        self.row["fixture"]["queued_epoch"] = self.state["quanta"]
+        self.invoke_navigation(0x03EF15A4)
 
     def install_page(self, page):
         guard = NativeTextInput(self.m)
@@ -267,8 +305,22 @@ class LinkNavigation(WapNavigation):
         try:
             self.finish_editor()
             self.install_page(page)
+            fixture = self.row["fixture"]
+            self.wait("stock local fixture response",
+                      lambda: "local_response_epoch" in fixture or "local_error" in fixture,
+                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+            if "local_error" in fixture:
+                raise RuntimeError(f"The stock fixture request failed with status 0x{fixture['local_error']:02X}")
+            self.wait("stock fixture compiler result", lambda: "parser_return" in fixture,
+                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+            if fixture["parser_return"] != 16 or not fixture["document_handle"]:
+                raise RuntimeError("Openwave did not compile the link fixture")
+            dispatch = self.wait("compiled fixture dispatch", lambda: fixture.get("dispatch"),
+                                 sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+            if (dispatch["status"], dispatch["mime_class"]) != (200, 16):
+                raise RuntimeError("Openwave did not accept the compiled link fixture")
             selected, index, tag = self.wait("native XHTML link", self.link_position,
-                                              sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+                                              sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
             if selected != index:
                 self.press("down" if selected < index else "up")
                 selected, index, tag = self.wait(
@@ -285,13 +337,14 @@ class LinkNavigation(WapNavigation):
                 self.step("observe local-link target")
         finally:
             self.capture("after")
+            self.row["browser_document_after"] = self.browser_document()
             self.row["nor_operations_after_resume"] = self.m.flash.completed_operations - first_nor
             self.row["wall_seconds"] = round(perf_counter() - self.started, 2)
 
 
 def link_outcome(row, path):
     if row.get("java_boundary"):
-        return "java-path-reached"
+        return "java-path-reached" if row.get("java_stage") == "target" else "inconclusive"
     if row.get("go_to_url_reentered") or "anchor_activation_epoch" not in row:
         return "inconclusive"
     result = outcome(row, path)
@@ -324,15 +377,18 @@ def main(argv=None):
     validate_image(image)
     handoff, archive = validate_handoff(snapshot, image)
     resume_sha = validate_link_checkpoint(retained, image, handoff, archive, resume_stage)
+    original_source = image[SOURCE_ROM]
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, image[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
+    pages = {name: pad_link_page(link_page(url), original_source) for name, url, _, _ in cases}
     plan = dict(lineage="L3", route="original XHTML anchor, activated by handset Select",
-                fixture_source=SOURCE_URL, fixture_delivery="controlled in-memory HTML response",
+                fixture_source=SOURCE_URL, fixture_delivery="stock local worker with a one-shot compiler fixture",
+                fixture_original_sha256=digest(original_source),
                 resume_stage=resume_stage, resume_checkpoint_sha256=resume_sha,
                 checkpoint_sha256=handoff["finished_snapshot_sha256"],
                 firmware_sha256=digest(image), seconds=args.seconds, settle_epochs=args.settle_epochs,
                 cases={name: dict(url=url, path=path, target_sha256=digest(body),
-                                  link_page_sha256=digest(link_page(url))) for name, url, path, body in cases})
+                                  link_page_sha256=digest(pages[name])) for name, url, path, body in cases})
     if resume_stage == "editor":
         plan["editor_checkpoint_sha256"] = resume_sha
     if args.plan:
@@ -347,7 +403,7 @@ def main(argv=None):
         case_out.mkdir()
         for filename in ("checkpoint.ppst", "checkpoint.json"):
             copyfile(retained / filename, case_out / filename)
-        page = link_page(url)
+        page = pages[name]
         (case_out / "link.xhtml").write_bytes(page)
         row = dict(lineage="L3", case=name, url=url, path=path, opens=[], dispatch=[], dispatch_rejections=[],
                    local_errors=[], presentation=[], contacts=[], lcd={}, browser_urls=[],
@@ -358,7 +414,7 @@ def main(argv=None):
         audit = None
         interrupted = False
         try:
-            audit = LinkNavigation(options, row, expected)
+            audit = LinkNavigation(options, row, expected, original_source)
             audit.follow(page, args.settle_epochs)
         except KeyboardInterrupt:
             row["diagnostic"] = "Interrupted by Ctrl+C"

@@ -271,18 +271,30 @@ no submission, target open, dispatch, rejection or Java boundary visit.
 The receipt is `navigation-results.json`, SHA-256
 `43ca614fed52efafaeee2fe1faed197af042ca76c9ba05a28ed235e7910f7b61`.
 
-The [local-link probe](../../../scripts/audit_ot756_openwave_link.py)
-now distinguishes the painted Edit and modal Confirm actions and checks
-the native end-of-edit event before loading the fixture. The retry can
-use `--resume-form` with `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to
-start after modal confirmation. The previous Go To URL receipt from that
-checkpoint recorded End on view 1 before any URL submission. The link
-probe stops editing there and supplies only the XHTML link page at the
-native response boundary. The stock Select key and original browser then
-resolve the ROM control or C2. The receipt records the anchor handler,
-target opens, exact parser input, dispatch, LCD paint, rejection and any
-Java boundary. The retry remains unrun. Use `--plan` to verify the retained
-checkpoint and both target hashes offline.
+**Retry inconclusive under L3.** In `C2_ACTIVE_WAP_L3_LINK_RETRY`, both
+cases resumed after modal confirmation and observed the original inline
+End event at epoch 164,070. The controlled HTTP response call returned.
+Both cases reached the 900-second limit while waiting for a foreground
+link. The LCD and pixel write count were unchanged from the
+after-edit capture, which still showed Go To URL. There was no link
+selection or Java visit, so neither target was tested for rendering or
+rejection. The HTTP response receipt recorded the call's return. It
+cannot establish where the source page stopped between response handling,
+compilation and foreground dispatch. The retry `navigation-results.json`
+has SHA-256 `73954980fbc194d982977f91a7b5daa71ccfc29a2bebd48b3909973a4ead88e2`.
+
+The revised [local-link probe](../../../scripts/audit_ot756_openwave_link.py)
+uses the native local worker at `0x03EF15A4` and the existing
+`file://a_wap.xhtml` resource. At the original compiler entry it replaces
+one verified copy of the 1,922-byte ROM help body with the same-length link
+fixture. The original source is at raw ROM `[0xA37B5F, 0xA382E1)` and
+must match byte for byte before substitution. The script checks the
+matching compiled-document dispatch and confirms the link in the active
+document before pressing the stock Select key. It records the source
+response, parser and dispatch separately from target opens, exact target
+parser input, LCD paint, rejection and Java visits. The new path remains
+unrun. Use `--resume-form` with `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION`
+to skip the modal editor, or add `--plan` to check the inputs offline.
 
 ### Lookup limits
 
