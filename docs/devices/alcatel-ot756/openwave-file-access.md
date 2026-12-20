@@ -261,17 +261,27 @@ resolves the anchor's href. The stock bookmark markup at `0x03FB4BCC`
 includes the selected entry's `href`. Whether the bookmark editor
 accepts these two `file:` URLs remains unknown.
 
-**Pending L3 run.** The
-[local-link probe](../../../scripts/audit_ot756_openwave_link.py)
-restores independent copies of the retained Openwave editor checkpoint,
-leaves the existing form without submitting it, and supplies a one-link
-XHTML page at the native browser response boundary. The stock handset Select
-key activates the link to `file://a_default.XHTML` or
-`file:/UD/HTML/FX.XHTML`. The fixture supplies only the link page. The
-original browser must resolve and read the target itself. The receipt
-records native anchor activation, target opens and exact parser input,
-dispatch, target LCD paint or rejection, and any Java boundary. It also
-records any reentry into Go To URL. Use `--plan` to verify the retained
+**Inconclusive under L3.** In `C2_ACTIVE_WAP_L3_LINK`, both cases
+started with the Go To URL form's Edit softkey still painted over the
+bound native modal, view 481. Each left-softkey contact was acknowledged.
+The final LCD showed the modal with `http://` and its Confirm softkey,
+still in view 481. Both cases timed out waiting for browser view 1 at
+epoch 180,767, before the fixture response or link selection. There was
+no submission, target open, dispatch, rejection or Java boundary visit.
+The receipt is `navigation-results.json`, SHA-256
+`43ca614fed52efafaeee2fe1faed197af042ca76c9ba05a28ed235e7910f7b61`.
+
+The [local-link probe](../../../scripts/audit_ot756_openwave_link.py)
+now distinguishes the painted Edit and modal Confirm actions and checks
+the native end-of-edit event before loading the fixture. The retry can
+use `--resume-form` with `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to
+start after modal confirmation. The previous Go To URL receipt from that
+checkpoint recorded End on view 1 before any URL submission. The link
+probe stops editing there and supplies only the XHTML link page at the
+native response boundary. The stock Select key and original browser then
+resolve the ROM control or C2. The receipt records the anchor handler,
+target opens, exact parser input, dispatch, LCD paint, rejection and any
+Java boundary. The retry remains unrun. Use `--plan` to verify the retained
 checkpoint and both target hashes offline.
 
 ### Lookup limits

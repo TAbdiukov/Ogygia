@@ -907,3 +907,52 @@ def test_local_link_outcome_requires_native_activation_and_matching_target(campa
     assert link_outcome(row, TARGET) == "rejected"
     row["java_boundary"] = {"routine": "java-archive"}
     assert link_outcome(row, TARGET) == "java-path-reached"
+
+
+@pytest.mark.parametrize(("start", "expected_contacts", "first_capture"), [
+    ("stale-editor", 3, "retained-editor"),
+    ("modal-confirm", 2, "retained-editor"),
+    ("inline-edit", 1, "retained-browser-form"),
+    ("confirm", 0, "retained-browser-form"),
+])
+def test_local_link_finishes_editing_without_following_form_ok(campaign, monkeypatch, start,
+                                                               expected_contacts, first_capture):
+    import audit_ot756_openwave_link as link
+
+    probe = link.LinkNavigation.__new__(link.LinkNavigation)
+    phase = start
+    contacts = []
+    captures = []
+    probe.m = SimpleNamespace(board=SimpleNamespace(lcd=SimpleNamespace(projection=lambda: phase)))
+    probe.row = {}
+    probe.state = {"openwave_editor": {"browser_edit_events": [{"active": True}]}}
+    probe.capture = captures.append
+    probe.view_id = lambda: 481 if phase in ("stale-editor", "modal-confirm") else 1
+    probe.editor = lambda: ("http://", 0, 7)
+    probe.address_form = lambda: None if probe.view_id() == 481 else phase
+    document = {"index": 1, "tag_table": 0x03000000}
+    probe.browser_document = lambda: document if phase == "confirm" else None
+    monkeypatch.setattr(link, "address_form_selection", lambda pixels: "edit" if pixels == "stale-editor" else None)
+    monkeypatch.setattr(link, "editor_confirm_visible", lambda pixels: pixels == "modal-confirm")
+
+    def press(key):
+        nonlocal phase
+        contacts.append(key)
+        assert phase != "confirm"
+        phase = {"stale-editor": "modal-confirm", "modal-confirm": "inline-edit", "inline-edit": "confirm"}[phase]
+        if phase == "confirm":
+            probe.row["browser_edit_events"].append({"active": False})
+
+    def wait(stage, ready, **_):
+        if state := ready():
+            return state
+        raise AssertionError(stage)
+
+    probe.press = press
+    probe.wait = wait
+    probe.finish_editor()
+
+    assert contacts == ["left_soft"] * expected_contacts
+    assert captures[0] == first_capture
+    assert captures[-1] == "browser-ready"
+    assert probe.row["browser_document_before_fixture"] == document

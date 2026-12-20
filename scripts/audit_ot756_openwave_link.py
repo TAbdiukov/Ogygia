@@ -8,14 +8,16 @@ from shutil import copyfile
 from struct import pack, unpack
 from time import perf_counter
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 from unicorn import UC_HOOK_CODE, UcError
 
 from audit_ot756_openwave_lookup import CONTROL, TARGET, validate_handoff
 from audit_ot756_openwave_render import JAVA_BOUNDARIES, PARSER, Navigation
 from audit_ot756_openwave_wap import (
-    BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, GO_TO_URL_EDITOR, WapNavigation,
-    outcome, validate_editor_checkpoint,
+    BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, GO_TO_URL_EDITOR, MENU_HIGHLIGHT_EPOCHS,
+    WapNavigation, active_view, address_form_selection, browser_lifecycle, outcome,
+    validate_editor_checkpoint,
 )
 from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
 from ot756.firmware import validate_image
@@ -28,6 +30,8 @@ from trace_ot756_openwave_navigation import queue_navigation
 
 SOURCE_URL = "http://example.test/ogygia-local-link.xhtml"
 REQUEST_QUEUE = 0x03392BA4
+# Crop of the painted Confirm label in modal 481 from the L3 v7 and link captures.
+EDITOR_CONFIRM_SHA256 = "e92841f9c126c1ded0b00880cb9f7bb980fc2c93ee9283a532d478949babf1c1"
 # The selected XHTML anchor branch retains the tag in R5. The action
 # dispatcher takes its tag in R0 and also accepts anchors and GO actions.
 ACTIVATION_REGISTERS = {0x03EB9490: 5, 0x03EC1778: 0}
@@ -37,6 +41,32 @@ def link_page(url):
     return (f'<html xmlns="http://www.w3.org/1999/xhtml">'
             f'<head><title>Local link check</title></head>'
             f'<body><p><a href="{url}">Open target</a></p></body></html>').encode("ascii")
+
+
+def editor_confirm_visible(projection):
+    if not projection["available"] or (projection["width"], projection["height"]) != (128, 160):
+        return False
+    rgb = projection["rgb"]
+    left_label = b"".join(rgb[y * 128 * 3:(y * 128 + 56) * 3] for y in range(143, 160))
+    return digest(left_label) == EDITOR_CONFIRM_SHA256
+
+
+def validate_link_checkpoint(directory, firmware, handoff, archive, stage):
+    checkpoint_sha = validate_editor_checkpoint(directory, firmware, handoff, archive)
+    with ZipFile(directory / "checkpoint.ppst") as snapshot:
+        ram = snapshot.read("memory/03000000.bin")
+
+    def read(address, size):
+        offset = address - 0x03000000
+        return ram[offset:offset + size]
+
+    view = active_view(SimpleNamespace(read=read))
+    expected = GO_TO_URL_EDITOR if stage == "editor" else 1
+    if view is None or view[0] != expected:
+        raise ValueError(f"The {stage} checkpoint must bind native view {expected}")
+    if stage == "form" and browser_lifecycle(read)["app_state"] != 5:
+        raise ValueError("The form checkpoint must have the browser in the foreground")
+    return checkpoint_sha
 
 
 class LinkNavigation(WapNavigation):
@@ -105,22 +135,50 @@ class LinkNavigation(WapNavigation):
             self.row["anchor_activation_site"] = f"0x{address:08X}"
             self.row["submitted"] = self.submitting = True
 
-    def leave_editor(self):
+    def editor_exit_state(self):
+        if form := self.address_form():
+            return form
+        if self.view_id() == GO_TO_URL_EDITOR and editor_confirm_visible(self.m.board.lcd.projection()):
+            return "modal-confirm"
+        return None
+
+    def inline_edit_ended(self):
+        events = self.row["browser_edit_events"]
+        return not events[-1]["active"] and self.address_form() in ("edit", "confirm")
+
+    def finish_editor(self):
         self.row["checkpoint_opened_go_to_url"] = True
-        # The superclass uses the checkpoint's editor provenance to identify
-        # the existing modal and inline form. No address is entered here.
+        # Preserve the known form provenance for the inherited UI readers.
         self.row.update(self.state["openwave_editor"])
-        if self.view_id() != GO_TO_URL_EDITOR or self.editor() is None:
-            raise ValueError("Restored checkpoint lacks the native address editor")
-        self.capture("retained-editor")
-        self.press("left_soft")
-        form = self.wait("browser form after leaving editor", self.address_form,
+        if self.view_id() == GO_TO_URL_EDITOR:
+            if self.editor() is None:
+                raise ValueError("Restored checkpoint lacks the native address field")
+            self.capture("retained-editor")
+            # The bound editor can still show the parent form's Edit key.
+            # Its first contact brings up the modal; wait for the actual
+            # Confirm label before sending a second left-softkey contact.
+            if address_form_selection(self.m.board.lcd.projection()) == "edit":
+                self.press("left_soft")
+            form = self.wait("modal Confirm or returned browser form", self.editor_exit_state,
+                             sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+            if form == "modal-confirm":
+                self.capture("modal-confirm-ready")
+                self.press("left_soft")
+        elif self.view_id() == 1:
+            self.capture("retained-browser-form")
+        else:
+            raise ValueError("Restored checkpoint does not bind the editor or browser form")
+
+        form = self.wait("browser form after modal confirmation", self.address_form,
                          sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         if form == "inline-edit":
+            self.capture("inline-end-ready")
             self.press("left_soft")
-            self.wait("end inline edit without following the form button",
-                      lambda: self.address_form() in ("edit", "confirm"),
+            self.wait("native inline edit ended", self.inline_edit_ended,
                       sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+        self.row["browser_document_before_fixture"] = self.wait(
+            "foreground browser document after editing", self.browser_document,
+            sample=16, epochs=BROWSER_COMMAND_EPOCHS)
         self.capture("browser-ready")
 
     def receive_boundary(self, guard):
@@ -207,7 +265,7 @@ class LinkNavigation(WapNavigation):
     def follow(self, page, settle):
         first_nor = self.m.flash.completed_operations
         try:
-            self.leave_editor()
+            self.finish_editor()
             self.install_page(page)
             selected, index, tag = self.wait("native XHTML link", self.link_position,
                                               sample=16, epochs=BROWSER_COMMAND_EPOCHS)
@@ -248,7 +306,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="Durable C2/finished.ppst and its original handoff files")
     parser.add_argument("out", type=Path, help="New output directory")
-    parser.add_argument("--resume-editor", type=Path, required=True, help="Retained C2 editor checkpoint directory")
+    resume = parser.add_mutually_exclusive_group(required=True)
+    resume.add_argument("--resume-editor", type=Path, help="Retained C2 modal editor checkpoint directory")
+    resume.add_argument("--resume-form", type=Path, help="Retained C2 browser form after modal confirmation")
     parser.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     parser.add_argument("--seconds", type=int, default=900, help="Wall limit per case")
     parser.add_argument("--settle-epochs", type=int, default=24000, help="L3 epochs after anchor activation")
@@ -257,19 +317,24 @@ def main(argv=None):
     if args.firmware is None or min(args.seconds, args.settle_epochs) < 1:
         parser.error("Supply firmware and positive execution budgets")
     firmware = args.firmware.resolve()
-    snapshot, editor, out = (path.resolve() for path in (args.snapshot, args.resume_editor, args.out))
+    resume_stage = "editor" if args.resume_editor is not None else "form"
+    snapshot, retained, out = (path.resolve() for path in (args.snapshot, args.resume_editor or args.resume_form,
+                                                          args.out))
     image = firmware.read_bytes()
     validate_image(image)
     handoff, archive = validate_handoff(snapshot, image)
-    editor_sha = validate_editor_checkpoint(editor, image, handoff, archive)
+    resume_sha = validate_link_checkpoint(retained, image, handoff, archive, resume_stage)
     cases = (("rom-control", "file://a_default.XHTML", CONTROL, image[0xA17DEB:0xA189D3]),
              ("c2", "file:" + TARGET, TARGET, archive))
     plan = dict(lineage="L3", route="original XHTML anchor, activated by handset Select",
                 fixture_source=SOURCE_URL, fixture_delivery="controlled in-memory HTML response",
-                editor_checkpoint_sha256=editor_sha, checkpoint_sha256=handoff["finished_snapshot_sha256"],
+                resume_stage=resume_stage, resume_checkpoint_sha256=resume_sha,
+                checkpoint_sha256=handoff["finished_snapshot_sha256"],
                 firmware_sha256=digest(image), seconds=args.seconds, settle_epochs=args.settle_epochs,
                 cases={name: dict(url=url, path=path, target_sha256=digest(body),
                                   link_page_sha256=digest(link_page(url))) for name, url, path, body in cases})
+    if resume_stage == "editor":
+        plan["editor_checkpoint_sha256"] = resume_sha
     if args.plan:
         print(json.dumps(plan, indent=2))
         return 0
@@ -281,7 +346,7 @@ def main(argv=None):
         case_out = out / name
         case_out.mkdir()
         for filename in ("checkpoint.ppst", "checkpoint.json"):
-            copyfile(editor / filename, case_out / filename)
+            copyfile(retained / filename, case_out / filename)
         page = link_page(url)
         (case_out / "link.xhtml").write_bytes(page)
         row = dict(lineage="L3", case=name, url=url, path=path, opens=[], dispatch=[], dispatch_rejections=[],
