@@ -28,6 +28,8 @@ def build_parser():
                         help='Complete eligible NOR operations at the writer status poll (default: enabled)')
     parser.add_argument('--large-java-heap', action=argparse.BooleanOptionalAction, default=None,
                         help='Give JBlend a dedicated 4 MiB launch buffer (default: disabled)')
+    parser.add_argument('--experimental-document-import', action='store_true',
+                        help='Enable HTML document files in Send file to phone (window only)')
     parser.add_argument('--host-config')
     parser.add_argument('--host-set', action='append', default=[])
     parser.add_argument('--output', default=str(device_artifact_root('alcatel-ot756') / 'latest'))
@@ -141,6 +143,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     observer_close_attempted = False
     status, result = 1, 'initialization failed'
     try:
+        if args.headless and args.experimental_document_import:
+            raise ValueError('The experimental document import flag enables the windowed Send file action')
         if args.play_midi is not None:
             from .host_media import play_midi
             return play_midi(args, observer_factory=observer_factory,
@@ -229,7 +233,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                     max_quanta=max_quanta,
                     protected_inputs=(args.config, args.host_config, preferences),
                     startup_preferences=preferences, startup_mode=startup_mode,
-                    interfaces=interfaces, interface_requests=requests)
+                    interfaces=interfaces, interface_requests=requests,
+                    document_import=args.experimental_document_import)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)

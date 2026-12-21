@@ -14,7 +14,7 @@ def launch(monkeypatch, tmp_path):
     import ot756.firmware as firmware_module
 
     record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[], startup=[],
-                             results=['budget_exhausted'], window_result='window_closed')
+                             results=['budget_exhausted'], window_result='window_closed', document_import=[])
     firmware = tmp_path / 'routing-only.bin'
     firmware.write_bytes(b'host fixture; image validation mocked, never executed')
     output = tmp_path / 'output'
@@ -46,8 +46,10 @@ def launch(monkeypatch, tmp_path):
                         requested_instructions=0, instruction_entries=0, completed_instructions=0)
 
     def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
-               interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE):
+               interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE,
+               document_import=False):
         record.window_budgets.append(max_quanta)
+        record.document_import.append(document_import)
         return machine, record.window_result, 0, {'open_firmware_path': None}
 
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
@@ -111,6 +113,14 @@ def test_positive_headless_budget_retains_single_native_run_and_exit2(launch, bu
     assert cli.main(launch.arguments + ['--headless', '--max-quanta', str(budget)]) == 2
     assert launch.calls == [budget]
     assert json.loads((launch.output / 'run-manifest.json').read_text())['status'] == 'BUDGET_EXHAUSTED'
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_document_import_flag_is_window_local_and_opt_in(launch, enabled):
+    args = ["--experimental-document-import"] if enabled else []
+    assert cli.main(launch.arguments + args) == 0
+    assert launch.document_import == [enabled]
+    assert launch.machines[0].profile == load_runtime_profile()
 
 
 @pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])

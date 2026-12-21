@@ -56,6 +56,9 @@ SCRATCH, RESERVE, CHUNK = 0x400, 0x1000, 512
 WAKE_SCRATCH, WAKE_RESERVE = 8, 0x200
 TCB_CURRENT, IRQ_EPILOGUE = 0x2D30, (0x254, 0x258, 0x25C, 0x260, 0x264)
 MAX_BYTES = 1024 * 1024 - 1
+MAX_DOCUMENT_BYTES = 262_144
+DOCUMENT_FORMATS = {'.XHTML': 37, '.WML': 38, '.WMLC': 39, '.WMLSC': 40}
+DOCUMENT_STEM_TRANSLATION = str.maketrans(dict.fromkeys('*/.?":,\\><;|', '-'))
 # Native media types from C417DA/C41D42. Unsupported types stay explicit.
 FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
            '.jpeg': (9, 15, '.JPG', '/UD/PHO/IMA'),
@@ -101,9 +104,28 @@ def before_save(machine):
             owner._cancel_queued()
 
 
-def prepare_file(path):
+def prepare_document(source, name):
+    stem, _, suffix = name.rpartition('.')
+    suffix = '.' + suffix.upper()
+    media = DOCUMENT_FORMATS.get(suffix)
+    if media is None:
+        raise ValueError('Choose an XHTML, WML, WMLC or WMLSC document name')
+    stem = stem.translate(DOCUMENT_STEM_TRANSLATION)
+    size = len(stem.encode('utf-8'))
+    if '\0' in stem or not 1 <= size <= min(41, 45 - len(suffix)):
+        raise ValueError('Choose a nonempty document stem within the native 41-byte and 45-byte filename limits')
+    payload = read_phone_file(source, MAX_DOCUMENT_BYTES, name_validated=True)
+    return dict(stem=stem, category=30, media=media, payload=payload,
+                path='/UD/HTML/' + stem + suffix, sha256=sha256(payload).hexdigest())
+
+
+def prepare_file(path, *, document_import=False, document_name=None):
     """Read once, bound the input, and use an unambiguous native filename."""
     source = Path(path)
+    if document_name is not None and not document_import:
+        raise ValueError('Enable the experimental document import to choose a document name')
+    if document_import and (document_name is not None or source.suffix.upper() in DOCUMENT_FORMATS):
+        return prepare_document(source, source.name if document_name is None else document_name)
     kind = FORMATS.get(source.suffix.lower())
     if kind is None:
         raise ValueError('Choose a JPG, GIF, BMP, PNG, MIDI, WAV, AMR, MP3 or Java JAR file')
@@ -131,13 +153,14 @@ class NativeFileTransfer:
     MAX_CREATE = 262144  # Absolute host bound, even if storage is making progress.
     MAX_FLUSH = 262144  # Host work limit across both native drain loops.
 
-    def __init__(self, machine):
+    def __init__(self, machine, *, document_import=False):
         owner = _owners.get(machine)
         if owner is not None and owner() is not None:
             raise ValueError('This phone already has a file-transfer owner')
         if machine in _unfinished or machine in _borrowed:
             raise ValueError('File transfer was interrupted. Reboot the phone before trying again.')
         self.machine = machine
+        self.document_import = document_import
         self.requested = self.active = self.hook = self.guard_hook = None
         self._handoff = None
         self._irq_exit = None
@@ -251,8 +274,8 @@ class NativeFileTransfer:
                        detail='Reboot the phone or load a state before trying again.')
         return row
 
-    def request(self, path):
-        self._queue(path, verify_only=False)
+    def request(self, path, *, document_name=None):
+        self._queue(path, verify_only=False, document_name=document_name)
 
     def verify_existing(self, path):
         """Drain and verify an existing native file against newly supplied bytes.
@@ -262,7 +285,7 @@ class NativeFileTransfer:
         """
         self._queue(path, verify_only=True)
 
-    def _queue(self, path, *, verify_only):
+    def _queue(self, path, *, verify_only, document_name=None):
         if self.busy:
             raise ValueError('Wait for the current file transfer to finish')
         m = self.machine
@@ -272,13 +295,14 @@ class NativeFileTransfer:
             raise ValueError('Sending a file requires writable persistent phone storage')
         source = Path(path)
         check_source(source, m.flash.path, getattr(getattr(m, 'firmware', None), 'path', None))
-        request = prepare_file(path)
+        request = prepare_file(path, document_import=self.document_import, document_name=document_name)
         self._code()
         if request['media'] == 36 and not verify_only:
             self._java_code()
             self._java_ready()
         self._sequence += 1
-        request.update(transfer_id=self._sequence, filename=source.name)
+        filename = request['path'].rsplit('/', 1)[-1] if request['category'] == 30 else source.name
+        request.update(transfer_id=self._sequence, filename=filename)
         self._display_request = request
         self.last_result = None
         self._queue_prepared(request, verify_only=verify_only)
@@ -621,7 +645,7 @@ class NativeFileTransfer:
     def _begin_verify(self):
         w = self.active
         s = w['owner']['scratch']
-        self._put(64, w['request']['path'].encode('ascii')+b'\0')
+        self._put(64, w['request']['path'].encode('utf-8')+b'\0')
         self._put(128, b'\xFF')
         if w['request']['verify_only'] and w.get('file_id') is None:
             self._put(132, 0xFFFFFFFF)
@@ -913,7 +937,7 @@ class NativeFileTransfer:
             elif self.requested['verify_only']:
                 self._begin_flush('verify_open')
             else:
-                self._put(64, self.requested['stem'].encode('ascii')+b'\0')
+                self._put(64, self.requested['stem'].encode('utf-8')+b'\0')
                 self._put(128, b'\xFF')
                 self._put(132, 0xFFFFFFFF)
                 self._call('create', CREATE, (s+64, self.requested['category'], 0, self.requested['media']),

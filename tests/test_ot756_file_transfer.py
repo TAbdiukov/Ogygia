@@ -170,6 +170,78 @@ def test_empty_and_oversized_files_refuse_without_truncating(host):
         assert path.read_bytes() == payload
 
 
+@pytest.mark.parametrize(('suffix', 'media', 'max_stem'), (
+    ('XHTML', 37, 39), ('WML', 38, 41), ('WMLC', 39, 40), ('WMLSC', 40, 39),
+))
+def test_document_name_and_size_use_native_component_limits(tmp_path, suffix, media, max_stem):
+    source = tmp_path/'archive.jar'
+    payload = b'PK\x03\x04' + bytes(module.MAX_DOCUMENT_BYTES - 4)
+    source.write_bytes(payload)
+    name = 'x' * max_stem + '.' + suffix.lower()
+    with pytest.raises(ValueError, match='Enable the experimental'):
+        module.prepare_file(source, document_name=name)
+    prepared = module.prepare_file(source, document_import=True, document_name=name)
+    assert (prepared['category'], prepared['media'], prepared['payload']) == (30, media, payload)
+    assert prepared['path'] == '/UD/HTML/' + 'x' * max_stem + '.' + suffix
+    for bad in ('x' + name, '.' + suffix, ('é' * max_stem) + '.' + suffix, 'x\0.' + suffix):
+        with pytest.raises(ValueError, match='filename limits'):
+            module.prepare_file(source, document_import=True, document_name=bad)
+    source.write_bytes(payload + b'!')
+    with pytest.raises(ValueError, match='262,144 bytes'):
+        module.prepare_file(source, document_import=True, document_name=name)
+
+
+def test_opt_in_document_uses_native_create_and_verifies_through_eof(host, monkeypatch):
+    h = host
+    payload = b'PK\x03\x04arbitrary bytes'
+    source = h.root/'source.jar'
+    source.write_bytes(payload)
+    h.s.document_import = True
+    monkeypatch.setattr(h.s, '_java_code', lambda: pytest.fail('document import used Java'))
+    name = 'archive* / . ? " : , \\ > < ; |.xhtml'
+    h.s.request(source, document_name=name)
+    stem = 'archive' + '- - - - - - - - - - - -'
+    final_path = '/UD/HTML/' + stem + '.XHTML'
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    s = h.s.active['owner']['scratch']
+    assert h.m.cpu.reg(15) == module.CREATE
+    assert [h.m.cpu.reg(i) for i in range(4)] == [s + 64, 30, 0, 37]
+    assert h.m.read(s + 64, len(stem) + 1) == stem.encode() + b'\0'
+    returned(h, handle=3, identity=0x80012345)
+    assert h.m.read(s + 256, len(payload)) == payload
+    returned(h, count=len(payload))
+    assert h.s.active['phase'] == 'close'
+    returned(h)
+    drain_idle(h)
+    assert h.s.active['phase'] == 'verify_open'
+    assert h.m.read(s + 64, len(final_path) + 1) == final_path.encode() + b'\0'
+    returned(h, handle=4)
+    returned(h, count=len(payload), data=payload)
+    returned(h, count=0)
+    returned(h)
+    drain_idle(h)
+    assert h.s.last_result['path'] == final_path
+    assert h.s.last_result['durable'] and h.s.last_result['verification_complete']
+    assert len(h.s.last_result['native_flush_history']) == 2
+    assert not h.s.last_result.get('java_install_requested')
+
+
+def test_opt_in_document_keeps_existing_name_rejection(host):
+    h = host
+    source = h.root/'existing.XHTML'
+    source.write_bytes(b'archive')
+    with pytest.raises(ValueError, match='Choose a JPG'):
+        h.s.request(source)
+    assert not h.hooks and not h.writes
+    h.s.document_import = True
+    start(h, b'archive', source.name)
+    returned(h, result=5)
+    assert h.s.last_result['rejected'] and h.s.last_result['accepted'] == 0
+    assert not h.s.last_result['durable'] and not h.s.busy
+
+
 def test_input_is_frozen_and_native_creator_receives_typed_stack_arguments(host):
     h = host
     path = h.root/'Holiday.jpeg'

@@ -9,15 +9,18 @@ CANCELLED_BEFORE_OPEN = 'Transfer cancelled before opening a file on the phone.'
 CANCELLED_AFTER_OPEN = 'Transfer cancelled. An incomplete file may remain on the phone.'
 
 
-def read_phone_file(source, maximum):
+def read_phone_file(source, maximum, *, name_validated=False):
     """Read bounded input once and preserve its bytes for native verification."""
-    stem = source.stem
-    if (not 1 <= len(stem) <= 36 or not stem.isascii()
-            or any(not (c.isalnum() or c in ' _-') for c in stem)):
-        raise ValueError('Use a filename of 1–36 English letters, digits, spaces, _ or -')
+    if not name_validated:
+        stem = source.stem
+        if (not 1 <= len(stem) <= 36 or not stem.isascii()
+                or any(not (c.isalnum() or c in ' _-') for c in stem)):
+            raise ValueError('Use a filename of 1–36 English letters, digits, spaces, _ or -')
     with source.open('rb') as stream:
         payload = stream.read(maximum + 1)
     if not 0 < len(payload) <= maximum:
+        if name_validated:
+            raise ValueError(f'Choose a nonempty file of at most {maximum:,} bytes')
         raise ValueError('Choose a nonempty file smaller than 1 MiB')
     return payload
 

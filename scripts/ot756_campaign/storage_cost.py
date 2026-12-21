@@ -131,6 +131,15 @@ def estimate(folders, root, link_tables):
     return estimates
 
 
+def direct_html(layout, size):
+    """Project an exclusive HTML create using the observed native create/close job shape."""
+    html = layout["folders"]["HTML"]
+    metadata = (2 * parent_rewrite(layout["root"], html["parent_offset"])
+                + 3 * fragment_rewrite(html, 76) + 4)
+    floor, scenario = payload_work(size)
+    return dict(payload_floor=floor, metadata_scenario=metadata, scenario=metadata + scenario)
+
+
 def checkpoint_estimates(firmware, checkpoint):
     image = snapshot_bank(firmware, checkpoint)
     volume = _Volume(image)
@@ -198,7 +207,9 @@ def main():
     print(json.dumps(dict(committed_bank_sha256=layout["bank_sha256"], root=root,
                           folders=folders, photo_links=links["Image"], sound_links=links["Melody"],
                           previous_named_put=estimate(folders, root, links),
-                          named_put=forecast, reclaim_per_pass=RECLAIM_FIT,
+                          named_put=forecast,
+                          direct_html={str(size): direct_html(layout, size) for size in (305, 108_981)},
+                          reclaim_per_pass=RECLAIM_FIT,
                           jpeg_prediction=jpeg_prediction, jpeg_observed=JPEG), indent=2))
 
 

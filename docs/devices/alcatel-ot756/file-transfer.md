@@ -71,6 +71,17 @@ Other file extensions and arbitrary directories are unavailable. Each format's
 native viewing/playback behavior has its own limits; selecting a recognized
 extension is not evidence that every file of that type can be interpreted.
 
+### Experimental HTML documents
+
+Start the OT-756 window with `--experimental-document-import` to allow
+XHTML, WML, WMLC and WMLSC in **Send file to phone**. Choose **All files**
+in the picker and select a file with one of those suffixes. The host
+bridge uses the original typed creator to store its bytes under
+`/UD/HTML`. The limit is 262,144 bytes, with the native sanitized
+basename rules. The bridge uses exclusive create, two storage drains
+and native EOF verification. The flag defaults to off.
+[Phase 7 typed direct create](openwave-jar-guest-save.md#phase-7-typed-direct-create).
+
 ## Java applications and JBlend
 
 Choose a compatible MIDlet JAR through **Interfacing → Send file to phone…**.

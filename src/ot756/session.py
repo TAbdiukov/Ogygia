@@ -1,4 +1,5 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
+from functools import partial
 import time
 
 from phoneemu import APP_NAME
@@ -70,12 +71,14 @@ def _transfer_notice(receipt):
         return f"Installed {name}. Open JBlend's All view to play."
     if receipt.get('java_install_requested') is True:
         return f'Sent {name}. Finish installation on the phone, then open JBlend.'
+    if receipt['path'].startswith('/UD/HTML/'):
+        return f'Saved {name} to the phone’s HTML folder.'
     return f'Saved {name} to the phone. Open Album to find it.'
 
 
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
-                 startup_mode=startup_settings.DEFAULT_MODE):
+                 startup_mode=startup_settings.DEFAULT_MODE, document_import=False):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -93,7 +96,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     paused = None
     last_error = None
     from .file_transfer import NativeFileTransfer
-    transfer = FileTransferSession(ui, NativeFileTransfer, _transfer_notice)
+    transfer = FileTransferSession(ui, partial(NativeFileTransfer, document_import=document_import),
+                                   _transfer_notice)
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,

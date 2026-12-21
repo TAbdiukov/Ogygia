@@ -1304,19 +1304,21 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 
 | Candidate | Evidence | Limits | Decision |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera, with zero monitored installer visits. The MID, GIF and AMR validators rejected the same archive and cleaned up Inbox. C5 returned `0x43` at the duplicate open and preserved the original whole NOR bank. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | **Provider-level archive storage verified for the five tested paths. Task E completed.** Both absolute requests returned the exact C2 bytes, and native link selection painted C2 as ZIP fragments and the ROM control as the Tips page. [Receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
+| Explicit native save | **Confirmed.** GULOSAVE.BIN matched the full factory JAR through native EOF and two drains. WAPCOPY.ARC matched the 305-byte source at a separate ID and survived a duplicate-create refusal. | Both actions were initiated by the harness. The GULOSAVE run published no backing and WAPCOPY still had pending writes at readback. | **Use for a guest-resident source when the preservation action can be host-initiated.** [Native save receipts](#guest-filesystem-save). |
+| Typed direct create | **Confirmed for XHTML in L3.** The opt-in bridge matched C2's path, bytes, and native ID class after cold NOR reopen. It used 1,329 operations against C2's 3,543. | Host-selected input. The committed rows differ at seven byte offsets. Other document types and the large direct cost remain unmeasured. | **Use the opt-in bridge for host-selected ordinary archive storage.** [Phase 7 comparison](#phase-7-typed-direct-create). |
+| OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera, with zero monitored installer visits. C5 preserved the original whole NOR bank. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | **Use the provider for stock receive semantics.** C2's absolute Openwave lookups and native local-link paint completed. [Receive ledger](java-obex-export.md#task-d-ledger-interpretation) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
-| Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
+| WMLScript | The JAR text-load tests produced no byte-safe archive value, and navigation reached the Java download handler. | Registered VM interfaces cover the inspected runtime only. | **Close for the tested JAR copy route.** [VM evidence](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars). |
+| Save Items / Save As | The JAR content callback rejected the response even with a different filename. A typed MIDI control reached staging. | Other media and declared response types are separate cases. | **Close for JAR response saving.** [Stock handset saving](#stock-handset-saving). |
+| OBEX GET | The named GET handler refused the tested JAR and JAD requests before opening storage. | Export of a separate ordinary file under another suffix and wired transport remain unverified. | **Close for direct JAR/JAD export through the tested GET handler.** [GET type check](java-obex-export.md#file-type-check). |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
 
 ### Open runtime questions for this decision
 
-1. At `0x02EF433A`, `0x02EF5528` and `0x02EF56B4`, send an
-   ordinary valid named MIDI to a selected Melody or sound-subfolder
-   entry. Expect the ROM handle to select 74, selector 5 to set acceptance,
-   and a complete byte-for-byte readback at the moved path. Repeat with
-   an occupied destination to distinguish the Inbox replacement path
-   from the failed final rename.
+1. Observe a final-name collision created after provider preflight.
+   Compare the later no-replacement rename, Inbox cleanup and original
+   file record. C5 already established rejection of an occupied name
+   at open.
 2. At `0x03EC71B0`, `0x03F5EDA8`, `0x03F5F0D8` and
    `0x03E737F4`, compare valid matching media and the same stock save
    action for a differently typed body. Expect either a visible
@@ -2290,6 +2292,108 @@ target path. The two `05-of-20-after.png` captures are byte-identical
 and show the same invalid-input message as the earlier probes. The
 47,808 NOR operations reported in each case are cumulative from the
 original C2 handoff. The editor checkpoint already includes all 47,808.
+
+## Phase 7 typed direct create
+
+### Native creator and provider checks
+
+The [Send file to phone bridge](file-transfer.md) borrows a verified GUI
+task and calls `0x03C43648` with `(stem, category, 0, media)` in
+r0–r3 and `(0, handle_out, file_id_out)` on the stack. For HTML the category
+is 30. Its path-builder switch at `0x03C417FA` selects `/UD/HTML` through
+`0x03C418BE` and `0x03C419F8`. The suffix dispatch at `0x03C41A72` uses
+media 37 for XHTML, 38 for WML, 39 for WMLC and 40 for WMLSC. For example,
+`("FX", 30, 0, 37)` produces `/UD/HTML/FX.XHTML`.
+
+The creator checks the category-30 counter at `0x033BA57C+0x0A` against
+400 at `0x03C436B4`, obtains two path buffers, sanitizes the stem through
+`0x03C41792`, and applies the category/media gate `0x03C41D90`. The path
+builder limits the stem to 41 bytes at `0x03C417E6`. The filesystem
+checks the whole component length, parent and capacity and uses an
+exclusive create through `0x03B2DCC8`. File growth can still fail during
+writes. The prototype uses the S0c substitutions, a nonempty sender stem,
+the 45-byte filename budget including the suffix, and the 262,144-byte
+document ceiling. UTF-8 names are counted as bytes. Firmware behavior
+for non-ASCII names was outside the live comparison.
+[Native length and name rules](java-obex-export.md#s0c-declared-lengths-storage-checks-and-filenames).
+
+The prototype is a host bridge to original native APIs.
+It uses the existing writer at `0x03B2E80C`, close at `0x03B2DD5C`,
+native idle queries at `0x03B35174`, an exact read through EOF, and a
+second drain. The host chooses the suffix from the selected filename or
+from the explicit document name. The bridge skips the provider session,
+IrDA, the provider's suffix/Type table and declared-Length check, its
+close selector, and the Inbox create/move. The host enforces the document
+ceiling separately. It supplies category 30 without a Java completion
+request. Failed or interrupted writes can leave a partial file under the
+bridge's existing storage contract.
+
+### Cost and committed comparison
+
+The [offline estimator](../../../scripts/ot756_campaign/storage_cost.py)
+uses the same settled CTL.MID layout for both paths. The direct scenario
+uses two parent rewrites, three target-table rewrites and four in-place
+halfword updates from the native JPEG create/close shape. It carries the
+existing repeated-fragment payload assumption. The provider forecast
+includes Inbox staging and destination metadata. Both forecasts exclude
+reclamation.
+
+| XHTML body | Direct scenario | Provider forecast | Direct observed | Provider observed outside collection | Provider collection |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 305 bytes | 2,477 | 8,891–10,745 | 1,329 | 3,543 (C2) | 0 |
+| 108,981 bytes | 112,783 | 119,197–121,051 | Unmeasured | 64,573 (C7) | 55,552 |
+
+**Confirmed in L3.** The opt-in bridge completed the 305-byte comparison
+on a disposable copy of the same settled CTL.MID checkpoint. It accepted
+and verified all 305 bytes through EOF. Both drains returned idle. A
+separate reopen of its NOR backing found `/UD/HTML/FX.XHTML`, ID
+`0x80000677`, with the same size, path, ID class and SHA-256 as the durable
+C2 file. The six monitored provider and Java call counts were zero.
+The run used 1,329 NOR operations in 167.568 s, 2,214 fewer operations
+than C2.
+
+The two committed file rows differ at zero-based byte offsets 27 and
+39–44. The latter differences are after the filename terminator. Byte
+27 is `0x00` for direct create and `0xE0` for provider C2. The provider
+passes an `0xE000` create flag word for Inbox staging, which is consistent
+with that difference. The comparison did not establish the semantics of
+every differing byte or the effect on other native consumers. The receipt
+is `PHASE7_DIRECT_HTML_L3/results.json`, SHA-256
+`59e83cd55dce54f6238c7fa400562d11656f5d79a2fe8b27087b9eb2091531dc`.
+
+**Inferred.** Avoiding staging and the subsequent directory move accounts
+for the direct route's simpler metadata workload. Both small-file
+forecasts overestimated the measured work. C7 also shows that the
+large-file fragment assumption overstates transfer-only work for the
+provider on this volume. **Unknown.** A large direct run with request
+tracing would quantify its copy and collector costs. The small direct
+receipt does not establish the large-file speedup, browser lookup of the
+direct row, or committed output for the other three enabled suffixes.
+
+Launch the window with `--experimental-document-import`, then choose
+**File → Send file to phone** and select a file named with one of the
+four document suffixes. The existing chooser's **All files** filter
+shows those files. The chosen host filename supplies the stem. The
+[headless comparison](../../../scripts/audit_ot756_document_import.py)
+uses the external firmware path in `OT756_FIRMWARE`. The window flag
+defaults to off.
+
+```text
+python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst DIRECT_OUT --plan
+python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst DIRECT_OUT --experimental-document-import
+```
+
+The first command checks the starting checkpoint and durable C2 handoff
+offline. The second requires a new output directory and runs on a
+disposable copy.
+
+**Recommendation.** Extend the opt-in host bridge for ordinary file
+preservation. It provides native storage, exclusive creation and
+byte-exact readback with fewer measured operations for the 305-byte
+case. Compose the provider when the validation question includes
+its type rules, staging, move, or duplicate preflight. Use the separate
+explicit native copy route for guest-resident source bytes.
+[Preservation findings](jar-guest-save-findings.md).
 
 ## Validation scope
 
