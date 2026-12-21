@@ -1,6 +1,6 @@
 # L3 Task H receive ledger
 
-L3 uses runtime-default instruction epochs and stock NOR timing. H1 and H2 branched independently from the finished CTL.MID checkpoint. The provider harness set the session directory directly and submitted Name and Body with no Type header.
+L3 uses runtime-default instruction epochs and stock NOR timing. H1, H2, H3 and the retained C7 baseline each started from a copy of the finished CTL.MID checkpoint. The provider harness set the session directory directly and submitted Name and Body with no Type header.
 
 | Control | Assessment | Result |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ L3 uses runtime-default instruction epochs and stock NOR timing. H1 and H2 branc
 | L3 H1, `Hello.XHTML` | Confirmed | 3,712 NOR operations, zero collection, 390.393 s. Cold matched 644 bytes and ID `0x80000677`. Both monitored Java entries had zero visits. |
 | L3 H2, `Hello.jar` | Confirmed in the running firmware | Selector 40 returned 1, acceptance was 1, and provider status was `0x20`. `/UD/INBOX/Hello.JAR` became `/UD/JAVA/017E1E50.JAR`. Native `0x5318` reached JBlend and success event `0x86` reported app 3. The installer returned about 13 s after send. `0x03EC6FC0` had zero visits. |
 | L3 H2, final cold state | Unknown after drain | At cutoff, 13 jobs remained queued. The cold bank still held the exact staged Inbox file. Confirm final path, bytes and catalogue after a separate settled continuation. |
-| L3 H3, same GulosTale payload | Inferred cost, full run deferred | About 62,000 operations outside collection and one or two collection passes. C7 measured 64,573 outside and 55,552 inside collection. A bounded check exercised H3's journal and resumed a live bridge write. |
+| L3 H3, same GulosTale payload | Confirmed | Cold NOR matched all 108,981 bytes at `/UD/HTML/FX.XHTML` and ID `0x80000677`. H3 used 117,911 operations in 4,854.795 s. There were 62,359 outside collection, 2,214 fewer than C7. Both routes spent 55,552 operations in two collection passes. H3 recorded zero provider and Java visits. |
 
 ## H0 offline evidence
 
@@ -33,7 +33,7 @@ H1 and H2 also accept the finished C2 checkpoint. Use CTL.MID to match the direc
 
 L3 H1 receipt SHA-256 `c91a94f4974ec817c7d727162ce7b20e2dcc2c33ec586090a8f0951131ac77a9`. L3 H2 receipt SHA-256 `56bb85838c9ed3ac4f31281426c382e1b792ff8a5b3a974aac6c8db44d162077`. The H2 receipt's early name-length probe sampled before its load. The following native branch and acceptance establish the nonzero length. The published script samples after the load.
 
-L3 validation used the external image. 255 focused tests passed with zero skips. The initial missing-Pygame setup was resolved with the installed regression environment. H1 and H2 ran to their stated endpoints. A resumed H2 segment independently reproduced the move, notification, success event and cold Inbox observation. H3's completed transfer and cold equality were deferred.
+L3 validation used the external image. 255 focused tests passed with zero skips. The initial missing-Pygame setup was resolved with the installed regression environment. H1 and H2 ran to their stated endpoints. A resumed H2 segment independently reproduced the move, notification, success event and cold Inbox observation.
 
 ## Run the full GulosTale comparison
 
@@ -47,4 +47,4 @@ python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.j
 
 `--plan` checks the start state and cold C7 evidence offline. Use a fresh output path for `--run`. The runner saves the machine and bridge continuation together and emits a heartbeat every 60 s. To continue after a cap or interruption, keep that output directory and change `--run` to `--resume`. The default segment budget is 7,200 wall seconds. Use `--seconds` for shorter segments.
 
-The completed run writes `comparison.md` and `results.json` in the output directory. They compare cold bytes, native IDs, total NOR work, operations per collection pass, work outside collection and the difference from C7. Use `--compare` with the same paths to rebuild these reports offline from `completed.json` and its cold NOR backing. The full transfer remains unmeasured.
+The completed run writes `comparison.md` and `results.json` in the output directory. They compare cold bytes, native IDs, total NOR work, operations per collection pass, work outside collection and the difference from C7. Use `--compare` with the same paths to rebuild these reports offline from `completed.json` and its cold NOR backing. The user-run H3 receipt `H3/results.json` has SHA-256 `5de48bf94e1f5941ec4702c81eff7963c9c40b3cb7a00abe28d4e0377fc38721`. Its `bridge-0.nv` backing has SHA-256 `c5fa7c07122724c32bbf53c4669cb0f390346bec014585303d1996f7dedd02e7`. An offline rebuild from copies of the retained inputs reopened both NOR backings and reproduced the Markdown and JSON reports byte for byte. [GulosTale findings](openwave-jar-guest-save.md#gulostale-cold-nor-comparison).

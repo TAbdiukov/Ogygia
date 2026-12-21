@@ -1061,7 +1061,7 @@ controls already completed. [Original case predictions](../../../scripts/ot756_c
 | C3c | `0x20`, selector 46, category 30 move | `/UD/HTML/FX.WMLSC`, all 305 bytes |
 | C3d | `0x20`, selector 30, category 12 move | `/UD/PHO/CAM/FX.JPA`, all 305 bytes |
 | C5 | Predicted `0x43` at open, with C2 unchanged | Blocked in this full run. The handoff retry later verified the prediction and matched the original cold NOR bank. |
-| C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted, including the final 53 bytes. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
+| C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted, including the final 53 bytes. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run. This is the baseline for the [same-payload H3 comparison](openwave-jar-guest-save.md#gulostale-cold-nor-comparison). |
 | C6 | Predicted rejection occurred. `0x4F`, selector 40, `0x03CF0B00` and `0x03B0264E`, Inbox deleted. | No `FX.JAR` in Inbox or Java |
 | H1 | **Confirmed in L3.** `0x20`, selector 43, acceptance 1, category 30, zero Java visits. | All 644 bytes at `/UD/HTML/Hello.XHTML`, ID `0x80000677`. |
 | H2 | **Confirmed in L3.** `0x20`, selector 40, acceptance 1, category 28, `0x5318`, JBlend success event for app 3. | Native move to `/UD/JAVA/017E1E50.JAR`. At cutoff, cold NOR still held the exact staged `/UD/INBOX/Hello.JAR`. **Unknown** after a full drain. |

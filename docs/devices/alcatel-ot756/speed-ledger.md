@@ -88,12 +88,15 @@ C2's. The optional deferred-persistence comparison remains open.
 | Typed direct, Hello | 1,498 | 0 | 265.911 | Cold exact, ID `0x80000677` |
 | H1, same Hello via named PUT | 3,712 | 0 | 390.393 | Cold exact, same ID |
 | H2, same Hello as JAR via named PUT | 1,551 at cutoff | 0 to cutoff | 244.478 | JBlend success and return, 13 storage jobs queued |
-| H3, typed direct GulosTale | Unknown | Unknown | Full run deferred | Inferred about 62,000 outside collection, plus one or two collection passes |
+| H3, typed direct GulosTale | 117,911 | 27,040 and 28,512 | 4,854.795 | Cold exact, ID `0x80000677`. 62,359 operations outside collection |
 
 H1 cost 2,214 more operations than the bridge. H2 ended at observed
 installer completion within the 120 s notification window. Its cost
 covers work completed before the cutoff and leaves the final drain
-unmeasured. [Task H ledger and reproduction](task-h-ledger.md).
+unmeasured. H3 saved 2,214 operations outside collection against C7's
+64,573. Both runs used 55,552 operations in collection. H3's 62,359
+outside collection was within 359 operations of the forecast.
+[Task H ledger and reproduction](task-h-ledger.md).
 
 ## Resume the stock control
 

@@ -1305,7 +1305,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 | Candidate | Evidence | Limits | Decision |
 | --- | --- | --- | --- |
 | Explicit native save | **Confirmed.** GULOSAVE.BIN matched the full factory JAR through native EOF and two drains. WAPCOPY.ARC matched the 305-byte source at a separate ID and survived a duplicate-create refusal. | Both actions were initiated by the harness. The GULOSAVE run published no backing and WAPCOPY still had pending writes at readback. | **Use for a guest-resident source when the preservation action can be host-initiated.** [Native save receipts](#guest-filesystem-save). |
-| Typed direct create | **Confirmed in L3.** The bridge matched C2's path, bytes and native ID class at 1,329 versus 3,543 NOR operations. The 644-byte Hello comparison matched the bytes and ID at 1,498 direct versus 3,712 through H1. | The host chooses the input type. Other direct document suffixes and H3's full large-file cost remain unmeasured. | Host bridge for explicitly selected archive storage. [Phase 7 comparison](#phase-7-typed-direct-create). |
+| Typed direct create | **Confirmed in L3.** C2, the Hello control and H3 each matched the named PUT's cold XHTML bytes and file ID. The bridge saved 2,214 NOR operations in each pair. H3 saved them outside collection and completed the same two collection passes as C7. | The host chooses the input type. The cost comparison covers the tested volume layout. Cold output for the other three direct suffixes and browser lookup of the direct rows remain unverified. | Host bridge for explicitly selected archive storage. [GulosTale comparison](#gulostale-cold-nor-comparison). |
 | OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera. H1 stored the valid 644-byte JAR as `Hello.XHTML` with zero monitored Java visits. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | Ordinary provider storage. [L3 Hello controls](java-obex-export.md#l3-hello-controls) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
 | OBEX Java | **Confirmed in L3.** H2's same bytes named `Hello.jar` passed selector 40. The validator assigned the suite basename, category 28 moved the file to Java, and the original JBlend service reported installation success. | **Unknown** after cold restart. The bound stopped before queued writes drained. A paired JAD/JAR case is also untested. | Installer-linked receive. [L3 Hello controls](java-obex-export.md#l3-hello-controls). |
 | WMLScript | The JAR text-load tests produced no byte-safe archive value, and navigation reached the Java download handler. | Registered VM interfaces cover the inspected runtime only. | **Close for the tested JAR copy route.** [VM evidence](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars). |
@@ -2338,10 +2338,10 @@ existing repeated-fragment payload assumption. The provider forecast
 includes Inbox staging and destination metadata. Both forecasts exclude
 reclamation.
 
-| XHTML body | Direct scenario | Provider forecast | Direct observed | Provider observed outside collection | Provider collection |
+| XHTML body | Direct scenario | Provider forecast | Direct observed outside collection | Provider observed outside collection | Collection operations on each route |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 305 bytes | 2,477 | 8,891–10,745 | 1,329 | 3,543 (C2) | 0 |
-| 108,981 bytes | 112,783 | 119,197–121,051 | Unmeasured | 64,573 (C7) | 55,552 |
+| 108,981 bytes | 112,783 | 119,197–121,051 | 62,359 (H3) | 64,573 (C7) | 55,552 |
 
 **Confirmed in L3.** The bridge completed the 305-byte comparison
 on a disposable copy of the same settled CTL.MID checkpoint. It accepted
@@ -2370,14 +2370,11 @@ scratch before and after create, move and queue insertion would attribute
 each incidental byte to its earlier writer. The two comparison records
 are in the retained direct and C2 receipts.
 
-**Inferred.** Avoiding staging and the subsequent directory move accounts
-for the direct route's simpler metadata workload. Both small-file
-forecasts overestimated the measured work. C7 also shows that the
-large-file fragment assumption overstates transfer-only work for the
-provider on this volume. **Unknown.** A large direct run with request
-tracing would quantify its copy and collector costs. The small direct
-receipt does not establish the large-file speedup, browser lookup of the
-direct row, or committed output for the other three enabled suffixes.
+**Inferred.** Avoiding Inbox staging and the subsequent move is the
+simplest explanation for the lower direct cost. The older fragment model
+overestimated the measured work outside collection on both routes.
+A per-request trace would be needed to assign all 2,214 operations to
+individual storage jobs.
 
 ### Hello.jar cold NOR comparison
 
@@ -2385,30 +2382,53 @@ direct row, or committed output for the other three enabled suffixes.
 JAR as `/UD/HTML/Hello.XHTML`. Native EOF verification and byte-for-byte
 readback from reopened NOR both matched the source. Both native drains
 reached idle. The monitor recorded zero provider and Java calls and zero
-collection starts. C7's retained settled NOR also contained every byte of
-its original GulosTale archive. Both runs used independent copies of the
-same settled CTL.MID checkpoint and both allocated file ID `0x80000677`.
+collection starts. H1 used the same 644-byte archive and an independent
+copy of the settled CTL.MID checkpoint. Both allocated file ID
+`0x80000677`.
 
 | L3 route and source | Cold file | Bytes | NOR operations | In collection | Outside collection |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Direct, Hello.jar | `/UD/HTML/Hello.XHTML` | 644 | 1,498 | 0 | 1,498 |
-| Named PUT C7, GulosTale | `/UD/HTML/FX.XHTML` | 108,981 | 120,125 | 55,552 | 64,573 |
+| Named PUT H1, Hello.jar | `/UD/HTML/Hello.XHTML` | 644 | 3,712 | 0 | 3,712 |
 
-The Hello.jar run took 265.911 s. Its source and cold payload SHA-256 is
-`4b5377b46e1cfd0638dbf758cc972bf8108efb4f8fa7695aa51a38cf6f299678`.
-C7's cold payload SHA-256 is
-`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
-C7 ran two collection passes. The rows above combine different payload sizes and collection workloads.
-H1 repeated the exact 644-byte input through named PUT from the same
-checkpoint. It used 3,712 operations with zero collection and matched the
-direct bridge's cold SHA-256 and exact file ID.
+The direct Hello.jar run took 265.911 s. Both cold files match the source
+SHA-256 `4b5377b46e1cfd0638dbf758cc972bf8108efb4f8fa7695aa51a38cf6f299678`.
 [Same-payload named PUT](java-obex-export.md#l3-hello-controls).
 
 The Hello run receipt is `PHASE7_HELLO_HTML_L3/results.json`, SHA-256
 `3e07868fe40511b6f0b6ec09ba7849865989eb5548f2680f6240fbda6687a819`.
-The audit verified C7 against its NOR backing. The original C7 ledger label
-came from the host Inbox absence check.
-[Phase 6A receipt discrepancies](java-obex-export.md#why-the-ledger-reports-mismatch).
+### GulosTale cold NOR comparison
+
+**Confirmed in L3.** The user ran H3 at `d2d30c0b` from the same
+finished CTL.MID checkpoint used by C7. Both routes stored all 108,981
+bytes at `/UD/HTML/FX.XHTML`, with file ID `0x80000677` and SHA-256
+`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+H3 verified through native EOF, finished both drains, and ended with
+queue 0 and reclaim state 5. The six monitored provider and Java
+visits were zero. Independent offline reopening matched both cold
+files to the original firmware archive. The committed 76-byte records
+differ only at offset 27 and offsets 39–44, the same fields as the
+305-byte comparison.
+
+| L3 route | Total NOR operations | In collection | Outside collection | Recorded wall s |
+| --- | ---: | ---: | ---: | ---: |
+| C7 named PUT | 120,125 | 55,552 | 64,573 | 5,551.558 |
+| H3 direct bridge | 117,911 | 55,552 | 62,359 | 4,854.795 |
+
+Each route completed collection passes of 27,040 and 28,512 operations.
+H3's passes began at 28,014 and 89,246 completed operations, 53 operations
+earlier than C7 in each case. H3 used 2,214 fewer operations outside
+collection, the same difference measured in the 305-byte and 644-byte
+pairs. It finished 359 operations above the 62,000 estimate, with two
+passes within the forecast of one or two. Wall times describe separate
+runs. Use the NOR counts for the comparison.
+
+**Unknown.** The measured difference applies to this starting volume.
+Additional starting layouts would establish how the saving and collection
+vary with storage history. Direct-row Openwave lookup and cold output for
+WML, WMLC and WMLSC require separate observations.
+[H3 receipts and commands](task-h-ledger.md#run-the-full-gulostale-comparison) and
+[C7 receipt scope](java-obex-export.md#why-the-ledger-reports-mismatch).
 
 ### Settings and reproduction
 
@@ -2431,12 +2451,12 @@ python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.
 python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst HELLO_OUT --source Hello.jar --c7-receipt C7/results.json --c7-backing C7/resume-1.nv --run
 ```
 
-**Recommendation.** Use the experimental host bridge for ordinary file
-preservation. It provides native storage, exclusive creation and
-byte-exact readback with fewer measured operations for the 305-byte
-case. Compose the provider when the validation question includes
-its type rules, staging, move, or duplicate preflight. Use the separate
-explicit native copy route for guest-resident source bytes.
+Use the experimental host bridge for host-selected XHTML archive
+preservation. It provides exclusive native creation and byte-exact cold
+readback with fewer measured NOR operations in all three same-input
+pairs. Use named PUT to exercise the stock provider's typing, staging,
+move and duplicate preflight. The explicit native copy route handles
+guest-resident source bytes.
 [Preservation findings](jar-guest-save-findings.md).
 
 ## Validation scope

@@ -81,7 +81,9 @@ limit, native basename sanitization, exclusive create, two storage drains,
 and native EOF verification apply. Selecting a JAR with its `.jar` suffix
 still uses the JBlend import described below. The normal chooser passes the
 selected path to the bridge. An explicit document name is available to
-the transfer API used by the headless audit.
+the transfer API used by the headless audit. The L3 XHTML validation
+preserved all 108,981 bytes of the GulosTale archive after cold NOR reopen.
+[GulosTale comparison](openwave-jar-guest-save.md#gulostale-cold-nor-comparison).
 
 Uncheck **Emulation → Experimental → HTML document import** to disable
 new document transfers for the current session. In Ogygia Dashboard, set
