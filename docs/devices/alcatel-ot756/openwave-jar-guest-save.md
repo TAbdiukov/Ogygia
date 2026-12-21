@@ -1305,9 +1305,9 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 | Candidate | Evidence | Limits | Decision |
 | --- | --- | --- | --- |
 | Explicit native save | **Confirmed.** GULOSAVE.BIN matched the full factory JAR through native EOF and two drains. WAPCOPY.ARC matched the 305-byte source at a separate ID and survived a duplicate-create refusal. | Both actions were initiated by the harness. The GULOSAVE run published no backing and WAPCOPY still had pending writes at readback. | **Use for a guest-resident source when the preservation action can be host-initiated.** [Native save receipts](#guest-filesystem-save). |
-| Typed direct create | **Confirmed for XHTML in L3.** The bridge matched C2's path, bytes and native ID class after cold NOR reopen, using 1,329 operations against C2's 3,543. A separate 644-byte Hello.jar import also matched cold at 1,498 operations. | Host-selected input. The same-payload C2 rows differ at seven byte offsets. Other document types and the large direct cost remain unmeasured. | **Use the experimental bridge for host-selected archive storage.** It is enabled by default and can be switched off. [Phase 7 comparison](#phase-7-typed-direct-create). |
-| OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera, with zero monitored installer visits. C5 preserved the original whole NOR bank. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | **Use the provider for stock receive semantics.** C2's absolute Openwave lookups and native local-link paint completed. [Receive ledger](java-obex-export.md#task-d-ledger-interpretation) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
-| OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
+| Typed direct create | **Confirmed in L3.** The bridge matched C2's path, bytes and native ID class at 1,329 versus 3,543 NOR operations. The 644-byte Hello comparison matched the bytes and ID at 1,498 direct versus 3,712 through H1. | The host chooses the input type. Other direct document suffixes and H3's full large-file cost remain unmeasured. | Host bridge for explicitly selected archive storage. [Phase 7 comparison](#phase-7-typed-direct-create). |
+| OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera. H1 stored the valid 644-byte JAR as `Hello.XHTML` with zero monitored Java visits. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | Ordinary provider storage. [L3 Hello controls](java-obex-export.md#l3-hello-controls) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
+| OBEX Java | **Confirmed in L3.** H2's same bytes named `Hello.jar` passed selector 40. The validator assigned the suite basename, category 28 moved the file to Java, and the original JBlend service reported installation success. | **Unknown** after cold restart. The bound stopped before queued writes drained. A paired JAD/JAR case is also untested. | Installer-linked receive. [L3 Hello controls](java-obex-export.md#l3-hello-controls). |
 | WMLScript | The JAR text-load tests produced no byte-safe archive value, and navigation reached the Java download handler. | Registered VM interfaces cover the inspected runtime only. | **Close for the tested JAR copy route.** [VM evidence](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars). |
 | Save Items / Save As | The JAR content callback rejected the response even with a different filename. A typed MIDI control reached staging. | Other media and declared response types are separate cases. | **Close for JAR response saving.** [Stock handset saving](#stock-handset-saving). |
 | OBEX GET | The named GET handler refused the tested JAR and JAD requests before opening storage. | Export of a separate ordinary file under another suffix and wired transport remain unverified. | **Close for direct JAR/JAD export through the tested GET handler.** [GET type check](java-obex-export.md#file-type-check). |
@@ -2352,14 +2352,23 @@ C2 file. The six monitored provider and Java call counts were zero.
 The run used 1,329 NOR operations in 167.568 s, 2,214 fewer operations
 than C2.
 
-The two committed file rows differ at zero-based byte offsets 27 and
-39–44. The latter differences are after the filename terminator. Byte
-27 is `0x00` for direct create and `0xE0` for provider C2. The provider
-passes an `0xE000` create flag word for Inbox staging, which is consistent
-with that difference. The comparison did not establish the semantics of
-every differing byte or the effect on other native consumers. The receipt
-is `PHASE7_DIRECT_HTML_L3/results.json`, SHA-256
-`59e83cd55dce54f6238c7fa400562d11656f5d79a2fe8b27087b9eb2091531dc`.
+**Confirmed in L3.** The two 76-byte file rows differ at offsets 27 and
+39–44, counted from zero. Both terminate the filename at byte 38.
+
+| File-row bytes | Direct | Named PUT | Classification and native writer |
+| --- | --- | --- | --- |
+| 4–7 | `22 98 BA 0C` | `22 98 BA 0C` | Packed clock. `0x03B2D9CE–0x03B2DA40` packs the native clock into row +4. The clock contributes zero differences. |
+| 8–11 | `77 06 00 80` | `77 06 00 80` | File ID `0x80000677`. `0x03B735B8` allocates it, `0x03B2DA58` sets row +8. The ID contributes zero differences. |
+| 27 | `00` | `E0` | High byte of the little-endian flags at +26. Named open supplies `0xE000` at `0x02EF51BE–0x02EF51E0`. The direct bridge supplies no flag argument. The creator merges the mask/value at `0x03C43886` and sends four bytes through `0x03C438A6 → 0x03B31E04 → 0x03B72B18`. The writer addresses row +26 at `0x03B72C82`. The move updates category bits while retaining the high Inbox flags. |
+| 39, 40, 41, 42, 43, 44 | `00 4A 50 47 00 52` | `37 2E 77 70 6F 00` | Filename-field tail past NUL. Create copies the name at `0x03B2D9C8` and move at `0x03B309AA` via `0x03B73668`. Both use the NUL-terminated copy at `0x03B6188C`, which leaves later destination bytes as they were. The directory inserter copies all 76 bytes at `0x03B7514E`. |
+
+**Inferred.** Scratch reuse explains the differing tail. The starting
+snapshot already contains a `JPG`-like tail and a separate move buffer
+with a `.wpo`-like tail. Neither tail is part of the visible filename,
+the body, the clock or the ID. **Unknown.** A passive watch of the row
+scratch before and after create, move and queue insertion would attribute
+each incidental byte to its earlier writer. The two comparison records
+are in the retained direct and C2 receipts.
 
 **Inferred.** Avoiding staging and the subsequent directory move accounts
 for the direct route's simpler metadata workload. Both small-file
@@ -2389,9 +2398,11 @@ The Hello.jar run took 265.911 s. Its source and cold payload SHA-256 is
 `4b5377b46e1cfd0638dbf758cc972bf8108efb4f8fa7695aa51a38cf6f299678`.
 C7's cold payload SHA-256 is
 `b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
-C7 ran two collection passes. The comparison combines different payload
-sizes and collection workloads. Use the 305-byte C2 pair above to compare
-the two routes with an identical fixture.
+C7 ran two collection passes. The rows above combine different payload sizes and collection workloads.
+H1 repeated the exact 644-byte input through named PUT from the same
+checkpoint. It used 3,712 operations with zero collection and matched the
+direct bridge's cold SHA-256 and exact file ID.
+[Same-payload named PUT](java-obex-export.md#l3-hello-controls).
 
 The Hello run receipt is `PHASE7_HELLO_HTML_L3/results.json`, SHA-256
 `3e07868fe40511b6f0b6ec09ba7849865989eb5548f2680f6240fbda6687a819`.

@@ -444,7 +444,7 @@ the earlier filename and Type admission.
 | 24 GIF | `0x03C351B6` checks GIF87a/GIF89a and invokes `0x03C34E54`, enforcing bounds of 640 on both checked dimensions. The second dispatch in `0x03C36834` at `0x03C3691C` invokes that shared reader again. Failure deletes the Inbox file. A zero result byte combined with size above 122,880 takes separate deletion/status `0x4D` at `0x02EF560E`. |
 | 27 ANI | `0x03C35258` checks proprietary image header fields and derives bounds for its entries. The full semantic meaning of the fields is unresolved. |
 | 30 JPA, 43–46 browser documents | After the shared file-ID reader opens, gets file information, allocates a buffer and reads successfully, these cases set acceptance 1 at `0x03C3681C` without inspecting the format. [Reader conditions](#s0a-closed-file-and-shared-reader) |
-| 39 JAD, 40 JAR | `0x03CF0B00` passes kind 0 or 1 and the closed file ID to `0x03B0264E`. It opens the selected file through the Java service, runs the staged parser/metadata checks through `0x03B0102A` and `0x03B00F80`, and returns the Java acceptance byte. A live valid JAD/JAR pair has not been tested through this route. |
+| 39 JAD, 40 JAR | `0x03CF0B00` passes kind 0 or 1 and the closed file ID to `0x03B0264E`. It opens the selected file through the Java service, runs the staged parser/metadata checks through `0x03B0102A` and `0x03B00F80`, and returns the Java acceptance byte. The L3 standalone JAR control accepted and reached JBlend. A JAD/JAR pair remains untested. [Hello controls](#l3-hello-controls). |
 | 41 3GP, 42 MP4 | `0x03B345D6` gets the file and a 153,600-byte bound, with variant operand 0 or 1. The outer check requires both a successful parser result and a set property byte. Named open rejects MP4 before this branch. |
 
 For the shared routines beyond named PUT, `0x03C365D8` first handles its
@@ -1063,6 +1063,8 @@ controls already completed. [Original case predictions](../../../scripts/ot756_c
 | C5 | Predicted `0x43` at open, with C2 unchanged | Blocked in this full run. The handoff retry later verified the prediction and matched the original cold NOR bank. |
 | C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted, including the final 53 bytes. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
 | C6 | Predicted rejection occurred. `0x4F`, selector 40, `0x03CF0B00` and `0x03B0264E`, Inbox deleted. | No `FX.JAR` in Inbox or Java |
+| H1 | **Confirmed in L3.** `0x20`, selector 43, acceptance 1, category 30, zero Java visits. | All 644 bytes at `/UD/HTML/Hello.XHTML`, ID `0x80000677`. |
+| H2 | **Confirmed in L3.** `0x20`, selector 40, acceptance 1, category 28, `0x5318`, JBlend success event for app 3. | Native move to `/UD/JAVA/017E1E50.JAR`. At cutoff, cold NOR still held the exact staged `/UD/INBOX/Hello.JAR`. **Unknown** after a full drain. |
 
 **Confirmed.** For the six accepted cases, the original reader reached
 lookup, open, read through EOF and close. The code verifies bytes and EOF
@@ -1077,6 +1079,53 @@ The accepted records use ID `0x80000677` in their separate copies of the
 checkpoint. No tested name remained in Inbox, and both Java visit
 counters stayed zero in every started case. C6 reached the separate
 suite check and rejected before the installer notification.
+
+### L3 Hello controls
+
+**Confirmed.** Both cases started from independent copies of finished
+CTL.MID, used the runtime-default epoch policy and stock NOR timing, and
+called the original provider with no Type header. The harness placed the
+session in the chosen provider directory. H2 used index 16, category 28.
+Both sent the exact 644-byte Phase 7 fixture. Its manifest and SHA-256 are
+in the [Task H ledger](task-h-ledger.md).
+
+H1 settled in 390.393 s with 3,712 completed NOR operations and zero
+collection. The original reader and a separate cold NOR reopen matched
+all 644 bytes through EOF, and Inbox was clear. The typed host bridge
+used 1,498 operations from the same checkpoint, also without collection.
+Both allocated ID `0x80000677`, including the same high-bit ID class.
+The named PUT used 2,214 more operations. There were zero visits to
+`0x03EC6FC0` and `0x03B025BC`.
+
+H2 named open published `/UD/INBOX/Hello.JAR`. Selector 40 reached
+`0x03CF0B00 → 0x03B0264E`. The staged archive open and parse each
+returned 1. The suite-property check returned 0 at `0x03B02978`.
+The Java acceptance return at `0x03C366B6` was 1. At `0x02EF55B4`
+the provider's validator returned 0 and the acceptance byte was 1.
+End-of-Body returned 0 with status `0x20`.
+
+The simpler explanation for the changed basename is the original suite
+validator's rename. It formats the suite identity at `0x03B02A76` and
+calls the filesystem rename at `0x03B02ACC` before End-of-Body enters the
+category-28 move. The identity for the observed name and vendor is
+`017E1E50`. The move publication at `0x03C44234` named both paths
+`/UD/INBOX/017E1E50.JAR` and `/UD/JAVA/017E1E50.JAR`. The move kept
+file ID `0x80000677`.
+
+`0x03B025BC` ran once. The call at `0x03B025EC` sent `0x5318` to
+native module `0x5002` on channel 90, with category 28, media 36 and that
+file ID. JBlend entered `0x03B012AC` about 0.05 s after the send site,
+called the registry writer for app ID 3, emitted success event `0x86`
+and returned about 12.95 s after the send. The callback and End-of-Body
+then returned. There were zero visits to the Openwave archive entry
+`0x03EC6FC0`.
+
+**Unknown.** The run stopped at the observed completion with 13 queued
+storage jobs and 1,551 NOR operations completed. Reopening that NOR backing
+showed the original Inbox name with all 644 bytes and the same ID. The
+Java pathname and registration had been observed in the running firmware.
+A settled cold NOR reopen and catalogue read would establish their
+persistence. A paired JAD/JAR receive requires its own control.
 
 #### Why the ledger reports MISMATCH
 

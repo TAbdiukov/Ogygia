@@ -270,10 +270,13 @@ class Receive(Audit):
         if (point["native_queue"], point["reclaim"]) != (0, 5):
             raise ValueError(f"Stock status returned idle outside queue 0 / reclaim 5: {point}")
 
+    def source_payload(self):
+        return case_payload(self.case, self.m.firmware.data, self.smoke)
+
     def run_case(self):
         case = self.case
         self.details.pop("blocked_call", None)
-        payload = case_payload(case, self.m.firmware.data, self.smoke)
+        payload = self.source_payload()
         wire = (case_payload(case, self.m.firmware.data, self.smoke, duplicate=True)
                 if self.duplicate else payload)
         self.details.update(source_sha256=digest(payload), wire_sha256=digest(wire),

@@ -79,7 +79,9 @@ file with an XHTML, WML, WMLC or WMLSC suffix. The host bridge uses the
 original typed creator to store its bytes under `/UD/HTML`. The 262,144-byte
 limit, native basename sanitization, exclusive create, two storage drains,
 and native EOF verification apply. Selecting a JAR with its `.jar` suffix
-still uses the JBlend import described below.
+still uses the JBlend import described below. The normal chooser passes the
+selected path to the bridge. An explicit document name is available to
+the transfer API used by the headless audit.
 
 Uncheck **Emulation → Experimental → HTML document import** to disable
 new document transfers for the current session. In Ogygia Dashboard, set

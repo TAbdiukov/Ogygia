@@ -60,6 +60,8 @@ and [L3 receipts](java-obex-export.md#task-d-ledger-interpretation).
 | C5 | Confirmed | `0x43` at duplicate open. The durable retry preserved C2's bytes, ID, directory record and entire committed NOR bank. |
 | C6 | Confirmed | `0x4F`. Java suite validation rejected this fixture. Inbox cleanup completed before the installer notification. |
 | C7 | Confirmed | `0x20`. All 108,981 GulosTale bytes cold at `/UD/HTML/FX.XHTML` in a separate run. Two collections completed. |
+| H1 | Confirmed in L3 | Same 644-byte MIDlet as H2 stored through selector 43 at `/UD/HTML/Hello.XHTML`, byte-exact after cold NOR reopen. Zero monitored Java visits. |
+| H2 | Confirmed in L3 | Selector 40 accepted the same archive as `Hello.jar`. The validator chose the suite basename and the Java move and JBlend success event followed. Cold persistence after the queue drains remains unknown. |
 
 The full ledger's ten `MISMATCH` labels came from a host absence check.
 Native status and cold storage agreed with the predictions. The first C2
@@ -79,7 +81,7 @@ recovery lacked a disk backing. The corrected C2/C5 run reported
 | Save As rejects a JAR response even with a custom filename. | Confirmed | The JAR content callback returned `-102` before creation. A typed MIDI control reached staging. [Stock saving](openwave-jar-guest-save.md#stock-handset-saving). |
 | Java staging is unsuitable as an ordinary export route. | Inferred | The firmware chooses the temporary stem and can remove it at Openwave initialization or in installer cleanup. Persistence on every interrupted or rejected exit remains unknown. [Stage exits and sweep](openwave-jar-guest-save.md#t7-java-stage-exits-and-the-initialization-sweep). |
 | Named OBEX GET blocks direct JAR/JAD export on the tested handler. | Confirmed | The native type check rejected both before storage resolution. GET for an independently stored alternate-suffix archive remains a separate question. [GET type check](java-obex-export.md#file-type-check). |
-| Java OBEX PUT is installer-linked and unsuitable for ordinary preservation. | Confirmed | Its successful category-28 path posts `0x5318`. C6 rejected the small fixture before that path. [Native move gate](java-obex-export.md#s0b-native-category-gate). |
+| Java OBEX PUT is installer-linked and unsuitable for ordinary preservation. | Confirmed | H2 posted `0x5318` and reached native installation success as app ID 3. C6 rejected the manifest-only control before the move. [Same-payload controls](java-obex-export.md#l3-hello-controls). |
 | C2 can be looked up and painted through a stock link. | Confirmed | Both absolute lookups returned the exact bytes. Foreground stock Select painted ZIP fragments from C2 without a Java visit in the observation window. Go To URL rejected the tested addresses at the scheme check. [Lookup](openwave-jar-guest-save.md#task-e-openwave-lookup) and [LCD results](openwave-file-access.md#foreground-local-link-results). |
 | Late name collisions, optical receive and physical handset behavior. | Unknown | C5 covered an occupied name at open. A concurrent name creation after preflight and an original over-the-air transaction need independent traces and cold readback. [Collision evidence](java-obex-export.md#s0e-directory-selection-empty-folders-and-collisions). |
 

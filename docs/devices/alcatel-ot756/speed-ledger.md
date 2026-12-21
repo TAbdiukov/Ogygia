@@ -81,6 +81,20 @@ C2's. The optional deferred-persistence comparison remains open.
 [Cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs) and
 [case results](java-obex-export.md#task-d-ledger-interpretation).
 
+## L3 Task H
+
+| Case | NOR operations | Collection | Wall s | Endpoint |
+| --- | ---: | ---: | ---: | --- |
+| Typed direct, Hello | 1,498 | 0 | 265.911 | Cold exact, ID `0x80000677` |
+| H1, same Hello via named PUT | 3,712 | 0 | 390.393 | Cold exact, same ID |
+| H2, same Hello as JAR via named PUT | 1,551 at cutoff | 0 to cutoff | 244.478 | JBlend success and return, 13 storage jobs queued |
+| H3, typed direct GulosTale | Unknown | Unknown | Full run deferred | Inferred about 62,000 outside collection, plus one or two collection passes |
+
+H1 cost 2,214 more operations than the bridge. H2 ended at observed
+installer completion within the 120 s notification window. Its cost
+covers work completed before the cutoff and leaves the final drain
+unmeasured. [Task H ledger and reproduction](task-h-ledger.md).
+
 ## Resume the stock control
 
 Set `OT756_FIRMWARE` to the external firmware image and run from the repo root with `src` on `PYTHONPATH`. Use the original re-enable archive and the saved L3 output directory.
