@@ -74,7 +74,7 @@ recovery lacked a disk backing. The corrected C2/C5 run reported
 | Explicit GULOSAVE.BIN save and same-instance readback. | Confirmed | Full factory bytes through EOF and two idle drains. Fresh-boot persistence remains unknown for this receipt. [Factory save](openwave-jar-guest-save.md#factory-archive-through-eof). |
 | Explicit WAPCOPY.ARC copy and duplicate refusal. | Confirmed | Separate native ID, exact readback and the original copy preserved at the collision. Cold persistence remains unknown for that busy receipt. [Custom extension](openwave-jar-guest-save.md#custom-extension-and-an-occupied-destination). |
 | A stock guest-local initiator exists outside the searched coverage. | Unknown | The checked browser, VM, Album, Java manager and native message paths exposed no such action. [Initiator coverage](openwave-jar-guest-save.md#what-starts-the-copy-in-the-rtos). |
-| The opt-in host bridge can preserve a 305-byte XHTML archive. | Confirmed | Direct creation matched C2's cold payload and native ID class. The directory row differed in seven bytes. [Phase 7 comparison](openwave-jar-guest-save.md#phase-7-typed-direct-create). |
+| The experimental host bridge can preserve XHTML archive bytes. | Confirmed | Direct creation matched C2's cold payload and native ID class. The directory row differed in seven bytes. A second run preserved an entire 644-byte Hello.jar at `/UD/HTML/Hello.XHTML` after cold NOR reopen. [Phase 7 comparison](openwave-jar-guest-save.md#phase-7-typed-direct-create). |
 | WMLScript cannot provide a byte-exact JAR save through the inspected interfaces. | Confirmed | `loadString` did not return the local JAR bytes. `go` reached Java navigation. The registered interfaces exposed no binary save primitive. [VM interfaces](openwave-wmlscript-file-access.md#registered-vm-interfaces) and [JAR routes](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars). |
 | Save As rejects a JAR response even with a custom filename. | Confirmed | The JAR content callback returned `-102` before creation. A typed MIDI control reached staging. [Stock saving](openwave-jar-guest-save.md#stock-handset-saving). |
 | Java staging is unsuitable as an ordinary export route. | Inferred | The firmware chooses the temporary stem and can remove it at Openwave initialization or in installer cleanup. Persistence on every interrupted or rejected exit remains unknown. [Stage exits and sweep](openwave-jar-guest-save.md#t7-java-stage-exits-and-the-initialization-sweep). |
@@ -126,9 +126,10 @@ still constrains completion. [Length and naming checks](java-obex-export.md#s0c-
 
 ## Preservation recommendation
 
-Use the opt-in host-to-native document action for host-selected archive
-preservation and keep a path, byte count, digest and cold NOR verification
-with the result. The verified XHTML comparison matched C2's path, bytes
+Use the experimental host-to-native document action for host-selected
+archive preservation and keep a path, byte count, digest and cold NOR
+verification with the result. Document import is enabled by default.
+[Emulator and Dashboard settings](file-transfer.md#experimental-html-documents). The verified XHTML comparison matched C2's path, bytes
 and native ID class with fewer NOR operations and a different directory
 row. Use the native resource-to-file route for a guest-resident archive
 when the tool must retain its original bytes. Use named PUT when

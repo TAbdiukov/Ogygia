@@ -56,6 +56,7 @@ SCRATCH, RESERVE, CHUNK = 0x400, 0x1000, 512
 WAKE_SCRATCH, WAKE_RESERVE = 8, 0x200
 TCB_CURRENT, IRQ_EPILOGUE = 0x2D30, (0x254, 0x258, 0x25C, 0x260, 0x264)
 MAX_BYTES = 1024 * 1024 - 1
+DOCUMENT_IMPORT_DEFAULT = True
 MAX_DOCUMENT_BYTES = 262_144
 DOCUMENT_FORMATS = {'.XHTML': 37, '.WML': 38, '.WMLC': 39, '.WMLSC': 40}
 DOCUMENT_STEM_TRANSLATION = str.maketrans(dict.fromkeys('*/.?":,\\><;|', '-'))
@@ -119,7 +120,7 @@ def prepare_document(source, name):
                 path='/UD/HTML/' + stem + suffix, sha256=sha256(payload).hexdigest())
 
 
-def prepare_file(path, *, document_import=False, document_name=None):
+def prepare_file(path, *, document_import=DOCUMENT_IMPORT_DEFAULT, document_name=None):
     """Read once, bound the input, and use an unambiguous native filename."""
     source = Path(path)
     if document_name is not None and not document_import:
@@ -153,7 +154,7 @@ class NativeFileTransfer:
     MAX_CREATE = 262144  # Absolute host bound, even if storage is making progress.
     MAX_FLUSH = 262144  # Host work limit across both native drain loops.
 
-    def __init__(self, machine, *, document_import=False):
+    def __init__(self, machine, *, document_import=DOCUMENT_IMPORT_DEFAULT):
         owner = _owners.get(machine)
         if owner is not None and owner() is not None:
             raise ValueError('This phone already has a file-transfer owner')

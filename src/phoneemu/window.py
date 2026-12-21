@@ -69,6 +69,7 @@ class PhoneWindowSpec:
     # leave this empty; firmware key numbers belong to its own keymap.
     direction_keys: tuple[str, ...] = ()
     hack_options: tuple[PhoneHackOption, ...] = ()
+    hack_heading: str = 'Hacks'
     interface_submenus: bool = False
     file_transfer_supported: bool = False
     file_transfer_types: tuple[tuple[str, str], ...] = ()
@@ -134,7 +135,8 @@ class SharedPhoneWindow:
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
         hack_names = tuple('hack:' + option.name for option in spec.hack_options)
-        self._emulation_inline_heights = {'state_slot': 123, **dict.fromkeys(hack_names, 42)}
+        self._restart_hack_rows = {'hack:' + option.name for option in spec.hack_options if option.requires_restart}
+        self._emulation_inline_heights = {'state_slot': 123, **dict.fromkeys(self._restart_hack_rows, 42)}
         if spec.startup_optimizations:
             self._emulation_inline_heights['optimizations'] = 158
         self.MENU_NAMES = (spec.menu_names + ('rotation',)
@@ -1853,7 +1855,7 @@ class SharedPhoneWindow:
                             for option in self.spec.hack_options})
         if self.hack_heading_rect is not None:
             rect = self.hack_heading_rect
-            heading = self.small.render('Hacks', True, (178, 192, 209))
+            heading = self.small.render(self.spec.hack_heading, True, (178, 192, 209))
             self.screen.blit(heading, heading.get_rect(midleft=(rect.left + 8, rect.centery)))
         for index, name in enumerate(self.MENU_NAMES):
             rect = self.menu_rows[index]
@@ -1871,7 +1873,7 @@ class SharedPhoneWindow:
             text = self.small.render(label, True, (238, 242, 249))
             text_left = rect.left + (36 if enabled is not None else 8)
             text_rect = text.get_rect(midleft=(text_left, rect.centery))
-            if name.startswith('hack:'):
+            if name in self._restart_hack_rows:
                 note = self._fit_text('Restarts phone. Keeps saved data.', rect.right - text_left - 8,
                                       (178, 192, 209))
                 text_rect.y -= (note.get_height() + 2) // 2

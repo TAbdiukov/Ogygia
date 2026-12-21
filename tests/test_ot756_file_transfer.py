@@ -179,8 +179,8 @@ def test_document_name_and_size_use_native_component_limits(tmp_path, suffix, me
     source.write_bytes(payload)
     name = 'x' * max_stem + '.' + suffix.lower()
     with pytest.raises(ValueError, match='Enable the experimental'):
-        module.prepare_file(source, document_name=name)
-    prepared = module.prepare_file(source, document_import=True, document_name=name)
+        module.prepare_file(source, document_import=False, document_name=name)
+    prepared = module.prepare_file(source, document_name=name)
     assert (prepared['category'], prepared['media'], prepared['payload']) == (30, media, payload)
     assert prepared['path'] == '/UD/HTML/' + 'x' * max_stem + '.' + suffix
     for bad in ('x' + name, '.' + suffix, ('é' * max_stem) + '.' + suffix, 'x\0.' + suffix):
@@ -191,12 +191,11 @@ def test_document_name_and_size_use_native_component_limits(tmp_path, suffix, me
         module.prepare_file(source, document_import=True, document_name=name)
 
 
-def test_opt_in_document_uses_native_create_and_verifies_through_eof(host, monkeypatch):
+def test_document_enabled_by_default_uses_native_create_and_verifies_through_eof(host, monkeypatch):
     h = host
     payload = b'PK\x03\x04arbitrary bytes'
     source = h.root/'source.jar'
     source.write_bytes(payload)
-    h.s.document_import = True
     monkeypatch.setattr(h.s, '_java_code', lambda: pytest.fail('document import used Java'))
     name = 'archive* / . ? " : , \\ > < ; |.xhtml'
     h.s.request(source, document_name=name)
@@ -228,10 +227,11 @@ def test_opt_in_document_uses_native_create_and_verifies_through_eof(host, monke
     assert not h.s.last_result.get('java_install_requested')
 
 
-def test_opt_in_document_keeps_existing_name_rejection(host):
+def test_document_toggle_keeps_existing_name_rejection(host):
     h = host
     source = h.root/'existing.XHTML'
     source.write_bytes(b'archive')
+    h.s.document_import = False
     with pytest.raises(ValueError, match='Choose a JPG'):
         h.s.request(source)
     assert not h.hooks and not h.writes

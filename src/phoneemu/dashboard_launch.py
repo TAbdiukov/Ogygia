@@ -29,6 +29,8 @@ def launch_settings(source):
                                       ((None, 'Machine default (On)'), ('on', 'On'), ('off', 'Off'))))
         settings.append(LaunchSetting('large-java-heap', 'Larger Java heap',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
+        settings.append(LaunchSetting('experimental-document-import', 'HTML import (experimental)',
+                                      ((None, 'Machine default (On)'), ('on', 'On'), ('off', 'Off'))))
     elif device == 'alcatel-ot715':
         settings.append(LaunchSetting('cyberpoint', 'Cyberpoint',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))

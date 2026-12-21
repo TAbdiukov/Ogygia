@@ -153,8 +153,11 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         window.draw()
         settings = next(rect for rect, action in window.buttons if action == window.edit_launch_settings)
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=settings.center))
+        window.screen = sdl.display.set_mode((610, 470), sdl.RESIZABLE)
+        window.buttons.clear()
         window.draw()
-        for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT, sdl.K_RIGHT):
+        assert all(window.screen.get_rect().contains(rect) for rect, _ in window.buttons)
+        for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT):
             key(window, direction)
             key(window, sdl.K_DOWN)
         key(window, sdl.K_RETURN)
@@ -168,7 +171,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         key(reopened, sdl.K_F2)
         assert reopened.editing_launch[2] == {
             'sim': 'off', 'fast-nor': 'off', 'large-java-heap': 'on', 'startup-settings': 'original-always',
-            'screen_palette': DEVICE_DEFAULT,
+            'experimental-document-import': 'off', 'screen_palette': DEVICE_DEFAULT,
         }
         key(reopened, sdl.K_RIGHT)
         key(reopened, sdl.K_ESCAPE)
@@ -177,10 +180,19 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         from ot756.cli import build_parser
         args = build_parser().parse_args([str(path), *command['arguments']])
         assert path == image and args.sim is False and args.fast_nor is False and args.large_java_heap is True
-        assert args.startup_settings == 'original-always'
+        assert args.startup_settings == 'original-always' and args.experimental_document_import is False
         assert load_host_settings(card.device_id, overrides=args.host_set)['screen_palette'] == DEVICE_DEFAULT
     finally:
         reopened.close()
+
+
+def test_dashboard_html_import_defaults_to_on_for_ot756(tmp_path):
+    from ot756.cli import build_parser
+    from phoneemu.dashboard_launch import launch_arguments
+
+    source = FirmwareSource(tmp_path / 'ot756.bin', 'alcatel-ot756', 'Alcatel OT-756')
+    args = launch_arguments(tmp_path / 'unconfigured.json', source)
+    assert not args and build_parser().parse_args(args).experimental_document_import is True
 
 
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [

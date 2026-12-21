@@ -13,6 +13,7 @@ from phoneemu.display import Frame
 from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
+from .file_transfer import DOCUMENT_IMPORT_DEFAULT
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
@@ -45,6 +46,7 @@ KEY_LABELS = {
 }
 FAST_NOR_ACTIONS = {'enable_fast_nor_requested': True, 'disable_fast_nor_requested': False}
 JAVA_HEAP_ACTIONS = {'enable_java_heap_requested': True, 'disable_java_heap_requested': False}
+DOCUMENT_IMPORT_ACTIONS = {'enable_document_import_requested': True, 'disable_document_import_requested': False}
 
 
 def validate_scale(value):
@@ -99,10 +101,13 @@ OT756_WINDOW = PhoneWindowSpec(
     interface_submenus=True,
     file_transfer_supported=True,
     startup_optimizations=True,
+    hack_heading='Experimental',
     hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
                                  'enable_fast_nor_requested', 'disable_fast_nor_requested'),
                   PhoneHackOption('large_java_heap', 'Larger Java heap',
-                                  'enable_java_heap_requested', 'disable_java_heap_requested')),
+                                  'enable_java_heap_requested', 'disable_java_heap_requested'),
+                  PhoneHackOption('document_import', 'HTML document import',
+                                  'enable_document_import_requested', 'disable_document_import_requested')),
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -111,7 +116,7 @@ OT756_WINDOW = PhoneWindowSpec(
 class OT756Window(SharedPhoneWindow):
     """Shared host controls; the OT-756 keypad retains contact ownership."""
 
-    def __init__(self, machine, *, host_settings=None, scale='auto'):
+    def __init__(self, machine, *, host_settings=None, scale='auto', document_import=DOCUMENT_IMPORT_DEFAULT):
         validate_scale(scale)
         self.machine = machine
         self._owners = {}
@@ -130,6 +135,7 @@ class OT756Window(SharedPhoneWindow):
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
             self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
             self.set_hack_enabled('large_java_heap', machine.profile.large_java_heap)
+            self.set_hack_enabled('document_import', document_import)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
             self.native_errors = NativeErrorObserver(machine)
@@ -276,7 +282,7 @@ class OT756Window(SharedPhoneWindow):
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
-            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS:
+            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS or action in DOCUMENT_IMPORT_ACTIONS:
                 self._action = action
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]

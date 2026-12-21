@@ -73,13 +73,19 @@ extension is not evidence that every file of that type can be interpreted.
 
 ### Experimental HTML documents
 
-Start the OT-756 window with `--experimental-document-import` to allow
-XHTML, WML, WMLC and WMLSC in **Send file to phone**. Choose **All files**
-in the picker and select a file with one of those suffixes. The host
-bridge uses the original typed creator to store its bytes under
-`/UD/HTML`. The limit is 262,144 bytes, with the native sanitized
-basename rules. The bridge uses exclusive create, two storage drains
-and native EOF verification. The flag defaults to off.
+The experimental HTML document import is enabled by default. In
+**Interfacing → Send file to phone…**, choose **All files** and select a
+file with an XHTML, WML, WMLC or WMLSC suffix. The host bridge uses the
+original typed creator to store its bytes under `/UD/HTML`. The 262,144-byte
+limit, native basename sanitization, exclusive create, two storage drains,
+and native EOF verification apply. Selecting a JAR with its `.jar` suffix
+still uses the JBlend import described below.
+
+Uncheck **Emulation → Experimental → HTML document import** to disable
+new document transfers for the current session. In Ogygia Dashboard, set
+**Launch settings → HTML import (experimental)** to **Off** and save it for
+future launches of that firmware entry. Standalone launches can pass
+`--no-experimental-document-import`.
 [Phase 7 typed direct create](openwave-jar-guest-save.md#phase-7-typed-direct-create).
 
 ## Java applications and JBlend

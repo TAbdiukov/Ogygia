@@ -77,6 +77,26 @@ def test_larger_heap_hack_starts_unchecked_and_requests_a_live_change(window):
     assert ui.take_action() == 'enable_java_heap_requested'
 
 
+def test_document_import_is_checked_under_experimental_and_uses_live_actions(window):
+    ui, pg = window, window.pg
+    assert ui.spec.hack_heading == 'Experimental'
+    assert ui.hack_enabled['document_import'] is True
+    for enabled, action in ((True, 'disable_document_import_requested'),
+                            (False, 'enable_document_import_requested')):
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+        rect = ui.hack_items['document_import']
+        assert ui.hack_heading_rect.bottom <= rect.top and ui.menu_rect.contains(rect)
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=rect.center)
+        assert ui.take_action() == action and ui.restart_requested is None
+        assert ui.hack_enabled['document_import'] is enabled
+        ui.set_hack_enabled('document_import', not enabled)
+    ui.set_hack_enabled('document_import', False)
+    ui.rebind(host_machine())
+    assert ui.hack_enabled['document_import'] is False
+
+
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])
 def test_nvram_commands_reach_session_with_selected_path(window, operation):
     path = None if operation == 'delete_nvram' else 'chosen.ppnv'

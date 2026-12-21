@@ -1305,7 +1305,7 @@ finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-camp
 | Candidate | Evidence | Limits | Decision |
 | --- | --- | --- | --- |
 | Explicit native save | **Confirmed.** GULOSAVE.BIN matched the full factory JAR through native EOF and two drains. WAPCOPY.ARC matched the 305-byte source at a separate ID and survived a duplicate-create refusal. | Both actions were initiated by the harness. The GULOSAVE run published no backing and WAPCOPY still had pending writes at readback. | **Use for a guest-resident source when the preservation action can be host-initiated.** [Native save receipts](#guest-filesystem-save). |
-| Typed direct create | **Confirmed for XHTML in L3.** The opt-in bridge matched C2's path, bytes, and native ID class after cold NOR reopen. It used 1,329 operations against C2's 3,543. | Host-selected input. The committed rows differ at seven byte offsets. Other document types and the large direct cost remain unmeasured. | **Use the opt-in bridge for host-selected ordinary archive storage.** [Phase 7 comparison](#phase-7-typed-direct-create). |
+| Typed direct create | **Confirmed for XHTML in L3.** The bridge matched C2's path, bytes and native ID class after cold NOR reopen, using 1,329 operations against C2's 3,543. A separate 644-byte Hello.jar import also matched cold at 1,498 operations. | Host-selected input. The same-payload C2 rows differ at seven byte offsets. Other document types and the large direct cost remain unmeasured. | **Use the experimental bridge for host-selected archive storage.** It is enabled by default and can be switched off. [Phase 7 comparison](#phase-7-typed-direct-create). |
 | OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera, with zero monitored installer visits. C5 preserved the original whole NOR bank. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | **Use the provider for stock receive semantics.** C2's absolute Openwave lookups and native local-link paint completed. [Receive ledger](java-obex-export.md#task-d-ledger-interpretation) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | WMLScript | The JAR text-load tests produced no byte-safe archive value, and navigation reached the Java download handler. | Registered VM interfaces cover the inspected runtime only. | **Close for the tested JAR copy route.** [VM evidence](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars). |
@@ -2343,7 +2343,7 @@ reclamation.
 | 305 bytes | 2,477 | 8,891–10,745 | 1,329 | 3,543 (C2) | 0 |
 | 108,981 bytes | 112,783 | 119,197–121,051 | Unmeasured | 64,573 (C7) | 55,552 |
 
-**Confirmed in L3.** The opt-in bridge completed the 305-byte comparison
+**Confirmed in L3.** The bridge completed the 305-byte comparison
 on a disposable copy of the same settled CTL.MID checkpoint. It accepted
 and verified all 305 bytes through EOF. Both drains returned idle. A
 separate reopen of its NOR backing found `/UD/HTML/FX.XHTML`, ID
@@ -2370,24 +2370,57 @@ tracing would quantify its copy and collector costs. The small direct
 receipt does not establish the large-file speedup, browser lookup of the
 direct row, or committed output for the other three enabled suffixes.
 
-Launch the window with `--experimental-document-import`, then choose
-**File → Send file to phone** and select a file named with one of the
-four document suffixes. The existing chooser's **All files** filter
-shows those files. The chosen host filename supplies the stem. The
-[headless comparison](../../../scripts/audit_ot756_document_import.py)
-uses the external firmware path in `OT756_FIRMWARE`. The window flag
-defaults to off.
+### Hello.jar cold NOR comparison
+
+**Confirmed in L3.** The headless bridge wrote the 644-byte Hello World
+JAR as `/UD/HTML/Hello.XHTML`. Native EOF verification and byte-for-byte
+readback from reopened NOR both matched the source. Both native drains
+reached idle. The monitor recorded zero provider and Java calls and zero
+collection starts. C7's retained settled NOR also contained every byte of
+its original GulosTale archive. Both runs used independent copies of the
+same settled CTL.MID checkpoint and both allocated file ID `0x80000677`.
+
+| L3 route and source | Cold file | Bytes | NOR operations | In collection | Outside collection |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direct, Hello.jar | `/UD/HTML/Hello.XHTML` | 644 | 1,498 | 0 | 1,498 |
+| Named PUT C7, GulosTale | `/UD/HTML/FX.XHTML` | 108,981 | 120,125 | 55,552 | 64,573 |
+
+The Hello.jar run took 265.911 s. Its source and cold payload SHA-256 is
+`4b5377b46e1cfd0638dbf758cc972bf8108efb4f8fa7695aa51a38cf6f299678`.
+C7's cold payload SHA-256 is
+`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+C7 ran two collection passes. The comparison combines different payload
+sizes and collection workloads. Use the 305-byte C2 pair above to compare
+the two routes with an identical fixture.
+
+The Hello run receipt is `PHASE7_HELLO_HTML_L3/results.json`, SHA-256
+`3e07868fe40511b6f0b6ec09ba7849865989eb5548f2680f6240fbda6687a819`.
+The audit verified C7 against its NOR backing. The original C7 ledger label
+came from the host Inbox absence check.
+[Phase 6A receipt discrepancies](java-obex-export.md#why-the-ledger-reports-mismatch).
+
+### Settings and reproduction
+
+The experimental bridge is enabled by default. Select **All files** in
+**Interfacing → Send file to phone…** to choose one of the four document
+suffixes. The current session can disable it in **Emulation → Experimental →
+HTML document import**. Ogygia Dashboard stores the launch override under
+**Launch settings → HTML import (experimental)**. The standalone CLI
+override is `--no-experimental-document-import`.
+[File transfer instructions](file-transfer.md#experimental-html-documents).
+
+The [headless comparison](../../../scripts/audit_ot756_document_import.py)
+uses the external firmware path in `OT756_FIRMWARE`. Set `PYTHONPATH=src`
+from the repository root. Use `--plan` to check inputs offline or `--run`
+with a new output directory to write to a disposable copy.
 
 ```text
 python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst DIRECT_OUT --plan
-python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst DIRECT_OUT --experimental-document-import
+python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst DIRECT_OUT --run
+python scripts/audit_ot756_document_import.py MIDI_L3/finished.ppst C2/finished.ppst HELLO_OUT --source Hello.jar --c7-receipt C7/results.json --c7-backing C7/resume-1.nv --run
 ```
 
-The first command checks the starting checkpoint and durable C2 handoff
-offline. The second requires a new output directory and runs on a
-disposable copy.
-
-**Recommendation.** Extend the opt-in host bridge for ordinary file
+**Recommendation.** Use the experimental host bridge for ordinary file
 preservation. It provides native storage, exclusive creation and
 byte-exact readback with fewer measured operations for the 305-byte
 case. Compose the provider when the validation question includes

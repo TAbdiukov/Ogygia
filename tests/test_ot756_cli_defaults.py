@@ -115,9 +115,10 @@ def test_positive_headless_budget_retains_single_native_run_and_exit2(launch, bu
     assert json.loads((launch.output / 'run-manifest.json').read_text())['status'] == 'BUDGET_EXHAUSTED'
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_document_import_flag_is_window_local_and_opt_in(launch, enabled):
-    args = ["--experimental-document-import"] if enabled else []
+@pytest.mark.parametrize(("args", "enabled"), [
+    ([], True), (["--experimental-document-import"], True), (["--no-experimental-document-import"], False),
+])
+def test_document_import_flag_sets_the_window_preference(launch, args, enabled):
     assert cli.main(launch.arguments + args) == 0
     assert launch.document_import == [enabled]
     assert launch.machines[0].profile == load_runtime_profile()
@@ -241,6 +242,43 @@ def test_fast_nor_menu_changes_live_policy_before_resuming_guest_work(monkeypatc
                      ('fast_nor', False), ('fast_nor', 'checked', False), ('old', 1)]
     assert adopted is machine and host['resets'] == 0 and status == 0
     assert result == 'window_closed'
+
+
+def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monkeypatch, tmp_path):
+    actions = ['send_file_requested', 'disable_document_import_requested', 'send_file_requested',
+               'reset_requested', 'send_file_requested', 'enable_document_import_requested',
+               'send_file_requested']
+    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, actions)
+    checked, requests, backends = [], [], []
+    ui.set_hack_enabled = lambda name, enabled: checked.append((name, enabled))
+    ui.take_file_path = lambda: 'Document.xhtml'
+
+    class Transfer:
+        busy = False
+        progress = None
+        last_result = None
+
+        def __init__(self, owner, *, document_import):
+            self.owner, self.document_import = owner, document_import
+            backends.append(self)
+
+        def request(self, path):
+            requests.append((self, path, self.document_import))
+
+        def after_run(self, result):
+            return result
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
+    adopted, _, status, host = session.run_windowed(machine, settings, max_quanta=0)
+    original, reset = backends
+    assert original.owner is machine and reset.owner is replacement and adopted is replacement
+    assert [(owner, enabled) for owner, _, enabled in requests] == [
+        (original, True), (original, False), (reset, False), (reset, True)]
+    assert checked == [('document_import', False), ('document_import', True)]
+    assert status == 0 and host['resets'] == 1
 
 
 def test_zero_window_limit_keeps_running_ordinary_work_until_window_close(monkeypatch, tmp_path):

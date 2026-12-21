@@ -1,5 +1,4 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
-from functools import partial
 import time
 
 from phoneemu import APP_NAME
@@ -9,7 +8,8 @@ from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
-from .window import FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
+from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
+from .window import DOCUMENT_IMPORT_ACTIONS, FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -78,7 +78,7 @@ def _transfer_notice(receipt):
 
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
-                 startup_mode=startup_settings.DEFAULT_MODE, document_import=False):
+                 startup_mode=startup_settings.DEFAULT_MODE, document_import=DOCUMENT_IMPORT_DEFAULT):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -89,15 +89,14 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         raise ValueError('OT756 window requires a nonnegative work budget; 0 is unlimited')
     states = SlotStore(machine, settings['save_state_directory'],
                        protected_inputs=protected_inputs)
-    ui = OT756Window(machine, host_settings=settings)
+    ui = OT756Window(machine, host_settings=settings, document_import=document_import)
     if startup_preferences is not None:
         ui.set_optimization_mode(startup_mode)
     used = total = resets = loads = 0
     paused = None
     last_error = None
-    from .file_transfer import NativeFileTransfer
-    transfer = FileTransferSession(ui, partial(NativeFileTransfer, document_import=document_import),
-                                   _transfer_notice)
+    transfer = FileTransferSession(
+        ui, lambda phone: NativeFileTransfer(phone, document_import=document_import), _transfer_notice)
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,
@@ -226,6 +225,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         ui.set_hack_enabled('large_java_heap', enabled)
                         ui.set_notice('JBlend will use a 4 MiB launch buffer.'
                                       if enabled else 'JBlend will use its stock 512 KiB launch buffer.')
+                    elif action in DOCUMENT_IMPORT_ACTIONS:
+                        document_import = DOCUMENT_IMPORT_ACTIONS[action]
+                        if transfer.backend is not None:
+                            transfer.backend.document_import = document_import
+                        ui.set_hack_enabled('document_import', document_import)
+                        ui.set_notice('HTML document import enabled for new transfers.' if document_import
+                                      else 'HTML document import disabled for new transfers.')
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)

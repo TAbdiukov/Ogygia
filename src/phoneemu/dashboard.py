@@ -290,22 +290,24 @@ class Dashboard(LibraryWindow):
         pg = self.pg
         width, height = self.screen.get_size()
         card, settings, values = self.editing_launch
-        self.paint_text('Launch settings', 25, 59, font=self.large)
-        self.paint_text(card.model, 27, 103, color=MUTED)
+        compact = height < 146 + len(settings) * 50 + 60
+        top = 106 if compact else 146
+        self.paint_text('Launch settings', 25, 43 if compact else 59, font=self.large)
+        self.paint_text(card.model, 27, 84 if compact else 103, color=MUTED)
         wide = width >= 610
         row_width = min(660, width - 54)
-        row_height = min(70, max(50, (height - 223) // len(settings)))
-        top = 146
+        row_height = min(70, max(50, (height - top - 60) // len(settings)))
         for index, option in enumerate(settings):
             row = pg.Rect(27, top + index * row_height, row_width, row_height - 6)
             pg.draw.rect(self.screen, PANEL, row, border_radius=5)
             pg.draw.rect(self.screen, ACCENT if index == self.launch_focus else BORDER,
                          row, 1, border_radius=5)
-            label_y = row.centery - self.font.get_height() // 2 if wide else row.y + 4
-            self.paint_text(option.label, row.x + 12, label_y, font=self.small if not wide else self.font)
+            label_y = row.centery - self.small.get_height() // 2 if wide else row.y + 4
             area = pg.Rect(row.right - 354 if wide else row.x + 8,
                            row.centery - 15 if wide else row.bottom - 29,
                            342 if wide else row.width - 16, 30 if wide else 25)
+            label_width = area.left - row.left - 20 if wide else row.width - 24
+            self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
             self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
                         lambda index=index: self.change_launch_setting(index, -1))
             self.button(pg.Rect(area.right - 27, area.y, 27, area.height), '›',
