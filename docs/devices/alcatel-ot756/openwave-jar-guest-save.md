@@ -1302,9 +1302,9 @@ bytes through five ordinary provider type and folder combinations. A
 separate MIDI replay establishes cached lookup and EOF before queued writes
 finish. [Phase 6A run evidence](java-obex-export.md#phase-6a-stock-runs-and-campaign).
 
-| Candidate | Static evidence for | Static evidence against or limiting the claim | Observation needed and recommendation |
+| Candidate | Evidence | Limits | Decision |
 | --- | --- | --- | --- |
-| OBEX non-Java | **Confirmed.** XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera retained exact archive bytes. C5 preserved the original whole NOR bank. Both absolute Openwave lookups returned the exact C2 body. Stock Select on the controlled XHTML link loaded exact target bytes for both cases and painted both documents without a Java visit in the observed window. The ROM control showed its Tips page. The C2 view showed ZIP header and member-name fragments as text. | The relative lookup missed under `/SDM/HTML`. Stock Go To URL rejected both exact URLs at the scheme check before target lookup. Bookmark acceptance, optical transport and a collision after preflight remain open. | **Storage, absolute lookup and native local-link rendering verified for C2.** The [LOCAL_7 local-link results](openwave-file-access.md#foreground-local-link-results) complete the foreground test for these two targets. [Full editor-checkpoint retry](#full-editor-checkpoint-retry) and [receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation). |
+| OBEX non-Java | **Confirmed in L3.** Named PUT preserved the exact archive through XHTML, WML, WMLC and WMLSC in HTML and JPA in Camera, with zero monitored installer visits. The MID, GIF and AMR validators rejected the same archive and cleaned up Inbox. C5 returned `0x43` at the duplicate open and preserved the original whole NOR bank. | The harness selected the native directory directly. Optical transport, bookmark acceptance and collision after preflight remain open. Go To URL rejected both tested `file:` addresses before lookup. | **Provider-level archive storage verified for the five tested paths. Task E completed.** Both absolute requests returned the exact C2 bytes, and native link selection painted C2 as ZIP fragments and the ROM control as the Tips page. [Receive ledger interpretation](java-obex-export.md#task-d-ledger-interpretation) and [foreground link results](openwave-file-access.md#foreground-local-link-results). |
 | OBEX Java | The supplied ROM selects 74 and exposes Java. The close verifier has dedicated JAD/JAR cases and the category callback posts `0x5318`. | It is installer-linked storage. Java content, service availability and paired suite handling may fail after admission. Message delivery does not establish final file retention. | **Drop as an ordinary user-data route.** For a separate installation-preservation goal, run a known valid JAD/JAR pair and trace the parser, move, notification and registry. The 71-row condition does not describe this supplied image. |
 | Save Items with a declared type | Media response registration and user-selected save continuation are distinct. The writer uses the selected media/category and supplied bytes. | Java save rows reject, and an invalid media response may never become selectable. Retained typed archive runs returned to address entry. | **Defer for the current storage goal.** Stock Save Items remains a separate browser research route. The missing evidence is a selectable item followed by a complete save and exact readback in one session. |
 | Staging leftover | Completed first-stage writer can leave JAR/DSC after parse or validation failure. | Browser initialization sweeps the directory. The new OTA writer and cancellation paths can remove the stem. Stock Album/OBEX browsing does not expose it in the inspected paths. | **Drop as an ordinary export candidate.** A durability-only run could test the cleanup boundary, using a confirmed completed stage and directory checks before and after browser reinitialization. |
@@ -1703,18 +1703,25 @@ queued eight jobs and started collection after the queue drained at
 10,001 operations. C7 ran two collection passes during End-of-Body,
 spending 27,040 and 28,512 operations in their recorded intervals. It
 returned at 117,964 operations and used the same 2,161 post-move
-operations as small HTML. The fixed one-pass allowance overpredicts
-small HTML and rejection cases and undercounts collection on C7.
+operations as small HTML.
 
-**Inferred.** The Melody-derived metadata budget overstates the tested
-HTML move and rejection cleanup. The C7 estimate assumes one 2 KiB
-old-fragment copy per append. The observed worker split was 60,494
-mode-1 and 4,075 mode-2 admitted polls on `1DFC`. That is consistent
-with a much smaller repeated-copy bill than the modeled append
-scenario. Poll admissions show ownership, while the collector intervals
-supply the completed-operation totals. A trace aligned to requests at
-`0x03B6F108` would resolve the exact copy frequency and link-table
-share. The observed counts apply to this starting volume.
+**Confirmed.** From provider return to idle, `1DFC` admitted 160 mode-1
+and 2,001 mode-2 polls for each HTML receive, including C7. Each
+rejection added three mode-1 polls and zero mode-2 polls. Camera added
+3,278 mode-1 and 5,494 mode-2 polls. Its collector interval accounted for
+27,040 completed operations on `1FFC`. Both C7 collections were on
+`1FFC`. Their 55,552 operations bring the total close to the forecast
+transfer range by coincidence. The observed transfer cost is 64,573.
+
+**Inferred.** Differences in destination metadata best explain the
+small-file costs on this starting volume. The Melody-derived budget
+overstated the tested HTML move and rejection cleanup. The identical
+post-move worker counts place the large-file forecast gap before
+provider return. Fewer old-fragment copies, smaller copies or less
+record and link-table work than assumed could account for that gap.
+**Unknown.** The poll counters do not identify individual records or
+copy extents. A request-aligned trace at `0x03B6F108` through the append
+and later move would distinguish those explanations.
 [Full L3 receipt review](java-obex-export.md#task-d-ledger-interpretation).
 
 ### Reproduction

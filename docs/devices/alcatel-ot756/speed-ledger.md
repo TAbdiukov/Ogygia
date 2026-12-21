@@ -44,7 +44,7 @@ The two scenarios use zero link updates and a representative set of link updates
 | L3 JPEG total | 11,939 | 11,358 |
 | L2 192 B Melody | 5,522–9,738 transfer-only programs | 50,162 operations including inherited work and reclamation |
 
-HTML is the lowest modeled final destination for XHTML, WML, WMLC and WMLSC. For JPA, HTML is cheaper if common reader preparation succeeds for the selected row. Camera is the specialized fallback. Inbox is an internal staging destination. [Model assumptions and stock paths](openwave-jar-guest-save.md#directory-and-program-cost-model).
+HTML is the lowest modeled final destination for XHTML, WML, WMLC and WMLSC. The L3 campaign verified these four in HTML and JPA in Camera. A JPA move to HTML remains a static possibility. Inbox is the internal staging destination. [Model assumptions and stock paths](openwave-jar-guest-save.md#directory-and-program-cost-model).
 
 ## D4 and D5
 
@@ -71,7 +71,10 @@ idle is the original status query returning clear. Stock NOR timing
 and the L3 epoch policy held throughout, including C7's resume. C7's
 two collector windows begin at operations 28,067 and 89,299.
 A host lookup-status error followed the idle observations. The separate
-cold backing review verifies the accepted bytes and rejected paths.
+cold backing review verifies the accepted bytes and absence of rejected paths.
+The pre-run transfer-only model overestimated every started archive
+case on this volume. C7's 120,125 total operations include 55,552 in
+collection, leaving 64,573 outside it.
 The C2/C5 handoff retry preserved the 3,543-operation C2 total and
 finished C5 in 3.97 s with zero NOR operations. C5's cold bank matched
 C2's. The optional deferred-persistence comparison remains open.
@@ -87,4 +90,6 @@ python scripts/audit_ot756_provider_receive.py provider REENABLE.ppst MIDI_L3 --
 python scripts/audit_ot756_provider_receive.py provider MIDI_L3/finished.ppst MIDI2_L3 --directory Melody --epoch-policy runtime-default --filename CTL2.MID --seconds 900
 ```
 
-**PROCEED-L3** — The stock scheduler is runnable and makes durable progress. Native reclamation keeps End-of-Body waiting after the queue drains.
+**PROCEED-L3.** The stock scheduler makes durable progress. CTL.MID
+and C7 spent time in reclamation before End-of-Body returned. In Camera,
+collection began after provider return and the queue drain.

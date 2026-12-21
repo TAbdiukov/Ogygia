@@ -1012,12 +1012,13 @@ committed file record after the duplicate is refused. Choose `-C2C5`
 without `-RetainedCampaign` to start just those two cases from CTL.MID.
 Both forms support `-Plan`.
 
-The first recovery at `2202a88` matched the C2 native readback and Inbox
-absence. It completed zero additional NOR operations, so the restored
-sectors never reached the disposable disk backing. Cold reopen fell back
-to the firmware baseline and C5 stayed blocked. The revised launcher
-materializes the snapshot's committed NOR in each durable case's new
-backing before native calls. This also covers C5 when the duplicate is
+**Confirmed.** The first recovery at `2202a88` matched the C2 native
+readback and Inbox absence. It completed zero additional NOR operations
+and left no disposable disk backing. The retained recovery checkpoint
+contains the exact C2 archive. The firmware baseline used by cold reopen
+has no C2 entry, so the cold proof failed and C5 stayed blocked. The revised
+launcher materializes the snapshot's committed NOR in each durable case's
+new backing before native calls. This also covers C5 when the duplicate is
 rejected without a write. Cold verification still reopens the disk backing
 and compares it with the live committed array. Retry into a new output
 directory to preserve the failed recovery receipts.
@@ -1040,9 +1041,11 @@ the finished CTL.MID checkpoint (SHA-256
 `97c7d02866f2c7cac7ce327c404aa4b39b8b170237adcbda5da42cf96fa700a0`).
 All ten started cases accepted all Body bytes and reached End-of-Body,
 then queue 0 and reclaim state 5. Every provider status and recorded
-check matched the prediction. The first full-run ledger marked each case
-`MISMATCH` after an Inbox absence check. That verdict blocked C5 until
-the successful handoff retry above.
+check matched its prediction. The first ledger marked the ten started
+cases `MISMATCH` after the same Inbox absence check and recorded C5 as
+`BLOCKED`. The recovery ledger repeated those labels for C2 and C5
+because of the missing backing. The final handoff ledger records durable
+`MATCH` for both cases.
 The full run supersedes the `b2c9920` smoke, which capped after 64 operations
 with shortened bodies. C1 was omitted because the two factory MIDI
 controls already completed. [Original case predictions](../../../scripts/ot756_campaign/predictions.md).
@@ -1058,7 +1061,7 @@ controls already completed. [Original case predictions](../../../scripts/ot756_c
 | C3c | `0x20`, selector 46, category 30 move | `/UD/HTML/FX.WMLSC`, all 305 bytes |
 | C3d | `0x20`, selector 30, category 12 move | `/UD/PHO/CAM/FX.JPA`, all 305 bytes |
 | C5 | Predicted `0x43` at open, with C2 unchanged | Blocked in this full run. The handoff retry later verified the prediction and matched the original cold NOR bank. |
-| C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
+| C7 | `0x20`, selector 43, category 30 move. All 1,703 Body calls fully accepted, including the final 53 bytes. | `/UD/HTML/FX.XHTML`, all 108,981 bytes in the separate resumed run |
 | C6 | Predicted rejection occurred. `0x4F`, selector 40, `0x03CF0B00` and `0x03B0264E`, Inbox deleted. | No `FX.JAR` in Inbox or Java |
 
 **Confirmed.** For the six accepted cases, the original reader reached
@@ -1083,10 +1086,10 @@ the native file resolver `0x03B72F48` returns this code at
 `0x03B730A4` when the table is empty or its name scan finds no match.
 The resolver takes a separate error branch when the parent is missing.
 The metadata lookup at `0x03B314F6` propagates the result and sets the
-invalid ID at `0x03B31502`. The harness recognizes only
-`0x10003465` with that ID. The closed Inbox paths and their committed
-absence agree with the original firmware. The harness exception
-prevented publication of its readback fields and `finished.ppst`.
+invalid ID at `0x03B31502`. The original harness recognized only
+`0x10003465` with that ID. The current checker accepts either absence
+status with the invalid ID. The original exception prevented
+publication of the readback fields and `finished.ppst`.
 [Native path branches](native-filesystem-path-audit.md) and
 [campaign checker](../../../scripts/ot756_campaign/receive_campaign.py).
 
@@ -1110,11 +1113,14 @@ WML, WMLC and WMLSC rows in HTML and JPA in Camera preserved complete
 archive bytes as ordinary guest files. The firmware maps the selected
 session directory to the folder, derives type and canonical suffix from
 the received name, and retains the sanitized peer stem. The harness
-selected a native directory row directly. The independent NOR reopen
-satisfies the C2 storage gate.
+selected a native directory row directly and omitted the optional
+`Type` header. The durable C2 receipt satisfies the storage gate for
+Task E. The five tested provider paths answer the archive-storage
+question at the native callback level.
 
-**Confirmed.** Task E returned the same 305-byte C2 archive from
-`file:/UD/HTML/FX.XHTML` and `file:/UD/HTML/FX`. Both requests opened
+**Confirmed.** Task E was warranted and is complete. It returned the
+same 305-byte C2 archive from `file:/UD/HTML/FX.XHTML` and
+`file:/UD/HTML/FX`. Both requests opened
 `/UD/HTML/FX.XHTML` and returned status 200, class 26 and `text/html`.
 The relative `file://FX.XHTML` searched `/SDM/HTML` and returned no body
 after the absent `/UD/HTML/TEST.XHTML` selected the ROM root.
@@ -1140,17 +1146,23 @@ XHTML fixture opened the exact C2 file and the ROM control. Openwave
 painted the ROM Tips page and displayed ZIP fragments from C2 as text.
 Neither case recorded a rejection or Java boundary visit.
 [Foreground local-link results](openwave-file-access.md#foreground-local-link-results).
-**Unknown.** Optical IrDA and limits beyond the tested C7 size remain open.
+**Unknown.** Optical IrDA, the post-preflight name collision and size
+or capacity beyond C7 remain unmeasured. A transport-level claim would
+require a stock receive over optical IrDA with directory selection and
+an independent cold readback. The completed C2 check already answers the
+browser-lookup question.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
 and [full editor-checkpoint retry](openwave-jar-guest-save.md#full-editor-checkpoint-retry).
 
 Keep the original `ARCHIVE_L3_DURABLE` manifest, ledger, per-case
 receipts, worker logs, rolling checkpoints and NOR backings. The final
 C7 backing is `resume-1.nv`. The other started cases use `scratch.nv`.
-The earlier offline L2/L3 comparison still establishes identical CTL.MID
-path, ID, payload and monitored close/move behavior. Whole-bank
-equivalence remains unresolved because five unrelated payloads could
-not be decoded. The full L3 review used the retained artifacts only.
+**Confirmed.** The offline L2/L3 comparison found the same CTL.MID
+path, ID, payload and monitored close and move behavior. The raw banks
+differ in six sectors. **Unknown.** The comparator could not decode five
+unrelated payloads, leaving the broader logical differences unclassified. Keep both
+original banks for any later logical comparison. This review used
+retained artifacts and the read-only comparison script.
 [Campaign storage costs](openwave-jar-guest-save.md#full-l3-archive-costs).
 
 ## JBlend launch and preservation sources

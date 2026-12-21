@@ -137,8 +137,11 @@ and 27,044 on `1FFC`, with 27,040 completed operations in the collector
 interval. Large XHTML recorded 64,569 worker polls and 55,560 on
 `1FFC`, with 55,552 completed operations in the two intervals.
 The sums exceed total completed operations by four in both cases.
-The observed separation of tasks and native state transitions supports
-recurrent collection. [Full L3 cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs).
+The observed state transitions establish recurrent collection on
+`1FFC`, including runs started from a settled checkpoint. In C7 the
+first collection began with 32 queued jobs and the second began at
+queue zero. A queue-zero check alone would miss that second collection.
+[Full L3 cost comparison](openwave-jar-guest-save.md#full-l3-archive-costs).
 
 ## Live storage proof cost
 

@@ -34,12 +34,14 @@ a physical cable protocol. The existing native filesystem, RTOS worker,
 interrupts and NOR programming still execute. File data is not inserted by
 editing a directory table, a save state or a rendered screen.
 
-The stock OBEX named PUT provider uses its own type, destination and
-close checks. The receive report covers the completed timing-modified MIDI
-control and the bounded stock replay. The archive cases are static
-predictions awaiting stored-byte verification.
-[OBEX receive evidence](java-obex-export.md#phase-5-scheduled-receive-control) ·
-[Campaign predictions](../../../scripts/ot756_campaign/predictions.md)
+**Confirmed in the stock L3 provider callbacks.** OBEX named PUT preserved
+the archive byte-for-byte as XHTML, WML, WMLC and WMLSC under `/UD/HTML`
+and as JPA under `/UD/PHO/CAM`. The firmware derives type and canonical
+suffix from the incoming name and maps the selected native directory to
+the destination. It keeps the sanitized sender stem. The stored bytes
+matched after reopening NOR, with zero monitored installer visits.
+Physical IrDA transport remains unverified.
+[OBEX receive evidence](java-obex-export.md#task-d-ledger-interpretation).
 
 ## Accepted files
 
