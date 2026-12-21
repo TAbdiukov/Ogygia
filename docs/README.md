@@ -64,6 +64,40 @@ scenario you are validating.
 | Alcatel OT-208 locked image | `OT208_FIRMWARE` |
 | Alcatel OT-208 ALNL1 unlocked package | `OT208_UNLOCKED_FIRMWARE` |
 
+### Running firmware regression
+
+Run from a checkout using the development Python environment.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_firmware_regression.py
+.\.venv\Scripts\python.exe scripts/run_firmware_regression.py C:\firmware --verify-only
+```
+
+The optional directory argument replaces the default search of the current
+directory's `firmware` folder and `C:\firmware` on Windows. The recursive
+search matches the five supported test inputs by SHA-256 regardless of
+filename. For OT-208 ALNL1, it also verifies the component hashes and the
+composed image of a supplied scatter directory. The test process receives
+the verified paths. Missing inputs require interactive approval, or
+`--allow-missing` for unattended runs. Tests requiring missing firmware
+or separately supplied captures and checkpoints report skips.
+
+The default run executes all pytest tests in headless SDL mode. It uses
+up to six workers when `pytest-xdist` is installed, with `--workers 1` for
+a serial run. To rerun a failed case, pass its exact pytest test ID after
+`--`.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_firmware_regression.py C:\firmware --workers 1 -- 'tests/test_ot208_shared_cli.py::test_ctrl_c_during_headless_execution_returns_interrupt_status'
+```
+
+Open `summary.md` in the printed `artifacts/firmware-regression/` run
+directory. `report.json` records the firmware hashes, source revision,
+command, outcomes, failure phases and traces. `events.jsonl` records each
+completed result as it arrives. `console.log` and `junit.xml` provide the
+pytest output and report. Ctrl+C stops the runner with exit status 130
+and a partial report. Use `--output` to select a new report directory.
+
 Some OT-208 scenarios also require external captures or complete save states.
 The [OT-208 validation guide](devices/alcatel-ot208/README.md#validation-and-limitations)
 and linked evidence describe the inputs for each test. Unset optional inputs

@@ -182,8 +182,7 @@ save states, captures, builds and credentials outside commits.
 ```powershell
 .\scripts\build.ps1 debug
 .\scripts\build.ps1 release
-$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
-.\.venv\Scripts\python.exe -m pytest -p no:faulthandler
+.\.venv\Scripts\python.exe scripts/run_firmware_regression.py C:\firmware
 ```
 
 Windows builds preserve unrelated installed files and run staged/installed
@@ -192,9 +191,12 @@ another emulator is running. Native builders use an existing compiler; pass
 `-Zig C:\tools\zig.exe` when needed. See
 [packaging and audits](docs/shared/build-packages.md).
 
-Set the external inputs for each device you want to validate. Tests that
-require unset optional inputs are skipped.
-See [firmware test inputs](docs/README.md#reading-evidence).
+The regression runner verifies the external firmware by SHA-256 and runs
+the full headless test suite, including interrupt, interruption and resume
+checks. With no directory argument it searches the current directory's
+`firmware` folder and `C:\firmware` on Windows. It saves a summary, exact
+test IDs and traces, a live event journal, the console log and JUnit output.
+See [firmware regression and partial runs](docs/README.md#running-firmware-regression).
 
 [Documentation index](docs/README.md) ·
 [Shared architecture](docs/shared/architecture.md) ·

@@ -1,0 +1,103 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from scripts import run_firmware_regression as runner
+
+
+def test_discovery_checks_hashes_across_folders_and_accepts_renamed_files(tmp_path, monkeypatch):
+    first = tmp_path / "first"
+    nested = tmp_path / "second" / "nested"
+    first.mkdir()
+    nested.mkdir(parents=True)
+    expected = {"FIRMWARE_A": b"image A", "FIRMWARE_B": b"image B"}
+    monkeypatch.setattr(runner, "INPUTS", tuple(
+        runner.FirmwareInput(key, key, len(data), sha256(data).hexdigest())
+        for key, data in expected.items()
+    ))
+    (first / "bad.bin").write_bytes(b"image C")
+    (first / "renamed-A").write_bytes(expected["FIRMWARE_A"])
+    (nested / "renamed-B").write_bytes(expected["FIRMWARE_B"])
+
+    matches, rejected = runner.discover([first, nested.parent])
+    assert matches == {
+        "FIRMWARE_A": {"path": str(first / "renamed-A"), "sha256": sha256(expected["FIRMWARE_A"]).hexdigest()},
+        "FIRMWARE_B": {"path": str(nested / "renamed-B"), "sha256": sha256(expected["FIRMWARE_B"]).hexdigest()},
+    }
+    assert [Path(row["path"]).name for row in rejected] == ["bad.bin"]
+
+
+def invoke(folder, output, *args):
+    command = [sys.executable, str(Path(runner.__file__)), str(folder), "--output", str(output),
+               "--workers", "1", *args]
+    completed = subprocess.run(command, cwd=runner.ROOT, stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=50)
+    return completed, json.loads((output / "report.json").read_text(encoding="utf-8"))
+
+
+def test_missing_input_requires_opt_in_and_preserves_the_inventory(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    refused, report = invoke(empty, tmp_path / "refused", "--verify-only")
+    assert refused.returncode == 3, refused.stderr
+    assert report["status"] == "missing firmware"
+    assert set(report["missing"]) == {item.variable for item in runner.INPUTS}
+
+    allowed, report = invoke(empty, tmp_path / "allowed", "--allow-missing", "--verify-only")
+    assert allowed.returncode == 0, allowed.stderr
+    assert report["status"] == "verified firmware subset"
+
+
+def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    tests = tmp_path / "test_probe.py"
+    tests.write_text(
+        "def test_complete():\n    from importlib.util import find_spec\n"
+        "    assert find_spec('tests.test_ot208_launch_policy') is not None\n\n"
+        "def test_failure():\n    assert False, 'retained assertion detail'\n\n"
+        "def test_interrupted():\n    raise KeyboardInterrupt\n",
+        encoding="utf-8",
+    )
+
+    complete = f"{tests}::test_complete"
+    failed, report = invoke(empty, tmp_path / "failure", "--allow-missing", "--",
+                            complete, f"{tests}::test_failure")
+    assert failed.returncode == 1, failed.stderr
+    assert report["results"]["counts"] == {"passed": 1, "failed": 1}
+    issue, = report["results"]["issues"]
+    assert issue["nodeid"].endswith("test_probe.py::test_failure")
+    assert "retained assertion detail" in issue["trace"]
+    assert (tmp_path / "failure" / "junit.xml").is_file()
+
+    interrupted, report = invoke(empty, tmp_path / "interrupted", "--allow-missing", "--",
+                                 complete, f"{tests}::test_interrupted")
+    assert interrupted.returncode == 130, interrupted.stderr
+    assert report["status"] == "interrupted"
+    assert report["results"]["counts"] == {"passed": 1}
+    pending, = report["results"]["started_without_result"]
+    assert pending.endswith("test_probe.py::test_interrupted")
+
+
+def test_collection_failure_retains_diagnostics_as_an_error(tmp_path):
+    tests = tmp_path / "test_invalid.py"
+    tests.write_text("raise ValueError('collection detail')\n", encoding="utf-8")
+    failed, report = invoke(tmp_path, tmp_path / "error", "--allow-missing", "--", str(tests))
+    assert failed.returncode == 2, failed.stderr
+    assert report["status"] == "pytest error"
+    issue, = report["results"]["issues"]
+    assert issue["event"] == "collection"
+    assert "collection detail" in issue["trace"]
+
+
+def test_collection_inventory_stays_distinct_from_a_test_pass(tmp_path):
+    tests = tmp_path / "test_inventory.py"
+    tests.write_text("def test_collected_only():\n    raise AssertionError('must not run')\n", encoding="utf-8")
+    completed, report = invoke(tmp_path, tmp_path / "collection", "--allow-missing", "--",
+                               "--collect-only", str(tests))
+    assert completed.returncode == 0, completed.stderr
+    assert report["status"] == "collected"
+    assert report["results"]["collected"] == 1
+    assert report["results"]["counts"] == {}
