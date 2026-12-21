@@ -11,11 +11,34 @@ from unicorn import UC_HOOK_CODE
 from ot756 import nor_poll_yield as poll
 from ot756.flash import FACTORY_START, BASE, SECTOR_SIZE
 from ot756.nor_byte_tail import COPY_BASE, COPY_RAW, COPY_SIZE, STACK_BASE, STACK_SIZE, ENTRY
+from phoneemu.memory import MemoryRegion
 from phoneemu.savestates import load_state, save_state
 from test_ot756_flash import unlock, program
 from test_ot756_frame_poll_yield import guest_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
+
+
+def test_ft17_writable_witness_checks_each_complete_span():
+    stack_base, sp, frame_size = poll.MAIN_STACK_BASE, 0x0314F000, 0x44
+    regions = [
+        MemoryRegion(0, 0x66C),
+        MemoryRegion(0x2000, 0xD34),
+        MemoryRegion(0x5000, 0x22),
+        MemoryRegion(0x0314E000, 0x94C),
+        MemoryRegion(sp, frame_size),
+    ]
+    assert poll._ram_covers_witness(regions, sp, frame_size, stack_base)
+    for index, region in enumerate(regions):
+        for change in ({'permissions': 'r'}, {'permissions': 'w'}, {'size': region.size - 1}):
+            incomplete = list(regions)
+            incomplete[index] = replace(region, **change)
+            assert not poll._ram_covers_witness(incomplete, sp, frame_size, stack_base)
+
+    # Adjacent writable descriptors may cover separate spans, but a frame
+    # straddling their boundary still lacks a single containing descriptor.
+    regions[3] = replace(regions[3], size=0x1000)
+    assert not poll._ram_covers_witness(regions, sp - 0x10, frame_size, stack_base)
 
 
 def busy(m, *, mode=1, data=0x83D1, factory=True):

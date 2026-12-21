@@ -233,6 +233,26 @@ def _owners_stock(machine, view):
     return _classes_stock() and _stock(machine, view)
 
 
+def _ram_covers_witness(regions, sp, frame_size, stack_base):
+    """Prove that each live span fits in a single readable, writable region."""
+    frame_end, entry_end = sp + frame_size, stack_base + 4
+    pool = current_task = watchdog = frame = entry = False
+    for region in regions:
+        permissions = region.permissions
+        if 'r' not in permissions or 'w' not in permissions:
+            continue
+        low = region.base
+        high = low + region.size
+        pool = pool or low <= 0x660 and 0x66C <= high
+        current_task = current_task or low <= 0x2D30 and 0x2D34 <= high
+        watchdog = watchdog or low <= 0x5020 and 0x5022 <= high
+        frame = frame or low <= sp and frame_end <= high
+        entry = entry or low <= stack_base and entry_end <= high
+        if pool and current_task and watchdog and frame and entry:
+            return True
+    return False
+
+
 class BusyPollWitness:
     """One sampled phase per continuous orbit, fresh at each native run."""
     def __init__(self, compare_bytes):
@@ -290,12 +310,14 @@ class BusyPollWitness:
             return False
         memory = m.memory
         descriptors = memory.descriptors
-        if (type(descriptors) is not list
-                or any(type(region) is not MemoryRegion or type(region.base) is not int
-                       or type(region.size) is not int or type(region.permissions) is not str
-                       for region in descriptors)):
+        if type(descriptors) is not list:
             self.clear()
             return False
+        for region in descriptors:
+            if (type(region) is not MemoryRegion or type(region.base) is not int
+                    or type(region.size) is not int or type(region.permissions) is not str):
+                self.clear()
+                return False
         cpu, board, flash = m.cpu, m.board, m.flash
         irq, timer = board.interrupts, board.timers
         state = cpu.snapshot()
@@ -346,12 +368,8 @@ class BusyPollWitness:
             return False
         stack_end, task_words = task
         # All sampled storage is bounded ordinary RAM, not a new bus access.
-        writable = tuple((r.base, r.base + r.size) for r in descriptors
-                         if 'r' in r.permissions and 'w' in r.permissions)
         if (sp & 3 or not stack_base <= sp < sp + frame_size <= stack_end
-                or not all(any(lo <= start and end <= hi for lo, hi in writable)
-                           for start, end in ((0x660, 0x66C), (0x2D30, 0x2D34), (0x5020, 0x5022),
-                                              (sp, sp + frame_size), (stack_base, stack_base + 4)))):
+                or not _ram_covers_witness(descriptors, sp, frame_size, stack_base)):
             self.clear()
             return False
         # Cached mapping/expected bytes only. This compares the actual live RAM

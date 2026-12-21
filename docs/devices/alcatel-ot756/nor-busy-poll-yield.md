@@ -216,6 +216,34 @@ The 128-epoch pairs took 2.69 and 2.75 host seconds in Python and 2.75 and
 and 2.38 and 2.19 with the C batch. The replay established equivalence at
 this boundary. Sustained speedup remains unverified.
 
+### FT17 RAM range checks
+
+Profiles of both 128-epoch L3 legs show where the owner batch saved time.
+With the original range checks, median cumulative time in owner checks
+fell from 0.440 s in the Python leg to 0.229 s in the C leg. The full FT17
+witness still took 1.494 s in the C leg, the largest individual remaining
+protocol check. Durable commits took another 0.992 s in that leg,
+including one sync and atomic delta replacement per completed operation.
+
+The witness now checks its five RAM spans in one pass over the live
+descriptors. It still requires each span to fit within one readable and
+writable region, and checks the descriptor and field types before covering
+those ranges. Across two profiled comparisons, median cumulative FT17
+witness time fell from 1.731 to 1.502 s with the Python owner checks and
+from 1.494 to 1.425 s with the C owner batch.
+
+Three alternating 128-epoch comparisons without profiling measured median
+wall times of 3.74 to 3.37 s for the Python leg and 4.68 to 3.05 s for the
+C leg. Individual pairs varied, including a slower optimized C leg. The
+times cover this replay window and its per-operation commits.
+
+Every run used the same Melody checkpoint, 2,000 instructions per epoch,
+four raw ticks per epoch and stock NOR timing. All 128 completion ticks,
+per-epoch IRQ, queue and reclaim state, pending NOR state, final CPU state
+and device graph, and all 49 archive blob hashes matched across both
+implementations and both backends. The independently reopened 8 MiB
+NOR bank and the durable delta file matched byte for byte in every run.
+
 ## Native comparison,27 October2026
 
 The same normal Q2320 checkpoint was continued for200 ordinary q16000 epochs
