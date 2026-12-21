@@ -95,7 +95,7 @@ installer completion within the 120 s notification window. Its cost
 covers work completed before the cutoff and leaves the final drain
 unmeasured. H3 saved 2,214 operations outside collection against C7's
 64,573. Both runs used 55,552 operations in collection. H3's 62,359
-outside collection was within 359 operations of the forecast.
+outside collection was 359 operations above the forecast.
 [Task H ledger and reproduction](task-h-ledger.md).
 
 ## Resume the stock control
