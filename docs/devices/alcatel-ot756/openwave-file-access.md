@@ -255,9 +255,9 @@ and [full editor-checkpoint retry](openwave-jar-guest-save.md#full-editor-checkp
 
 **Confirmed from ROM.** Stock HTML contains an anchor to
 `file://a_default.xhtml` at mapped address `0x03A0A6E6`. The browser
-gets the selected document tag at `0x03EB93C0`. An XHTML anchor
-(tag `0x0A`) takes the `0x03EB9490` branch, and `0x03EBFA58`
-resolves the anchor's href. The stock bookmark markup at `0x03FB4BCC`
+gets the selected document tag at `0x03EB93C0`. An ordinary anchor
+(tag `0x0A`) takes the `0x03EB9490` branch. The resolver at
+`0x03EBFA58` also handles compact tags of kind `0x03`. The stock bookmark markup at `0x03FB4BCC`
 includes the selected entry's `href`. Whether the bookmark editor
 accepts these two `file:` URLs remains unknown.
 
@@ -354,9 +354,38 @@ verifies the fixture request at the queue head and the exact event packet
 when its gates permit it. With the event still queued and row 7 visible,
 it can press Up once after restoring the frame. It records queue and
 worker observations and saves `fixture-stall.ppst` on a stall after safe
-frame restoration. The revised path remains unrun. Use `--resume-form` with
-`C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to skip the modal editor, or add
-`--plan` to check the inputs offline.
+frame restoration.
+
+**LOCAL_5 installed both fixtures under L3.** The guarded GUI pump
+processed event `0x52` on task `0x1BBC` at epoch 209,388 in both
+cases. The local responses and stock compiler completed and the fixtures
+reached the class-16 presenter with status 200. Both active tag tables
+changed from `0x032FF218` to `0x032FF924`. Both final LCDs matched the
+Browser menu after Cancel, with row 7 highlighted and 874,026 pixel
+writes. The old probe reached the 1,200-second cap without pressing
+Select. Neither target was opened, rejected, rendered, or passed to Java.
+The completed receipt has SHA-256
+`67f9d32474619b06fab5121bc06851940cf69fb86a814f8bda3c50124d1c2e81`.
+
+**Confirmed offline from both stall checkpoints.** Each compiled fixture
+has six tags and already has index 4 selected. Its kind-`0x03` tag
+stores locator `0x00DC000F` at payload offset `0x08`. The locator points to
+the `0xDC` anchor token 15 bytes into the compiled WBXML body. Its
+`href` attribute references that case's exact target URL in the string
+table. The previous probe inspected only kind-`0x0A` anchors and
+kind-`0x17` actions. The stock browser's Select handler passes a kind-3 locator to
+the WBXML resolver at `0x03EFEAC4`. The revised probe records that action
+separately from a matching native target request. Rendering still requires
+the expected target bytes and a matching Openwave LCD paint.
+
+Add `--resume-fixtures C2_ACTIVE_WAP_L3_LINK_LOCAL_5` to reuse saved
+fixtures alongside `--resume-form C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION`.
+The probe checks the earlier receipt, active native anchor and durable
+C2 bytes before using each saved fixture. A case with no published
+fixture snapshot starts from the retained form. The offline `--plan`
+validated both LOCAL_5 snapshots, so both cases can skip fixture setup.
+Stock key activation and the final target outcomes still require a guest
+run.
 
 ### Lookup limits
 

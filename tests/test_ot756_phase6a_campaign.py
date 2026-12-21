@@ -852,31 +852,157 @@ def test_browser_options_match_action_and_use_nested_selection(campaign):
     assert probe.option_position(100) is None
 
 
-@pytest.mark.parametrize(("site", "register"), [(0x03EB9490, 5), (0x03EC1778, 0)])
-def test_local_link_activation_matches_the_selected_native_tag(campaign, site, register):
-    from audit_ot756_openwave_link import LinkNavigation
+@pytest.mark.parametrize(("site", "register"), [(0x03EB9490, 5), (0x03EC1778, 0), (0x03EB772A, 0)])
+def test_local_link_action_lookup_is_not_target_submission(campaign, site, register):
+    from audit_ot756_openwave_link import LOCAL_ENQUEUE, LinkNavigation
 
     probe = LinkNavigation.__new__(LinkNavigation)
     address, tag = 0x03008000, 0x03004000
     probe.row = {"url": "file:/UD/HTML/FX.XHTML"}
     probe.state = {"quanta": 24}
     probe.link_tag = tag
+    probe.link_view = 0x03392D10
     probe.submitting = False
     registers = {}
     probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=registers.get))
     probe.browser_allocation = lambda handle, _: (address, 28) if handle == tag else None
-    probe.anchor_url = lambda _: probe.row["url"]
 
     registers[5 if register == 0 else 0] = address
     probe.observe_link(None, site, 2, None)
-    assert not probe.submitting
+    assert "observed_anchor_sites" not in probe.row
 
     registers.clear()
     registers[register] = address
     probe.observe_link(None, site, 2, None)
+    assert probe.row["observed_anchor_sites"] == {f"0x{site:08X}": 24}
+    assert not probe.submitting
+
+    probe.request_url = lambda _: "file://a_wap.xhtml/"
+    probe.observe_target_request(LOCAL_ENQUEUE, 12)
+    assert not probe.submitting
+    probe.request_url = lambda _: probe.row["url"]
+    probe.observe_target_request(LOCAL_ENQUEUE, 13)
     assert probe.submitting and probe.row["submitted"]
-    assert probe.row["anchor_activation_site"] == f"0x{site:08X}"
-    assert probe.row["anchor_activation_epoch"] == 24
+    assert probe.row["anchor_request"] == {"url": probe.row["url"], "handle": 13}
+    assert probe.row["anchor_activation_site"] == f"0x{LOCAL_ENQUEUE:08X}"
+
+
+@pytest.mark.parametrize("url", ["file://a_default.XHTML", "file:/UD/HTML/FX.XHTML"])
+def test_local_link_resolves_compact_anchor_from_wbxml(campaign, url):
+    from audit_ot756_openwave_link import compact_xhtml_href
+
+    # The compiler's known string-table layout with each case's exact URL.
+    prefix = b"xmlns\0http://www.w3.org/1999/xhtml\0title\0Local link check\0"
+    href = url.encode("ascii")
+    table = prefix + href + b"\0Open target\0"
+    header = bytes((3, 1, 0, len(table)))
+    preceding_nodes = bytes.fromhex("ff 04 00 83 06 01 6c 44 23 83 29 01 01 5b 60")
+    anchor = bytes((0xDC, 0x4A, 0x83, len(prefix), 1))
+    compiled = header + table + preceding_nodes + anchor
+    body = len(header) + len(table)
+    locator = 0xDC0000 | len(preceding_nodes)
+    assert compact_xhtml_href(compiled, body, locator) == url
+    assert compact_xhtml_href(compiled, body, locator + 1) is None
+    assert compact_xhtml_href(compiled, body + 1, locator) is None
+    assert compact_xhtml_href(compiled[:-2], body, locator) is None
+    assert compact_xhtml_href(compiled[:-2] + b"\x7f\x01", body, locator) is None
+    assert compact_xhtml_href(compiled, body, 0xDC8000) is None
+
+
+@pytest.mark.parametrize("winning_key", ["select", "left_soft", None])
+def test_local_link_contact_and_safe_fallback(campaign, winning_key):
+    from audit_ot756_openwave_link import LinkNavigation, TimeLimit
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    probe.row = {}
+    probe.submitting = False
+    contacts = []
+    position = (4, 4, 12345)
+    probe.link_position = lambda: position
+    probe.anchor_url = lambda *_: "file:/UD/HTML/FX.XHTML"
+    probe.browser_document = lambda: {"index": 1, "tag_table": 22}
+    probe.capture = lambda _: None
+    # An outstanding native event must prevent a second key action.
+    probe.browser_schedule = lambda: dict(request_count=0, event_count=int(winning_key is None), dispatch_busy=0)
+
+    def press(key):
+        contacts.append(key)
+        probe.submitting = key == winning_key
+
+    def wait(stage, ready, **kwargs):
+        if not ready():
+            raise TimeLimit(stage)
+
+    probe.press, probe.wait = press, wait
+    if winning_key is None:
+        with pytest.raises(TimeLimit, match="native anchor request"):
+            probe.activate_link(position)
+    else:
+        probe.activate_link(position)
+    assert contacts == (["select", "left_soft"] if winning_key == "left_soft" else ["select"])
+    assert probe.row["selected_link"]["href"] == "file:/UD/HTML/FX.XHTML"
+
+
+def test_local_link_run_publishes_each_case_and_reuses_the_verified_fixture(campaign, monkeypatch, tmp_path):
+    import audit_ot756_openwave_link as link
+
+    source = tmp_path / "form"
+    source.mkdir()
+    (source / "checkpoint.ppst").write_bytes(b"original form")
+    (source / "checkpoint.json").write_text(json.dumps(dict(quanta=1, calls=[{}])), encoding="utf-8")
+    firmware = tmp_path / "firmware.bin"
+    firmware.write_bytes(b" " * 256)
+    archive = b"C2 archive"
+    handoff = {"finished_snapshot_sha256": "durable c2", "file_id": "0x80000678"}
+    stored = dict(id=handoff["file_id"], size=len(archive), sha256=link.digest(archive))
+    monkeypatch.setenv("OT756_FIRMWARE", str(firmware))
+    monkeypatch.setattr(link, "SOURCE_ROM", slice(None))
+    monkeypatch.setattr(link, "validate_image", lambda _: None)
+    monkeypatch.setattr(link, "validate_handoff", lambda *_: (handoff, archive))
+    monkeypatch.setattr(link, "validate_link_checkpoint", lambda *_: "verified form")
+    monkeypatch.setattr(link, "snapshot_bank", lambda *_: b"stored bank")
+    monkeypatch.setattr(link, "volume_inventory", lambda _: (None, {"files": {link.TARGET: stored}}))
+    calls = []
+    document = {"index": 1, "tag_table": 314}
+
+    class Navigation:
+        def __init__(self, options, row, *_):
+            self.m, self.row, self.out = object(), row, options.out
+            self.saved = (self.out / "checkpoint.ppst").read_bytes()
+
+        def follow(self, _page, _settle, recovered):
+            ledger = json.loads((self.out.parent / "navigation-results.json").read_text())
+            name = self.row["case"]
+            calls.append((name, self.saved, recovered, len(ledger["results"])))
+            if not recovered and name == "rom-control":
+                (self.out / "fixture-stall.ppst").write_bytes(b"installed ROM fixture")
+                self.row.update(browser_document_after=document, lcd={"after": {"epoch": 42}},
+                                fixture=dict(stall_snapshot="fixture-stall.ppst",
+                                             dispatch=dict(status=200, mime_class=16)))
+                raise link.TimeLimit("open fixture")
+            if recovered:
+                state = json.loads((self.out / "checkpoint.json").read_text())
+                assert state == {"quanta": 42, "calls": [], "active": None,
+                                 "checkpoint_sha": link.digest(self.saved)}
+            self.row.update(submitted=True, anchor_activation_epoch=43,
+                            local_errors=[{"url": self.row["url"]}])
+
+    monkeypatch.setattr(link, "inspect_fixture_snapshot", lambda *_: (document, (4, 4, 42)))
+    monkeypatch.setattr(link, "LinkNavigation", Navigation)
+    monkeypatch.setattr(link, "dispose", lambda _: None)
+    args = ["--resume-form", str(source), "--firmware", str(firmware)]
+    checkpoint = str(tmp_path / "finished.ppst")
+    prior = tmp_path / "prior"
+    assert link.main([checkpoint, str(prior), *args]) == 2
+    assert [(name, count) for name, _, _, count in calls] == [("rom-control", 0), ("c2", 1)]
+    calls.clear()
+    out = tmp_path / "retry"
+    assert link.main([checkpoint, str(out), *args, "--resume-fixtures", str(prior)]) == 0
+    assert calls[0][0:2] == ("rom-control", b"installed ROM fixture")
+    assert calls[0][2]["link_index"] == 4
+    assert calls[1] == ("c2", b"original form", None, 1)
+    ledger = json.loads((out / "navigation-results.json").read_text())
+    assert [row["result"] for row in ledger["results"]] == ["rejected", "rejected"]
 
 
 @pytest.mark.parametrize("url", ["file://a_default.XHTML", "file:/UD/HTML/FX.XHTML"])
