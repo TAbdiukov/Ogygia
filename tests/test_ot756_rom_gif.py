@@ -6,13 +6,14 @@ real pool allocation is deliberately left to the separate firmware resume.
 """
 from copy import deepcopy
 from struct import pack
+from types import SimpleNamespace
 
 import pytest
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import gif_abi as abi
-from ot756.rom_gif import ARENA_SIZE, BLOCK_BUFFER
+from ot756.rom_gif import ARENA_SIZE, BLOCK_BUFFER, GifLibrary
 from phoneemu.errors import Trap
 from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_flash_execute import until
@@ -290,3 +291,86 @@ def test_active_native_callback_cannot_be_saved_or_recursively_replaced(controll
     before = protected(machine)
     with pytest.raises(Trap, match='concurrent or recursive'): machine.gif_library.prepare(site, 4)
     assert protected(machine) == before
+
+
+@pytest.mark.parametrize("sp", [0x0315AC70, 0x0315AC74])
+def test_gif_host_continuation_preserves_the_native_word_aligned_stack(monkeypatch, sp):
+    """Drive the host service through allocator and InputFunc returns without a CPU run."""
+    registers = [USER, abi.READ_CALLBACK, ERROR, 32, *range(4, 13), sp, abi.OPEN_RETURN, 0]
+    target = abi.API_TARGETS["DGifOpen"]
+    site = next(address for address, value in abi.ARM_IMPORT_SITES.items() if value == target)
+    registers[12], registers[15] = target, site
+    ram = {}
+
+    def read(address, size):
+        return bytes(ram.get(address + offset, 0) for offset in range(size))
+
+    def write(address, data):
+        ram.update({address + offset: value for offset, value in enumerate(data)})
+
+    def branch(address):
+        registers[15] = address & ~1
+        cpu.cpsr = (cpu.cpsr & ~0x20) | ((address & 1) << 5)
+
+    def set_status(_register, value):
+        cpu.cpsr = value
+
+    def return_call(value):
+        registers[0] = value
+        branch(registers[14])
+
+    cpu = SimpleNamespace(cpsr=0x13, reg=registers.__getitem__, set_reg=registers.__setitem__,
+                          snapshot=lambda: dict(registers=list(registers), cpsr=cpu.cpsr),
+                          branch=branch, return_call=return_call,
+                          uc=SimpleNamespace(reg_write=set_status))
+    machine = SimpleNamespace(cpu=cpu, read=read, context=cpu.snapshot,
+                              u32=lambda address: int.from_bytes(read(address, 4), "little"),
+                              memory=SimpleNamespace(write_code=write), remapped=True,
+                              pending=None, device_transaction=None,
+                              profile=SimpleNamespace(rom_library_hle=True),
+                              rom_library=SimpleNamespace(_image=lambda: None), trace=lambda *_, **__: None)
+    library = machine.gif_library = GifLibrary(machine)
+    for method in ("_span", "_code", "_ram", "_heap"):
+        monkeypatch.setattr(library, method, lambda *_: None)
+    write(sp - 32, bytes(range(48)))
+    write(abi.POOL_WORD, pack("<I", POOL))
+    stack_before = read(sp - 32, 48)
+    origin = cpu.snapshot()
+    frame = (sp - 16) & ~7
+    for bad_sp, error in [(sp - 2, "stack alignment"), (sp, "overlaps continuation frame")]:
+        registers[13] = bad_sp
+        registers[2] = frame
+        with pytest.raises(Trap, match=error):
+            library.prepare(site, 4)
+        assert read(sp - 32, 48) == stack_before
+        assert library.active is None
+    registers[:] = origin["registers"]
+
+    library.apply(library.prepare(site, 4))
+    assert registers[13] == registers[3] == frame
+    assert registers[15] == abi.NATIVE_ALLOCATE & ~1
+    write(frame, pack("<I", POINTER))
+
+    gate = site - 12
+
+    def finish_guest_call(result):
+        registers[0] = result
+        branch(gate | 1)
+        library.apply(library.prepare(gate, 2))
+
+    finish_guest_call(0)
+    cursor = 0
+    while library.active:
+        assert library.active["stage"] == "read"
+        assert registers[13] == frame
+        assert registers[15] == abi.READ_CALLBACK & ~1
+        requested = registers[2]
+        chunk = HEADER[cursor:cursor + requested]
+        write(registers[1], chunk)
+        cursor += len(chunk)
+        finish_guest_call(len(chunk))
+    assert cursor == len(HEADER)
+    assert registers[0] == POINTER
+    assert registers[1:15] == origin["registers"][1:15]
+    assert registers[15] == abi.OPEN_RETURN & ~1
+    assert read(sp - 32, 48) == stack_before

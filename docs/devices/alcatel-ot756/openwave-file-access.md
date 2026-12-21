@@ -387,6 +387,31 @@ validated both LOCAL_5 snapshots, so both cases can skip fixture setup.
 Stock key activation and the final target outcomes still require a guest
 run.
 
+**LOCAL_6 activated the ROM link under L3.** The stock Select action
+resolved the compact anchor at `0x03EFEAC4` and queued
+`file://a_default.xhtml/` at `0x03EF13D4`. Openwave read the exact
+3,048-byte ROM-control body, compiled it and dispatched it as class 16
+with status 200. It then opened `/SDM/HTML/a_directorymenu.GIF` and
+stopped at Ogygia's GIF import stack guard. The final LCD showed
+**Local link check / Open target**, the fixture. The ROM outcome is
+**compiled, display unverified**. There was no browser rejection
+or Java boundary visit.
+
+**LOCAL_6 C2 was interrupted under L3.** Ctrl+C stopped observation
+843 epochs after restoring the fixture. The Select contact was
+acknowledged, but the receipt contains no target request, open,
+rejection, or Java boundary visit. Its final LCD also showed the
+fixture. The completed receipt has SHA-256
+`55c50a84db3de6b2d7b0549bb87cded70f97a6a3ac37885b0b9583164b217128`.
+
+**Offline follow-up.** The [GIF service](gif-library.md#virtual-library-policy)
+now accepts word-aligned native SP and aligns its own callback frame.
+The link probe binds a later paint to the compiled body of the exact
+target request. A later emulator stop preserves any verified compiler
+and dispatch result in the receipt. Both LOCAL_5 fixture starts passed
+`--plan` again. A guest run is needed to verify the ROM-control LCD
+and the C2 outcome.
+
 ### Lookup limits
 
 | Request | Native result |

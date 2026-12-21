@@ -13,6 +13,7 @@ from . import gif_abi as abi
 
 POLICY = 'ot756-gif-native-stream-library-v1'
 ARENA_SIZE, READ_BUFFER, BLOCK_BUFFER = 0xA00, 0x800, 0x680
+FRAME_SIZE = 0x10
 MAX_STREAM, MAX_PIXELS = 1024*1024, 4*1024*1024
 SESSION_FIELDS = {'pointer','user_data','callback','error_pointer','data','position',
                   'phase','descriptor','descriptor_offset','raster','raster_cursor','header','freed_maps'}
@@ -91,6 +92,12 @@ class GifLibrary:
             self._ram(following,12,'native used-list successor')
             if m.u32(following+8)!=header:self._fail('native GIF used-list successor backlink')
 
+    @staticmethod
+    def _frame(sp):
+        # The original GIF caller can enter with SP aligned to four bytes.
+        # Align the stack independently for the native calls made by the HLE.
+        return (sp - FRAME_SIZE) & ~7
+
     def prepare(self, address, width):
         m, cpu = self.machine, self.machine.cpu
         if not self.recognizes(address) or not m.profile.rom_library_hle: return None
@@ -117,8 +124,9 @@ class GifLibrary:
             if abi.ROM_APIS[target] is None: self._fail(f'unidentified GIF operation {target:#x}')
             self._code(cpu.reg(14))
             sp=cpu.reg(13)
-            if sp&7: self._fail('native call stack alignment')
-            self._ram(sp-0x10,0x10,'continuation frame')
+            if sp & 3: self._fail('native call stack alignment')
+            frame = self._frame(sp)
+            self._ram(frame,sp-frame,'continuation frame')
             if abi.ROM_APIS[target]=='DGifOpen':
                 self._code(cpu.reg(1))
                 if cpu.reg(2): self._ram(cpu.reg(2),4,'error output')
@@ -142,7 +150,8 @@ class GifLibrary:
             elif operation=='FreeMapObject' and cpu.reg(0):self._map_owner(cpu.reg(0))
             for out,size,word in outputs:
                 self._output(out,size,word)
-                if out<sp and sp-0x10<out+size:self._fail('output overlaps continuation frame')
+                if out < sp and frame < out + size:
+                    self._fail('output overlaps continuation frame')
         return dict(cpu=cpu.snapshot(),address=address,returning=returning)
 
     def apply(self, ticket):
@@ -182,14 +191,15 @@ class GifLibrary:
         else:
             target=abi.ARM_IMPORT_SITES[ticket['address']]
             op=abi.ROM_APIS[target];origin=ticket['cpu'];sp=origin['registers'][13]
+            frame = self._frame(sp)
             self.active=dict(operation=op,origin=origin,gate=ticket['address']-12,
-                             frame=sp-0x10,old_frame=m.read(sp-0x10,0x10),stage='start',
+                             frame=frame,old_frame=m.read(frame,FRAME_SIZE),stage='start',
                              pointer=0 if op=='DGifOpen' else cpu.reg(0),requested=0,eof=False)
             if op=='DGifOpen':
                 self._span(abi.ALLOCATE_CODE_SPAN)
-                self._word(sp-0x10,0)
+                self._word(frame,0)
                 return self._guest(abi.NATIVE_ALLOCATE,
-                    (m.u32(abi.POOL_WORD),0,ARENA_SIZE,sp-0x10),'allocate')
+                    (m.u32(abi.POOL_WORD),0,ARENA_SIZE,frame),'allocate')
         self._drive()
 
     def _guest(self, function, args, stage):
@@ -221,7 +231,7 @@ class GifLibrary:
         if any(address<p+ARENA_SIZE and p<address+size for p in self.sessions):
             self._fail('external output overlaps a live GIF allocation')
         a=self.active
-        if a is not None and address<a['frame']+0x10 and a['frame']<address+size:
+        if a is not None and address<a['origin']['registers'][13] and a['frame']<address+size:
             self._fail('external output overlaps continuation frame')
 
     @staticmethod

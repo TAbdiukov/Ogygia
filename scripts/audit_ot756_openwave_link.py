@@ -19,7 +19,7 @@ from audit_ot756_openwave_render import (
 from audit_ot756_openwave_wap import (
     BROWSER_COMMAND_EPOCHS, BROWSER_EVENT, BROWSER_GO_TO_URL, BROWSER_MENU_BADGES, GO_TO_URL_EDITOR,
     MENU_HIGHLIGHT_EPOCHS,
-    WapNavigation, active_view, address_form_selection, browser_lifecycle, browser_menu_badge, outcome,
+    WapNavigation, active_view, address_form_selection, browser_lifecycle, browser_menu_badge,
     validate_editor_checkpoint,
 )
 from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
@@ -205,6 +205,13 @@ class LinkNavigation(WapNavigation):
             super().observe_navigation(uc, address, width, data)
         elif self.fixture_request is not None or self.fixture_payload is not None:
             self.observe_fixture(address)
+
+    def paint_matches_document(self, document, _key):
+        # The presenter can return before the local worker installs the
+        # target. Bind a later paint to the live view's compiled body.
+        response = target_dispatch(self.row)
+        view = BROWSER_VIEWS + 612 * document["index"]
+        return bool(response and self.word(view + COMPILED_BODY_HANDLE_OFFSET) == response["body_handle"])
 
     def request_url(self, record):
         # request+4 holds the original normalizer's managed URL.
@@ -642,18 +649,32 @@ class LinkNavigation(WapNavigation):
             self.row["wall_seconds"] = round(perf_counter() - self.started, 2)
 
 
+def target_dispatch(row):
+    parser = row.get("parser", {})
+    target = row.get("anchor_request", {}).get("handle")
+    body = parser.get("document_handle")
+    if not (target and body and parser.get("return") == 16 and row.get("target_body_matches")):
+        return None
+    return next((event for event in row["dispatch"]
+                 if event["request"] == target and event["body_handle"] == body
+                 and event["matched_document"] and (event["status"], event["mime_class"]) == (200, 16)), None)
+
+
 def link_outcome(row, path):
     if row.get("java_boundary"):
         return "java-path-reached" if row.get("java_stage") == "target" else "inconclusive"
     if row.get("go_to_url_reentered") or "anchor_activation_epoch" not in row:
         return "inconclusive"
-    result = outcome(row, path)
-    if result == "inconclusive" and any(matches_browser_url(row["url"], error["url"])
-                                        for error in row["local_errors"]):
+    if any(matches_browser_url(row["url"], error["url"]) for error in row["local_errors"]):
         return "rejected"
-    if result in ("rendered", "compiled-display-unverified") and not row.get("target_body_matches"):
+    if path not in row["opens"] or not row.get("target_body_matches"):
         return "inconclusive"
-    return result
+    target = row.get("anchor_request", {}).get("handle")
+    if row.get("parser", {}).get("return") == 0 or target in row["dispatch_rejections"]:
+        return "rejected"
+    if target_dispatch(row):
+        return "rendered" if row.get("matched_browser_paint") else "compiled-display-unverified"
+    return "inconclusive"
 
 
 def inspect_fixture_snapshot(snapshot, url):

@@ -335,14 +335,18 @@ class WapNavigation(Navigation):
             if document and self.row["presentation"]:
                 target = cpu.reg(14) & ~1
                 key = self.m.u32(TCB_CURRENT), cpu.reg(13), target
-                matched = document == self.row.get("installed_browser_document")
-                for (task, sp, _), event in self.display_frames.items():
-                    if task == key[0] and 0 < sp - key[1] < 0x2000 and "document_before" in event:
-                        matched |= document != event["document_before"]
+                matched = self.paint_matches_document(document, key)
                 self.paint_calls[key] = document, self.frame(), matched
                 if target not in self.paint_returns:
                     self.paint_returns.add(target)
                     self.m.uc.hook_add(UC_HOOK_CODE, self.observe_paint_return, begin=target, end=target)
+
+    def paint_matches_document(self, document, key):
+        if document == self.row.get("installed_browser_document"):
+            return True
+        return any(task == key[0] and 0 < sp - key[1] < 0x2000 and "document_before" in event
+                   and document != event["document_before"]
+                   for (task, sp, _), event in self.display_frames.items())
 
     def observe_paint_return(self, _uc, address, _width, _data):
         key = self.m.u32(TCB_CURRENT), self.m.cpu.reg(13), address

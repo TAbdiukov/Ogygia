@@ -65,6 +65,17 @@ recursive CPU run or restoration of a pre-callback whole CPU/time snapshot.
 The library supplies its result and documented virtual preserved registers at
 the final return. This is an HLE ABI policy, not recovered internal-ROM code.
 
+**Confirmed in LOCAL_6.** After opening the ROM-control page's directory
+image, the original open wrapper reached `0x03C01670` with Thumb return
+`0x00016785` and SP `0x0315AC74`. The stock stack was word-aligned.
+The former eight-byte check on incoming SP stopped the emulator. The
+service now accepts word-aligned SP and rounds its own 16-byte continuation
+frame down to an eight-byte boundary before calling the native allocator,
+reader or free routine. It guards the borrowed stack range, preserves
+its contents and restores the original SP. The host regression checks
+both alignments and simulates allocator and reader returns without guest
+execution.
+
 The format service supports global/local palettes, extension subblocks,
 GIF LZW, dictionary growth/reset, interlaced row order and multiple image
 records. It returns encoded-order palette indices; native instructions perform

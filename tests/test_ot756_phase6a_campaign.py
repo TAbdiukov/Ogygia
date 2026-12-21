@@ -1021,12 +1021,18 @@ def test_local_link_outcome_requires_native_activation_and_matching_target(campa
 
     row = dict(url="file:" + TARGET, opens=[TARGET], dispatch_rejections=[], local_errors=[],
                presentation=[], submitted=True, matched_browser_paint=True,
-               dispatch=[dict(request=1, status=200, matched_document=True, matched_input=False)])
+               parser={"return": 16, "document_handle": 2}, anchor_request={"handle": 1},
+               dispatch=[dict(request=1, status=200, mime_class=16, body_handle=2,
+                              matched_document=True, matched_input=False)])
     assert link_outcome(row, TARGET) == "inconclusive"
     row["anchor_activation_epoch"] = 1
     assert link_outcome(row, TARGET) == "inconclusive"
     row["target_body_matches"] = True
     assert link_outcome(row, TARGET) == "rendered"
+    row.update(diagnostic="emulator stopped in the page's image decoder", matched_browser_paint=False)
+    assert link_outcome(row, TARGET) == "compiled-display-unverified"
+    row["dispatch"][0]["request"] = 3
+    assert link_outcome(row, TARGET) == "inconclusive"
     row["go_to_url_reentered"] = True
     assert link_outcome(row, TARGET) == "inconclusive"
     row.update(go_to_url_reentered=False, opens=[], dispatch=[], local_errors=[{"url": row["url"]}])
@@ -1036,6 +1042,27 @@ def test_local_link_outcome_requires_native_activation_and_matching_target(campa
     assert link_outcome(row, TARGET) == "inconclusive"
     row["java_stage"] = "target"
     assert link_outcome(row, TARGET) == "java-path-reached"
+
+
+def test_local_link_matches_late_paint_to_the_target_body(campaign):
+    from audit_ot756_openwave_link import BROWSER_VIEWS, COMPILED_BODY_HANDLE_OFFSET, LinkNavigation
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    probe.row = dict(target_body_matches=True, parser={"return": 16, "document_handle": 70},
+                     anchor_request={"handle": 8},
+                     dispatch=[dict(request=8, body_handle=70, matched_document=True, status=200, mime_class=16)])
+    active_body = 69
+
+    def read_body(address):
+        assert address == BROWSER_VIEWS + 612 + COMPILED_BODY_HANDLE_OFFSET
+        return active_body
+
+    probe.word = read_body
+    assert not probe.paint_matches_document({"index": 1}, (0, 0, 0))
+    active_body = 70  # The native worker installed the body after presenter return.
+    assert probe.paint_matches_document({"index": 1}, (0, 0, 0))
+    probe.row["dispatch"][0]["request"] = 9
+    assert not probe.paint_matches_document({"index": 1}, (0, 0, 0))
 
 
 def test_local_link_rejection_matches_the_canonical_rom_control(campaign):
