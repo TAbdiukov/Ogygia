@@ -1135,8 +1135,12 @@ entered and submitted exactly. The active Go To URL handler rejected
 both at `0x03F36CF0` before target lookup, document dispatch or a Java
 boundary visit. Both final captures show the same invalid-input
 message. This closes the active Go To URL route for the two tested
-addresses. **Unknown.** Visible rendering through another entry point,
-optical IrDA and limits beyond the tested C7 size remain open.
+addresses. **Confirmed.** In LOCAL_7, stock Select on the controlled
+XHTML fixture opened the exact C2 file and the ROM control. Openwave
+painted the ROM Tips page and displayed ZIP fragments from C2 as text.
+Neither case recorded a rejection or Java boundary visit.
+[Foreground local-link results](openwave-file-access.md#foreground-local-link-results).
+**Unknown.** Optical IrDA and limits beyond the tested C7 size remain open.
 [Phase 4 decision gate](openwave-jar-guest-save.md#phase-4-decision-gate)
 and [full editor-checkpoint retry](openwave-jar-guest-save.md#full-editor-checkpoint-retry).
 

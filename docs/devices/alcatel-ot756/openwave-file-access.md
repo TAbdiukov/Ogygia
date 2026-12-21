@@ -248,7 +248,10 @@ warning. The readiness retry dismissed the warning, observed native
 browser readiness and reached the GPRS-unavailable screen. A later
 keypad run opened the Go To URL editor. Both exact URLs subsequently
 reached its scheme rejection before a target open, document dispatch or
-Java boundary. [Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
+Java boundary. A later stock link selection rendered the ROM control and
+painted fragments of the C2 archive in the browser view.
+[Foreground local-link results](#foreground-local-link-results).
+[Task E receipts](openwave-jar-guest-save.md#task-e-openwave-lookup)
 and [full editor-checkpoint retry](openwave-jar-guest-save.md#full-editor-checkpoint-retry).
 
 ### Local links and bookmarks
@@ -383,9 +386,8 @@ fixtures alongside `--resume-form C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION`.
 The probe checks the earlier receipt, active native anchor and durable
 C2 bytes before using each saved fixture. A case with no published
 fixture snapshot starts from the retained form. The offline `--plan`
-validated both LOCAL_5 snapshots, so both cases can skip fixture setup.
-Stock key activation and the final target outcomes still require a guest
-run.
+validated both LOCAL_5 snapshots and let both cases skip fixture setup
+in the subsequent guest runs.
 
 **LOCAL_6 activated the ROM link under L3.** The stock Select action
 resolved the compact anchor at `0x03EFEAC4` and queued
@@ -409,8 +411,32 @@ now accepts word-aligned native SP and aligns its own callback frame.
 The link probe binds a later paint to the compiled body of the exact
 target request. A later emulator stop preserves any verified compiler
 and dispatch result in the receipt. Both LOCAL_5 fixture starts passed
-`--plan` again. A guest run is needed to verify the ROM-control LCD
-and the C2 outcome.
+`--plan` again.
+
+#### Foreground local-link results
+
+**Confirmed under L3 in LOCAL_7.** The stock Select action followed both
+anchors from the retained fixtures. Openwave used the exact target bytes
+for compilation and dispatched each compiled document with status 200
+and class 16. The probe observed the LCD paint for the matching active
+document. Neither case reentered Go To URL or recorded a browser
+rejection, a local loader error, a Java boundary visit or a NOR write.
+
+| Target | Final LCD | L3 request epoch | L3 final epoch | Wall seconds |
+| --- | --- | ---: | ---: | ---: |
+| `file://a_default.XHTML` | Factory Tips page with its directory and settings icons | 245,806 | 253,978 | 340.78 |
+| `file:/UD/HTML/FX.XHTML` | Raw ZIP fragments, including `PK`, `META-INF/MANIFEST` and `README.TXT` | 240,942 | 242,494 | 187.80 |
+
+The ROM control opened `/SDM/HTML/a_directorymenu.GIF`, passed the former
+[GIF stack guard](gif-library.md#virtual-library-policy) and painted
+the page. C2's `rendered` receipt describes the browser paint. The
+LCD shows a text rendering of portions of the archive byte stream.
+The archive was already verified byte-for-byte in cold NOR.
+
+Keep `C2_ACTIVE_WAP_L3_LINK_LOCAL_7/navigation-results.json`, SHA-256
+`9c0f1aacdc8b773768e9e2ba68c6815268c21e1de76a88411d89d96e8ea770b5`,
+and `03-of-20-browser-paint.png` and `04-of-20-after.png` from each
+case. Each final PNG matches its browser-paint PNG byte-for-byte.
 
 ### Lookup limits
 

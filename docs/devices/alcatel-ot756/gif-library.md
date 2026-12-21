@@ -74,7 +74,9 @@ frame down to an eight-byte boundary before calling the native allocator,
 reader or free routine. It guards the borrowed stack range, preserves
 its contents and restores the original SP. The host regression checks
 both alignments and simulates allocator and reader returns without guest
-execution.
+execution. The subsequent ROM-control run opened the same directory GIF
+and painted the Tips page without a GIF guard diagnostic.
+[LOCAL_7 receipt and LCD results](openwave-file-access.md#foreground-local-link-results).
 
 The format service supports global/local palettes, extension subblocks,
 GIF LZW, dictionary growth/reset, interlaced row order and multiple image
