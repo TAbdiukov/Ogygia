@@ -31,6 +31,9 @@ UNLOCK_UNITS = frozenset(range(SECTOR_COUNT)) | FACTORY_UNITS
 POLICY = 'ot756-status-volume-factory-slots-v2'
 PREVIOUS_POLICY = 'ot756-status-volume-v1'
 PROGRAM_TICKS, ERASE_TICKS = 3, 20
+# Durability requires re-encoding each changed sector before publishing it.
+# Level 2 speeds up that step while keeping a standard zlib stream.
+_DELTA_COMPRESSION_LEVEL = 2
 
 
 def _compact_json(value):
@@ -368,7 +371,7 @@ class NorFlash:
                     and type(cached[1]) is str and type(cached[2]) is bytes):
                 _, encoded, serialised = cached
             else:
-                encoded = base64.b64encode(zlib.compress(data)).decode('ascii')
+                encoded = base64.b64encode(zlib.compress(data, _DELTA_COMPRESSION_LEVEL)).decode('ascii')
                 serialised = None
             record = dict(index=index, zlib=encoded)
             records.append(record)

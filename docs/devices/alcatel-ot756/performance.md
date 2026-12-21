@@ -733,6 +733,44 @@ Bounded reports and profiles are under ignored model-owned
 `hle-investigation/host-performance/`;044/045 have distinct source fingerprints
 recorded there. Overall UI FPS is unmeasured.
 
+### Compression level for durable commits
+
+The paired L3 Melody replay profiles 128 operations with both FT17 owner
+check paths. Before the change, median `fsync` time was 0.415 s in the
+Python leg and 0.414 s in the C leg. Sector compression took 0.355 and
+0.334 s respectively, the largest tunable cost in the commit path.
+Buffered writes took 0.113 and 0.105 s, and atomic replacement took
+0.095 and 0.089 s.
+
+The writer uses zlib level 2 for each newly encoded sector. On the 128
+captured sector inputs, median compression time across six alternating
+trials fell from 0.278 to 0.151 s. The complete delta for this window
+grew by 4,756 bytes (0.69%). Both encoders use the version-2 container
+and the zlib stream format. The compatibility checks exercise
+reopening and updating version-1 and version-2 files from the earlier
+encoder.
+
+Two interleaved profiled comparisons per backend measured the following
+median stage times over 128 operations.
+
+| Profiled stage | Python owner checks, default → level 2 | C owner batch, default → level 2 |
+| --- | ---: | ---: |
+| Sector compression | 0.326 → 0.193 s | 0.357 → 0.178 s |
+| Full durable commit path | 1.548 → 1.560 s | 1.195 → 0.962 s |
+| File sync | 0.833 → 0.888 s | 0.433 → 0.411 s |
+
+Both encoder settings performed 128 file syncs and 128 atomic
+replacements in every profiled leg. All replays used stock NOR timing,
+2,000 instructions and four raw ticks per epoch, and the same Melody
+checkpoint. Every NOR completion tick, per-epoch IRQ and queue snapshot,
+final CPU state, and archive blob hash matched. Independent reloads
+returned identical 8 MiB NOR images. The durable delta files matched
+byte for byte between the two backends at each compression level.
+In three alternating comparisons without profiling, median wall time
+fell from 2.91 to 2.64 s for the Python leg and from 3.51 to 2.88 s
+for the C leg. These timings cover the bounded replay and vary with
+the cost of the file syncs.
+
 ## Native available-link continuation profile (2026-10-21)
 
 **CONFIRMED — bounded host profile of native continuation061:** normally restore

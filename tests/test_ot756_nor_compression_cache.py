@@ -1,7 +1,7 @@
 """Host compression reuse cannot weaken per-operation NOR durability.
 
 Synthetic NOR fixtures authorize an explicit all-FF image only in tests. The
-independent golden document uses the retained disk recipe, not the cache API.
+independent golden document specifies the zlib encoding and container fields.
 The separate standard-state check uses the real external image and no guest run.
 """
 import base64
@@ -36,13 +36,13 @@ def architecture(machine):
     return result
 
 
-def canonical_bytes(flash,sectors=None):
+def canonical_bytes(flash,sectors=None,*,level=2):
     sectors=flash.sectors if sectors is None else sectors
     document=dict(format='ot756.nor-deltas',version=2,policy=POLICY,
         firmware_sha256=flash.firmware_sha256,base=BASE,sector_size=SECTOR_SIZE,
         sector_count=SECTOR_COUNT,factory_slots=dict(base=FACTORY_START,size=FACTORY_SLOT_SIZE,
         count=FACTORY_SLOTS),sectors=[dict(index=i,
-        zlib=base64.b64encode(COMPRESS(data)).decode('ascii')) for i,data in sorted(sectors.items())])
+        zlib=base64.b64encode(COMPRESS(data,level)).decode('ascii')) for i,data in sorted(sectors.items())])
     return json.dumps(document,separators=(',',':')).encode('utf-8')
 
 
@@ -207,6 +207,23 @@ print(json.dumps(dict(first=f.read(m.BASE,2),second=f.read(m.BASE+2*m.SECTOR_SIZ
                           capture_output=True,text=True,timeout=30,check=True)
     assert json.loads(result.stdout)==dict(first=0x1234,second=0x22,sectors=[0,2],cache_empty=True,pending=None)
     assert f.path.read_bytes()==disk
+
+
+@pytest.mark.parametrize('version', (1, 2))
+def test_older_default_compression_backing_can_be_reopened_and_updated(synthetic_flash, tmp_path, version):
+    path = tmp_path / 'previous.nv'
+    sector = b'\x34\x12' + b'\xff' * (SECTOR_SIZE - 2)
+    old = json.loads(canonical_bytes(synthetic_flash(), {0: sector}, level=zlib.Z_DEFAULT_COMPRESSION))
+    if version == 1:
+        old.pop('factory_slots')
+        old.update(version=1, policy=module.PREVIOUS_POLICY)
+    path.write_text(json.dumps(old), encoding='utf-8')
+
+    reopened = synthetic_flash(path)
+    assert reopened.sectors == {0: sector}
+    commit(reopened, offset=2, value=0x0022)
+    assert path.read_bytes() == canonical_bytes(reopened)
+    assert synthetic_flash(path).read(BASE, 4) == 0x00221234
 
 
 def test_standard_state_excludes_poisoned_host_cache_and_restores_guest_bytes_only(
