@@ -27,12 +27,24 @@ Use the original image in `OT756_FIRMWARE` and set `PYTHONPATH=src`. Keep the 64
 python scripts/ot756_campaign/task_h.py H1 MIDI_L3/finished.ppst H1_OUT --hello PHASE7_HELLO_HTML_L3/source.jar --plan
 python scripts/ot756_campaign/task_h.py H1 MIDI_L3/finished.ppst H1_OUT --hello PHASE7_HELLO_HTML_L3/source.jar --run
 python scripts/ot756_campaign/task_h.py H2 MIDI_L3/finished.ppst H2_OUT --hello PHASE7_HELLO_HTML_L3/source.jar --run
-python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.json C7/resume-1.nv H3_OUT --plan
-python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.json C7/resume-1.nv H3_OUT --run
 ```
 
-H1 and H2 also accept the finished C2 checkpoint. Use CTL.MID to match the direct run's starting state. Replace `--run` with `--resume` to continue a capped case from the same inputs and output directory. The scripts emit heartbeats every 60 s. H2 ends by 120 s after the notification send or after the installer returns and the provider callback unwinds, whichever comes first. H3 journals the host bridge state alongside its machine archive. Keep that pair together and restore it through the audit script.
+H1 and H2 also accept the finished C2 checkpoint. Use CTL.MID to match the direct run's starting state. Replace `--run` with `--resume` to continue a capped case from the same inputs and output directory. The scripts emit heartbeats every 60 s. H2 ends by 120 s after the notification send or after the installer returns and the provider callback unwinds, whichever comes first.
 
 L3 H1 receipt SHA-256 `c91a94f4974ec817c7d727162ce7b20e2dcc2c33ec586090a8f0951131ac77a9`. L3 H2 receipt SHA-256 `56bb85838c9ed3ac4f31281426c382e1b792ff8a5b3a974aac6c8db44d162077`. The H2 receipt's early name-length probe sampled before its load. The following native branch and acceptance establish the nonzero length. The published script samples after the load.
 
 L3 validation used the external image. 255 focused tests passed with zero skips. The initial missing-Pygame setup was resolved with the installed regression environment. H1 and H2 ran to their stated endpoints. A resumed H2 segment independently reproduced the move, notification, success event and cold Inbox observation. H3's completed transfer and cold equality were deferred.
+
+## Run the full GulosTale comparison
+
+Use finished CTL.MID and its sibling profile, plus the settled C7 receipt and its matching final NOR backing. In the retained campaign the final backing is `C7/resume-1.nv`. The script extracts the original 108,981-byte archive directly from the supported firmware image.
+
+```powershell
+$env:PYTHONPATH = 'src'
+python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.json C7/resume-1.nv H3_OUT --plan
+python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.json C7/resume-1.nv H3_OUT --run
+```
+
+`--plan` checks the start state and cold C7 evidence offline. Use a fresh output path for `--run`. The runner saves the machine and bridge continuation together and emits a heartbeat every 60 s. To continue after a cap or interruption, keep that output directory and change `--run` to `--resume`. The default segment budget is 7,200 wall seconds. Use `--seconds` for shorter segments.
+
+The completed run writes `comparison.md` and `results.json` in the output directory. They compare cold bytes, native IDs, total NOR work, operations per collection pass, work outside collection and the difference from C7. Use `--compare` with the same paths to rebuild these reports offline from `completed.json` and its cold NOR backing. The full transfer remains unmeasured.
