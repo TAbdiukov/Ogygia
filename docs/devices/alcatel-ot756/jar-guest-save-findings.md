@@ -69,6 +69,95 @@ recovery lacked a disk backing. The corrected C2/C5 run reported
 `DURABLE MATCH` for both.
 [Receipt discrepancies](java-obex-export.md#why-the-ledger-reports-mismatch).
 
+### C2 over OBEX File Transfer
+
+This sequence is inferred from the TH42V-3EALRU1 firmware binary. No handset
+or wire test has run it. The confirmed L3 C2 result starts at the provider
+boundary, with the harness setting the directory index directly.
+
+1. **Connect to File Transfer over IrDA.** Use the `OBEX` TinyTP service.
+   Send OBEX CONNECT (`0x80`) with version `0x10`, flags `0x00`, the client's
+   maximum packet size, and a Target header (`0x46`) containing the 16 bytes
+   `F9 EC 7B C4 95 3C 11 D2 98 4E 52 54 00 DC 9E 09`
+   (`F9EC7BC4-953C-11D2-984E-525400DC9E09`). Activation at `0x02EF8562`
+   registers the Target from `0x02F047E8` through `0x02EF5E00`. The match at
+   `0x02EF944E` selects the FTP service. Expect `0xA0` with a matching Who
+   (`0x4A`) and a Connection ID (`0xCB`). Put that ID first in the headers
+   of subsequent SETPATH and PUT packets.
+2. **Select the existing HTML folder.** From the FTP root send SETPATH
+   (`0x85`) twice, with flags `0x02` (no create, no backup) and constants
+   `0x00`. Use Name `User Data` in the first request and `HTML` in the
+   second, and wait for `0xA0` after each. The directory records at
+   `0x02F03614` (stride `0x54`) give root `Alcatel ` (index 0, trailing
+   space), child `User Data` (index 1), and its child `HTML` (index 4,
+   category 30, native path `/UD/HTML`). The client starts at the root on
+   fresh provider initialization (`0x02EF433A`) and sends the two child names.
+   An explicit SETPATH to root uses the same flags and an empty Name
+   header (`01 00 03`). The root handler at `0x02EF444C` writes index 0.
+   For a named step, SETPATH handler `0x02EF38AE` reaches `0x02EF3D58`,
+   which follows the first-child and next-sibling fields (`+0x48`, `+0x44`)
+   and matches the decoded name. On success `0x02EF446E` stores the
+   matching index in `0x033A9EAC`.
+3. **PUT `FX.XHTML`.** Send a leaf Name (`0x01`) as big-endian UCS-2,
+   terminated by `00 00` and with no BOM. Use this encoding for the
+   SETPATH names as well. The converter at `0x02EF6030` supplies the
+   provider with a NUL-terminated UTF-8 name. The complete Name header
+   for C2 is `01 00 15 00 46 00 58 00 2E 00 58 00 48 00 54 00 4D 00 4C 00 00`.
+   Include Length (`0xC3`), a 32-bit big-endian value, as `C3 00 00 01 31`
+   for 305 bytes. The FTP front end at `0x02EF3CC0` rejects a missing or
+   zero Length with `0x4B` (`0xCB` on the wire, Length Required). With valid
+   headers, a PUT before SETPATH in a fresh session fails at the access
+   check at `0x02EF5130–0x02EF5150`. The directory row's `+0x4C` must say
+   `RW` or `RWD`. Root and `User Data` say `R`, so both return `0x43` before
+   creating an Inbox object. `HTML` says `RW`.
+
+   Omit Type to select XHTML row 65 by suffix as in C2. If supplied, Type
+   (`0x42`) must include a trailing NUL and match a row for the `.XHTML`
+   suffix. `0x02EF5756` checks the length including that NUL and compares
+   the MIME case-insensitively. The two row strings are
+   `application/xhtml+xml` (65) and `application/vnd.wap.xhtml+xml` (66).
+   Both use media 37, close selector 43 and a 262,144-byte ceiling. A
+   declared Length above the type row's `+0x4C` returns `0x4D` at
+   `0x02EF5196`. A Type that matches neither XHTML row returns `0x4F`.
+
+   Put Name and Length before the first Body header (`0x48`) in a
+   nonfinal PUT (`0x02`). Send the archive bytes in order, keeping each
+   packet, including headers, within the server's advertised limit. Wait
+   for `0x90` Continue before sending each continuation. Use `0x82` with
+   End-of-Body (`0x49`) for the last bytes. The body dispatcher recognizes
+   both headers at `0x02EF9600` and streams their data to `0x02EF54AE`.
+
+The registered adapter `0x02EF5E8C` forwards the event to `0x02EF5C50`.
+Event `+0xA6 = 1` is a request, with `+0xA7` selecting CONNECT (1), PUT
+(3) or SETPATH (6). PUT calls the named open at `0x02EF511A`. Outer event 5
+completes an active PUT at `0x02EF3C3E`, reaching the provider end at
+`0x02EF5528`. Event 2 advances the reply, 6 handles teardown and 7 handles
+abort cleanup. For C2, selector 43 accepts the staged Inbox object for the
+move to `/UD/HTML/FX.XHTML` without dispatching to the Java installer.
+
+`0x02EF43DA` copies the provider status into the FTP reply. The terminal
+reply adds bit `0x80` at `0x02EF9966`.
+
+| Provider status | OBEX terminal reply | Meaning for this route |
+| --- | --- | --- |
+| `0x20` | `0xA0` | Success |
+| `0x43` | `0xC3` | Forbidden, including a read-only folder or occupied destination name |
+| `0x4D` | `0xCD` | Request entity too large |
+| `0x4F` | `0xCF` | Unsupported Media Type, including a Type mismatch or close rejection |
+
+The first handset test should record
+
+- The handset firmware version, IrDA service, and full bidirectional OBEX
+  trace, including Target, Who, Connection ID, packet limits, exact SETPATH
+  Names, PUT headers, Body sizes and every reply.
+- The retrieved file's name, folder, size and SHA-256 after a power cycle.
+  Use the 305-byte C2 input with SHA-256
+  `89ad9a1af450e0595787b4921e9a62de39e075566246b3954aa7b6325aa97d34`.
+  Record any Java installer prompt or activity observable during receive.
+- Separate controls with an unused name for PUT at the root, missing
+  Length, oversized declared Length and an incompatible Type. Record
+  each reply and any object left in Inbox or HTML.
+
 ## 4. Closed routes and remaining evidence
 
 | Claim | Status | Evidence and remaining boundary |
