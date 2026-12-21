@@ -44,6 +44,7 @@ class Validator:
         self.counts.argtypes = [ctypes.POINTER(ctypes.c_uint64)]
         self.counts.restype = None
         self.class_shapes = self.type_dict_pointer = None
+        self.ft17_owners = None
         try:
             # Resolve this optional 3.12+ API from the running CPython rather
             # than adding a newer symbol to the library's 3.11 stable imports.
@@ -56,6 +57,11 @@ class Validator:
             comparator.restype = ctypes.c_int
             self.class_shapes = comparator
             self.type_dict_pointer = ctypes.cast(type_dict, ctypes.c_void_p)
+            ft17 = getattr(self.native, 'ot756_ft17_owners_match', None)
+            if ft17 is not None:
+                ft17.argtypes = [ctypes.py_object]*5 + [ctypes.c_void_p]
+                ft17.restype = ctypes.c_int
+                self.ft17_owners = ft17
         self.metadata = metadata
 
 
@@ -108,6 +114,17 @@ def class_shapes_match(shapes):
     if type(validator) is not Validator or validator.class_shapes is None:
         return None
     return True if validator.class_shapes(shapes, validator.type_dict_pointer) == 1 else None
+
+
+def ft17_owners_match(machine, view, classes, instances):
+    """Batch fresh FT17 class and instance guards under the GIL."""
+    validator = get_validator()
+    if type(validator) is not Validator or validator.ft17_owners is None:
+        return None
+    if validator.ft17_owners(machine, view, classes, instances,
+                             '__mro__', validator.type_dict_pointer) == 1:
+        return True
+    return None
 
 
 def accepts(clock):

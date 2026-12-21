@@ -148,6 +148,77 @@ API int ot756_class_shapes_match(PyObject *classes, type_dict_reader get_dict) {
     return 1;
 }
 
+static int mro_matches(PyObject *type, PyObject *expected, PyObject *name) {
+    PyObject *actual = PyObject_GetAttr(type, name);
+    int match = actual == expected;
+    if (!match && actual && PyTuple_CheckExact(actual) && PyTuple_CheckExact(expected)) {
+        Py_ssize_t count = PyTuple_Size(expected), i;
+        if (PyTuple_Size(actual) == count) {
+            for (i = 0; i < count; ++i)
+                if (PyTuple_GetItem(actual, i) != PyTuple_GetItem(expected, i)) break;
+            match = i == count;
+        }
+    }
+    Py_XDECREF(actual);
+    return match;
+}
+
+/* The live class and inheritance proofs pin ordinary dictionaries and fields.
+ * Check all live owner dictionaries in the same GIL-held call. A noncanonical
+ * object or namespace declines to the original Python checks.
+ */
+API int ot756_ft17_owners_match(PyObject *machine, PyObject *view, PyObject *classes,
+        PyObject *instances, PyObject *mro_name, type_dict_reader get_dict) {
+    PyObject *dictionaries[16] = {0};
+    Py_ssize_t i, count;
+    int match = 0;
+    if (!PyTuple_CheckExact(instances) || !text(mro_name, "__mro__")) return 0;
+    count = PyTuple_Size(instances);
+    if (count < 1 || count > 16 || !ot756_class_shapes_match(classes, get_dict)) return 0;
+    for (i = 0; i < count; ++i) {
+        PyObject *row = PyTuple_GetItem(instances, i), *owner, *field, *type, *methods;
+        PyObject *selector, *key, *value;
+        Py_ssize_t position = 0, j;
+        long parent;
+        if (!PyTuple_CheckExact(row) || PyTuple_Size(row) != 5) goto done;
+        selector = PyTuple_GetItem(row, 0);
+        if (!PyLong_CheckExact(selector)) goto done;
+        parent = PyLong_AsLong(selector);
+        field = PyTuple_GetItem(row, 1);
+        type = PyTuple_GetItem(row, 2);
+        methods = PyTuple_GetItem(row, 4);
+        if (parent == -1 && field == Py_None) {
+            owner = machine;
+        } else if (parent == -2 && field == Py_None) {
+            owner = view;
+        } else if (parent >= 0 && parent < i && PyUnicode_CheckExact(field)) {
+            owner = PyDict_GetItemWithError(dictionaries[parent], field);
+        } else {
+            goto done;
+        }
+        if (!owner || !PyType_CheckExact(type) || !Py_IS_TYPE(owner, (PyTypeObject *)type)
+                || !mro_matches(type, PyTuple_GetItem(row, 3), mro_name)
+                || !PyTuple_CheckExact(methods)) goto done;
+        dictionaries[i] = PyObject_GenericGetDict(owner, NULL);
+        if (!dictionaries[i] || !PyDict_CheckExact(dictionaries[i])) goto done;
+        /* Foreign keys could invoke equality in a lookup. Detect them before
+         * checking for method shadows or looking up an owner on a later row.
+         */
+        while (PyDict_Next(dictionaries[i], &position, &key, &value))
+            if (!PyUnicode_CheckExact(key)) goto done;
+        for (j = 0; j < PyTuple_Size(methods); ++j) {
+            key = PyTuple_GetItem(methods, j);
+            if (!PyUnicode_CheckExact(key) || PyDict_Contains(dictionaries[i], key) != 0)
+                goto done;
+        }
+    }
+    match = 1;
+done:
+    for (i = 0; i < count; ++i) Py_XDECREF(dictionaries[i]);
+    if (PyErr_Occurred()) PyErr_Clear();
+    return match;
+}
+
 API int ot756_clock_history_validate(PyObject *rows, PyObject *regions,
         PyObject *context, PyObject *copies, PyObject *keys) {
     u64 c[CONTEXT_COUNT], r[KEY_COUNT], previous_ticks = 0, previous_epoch = 0;

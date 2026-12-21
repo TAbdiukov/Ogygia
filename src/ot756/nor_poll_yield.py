@@ -23,6 +23,7 @@ from . import board as _board
 from . import power_command_pulse
 from .external_link import ExternalLink
 from .clock_history import class_shapes_match as _native_class_shapes_match
+from .clock_history import ft17_owners_match as _native_ft17_owners_match
 from unicorn.arm_const import UC_ARM_REG_R6, UC_ARM_REG_R10
 
 _REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
@@ -67,6 +68,7 @@ _CLASSES = tuple((cls, tuple(vars(cls).items())) for cls in
     (CoreMachine, OT756Machine, AddressSpace, MemoryRegion, UnicornCPU, Board,
      Timers, InterruptController, NorFlash, FlashExecute, Source1PeriodicClock, RomLibrary))
 _CLASS_SCAN_CAPTURE = _CLASSES
+_FT17_CLASS_CAPTURE = _CLASSES
 _CLASS_SCAN_BUILTINS = (vars, len, any)
 _INSTANCE_METHODS = (
     (OT756Machine, frozenset(('read', 'context', 'device_read', 'device_write', 'bus_write', 'mapped_write'))),
@@ -80,6 +82,20 @@ _INSTANCE_METHODS = (
     (Source1PeriodicClock, frozenset(('_poll_peers_quiescent',))),
     (RomLibrary, frozenset(('_image',))),
 )
+# Ordinary instance fields of the owners above. Nonnegative indices refer to
+# an earlier row. The instruction witness supplies the two roots directly.
+_OWNER_FIELDS = (
+    (-1, None), (0, 'memory'), (0, 'cpu'), (0, 'board'), (3, 'timers'),
+    (3, 'interrupts'), (0, 'flash'), (-2, None), (3, 'frame_clock'), (0, 'rom_library'),
+)
+_INSTANCE_CAPTURE = _INSTANCE_METHODS
+_NATIVE_OWNERS = tuple((parent, field, cls, cls.__mro__, tuple(sorted(methods)))
+                       for (parent, field), (cls, methods) in zip(_OWNER_FIELDS, _INSTANCE_METHODS))
+# Direct dictionary lookup is equivalent only for plain instance fields.
+# These owner classes and their inheritance are checked live by the batch.
+_PLAIN_OWNER_FIELDS = all(field is None or all(field not in vars(cls)
+                          for cls in _INSTANCE_METHODS[parent][0].__mro__)
+                          for parent, field in _OWNER_FIELDS)
 
 # Board.write reaches each of these original address predicates BEFORE SERVICE.
 # Pin that complete false-dispatch closure too: a foreign UART.handles could
@@ -205,6 +221,18 @@ def _stock(m, view):
     return True
 
 
+def _owners_stock(machine, view):
+    if (_PLAIN_OWNER_FIELDS
+            and _CLASSES is _FT17_CLASS_CAPTURE
+            and _INSTANCE_METHODS is _INSTANCE_CAPTURE
+            and vars is _CLASS_SCAN_BUILTINS[0]
+            and len is _CLASS_SCAN_BUILTINS[1]
+            and any is _CLASS_SCAN_BUILTINS[2]
+            and _native_ft17_owners_match(machine, view, _CLASSES, _NATIVE_OWNERS) is True):
+        return True
+    return _classes_stock() and _stock(machine, view)
+
+
 class BusyPollWitness:
     """One sampled phase per continuous orbit, fresh at each native run."""
     def __init__(self, compare_bytes):
@@ -257,7 +285,7 @@ class BusyPollWitness:
         if _REGISTER_READ(cpu, UC_ARM_REG_R10) not in (STACK_BASE, MAIN_STACK_BASE):
             self.clear()
             return False
-        if not _classes_stock() or not _stock(m, view):
+        if not _owners_stock(m, view):
             self.clear()
             return False
         memory = m.memory

@@ -188,6 +188,34 @@ with the same state and durable bytes. Mean wall time was 18.07 s before
 and 19.50 s after. Mean process CPU time was 15.30 s before and 16.61 s
 after. These measurements give mixed results for the complete storage path.
 
+### Native FT17 owner checks
+
+The optional OT-756 C companion checks the original FT17 class namespaces,
+owner types, inheritance and instance method shadows in one GIL-held call.
+It reads the current owner dictionaries on every call. A missing export, unsupported
+runtime or declined check falls back to the original class and instance
+checks. The instruction witness still checks each observed PC, the current
+registers and stack, device and IRQ state, and one executed full orbit.
+
+Two alternating-order L3 pairs restored the same Melody PUT checkpoint used
+in the earlier storage profile. Each leg ran 128 ordinary epochs at 2,000
+instructions and four raw ticks with stock NOR timing and its own
+per-operation durable backing. The Python legs disabled only the new
+batch. Each C leg accepted 10,930 batches.
+
+Both paths completed the same 128 operations at ticks 6,108,260 through
+6,108,768. The per-epoch IRQ snapshots, queue header and reclaim state,
+and pending NOR state matched. The queue count stayed at 29 and the
+reclaim byte stayed at 0. The final CPU, device graph and all 49 archive
+blobs matched. Both durable delta files and their independently reopened
+8 MiB NOR banks were byte-identical. The cold NOR SHA-256 was
+`9e9f2c1e6b1d8c44157f1a279dce89dbd6628fe4b061dcb1c3f997765f098452`.
+
+The 128-epoch pairs took 2.69 and 2.75 host seconds in Python and 2.75 and
+3.25 with the C batch. Process CPU time was 2.28 and 2.25 seconds in Python
+and 2.38 and 2.19 with the C batch. The replay established equivalence at
+this boundary. Sustained speedup remains unverified.
+
 ## Native comparison,27 October2026
 
 The same normal Q2320 checkpoint was continued for200 ordinary q16000 epochs

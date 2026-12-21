@@ -7,6 +7,8 @@ import pytest
 
 from ot756 import clock_history as native
 from ot756 import nor_poll_yield as poll
+from test_ot756_machine import firmware  # noqa: F401
+from test_ot756_rom_library import controlled_library  # noqa: F401
 
 
 @pytest.fixture
@@ -185,3 +187,45 @@ def test_live_stock_class_mutation_is_rejected_on_next_observation(available, mo
         assert poll._classes_stock() is False
     assert vars(cls)[key] is original
     assert poll._classes_stock() is True
+
+
+def test_ft17_batch_rechecks_live_class_and_instance_shadows(available, controlled_library, monkeypatch):
+    if available.ft17_owners is None:
+        pytest.skip('Optional FT17 owner batch unavailable')
+    machine = controlled_library
+    view = machine.flash_execute
+    args = machine, view, poll._CLASSES, poll._NATIVE_OWNERS
+    assert native.ft17_owners_match(*args) is True
+
+    def unexpected(*args):
+        pytest.fail('FT17 owner proof invoked a foreign accessor')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(machine.board), 'timers', property(unexpected), raising=False)
+        assert native.ft17_owners_match(*args) is None
+        assert not poll._owners_stock(machine, view)
+    with monkeypatch.context() as patch:
+        patch.setitem(vars(machine.cpu), 'snapshot', unexpected)
+        assert native.ft17_owners_match(*args) is None
+        assert not poll._owners_stock(machine, view)
+
+    class ForeignCore(poll.CoreMachine):
+        board = property(unexpected)
+
+    machine_type = type(machine)
+    original_bases = machine_type.__bases__
+    try:
+        machine_type.__bases__ = (ForeignCore,)
+        assert native.ft17_owners_match(*args) is None
+    finally:
+        machine_type.__bases__ = original_bases
+    assert native.ft17_owners_match(*args) is True
+
+
+def test_ft17_missing_batch_uses_full_python_owner_proof(controlled_library, monkeypatch):
+    machine = controlled_library
+    view = machine.flash_execute
+    monkeypatch.setattr(native, 'get_validator', lambda: None)
+    assert poll._owners_stock(machine, view)
+    monkeypatch.setitem(vars(machine.flash), '_unit', lambda *args: pytest.fail('foreign NOR method called'))
+    assert not poll._owners_stock(machine, view)
