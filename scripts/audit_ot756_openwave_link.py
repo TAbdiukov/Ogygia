@@ -17,15 +17,15 @@ from audit_ot756_openwave_render import (
     DISPATCH, JAVA_BOUNDARIES, LOCAL_ERROR, PARSER, PARSER_EXIT, PRESENTERS, Navigation,
 )
 from audit_ot756_openwave_wap import (
-    BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, GO_TO_URL_EDITOR, MENU_HIGHLIGHT_EPOCHS,
-    WapNavigation, active_view, address_form_selection, browser_lifecycle, outcome,
+    BROWSER_COMMAND_EPOCHS, BROWSER_GO_TO_URL, BROWSER_MENU_BADGES, GO_TO_URL_EDITOR, MENU_HIGHLIGHT_EPOCHS,
+    WapNavigation, active_view, address_form_selection, browser_lifecycle, browser_menu_badge, outcome,
     validate_editor_checkpoint,
 )
 from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
 from ot756.firmware import validate_image
 from ot756.state import dispose
 from ot756.text_input import BOUNDARY, NativeTextInput
-from ot756.text_targets import BROWSER_VIEWS
+from ot756.text_targets import BROWSER_DISPATCH_BUSY, BROWSER_VIEWS
 from ot756_campaign.receive_campaign import atomic_json
 from phoneemu.savestates import save_state
 
@@ -39,6 +39,13 @@ CANONICAL_URLS = {
 }
 SOURCE_ROM = slice(0xA37B5F, 0xA382E1)
 REQUEST_QUEUE = 0x03392BA4
+REQUEST_RETRY = 0x03392B9C
+BROWSER_EVENT_QUEUE = 0x03396DBC
+BROWSER_GUI_PUMP = 0x03E6E424
+BROWSER_GUI_PUMP_DISABLED = 0x032FC08A
+BROWSER_GUI_PUMP_ENABLED = 0x032FBF10
+BROWSER_GUI_CALLBACK_BUSY = 0x032FC0FD
+WORKER_EVENT_PACKET = (0x52, 1, 0)
 LOCAL_ENQUEUE = 0x03EF13D4
 LOCAL_WORKER_EVENT = 0x03EF0C56
 LOCAL_WORKER_CONTINUATION = 0x03EF0CD6
@@ -109,6 +116,7 @@ class LinkNavigation(WapNavigation):
         self.fixture_request = None
         self.fixture_payload = None
         self.fixture_parser_frame = None
+        self.fixture_frame_restored = False
         self.row["fixture"] = {}
         self.row["go_to_url_reentered"] = False
         for address in (LOCAL_ENQUEUE, LOCAL_WORKER_EVENT, LOCAL_WORKER_CONTINUATION, LOCAL_RESPONSE,
@@ -162,7 +170,8 @@ class LinkNavigation(WapNavigation):
             return
         elif address == LOCAL_WORKER_EVENT:
             fixture.setdefault("worker_event", dict(epoch=self.state["quanta"], task=self.m.u32(TCB_CURRENT)))
-        elif address == LOCAL_WORKER_CONTINUATION and "worker_event" in fixture:
+        elif (address == LOCAL_WORKER_CONTINUATION and "worker_event" in fixture
+              and ("local_response_epoch" in fixture or "local_error" in fixture)):
             fixture.setdefault("worker_continuation_epoch", self.state["quanta"])
         elif address == LOCAL_RESPONSE and cpu.reg(0) == self.fixture_request:
             fixture["local_response_epoch"] = self.state["quanta"]
@@ -344,12 +353,59 @@ class LinkNavigation(WapNavigation):
         if not (controller and url):
             raise ValueError("The browser could not allocate the local fixture request")
         # The native browser uses selector 6 for local navigation (03EC2FE2).
-        # Let the scheduled event 0x52 call the worker after the GUI frame is restored.
         self.fixture_payload = page
         self.invoke_navigation(0x03EFBC60, controller, 6, url)
         if self.fixture_request is None:
             observed = self.row["fixture"].get("other_queued_url")
             raise ValueError(f"No matching local fixture request was enqueued (observed {observed!r})")
+
+    def browser_schedule(self):
+        request_count = int.from_bytes(self.ram(REQUEST_QUEUE + 4, 2), "little")
+        queue = self.browser_allocation(self.word(REQUEST_QUEUE), 4) if request_count else None
+        request = self.word(queue[0]) if queue else None
+        event_count = int.from_bytes(self.ram(BROWSER_EVENT_QUEUE, 2), "little")
+        packets = self.ram(BROWSER_EVENT_QUEUE + 4, event_count * 8) if 0 < event_count <= 200 else b""
+        events = [unpack("<HHI", packets[i:i + 8]) for i in range(0, len(packets), 8)]
+        return dict(request_count=request_count, request_head=request,
+                    request_retry=self.word(REQUEST_RETRY),
+                    event_count=event_count, worker_events=events.count(WORKER_EVENT_PACKET),
+                    dispatch_busy=self.word(BROWSER_DISPATCH_BUSY),
+                    wrapper_callback_busy=int.from_bytes(self.ram(BROWSER_GUI_CALLBACK_BUSY, 1), "little"),
+                    wrapper_disabled=int.from_bytes(self.ram(BROWSER_GUI_PUMP_DISABLED, 1), "little"),
+                    wrapper_enabled=int.from_bytes(self.ram(BROWSER_GUI_PUMP_ENABLED, 1), "little"))
+
+    def fixture_event_queued(self, schedule):
+        return (schedule["request_count"] == 1 and schedule["request_head"] == self.fixture_request
+                and schedule["worker_events"] == 1)
+
+    def pump_fixture_event(self):
+        fixture = self.row["fixture"]
+        if "worker_event" in fixture:
+            return
+        schedule = self.browser_schedule()
+        fixture["schedule_before_pump"] = schedule
+        if not self.fixture_event_queued(schedule):
+            raise RuntimeError("The browser did not retain the fixture request and its event 0x52")
+        if (schedule["dispatch_busy"] or schedule["wrapper_callback_busy"]
+                or schedule["wrapper_disabled"] == 1 or schedule["wrapper_enabled"] != 1):
+            return  # The live GUI can process it after the input frame is restored.
+        fixture["gui_pump_epoch"] = self.state["quanta"]
+        self.invoke_navigation(BROWSER_GUI_PUMP)
+        fixture["schedule_after_pump"] = self.browser_schedule()
+
+    def await_fixture_event(self):
+        fixture = self.row["fixture"]
+        if "worker_event" not in fixture:
+            schedule = self.browser_schedule()
+            fixture["schedule_after_restore"] = schedule
+            if (self.fixture_event_queued(schedule)
+                    and self.browser_document() == self.row["browser_document_before_fixture"]
+                    and browser_menu_badge(self.m.board.lcd.projection()) == BROWSER_MENU_BADGES[-1]):
+                # A directional contact wakes the stock browser without selecting a row.
+                self.press("up")
+                fixture["browser_menu_wake"] = "up"
+        self.wait("native browser request event 0x52", lambda: fixture.get("worker_event"),
+                  sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
 
     def install_page(self, page):
         guard = NativeTextInput(self.m)
@@ -366,61 +422,73 @@ class LinkNavigation(WapNavigation):
                         or self.scratch < owner["output"] + 12 and owner["output"] < self.scratch + extent):
                     raise ValueError("The GUI stack cannot hold the fixture workspace")
                 workspace = self.m.read(self.scratch, extent)
-                self.deliver_page(page)
-                guard._retained_owner(owner)
-                self.m.write(self.scratch, workspace)
-                self.m.cpu.restore(context)
+                try:
+                    self.deliver_page(page)
+                    guard._retained_owner(owner)
+                    self.pump_fixture_event()
+                finally:
+                    if self.state["active"] is None:
+                        guard._retained_owner(owner)
+                        self.m.write(self.scratch, workspace)
+                        self.m.cpu.restore(context)
+                        self.fixture_frame_restored = True
             finally:
                 self.state["sp"] = original_sp
         finally:
             guard.close()
+
+    def foreground_fixture(self):
+        fixture = self.row["fixture"]
+        self.await_fixture_event()
+        self.wait("stock local fixture response",
+                  lambda: "local_response_epoch" in fixture or "local_error" in fixture,
+                  sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+        if "local_error" in fixture:
+            raise RuntimeError(f"The stock fixture request failed with status 0x{fixture['local_error']:02X}")
+        self.wait("stock fixture compiler result", lambda: "parser_return" in fixture,
+                  sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+        if fixture["parser_return"] != 16 or not fixture["document_handle"]:
+            raise RuntimeError("Openwave did not compile the link fixture")
+        dispatch = self.wait("compiled fixture dispatch", lambda: fixture.get("dispatch"),
+                             sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+        if (dispatch["status"], dispatch["mime_class"]) != (200, 16):
+            raise RuntimeError("Openwave did not accept the compiled link fixture")
+        self.wait("native browser response continuation", lambda: "worker_continuation_epoch" in fixture,
+                  sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
+
+        def foreground_link():
+            document = self.browser_document()
+            if not document or document == self.row["browser_document_before_fixture"]:
+                return None
+            if position := self.link_position():
+                fixture["foreground_document"] = document
+                return position
+            return None
+
+        return self.wait("compiled fixture in the foreground", foreground_link,
+                         sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+
+    def save_fixture_stall(self):
+        fixture = self.row["fixture"]
+        fixture["schedule_on_failure"] = self.browser_schedule()
+        try:
+            path = self.args.out / "fixture-stall.ppst"
+            save_state(self.m, path)
+            fixture["stall_snapshot"] = path.name
+        except (OSError, RuntimeError, ValueError) as error:
+            fixture["stall_snapshot_error"] = str(error)
 
     def follow(self, page, settle):
         first_nor = self.m.flash.completed_operations
         try:
             self.finish_editor()
             self.dismiss_address_form()
-            self.install_page(page)
-            fixture = self.row["fixture"]
-            self.wait("native browser request event 0x52", lambda: fixture.get("worker_event"),
-                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
-            self.wait("stock local fixture response",
-                      lambda: "local_response_epoch" in fixture or "local_error" in fixture,
-                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
-            if "local_error" in fixture:
-                raise RuntimeError(f"The stock fixture request failed with status 0x{fixture['local_error']:02X}")
-            self.wait("stock fixture compiler result", lambda: "parser_return" in fixture,
-                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
-            if fixture["parser_return"] != 16 or not fixture["document_handle"]:
-                raise RuntimeError("Openwave did not compile the link fixture")
-            dispatch = self.wait("compiled fixture dispatch", lambda: fixture.get("dispatch"),
-                                 sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
-            if (dispatch["status"], dispatch["mime_class"]) != (200, 16):
-                raise RuntimeError("Openwave did not accept the compiled link fixture")
-            self.wait("native browser response continuation", lambda: "worker_continuation_epoch" in fixture,
-                      sample=16, epochs=MENU_HIGHLIGHT_EPOCHS)
-
-            def foreground_link():
-                document = self.browser_document()
-                if not document or document == self.row["browser_document_before_fixture"]:
-                    return None
-                if position := self.link_position():
-                    fixture["foreground_document"] = document
-                    return position
-                return None
-
             try:
-                selected, index, tag = self.wait("compiled fixture in the foreground", foreground_link,
-                                                  sample=16, epochs=BROWSER_COMMAND_EPOCHS)
+                self.install_page(page)
+                selected, index, tag = self.foreground_fixture()
             except (RuntimeError, TimeLimit):
-                # Retain the real guest state for offline inspection of the
-                # compiled body and foreground tables after a presentation miss.
-                try:
-                    path = self.args.out / "fixture-presentation.ppst"
-                    save_state(self.m, path)
-                    fixture["presentation_snapshot"] = path.name
-                except (OSError, RuntimeError, ValueError) as error:
-                    fixture["presentation_snapshot_error"] = str(error)
+                if self.fixture_request is not None and self.fixture_frame_restored:
+                    self.save_fixture_stall()
                 raise
             if selected != index:
                 self.press("down" if selected < index else "up")
@@ -484,7 +552,7 @@ def main(argv=None):
              ("c2", "file:" + TARGET, TARGET, archive))
     pages = {name: pad_link_page(link_page(url), original_source) for name, url, _, _ in cases}
     plan = dict(lineage="L3", route="original XHTML anchor, activated by handset Select",
-                fixture_source=SOURCE_URL, fixture_delivery="scheduled stock local worker after cancelling the address form",
+                fixture_source=SOURCE_URL, fixture_delivery="native browser GUI event pump after cancelling the address form",
                 fixture_canonical_url=CANONICAL_URLS[SOURCE_URL],
                 fixture_original_sha256=digest(original_source),
                 resume_stage=resume_stage, resume_checkpoint_sha256=resume_sha,

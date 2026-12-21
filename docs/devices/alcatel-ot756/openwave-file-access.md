@@ -331,9 +331,30 @@ skipped the native event continuation. The revised probe identifies the
 request at `0x03EF13D4`, lets browser event `0x52` call the local worker at
 `0x03EF0C56`, then checks the native continuation at `0x03EF0CD6` and the
 fixture's anchor in the foreground document. It records document admission
-and presenter events and retains the guest state if a compiled fixture
-fails to reach the foreground. The prior run did not capture the exact
-presentation gate. The revised path remains unrun. Use `--resume-form` with
+and presenter events. The prior run did not capture the exact presentation
+gate.
+
+**Cancel confirmed under L3, request stalled.** In
+`C2_ACTIVE_WAP_L3_LINK_LOCAL_4`, both cases returned to Browser menu with
+row 7 selected at epoch 178,211. They queued the exact canonical fixture at
+209,387 under controller `0x032FD144`, then stalled waiting for event
+`0x52`. The active tag table stayed at `0x032FF218` and the final LCDs
+matched the menu after Cancel. Neither target opened and no Java boundary
+was recorded. The receipt SHA-256 is
+`57ec5248ee02313c6a2a4c8cc9f3a9f46b6833b249886ed0608eadeb6c7f768e`.
+
+The native event producer at `0x03EC2740` appends to the toolkit queue
+at `0x03396DBC`. Normal browser UI processing calls the GUI pump at
+`0x03E6E424`, which consumes the queue through `0x03EC27EC`. An earlier
+inline typing check observed a handset contact prompting that same queue
+to drain. The failed link run's receipt predates queue-state logging, so
+the live packet and GUI guards at timeout are unknown. The probe now
+verifies the fixture request at the queue head and the exact event packet
+`(0x52, 1, 0)`. It calls the original GUI pump from the guarded GUI frame
+when its gates permit it. With the event still queued and row 7 visible,
+it can press Up once after restoring the frame. It records queue and
+worker observations and saves `fixture-stall.ppst` on a stall after safe
+frame restoration. The revised path remains unrun. Use `--resume-form` with
 `C2_ACTIVE_WAP_L3_ROM_INLINE_SUBMISSION` to skip the modal editor, or add
 `--plan` to check the inputs offline.
 

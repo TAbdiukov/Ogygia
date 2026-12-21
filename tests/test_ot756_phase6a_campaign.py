@@ -969,6 +969,64 @@ def test_local_link_arms_the_exact_fixture_at_native_enqueue(campaign, raw_url, 
     assert probe.row["fixture"][field] == (raw_url[:-1].decode() if raw_url.endswith(b"\0") else None)
 
 
+def test_local_link_reads_only_live_native_event_packets(campaign):
+    from struct import pack
+
+    from audit_ot756_openwave_link import BROWSER_EVENT_QUEUE, REQUEST_QUEUE, LinkNavigation
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    count = 1
+    events = pack("<HHIHHI", 0x46, 1, 0, 0x52, 1, 0)
+    probe.word = lambda address: {REQUEST_QUEUE: 11, 1000: 22}.get(address, 0)
+    probe.browser_allocation = lambda handle, size: (1000, size) if handle == 11 else None
+
+    def ram(address, size):
+        return {
+            REQUEST_QUEUE + 4: b"\x01\0",
+            BROWSER_EVENT_QUEUE: pack("<H", count),
+            BROWSER_EVENT_QUEUE + 4: events[:size],
+        }.get(address, bytes(size))
+
+    probe.ram = ram
+    assert probe.browser_schedule()["request_head"] == 22
+    assert probe.browser_schedule()["worker_events"] == 0
+    count = 2
+    assert probe.browser_schedule()["worker_events"] == 1
+
+
+@pytest.mark.parametrize(("overrides", "action"), [
+    ({}, "pump"),
+    ({"dispatch_busy": 1}, "defer"),
+    ({"wrapper_callback_busy": 1}, "defer"),
+    ({"wrapper_disabled": 1}, "defer"),
+    ({"wrapper_enabled": 0}, "defer"),
+    ({"worker_events": 0}, "reject"),
+    ({"worker_events": 2}, "reject"),
+    ({"request_head": 99}, "reject"),
+])
+def test_local_link_pumps_only_its_verified_native_event(campaign, overrides, action):
+    from audit_ot756_openwave_link import BROWSER_GUI_PUMP, LinkNavigation
+
+    probe = LinkNavigation.__new__(LinkNavigation)
+    probe.row = {"fixture": {}}
+    probe.state = {"quanta": 60}
+    probe.fixture_request = 22
+    calls = []
+    schedule = dict(request_count=1, request_head=22, worker_events=1, dispatch_busy=0,
+                    wrapper_callback_busy=0, wrapper_disabled=0, wrapper_enabled=1)
+    schedule.update(overrides)
+    probe.browser_schedule = lambda: schedule
+    probe.invoke_navigation = calls.append
+
+    if action == "reject":
+        with pytest.raises(RuntimeError, match="did not retain the fixture request"):
+            probe.pump_fixture_event()
+    else:
+        probe.pump_fixture_event()
+    assert probe.row["fixture"]["schedule_before_pump"] == schedule
+    assert calls == ([BROWSER_GUI_PUMP] if action == "pump" else [])
+
+
 def test_local_link_replaces_only_the_original_source_parser_buffer(campaign):
     from audit_ot756_openwave_link import (
         DISPATCH, LOCAL_RESPONSE, LOCAL_WORKER_CONTINUATION, LOCAL_WORKER_EVENT, PARSER, LinkNavigation, pad_link_page,
