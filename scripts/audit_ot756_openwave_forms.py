@@ -226,7 +226,7 @@ def main(argv=None):
     trace.add_argument("--out", required=True, type=Path, help="Existing campaign output directory")
     trace.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     trace.add_argument("--case", action="append", choices=CASES[1:], help="Select cases in campaign order (default F2)")
-    trace.add_argument("--seconds", type=int, default=45, help="Wall cap per button or path probe")
+    trace.add_argument("--seconds", type=int, default=1200, help="Wall cap per L3 button or path probe")
     args = parser.parse_args(argv)
     try:
         if args.command == "fixtures":

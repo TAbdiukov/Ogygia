@@ -67,8 +67,11 @@ def queue_state(session):
                (unpack("<HHI", raw[4 + 8*i:12 + 8*i]) for i in range(min(count, 6)))]
     position = session.focus_position()
     focus = dict(tag_table=position[0], index=position[1], viewport=position[2]) if position else None
+    timer = session.m.board.queued_timer.active or {}
     return dict(epoch=session.m.quanta, view=session.view_id(), focus=focus,
-                deferred_timer=session.word(DEFERRED_KEY_TIMER), priority_count=count, priority_head=packets,
+                deferred_timer=session.word(DEFERRED_KEY_TIMER), raw_ticks=session.m.board.timers.elapsed_ticks,
+                active_native_timer={key: timer[key] for key in ("handle", "node", "due_ticks") if key in timer},
+                priority_count=count, priority_head=packets,
                 **session.browser_schedule())
 
 

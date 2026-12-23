@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from struct import pack
 from types import SimpleNamespace
 
 import pytest
@@ -106,18 +107,25 @@ def test_prepare_resumes_only_the_legacy_dispatch_stall(tmp_path, monkeypatch, d
 def test_focus_waits_for_browser_before_sending_the_next_contact():
     probe = forms.FormRun.__new__(forms.FormRun)
     selected = 0
+    busy = False
     contacts = []
     probe.document_tags = lambda: (selected, [])
+    probe.settle_form_focus = lambda: None
+    probe.view_id = lambda: 1
     probe.press = contacts.append
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=busy, wrapper_callback_busy=0)
 
-    def wait_for_move(stage, ready, *, sample, epochs):
-        nonlocal selected
+    def wait_for_move(stage, ready, *, epochs):
+        nonlocal selected, busy
         assert ready() is None
         assert len(contacts) == selected // 5 + 1
         selected += 5
+        busy = True
+        assert ready() is None
+        busy = False
         return ready()
 
-    probe.wait = wait_for_move
+    probe.wait_key_action = wait_for_move
     probe.focus_index(10)
     assert contacts == ["down", "down"]
 
@@ -133,6 +141,8 @@ def test_focus_scan_continues_when_the_viewport_scrolls_at_the_same_tag(tmp_path
     moves = iter([(1, 4, (0, 10)), (1, 16, (0, 20)), (1, 16, (0, 20)),
                   (1, 4, (0, 0)), (1, 4, (0, 0))])
     probe.document_tags = lambda: (position[1], tags)
+    probe.settle_form_focus = lambda: None
+    probe.view_id = lambda: 1
     probe.focus_position = lambda: position
     probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=0, wrapper_callback_busy=0)
     probe.capture = lambda name: probe.row["lcd"].update({name: {}})
@@ -144,10 +154,10 @@ def test_focus_scan_continues_when_the_viewport_scrolls_at_the_same_tag(tmp_path
         position = next(moves)
         probe.focus_events[forms.FOCUS_KEYS[key]] += 1
 
-    def wait(stage, ready, *, sample, epochs):
+    def wait(stage, ready, *, epochs):
         assert ready()
 
-    probe.press, probe.wait = press, wait
+    probe.press, probe.wait_key_action = press, wait
     assert probe.focus_scan()[1]["focus"] == ["down"]
 
 
@@ -176,6 +186,7 @@ def test_multipart_file_lookup_does_not_end_submission_trace():
     probe = forms.FormRun.__new__(forms.FormRun)
     probe.row = forms.new_row("F2")
     probe.focus_index = lambda index: None
+    probe.deferred_key_pending = lambda: False
     probe.capture = lambda stage: None
     trace = {"path_probe": forms.UPLOAD_URL}
 
@@ -190,6 +201,87 @@ def test_multipart_file_lookup_does_not_end_submission_trace():
     probe.submit(6, trace)
     assert trace["status"] == "NETWORK ENTRY"
     assert trace["file_opens"] == [forms.UPLOAD_PATH]
+
+
+def test_key_action_waits_for_deferred_timer_before_trying_a_fallback():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    timer = 12
+    receipt = {}
+    probe.deferred_key_pending = lambda: bool(timer)
+
+    def wait(stage, ready, *, sample, epochs):
+        return ready()
+
+    def retire_timer():
+        nonlocal timer
+        timer = 0
+        receipt["action"] = "file-picker-hook"
+
+    probe.wait = wait
+    probe.wait_deferred_key = retire_timer
+    assert probe.wait_key_action("activate", lambda: receipt.get("action"), epochs=2048) == "file-picker-hook"
+
+
+def test_deferred_key_waits_for_the_priority_packet_after_timer_clear():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    epochs = 0
+    probe.word = lambda address: 12 if epochs < 2048 else 0
+    probe.ram = lambda address, size: (pack("<H2xHHI", 1, 1, 0, 0x800000D4)
+                                      if epochs < 2080 else bytes(12))
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=True, wrapper_callback_busy=True)
+
+    def step(stage):
+        nonlocal epochs
+        epochs += 1
+
+    probe.step = step
+    probe.wait_deferred_key()
+    assert epochs == 2080
+
+
+def test_focus_waits_for_modal_binding_after_deferred_packet_is_consumed():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    view = 1
+    probe.wait_deferred_key = lambda: None
+    probe.view_id = lambda: view
+    probe.editor_content = lambda: ""
+    probe.browser_document = lambda: {"index": 1} if view == 1 else None
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=1, wrapper_callback_busy=1)
+
+    def wait(stage, ready, *, sample, epochs):
+        nonlocal view
+        assert not ready()
+        view = 481
+        assert ready()
+
+    probe.wait = wait
+    probe.settle_form_focus()
+
+
+def test_dismissed_modal_can_return_to_an_inline_text_target():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    probe.m = SimpleNamespace(board=SimpleNamespace(lcd=SimpleNamespace(projection=lambda: {})))
+    keys = []
+    probe.view_id = lambda: 1 if keys else 481
+    probe.editor_content = lambda: "" if keys else "80"
+    probe.press = keys.append
+    probe.browser_document = lambda: {"index": 1} if keys else None
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=0, wrapper_callback_busy=0)
+    probe.wait = lambda stage, ready, **limits: ready()
+
+    def wait_for_return(stage, ready, *, epochs):
+        assert ready()
+
+    probe.wait_key_action = wait_for_return
+    probe.confirm_editor(dismiss_empty=True)
+    assert keys == ["back"]
+
+
+def test_guest_path_is_read_from_the_native_wide_editor_buffer():
+    wide = b"\x80" + forms.UPLOAD_URL.encode("utf-16-be")
+    assert forms.editor_text(wide.hex()) == forms.UPLOAD_URL
+    assert forms.editor_text("80") == ""
+    assert forms.editor_text(forms.UPLOAD_URL.encode().hex()) == forms.UPLOAD_URL
 
 
 def test_native_picker_and_loader_arguments_use_their_distinct_representations():

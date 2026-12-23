@@ -62,7 +62,7 @@ HEADER_NAMES = {
 }
 OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
-CONTROL_PROBE_VERSION = 2
+CONTROL_PROBE_VERSION = 3
 FOCUS_KEYS = {"up": 0xD2, "down": 0xD3}
 UPLOAD_PATH = ROOT + "F0.XHTML"
 UPLOAD_URL = "file:" + UPLOAD_PATH
@@ -151,6 +151,16 @@ def new_row(case):
                 lcd={}, browser_urls=[])
 
 
+def editor_text(raw_hex):
+    if raw_hex is None:
+        return None
+    raw = bytes.fromhex(raw_hex)
+    try:
+        return raw[1:].decode("utf-16-be") if raw.startswith(b"\x80") else raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 class SubmissionObserved(Exception):
     pass
 
@@ -184,7 +194,10 @@ class FormRun(WapNavigation):
 
     def run_epoch(self, stage):
         navigating = self.submitting and self.trace is None and "hub_link" in self.row
-        detail = self.hub_progress if self.row["case"] == HUB or navigating else None
+        if stage == "native deferred Select timer":
+            detail = self.deferred_key_progress
+        else:
+            detail = self.hub_progress if self.row["case"] == HUB or navigating else None
         self.budget.check(stage, self.m, checkpoint=self.hub_checkpoint, detail=detail)
         stop = self.m.run(1, quantum=self.work[0], device_ticks=self.work[1])
         self.state["quanta"] += 1
@@ -211,6 +224,50 @@ class FormRun(WapNavigation):
         result = self.wait("target document paint or rejection", outcome, sample=32)
         self.capture("loaded")
         return result
+
+    def deferred_key_progress(self):
+        timer = self.m.board.queued_timer.active or {}
+        return dict(timer_id=self.word(DEFERRED_KEY_TIMER), active_due_ticks=timer.get("due_ticks"),
+                    raw_ticks=self.m.board.timers.elapsed_ticks, **self.hub_progress())
+
+    def deferred_key_pending(self):
+        if self.word(DEFERRED_KEY_TIMER):
+            return True
+        count, kind, _, value = unpack("<H2xHHI", self.ram(BROWSER_PRIORITY_QUEUE, 12))
+        return bool(count and kind == 1 and value in (0x800000D4, 0x800000D5))
+
+    def wait_deferred_key(self):
+        # L3 advances four raw ticks per epoch. Let the guest timer and its
+        # queued Select finish under the existing wall budget before another key.
+        # Openwave can hold dispatch while a delivered Select has its editor
+        # open. The consumed priority packet, rather than that flag, is proof.
+        while self.deferred_key_pending():
+            for _ in range(16):
+                self.step("native deferred Select timer")
+
+    def wait_key_action(self, stage, ready, *, epochs):
+        # A Select can reach the priority queue and arm a native timer without
+        # immediately entering the focused control. Keep the fallback separate.
+        def action_or_timer():
+            if value := ready():
+                return (value,)
+            if self.deferred_key_pending():
+                return (None,)
+            return None
+
+        observed, = self.wait(stage, action_or_timer, sample=16, epochs=epochs)
+        self.wait_deferred_key()
+        if observed:
+            return observed
+        return self.wait(stage, ready, sample=16, epochs=epochs)
+
+    def settle_form_focus(self):
+        self.wait_deferred_key()
+        # The deferred packet can leave the queue before its handler binds
+        # the modal editor or returns control to the form.
+        self.wait("form or editor after deferred Select", lambda: self.editor_ready()
+                  if self.view_id() != 1 else self.browser_document() and dispatch_idle(self.browser_schedule()),
+                  sample=16, epochs=8192)
 
     def paint_matches_document(self, document, _key):
         # The active view must be backed by the exact matched compiler input.
@@ -271,7 +328,11 @@ class FormRun(WapNavigation):
         return selected, tags
 
     def focus_index(self, wanted):
+        self.settle_form_focus()
         selected, _ = self.document_tags()
+        if selected != wanted and self.view_id() != 1 and self.editor_content() is not None:
+            self.confirm_editor(dismiss_empty=True)
+            selected, _ = self.document_tags()
         for _ in range(FOCUS_STEPS):
             if selected == wanted:
                 return
@@ -282,15 +343,18 @@ class FormRun(WapNavigation):
             # applies the first move to the document's selected tag.
             def changed_selection():
                 current, _ = self.document_tags()
-                return (current,) if current is not None and current != selected else None
+                if current is not None and current != selected and dispatch_idle(self.browser_schedule()):
+                    return (current,)
+                return None
 
-            selected, = self.wait("native focus change", changed_selection, sample=16, epochs=8192)
+            selected, = self.wait_key_action("native focus change", changed_selection, epochs=8192)
         if selected == wanted:
             return
         raise TimeLimit(f"Native focus did not reach element {wanted}")
 
     def follow_hub(self):
         self.capture("from-hub")
+        self.wait_deferred_key()
         self.wait("hub dispatch idle before link selection", lambda: dispatch_idle(self.browser_schedule()),
                   sample=16, epochs=8192)
         position = self.link_position()
@@ -312,16 +376,17 @@ class FormRun(WapNavigation):
         self.submitting = True
         self.press("select")
         try:
-            self.wait("native hub link request", queued_anchor, sample=16, epochs=8192)
+            self.wait_key_action("native hub link request", queued_anchor, epochs=8192)
         except BudgetLimit:
             raise
         except TimeLimit:
             schedule = self.browser_schedule()
             if (self.events or self.row["browser_urls"] or not dispatch_idle(schedule) or schedule["event_count"]
+                    or int.from_bytes(self.ram(BROWSER_PRIORITY_QUEUE, 2), "little")
                     or self.browser_document() != document or self.link_position() != (index, index, tag)):
                 raise
             self.press("left_soft")
-            self.wait("native hub link request from Select softkey", queued_anchor, sample=16, epochs=8192)
+            self.wait_key_action("native hub link request from Select softkey", queued_anchor, epochs=8192)
         return self.wait_loaded()
 
     def softkeys(self, stem):
@@ -340,6 +405,9 @@ class FormRun(WapNavigation):
         return dict(available=True, left_label=label, right_label=None, image=name)
 
     def focus_scan(self):
+        self.settle_form_focus()
+        if self.view_id() != 1 and self.editor_content() is not None:
+            self.confirm_editor(dismiss_empty=True)
         initial, tags = self.document_tags()
         if initial is None:
             raise ValueError("No foreground document tag table after load")
@@ -354,10 +422,10 @@ class FormRun(WapNavigation):
                     count = self.focus_events[expected]
                     self.press(key)
                     try:
-                        self.wait(f"Openwave {key} focus or scroll", lambda: (
+                        self.wait_key_action(f"Openwave {key} focus or scroll", lambda: (
                             self.focus_position() != before or self.focus_events[expected] > count
                         ) and dispatch_idle(self.browser_schedule()),
-                                  sample=16, epochs=2048)
+                                             epochs=2048)
                     except BudgetLimit:
                         raise
                     except TimeLimit:
@@ -418,12 +486,35 @@ class FormRun(WapNavigation):
             return bytes(target["content"]).hex()
         return self.ram(target["buffer"], target["count"]).hex()
 
+    def editor_ready(self):
+        # A browser text field may become readable before its modal editor
+        # binds. The modal owns input while the browser callback stays busy.
+        return (self.editor_content() is not None
+                and (self.view_id() != 1 or dispatch_idle(self.browser_schedule())))
+
+    def confirm_editor(self, activation_key=None, *, dismiss_empty=False):
+        self.wait("editor binding before confirmation", self.editor_ready, sample=16, epochs=2048)
+        modal = self.view_id() != 1
+        lcd = self.m.board.lcd.projection()
+        if dismiss_empty and modal and editor_text(self.editor_content()) == "":
+            key = "back"
+        else:
+            key = "left_soft" if modal or editor_confirm_visible(lcd) else activation_key or "select"
+        self.press(key)
+        self.wait_key_action("return to the form after editing", lambda: (
+            self.browser_document() and (modal or self.editor_content() is None)
+            and dispatch_idle(self.browser_schedule())
+        ), epochs=8192)
+
     def type_probe(self, text="a", *, require_empty=False):
-        before = self.editor_content()
-        if before is None:
+        if self.editor_content() is None:
             return {"status": "NO EDITOR"}
-        if require_empty and before:
+        self.wait("editor binding before typing", self.editor_ready, sample=16, epochs=2048)
+        before = self.editor_content()
+        if require_empty and editor_text(before) != "":
             return dict(status="FIELD NOT EMPTY", before_hex=before)
+        if require_empty and self.editor_case() is not None:
+            self.select_literal_case()
         typing = NativeTextInput(self.m)
         try:
             typing.set_enabled(True)
@@ -437,20 +528,25 @@ class FormRun(WapNavigation):
                     raise TimeLimit("Native text input did not return to its owner")
                 return dict(status="PENDING", input=text, counts=dict(typing.counts))
             after = self.editor_content()
-            changed = after == text.encode("ascii").hex() if require_empty else after is not None and after != before
+            after_text = editor_text(after)
+            changed = after_text == text if require_empty else after is not None and after != before
             return dict(status="CHANGED" if changed else "UNCHANGED",
-                        input=text, before_hex=before, after_hex=after,
+                        input=text, before_hex=before, after_hex=after, after_text=after_text,
                         rejected=admission["rejected"], counts=dict(typing.counts))
         finally:
             typing.close(disposing=typing.busy)
 
     def activate_control(self, tag):
         index = tag["index"]
+        self.wait_deferred_key()
+        if self.document_tags()[0] != index:
+            raise ValueError(f"Element {index} lost focus before activation")
         view = self.view_id()
+        editor = self.editor_content()
         self.events.clear()
 
         def activated():
-            return (self.editor_content() is not None or self.view_id() != view
+            return (self.editor_content() != editor or self.view_id() != view
                     or any(event != "compact-select" for event in self.events))
 
         first = "left_soft" if tag["kind"] == 0x1B else "select"
@@ -458,16 +554,17 @@ class FormRun(WapNavigation):
         for key in (first, second):
             self.press(key)
             try:
-                self.wait(f"native {tag['control']} activation", activated, sample=16, epochs=2048)
-                self.wait("control activation dispatch idle", lambda: dispatch_idle(self.browser_schedule()),
-                          sample=16, epochs=2048)
+                self.wait_key_action(f"native {tag['control']} activation", activated, epochs=2048)
+                self.wait("control activation settled", lambda: self.view_id() != view
+                          or dispatch_idle(self.browser_schedule()), sample=16, epochs=2048)
                 return key
             except BudgetLimit:
                 raise
             except TimeLimit:
                 if activated():
                     return key
-                if not dispatch_idle(self.browser_schedule()) or self.document_tags()[0] != index:
+                if (not dispatch_idle(self.browser_schedule()) or self.document_tags()[0] != index
+                        or int.from_bytes(self.ram(BROWSER_PRIORITY_QUEUE, 2), "little")):
                     break
         return None
 
@@ -597,6 +694,8 @@ class FormRun(WapNavigation):
         try:
             self.press("select")
             for epoch in range(8192):
+                if self.deferred_key_pending():
+                    self.wait_deferred_key()
                 if (self.row["case"] == "F7" and trace.get("lookup_urls")
                         and any("/UD/HTML/F0" in path.upper() for path in self.row["opens"][opened:])):
                     trace["status"] = "LOCAL LOOKUP"
@@ -604,7 +703,10 @@ class FormRun(WapNavigation):
                 if "0x03EEC370" in trace.get("action_sites", []):
                     trace["status"] = "BUILD FAILED"
                     break
-                if epoch == 512 and not trace and self.document_tags()[0] == index:
+                started = any(trace.get(field) for field in ("action_sites", "lookup_urls", "staged", "pairs"))
+                if (epoch == 512 and not started and self.document_tags()[0] == index
+                        and dispatch_idle(self.browser_schedule())
+                        and not int.from_bytes(self.ram(BROWSER_PRIORITY_QUEUE, 2), "little")):
                     self.press("left_soft")
                 self.step("form request observation")
             else:
@@ -801,23 +903,15 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
 
 
 def confirm_typed_value(session, control, value, *, path_probe=False):
-    key = session.activate_control(control)
+    session.settle_form_focus()
+    open_modal = session.view_id() != 1 and session.editor_content() is not None
+    key = None if open_modal else session.activate_control(control)
     typed = session.type_probe(value, require_empty=path_probe)
     typed["activation_key"] = key
     session.capture("before-typed-submit")
-    if typed["status"] == "CHANGED" and session.view_id() == 1:
-        # Back can cancel an edit. Match the observed confirmation softkey
-        # when present; otherwise use the same native activation binding.
-        lcd = session.m.board.lcd.projection()
-        session.press("left_soft" if editor_confirm_visible(lcd) else key or "select")
-    elif typed["status"] == "CHANGED":
-        session.press("left_soft")
     if typed["status"] == "CHANGED":
         try:
-            session.wait("return to the form after editing", lambda: (
-                session.browser_document() and session.editor_content() is None
-                and dispatch_idle(session.browser_schedule())
-            ), sample=16, epochs=2048)
+            session.confirm_editor(key)
         except BudgetLimit:
             raise
         except TimeLimit:
@@ -844,11 +938,12 @@ def run_case(args, profile, work, source, case, budget):
     result_path = directory / "results.json"
     row = read_object(result_path, new_row(case))
     wrong_link = legacy_wrong_link(row)
-    refresh = (row.get("status") in ("COMPLETE", "PAUSED", "RUNNING", "LOADED", "INCOMPLETE")
-               and "loaded_sha256" in row and ("controls" in row or "submission" in row)
+    status = row.get("status")
+    refresh = (status in ("COMPLETE", "PAUSED", "RUNNING", "LOADED", "INCOMPLETE", "STALLED")
+               and "loaded_sha256" in row and (status == "STALLED" or "controls" in row or "submission" in row)
                and row.get("control_probe_version") != CONTROL_PROBE_VERSION)
-    if row.get("status") in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (wrong_link or refresh):
-        return row["status"]
+    if status in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (wrong_link or refresh):
+        return status
     loaded = directory / "loaded.ppst"
     try:
         if "loaded_sha256" not in row:
@@ -877,7 +972,8 @@ def run_case(args, profile, work, source, case, budget):
         if digest(loaded.read_bytes()) != row["loaded_sha256"]:
             raise ValueError("The loaded form checkpoint differs from its receipt")
         if refresh:
-            atomic_json(directory / "legacy-control-results.json", row)
+            name = "control-results-v2.json" if row.get("control_probe_version") == 2 else "legacy-control-results.json"
+            atomic_json(directory / name, row)
             row.pop("controls", None)
             row.pop("submission", None)
         row["status"] = "RUNNING"
@@ -986,7 +1082,7 @@ def campaign_output_snapshot(directory):
         if normcase(path.name) in case_names:
             if path.is_symlink() or path.resolve() != path or not path.is_dir():
                 raise ValueError(f"Expected an ordinary case output directory at {path}")
-            names = {"results.json", "legacy-control-results.json", "native-trace.json"}
+            names = {"results.json", "legacy-control-results.json", "control-results-v2.json", "native-trace.json"}
             files.extend(campaign_output_files(path, names, case=True))
             for phase in ("picker", "path"):
                 trace_output = path / f"native-trace-{phase}"
@@ -1048,7 +1144,7 @@ def trace_saved_cases(directory, firmware, cases, manifest, seconds):
                 try:
                     with restored(firmware, profile, loaded, probe_dir) as machine:
                         session = FormRun(machine, work, probe_dir, row, case, Budget(None, f"{case} {phase}", seconds))
-                        _, tags = session.document_tags()
+                        initial_focus, tags = session.document_tags()
                         text_control = file_text_control(tags)
                         control = text_control
                         if phase == "picker":
@@ -1062,7 +1158,11 @@ def trace_saved_cases(directory, firmware, cases, manifest, seconds):
                             continue
                         with record_native(session, phase, probe.setdefault("native_trace", {})):
                             probe["stage"] = "focus"
-                            session.focus_index(control["index"])
+                            session.settle_form_focus()
+                            editor_is_open = (phase == "path" and initial_focus == control["index"]
+                                              and session.view_id() != 1 and session.editor_content() is not None)
+                            if not editor_is_open:
+                                session.focus_index(control["index"])
                             if phase == "picker":
                                 probe["stage"] = "activate button"
                                 probe["interaction"] = session.probe_control(control)

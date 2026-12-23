@@ -10,7 +10,9 @@
 - **Confirmed.** The corrected L3 route restored the same ready snapshot, queued `file:/UD/HTML/F0.XHTML`, and captured its matching LCD paint after 15,949 epochs and zero NOR operations. The probe witnessed the initial text field's focus. The remaining F0 control interactions and form submission are still unverified.
 - **Confirmed.** F0, F2, F3, F4 and F5 compiled and painted. F2, F4 and F5 show a text field and a separate `Перейти...` button. Each pair shares the same compiled element locator. F3 shows a text field with no companion button. F0's submit control lies below the first LCD frame.
 - **Confirmed.** The original control scan observed the initial focus only. Fresh F0 and F2 traces acknowledged keypad input at the handset router. The native pump queued the input behind a deferred Select packet (`0x800000D4`) in the priority queue at `0x03397400`. The timer at `0x03392C8C` remained set. The same block occurred in a live F2 session before any restore of the loaded snapshot.
-- **Unknown.** Whether the stock picker branch is reached after that timer clears and what a live submission contains. F7's URL may lose the query before lookup.
+- **Confirmed.** In the retained F2 snapshot the native timer was reprogrammed for raw tick 6,887,456. The stock callback at `0x03F10044` ran at epoch 440,014, about 285 wall seconds after restoring epoch 428,745. The priority head still held the deferred Select while the browser finished dispatch. The earlier probes reached their caps before this callback. The runner now waits for the native timer and priority packet before another key. A consumed Select can leave Openwave busy while its editor is open. Stock L3 timing is unchanged.
+- **Confirmed.** A bounded L3 replay closed the text editor with Back and moved focus to the companion button with Down. At epoch 442,526 the focus had reached tag 5 while the Down dispatch was still busy. The runner now waits for that dispatch before sending another contact.
+- **Unknown.** Whether the companion button opens a chooser or the multipart builder loads the supplied fixture on stock execution. F7's URL may lose the query before lookup.
 
 | Order | Fixture | Question |
 | --- | --- | --- |
@@ -39,7 +41,7 @@ Use `--resume` to keep existing output and skip the confirmation. Otherwise, if 
 
 With a `READY` preparation receipt, pass the original seed and the same output directory. The runner checks the saved hash and restores `fixtures-ready.ppst` for each pending case. An older stall that opened a different fixture can resume from that checkpoint and records the original observation in `prior_wrong_link`.
 
-The revised control checks reuse saved `loaded.ppst` files and retain the old receipt in `legacy-control-results.json`. They wait for a native focus or scroll witness, capture viewport changes, and mark cases `INCOMPLETE` when submit focus is unobserved. The text element and its companion button are tested separately.
+The revised control checks reuse saved `loaded.ppst` files and retain earlier receipts as `legacy-control-results.json` or `control-results-v2.json`. They wait for a native focus or scroll witness, capture viewport changes, and mark cases `INCOMPLETE` when submit focus is unobserved. The text element and its companion button are tested separately.
 
 Exit 2 reports a cap, stall or incomplete observation. The campaign continues through incomplete cases and records why each one stopped short. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. An earlier `Openwave is already dispatching a request` receipt can resume from its saved foreground browser. Ctrl+C records a pause with completed stages and the last safe checkpoint retained. The defaults allow 150 minutes for preparation, 40 minutes per case and eight hours for the full campaign. The observed cold import and WAP startup took about 66 minutes combined.
 
@@ -56,7 +58,7 @@ Replay from a saved `loaded.ppst` to collect the picker and path call arguments.
 
 ```powershell
 $env:PYTHONPATH = 'src'
-& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py trace --out C:\captures\forms-l3 --case F2 --seconds 45
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py trace --out C:\captures\forms-l3 --case F2
 ```
 
-The receipt lists monitored addresses, hit counts and up to six examples per site. Each example includes the guest epoch, task, PC, LR, SP, R0–R7 and eight stack words, with decoded arguments where the ROM establishes their meaning. Before and after snapshots show focus, scroll position, the deferred timer, and the priority and ordinary queue state. A monitored address with zero hits is an unobserved boundary. The ordinary campaign also includes this trace when it reaches a companion-button or guest-path probe.
+The receipt lists monitored addresses, hit counts and up to six examples per site. Each example includes the guest epoch, task, PC, LR, SP, R0–R7 and eight stack words, with decoded arguments where the ROM establishes their meaning. Before and after snapshots show focus, scroll position, the deferred timer and its native deadline, and both queue states. A monitored address with zero hits is an unobserved boundary. The ordinary campaign also includes this trace when it reaches a companion-button or guest-path probe. A short `--seconds` cap is enough to capture the initial queue state. Leave the default budget in place to give the native deferred keys time to retire.
