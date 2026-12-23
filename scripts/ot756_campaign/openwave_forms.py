@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from dataclasses import replace
 import json
+from os.path import normcase
 import re
 from struct import iter_unpack, unpack, unpack_from
 from time import perf_counter
@@ -58,6 +59,11 @@ HEADER_NAMES = {
 }
 OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
+CAMPAIGN_FILES = {"plan.json", "budget.json", "preparation.json", "hub-results.json", "ledger.md",
+                  "fixtures-ready.json", "fixtures-ready.ppst", "imports-0.ppst", "imports-1.ppst"}
+CAPTURE_FILE = re.compile(r"(?:\d+-of-\d+-[a-z0-9-]+|focus-\d+-softkeys)\.png")
+NOR_FILE = re.compile(r"run-[a-f0-9]{32}\.nv")
+CASE_SNAPSHOT = re.compile(r"(?:loaded|focus-\d+)\.ppst")
 
 
 class BudgetLimit(TimeLimit):
@@ -648,12 +654,58 @@ def run_case(args, profile, work, source, case, budget):
     return row["status"]
 
 
+def campaign_output_files(directory, names, *, case=False):
+    """Find generated files in one known output directory, without recursing."""
+    names = names | {name.removesuffix(".json") + ".next.json" for name in names if name.endswith(".json")}
+    for path in sorted(directory.iterdir()):
+        name = normcase(path.name)
+        # Atomic snapshot and NOR writes can leave a named temp file after a crash.
+        base, _, suffix = name.rpartition(".tmp")
+        if base and not suffix:
+            name = base.rpartition(".")[0]
+            if not name.endswith((".ppst", ".nv")):
+                continue
+        if (name in names or CAPTURE_FILE.fullmatch(name) or NOR_FILE.fullmatch(name)
+                or (case and CASE_SNAPSHOT.fullmatch(name))):
+            if path.is_symlink() or path.resolve() != path or not path.is_file():
+                raise ValueError(f"Expected a regular campaign output file at {path}")
+            yield path
+
+
+def offer_clean_run(directory):
+    # Hold the campaign lock across inspection, confirmation and removal.
+    files = list(campaign_output_files(directory, CAMPAIGN_FILES))
+    case_names = {normcase(case) for case in CASES}
+    for path in directory.iterdir():
+        if normcase(path.name) in case_names:
+            if path.is_symlink() or path.resolve() != path or not path.is_dir():
+                raise ValueError(f"Expected an ordinary case output directory at {path}")
+            files.extend(campaign_output_files(path, {"results.json"}, case=True))
+    if not files:
+        return
+    print(f"[L3] Found {len(files)} generated campaign files in {directory}.", flush=True)
+    while True:
+        try:
+            answer = input("Delete these campaign files and restart from the seed? [y/N] ").strip().lower()
+        except EOFError:
+            return
+        if answer in ("", "n", "no"):
+            return
+        if answer in ("y", "yes"):
+            break
+    for path in files:
+        path.unlink()
+    print("[L3] Cleared previous campaign output. Starting from the seed checkpoint.", flush=True)
+
+
 def run_campaign(args, cases, manifest, plan):
     args.out, args.checkpoint, args.firmware = (args.out.resolve(), args.checkpoint.resolve(), args.firmware.resolve())
     if args.checkpoint.suffix.lower() != ".ppst":
         raise ValueError("The seed must be a .ppst checkpoint")
     if args.out == args.checkpoint.parent or args.out in args.checkpoint.parents:
         raise ValueError("Use a disposable output directory outside the seed checkpoint tree")
+    if args.firmware.is_relative_to(args.out):
+        raise ValueError("The firmware image must be outside the disposable output directory")
     firmware_bytes = args.firmware.read_bytes()
     validate_image(firmware_bytes)
     profile_path = args.checkpoint.with_suffix(".json")
@@ -661,7 +713,14 @@ def run_campaign(args, cases, manifest, plan):
     identity = dict(firmware_sha256=digest(firmware_bytes), seed_sha256=digest(args.checkpoint.read_bytes()),
                     seed_profile_sha256=digest(profile_path.read_bytes()), fixtures_sha256=manifest)
     args.out.mkdir(parents=True, exist_ok=True)
+    lock_path = args.out / ".campaign-running"
+    if lock_path.is_symlink() or lock_path.resolve() != lock_path:
+        raise ValueError(f"Expected a local campaign lock file at {lock_path}")
     with campaign_lock(args.out):
+        try:
+            offer_clean_run(args.out)
+        except KeyboardInterrupt:
+            return 130
         recorded = read_object(args.out / "plan.json", {})
         if recorded and recorded["identity"] != identity:
             raise ValueError("The firmware, seed checkpoint, profile or fixtures differ from the saved campaign")

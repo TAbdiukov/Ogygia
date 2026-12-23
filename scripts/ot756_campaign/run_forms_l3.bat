@@ -26,7 +26,7 @@ set "audit=%repo%\scripts\audit_ot756_openwave_forms.py"
 echo [L3 1/2] Verifying fixtures and estimating work without guest execution.
 "%OGYGIA_PYTHON%" "%audit%" --plan
 if errorlevel 1 exit /b %ERRORLEVEL%
-echo [L3 2/2] Preparing or resuming the forms campaign.
+echo [L3 2/2] Starting the forms campaign. Existing output offers a clean restart.
 "%OGYGIA_PYTHON%" "%audit%" run --checkpoint "%~f1" --out "%~f2" %3 %4 %5 %6 %7 %8 %9
 set "result=%ERRORLEVEL%"
 if exist "%~f2\ledger.md" echo Ledger: "%~f2\ledger.md"
