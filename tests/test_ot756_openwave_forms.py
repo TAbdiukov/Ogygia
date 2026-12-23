@@ -100,3 +100,49 @@ def test_prepare_resumes_only_the_legacy_dispatch_stall(tmp_path, monkeypatch, d
     budget = SimpleNamespace(check_limit=lambda *args: None)
     assert forms.prepare(args, None, None, b"", {}, budget) is None
     assert json.loads(journal.read_bytes())["status"] == expected
+
+
+def test_focus_waits_for_browser_before_sending_the_next_contact():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    selected = 0
+    contacts = []
+    probe.document_tags = lambda: (selected, [])
+    probe.press = contacts.append
+
+    def wait_for_move(stage, ready, *, sample, epochs):
+        nonlocal selected
+        assert ready() is None
+        assert len(contacts) == selected // 5 + 1
+        selected += 5
+        return ready()
+
+    probe.wait = wait_for_move
+    probe.focus_index(10)
+    assert contacts == ["down", "down"]
+
+
+@pytest.mark.parametrize("opened, expected", [
+    (["/UD/HTML/F5.XHTML"], "reached saved hub"),
+    (["/UD/HTML/F0.XHTML"], "target document paint or rejection, last bound view 1"),
+])
+def test_resume_recovers_only_legacy_wrong_link_receipt(tmp_path, monkeypatch, opened, expected):
+    directory = tmp_path / "F0"
+    directory.mkdir()
+    result = directory / "results.json"
+    forms.atomic_json(result, forms.new_row("F0") | {
+        "status": "STALLED", "opens": opened, "navigation": {"route": "native hub link"},
+        "diagnostic": "target document paint or rejection, last bound view 1",
+    })
+    ready = tmp_path / "fixtures-ready.ppst"
+
+    def reached_ready_checkpoint(firmware, profile, source, directory):
+        assert source == ready
+        raise ValueError("reached saved hub")
+
+    monkeypatch.setattr(forms, "restored", reached_ready_checkpoint)
+    args = SimpleNamespace(out=tmp_path, firmware=tmp_path / "firmware.bin", smoke=False)
+    assert forms.run_case(args, None, None, ready, "F0", None) == "STALLED"
+    row = json.loads(result.read_bytes())
+    assert row["diagnostic"] == expected
+    if opened == ["/UD/HTML/F5.XHTML"]:
+        assert row["prior_wrong_link"]["opens"] == opened

@@ -34,7 +34,7 @@ from ot756.text_input import NativeTextInput
 from ot756.text_targets import BROWSER_VIEWS, focused_text_target
 from ot756_campaign.epoch_policy import lineage, select_epoch_policy
 from ot756_campaign.openwave_forms_report import read_object, write_report
-from ot756_campaign.openwave_hub import request_hub
+from ot756_campaign.openwave_hub import dispatch_idle, request_hub
 from ot756_campaign.receipts import campaign_lock
 from ot756_campaign.receive_campaign import atomic_json, seed_durable_backing
 from ot756_campaign.settle_and_compare import queue_state, volume_inventory
@@ -174,7 +174,8 @@ class FormRun(WapNavigation):
                     browser=browser_lifecycle(self.m.read), **self.browser_schedule())
 
     def run_epoch(self, stage):
-        detail = self.hub_progress if self.row["case"] == HUB else None
+        navigating = self.submitting and self.trace is None and "hub_link" in self.row
+        detail = self.hub_progress if self.row["case"] == HUB or navigating else None
         self.budget.check(stage, self.m, checkpoint=self.hub_checkpoint, detail=detail)
         stop = self.m.run(1, quantum=self.work[0], device_ticks=self.work[1])
         self.state["quanta"] += 1
@@ -261,34 +262,57 @@ class FormRun(WapNavigation):
         return selected, tags
 
     def focus_index(self, wanted):
+        selected, _ = self.document_tags()
         for _ in range(FOCUS_STEPS):
-            selected, _ = self.document_tags()
             if selected == wanted:
                 return
             if selected is None:
                 break
             self.press("down" if selected < wanted else "up")
+            # The keypad router can acknowledge multiple contacts before Openwave
+            # applies the first move to the document's selected tag.
+            def changed_selection():
+                current, _ = self.document_tags()
+                return (current,) if current is not None and current != selected else None
+
+            selected, = self.wait("native focus change", changed_selection, sample=16, epochs=8192)
+        if selected == wanted:
+            return
         raise TimeLimit(f"Native focus did not reach element {wanted}")
 
     def follow_hub(self):
         self.capture("from-hub")
+        self.wait("hub dispatch idle before link selection", lambda: dispatch_idle(self.browser_schedule()),
+                  sample=16, epochs=8192)
         position = self.link_position()
         if position is None:
             raise ValueError("The ready document does not have the requested native hub link")
-        self.focus_index(position[1])
+        _, index, tag = position
+        self.focus_index(index)
+        document = self.browser_document()
+        if self.link_position() != (index, index, tag):
+            raise ValueError(f"The native hub link for {self.row['url']} did not retain focus")
         self.capture("hub-link-selected")
+        self.row["hub_link"] = dict(index=index, tag=tag, href=self.row["url"])
+
+        def queued_anchor():
+            if wrong := self.row.get("unexpected_anchor_request"):
+                raise ValueError(f"The native hub link queued {wrong['url']} while opening {self.row['url']}")
+            return self.row.get("anchor_request")
+
         self.submitting = True
         self.press("select")
-        # Only try the browser's other activation binding if Select did not
-        # enter a handler, request the target, or move the focused anchor.
-        for _ in range(512):
-            if self.row["opens"] or self.row["browser_urls"] or self.events:
-                break
-            self.step("hub activation")
-        else:
-            current = self.link_position()
-            if current and current[0] == current[1] == position[1]:
-                self.press("left_soft")
+        try:
+            self.wait("native hub link request", queued_anchor, sample=16, epochs=8192)
+        except BudgetLimit:
+            raise
+        except TimeLimit:
+            schedule = self.browser_schedule()
+            if (self.events or self.row["browser_urls"] or not dispatch_idle(schedule) or schedule["event_count"]
+                    or self.browser_document() != document or self.link_position() != (index, index, tag)):
+                raise
+            self.press("left_soft")
+            self.wait("native hub link request from Select softkey", queued_anchor, sample=16, epochs=8192)
         return self.wait_loaded()
 
     def softkeys(self, stem):
@@ -427,12 +451,15 @@ class FormRun(WapNavigation):
                     body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
 
     def observe_form(self, uc, address, _width, _data):
-        if address == LOCAL_ENQUEUE and self.row["case"] == HUB and self.submitting:
+        if address == LOCAL_ENQUEUE and self.submitting and self.trace is None:
             handle = self.m.cpu.reg(0)
             extent = self.browser_allocation(handle, 8)
             url = self.url(self.word(extent[0] + 4)) if extent else None
             if url == self.row["url"]:
-                self.row["hub_request"] = dict(handle=handle, url=url, epoch=self.m.quanta)
+                field = "hub_request" if self.row["case"] == HUB else "anchor_request"
+                self.row[field] = dict(handle=handle, url=url, epoch=self.m.quanta)
+            elif url and "hub_link" in self.row and url.startswith("file:" + ROOT):
+                self.row["unexpected_anchor_request"] = dict(handle=handle, url=url, epoch=self.m.quanta)
             return
         if address in ACTIVATIONS:
             self.events.append(ACTIVATIONS[address])
@@ -687,20 +714,33 @@ def confirm_typed_value(session):
     return typed
 
 
+def legacy_wrong_link(row):
+    opened = row.get("opens", [])
+    expected = row.get("url", "").removeprefix("file:")
+    return (row.get("status") == "STALLED" and "loaded_sha256" not in row and "hub_link" not in row
+            and row.get("navigation", {}).get("route") == "native hub link"
+            and row.get("diagnostic", "").startswith("target document paint or rejection")
+            and expected not in opened and any(ROOT + case + ".XHTML" in opened for case in CASES))
+
+
 def run_case(args, profile, work, source, case, budget):
     directory = args.out / case
     result_path = directory / "results.json"
     row = read_object(result_path, new_row(case))
-    if row.get("status") in ("COMPLETE", "REJECTED", "STALLED"):
+    wrong_link = legacy_wrong_link(row)
+    if row.get("status") in ("COMPLETE", "REJECTED", "STALLED") and not wrong_link:
         return row["status"]
     loaded = directory / "loaded.ppst"
-    row["status"] = "RUNNING"
-    row.pop("diagnostic", None)
     try:
         if "loaded_sha256" not in row:
             # An interrupted navigation starts again from the same hub. Its
             # partial trace cannot prove the new run reached the document.
+            prior = row.get("prior_wrong_link")
+            if wrong_link:
+                prior = dict(diagnostic=row["diagnostic"], opens=row["opens"], navigation=row["navigation"])
             row = new_row(case) | {"status": "RUNNING"}
+            if prior:
+                row["prior_wrong_link"] = prior
             with restored(args.firmware, profile, source, directory) as machine:
                 start_ops, start_epoch = machine.flash.completed_operations, machine.quanta
                 try:
@@ -715,6 +755,8 @@ def run_case(args, profile, work, source, case, budget):
                 save_state(machine, loaded)
                 row["loaded_sha256"] = digest(loaded.read_bytes())
                 atomic_json(result_path, row)
+        row["status"] = "RUNNING"
+        row.pop("diagnostic", None)
         if args.smoke and case == "F2":
             row["status"] = "LOADED"
             return row["status"]
@@ -866,13 +908,13 @@ def run_campaign(args, cases, manifest, plan):
                 return 0
             for case in (("F0", "F2") if args.smoke else cases):
                 budget = Budget(args.out / "budget.json", case, CASE_SECONDS)
-                previous = read_object(args.out / case / "results.json", {}).get("status")
+                previous = read_object(args.out / case / "results.json", {})
                 try:
                     status = run_case(args, profile, work, ready, case, budget)
                 finally:
                     budget.save()
                 print(f"[L3 {case}] {status}", flush=True)
-                if status == "STALLED" and previous != "STALLED":
+                if status == "STALLED" and (previous.get("status") != "STALLED" or legacy_wrong_link(previous)):
                     return 2
             return 0
         except KeyboardInterrupt:
