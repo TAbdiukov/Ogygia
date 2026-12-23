@@ -23,7 +23,7 @@ from audit_ot756_openwave_link import (
 from audit_ot756_openwave_render import classify
 from audit_ot756_openwave_wap import (
     ADDRESS_EDIT_SOFTKEY_SHA256, ADDRESS_END_SOFTKEY_SHA256, ADDRESS_SELECT_SOFTKEY_SHA256,
-    WapNavigation, browser_lifecycle,
+    BROWSER_EVENT, WapNavigation, browser_lifecycle,
 )
 from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
 from ot756 import file_transfer, state
@@ -31,7 +31,7 @@ from ot756.firmware import validate_image
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from ot756.text_input import NativeTextInput
-from ot756.text_targets import BROWSER_VIEWS, focused_text_target
+from ot756.text_targets import BROWSER_PRIORITY_QUEUE, BROWSER_VIEWS, focused_text_target
 from ot756_campaign.epoch_policy import lineage, select_epoch_policy
 from ot756_campaign.openwave_forms_report import read_object, write_report
 from ot756_campaign.openwave_hub import dispatch_idle, request_hub
@@ -61,6 +61,13 @@ HEADER_NAMES = {
 }
 OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
+CONTROL_PROBE_VERSION = 2
+FOCUS_KEYS = {"up": 0xD2, "down": 0xD3}
+# The native priority pump at 03EC2934 checks this timer before taking a key.
+BROWSER_DEFERRED_KEY_TIMER = 0x03392C8C
+UPLOAD_PATH = ROOT + "F0.XHTML"
+UPLOAD_URL = "file:" + UPLOAD_PATH
+FILE_CASES = {"F2", "F4", "F5", "F6", "F7"}
 CAMPAIGN_FILES = {"plan.json", "budget.json", "preparation.json", "hub-results.json", "ledger.md",
                   "fixtures-ready.json", "fixtures-ready.ppst", "imports-0.ppst", "imports-1.ppst",
                   "hub-0.ppst", "hub-1.ppst"}
@@ -160,6 +167,7 @@ class FormRun(WapNavigation):
         self.state = {"quanta": 0}
         self.trace = None
         self.events = []
+        self.focus_events = dict.fromkeys(FOCUS_KEYS.values(), 0)
         self.hub_checkpoint = None
         self.bind_navigation(row, (FIXTURES / f"{case}.XHTML").read_bytes())
         self.bind_ui()
@@ -335,24 +343,71 @@ class FormRun(WapNavigation):
         if initial is None:
             raise ValueError("No foreground document tag table after load")
         indexed = {tag["index"]: tag | {"focus": []} for tag in tags}
+        self.row["focus_scan"] = scan = {"passes": {}, "scroll": []}
         for key in ("initial", "down", "up"):
             visited = set()
             for _ in range(1 if key == "initial" else FOCUS_STEPS):
                 if key != "initial":
+                    before = self.focus_position()
+                    expected = FOCUS_KEYS[key]
+                    count = self.focus_events[expected]
                     self.press(key)
+                    try:
+                        self.wait(f"Openwave {key} focus or scroll", lambda: (
+                            self.focus_position() != before or self.focus_events[expected] > count
+                        ) and dispatch_idle(self.browser_schedule()),
+                                  sample=16, epochs=2048)
+                    except BudgetLimit:
+                        raise
+                    except TimeLimit:
+                        timer = self.word(BROWSER_DEFERRED_KEY_TIMER)
+                        if timer:
+                            queue = self.ram(BROWSER_PRIORITY_QUEUE, 12)
+                            count, kind, flags, action = unpack("<H2xHHI", queue)
+                            scan["deferred_key"] = dict(timer=timer, queued=count, head_kind=kind,
+                                                        head_flags=flags, head_action=f"0x{action:08X}")
+                        scan["passes"][key] = "BROWSER KEY DEFERRED" if timer else "BROWSER KEY NOT OBSERVED"
+                        break
                 selected, _ = self.document_tags()
-                if selected is None or selected in visited:
+                position = self.focus_position()
+                if selected is None or position in visited:
                     break
-                visited.add(selected)
+                if key != "initial" and before and position and position[2] != before[2]:
+                    step = f"scroll-{key}-{len(visited)}"
+                    self.capture(step)
+                    scan["scroll"].append(dict(key=key, before=before[2], after=position[2],
+                                               frame=self.row["lcd"][step]))
+                visited.add(position)
                 if selected in indexed:
                     tag = indexed[selected]
-                    tag["focus"].append(key)
+                    if key not in tag["focus"]:
+                        tag["focus"].append(key)
                     if "frame" not in tag:
                         self.capture(f"focus-{selected}")
                         tag["frame"] = self.row["lcd"][f"focus-{selected}"]
                         tag["softkeys"] = self.softkeys(f"focus-{selected}")
                         save_state(self.m, self.args.out / f"focus-{selected}.ppst")
+            scan["passes"].setdefault(key, "OBSERVED")
+            if "deferred_key" in scan:
+                break
         return list(indexed.values())
+
+    def focus_position(self):
+        document = self.browser_document()
+        if document is None:
+            return None
+        view = BROWSER_VIEWS + 612 * document["index"]
+        return (document["tag_table"], unpack("<h", self.ram(view + 6, 2))[0],
+                unpack("<hh", self.ram(view + 0x1E, 4)))
+
+    def observe_ui(self, uc, address, width, data):
+        if address == BROWSER_EVENT:
+            packet = self.ram(self.m.cpu.reg(0), 8)
+            if len(packet) == 8:
+                kind, action = unpack("<II", packet)
+                if kind == 1 and action in self.focus_events:
+                    self.focus_events[action] += 1
+        super().observe_ui(uc, address, width, data)
 
     def editor_content(self):
         target = focused_text_target(self.m)
@@ -362,33 +417,63 @@ class FormRun(WapNavigation):
             return bytes(target["content"]).hex()
         return self.ram(target["buffer"], target["count"]).hex()
 
-    def type_probe(self):
+    def type_probe(self, text="a", *, require_empty=False):
         before = self.editor_content()
         if before is None:
             return {"status": "NO EDITOR"}
+        if require_empty and before:
+            return dict(status="FIELD NOT EMPTY", before_hex=before)
         typing = NativeTextInput(self.m)
         try:
             typing.set_enabled(True)
-            admission = typing.queue_text("a")
-            for _ in range(1024):
+            admission = typing.queue_text(text)
+            for _ in range(max(1024, 512 * len(text))):
                 if not (typing.pending or typing.busy or typing.browser_outstanding is not None):
                     break
                 self.step("native text input", typing)
             else:
                 if typing.busy:
                     raise TimeLimit("Native text input did not return to its owner")
-                return dict(status="PENDING", input="a", counts=dict(typing.counts))
+                return dict(status="PENDING", input=text, counts=dict(typing.counts))
             after = self.editor_content()
-            return dict(status="CHANGED" if after is not None and after != before else "UNCHANGED",
-                        input="a", before_hex=before, after_hex=after,
+            changed = after == text.encode("ascii").hex() if require_empty else after is not None and after != before
+            return dict(status="CHANGED" if changed else "UNCHANGED",
+                        input=text, before_hex=before, after_hex=after,
                         rejected=admission["rejected"], counts=dict(typing.counts))
         finally:
             typing.close(disposing=typing.busy)
 
+    def activate_control(self, tag):
+        index = tag["index"]
+        view = self.view_id()
+        self.events.clear()
+
+        def activated():
+            return (self.editor_content() is not None or self.view_id() != view
+                    or any(event != "compact-select" for event in self.events))
+
+        first = "left_soft" if tag["kind"] == 0x1B else "select"
+        second = "select" if first == "left_soft" else "left_soft"
+        for key in (first, second):
+            self.press(key)
+            try:
+                self.wait(f"native {tag['control']} activation", activated, sample=16, epochs=2048)
+                self.wait("control activation dispatch idle", lambda: dispatch_idle(self.browser_schedule()),
+                          sample=16, epochs=2048)
+                return key
+            except BudgetLimit:
+                raise
+            except TimeLimit:
+                if activated():
+                    return key
+                if not dispatch_idle(self.browser_schedule()) or self.document_tags()[0] != index:
+                    break
+        return None
+
     def probe_control(self, tag):
         index = tag["index"]
         before, view, editor = self.frame(), self.view_id(), self.editor_content()
-        self.press("select")
+        key = self.activate_control(tag)
         self.capture(f"select-{index}")
         after = self.row["lcd"][f"select-{index}"]
         changed_view = self.view_id() != view
@@ -400,10 +485,12 @@ class FormRun(WapNavigation):
             outcome = "toggle"
         elif "browser-popup" in events and changed_frame:
             outcome = "browser popup"
-        elif changed_view or changed_frame:
+        elif changed_view or (key and changed_frame):
             outcome = "changed view" if changed_view else "changed frame"
+        elif key and "file-picker-hook" in events:
+            outcome = "picker hook returned without a chooser"
         else:
-            outcome = "nothing visible"
+            outcome = "nothing visible" if key else "activation not observed"
         entries = []
         if tag["kind"] == 0x1C and changed_view and outcome != "editor":
             # Preserve projected labels and categories when an unexpected
@@ -419,11 +506,14 @@ class FormRun(WapNavigation):
         typed = self.type_probe() if outcome == "editor" else {"status": "NO EDITOR"}
         if outcome == "editor":
             self.capture(f"typed-{index}")
-        self.press("back")
-        self.capture(f"back-{index}")
-        return dict(outcome=outcome, native_events=events, select_frame=after, typing=typed,
+        back = None
+        if key or changed_view:
+            self.press("back")
+            self.capture(f"back-{index}")
+            back = self.row["lcd"][f"back-{index}"]
+        return dict(outcome=outcome, key=key, native_events=events, select_frame=after, typing=typed,
                     selector_frames=entries, selector_entries_status="READ FRAME LABELS" if entries else None,
-                    back_frame=self.row["lcd"][f"back-{index}"])
+                    back_frame=back)
 
     def handle_bytes(self, handle, maximum):
         if extent := self.browser_allocation(handle, 0):
@@ -446,9 +536,15 @@ class FormRun(WapNavigation):
                 _, value = self.handle_bytes(handle, 512)
                 fields.append(dict(code=f"0x{field_code:02X}", name=HEADER_NAMES.get(field_code),
                                    value=value.rstrip(b"\0").decode("latin-1")))
-        return dict(method={0: "GET", 1: "POST"}.get(code), method_code=code, url=url,
-                    headers=fields, headers_length=header_size, body_length=size,
-                    body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
+        request = dict(method={0: "GET", 1: "POST"}.get(code), method_code=code, url=url,
+                       headers=fields, headers_length=header_size, body_length=size,
+                       body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
+        if self.trace and self.trace.get("path_probe"):
+            expected = (FIXTURES / "F0.XHTML").read_bytes()
+            _, content = self.handle_bytes(body, size or 0)
+            request["fixture_in_body"] = dict(path=UPLOAD_PATH, sha256=digest(expected),
+                                              bytes_present=expected in content)
+        return request
 
     def observe_form(self, uc, address, _width, _data):
         if address == LOCAL_ENQUEUE and self.submitting and self.trace is None:
@@ -482,7 +578,7 @@ class FormRun(WapNavigation):
                 method = self.ram(descriptor + 0x18, 1)[0]
                 self.trace["staged"] = self.request(method, url, self.word(descriptor + 8),
                                                      self.word(descriptor + 0x14))
-        elif address == LOCAL and self.row["case"] == "F7":
+        elif address == LOCAL and (self.row["case"] == "F7" or self.trace.get("path_probe")):
             url = self.url(cpu.reg(0))
             if "F0.XHTML" in url.upper():
                 self.trace.setdefault("lookup_urls", []).append(url)
@@ -494,12 +590,14 @@ class FormRun(WapNavigation):
 
     def submit(self, index, trace):
         self.focus_index(index)
+        opened = len(self.row["opens"])
         self.trace = trace
         self.submitting = True
         try:
             self.press("select")
             for epoch in range(8192):
-                if trace.get("lookup_urls") and any("/UD/HTML/F0" in path.upper() for path in self.row["opens"]):
+                if (self.row["case"] == "F7" and trace.get("lookup_urls")
+                        and any("/UD/HTML/F0" in path.upper() for path in self.row["opens"][opened:])):
                     trace["status"] = "LOCAL LOOKUP"
                     break
                 if "0x03EEC370" in trace.get("action_sites", []):
@@ -514,8 +612,8 @@ class FormRun(WapNavigation):
             trace["status"] = "NETWORK ENTRY"
         finally:
             self.trace = None
-            if self.row["case"] == "F7":
-                trace["file_opens"] = list(self.row["opens"])
+            if self.row["case"] == "F7" or trace.get("path_probe"):
+                trace["file_opens"] = self.row["opens"][opened:]
             self.capture(f"after-submit-{len(self.row['lcd'])}")
 
 
@@ -701,17 +799,34 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
     return ready if receipt["status"] == "READY" else None
 
 
-def confirm_typed_value(session):
-    session.press("select")
-    typed = session.type_probe()
+def confirm_typed_value(session, control, value, *, path_probe=False):
+    key = session.activate_control(control)
+    typed = session.type_probe(value, require_empty=path_probe)
+    typed["activation_key"] = key
     session.capture("before-typed-submit")
     if typed["status"] == "CHANGED" and session.view_id() == 1:
-        # The inline editor's native activation toggles input mode. Back may
-        # cancel the value or leave the document, so use the same Select again.
-        session.press("select")
+        # Back can cancel an edit. Match the observed confirmation softkey
+        # when present; otherwise use the same native activation binding.
+        lcd = session.m.board.lcd.projection()
+        session.press("left_soft" if editor_confirm_visible(lcd) else key or "select")
     elif typed["status"] == "CHANGED":
         session.press("left_soft")
+    if typed["status"] == "CHANGED":
+        try:
+            session.wait("return to the form after editing", lambda: (
+                session.browser_document() and session.editor_content() is None
+                and dispatch_idle(session.browser_schedule())
+            ), sample=16, epochs=2048)
+        except BudgetLimit:
+            raise
+        except TimeLimit:
+            typed["status"] = "EDITOR EXIT NOT OBSERVED"
     return typed
+
+
+def file_text_control(controls):
+    companion_locators = {tag["locator"] for tag in controls if tag["kind"] == 0x1C}
+    return next((tag for tag in controls if tag["kind"] == 0x1B and tag["locator"] in companion_locators), None)
 
 
 def legacy_wrong_link(row):
@@ -728,7 +843,10 @@ def run_case(args, profile, work, source, case, budget):
     result_path = directory / "results.json"
     row = read_object(result_path, new_row(case))
     wrong_link = legacy_wrong_link(row)
-    if row.get("status") in ("COMPLETE", "REJECTED", "STALLED") and not wrong_link:
+    refresh = (row.get("status") in ("COMPLETE", "PAUSED", "RUNNING", "LOADED", "INCOMPLETE")
+               and "loaded_sha256" in row and ("controls" in row or "submission" in row)
+               and row.get("control_probe_version") != CONTROL_PROBE_VERSION)
+    if row.get("status") in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (wrong_link or refresh):
         return row["status"]
     loaded = directory / "loaded.ppst"
     try:
@@ -755,19 +873,26 @@ def run_case(args, profile, work, source, case, budget):
                 save_state(machine, loaded)
                 row["loaded_sha256"] = digest(loaded.read_bytes())
                 atomic_json(result_path, row)
+        if digest(loaded.read_bytes()) != row["loaded_sha256"]:
+            raise ValueError("The loaded form checkpoint differs from its receipt")
+        if refresh:
+            atomic_json(directory / "legacy-control-results.json", row)
+            row.pop("controls", None)
+            row.pop("submission", None)
         row["status"] = "RUNNING"
         row.pop("diagnostic", None)
         if args.smoke and case == "F2":
             row["status"] = "LOADED"
             return row["status"]
-        if digest(loaded.read_bytes()) != row["loaded_sha256"]:
-            raise ValueError("The loaded form checkpoint differs from its receipt")
+        row["control_probe_version"] = CONTROL_PROBE_VERSION
         if "controls" not in row:
             with restored(args.firmware, profile, loaded, directory) as machine:
                 row["controls"] = FormRun(machine, work, directory, row, case, budget).focus_scan()
             atomic_json(result_path, row)
+        scan = row.get("focus_scan", {})
         for tag in row["controls"]:
-            if not tag["focus"] or tag["kind"] == 0x23 or "interaction" in tag:
+            if (scan.get("deferred_key") or not tag["focus"]
+                    or tag["kind"] == 0x23 or "interaction" in tag):
                 continue
             with restored(args.firmware, profile, directory / f"focus-{tag['index']}.ppst", directory) as machine:
                 tag["interaction"] = FormRun(machine, work, directory, row, case, budget).probe_control(tag)
@@ -782,23 +907,41 @@ def run_case(args, profile, work, source, case, budget):
                 session.capture("before-default-submit")
                 session.submit(submit["index"], submissions.setdefault("default", {}))
             atomic_json(result_path, row)
-        # In each file fixture the file-like element is the first text tag.
-        # Require a witnessed character change during its independent probe.
-        control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
-        typed = submissions.setdefault("typed", {})
-        if not typed.get("status"):
-            if case == "F0" or submit is None or not control or (
-                    control.get("interaction", {}).get("typing", {}).get("status") != "CHANGED"):
-                typed["status"] = "SKIPPED"
+        control = file_text_control(row["controls"]) if case in FILE_CASES else None
+        if case == "F3":
+            control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
+        probes = [("typed", "a")]
+        if case in FILE_CASES or case == "F3":
+            probes.append(("path", UPLOAD_URL))
+        for label, value in probes:
+            trace = submissions.setdefault(label, {})
+            if trace.get("status"):
+                continue
+            if not (submit and control and control["focus"]):
+                trace["status"] = "SKIPPED"
             else:
+                path_probe = label == "path"
+                if path_probe:
+                    trace["path_probe"] = value
                 with restored(args.firmware, profile, directory / f"focus-{control['index']}.ppst", directory) as machine:
                     session = FormRun(machine, work, directory, row, case, budget)
-                    typed["input"] = confirm_typed_value(session)
-                    if typed["input"]["status"] == "CHANGED" and session.browser_document():
-                        session.submit(submit["index"], typed)
+                    trace["input"] = confirm_typed_value(session, control, value, path_probe=path_probe)
+                    if trace["input"]["status"] == "CHANGED" and session.browser_document():
+                        session.submit(submit["index"], trace)
                     else:
-                        typed["status"] = "VALUE NOT CONFIRMED"
-        row["status"] = "COMPLETE"
+                        trace["status"] = "VALUE NOT CONFIRMED"
+            atomic_json(result_path, row)
+        if submit is None:
+            diagnostic = ("The native deferred-key timer held the browser focus queue"
+                          if scan.get("deferred_key") else "Submit focus was not observed")
+            row.update(status="INCOMPLETE", diagnostic=diagnostic)
+        elif any(trace.get("status") in ("NO TRACE", "VALUE NOT CONFIRMED") for trace in submissions.values()):
+            row.update(status="INCOMPLETE", diagnostic="A submission or typed value was not observed")
+        elif case in FILE_CASES and not any(tag["kind"] == 0x1C and tag.get("interaction", {}).get("key")
+                                            for tag in row["controls"]):
+            row.update(status="INCOMPLETE", diagnostic="File companion button activation was not observed")
+        else:
+            row["status"] = "COMPLETE"
     except KeyboardInterrupt:
         row.update(status="PAUSED", diagnostic="Interrupted at the last completed case stage")
         raise
@@ -834,7 +977,7 @@ def campaign_output_snapshot(directory):
         if normcase(path.name) in case_names:
             if path.is_symlink() or path.resolve() != path or not path.is_dir():
                 raise ValueError(f"Expected an ordinary case output directory at {path}")
-            files.extend(campaign_output_files(path, {"results.json"}, case=True))
+            files.extend(campaign_output_files(path, {"results.json", "legacy-control-results.json"}, case=True))
     snapshot = {}
     for path in files:
         info = path.stat(follow_symlinks=False)
@@ -906,6 +1049,7 @@ def run_campaign(args, cases, manifest, plan):
                 return 2
             if args.prepare_only:
                 return 0
+            incomplete = False
             for case in (("F0", "F2") if args.smoke else cases):
                 budget = Budget(args.out / "budget.json", case, CASE_SECONDS)
                 previous = read_object(args.out / case / "results.json", {})
@@ -916,7 +1060,8 @@ def run_campaign(args, cases, manifest, plan):
                 print(f"[L3 {case}] {status}", flush=True)
                 if status == "STALLED" and (previous.get("status") != "STALLED" or legacy_wrong_link(previous)):
                     return 2
-            return 0
+                incomplete |= status == "INCOMPLETE"
+            return 2 if incomplete else 0
         except KeyboardInterrupt:
             return 130
         finally:

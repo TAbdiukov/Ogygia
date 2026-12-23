@@ -111,6 +111,8 @@ The original fixture markup and pre-run probabilities are recorded with the camp
 
 See the [L3 campaign ledger and launcher](openwave-forms-l3.md) for the expanded fixture set and execution budget.
 
+**Confirmed in L3.** F2, F4 and F5 render a field and a separate `Перейти...` button backed by the same compiled element. F3 renders a field alone. **Unknown in L3.** Button activation and upload contents remain unobserved in these captures. The stock picker return and the file-processing branches above are static observations. [L3 control evidence](openwave-forms-l3.md)
+
 ## Three cheapest observations
 
 1. **L3 from the first loaded page.** Open `FP.XHTML`, save the first LCD frame, then focus and activate the field and companion button separately. Record the focus order, soft-key text and whether a new screen appears. Save a headless checkpoint before submitting.

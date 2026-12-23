@@ -20,8 +20,8 @@ def write_report(directory):
              f"- L3 · Preparation {prep.get('status', 'PENDING')}, "
              f"{len(prep.get('imports', []))}/{config['preparation']['fixtures']} verified imports.",
              f"- L3 · Accounted run time {sum(budget.values()):.1f} s of {config['campaign_cap_seconds']} s.",
-             "", "| Case | Status | Load NOR operations | Default submit | Typed submit |",
-             "| --- | --- | ---: | --- | --- |"]
+             "", "| Case | Status | Load NOR operations | Default submit | Typed submit | Guest path submit |",
+             "| --- | --- | ---: | --- | --- | --- |"]
     diagnostics = []
     for case in config["case_order"]:
         row = read_object(directory / case / "results.json", {})
@@ -29,7 +29,7 @@ def write_report(directory):
         submissions = row.get("submission", {})
         lines.append(f"| L3 {case} | {row.get('status', 'PENDING')} | {navigation.get('nor_operations', '—')} | "
                      f"{submissions.get('default', {}).get('status', '—')} | "
-                     f"{submissions.get('typed', {}).get('status', '—')} |")
+                     f"{submissions.get('typed', {}).get('status', '—')} | {submissions.get('path', {}).get('status', '—')} |")
         if row.get("diagnostic"):
             diagnostics.append(f"- L3 {case} · {row['diagnostic'].splitlines()[0]}")
     if prep.get("diagnostic"):

@@ -121,6 +121,76 @@ def test_focus_waits_for_browser_before_sending_the_next_contact():
     assert contacts == ["down", "down"]
 
 
+def test_focus_scan_continues_when_the_viewport_scrolls_at_the_same_tag(tmp_path, monkeypatch):
+    probe = forms.FormRun.__new__(forms.FormRun)
+    probe.row = {"lcd": {}}
+    probe.args = SimpleNamespace(out=tmp_path)
+    probe.m = None
+    probe.focus_events = dict.fromkeys(forms.FOCUS_KEYS.values(), 0)
+    position = (1, 4, (0, 0))
+    tags = [{"index": 4}, {"index": 16}]
+    moves = iter([(1, 4, (0, 10)), (1, 16, (0, 20)), (1, 16, (0, 20)),
+                  (1, 4, (0, 0)), (1, 4, (0, 0))])
+    probe.document_tags = lambda: (position[1], tags)
+    probe.focus_position = lambda: position
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=0, wrapper_callback_busy=0)
+    probe.capture = lambda name: probe.row["lcd"].update({name: {}})
+    probe.softkeys = lambda name: {}
+    monkeypatch.setattr(forms, "save_state", lambda machine, path: None)
+
+    def press(key):
+        nonlocal position
+        position = next(moves)
+        probe.focus_events[forms.FOCUS_KEYS[key]] += 1
+
+    def wait(stage, ready, *, sample, epochs):
+        assert ready()
+
+    probe.press, probe.wait = press, wait
+    assert probe.focus_scan()[1]["focus"] == ["down"]
+
+
+def test_file_text_is_identified_by_the_companion_locator():
+    ordinary = dict(kind=0x1B, locator="0x0001")
+    file_text = dict(kind=0x1B, locator="0x0002")
+    companion = dict(kind=0x1C, locator="0x0002")
+    assert forms.file_text_control([ordinary, file_text, companion]) == file_text
+    assert forms.file_text_control([ordinary, file_text]) is None
+
+
+def test_path_trace_checks_entire_body_and_limits_exported_bytes():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    expected = (forms.FIXTURES / "F0.XHTML").read_bytes()
+    body = b"." * 300 + expected
+    probe.trace = {"path_probe": forms.UPLOAD_URL}
+    probe.handle_bytes = lambda handle, maximum: (len(body), body[:maximum]) if handle else (0, b"")
+    trace = probe.request(1, forms.ACTION, 0, 1)
+    assert trace["fixture_in_body"]["bytes_present"]
+    assert trace["fixture_in_body"]["sha256"] == forms.digest(expected)
+    assert trace["body_length"] == len(body)
+    assert trace["body_first_256_hex"] == body[:256].hex()
+
+
+def test_multipart_file_lookup_does_not_end_submission_trace():
+    probe = forms.FormRun.__new__(forms.FormRun)
+    probe.row = forms.new_row("F2")
+    probe.focus_index = lambda index: None
+    probe.capture = lambda stage: None
+    trace = {"path_probe": forms.UPLOAD_URL}
+
+    def press(key):
+        probe.trace["lookup_urls"] = [forms.UPLOAD_URL]
+        probe.row["opens"].append(forms.UPLOAD_PATH)
+
+    def network_entry(stage):
+        raise forms.SubmissionObserved
+
+    probe.press, probe.step = press, network_entry
+    probe.submit(6, trace)
+    assert trace["status"] == "NETWORK ENTRY"
+    assert trace["file_opens"] == [forms.UPLOAD_PATH]
+
+
 @pytest.mark.parametrize("opened, expected", [
     (["/UD/HTML/F5.XHTML"], "reached saved hub"),
     (["/UD/HTML/F0.XHTML"], "target document paint or rejection, last bound view 1"),
