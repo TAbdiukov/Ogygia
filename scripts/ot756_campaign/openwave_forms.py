@@ -1,0 +1,673 @@
+"""Drive the original Openwave UI and observe form requests in a headless L3 run."""
+
+from contextlib import contextmanager
+from dataclasses import replace
+import json
+from struct import iter_unpack, unpack, unpack_from
+from time import perf_counter
+from types import SimpleNamespace
+from uuid import uuid4
+
+from PIL import Image
+from unicorn import UC_HOOK_CODE, UcError
+
+from audit_ot756_openwave_forms import (
+    ACTION, CAMPAIGN_SECONDS, CASES, CASE_SECONDS, FIXTURES, HUB, PREP_SECONDS, ROOT,
+)
+from audit_ot756_openwave_link import (
+    LinkNavigation, editor_confirm_visible, softkey_matches,
+)
+from audit_ot756_openwave_render import classify
+from audit_ot756_openwave_wap import (
+    ADDRESS_EDIT_SOFTKEY_SHA256, ADDRESS_END_SOFTKEY_SHA256, ADDRESS_SELECT_SOFTKEY_SHA256,
+    WapNavigation,
+)
+from audit_ot756_provider_receive import TimeLimit, digest
+from ot756 import file_transfer, state
+from ot756.firmware import validate_image
+from ot756.machine import OT756Machine
+from ot756.profile import OT756Profile
+from ot756.text_input import NativeTextInput
+from ot756.text_targets import BROWSER_VIEWS, focused_text_target
+from ot756_campaign.epoch_policy import lineage, select_epoch_policy
+from ot756_campaign.openwave_forms_report import read_object, write_report
+from ot756_campaign.receipts import campaign_lock
+from ot756_campaign.receive_campaign import atomic_json, seed_durable_backing
+from ot756_campaign.settle_and_compare import queue_state, volume_inventory
+from ot756_campaign.storage_cost import snapshot_bank
+from ot756_campaign.task_h_large import restore_bridge, save_bridge
+from phoneemu.errors import Trap
+from phoneemu.savestates import load_state, save_state
+
+
+STAGED, NETWORK, LOCAL = 0x03F57946, 0x03F11044, 0x03EF121C
+FORM_ACTION, BUILD_FAILED = 0x03EFC1A8, 0x03EEC370
+COLLECT_PAIR = 0x03F2AD10
+ACTIVATIONS = {
+    0x03EC1800: "text", 0x03EC184A: "toggle", 0x03EC17CA: "browser-popup",
+    0x03EFEAC4: "compact-select", 0x03EB959A: "file-picker-hook",
+}
+CONTROL_KINDS = {
+    0x1B: "text-element", 0x1C: "companion-button", 0x1D: "checkbox", 0x1E: "hidden",
+    0x21: "radio", 0x22: "reset", 0x23: "submit-kind", 0x45: "select",
+}
+HEADER_NAMES = {
+    0x0A: "Cache-Control", 0x0E: "Content-Disposition", 0x17: "Content-Type", 0x38: "Referer",
+    0x7F: "charset", 0x80: "boundary", 0x88: "filename", 0x89: "name",
+}
+OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
+FOCUS_STEPS = 16
+
+
+class Budget:
+    def __init__(self, path, case, limit):
+        self.path, self.case, self.limit = path, case, limit
+        self.saved = read_object(path, {})
+        self.started = self.heartbeat = perf_counter()
+
+    def save(self):
+        elapsed = perf_counter() - self.started
+        atomic_json(self.path, self.saved | {self.case: self.saved.get(self.case, 0) + elapsed})
+
+    def check(self, phase, machine, checkpoint=None):
+        now = perf_counter()
+        elapsed = now - self.started
+        if elapsed + sum(self.saved.values()) >= CAMPAIGN_SECONDS:
+            raise TimeLimit(f"Campaign reached 90 minutes during {phase}")
+        if elapsed + self.saved.get(self.case, 0) >= self.limit:
+            raise TimeLimit(f"{phase} reached the {self.limit} s limit for {self.case}")
+        if now - self.heartbeat >= 60:
+            print(f"[L3 {self.case}] {phase}, {elapsed:.0f} s this segment, "
+                  f"PC {machine.cpu.reg(15):08X}, NOR {machine.flash.completed_operations:,}", flush=True)
+            self.save()
+            if checkpoint is not None:
+                checkpoint()
+            self.heartbeat = now
+
+
+def l3_profile(path):
+    profile = OT756Profile(**json.loads(path.read_text(encoding="utf-8"))["profile"])
+    if profile.fast_nor:
+        raise ValueError("The input profile uses shortened NOR timing")
+    profile, work = select_epoch_policy(profile, "runtime-default")
+    if lineage(profile.virtual_epoch_policy, work, False) != "L3":
+        raise ValueError("Campaign requires runtime-default L3 scheduling")
+    return replace(profile, fast_nor=False), work
+
+
+@contextmanager
+def restored(firmware, profile, snapshot, directory, *, writable=False):
+    directory.mkdir(parents=True, exist_ok=True)
+    backing = directory / f"run-{uuid4().hex}.nv"
+    shell = OT756Machine(firmware, profile, output=directory, nvram=backing,
+                         sim_inserted=True, audio_config={"enabled": False}, fresh=True)
+    try:
+        machine = load_state(shell, snapshot)
+    finally:
+        state.dispose(shell)
+    try:
+        if machine.flash.path != backing or machine.profile.fast_nor:
+            raise ValueError("Checkpoint changed stock timing or disposable backing")
+        machine.profile = profile
+        if writable:
+            seed_durable_backing(machine.flash)
+        yield machine
+    finally:
+        state.dispose(machine)
+
+
+def new_row(case):
+    return dict(lineage="L3", case=case, url="file:" + ROOT + case + ".XHTML", opens=[],
+                dispatch=[], dispatch_rejections=[], local_errors=[], presentation=[], contacts=[],
+                lcd={}, browser_urls=[])
+
+
+class SubmissionObserved(Exception):
+    pass
+
+
+class FormRun(WapNavigation):
+    # Use the proved keypad and renderer observers, with our own bounded machine session.
+    compact_link = LinkNavigation.compact_link
+    anchor_url = LinkNavigation.anchor_url
+    link_position = LinkNavigation.link_position
+
+    def __init__(self, machine, work, directory, row, case, budget):
+        self.m, self.work, self.budget = machine, work, budget
+        self.args = SimpleNamespace(out=directory)
+        self.state = {"quanta": 0}
+        self.trace = None
+        self.events = []
+        self.bind_navigation(row, (FIXTURES / f"{case}.XHTML").read_bytes())
+        self.bind_ui()
+        self.screenshot_step = len(row["lcd"])
+        for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
+            machine.uc.hook_add(UC_HOOK_CODE, self.observe_form, begin=address, end=address)
+
+    def step(self, stage, typing=None):
+        self.budget.check(stage, self.m)
+        stop = self.m.run(1, quantum=self.work[0], device_ticks=self.work[1])
+        self.state["quanta"] += 1
+        if typing is not None:
+            stop = typing.after_run(stop)
+        if stop == "forms-submitted":
+            raise SubmissionObserved
+        if stop != "budget_exhausted":
+            raise RuntimeError(f"{stage} stopped with {stop} at PC {self.m.cpu.reg(15):08X}")
+
+    def wait_loaded(self):
+        target = ROOT + self.row["case"] + ".XHTML"
+
+        def outcome():
+            result = classify(self.row, target)
+            if result == "rejected" or self.row.get("matched_browser_paint"):
+                return result
+            return None
+
+        result = self.wait("target document paint or rejection", outcome, sample=32)
+        self.capture("loaded")
+        return result
+
+    def load_hub(self):
+        self.open_wap()
+        self.open_homepage()
+        self.open_browser_editor()
+        self.enter_address()
+        self.submit_address()
+        if self.wait_loaded() == "rejected":
+            raise ValueError("The stored hub page was rejected")
+
+    def document_tags(self):
+        doc = self.browser_document()
+        if doc is None:
+            return None, []
+        pointer = BROWSER_VIEWS + 612 * doc["index"]
+        table, count, selected = unpack("<Ihh", self.ram(pointer, 8))
+        extent = self.browser_allocation(table, count * 4) if 0 < count <= 1024 else None
+        if extent is None:
+            return None, []
+        tags = []
+        for index, (handle,) in enumerate(iter_unpack("<I", self.ram(extent[0], count * 4))):
+            if tag := self.browser_allocation(handle, 32):
+                data = self.ram(tag[0], 32)
+                if data[0] in CONTROL_KINDS:
+                    tags.append(dict(index=index, kind=data[0], control=CONTROL_KINDS[data[0]],
+                                     locator=f"0x{unpack_from('<I', data, 28)[0]:08X}",
+                                     focusable_flag=bool(data[12] & 1)))
+        return selected, tags
+
+    def focus_index(self, wanted):
+        for _ in range(FOCUS_STEPS):
+            selected, _ = self.document_tags()
+            if selected == wanted:
+                return
+            if selected is None:
+                break
+            self.press("down" if selected < wanted else "up")
+        raise TimeLimit(f"Native focus did not reach element {wanted}")
+
+    def follow_hub(self):
+        self.capture("from-hub")
+        position = self.link_position()
+        if position is None:
+            raise ValueError("The ready document does not have the requested native hub link")
+        self.focus_index(position[1])
+        self.capture("hub-link-selected")
+        self.submitting = True
+        self.press("select")
+        # Only try the browser's other activation binding if Select did not
+        # enter a handler, request the target, or move the focused anchor.
+        for _ in range(512):
+            if self.row["opens"] or self.row["browser_urls"] or self.events:
+                break
+            self.step("hub activation")
+        else:
+            current = self.link_position()
+            if current and current[0] == current[1] == position[1]:
+                self.press("left_soft")
+        return self.wait_loaded()
+
+    def softkeys(self, stem):
+        lcd = self.m.board.lcd.projection()
+        if not lcd["available"] or (lcd["width"], lcd["height"]) != (128, 160):
+            return {"available": False}
+        name = f"{stem}-softkeys.png"
+        Image.frombytes("RGB", (128, 160), lcd["rgb"]).crop((0, 143, 128, 160)).save(self.args.out / name)
+        label = "Confirm" if editor_confirm_visible(lcd) else None
+        for candidate, checksum in (("Edit", ADDRESS_EDIT_SOFTKEY_SHA256),
+                                    ("End", ADDRESS_END_SOFTKEY_SHA256),
+                                    ("Select", ADDRESS_SELECT_SOFTKEY_SHA256)):
+            if softkey_matches(lcd, 0, 56, checksum):
+                label = candidate
+                break
+        return dict(available=True, left_label=label, right_label=None, image=name)
+
+    def focus_scan(self):
+        initial, tags = self.document_tags()
+        if initial is None:
+            raise ValueError("No foreground document tag table after load")
+        indexed = {tag["index"]: tag | {"focus": []} for tag in tags}
+        for key in ("initial", "down", "up"):
+            visited = set()
+            for _ in range(1 if key == "initial" else FOCUS_STEPS):
+                if key != "initial":
+                    self.press(key)
+                selected, _ = self.document_tags()
+                if selected is None or selected in visited:
+                    break
+                visited.add(selected)
+                if selected in indexed:
+                    tag = indexed[selected]
+                    tag["focus"].append(key)
+                    if "frame" not in tag:
+                        self.capture(f"focus-{selected}")
+                        tag["frame"] = self.row["lcd"][f"focus-{selected}"]
+                        tag["softkeys"] = self.softkeys(f"focus-{selected}")
+                        save_state(self.m, self.args.out / f"focus-{selected}.ppst")
+        return list(indexed.values())
+
+    def editor_content(self):
+        target = focused_text_target(self.m)
+        if target is None or target.get("read_only"):
+            return None
+        if target["kind"] == "native_browser":
+            return bytes(target["content"]).hex()
+        return self.ram(target["buffer"], target["count"]).hex()
+
+    def type_probe(self):
+        before = self.editor_content()
+        if before is None:
+            return {"status": "NO EDITOR"}
+        typing = NativeTextInput(self.m)
+        try:
+            typing.set_enabled(True)
+            admission = typing.queue_text("a")
+            for _ in range(1024):
+                if not (typing.pending or typing.busy or typing.browser_outstanding is not None):
+                    break
+                self.step("native text input", typing)
+            else:
+                if typing.busy:
+                    raise TimeLimit("Native text input did not return to its owner")
+                return dict(status="PENDING", input="a", counts=dict(typing.counts))
+            after = self.editor_content()
+            return dict(status="CHANGED" if after is not None and after != before else "UNCHANGED",
+                        input="a", before_hex=before, after_hex=after,
+                        rejected=admission["rejected"], counts=dict(typing.counts))
+        finally:
+            typing.close(disposing=typing.busy)
+
+    def probe_control(self, tag):
+        index = tag["index"]
+        before, view, editor = self.frame(), self.view_id(), self.editor_content()
+        self.press("select")
+        self.capture(f"select-{index}")
+        after = self.row["lcd"][f"select-{index}"]
+        changed_view = self.view_id() != view
+        changed_frame = before.get("sha256") != after.get("sha256")
+        events = list(self.events)
+        if self.editor_content() is not None and ("text" in events or editor != self.editor_content()):
+            outcome = "editor"
+        elif "toggle" in events:
+            outcome = "toggle"
+        elif "browser-popup" in events and changed_frame:
+            outcome = "browser popup"
+        elif changed_view or changed_frame:
+            outcome = "changed view" if changed_view else "changed frame"
+        else:
+            outcome = "nothing visible"
+        entries = []
+        if tag["kind"] == 0x1C and changed_view and outcome != "editor":
+            # Preserve projected labels and categories when an unexpected
+            # selector appears. Raw frames allow transcription of unknown labels.
+            seen = set()
+            for number in range(12):
+                frame = self.saved_frame(f"selector-{index}-{number}")
+                if frame.get("sha256") in seen or self.view_id() == view:
+                    break
+                seen.add(frame.get("sha256"))
+                entries.append(frame)
+                self.press("down")
+        typed = self.type_probe() if outcome == "editor" else {"status": "NO EDITOR"}
+        if outcome == "editor":
+            self.capture(f"typed-{index}")
+        self.press("back")
+        self.capture(f"back-{index}")
+        return dict(outcome=outcome, native_events=events, select_frame=after, typing=typed,
+                    selector_frames=entries, selector_entries_status="READ FRAME LABELS" if entries else None,
+                    back_frame=self.row["lcd"][f"back-{index}"])
+
+    def handle_bytes(self, handle, maximum):
+        if extent := self.browser_allocation(handle, 0):
+            pointer, size = extent
+            return size, self.ram(pointer, min(size, maximum)) if size else b""
+        return (None if handle else 0), b""
+
+    def url(self, handle):
+        _, value = self.handle_bytes(handle, 2048)
+        return value.split(b"\0", 1)[0].decode("ascii", "replace")
+
+    def request(self, code, url, headers, body):
+        size, raw = self.handle_bytes(body, 256)
+        header_size, entries = self.handle_bytes(headers, 8192)
+        fields = []
+        if len(entries) >= 8:
+            count = unpack_from("<I", entries)[0]
+            for offset in range(8, min(8 + 12 * count, len(entries) - 11), 12):
+                field_code, handle = entries[offset], unpack_from("<I", entries, offset + 8)[0]
+                _, value = self.handle_bytes(handle, 512)
+                fields.append(dict(code=f"0x{field_code:02X}", name=HEADER_NAMES.get(field_code),
+                                   value=value.rstrip(b"\0").decode("latin-1")))
+        return dict(method={0: "GET", 1: "POST"}.get(code), method_code=code, url=url,
+                    headers=fields, headers_length=header_size, body_length=size,
+                    body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
+
+    def observe_form(self, uc, address, _width, _data):
+        if address in ACTIVATIONS:
+            self.events.append(ACTIVATIONS[address])
+        if self.trace is None:
+            return
+        cpu = self.m.cpu
+        destination = "file:" + ROOT + "F0.XHTML" if self.row["case"] == "F7" else ACTION
+        if address in (FORM_ACTION, BUILD_FAILED):
+            self.trace.setdefault("action_sites", []).append(f"0x{address:08X}")
+            return
+        if address == COLLECT_PAIR:
+            size, value = self.handle_bytes(cpu.reg(0), 256)
+            self.trace.setdefault("pairs", []).append(dict(
+                name=self.url(cpu.reg(1)), value_length=size, value_first_256_hex=value.hex(),
+                file_kind=bool(self.word(cpu.reg(13)))))
+        elif address == STAGED:
+            descriptor = cpu.reg(2)
+            url = self.url(self.word(descriptor + 4))
+            if url.split("?", 1)[0].casefold() == destination.casefold():
+                method = self.ram(descriptor + 0x18, 1)[0]
+                self.trace["staged"] = self.request(method, url, self.word(descriptor + 8),
+                                                     self.word(descriptor + 0x14))
+        elif address == LOCAL and self.row["case"] == "F7":
+            url = self.url(cpu.reg(0))
+            if "F0.XHTML" in url.upper():
+                self.trace.setdefault("lookup_urls", []).append(url)
+        elif address == NETWORK and self.url(cpu.reg(2)).split("?", 1)[0].casefold() == destination.casefold():
+            self.trace["network"] = self.request(cpu.reg(1), self.url(cpu.reg(2)), cpu.reg(3),
+                                                  self.word(cpu.reg(13)))
+            self.m.pending = ("stop", "forms-submitted")
+            uc.emu_stop()
+
+    def submit(self, index, trace):
+        self.focus_index(index)
+        self.trace = trace
+        self.submitting = True
+        try:
+            self.press("select")
+            for epoch in range(8192):
+                if trace.get("lookup_urls") and any("/UD/HTML/F0" in path.upper() for path in self.row["opens"]):
+                    trace["status"] = "LOCAL LOOKUP"
+                    break
+                if "0x03EEC370" in trace.get("action_sites", []):
+                    trace["status"] = "BUILD FAILED"
+                    break
+                if epoch == 512 and not trace and self.document_tags()[0] == index:
+                    self.press("left_soft")
+                self.step("form request observation")
+            else:
+                trace["status"] = "STAGED ONLY" if "staged" in trace else "NO TRACE"
+        except SubmissionObserved:
+            trace["status"] = "NETWORK ENTRY"
+        finally:
+            self.trace = None
+            if self.row["case"] == "F7":
+                trace["file_opens"] = list(self.row["opens"])
+            self.capture(f"after-submit-{len(self.row['lcd'])}")
+
+
+def import_state(machine, transfer, directory, receipt, active, completed=None):
+    # Alternate files so an interrupted state write cannot replace the state
+    # named by the last complete journal. A bridge snapshot also needs its host half.
+    current = receipt.get("snapshot")
+    name = "imports-1.ppst" if current == "imports-0.ppst" else "imports-0.ppst"
+    path = directory / name
+    if transfer.busy:
+        if transfer._handoff is not None or machine.pending is not None:
+            return
+        host = save_bridge(transfer, path)
+    else:
+        save_state(machine, path)
+        host = None
+    imports = receipt["imports"] if completed is None else [*receipt["imports"], completed]
+    updated = receipt | dict(snapshot=name, snapshot_sha256=digest(path.read_bytes()),
+                             active=active, host=host, imports=imports)
+    atomic_json(directory / "preparation.json", updated)
+    receipt.update(updated)
+
+
+def import_fixtures(machine, work, directory, manifest, receipt, budget):
+    inputs = tuple(manifest)
+    if not receipt["imports"] and not receipt.get("active") and (
+            queue_state(machine) != (0, 5) or machine.flash.pending):
+        raise ValueError("Start with a settled Home checkpoint with queue 0 and reclaim state 5")
+    transfer = file_transfer.NativeFileTransfer(machine)
+    try:
+        for name in inputs[len(receipt["imports"]):]:
+            path = FIXTURES / name
+            if receipt.get("active"):
+                if receipt["active"] != name:
+                    raise ValueError("Interrupted bridge fixture does not match the import order")
+                restore_bridge(transfer, receipt["host"], path.read_bytes())
+                first_nor = receipt["active_first_nor"]
+            else:
+                first_nor = machine.flash.completed_operations
+                receipt["active_first_nor"] = first_nor
+                transfer.request(path)
+                import_state(machine, transfer, directory, receipt, name)
+            print(f"[L3 preparation] Importing {name}", flush=True)
+            try:
+                while transfer.busy:
+                    budget.check(f"import {name}", machine,
+                                 lambda: import_state(machine, transfer, directory, receipt, name))
+                    stop = transfer.after_run(machine.run(1, quantum=work[0], device_ticks=work[1]))
+                    if stop != "budget_exhausted":
+                        raise RuntimeError(f"Typed bridge stopped while importing {name}: {stop}")
+            except (TimeLimit, KeyboardInterrupt):
+                import_state(machine, transfer, directory, receipt, name)
+                raise
+            result = transfer.last_result
+            if (not result or result["status"] != "PASS" or result["path"] != ROOT + name
+                    or result["sha256"] != manifest[name] or result["verified"] != result["size"]
+                    or not result["durable"] or machine.flash.pending is not None):
+                raise ValueError(f"Typed bridge did not verify {name}: {result}")
+            completed = result | {"nor_operations": machine.flash.completed_operations - first_nor}
+            import_state(machine, transfer, directory, receipt, None, completed=completed)
+    finally:
+        transfer.close()
+
+
+def prepare(args, profile, work, firmware_bytes, manifest, budget):
+    directory = args.out
+    journal_path = directory / "preparation.json"
+    receipt = read_object(journal_path, dict(status="PREPARING", imports=[]))
+    ready = directory / "fixtures-ready.ppst"
+    if receipt["status"] == "READY":
+        if digest(ready.read_bytes()) != receipt["ready_sha256"]:
+            raise ValueError("The fixtures-ready checkpoint differs from its receipt")
+        return ready
+    if receipt["status"] == "STALLED":
+        return None
+    source = args.checkpoint
+    if name := receipt.get("snapshot"):
+        if name not in ("imports-0.ppst", "imports-1.ppst"):
+            raise ValueError("Unexpected import checkpoint name")
+        source = directory / name
+        if digest(source.read_bytes()) != receipt["snapshot_sha256"]:
+            raise ValueError("The import checkpoint differs from its receipt")
+    else:
+        # Refuse to confuse a pre-existing file with one this campaign imported.
+        _, inventory = volume_inventory(snapshot_bank(firmware_bytes, source))
+        if any(ROOT + name in inventory["files"] for name in manifest):
+            raise ValueError("The seed already contains a form fixture")
+    receipt["status"] = "PREPARING"
+    try:
+        with restored(args.firmware, profile, source, directory, writable=True) as machine:
+            import_fixtures(machine, work, directory, manifest, receipt, budget)
+            baseline = machine.flash.completed_operations
+            hub = new_row(HUB)
+            try:
+                FormRun(machine, work, directory, hub, HUB, budget).load_hub()
+            finally:
+                hub["nor_operations"] = machine.flash.completed_operations - baseline
+                atomic_json(directory / "hub-results.json", hub)
+            save_state(machine, ready)
+            _, inventory = volume_inventory(snapshot_bank(firmware_bytes, ready))
+            for name, checksum in manifest.items():
+                if inventory["files"].get(ROOT + name, {}).get("sha256") != checksum:
+                    raise ValueError(f"The ready checkpoint did not retain the exact {name} bytes")
+            atomic_json(ready.with_suffix(".json"), dict(profile=profile.snapshot()))
+            receipt.update(status="READY", ready_sha256=digest(ready.read_bytes()))
+    except KeyboardInterrupt:
+        receipt.update(status="PAUSED", diagnostic="Interrupted at the last saved import or hub stage")
+        raise
+    except OBSERVED_ERRORS as error:
+        receipt.update(status="STALLED", diagnostic=str(error))
+        print(f"[L3 preparation] STALLED · {error}", flush=True)
+    finally:
+        atomic_json(journal_path, receipt)
+    return ready if receipt["status"] == "READY" else None
+
+
+def confirm_typed_value(session):
+    session.press("select")
+    typed = session.type_probe()
+    session.capture("before-typed-submit")
+    if typed["status"] == "CHANGED" and session.view_id() == 1:
+        # The inline editor's native activation toggles input mode. Back may
+        # cancel the value or leave the document, so use the same Select again.
+        session.press("select")
+    elif typed["status"] == "CHANGED":
+        session.press("left_soft")
+    return typed
+
+
+def run_case(args, profile, work, source, case, budget):
+    directory = args.out / case
+    result_path = directory / "results.json"
+    row = read_object(result_path, new_row(case))
+    if row.get("status") in ("COMPLETE", "REJECTED", "STALLED"):
+        return row["status"]
+    loaded = directory / "loaded.ppst"
+    row["status"] = "RUNNING"
+    row.pop("diagnostic", None)
+    try:
+        if "loaded_sha256" not in row:
+            # An interrupted navigation starts again from the same hub. Its
+            # partial trace cannot prove the new run reached the document.
+            row = new_row(case) | {"status": "RUNNING"}
+            with restored(args.firmware, profile, source, directory) as machine:
+                start_ops, start_epoch = machine.flash.completed_operations, machine.quanta
+                try:
+                    outcome = FormRun(machine, work, directory, row, case, budget).follow_hub()
+                finally:
+                    row["navigation"] = dict(route="native hub link", url=row["url"],
+                                             nor_operations=machine.flash.completed_operations - start_ops,
+                                             epochs=machine.quanta - start_epoch)
+                if outcome == "rejected":
+                    row["status"] = "REJECTED"
+                    return row["status"]
+                save_state(machine, loaded)
+                row["loaded_sha256"] = digest(loaded.read_bytes())
+                atomic_json(result_path, row)
+        if args.smoke and case == "F2":
+            row["status"] = "LOADED"
+            return row["status"]
+        if digest(loaded.read_bytes()) != row["loaded_sha256"]:
+            raise ValueError("The loaded form checkpoint differs from its receipt")
+        if "controls" not in row:
+            with restored(args.firmware, profile, loaded, directory) as machine:
+                row["controls"] = FormRun(machine, work, directory, row, case, budget).focus_scan()
+            atomic_json(result_path, row)
+        for tag in row["controls"]:
+            if not tag["focus"] or tag["kind"] == 0x23 or "interaction" in tag:
+                continue
+            with restored(args.firmware, profile, directory / f"focus-{tag['index']}.ppst", directory) as machine:
+                tag["interaction"] = FormRun(machine, work, directory, row, case, budget).probe_control(tag)
+            atomic_json(result_path, row)
+        submissions = row.setdefault("submission", {})
+        submit = next((tag for tag in row["controls"] if tag["kind"] == 0x23 and tag["focus"]), None)
+        if submit is None:
+            submissions["default"] = {"status": "SUBMIT NOT OBSERVED"}
+        elif not submissions.get("default", {}).get("status"):
+            with restored(args.firmware, profile, directory / f"focus-{submit['index']}.ppst", directory) as machine:
+                session = FormRun(machine, work, directory, row, case, budget)
+                session.capture("before-default-submit")
+                session.submit(submit["index"], submissions.setdefault("default", {}))
+            atomic_json(result_path, row)
+        # In each file fixture the file-like element is the first text tag.
+        # Require a witnessed character change during its independent probe.
+        control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
+        typed = submissions.setdefault("typed", {})
+        if not typed.get("status"):
+            if case == "F0" or submit is None or not control or (
+                    control.get("interaction", {}).get("typing", {}).get("status") != "CHANGED"):
+                typed["status"] = "SKIPPED"
+            else:
+                with restored(args.firmware, profile, directory / f"focus-{control['index']}.ppst", directory) as machine:
+                    session = FormRun(machine, work, directory, row, case, budget)
+                    typed["input"] = confirm_typed_value(session)
+                    if typed["input"]["status"] == "CHANGED" and session.browser_document():
+                        session.submit(submit["index"], typed)
+                    else:
+                        typed["status"] = "VALUE NOT CONFIRMED"
+        row["status"] = "COMPLETE"
+    except KeyboardInterrupt:
+        row.update(status="PAUSED", diagnostic="Interrupted at the last completed case stage")
+        raise
+    except OBSERVED_ERRORS as error:
+        row.update(status="STALLED", diagnostic=str(error))
+    finally:
+        atomic_json(result_path, row)
+    return row["status"]
+
+
+def run_campaign(args, cases, manifest, plan):
+    args.out, args.checkpoint, args.firmware = (args.out.resolve(), args.checkpoint.resolve(), args.firmware.resolve())
+    if args.checkpoint.suffix.lower() != ".ppst":
+        raise ValueError("The seed must be a .ppst checkpoint")
+    if args.out == args.checkpoint.parent or args.out in args.checkpoint.parents:
+        raise ValueError("Use a disposable output directory outside the seed checkpoint tree")
+    firmware_bytes = args.firmware.read_bytes()
+    validate_image(firmware_bytes)
+    profile_path = args.checkpoint.with_suffix(".json")
+    profile, work = l3_profile(profile_path)
+    identity = dict(firmware_sha256=digest(firmware_bytes), seed_sha256=digest(args.checkpoint.read_bytes()),
+                    seed_profile_sha256=digest(profile_path.read_bytes()), fixtures_sha256=manifest)
+    args.out.mkdir(parents=True, exist_ok=True)
+    with campaign_lock(args.out):
+        recorded = read_object(args.out / "plan.json", {})
+        if recorded and recorded["identity"] != identity:
+            raise ValueError("The firmware, seed checkpoint, profile or fixtures differ from the saved campaign")
+        atomic_json(args.out / "plan.json", plan | dict(identity=identity, case_order=CASES))
+        print(f"[L3] {plan['network']}", flush=True)
+        try:
+            budget = Budget(args.out / "budget.json", "preparation", PREP_SECONDS)
+            try:
+                ready = prepare(args, profile, work, firmware_bytes, manifest, budget)
+            finally:
+                budget.save()
+            if ready is None:
+                return 2
+            if args.prepare_only:
+                return 0
+            for case in (("F0", "F2") if args.smoke else cases):
+                budget = Budget(args.out / "budget.json", case, CASE_SECONDS)
+                previous = read_object(args.out / case / "results.json", {}).get("status")
+                try:
+                    status = run_case(args, profile, work, ready, case, budget)
+                finally:
+                    budget.save()
+                print(f"[L3 {case}] {status}", flush=True)
+                if status == "STALLED" and previous != "STALLED":
+                    return 2
+            return 0
+        except KeyboardInterrupt:
+            return 130
+        finally:
+            write_report(args.out)

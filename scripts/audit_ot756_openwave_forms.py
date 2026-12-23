@@ -1,13 +1,26 @@
-"""Verify the ROM anchors for the stock OT-756 Openwave form paths."""
+"""Prepare, plan, run and report the stock L3 OT-756 Openwave form campaign."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import struct
+import sys
 
 from inspect_ot756_openwave_routes import BUILTIN_MIME_TABLE, ROM_BASE, mime_tables
 from ot756.firmware import validate_image
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "openwave-forms"
+CASES = ("F0", "F2", "F3", "F4", "F5", "F6", "F7")
+DEFAULT_CASES = CASES[:5]
+HUB = "FHUB"
+ROOT = "/UD/HTML/"
+ACTION = "http://example.invalid/upload/"
+CASE_SECONDS = 480
+PREP_SECONDS = 32 * 60
+CAMPAIGN_SECONDS = 90 * 60
 
 
 MIME_ROWS = {
@@ -120,18 +133,117 @@ def audit(image):
     }
 
 
-def main():
+def fixture_manifest():
+    lines = (FIXTURES / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+    manifest = {name: checksum for checksum, name in map(str.split, lines)}
+    if list(manifest) != [f"{case}.XHTML" for case in (*CASES, HUB)]:
+        raise ValueError("The fixture manifest does not list the seven cases and hub in order")
+    for name, checksum in manifest.items():
+        data = (FIXTURES / name).read_bytes()
+        if not data.isascii() or sha256(data).hexdigest() != checksum:
+            raise ValueError(f"The bytes of {name} differ from SHA256SUMS")
+    return manifest
+
+
+def write_fixtures(directory):
+    manifest = fixture_manifest()
+    directory.mkdir(parents=True, exist_ok=True)
+    files = {name: (FIXTURES / name).read_bytes() for name in (*manifest, "SHA256SUMS")}
+    for name, data in files.items():
+        target = directory / name
+        if target.exists() and target.read_bytes() != data:
+            raise ValueError(f"Different fixture already exists at {target}")
+    for name, data in files.items():
+        target = directory / name
+        if not target.exists():
+            target.write_bytes(data)
+    return manifest
+
+
+def campaign_plan(cases, manifest):
+    # Stage S measured 1,329 operations and 167.568 s for one typed XHTML.
+    # The optimistic rate here is the L3 38 ms estimate, with UI time separate.
+    imports = len(manifest)
+    minimum_import = round(imports * 1300 * 0.038)
+    reference_import = round(imports * 167.568)
+    estimate = minimum_import + 120 + 180 + 90
+    return dict(
+        lineage="L3", epoch_policy="runtime-default", fast_nor=False,
+        preparation=dict(fixtures=imports, estimated_import_nor=[imports * 1300, imports * 1500],
+                         estimated_import_seconds=[minimum_import, reference_import],
+                         browser_hub_allowance_seconds=360, cap_seconds=PREP_SECONDS,
+                         ready="fixtures-ready.ppst"),
+        cases=[dict(id=case, url="file:" + ROOT + case + ".XHTML", route="native hub link",
+                    cold_imports=0, cap_seconds=CASE_SECONDS, optional=case not in DEFAULT_CASES,
+                    submission=("local GET; query may be stripped before lookup" if case == "F7"
+                                else "staged descriptor and network handoff")) for case in cases],
+        smoke=dict(cases=["F0", "F2 load"], budget_seconds=600,
+                   optimistic_seconds=estimate,
+                   estimates="Optimistic import floor plus hub entry, F0 and F2 load allowances",
+                   within_budget=estimate <= 600),
+        campaign_cap_seconds=CAMPAIGN_SECONDS,
+        network="No OT-756 HTTP/WSP or packet-data bearer emulation found in source or guide evidence",
+        fixtures_sha256=manifest,
+    )
+
+
+def add_selection(parser):
+    parser.add_argument("--case", action="append", choices=CASES, help="Select cases in campaign order")
+    parser.add_argument("--optional", action="store_true", help="Include F6 and F7")
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--plan"]:
+        argv[0] = "plan"
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
-    path = os.environ.get("OT756_FIRMWARE")
-    if not path:
-        parser.error("Set OT756_FIRMWARE to the external firmware image")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("audit", help="Verify the Task K ROM anchors (also the default)")
+    fixtures = commands.add_parser("fixtures", help="Verify or copy the authored fixture bundle")
+    fixtures.add_argument("--out", type=Path, default=FIXTURES)
+    plan = commands.add_parser("plan", help="Print the L3 cases and cost without guest execution")
+    add_selection(plan)
+    run = commands.add_parser("run", help="Prepare or resume a campaign from an external Home checkpoint")
+    run.add_argument("--checkpoint", required=True, type=Path, help="Settled OT-756 .ppst with sibling profile JSON")
+    run.add_argument("--out", required=True, type=Path, help="Disposable campaign output directory")
+    run.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    run.add_argument("--smoke", action="store_true", help="Run F0 and stop F2 after loading")
+    run.add_argument("--prepare-only", action="store_true", help="Stop after saving the fixtures-ready checkpoint")
+    add_selection(run)
+    report = commands.add_parser("report", help="Render the campaign ledger from saved receipts")
+    report.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args(argv)
     try:
-        result = audit(Path(path).read_bytes())
+        if args.command == "fixtures":
+            result = write_fixtures(args.out)
+        elif args.command in ("run", "plan"):
+            requested = args.case or (CASES if args.optional else DEFAULT_CASES)
+            cases = tuple(case for case in CASES if case in requested)
+            manifest = fixture_manifest()
+            result = campaign_plan(cases, manifest)
+            if args.command == "run":
+                if args.firmware is None:
+                    raise ValueError("Supply --firmware or set OT756_FIRMWARE")
+                if args.smoke and (args.case or args.optional or args.prepare_only):
+                    raise ValueError("Use --smoke by itself for case selection")
+                from ot756_campaign.openwave_forms import run_campaign
+
+                return run_campaign(args, cases, manifest, result)
+        elif args.command == "report":
+            from ot756_campaign.openwave_forms_report import write_report
+
+            print(write_report(args.out), end="")
+            return 0
+        else:
+            path = os.environ.get("OT756_FIRMWARE")
+            if not path:
+                raise ValueError("Set OT756_FIRMWARE to the external firmware image")
+            result = audit(Path(path).read_bytes())
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

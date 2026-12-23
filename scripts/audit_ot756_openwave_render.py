@@ -43,6 +43,10 @@ class Navigation(Audit):
         super().__init__(options)
         if self.policy_receipt()["lineage"] != "L3":
             raise ValueError("Navigation requires the stock L3 scheduler")
+        self.bind_navigation(row, expected)
+
+    def bind_navigation(self, row, expected):
+        """Bind read-only navigation tracing to the already-restored machine."""
         self.row = row
         self.expected = expected
         self.parser_frames = {}

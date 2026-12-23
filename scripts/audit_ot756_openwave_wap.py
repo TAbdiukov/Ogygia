@@ -224,6 +224,9 @@ def validate_editor_checkpoint(directory, firmware, handoff, archive):
 class WapNavigation(Navigation):
     def __init__(self, options, row, expected):
         super().__init__(options, row, expected)
+        self.bind_ui()
+
+    def bind_ui(self):
         self.screenshot_step = 0
         self.submitting = False
         self.contact_events = set()

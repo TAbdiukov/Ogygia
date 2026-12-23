@@ -109,6 +109,8 @@ python scripts/audit_ot756_openwave_forms.py
 
 The original fixture markup and pre-run probabilities are recorded with the campaign. [Task L fixtures and predictions](../../../scripts/ot756_campaign/forms_predictions.md)
 
+See the [L3 campaign ledger and launcher](openwave-forms-l3.md) for the expanded fixture set and execution budget.
+
 ## Three cheapest observations
 
 1. **L3 from the first loaded page.** Open `FP.XHTML`, save the first LCD frame, then focus and activate the field and companion button separately. Record the focus order, soft-key text and whether a new screen appears. Save a headless checkpoint before submitting.

@@ -1,0 +1,10 @@
+<html><head><title>F5 Desktop form</title>
+<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">
+<script type="text/javascript" src="/forms-probe.js"></script></head>
+<body><table><tr><td>
+<form action="http://example.invalid/upload/" method="post" name="theuploadform" onsubmit="return formProbe()" enctype="multipart/form-data">
+File <input type="file" name="filename" id="probe-file" class="file" tabindex="1">
+<input type="submit" value="Upload" tabindex="3">
+<input type="hidden" name="upload_params" value="fixture">
+<input type="hidden" name="MAX_FILE_SIZE" value="4096">
+</form></td></tr></table></body></html>
