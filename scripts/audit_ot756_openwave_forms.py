@@ -60,6 +60,8 @@ STRINGS = {
 CALLS = {
     0x03F5A760: 0x03F5A12C,  # File field constructor
     0x03F5A7A4: 0x03F5A12C,  # File button constructor
+    0x03EB9506: 0x03EA892C,  # File button value attribute
+    0x03EB9512: 0x03EA892C,  # File button accept attribute
     0x03EB959A: 0x03E75124,  # File button device hook
     0x03F58AC0: 0x03E75124,  # device:picker device hook
     0x03F58442: 0x03E75120,  # Picker result query
@@ -68,7 +70,10 @@ CALLS = {
     0x03EFC288: 0x03EEBED0,  # Action, method and enctype
     0x03EFC2E2: 0x03EEC1FC,  # Build form body
     0x03EEC35E: 0x03F48090,  # Encode one form field
+    0x03F48134: 0x03F06C9C,  # URL-decode the file value
     0x03F481FA: 0x03EF121C,  # Read nonempty file value
+    0x03EF1268: 0x03EF12CC,  # File URI lookup
+    0x03EF128E: 0x03EF1194,  # Alternate local lookup
     0x03F4821A: 0x03ED2D54,  # Append file part
     0x03F4825A: 0x03ED2D54,  # Append text part
     0x03EEC3A8: 0x03ED2DB0,  # Finalize multipart
@@ -217,6 +222,11 @@ def main(argv=None):
     add_selection(run)
     report = commands.add_parser("report", help="Render the campaign ledger from saved receipts")
     report.add_argument("--out", required=True, type=Path)
+    trace = commands.add_parser("trace", help="Trace native calls from saved L3 form checkpoints")
+    trace.add_argument("--out", required=True, type=Path, help="Existing campaign output directory")
+    trace.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    trace.add_argument("--case", action="append", choices=CASES[1:], help="Select cases in campaign order (default F2)")
+    trace.add_argument("--seconds", type=int, default=45, help="Wall cap per button or path probe")
     args = parser.parse_args(argv)
     try:
         if args.command == "fixtures":
@@ -239,6 +249,13 @@ def main(argv=None):
 
             print(write_report(args.out), end="")
             return 0
+        elif args.command == "trace":
+            if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
+                raise ValueError(f"Supply the firmware and a trace cap between 1 and {CASE_SECONDS} seconds")
+            from ot756_campaign.openwave_forms import trace_saved_cases
+
+            cases = tuple(case for case in CASES if case in (args.case or ("F2",)))
+            return trace_saved_cases(args.out, args.firmware, cases, fixture_manifest(), args.seconds)
         else:
             path = os.environ.get("OT756_FIRMWARE")
             if not path:

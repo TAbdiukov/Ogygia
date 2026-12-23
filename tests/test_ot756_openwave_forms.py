@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.ot756_campaign import openwave_forms as forms
+from scripts.ot756_campaign.openwave_forms_trace import decoded_arguments
 from scripts.ot756_campaign.openwave_hub import dispatch_idle
 
 
@@ -189,6 +190,19 @@ def test_multipart_file_lookup_does_not_end_submission_trace():
     probe.submit(6, trace)
     assert trace["status"] == "NETWORK ENTRY"
     assert trace["file_opens"] == [forms.UPLOAD_PATH]
+
+
+def test_native_picker_and_loader_arguments_use_their_distinct_representations():
+    strings = {10: "4", 20: "image/*", 30: "default.txt"}
+    session = SimpleNamespace(read_string=strings.get, url=lambda handle: {55: forms.UPLOAD_URL}[handle])
+
+    assert decoded_arguments(session, 0x03E75124, [10, 20, 30, 0], ()) == {
+        "field_identifier": "4", "accept": "image/*", "value_attribute": "default.txt",
+    }
+    assert decoded_arguments(session, 0x03E75124, [10, 0, 0, 0], ())["accept"] is None
+    assert decoded_arguments(session, 0x03EF121C, [55, 11, 12, 13], (14,)) == {
+        "uri": forms.UPLOAD_URL, "body_out": 11, "mime_out": 12, "auxiliary_out": 13, "flag_out": 14,
+    }
 
 
 @pytest.mark.parametrize("opened, expected", [

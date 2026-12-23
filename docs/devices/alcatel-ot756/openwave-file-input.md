@@ -113,6 +113,10 @@ See the [L3 campaign ledger and launcher](openwave-forms-l3.md) for the expanded
 
 **Confirmed in L3.** F2, F4 and F5 render a field and a separate `Перейти...` button backed by the same compiled element. F3 renders a field alone. **Unknown in L3.** Button activation and upload contents remain unobserved in these captures. The stock picker return and the file-processing branches above are static observations. [L3 control evidence](openwave-forms-l3.md)
 
+**Confirmed in ROM.** At `0x03EB959A`, the picker stub receives three C-string pointers. R0 is a decimal field identifier, R1 is the `accept` attribute, and R2 is the markup's `value` attribute. These arguments come from the compiled widget. The submission path separately collects the edited field value, tests file kind `f` at `0x03F48104`, URL-decodes it at `0x03F48134`, and calls the local loader from `0x03F481FA`. At `0x03EF121C`, R0 is the URI handle, R1–R3 are output slots, and `[SP]` supplies the output flag pointer. For a `file:` URI, `0x03EF12CC` passes the suffix after `file:` to local lookup. On success the builder adds the file bytes at `0x03F4821A`.
+
+Use `file:/UD/HTML/F0.XHTML` in the text element for the multipart path probe. The absolute `file:/UD/HTML/…` form has prior L3 lookup evidence. Bare paths and `file://` authority spellings require separate tests. F3 gives a text-only comparison, while F6 and F7 exercise URLencoded and GET paths. [Running native call traces](openwave-forms-l3.md#native-call-traces)
+
 ## Three cheapest observations
 
 1. **L3 from the first loaded page.** Open `FP.XHTML`, save the first LCD frame, then focus and activate the field and companion button separately. Record the focus order, soft-key text and whether a new screen appears. Save a headless checkpoint before submitting.

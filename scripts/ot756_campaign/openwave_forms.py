@@ -1,6 +1,6 @@
 """Drive the original Openwave UI and observe form requests in a headless L3 run."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import replace
 import json
@@ -34,6 +34,7 @@ from ot756.text_input import NativeTextInput
 from ot756.text_targets import BROWSER_PRIORITY_QUEUE, BROWSER_VIEWS, focused_text_target
 from ot756_campaign.epoch_policy import lineage, select_epoch_policy
 from ot756_campaign.openwave_forms_report import read_object, write_report
+from ot756_campaign.openwave_forms_trace import DEFERRED_KEY_TIMER, record_native
 from ot756_campaign.openwave_hub import dispatch_idle, request_hub
 from ot756_campaign.receipts import campaign_lock
 from ot756_campaign.receive_campaign import atomic_json, seed_durable_backing
@@ -63,8 +64,6 @@ OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
 CONTROL_PROBE_VERSION = 2
 FOCUS_KEYS = {"up": 0xD2, "down": 0xD3}
-# The native priority pump at 03EC2934 checks this timer before taking a key.
-BROWSER_DEFERRED_KEY_TIMER = 0x03392C8C
 UPLOAD_PATH = ROOT + "F0.XHTML"
 UPLOAD_URL = "file:" + UPLOAD_PATH
 FILE_CASES = {"F2", "F4", "F5", "F6", "F7"}
@@ -84,10 +83,12 @@ class BudgetLimit(TimeLimit):
 class Budget:
     def __init__(self, path, case, limit):
         self.path, self.case, self.limit = path, case, limit
-        self.saved = read_object(path, {})
+        self.saved = read_object(path, {}) if path is not None else {}
         self.started = self.heartbeat = perf_counter()
 
     def save(self):
+        if self.path is None:
+            return
         elapsed = perf_counter() - self.started
         atomic_json(self.path, self.saved | {self.case: self.saved.get(self.case, 0) + elapsed})
 
@@ -360,7 +361,7 @@ class FormRun(WapNavigation):
                     except BudgetLimit:
                         raise
                     except TimeLimit:
-                        timer = self.word(BROWSER_DEFERRED_KEY_TIMER)
+                        timer = self.word(DEFERRED_KEY_TIMER)
                         if timer:
                             queue = self.ram(BROWSER_PRIORITY_QUEUE, 12)
                             count, kind, flags, action = unpack("<H2xHHI", queue)
@@ -895,7 +896,12 @@ def run_case(args, profile, work, source, case, budget):
                     or tag["kind"] == 0x23 or "interaction" in tag):
                 continue
             with restored(args.firmware, profile, directory / f"focus-{tag['index']}.ppst", directory) as machine:
-                tag["interaction"] = FormRun(machine, work, directory, row, case, budget).probe_control(tag)
+                session = FormRun(machine, work, directory, row, case, budget)
+                if tag["kind"] == 0x1C:
+                    with record_native(session, "picker", tag.setdefault("native_trace", {})):
+                        tag["interaction"] = session.probe_control(tag)
+                else:
+                    tag["interaction"] = session.probe_control(tag)
             atomic_json(result_path, row)
         submissions = row.setdefault("submission", {})
         submit = next((tag for tag in row["controls"] if tag["kind"] == 0x23 and tag["focus"]), None)
@@ -925,11 +931,14 @@ def run_case(args, profile, work, source, case, budget):
                     trace["path_probe"] = value
                 with restored(args.firmware, profile, directory / f"focus-{control['index']}.ppst", directory) as machine:
                     session = FormRun(machine, work, directory, row, case, budget)
-                    trace["input"] = confirm_typed_value(session, control, value, path_probe=path_probe)
-                    if trace["input"]["status"] == "CHANGED" and session.browser_document():
-                        session.submit(submit["index"], trace)
-                    else:
-                        trace["status"] = "VALUE NOT CONFIRMED"
+                    recording = (record_native(session, "path", trace.setdefault("native_trace", {}))
+                                 if path_probe else nullcontext())
+                    with recording:
+                        trace["input"] = confirm_typed_value(session, control, value, path_probe=path_probe)
+                        if trace["input"]["status"] == "CHANGED" and session.browser_document():
+                            session.submit(submit["index"], trace)
+                        else:
+                            trace["status"] = "VALUE NOT CONFIRMED"
             atomic_json(result_path, row)
         if submit is None:
             diagnostic = ("The native deferred-key timer held the browser focus queue"
@@ -977,7 +986,14 @@ def campaign_output_snapshot(directory):
         if normcase(path.name) in case_names:
             if path.is_symlink() or path.resolve() != path or not path.is_dir():
                 raise ValueError(f"Expected an ordinary case output directory at {path}")
-            files.extend(campaign_output_files(path, {"results.json", "legacy-control-results.json"}, case=True))
+            names = {"results.json", "legacy-control-results.json", "native-trace.json"}
+            files.extend(campaign_output_files(path, names, case=True))
+            for phase in ("picker", "path"):
+                trace_output = path / f"native-trace-{phase}"
+                if trace_output.exists() or trace_output.is_symlink():
+                    if trace_output.is_symlink() or trace_output.resolve() != trace_output or not trace_output.is_dir():
+                        raise ValueError(f"Expected an ordinary trace output directory at {trace_output}")
+                    files.extend(campaign_output_files(trace_output, set()))
     snapshot = {}
     for path in files:
         info = path.stat(follow_symlinks=False)
@@ -996,6 +1012,83 @@ def confirm_clean_run(directory, count):
             return False
         if answer in ("y", "yes"):
             return True
+
+
+def trace_saved_cases(directory, firmware, cases, manifest, seconds):
+    """Replay observations from already loaded cases with separate bounded receipts."""
+    directory, firmware = directory.resolve(), firmware.resolve()
+    image = firmware.read_bytes()
+    validate_image(image)
+    lock_path = directory / ".campaign-running"
+    if lock_path.is_symlink() or lock_path.resolve() != lock_path:
+        raise ValueError(f"Expected a local campaign lock file at {lock_path}")
+    with campaign_lock(directory):
+        campaign_output_snapshot(directory)
+        identity = read_object(directory / "plan.json", {}).get("identity", {})
+        if (identity.get("firmware_sha256") != digest(image) or identity.get("fixtures_sha256") != manifest):
+            raise ValueError("The firmware or fixtures differ from the saved campaign")
+        profile, work = l3_profile(directory / "fixtures-ready.json")
+        for case in cases:
+            target = directory / case
+            previous = read_object(target / "results.json", {})
+            loaded = target / "loaded.ppst"
+            checksum = previous.get("loaded_sha256")
+            if previous.get("case") != case or not checksum or not loaded.is_file() or digest(loaded.read_bytes()) != checksum:
+                raise ValueError(f"{case} needs a loaded checkpoint that matches its receipt")
+            if not stored_fixtures(image, loaded, {"F0.XHTML": manifest["F0.XHTML"]}):
+                raise ValueError(f"{case} checkpoint lacks the fixture at {UPLOAD_PATH}")
+            result = dict(lineage="L3", case=case, firmware_sha256=identity["firmware_sha256"],
+                          loaded_sha256=checksum, path_fixture=dict(uri=UPLOAD_URL, sha256=manifest["F0.XHTML"]),
+                          seconds_per_probe=seconds, probes={})
+            path = target / "native-trace.json"
+            for phase in ("picker", "path"):
+                probe_dir = target / f"native-trace-{phase}"
+                probe = result["probes"].setdefault(phase, {})
+                row = new_row(case)
+                try:
+                    with restored(firmware, profile, loaded, probe_dir) as machine:
+                        session = FormRun(machine, work, probe_dir, row, case, Budget(None, f"{case} {phase}", seconds))
+                        _, tags = session.document_tags()
+                        text_control = file_text_control(tags)
+                        control = text_control
+                        if phase == "picker":
+                            control = next((tag for tag in tags if tag["kind"] == 0x1C and text_control
+                                            and tag["locator"] == text_control["locator"]), None)
+                        elif case == "F3":
+                            control = next((tag for tag in tags if tag["kind"] == 0x1B), None)
+                        probe["tag"] = control
+                        if control is None:
+                            probe["status"] = "CONTROL NOT PRESENT"
+                            continue
+                        with record_native(session, phase, probe.setdefault("native_trace", {})):
+                            probe["stage"] = "focus"
+                            session.focus_index(control["index"])
+                            if phase == "picker":
+                                probe["stage"] = "activate button"
+                                probe["interaction"] = session.probe_control(control)
+                                probe["status"] = ("OBSERVED" if probe["interaction"]["key"]
+                                                   else "ACTIVATION NOT OBSERVED")
+                            else:
+                                probe["stage"] = "enter path"
+                                probe["path_probe"] = UPLOAD_URL
+                                probe["input"] = confirm_typed_value(session, control, UPLOAD_URL, path_probe=True)
+                                submit = next((tag for tag in tags if tag["kind"] == 0x23), None)
+                                if probe["input"]["status"] == "CHANGED" and submit:
+                                    probe["stage"] = "submit path"
+                                    session.submit(submit["index"], probe)
+                                else:
+                                    probe["status"] = "VALUE OR SUBMIT CONTROL NOT CONFIRMED"
+                except OBSERVED_ERRORS as error:
+                    probe.update(status="INCOMPLETE", diagnostic=str(error))
+                except KeyboardInterrupt:
+                    probe["status"] = "PAUSED"
+                    raise
+                finally:
+                    probe.update(contacts=row["contacts"], lcd=row["lcd"], native_opens=row["opens"],
+                                 capture_directory=probe_dir.name)
+                    atomic_json(path, result)
+                print(f"[L3 {case} {phase}] {probe['status']} · {path}", flush=True)
+    return 0
 
 
 def run_campaign(args, cases, manifest, plan):

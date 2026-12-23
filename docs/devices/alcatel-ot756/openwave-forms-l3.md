@@ -49,3 +49,14 @@ Exit 2 reports a cap, stall or incomplete observation. The campaign continues th
 - Hub entry is a harness-supplied URL through the original local request queue. The harness checks the queued URL and the compiler body that backs the foreground view. The retained L3 probe verified the route with the exact C2 archive, through compilation and LCD paint. The campaign uses it to read `/UD/HTML/FHUB.XHTML`. Cases restore `fixtures-ready.ppst` and follow the page's links with the keypad. The earlier stock Go To URL tests hit the scheme rejection before local lookup. [URL editor evidence](openwave-jar-guest-save.md#full-editor-checkpoint-retry)
 - Each case's `results.json` records the route, NOR operations and epochs, native focus witnesses, LCD frames and submission attempts. Soft-key crops carry labels that are still unrecognized. Any observed chooser is recorded in LCD frames for entry and category transcription. Default, `a` and guest-path submissions use separate checkpoints. The path probe enters the existing `file:/UD/HTML/F0.XHTML` in an empty field, includes F3 as a plain-text control, and records native opens and whether the exact F0 bytes appear in the staged or handoff body. `SKIPPED` and `VALUE NOT CONFIRMED` identify missing prerequisites.
 - The request trace gives method code, URL, native header fields, exact body length and up to 256 body bytes in hex. `STAGED ONLY`, `NO TRACE` and `NETWORK ENTRY` identify which boundary was observed. The local F7 case reports native opens and the URL at lookup when available. The output `ledger.md` can be regenerated with `report --out`.
+
+## Native call traces
+
+Replay from a saved `loaded.ppst` to collect the picker and path call arguments. These bounded probes write `F2/native-trace.json` and their own capture folders. They reuse the verified guest files and leave the case results and campaign budgets intact.
+
+```powershell
+$env:PYTHONPATH = 'src'
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py trace --out C:\captures\forms-l3 --case F2 --seconds 45
+```
+
+The receipt lists monitored addresses, hit counts and up to six examples per site. Each example includes the guest epoch, task, PC, LR, SP, R0–R7 and eight stack words, with decoded arguments where the ROM establishes their meaning. Before and after snapshots show focus, scroll position, the deferred timer, and the priority and ordinary queue state. A monitored address with zero hits is an unobserved boundary. The ordinary campaign also includes this trace when it reaches a companion-button or guest-path probe.
