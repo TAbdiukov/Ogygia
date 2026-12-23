@@ -30,9 +30,9 @@ scripts\ot756_campaign\run_forms_l3.bat C:\captures\MIDI_L3\finished.ppst C:\cap
 
 Use the same input and output to resume. `--smoke` is optional. It runs the F0 baseline and stops F2 after loading so you can check the first controls and file page before committing to the full run. Both modes perform the same one-time preparation. A regular run resumes F2 after a smoke run and continues in order. `--prepare-only` stops at `fixtures-ready.ppst`. `--optional` includes F6 and F7.
 
-If the output directory contains generated campaign files, enter `y` to delete those files and restart from the original seed with the selected run flags. Press Enter or enter `n` to keep the files and resume. Unrelated files in the output directory are left in place.
+Use `--resume` to keep existing output and skip the confirmation. Otherwise, if generated files exist, enter `y` to delete them and restart from the seed, or press Enter to keep them and resume. The confirmation does not reserve the output directory. If another invocation updates the files while the prompt is open, restart the command to review the new output before cleaning it. If a running invocation holds the lock, let it finish or cancel it before retrying. The lock is released on process exit and its marker file may remain.
 
-Exit 2 writes a stall or cap to the ledger. A later invocation skips a stalled case and can continue the remaining cases. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. Ctrl+C records a pause with completed stages and the last safe bridge checkpoint retained.
+Exit 2 writes a stall or cap to the ledger. A later invocation skips a stalled case and can continue the remaining cases. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. Ctrl+C records a pause with completed stages and the last safe bridge checkpoint retained. The defaults allow 150 minutes for preparation, 40 minutes per case and eight hours for the full campaign. The observed cold import and WAP startup took about 66 minutes combined.
 
 ## Reading results
 

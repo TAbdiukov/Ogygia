@@ -782,8 +782,7 @@ def campaign_output_files(directory, names, *, case=False):
             yield path
 
 
-def offer_clean_run(directory):
-    # Hold the campaign lock across inspection, confirmation and removal.
+def campaign_output_snapshot(directory):
     files = list(campaign_output_files(directory, CAMPAIGN_FILES))
     case_names = {normcase(case) for case in CASES}
     for path in directory.iterdir():
@@ -791,21 +790,24 @@ def offer_clean_run(directory):
             if path.is_symlink() or path.resolve() != path or not path.is_dir():
                 raise ValueError(f"Expected an ordinary case output directory at {path}")
             files.extend(campaign_output_files(path, {"results.json"}, case=True))
-    if not files:
-        return
-    print(f"[L3] Found {len(files)} generated campaign files in {directory}.", flush=True)
+    snapshot = {}
+    for path in files:
+        info = path.stat(follow_symlinks=False)
+        snapshot[path] = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    return snapshot
+
+
+def confirm_clean_run(directory, count):
+    print(f"[L3] Found {count} generated campaign files in {directory}.", flush=True)
     while True:
         try:
             answer = input("Delete these campaign files and restart from the seed? [y/N] ").strip().lower()
         except EOFError:
-            return
+            return False
         if answer in ("", "n", "no"):
-            return
+            return False
         if answer in ("y", "yes"):
-            break
-    for path in files:
-        path.unlink()
-    print("[L3] Cleared previous campaign output. Starting from the seed checkpoint.", flush=True)
+            return True
 
 
 def run_campaign(args, cases, manifest, plan):
@@ -826,11 +828,24 @@ def run_campaign(args, cases, manifest, plan):
     lock_path = args.out / ".campaign-running"
     if lock_path.is_symlink() or lock_path.resolve() != lock_path:
         raise ValueError(f"Expected a local campaign lock file at {lock_path}")
-    with campaign_lock(args.out):
+    clean_files = {}
+    if not args.resume:
+        with campaign_lock(args.out):
+            files = campaign_output_snapshot(args.out)
+        # Let another invocation resume while this one awaits a human decision.
         try:
-            offer_clean_run(args.out)
+            if files and confirm_clean_run(args.out, len(files)):
+                clean_files = files
         except KeyboardInterrupt:
             return 130
+    with campaign_lock(args.out):
+        files = campaign_output_snapshot(args.out)
+        if clean_files:
+            if files != clean_files:
+                raise ValueError("Campaign output changed while awaiting confirmation. Retry to review the current files")
+            for path in clean_files:
+                path.unlink()
+            print("[L3] Cleared previous campaign output. Starting from the seed checkpoint.", flush=True)
         recorded = read_object(args.out / "plan.json", {})
         if recorded and recorded["identity"] != identity:
             raise ValueError("The firmware, seed checkpoint, profile or fixtures differ from the saved campaign")

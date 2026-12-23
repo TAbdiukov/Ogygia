@@ -18,10 +18,10 @@ DEFAULT_CASES = CASES[:5]
 HUB = "FHUB"
 ROOT = "/UD/HTML/"
 ACTION = "http://example.invalid/upload/"
-CASE_SECONDS = 480
-# The first L3 run hit 32 minutes while the hub import was flushing.
-PREP_SECONDS = 80 * 60
-CAMPAIGN_SECONDS = 190 * 60
+CASE_SECONDS = 40 * 60
+# A cold L3 run spent about 35 minutes importing and 31 minutes opening WAP.
+PREP_SECONDS = 150 * 60
+CAMPAIGN_SECONDS = 8 * 60 * 60
 
 
 MIME_ROWS = {
@@ -211,6 +211,7 @@ def main(argv=None):
     run.add_argument("--checkpoint", required=True, type=Path, help="Original seed or post-import .ppst with sibling profile JSON")
     run.add_argument("--out", required=True, type=Path, help="Disposable campaign output directory")
     run.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    run.add_argument("--resume", action="store_true", help="Keep existing output and skip the clean-run prompt")
     run.add_argument("--smoke", action="store_true", help="Run F0 and stop F2 after loading")
     run.add_argument("--prepare-only", action="store_true", help="Stop after saving the fixtures-ready checkpoint")
     add_selection(run)
