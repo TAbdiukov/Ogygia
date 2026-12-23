@@ -1,5 +1,5 @@
 @echo off
-rem Usage: run_forms_l3.bat settled-home.ppst campaign-directory [run flags]
+rem Usage: run_forms_l3.bat seed-or-post-import.ppst campaign-directory [run flags]
 rem Set OT756_FIRMWARE to the external TH42V-3EALRU1 image.
 rem OGYGIA_PYTHON can point to the checkout's development Python.
 setlocal DisableDelayedExpansion
@@ -11,7 +11,7 @@ if not defined OT756_FIRMWARE (
     exit /b 1
 )
 if "%~2"=="" (
-    echo Usage: "%~nx0" settled-home.ppst campaign-directory [--smoke ^| --prepare-only ^| --optional ^| --case F3] 1>&2
+    echo Usage: "%~nx0" seed-or-post-import.ppst campaign-directory [--smoke ^| --prepare-only ^| --optional ^| --case F3] 1>&2
     exit /b 1
 )
 if not exist "%OT756_FIRMWARE%" (

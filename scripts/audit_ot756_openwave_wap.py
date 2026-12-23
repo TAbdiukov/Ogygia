@@ -444,6 +444,10 @@ class WapNavigation(Navigation):
         self.capture("browser-ready")
 
     def open_wap(self):
+        self.start_wap()
+        self.await_wap()
+
+    def start_wap(self):
         self.row["browser_at_restore"] = browser_lifecycle(self.m.read)
         self.capture("restored")
         view = self.wait("infrared notification", self.bound_view_except)
@@ -483,6 +487,8 @@ class WapNavigation(Navigation):
         else:
             raise RuntimeError("WAP icon was not reached")
         self.press("select")
+
+    def await_wap(self):
         self.wait("open WAP", lambda: self.wap_selection() or self.browser_document(),
                   sample=16, epochs=BROWSER_STARTUP_EPOCHS)
         self.capture("wap-menu" if self.wap_selection() else "wap-direct")
@@ -509,6 +515,10 @@ class WapNavigation(Navigation):
         return current if current and current[0] != previous else None
 
     def open_homepage(self):
+        self.start_homepage()
+        self.await_homepage()
+
+    def start_homepage(self):
         menu = self.wap_selection()
         if menu is not None:
             selected, last = menu
@@ -521,6 +531,8 @@ class WapNavigation(Navigation):
             if selected != HOMEPAGE_ROW:
                 raise ValueError("Homepage was not reached")
             self.press("select")
+
+    def await_homepage(self):
         # WAP direct access already opens the current profile's homepage.
         self.homepage_document = self.wait("foreground browser after Homepage", self.browser_document,
                                            sample=16, epochs=BROWSER_STARTUP_EPOCHS)

@@ -1,6 +1,7 @@
 """Drive the original Openwave UI and observe form requests in a headless L3 run."""
 
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import replace
 import json
 from os.path import normcase
@@ -17,14 +18,14 @@ from audit_ot756_openwave_forms import (
     ACTION, CAMPAIGN_SECONDS, CASES, CASE_SECONDS, FIXTURES, HUB, PREP_SECONDS, ROOT,
 )
 from audit_ot756_openwave_link import (
-    LinkNavigation, editor_confirm_visible, softkey_matches,
+    COMPILED_BODY_HANDLE_OFFSET, LOCAL_ENQUEUE, LinkNavigation, editor_confirm_visible, softkey_matches,
 )
 from audit_ot756_openwave_render import classify
 from audit_ot756_openwave_wap import (
     ADDRESS_EDIT_SOFTKEY_SHA256, ADDRESS_END_SOFTKEY_SHA256, ADDRESS_SELECT_SOFTKEY_SHA256,
-    WapNavigation,
+    WapNavigation, browser_lifecycle,
 )
-from audit_ot756_provider_receive import TimeLimit, digest
+from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
 from ot756 import file_transfer, state
 from ot756.firmware import validate_image
 from ot756.machine import OT756Machine
@@ -33,6 +34,7 @@ from ot756.text_input import NativeTextInput
 from ot756.text_targets import BROWSER_VIEWS, focused_text_target
 from ot756_campaign.epoch_policy import lineage, select_epoch_policy
 from ot756_campaign.openwave_forms_report import read_object, write_report
+from ot756_campaign.openwave_hub import request_hub
 from ot756_campaign.receipts import campaign_lock
 from ot756_campaign.receive_campaign import atomic_json, seed_durable_backing
 from ot756_campaign.settle_and_compare import queue_state, volume_inventory
@@ -60,7 +62,9 @@ HEADER_NAMES = {
 OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
 CAMPAIGN_FILES = {"plan.json", "budget.json", "preparation.json", "hub-results.json", "ledger.md",
-                  "fixtures-ready.json", "fixtures-ready.ppst", "imports-0.ppst", "imports-1.ppst"}
+                  "fixtures-ready.json", "fixtures-ready.ppst", "imports-0.ppst", "imports-1.ppst",
+                  "hub-0.ppst", "hub-1.ppst"}
+HUB_CHECKPOINTS = ("hub-0.ppst", "hub-1.ppst")
 CAPTURE_FILE = re.compile(r"(?:\d+-of-\d+-[a-z0-9-]+|focus-\d+-softkeys)\.png")
 NOR_FILE = re.compile(r"run-[a-f0-9]{32}\.nv")
 CASE_SNAPSHOT = re.compile(r"(?:loaded|focus-\d+)\.ppst")
@@ -87,13 +91,15 @@ class Budget:
         if elapsed + self.saved.get(self.case, 0) >= self.limit:
             raise BudgetLimit(f"{phase} reached the {self.limit} s limit for {self.case}")
 
-    def check(self, phase, machine, checkpoint=None):
+    def check(self, phase, machine, checkpoint=None, detail=None):
         now = perf_counter()
         self.check_limit(phase, now)
         if now - self.heartbeat >= 60:
             elapsed = now - self.started
-            print(f"[L3 {self.case}] {phase}, {elapsed:.0f} s this segment, "
-                  f"PC {machine.cpu.reg(15):08X}, NOR {machine.flash.completed_operations:,}", flush=True)
+            status = f"PC {machine.cpu.reg(15):08X}, NOR {machine.flash.completed_operations:,}"
+            if detail is not None:
+                status += ", " + json.dumps(detail(), separators=(",", ":"))
+            print(f"[L3 {self.case}] {phase}, {elapsed:.0f} s this segment, {status}", flush=True)
             self.save()
             if checkpoint is not None:
                 checkpoint()
@@ -146,6 +152,7 @@ class FormRun(WapNavigation):
     compact_link = LinkNavigation.compact_link
     anchor_url = LinkNavigation.anchor_url
     link_position = LinkNavigation.link_position
+    browser_schedule = LinkNavigation.browser_schedule
 
     def __init__(self, machine, work, directory, row, case, budget):
         self.m, self.work, self.budget = machine, work, budget
@@ -153,16 +160,28 @@ class FormRun(WapNavigation):
         self.state = {"quanta": 0}
         self.trace = None
         self.events = []
+        self.hub_checkpoint = None
         self.bind_navigation(row, (FIXTURES / f"{case}.XHTML").read_bytes())
         self.bind_ui()
         self.screenshot_step = len(row["lcd"])
-        for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
+        for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, LOCAL_ENQUEUE, FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
             machine.uc.hook_add(UC_HOOK_CODE, self.observe_form, begin=address, end=address)
 
-    def step(self, stage, typing=None):
-        self.budget.check(stage, self.m)
+    def hub_progress(self):
+        queue, reclaim = queue_state(self.m)
+        return dict(view=self.view_id(), task=f"0x{self.m.u32(TCB_CURRENT):04X}", epoch=self.m.quanta,
+                    queue=queue, reclaim=reclaim, lcd_writes=self.m.board.lcd.gram_pixel_writes,
+                    browser=browser_lifecycle(self.m.read), **self.browser_schedule())
+
+    def run_epoch(self, stage):
+        detail = self.hub_progress if self.row["case"] == HUB else None
+        self.budget.check(stage, self.m, checkpoint=self.hub_checkpoint, detail=detail)
         stop = self.m.run(1, quantum=self.work[0], device_ticks=self.work[1])
         self.state["quanta"] += 1
+        return stop
+
+    def step(self, stage, typing=None):
+        stop = self.run_epoch(stage)
         if typing is not None:
             stop = typing.after_run(stop)
         if stop == "forms-submitted":
@@ -183,12 +202,42 @@ class FormRun(WapNavigation):
         self.capture("loaded")
         return result
 
-    def load_hub(self):
-        self.open_wap()
-        self.open_homepage()
-        self.open_browser_editor()
-        self.enter_address()
-        self.submit_address()
+    def paint_matches_document(self, document, _key):
+        # The active view must be backed by the exact matched compiler input.
+        view = BROWSER_VIEWS + 612 * document["index"]
+        handle = self.row.get("parser", {}).get("document_handle")
+        return bool(handle and self.word(view + COMPILED_BODY_HANDLE_OFFSET) == handle)
+
+    def load_hub(self, stage, checkpoint):
+        if stage == "imports":
+            if self.browser_document():
+                stage = "browser-ready"
+                checkpoint(stage)
+            else:
+                self.start_wap()
+                stage = "wap-opening"
+                checkpoint(stage)
+        if stage == "wap-opening":
+            self.hub_checkpoint = lambda: checkpoint("wap-opening")
+            try:
+                self.await_wap()
+            finally:
+                self.hub_checkpoint = None
+            self.start_homepage()
+            stage = "homepage-opening"
+            checkpoint(stage)
+        if stage == "homepage-opening":
+            self.hub_checkpoint = lambda: checkpoint("homepage-opening")
+            try:
+                self.await_homepage()
+            finally:
+                self.hub_checkpoint = None
+            checkpoint("browser-ready")
+        if not self.browser_document():
+            raise ValueError("The hub checkpoint has no foreground browser document")
+        self.row["hub_route"] = "harness URL through native local request queue"
+        self.submitting = True
+        request_hub(self)
         if self.wait_loaded() == "rejected":
             raise ValueError("The stored hub page was rejected")
 
@@ -378,6 +427,13 @@ class FormRun(WapNavigation):
                     body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
 
     def observe_form(self, uc, address, _width, _data):
+        if address == LOCAL_ENQUEUE and self.row["case"] == HUB and self.submitting:
+            handle = self.m.cpu.reg(0)
+            extent = self.browser_allocation(handle, 8)
+            url = self.url(self.word(extent[0] + 4)) if extent else None
+            if url == self.row["url"]:
+                self.row["hub_request"] = dict(handle=handle, url=url, epoch=self.m.quanta)
+            return
         if address in ACTIVATIONS:
             self.events.append(ACTIVATIONS[address])
         if self.trace is None:
@@ -457,13 +513,15 @@ def import_state(machine, transfer, directory, receipt, active, completed=None):
 
 
 def import_fixtures(machine, work, directory, manifest, receipt, budget):
-    inputs = tuple(manifest)
-    if not receipt["imports"] and not receipt.get("active") and (
-            queue_state(machine) != (0, 5) or machine.flash.pending):
+    imported = {item["path"] for item in receipt["imports"]}
+    inputs = [name for name in manifest if ROOT + name not in imported]
+    if not inputs:
+        return
+    if not receipt.get("active") and (queue_state(machine) != (0, 5) or machine.flash.pending):
         raise ValueError("Start with a settled Home checkpoint with queue 0 and reclaim state 5")
     transfer = file_transfer.NativeFileTransfer(machine)
     try:
-        for name in inputs[len(receipt["imports"]):]:
+        for name in inputs:
             path = FIXTURES / name
             if receipt.get("active"):
                 if receipt["active"] != name:
@@ -497,6 +555,30 @@ def import_fixtures(machine, work, directory, manifest, receipt, budget):
         transfer.close()
 
 
+def stored_fixtures(firmware_bytes, snapshot, manifest):
+    _, inventory = volume_inventory(snapshot_bank(firmware_bytes, snapshot))
+    verified = []
+    for name, checksum in manifest.items():
+        path = ROOT + name
+        if path in inventory["files"]:
+            row = inventory["files"][path]
+            if row.get("sha256") != checksum:
+                raise ValueError(f"The checkpoint contains different bytes for {path}")
+            verified.append(dict(path=path, sha256=checksum, status="REUSED", durable=True))
+    return verified
+
+
+def save_hub_checkpoint(machine, directory, journal_path, receipt, stage, hub):
+    previous = receipt.get("hub_checkpoint", {}).get("snapshot")
+    name = HUB_CHECKPOINTS[1] if previous == HUB_CHECKPOINTS[0] else HUB_CHECKPOINTS[0]
+    path = directory / name
+    save_state(machine, path)
+    updated = receipt | {"hub_checkpoint": dict(snapshot=name, sha256=digest(path.read_bytes()),
+                                                stage=stage, row=deepcopy(hub))}
+    atomic_json(journal_path, updated)
+    receipt.update(updated)
+
+
 def prepare(args, profile, work, firmware_bytes, manifest, budget):
     directory = args.out
     journal_path = directory / "preparation.json"
@@ -510,20 +592,34 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
     diagnostic = receipt.get("diagnostic", "")
     legacy_budget_stop = (re.fullmatch(r".+ reached the \d+ s limit for preparation", diagnostic)
                           or diagnostic.startswith("Campaign reached 90 minutes during "))
-    if receipt["status"] == "STALLED" and (not legacy_budget_stop or not receipt.get("snapshot")):
+    # Old runs with all imports complete were stopped before this hub route existed.
+    old_hub_stall = (len(receipt["imports"]) == len(manifest) and not receipt.get("hub_checkpoint")
+                     and not receipt.get("hub_route"))
+    if receipt["status"] == "STALLED" and not (old_hub_stall or legacy_budget_stop):
         return None
     source = args.checkpoint
-    if name := receipt.get("snapshot"):
+    stage = "imports"
+    hub = new_row(HUB)
+    if saved := receipt.get("hub_checkpoint"):
+        if (saved["snapshot"] not in HUB_CHECKPOINTS
+                or saved["stage"] not in ("wap-opening", "homepage-opening", "browser-ready")):
+            raise ValueError("Unexpected browser preparation checkpoint")
+        source = directory / saved["snapshot"]
+        if digest(source.read_bytes()) != saved["sha256"]:
+            raise ValueError("The browser preparation checkpoint differs from its receipt")
+        stage, hub = saved["stage"], saved["row"]
+        hub["resumed_from"] = stage
+    elif name := receipt.get("snapshot"):
         if name not in ("imports-0.ppst", "imports-1.ppst"):
             raise ValueError("Unexpected import checkpoint name")
         source = directory / name
         if digest(source.read_bytes()) != receipt["snapshot_sha256"]:
             raise ValueError("The import checkpoint differs from its receipt")
     else:
-        # Refuse to confuse a pre-existing file with one this campaign imported.
-        _, inventory = volume_inventory(snapshot_bank(firmware_bytes, source))
-        if any(ROOT + name in inventory["files"] for name in manifest):
-            raise ValueError("The seed already contains a form fixture")
+        receipt["imports"] = stored_fixtures(firmware_bytes, source, manifest)
+        if receipt["imports"]:
+            print(f"[L3 preparation] Seed contains {len(receipt['imports'])}/{len(manifest)} exact fixtures",
+                  flush=True)
     try:
         budget.check_limit("preparation", perf_counter())
         receipt["status"] = "PREPARING"
@@ -534,17 +630,31 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
         with restored(args.firmware, profile, source, directory, writable=True) as machine:
             import_fixtures(machine, work, directory, manifest, receipt, budget)
             baseline = machine.flash.completed_operations
-            hub = new_row(HUB)
+            previous_ops = hub.get("nor_operations", 0)
+            receipt["hub_route"] = "native local request"
+            session = FormRun(machine, work, directory, hub, HUB, budget)
+
+            def checkpoint(next_stage):
+                hub["nor_operations"] = previous_ops + machine.flash.completed_operations - baseline
+                hub["progress"] = session.hub_progress()
+                try:
+                    save_hub_checkpoint(machine, directory, journal_path, receipt, next_stage, hub)
+                except (ValueError, Trap) as error:
+                    # A snapshot validator can veto a live epoch. Keep the previous
+                    # checkpoint and continue the native wait until a safe sample.
+                    hub["checkpoint_deferred"] = dict(stage=next_stage, diagnostic=str(error))
+                    print(f"[L3 preparation] Checkpoint deferred at {next_stage} · {error}", flush=True)
+
             try:
-                FormRun(machine, work, directory, hub, HUB, budget).load_hub()
+                session.load_hub(stage, checkpoint)
             finally:
-                hub["nor_operations"] = machine.flash.completed_operations - baseline
+                hub["nor_operations"] = previous_ops + machine.flash.completed_operations - baseline
+                hub["progress"] = session.hub_progress()
+                session.capture("hub-final")
                 atomic_json(directory / "hub-results.json", hub)
             save_state(machine, ready)
-            _, inventory = volume_inventory(snapshot_bank(firmware_bytes, ready))
-            for name, checksum in manifest.items():
-                if inventory["files"].get(ROOT + name, {}).get("sha256") != checksum:
-                    raise ValueError(f"The ready checkpoint did not retain the exact {name} bytes")
+            if len(stored_fixtures(firmware_bytes, ready, manifest)) != len(manifest):
+                raise ValueError("The ready checkpoint did not retain all fixtures")
             atomic_json(ready.with_suffix(".json"), dict(profile=profile.snapshot()))
             receipt.update(status="READY", ready_sha256=digest(ready.read_bytes()))
     except KeyboardInterrupt:

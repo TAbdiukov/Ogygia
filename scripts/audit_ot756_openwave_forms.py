@@ -167,12 +167,15 @@ def campaign_plan(cases, manifest):
     imports = len(manifest)
     minimum_import = round(imports * 1300 * 0.038)
     reference_import = round(imports * 167.568)
-    estimate = minimum_import + 120 + 180 + 90
+    # The first full import run took about 31 minutes from the post-import
+    # browser-ready frame to the foreground WAP document under stock L3.
+    cold_browser_seconds = 1900
+    estimate = minimum_import + cold_browser_seconds + 180 + 90
     return dict(
         lineage="L3", epoch_policy="runtime-default", fast_nor=False,
         preparation=dict(fixtures=imports, estimated_import_nor=[imports * 1300, imports * 1500],
                          estimated_import_seconds=[minimum_import, reference_import],
-                         browser_hub_allowance_seconds=360, cap_seconds=PREP_SECONDS,
+                         observed_cold_browser_seconds=cold_browser_seconds, cap_seconds=PREP_SECONDS,
                          ready="fixtures-ready.ppst"),
         cases=[dict(id=case, url="file:" + ROOT + case + ".XHTML", route="native hub link",
                     cold_imports=0, cap_seconds=CASE_SECONDS, optional=case not in DEFAULT_CASES,
@@ -180,7 +183,7 @@ def campaign_plan(cases, manifest):
                                 else "staged descriptor and network handoff")) for case in cases],
         smoke=dict(cases=["F0", "F2 load"], budget_seconds=600,
                    optimistic_seconds=estimate,
-                   estimates="Optimistic import floor plus hub entry, F0 and F2 load allowances",
+                   estimates="Optimistic import floor plus measured cold WAP startup and case allowances",
                    within_budget=estimate <= 600),
         campaign_cap_seconds=CAMPAIGN_SECONDS,
         network="No OT-756 HTTP/WSP or packet-data bearer emulation found in source or guide evidence",
@@ -204,8 +207,8 @@ def main(argv=None):
     fixtures.add_argument("--out", type=Path, default=FIXTURES)
     plan = commands.add_parser("plan", help="Print the L3 cases and cost without guest execution")
     add_selection(plan)
-    run = commands.add_parser("run", help="Prepare or resume a campaign from an external Home checkpoint")
-    run.add_argument("--checkpoint", required=True, type=Path, help="Settled OT-756 .ppst with sibling profile JSON")
+    run = commands.add_parser("run", help="Prepare or resume a campaign from an external OT-756 checkpoint")
+    run.add_argument("--checkpoint", required=True, type=Path, help="Original seed or post-import .ppst with sibling profile JSON")
     run.add_argument("--out", required=True, type=Path, help="Disposable campaign output directory")
     run.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     run.add_argument("--smoke", action="store_true", help="Run F0 and stop F2 after loading")
