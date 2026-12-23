@@ -19,8 +19,9 @@ HUB = "FHUB"
 ROOT = "/UD/HTML/"
 ACTION = "http://example.invalid/upload/"
 CASE_SECONDS = 480
-PREP_SECONDS = 32 * 60
-CAMPAIGN_SECONDS = 90 * 60
+# The first L3 run hit 32 minutes while the hub import was flushing.
+PREP_SECONDS = 80 * 60
+CAMPAIGN_SECONDS = 190 * 60
 
 
 MIME_ROWS = {

@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from dataclasses import replace
 import json
+import re
 from struct import iter_unpack, unpack, unpack_from
 from time import perf_counter
 from types import SimpleNamespace
@@ -59,6 +60,10 @@ OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
 
 
+class BudgetLimit(TimeLimit):
+    """A wall cap that can be extended without retrying a native stall."""
+
+
 class Budget:
     def __init__(self, path, case, limit):
         self.path, self.case, self.limit = path, case, limit
@@ -69,14 +74,18 @@ class Budget:
         elapsed = perf_counter() - self.started
         atomic_json(self.path, self.saved | {self.case: self.saved.get(self.case, 0) + elapsed})
 
-    def check(self, phase, machine, checkpoint=None):
-        now = perf_counter()
+    def check_limit(self, phase, now):
         elapsed = now - self.started
         if elapsed + sum(self.saved.values()) >= CAMPAIGN_SECONDS:
-            raise TimeLimit(f"Campaign reached 90 minutes during {phase}")
+            raise BudgetLimit(f"Campaign reached the {CAMPAIGN_SECONDS} s limit during {phase}")
         if elapsed + self.saved.get(self.case, 0) >= self.limit:
-            raise TimeLimit(f"{phase} reached the {self.limit} s limit for {self.case}")
+            raise BudgetLimit(f"{phase} reached the {self.limit} s limit for {self.case}")
+
+    def check(self, phase, machine, checkpoint=None):
+        now = perf_counter()
+        self.check_limit(phase, now)
         if now - self.heartbeat >= 60:
+            elapsed = now - self.started
             print(f"[L3 {self.case}] {phase}, {elapsed:.0f} s this segment, "
                   f"PC {machine.cpu.reg(15):08X}, NOR {machine.flash.completed_operations:,}", flush=True)
             self.save()
@@ -491,7 +500,11 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
         if digest(ready.read_bytes()) != receipt["ready_sha256"]:
             raise ValueError("The fixtures-ready checkpoint differs from its receipt")
         return ready
-    if receipt["status"] == "STALLED":
+    # Earlier receipts used STALLED for deadline exits as well as native failures.
+    diagnostic = receipt.get("diagnostic", "")
+    legacy_budget_stop = (re.fullmatch(r".+ reached the \d+ s limit for preparation", diagnostic)
+                          or diagnostic.startswith("Campaign reached 90 minutes during "))
+    if receipt["status"] == "STALLED" and (not legacy_budget_stop or not receipt.get("snapshot")):
         return None
     source = args.checkpoint
     if name := receipt.get("snapshot"):
@@ -505,8 +518,13 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
         _, inventory = volume_inventory(snapshot_bank(firmware_bytes, source))
         if any(ROOT + name in inventory["files"] for name in manifest):
             raise ValueError("The seed already contains a form fixture")
-    receipt["status"] = "PREPARING"
     try:
+        budget.check_limit("preparation", perf_counter())
+        receipt["status"] = "PREPARING"
+        receipt.pop("diagnostic", None)
+        if source != args.checkpoint:
+            print(f"[L3 preparation] Resuming {source.name}, {len(receipt['imports'])}/{len(manifest)} verified",
+                  flush=True)
         with restored(args.firmware, profile, source, directory, writable=True) as machine:
             import_fixtures(machine, work, directory, manifest, receipt, budget)
             baseline = machine.flash.completed_operations
@@ -526,6 +544,9 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
     except KeyboardInterrupt:
         receipt.update(status="PAUSED", diagnostic="Interrupted at the last saved import or hub stage")
         raise
+    except BudgetLimit as error:
+        receipt.update(status="CAPPED", diagnostic=str(error))
+        print(f"[L3 preparation] CAPPED · {error}", flush=True)
     except OBSERVED_ERRORS as error:
         receipt.update(status="STALLED", diagnostic=str(error))
         print(f"[L3 preparation] STALLED · {error}", flush=True)
