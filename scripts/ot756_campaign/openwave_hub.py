@@ -8,11 +8,16 @@ from ot756.input import KEY_LOGICAL_CODES
 from ot756.text_input import BOUNDARY, NativeTextInput
 
 
+def dispatch_idle(schedule):
+    return not (schedule["request_count"] or schedule["dispatch_busy"] or schedule["wrapper_callback_busy"])
+
+
 def request_hub(session):
     """Borrow the same verified GUI receive frame as the earlier local-link audit."""
     machine = session.m
     cpu = machine.cpu
-    session.wait("browser local queue idle", lambda: not session.browser_schedule()["request_count"],
+    # The homepage can be visible with an empty queue while its request is still dispatching.
+    session.wait("homepage dispatch idle before local hub URL", lambda: dispatch_idle(session.browser_schedule()),
                  sample=16, epochs=8192)
     guard = NativeTextInput(machine)
     guard._validate_code()
@@ -23,7 +28,8 @@ def request_hub(session):
     def observe_owner(uc, _address, _size, _data):
         nonlocal owner
         frame = guard._safe_boundary()
-        if frame and frame["kind"] == "editor" and session.browser_document():
+        if (frame and frame["kind"] == "editor" and session.browser_document()
+                and dispatch_idle(session.browser_schedule())):
             owner = frame
             machine.pending = ("stop", arrived)
             uc.emu_stop()
@@ -86,9 +92,7 @@ def request_hub(session):
         original = machine.read(scratch, len(text))
         hook = machine.uc.hook_add(UC_HOOK_CODE, observe_return, begin=stop, end=stop)
         try:
-            schedule = session.browser_schedule()
-            if schedule["request_count"] or schedule["dispatch_busy"]:
-                raise ValueError("Openwave is already dispatching a request")
+            session.row["hub_schedule_before_queue"] = session.browser_schedule()
             controller = invoke(0x03EC66E8)
             machine.write(scratch, text)
             url = invoke(0x03ED2A10, scratch)

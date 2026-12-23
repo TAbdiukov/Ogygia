@@ -592,15 +592,18 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
     diagnostic = receipt.get("diagnostic", "")
     legacy_budget_stop = (re.fullmatch(r".+ reached the \d+ s limit for preparation", diagnostic)
                           or diagnostic.startswith("Campaign reached 90 minutes during "))
+    saved = receipt.get("hub_checkpoint")
     # Old runs with all imports complete were stopped before this hub route existed.
-    old_hub_stall = (len(receipt["imports"]) == len(manifest) and not receipt.get("hub_checkpoint")
-                     and not receipt.get("hub_route"))
-    if receipt["status"] == "STALLED" and not (old_hub_stall or legacy_budget_stop):
+    old_hub_stall = len(receipt["imports"]) == len(manifest) and not saved and not receipt.get("hub_route")
+    # Older runners tried the local request as soon as the homepage appeared.
+    early_hub_request = (diagnostic == "Openwave is already dispatching a request"
+                         and saved and saved.get("stage") == "browser-ready")
+    if receipt["status"] == "STALLED" and not (old_hub_stall or legacy_budget_stop or early_hub_request):
         return None
     source = args.checkpoint
     stage = "imports"
     hub = new_row(HUB)
-    if saved := receipt.get("hub_checkpoint"):
+    if saved:
         if (saved["snapshot"] not in HUB_CHECKPOINTS
                 or saved["stage"] not in ("wap-opening", "homepage-opening", "browser-ready")):
             raise ValueError("Unexpected browser preparation checkpoint")

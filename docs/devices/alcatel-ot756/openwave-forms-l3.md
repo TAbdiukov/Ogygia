@@ -5,6 +5,7 @@
 - **Inferred.** The optimistic L3 import estimate uses 395 s for eight fixtures. The run-dependent import cost can exceed that estimate, especially during NOR reclaim. The separate cold WAP allowance uses the observed 31-minute startup. [Typed bridge measurement](openwave-jar-guest-save.md)
 - **Confirmed.** The first L3 smoke attempt verified seven imports before the original 32-minute preparation cap. F5 alone took 28,982 NOR operations. The bridge journal saved the hub file in its flush phase.
 - **Confirmed.** A clean L3 run successfully imported all eight fixtures. The post-import foreground transition took about 31 minutes and advanced the NOR count from 108,603 to 128,770. The later captures reached the homepage and the GPRS-unavailable menu. The repeated `open WAP` heartbeat covered stock guest work and waiting for its foreground document.
+- **Confirmed.** One L3 resume reached the homepage at epoch 410,823 with an empty request queue and the native dispatch flag still set. The flag cleared under stock execution by epoch 411,175. Waiting for that flag before queueing the hub URL let the campaign compile and paint `FHUB.XHTML` from the saved browser checkpoint. The resulting `fixtures-ready.ppst` retained all eight fixtures.
 - **Unknown.** Native form rendering, interaction and submission results are pending. F7's URL may lose the query before local lookup. Compare the staged and local loader URLs.
 
 | Order | Fixture | Question |
@@ -32,7 +33,7 @@ Use the same input and output to resume. `--smoke` is optional. It runs the F0 b
 
 Use `--resume` to keep existing output and skip the confirmation. Otherwise, if generated files exist, enter `y` to delete them and restart from the seed, or press Enter to keep them and resume. The confirmation does not reserve the output directory. If another invocation updates the files while the prompt is open, restart the command to review the new output before cleaning it. If a running invocation holds the lock, let it finish or cancel it before retrying. The lock is released on process exit and its marker file may remain.
 
-Exit 2 writes a stall or cap to the ledger. A later invocation skips a stalled case and can continue the remaining cases. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. Ctrl+C records a pause with completed stages and the last safe bridge checkpoint retained. The defaults allow 150 minutes for preparation, 40 minutes per case and eight hours for the full campaign. The observed cold import and WAP startup took about 66 minutes combined.
+Exit 2 writes a stall or cap to the ledger. A later invocation skips a stalled case and can continue the remaining cases. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. An earlier `Openwave is already dispatching a request` receipt can resume from its saved foreground browser. Ctrl+C records a pause with completed stages and the last safe checkpoint retained. The defaults allow 150 minutes for preparation, 40 minutes per case and eight hours for the full campaign. The observed cold import and WAP startup took about 66 minutes combined.
 
 ## Reading results
 
