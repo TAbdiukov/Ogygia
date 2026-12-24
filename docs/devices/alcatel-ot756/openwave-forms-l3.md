@@ -34,6 +34,20 @@
 | 6 | F6, optional | Default encoding when `enctype` is omitted |
 | 7 | F7, optional | Local GET to `file:/UD/HTML/F0.XHTML` |
 
+## F7 local GET error 33
+
+The stock TH42V-3EALRU1 worker passes the text after `file:` to its local resource lookup. The absolute-path normalizer at `0x03F1F2B4` searches backward for the final dot in that text before copying the stem. Its input still contains the query. F7's encoded field value contains the literal dot in the second `F0.XHTML`, so the selected stem includes the query.
+
+Each headless control restored the same F7 confirmed-edit snapshot with stock L3 timing. The harness supplied only the URL at the native queue boundary. The native form replay independently submitted the same long URL. None of the controls programmed or erased NOR.
+
+| Queued URL | Observed outcome |
+| --- | --- |
+| `file:/UD/HTML/F0.XHTML` | Opened the fixture and compiled its exact bytes. |
+| `file:/UD/HTML/F0.XHTML?f=A` | Normalized to `/UD/HTML/F0`, opened the fixture and compiled its exact bytes. |
+| `file:/UD/HTML/F0.XHTML?f=file%3A%2FUD%2FHTML%2FF0.XHTML` | Normalized to `/UD/HTML/F0.XHTML?f=file%3A%2FUD%2FHTML%2FF0`, missed the sidecar and directory lookup, and returned error 33. |
+
+The long URL gave zero returns at both queued lookup boundaries, `0x03EF16E2` and `0x03EF1702`. The alternate backend at `0x03E73498` returns zero in the original ROM. The worker loads `0x21` at `0x03EF172E` before calling the local error handler. The observed resolver and error instructions match the firmware image. This predicts the same internal result on a handset running this build with the same files and request. Physical-handset behavior and the displayed message remain unverified. [Alcatel OT-756 WAP guide](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=33)
+
 ## Run from a checkpoint
 
 Set `OT756_FIRMWARE` and pass a `.ppst` with its sibling profile JSON. A post-import checkpoint reuses every fixture whose committed NOR bytes match the manifest. A settled Home checkpoint such as `MIDI_L3/finished.ppst` imports the missing files through the typed bridge. Use a disposable output directory outside the seed directory. [L3 seed and policy](speed-ledger.md)
