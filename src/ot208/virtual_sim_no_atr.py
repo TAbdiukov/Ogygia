@@ -157,8 +157,11 @@ class VirtualSIMNoATR:
         return tick
 
     def _still_active(self):
-        _guard(_same(self._sim(), self._active_proof) and _same(self._second(), self._second_proof),
+        _guard(self._matches_active_source() and _same(self._second(), self._second_proof),
                'authoritative owner or prior native strobe changed during the virtual silent epoch')
+
+    def _matches_active_source(self):
+        return _same(self._sim(), self._active_proof)
 
     def advance(self):
         if not self.enabled or not self._armed or getattr(self, '_retired', False):

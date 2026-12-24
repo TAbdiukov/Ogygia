@@ -100,6 +100,20 @@ def test_actual_cold_token_then_fixed_virtual_deadline_produces_two_atr_bytes_on
     assert owner.snapshot()['t0_commands'] == 0 and c['activation'] == [dict(pc=cold.WRITE_PC, value=1)]
 
 
+def test_repeated_advance_still_checks_exact_current_startup_fields(context):
+    ready(context)
+    owner = context['model']
+    owner.advance()
+    before = owner.snapshot()
+    # Python equality alone admits True in place of the saved integer 1.
+    context['state']['disable_writes'] = True
+    with pytest.raises(Trap, match='authoritative owner'):
+        owner.advance()
+    context['state']['disable_writes'] = 1
+    owner.advance()
+    assert owner.snapshot() == before
+
+
 @pytest.mark.parametrize('address,width', [(sim.DATA, 1), (sim.DATA, 4), (sim.DATA, True),
     (sim.STATUS, 2.0), (sim.BASE + 0x70, 2), (sim.BASE + 1, 2)])
 def test_unknown_addresses_and_widths_remain_diagnostic(context, address, width):

@@ -287,6 +287,15 @@ class OT208Board:
 
     def read_value(self, address, width):
         p = self.machine.profile
+        pending = self.machine._active_opaque_control
+        # The LCD and TDMA counter are frequently read during UI updates.
+        # A confined sequence can observe a TDMA read, so it keeps the full
+        # dispatch path. The device handlers still validate the access width.
+        if pending is None and type(self.machine) is OT208Machine:
+            if address == 0x80200000 and p.variant == UNLOCKED_VARIANT and p.timers:
+                return self.machine.tdma_clock.read(address, width)
+            if p.lcd and (0x90000000 <= address < 0x90001000 or address in (0x90009000, 0x90009100)):
+                return self.machine.lcd.read(address, width)
         if (address == 0x80010050 and type(width) is int and width == 4
                 and p.memory_controller and self.remap_state == 3 and address in self.config
                 and type(self.machine) is OT208Machine
@@ -299,7 +308,6 @@ class OT208Board:
             if index not in registers:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
-        pending = self.machine._active_opaque_control
         if isinstance(pending, OpaqueVoiceBiasReassert):
             pending.preflight_read(address, width, reg(15))
         if address == 0x5800041C:

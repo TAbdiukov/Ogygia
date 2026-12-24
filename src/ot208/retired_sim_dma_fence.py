@@ -1,6 +1,7 @@
 """Prospective status receipt and exact opaque discard for fully cleaned SIM139."""
 from copy import deepcopy
 from hashlib import sha256
+import marshal
 
 from .variant import UNLOCKED_IMAGE_SHA256
 from .opaque_idle_emi_fence import (OpaqueIdleEMIFenceRead, ADDRESS, READ_PC, CLOBBER_PC,
@@ -50,6 +51,7 @@ class NativeRetiredSIMDMAStatusReceipt:
         self._image=bytes(image);self.enabled=enabled
         self._read,self._regs,self._dma,self._sim,self._card,self._instruction,self._clock=callbacks
         self._observed=0;self._receipt=self._last_read=self._invalidated=None
+        self._source_cache = None
 
     @property
     def sequence_pending(self):
@@ -100,8 +102,7 @@ class NativeRetiredSIMDMAStatusReceipt:
                 and integer(cpu,1) and integer(tick,1),
                 'only an already accepted native W32 status zero can seal this receipt')
             regs,frame,code=self._context(sp)
-            source=retired_engine_source(dma=self._dma(), sim_dma=live_dma_snapshot(self._sim),
-                card=live_card_snapshot(self._card), device_tick=tick)
+            source = self._engine_source(tick)
             self._receipt=dict(row,source=source,entry_registers=regs,frame_sha256=frame,native_code_sha256=code)
             self._invalidated=None
             return True
@@ -110,6 +111,26 @@ class NativeRetiredSIMDMAStatusReceipt:
             # provenance changes only this passive eligibility, never the bus.
             self._invalidated=type(error).__name__+': '+str(error)[:384]
             return False
+
+    def _engine_source(self, tick):
+        dma, sim, card = self._dma(), live_dma_snapshot(self._sim), live_card_snapshot(self._card)
+        # Recheck live content on every poll. The binary key distinguishes bools,
+        # integers and container types and omits object identity and references.
+        # It is process-local and is never loaded from a save state.
+        try:
+            key = marshal.dumps((dma, sim, card), 2)
+        except ValueError:
+            return retired_engine_source(dma=dma, sim_dma=sim, card=card, device_tick=tick)
+        cached = self._source_cache
+        if cached is not None:
+            prior_key, completion_tick, source = cached
+            if tick >= completion_tick and key == prior_key:
+                return dict(source)
+        source = retired_engine_source(dma=dma, sim_dma=sim, card=card, device_tick=tick)
+        # A successful proof bounds every earlier transfer by the final
+        # completion. Keep checking that live tick bound on cache hits.
+        self._source_cache = (key, sim['completed_transfers'][-1]['completion_tick'], dict(source))
+        return source
 
     def snapshot(self):
         return dict(policy='PASSIVE prospective fully-cleaned local SIM status receipt; no supplied status',

@@ -100,6 +100,22 @@ def test_genuine139_cleanup_source_is_fresh_detached_and_keeps_reset_uncertainty
     assert source(f)['command_serial']==139
 
 
+def test_repeated_status_proof_rechecks_live_history_and_clock(f):
+    expected = source(f)
+    assert f.status._engine_source(f.tick) == expected
+    reused = f.status._engine_source(f.tick + 1)
+    assert reused == expected
+    reused['command_serial'] = 0
+    transfers = f.sources['sim']['completed_transfers']
+    with pytest.raises(Trap, match='START/completion/STOP/ACK'):
+        f.status._engine_source(transfers[-1]['completion_tick'] - 1)
+    stop_pc = transfers[50].pop('stop_pc')
+    with pytest.raises(Trap, match='START/completion/STOP/ACK'):
+        f.status._engine_source(f.tick + 2)
+    transfers[50]['stop_pc'] = stop_pc
+    assert f.status._engine_source(f.tick + 3) == expected
+
+
 @pytest.mark.parametrize('bad',['active','deadline','count','bool-count','lost-row','lost-write',
     'start8000','stop','ack','payload-case','payload-bool','tick','descriptor','setup-hash','request-hash',
     'token-header','token-frame','card-pending','backend-pending','backend-rx','irq','wire','quiet','reset-count',

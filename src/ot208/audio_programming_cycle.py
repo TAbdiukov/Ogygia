@@ -251,9 +251,8 @@ class NativeAudioProgrammingCycle:
                 and all(all(type(row.get(k)) is int for k in row) for row in state['captured_writes'])
                 and state.get('source_sha256') == hashlib.sha256(self._fir._source).hexdigest(),
                 'earlier native FIR words, source provenance or finite count changed')
-        normalized = copy.deepcopy(previous)
         accesses = [dict(direction=d, address=CONFIGURATION, width=2, value=v, pc=p) for d, p, v in MED_STEPS]
-        for index, state in enumerate(previous['med']):
+        for state in previous['med']:
             _guard(_matches(state, common | dict(completed=True, mcu_configuration_reads=2,
                 mcu_configuration_writes=2, shared_pending_operation_word=1,
                 shared_configuration_word=self._known_configuration()))
@@ -261,7 +260,6 @@ class NativeAudioProgrammingCycle:
                 and all(all(type(row.get(k)) is type(v) for k, v in expected.items())
                     for row, expected in zip(state['captured_accesses'], accesses)),
                 'earlier MED records or actual shared R/W configuration source changed')
-            normalized['med'][index]['shared_configuration_word'] = 0x900
         for state in previous['operation']:
             _guard(_matches(state, common | dict(completed=True, issued=True, known_mask=1, unknown_mask=0xFFFE))
                 and _matches(state.get('operation_partial_word'), dict(representative=1, known_mask=1, unknown_mask=0xFFFE)),
@@ -282,8 +280,8 @@ class NativeAudioProgrammingCycle:
             (afe, dict(mcu_start_requests=1, pending_engine_request=True, mcu_configuration_reads=1,
                 mcu_configuration_reasserts=1, shared_operation_bus_word=1), 'original pending AFE')):
             _guard(_matches(state, common | expected), 'actual ' + label + ' source is absent or changed')
-        initial_order=native_request.initial_order(self)
-        stop_byte=native_request.handle(self)+1 if initial_order else 0x12749
+        initial_order = native_request.initial_order(self, previous=previous)
+        stop_byte = native_request.handle(self, previous=previous, wt=wt) + 1 if initial_order else 0x12749
         _guard(_matches(wt.get('invalidating_stop_write'), dict(address=stop_byte, width=1, value=0, pc=0x080E8F50))
             and _matches(wt.get('request'), dict(source='continuously-observed-third-native-store'))
             and _matches(shutdown.get('nonzero_read'), dict(issued=True, completed=True))
@@ -296,6 +294,10 @@ class NativeAudioProgrammingCycle:
         _guard(all(type(self.backing.get(a)) is int and self.backing[a] == value for a, value in
             {0x80400000: 0, OPERATION: 1, CONFIGURATION: self._known_configuration(), 0x80500208: 0x1C}.items()),
             'actual shared authored AFE words or opaque analog representative changed')
+        # The hash normalizes only the MED configuration word. Copy those
+        # rows and leave the rest of the histories in their original owners.
+        normalized = dict(previous, med=[dict(state, shared_configuration_word=0x900)
+                                         for state in previous['med']])
         result = _digest((normalized, wt, off, shutdown, analog, afe))
         if self._parents_hash is not None:
             _guard(result == self._parents_hash, 'immutable programming/source/input histories changed during this job')

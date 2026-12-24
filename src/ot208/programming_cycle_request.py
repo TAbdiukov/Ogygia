@@ -35,34 +35,41 @@ def _words(words):
         and v & mask == expected & mask for v,mask,expected in zip(words,REQUEST_MASKS,EXPECTED))
 
 
-def initial_order(owner):
+def _initial_fir(owner, previous):
     # Later general epochs have their own descriptors and ancestry. A retained
     # third-FIR receipt must never impose cycle4's packet on those owners.
     from .audio_programming_cycle import NativeAudioProgrammingCycle
     if type(owner) is not NativeAudioProgrammingCycle:
-        return False
-    previous = owner._previous()
+        return None
+    if previous is None:
+        previous = owner._previous()
     fir = previous.get('fir') if type(previous) is dict else None
-    return (type(fir) in (tuple,list) and len(fir) == 3 and type(fir[2]) is dict
-        and fir[2].get('initial_followup_request') is not None)
+    if (type(fir) in (tuple, list) and len(fir) == 3 and type(fir[2]) is dict
+            and fir[2].get('initial_followup_request') is not None):
+        return fir[2]
 
 
-def handle(owner):
-    wt = owner._wt()
+def initial_order(owner, *, previous=None):
+    return _initial_fir(owner, previous) is not None
+
+
+def handle(owner, *, previous=None, wt=None):
+    if wt is None:
+        wt = owner._wt()
     request = wt.get('request') if type(wt) is dict else None
     address = request.get('address') if type(request) is dict else None
     _guard(type(address) is int and 0 < address-1 < address-1+0x34 <= 0x100000 and not (address-1)&3
         and all(type(request.get(k)) is type(v) and request[k] == v for k,v in
             dict(source='continuously-observed-third-native-store',width=1,value=1,pc=0x080E90CE,frame_sp=0x27FE4).items()),
         'the actual retained third-stop player is absent or malformed')
-    if initial_order(owner):
-        previous=owner._previous()['fir'][2]
-        ancestor=previous['initial_followup_request']
+    prior_fir = _initial_fir(owner, previous)
+    if prior_fir is not None:
+        ancestor=prior_fir['initial_followup_request']
         _guard(type(ancestor) is dict and type(ancestor.get('handle_address')) is int
             and ancestor['handle_address']==address-1 and _sha(ancestor.get('evidence_sha256'))
             and ancestor['evidence_sha256']==digest({k:v for k,v in ancestor.items() if k!='evidence_sha256'})
             and _sha(ancestor.get('source_history_sha256'))
-            and previous.get('predecessor_history_sha256')==ancestor['source_history_sha256'],
+            and prior_fir.get('predecessor_history_sha256')==ancestor['source_history_sha256'],
             'current player differs from the retained actual third-programming ancestry')
     return address-1
 

@@ -6,6 +6,56 @@ CPU time and guest work completed. They describe individual workloads under
 local load. Frame throughput, physical clock calibration and real-time
 emulation require separate measurements.
 
+## Main-menu scrolling
+
+Headless replays use the unlocked ALNL1 firmware, the normal matrix contact
+API, and the `OT208_COLD_MENU_UP_STATE` and `OT208_NO_SIM_RAPID_UP_STATE`
+checkpoints. With a 512-admission quantum, the TEST SIM replay presses Up and
+Down, 8 million device ticks apart. The no-SIM replay delivers two Up presses,
+4 million ticks apart. Each contact is held for 400,000 device ticks. Wall time
+covers execution from the first contact through the final replay budget and
+excludes loading and writing archives. The reference is commit `d0fd6475`.
+[TEST SIM checkpoint](native-menu-settings.md) · [No-SIM checkpoint](request-audio-cycles.md)
+
+| Median of three alternating pairs | Reference | Optimized |
+| --- | ---: | ---: |
+| TEST SIM, wall time for both contacts and settling | 18.55 s | 8.34 s |
+| TEST SIM, process CPU time | 16.72 s | 8.31 s |
+| TEST SIM, Up to first changed native frame | 2.11 s | 1.69 s |
+| TEST SIM, Down to first changed native frame | 3.12 s | 1.88 s |
+| No SIM, wall time for both contacts and settling | 5.06 s | 6.63 s |
+| No SIM, process CPU time | 4.97 s | 6.36 s |
+
+The no-SIM results varied substantially under host load. Two pairs got faster
+and one got slower. This sample does not establish a no-SIM speedup.
+All six pairs matched native frame hashes, clock positions, key callback
+counts and complete save-state contents except creation time. The TEST SIM
+archives compared 109,920 graph nodes and 258 blobs. The no-SIM archives
+compared 19,318 nodes and 84 blobs. The runs used Windows, CPython 3.14.7
+and the existing native Unicorn observer DLL.
+
+The TEST SIM profile spent most of its time in Python MMIO callbacks and
+timed device work. The retired-DMA validator took 13.89 profiled seconds
+across 238 calls, much of it rebuilding digests for individual transfers and
+commands. The local SIM's retired startup proof cost another 7.77 profiled
+seconds across 7,692 comparisons. In the no-SIM profile, MMIO routing and
+repeated audio-history snapshots accounted for much of the cost.
+
+The SIM owners use CPython's C `marshal` encoder to compare current typed
+content with a previously validated input. A changed history runs the full
+proof, and the DMA observer still checks the live clock against the last
+transfer's completion on every read. The cached data is process-local. Outside
+confined sequences, the board directs LCD and TDMA counter reads to their
+existing owners. Confined sequences use full dispatch, including the native
+voice-bias timer-read check. Audio proofs reuse the history gathered at the
+current boundary and copy only the MED rows they normalize for hashing.
+
+The targeted regression run passed 380 checks and skipped 13 optional cases
+with unavailable checkpoints. Two older programming checkpoints caused 20
+setup errors. A wired SOS continuation reached its guarded timer read and
+later trapped at the retained AM cursor check. Both checkpoint rejections and
+the SOS failure also reproduced on the reference commit.
+
 ## TEST SIM Stopwatch wall time, 2026-12-03
 
 A native Split stopwatch replay advanced the display from 0.48 to 1.45

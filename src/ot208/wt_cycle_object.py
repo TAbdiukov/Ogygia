@@ -140,6 +140,10 @@ def object_address(owner):
     proof = descriptor(owner)
     if proof is None:
         return LEGACY_OBJECT
+    return _verified_object(owner, proof)
+
+
+def _verified_object(owner, proof):
     address = captured_object(owner)
     _guard(address == proof['handle_address'],
         'the current or captured player differs from its owned programming source')
@@ -148,9 +152,10 @@ def object_address(owner):
 
 def registered(owner):
     """Return False for the unchanged legacy registration/packet validator."""
-    if descriptor(owner) is None:
+    proof = descriptor(owner)
+    if proof is None:
         return False
-    object_ = object_address(owner)
+    object_ = _verified_object(owner, proof)
     _guard(owner._ordinary(0xE5D8 + 31, 1) == b'\x1f'
         and owner._ordinary(0x40005FA4 + 31 * 12, 12)
             == struct.pack('<3I', 31, 0x080E9BAD, 0x08230CFC)

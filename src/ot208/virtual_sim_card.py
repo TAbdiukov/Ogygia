@@ -10,13 +10,14 @@ from copy import deepcopy
 from dataclasses import asdict
 from hashlib import sha256
 import json
+import marshal
 import struct
 from types import MethodType
 
 from phoneemu.errors import Trap
 from phoneemu.sim_card import LocalSIMProfile, SimCard
 from .virtual_sim_no_atr import VirtualSIMNoATR, BASE, STATUS, STATUS_PC, ATIME, UNLOCKED_SHA256
-from .virtual_sim_no_atr import READ_PC,OR_PC,WRITE_PC,POST_PC,CODE_WINDOWS
+from .virtual_sim_no_atr import READ_PC,OR_PC,WRITE_PC,POST_PC,CODE_WINDOWS,_same
 from .sim_dma import captured_sim_frame,native_sim_frame,SIM_TASK_STACK,SIM_TASK_STACK_SIZE,SIM_TASK_ENTRY
 
 
@@ -82,6 +83,7 @@ class VirtualSIMCard(VirtualSIMNoATR):
         self._registers = {}
         self._rx, self._tx, self._wire = deque(), [], deque()
         self._scheduled = None
+        self._active_source_key = None
         self._dma, self._dma_request = dma_snapshot, None
         self._publication_observer = publication_observer
         self._shutdown_cleanup = shutdown_cleanup
@@ -99,6 +101,20 @@ class VirtualSIMCard(VirtualSIMNoATR):
 
     def next_deadline(self):
         return (self._scheduled['deadline'] if self.enabled and self._scheduled is not None else None)
+
+    def _matches_active_source(self):
+        sim = self._sim()
+        # Compare all live and saved fields. Reuse a successful exact check
+        # only when their typed contents match the last checked pair.
+        try:
+            key = marshal.dumps((sim, self._active_proof), 2)
+        except ValueError:
+            return _same(sim, self._active_proof)
+        if key == self._active_source_key:
+            return True
+        matched = _same(sim, self._active_proof)
+        self._active_source_key = key if matched else None
+        return matched
 
     def _legacy_token(self):
         return (getattr(self,'_dma_request',None) or {}).get('legacy_activation')
