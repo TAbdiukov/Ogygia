@@ -57,12 +57,13 @@ def stop_byte(snapshot):
     return address
 
 
-def descriptor(owner):
-    """Validate an owned native program without reading freed packet bytes."""
-    from .virtual_wt_stop_cycle import VirtualWTStopCycle
+def descriptor(owner, *, detached=True):
+    """Validate the owned program, borrowing only for an immediate read."""
+    from .audio_programming_cycle import live_programming_snapshot
+    from .virtual_wt_stop_cycle import VirtualWTStopCycle, live_stop_snapshot
     if type(owner) is not VirtualWTStopCycle:
         return None
-    program = owner._programming()
+    program = owner._programming() if detached else live_programming_snapshot(owner._programming)
     request = program.get('captured_native_request') if type(program) is dict else None
     proof = request.get('initial_followup_request') if type(request) is dict else None
     followup = request.get(programming_epoch_request.KEY) if type(request) is dict else None
@@ -77,7 +78,7 @@ def descriptor(owner):
     if proof is None:
         # A cold/unissued owner has no descriptor yet.  A completed nonlegacy
         # third stop cannot silently become the legacy fixed-player branch.
-        previous = owner._previous_stops[-1]()
+        previous = live_stop_snapshot(owner._previous_stops[-1])
         prior_request = previous.get('request') if type(previous) is dict else None
         _guard(request is None or not _matches(previous, dict(issued_notifications=7, native_state2_observed=True))
             or type(prior_request) is dict and type(prior_request.get('address')) is int
@@ -90,7 +91,7 @@ def descriptor(owner):
         and type(owner._previous_stops) is tuple and len(owner._previous_stops) == serial-1
         and type(owner._previous_starts) is tuple and len(owner._previous_starts) == serial-1,
         'a different epoch cannot adopt this original-order programming identity')
-    previous = owner._previous_stops[-1]()
+    previous = live_stop_snapshot(owner._previous_stops[-1])
     validator(owner._image, previous, proof)
     _guard(proof['source_history_sha256'] == request.get('predecessor_history_sha256')
         and proof['source_history_sha256'] == program.get('predecessor_history_sha256'),
@@ -137,7 +138,7 @@ def legacy_wood_program(owner):
 
 def object_address(owner):
     """Current registration before pre; sealed pre.R4 and request thereafter."""
-    proof = descriptor(owner)
+    proof = descriptor(owner, detached=False)
     if proof is None:
         return LEGACY_OBJECT
     return _verified_object(owner, proof)
@@ -152,7 +153,7 @@ def _verified_object(owner, proof):
 
 def registered(owner):
     """Return False for the unchanged legacy registration/packet validator."""
-    proof = descriptor(owner)
+    proof = descriptor(owner, detached=False)
     if proof is None:
         return False
     object_ = _verified_object(owner, proof)

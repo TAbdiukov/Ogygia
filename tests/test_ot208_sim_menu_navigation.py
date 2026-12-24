@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from ot208.audio_programming_cycle import live_programming_snapshot
 from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile, load_profile
 from ot208.programming_epoch_request import KEY as OWNED_PROGRAM
 from ot208.sim_call_audio_idle import GAME_POLICY, GAME_TAG
+from ot208.virtual_wt_stop_cycle import live_stop_snapshot
 from ot208.wt_cycle_object import REPLACEMENT_PLAY, STRING_STOP, _replacement_shape, _string_packet_shape
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
@@ -194,6 +196,23 @@ def test_rapid_up_without_sim_completes_five_fresh_audio_cycles():
     assert [(row.serial, row.stop.snapshot()['issued_notifications'],
              row.tone.snapshot()['issued_start_replies']) for row in manager.epochs] == [
         (serial, 7, 1) for serial in range(4, 9)]
+
+    assert_audio_snapshots_are_detached(manager.active)
+
+
+def assert_audio_snapshots_are_detached(epoch):
+    # The proof path borrows live records. Callers of the public snapshot can
+    # edit their detached copies without changing a subsequent proof.
+    for owner, view, field in (
+        (epoch.stop, live_stop_snapshot, 'request'),
+        (epoch.program, live_programming_snapshot, 'captured_native_request'),
+    ):
+        detached = owner.snapshot()
+        live = view(owner.snapshot)
+        assert live == detached
+        assert live[field] is owner._request
+        detached[field]['width'] = 8
+        assert view(owner.snapshot)[field]['width'] != 8
 
 
 def test_up_moves_from_messages_to_fm_with_test_sim_and_restores(menu, tmp_path):

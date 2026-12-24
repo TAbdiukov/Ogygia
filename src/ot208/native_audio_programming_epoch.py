@@ -15,6 +15,7 @@ from .variant import UNLOCKED_IMAGE_SHA256
 from .sherif import audio_map_digest
 from . import game_midi_request, program_pending_tone, programming_epoch_request, wt_cycle_object
 from .afe_med_configuration_cycle import RETURN_PC as MED_RETURN
+from .virtual_wt_stop_cycle import live_stop_snapshot
 
 
 def _guard(condition, detail):
@@ -40,14 +41,16 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         self._native_am_before = self._native_register_queue_before = self._native_am_cursor = self._native_am_slot = None
 
     def _ready(self):
-        stop, shutdown = self._wt(), self._shutdown()
+        stop, shutdown = live_stop_snapshot(self._wt), self._shutdown()
         return (_matches(stop, dict(cycle_serial=self.cycle_serial-1, issued_notifications=7, native_state2_observed=True))
             and ((_matches(shutdown, dict(cycle_serial=self.cycle_serial-1, representative=0x1C, sequence_pending=False))
                 and _matches(shutdown.get('low2_clear'), dict(completed=True)))
                 or program_pending_tone.retained_audio(stop)))
 
-    def _known_configuration(self):
-        if program_pending_tone.retained_audio(self._wt()):
+    def _known_configuration(self, *, stop=None):
+        if stop is None:
+            stop = live_stop_snapshot(self._wt)
+        if program_pending_tone.retained_audio(stop):
             return 0x13C if len(self._med_records) in (2,3) else 0x93C
         return super()._known_configuration()
 
@@ -66,9 +69,10 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             game_midi_request.require(self._parents_hash is None or self._parents_hash == parents,
                 'the actual F1 MIDI predecessor changed')
             return parents
-        previous, stop, off, shutdown, analog, afe = (self._previous(), self._wt(), self._off(),
+        previous, stop, off, shutdown, analog, afe = (self._previous(), live_stop_snapshot(self._wt), self._off(),
             self._shutdown(), self._analog(), self._afe())
-        pending_tone=program_pending_tone.source(self)
+        known_configuration = self._known_configuration(stop=stop)
+        pending_tone=program_pending_tone.source(self, stop=stop)
         analog_word = 0x1C
         if pending_tone is not None:
             analog_word = 0x13 if pending_tone['tag'] == program_pending_tone.VOICE_TAG else 0xFF
@@ -82,8 +86,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         _guard(isinstance(previous, dict) and set(previous) == set(counts)
             and all(isinstance(previous[k], (tuple, list)) and len(previous[k]) == count for k, count in counts.items()),
             'every earlier independent programming history must remain present in order')
-        # The provider returns detached snapshots. Copy only the containers
-        # whose live configuration and write cursor need historical values.
+        # Build new containers only for the values normalized in this proof.
         fixed = dict(previous, med=list(previous['med']), vbi=list(previous['vbi']))
         fir_rows = [dict(index=n, address=DESTINATION+2*n, width=2,
             value=int.from_bytes(self._fir._source[2*n:2*n+2], 'little'), pc=FIR_PC) for n in range(16)]
@@ -102,7 +105,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 (('read', 0x080D8FDE, high), ('write', 0x080D8FE6, low),
                     ('read', 0x080D8FE8, low), ('write', 0x080D8FF0, high))]
             _guard(_matches(row, common | dict(completed=True, mcu_configuration_reads=2,
-                mcu_configuration_writes=2, shared_configuration_word=self._known_configuration(), shared_pending_operation_word=1))
+                mcu_configuration_writes=2, shared_configuration_word=known_configuration, shared_pending_operation_word=1))
                 and row.get('captured_accesses') == accesses
                 and all(all(type(item.get(key)) is type(value) for key, value in expected.items())
                     for item, expected in zip(row['captured_accesses'], accesses)),
@@ -167,7 +170,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int
             and analog['mcu_shutdown_cycle_low2_clears'] == len(ledger))
             and all(type(self.backing.get(a)) is int and self.backing[a] == v for a, v in
-                {0x80400000: 1 if pending_tone else 0, OPERATION: 1, CONFIGURATION: self._known_configuration(),
+                {0x80400000: 1 if pending_tone else 0, OPERATION: 1, CONFIGURATION: known_configuration,
                     0x80500208: analog_word}.items()),
             'fresh append-only shutdown ledger or current authored/opaque AFE knowledge changed')
         result = _digest((fixed, stop, off, shutdown, analog, afe))
@@ -188,7 +191,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             programming_epoch_request.live_player(self)
             programming_epoch_request.live_context(self)
         else:
-            stop = self._wt()
+            stop = live_stop_snapshot(self._wt)
             catalog = wt_cycle_object.catalog_asset(self._fir._image, stop)
             replacement = stop.get(wt_cycle_object.REPLACEMENT_PLAY)
             relocated = wt_cycle_object.relocated_play_packet(replacement)
@@ -224,7 +227,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 and source_frame, 'fresh native MED asset/format/null channels/caller changed')
         producer, consumer = self._u32(PRODUCER), self._u32(CONSUMER)
         pending_tone=program_pending_tone.source(self)
-        dequeue = self._wt().get('native_shutdown_dequeue')
+        dequeue = live_stop_snapshot(self._wt).get('native_shutdown_dequeue')
         _guard(producer == consumer and _matches(dequeue, dict(cycle_serial=self.cycle_serial-1, cursor=consumer))
             and self._u16_am_state() == (2 if pending_tone else 0)
             and self._ordinary(0x45B74, 8) == bytes.fromhex(
@@ -280,7 +283,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         programming_epoch_request.validate_retained(self)
 
     def _admit_med(self,direction,address,width,value,pc,sp):
-        if not program_pending_tone.retained_audio(self._wt()):
+        if not program_pending_tone.retained_audio(live_stop_snapshot(self._wt)):
             return super()._admit_med(direction,address,width,value,pc,sp)
         index=len(self._med_records)
         steps=(('read',0x080D8FDE,0x93C),('write',0x080D8FE6,0x13C),
@@ -301,7 +304,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
 
     def read_override(self,address,width,*,pc,sp=None,r2=None):
         if (address == CONFIGURATION and self.enabled and self._request is not None
-                and len(self._med_records) < 4 and program_pending_tone.retained_audio(self._wt())):
+                and len(self._med_records) < 4 and program_pending_tone.retained_audio(live_stop_snapshot(self._wt))):
             value = (0x93C, 0x13C, 0x13C, 0x93C)[len(self._med_records)]
             _guard(r2 is None or type(r2) is int and r2 == self._regs(2), 'configuration read operands changed')
             self._admit_med('read', address, width, value, pc, sp)
@@ -385,7 +388,8 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             programming_epoch_request.from_request(self)
             handle=programming_epoch_request.live_player(self)
         game = game_midi_request.record(self)
-        address, size = wt_cycle_object.catalog_asset(self._fir._image, self._wt()) or (0x082929AC, 0x84)
+        stop = live_stop_snapshot(self._wt)
+        address, size = wt_cycle_object.catalog_asset(self._fir._image, stop) or (0x082929AC, 0x84)
         if game is not None:
             handle = game['player']
             game_midi_request.registered(self, handle)
@@ -403,8 +407,8 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             'actual wrapped callback slot, pending zero, active asset or native copied caller changed')
         self._code()
 
-    def snapshot(self):
-        state = super().snapshot()
+    def _snapshot(self, copy_record):
+        state = super()._snapshot(copy_record)
         state.update(cycle_serial=self.cycle_serial,
             policy='CPU OUTPUT CONFINEMENT: one continuously observed native programming epoch',
             native_queue_baseline=None if self._native_am_before is None else dict(

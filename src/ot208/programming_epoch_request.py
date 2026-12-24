@@ -48,14 +48,15 @@ def _tag(serial):
 
 def initial_order(owner):
     from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
+    from .virtual_wt_stop_cycle import live_stop_snapshot
     if type(owner) is not NativeAudioProgrammingEpoch:
         return False
-    stop = owner._wt()
+    stop = live_stop_snapshot(owner._wt)
     request = stop.get('request') if type(stop) is dict else None
     address = request.get('address') if type(request) is dict else None
     if request is None or type(address) is int and address == 0x12749:
         return False
-    player(owner)
+    _player(stop, owner.cycle_serial)
     return True
 
 

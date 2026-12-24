@@ -6,6 +6,44 @@ CPU time and guest work completed. They describe individual workloads under
 local load. Frame throughput, physical clock calibration and real-time
 emulation require separate measurements.
 
+## Repeated scrolling without a SIM
+
+The headless unlocked ALNL1 replay restores `OT208_NO_SIM_RAPID_UP_STATE`
+without a SIM and delivers six Up contacts through the matrix API. A contact
+is held for 400,000 device ticks, with 4 million device ticks between presses
+and 512 admissions per quantum. The original firmware delivers all six key
+callbacks and changes the selection on contacts two, four and six.
+[No-SIM checkpoint](request-audio-cycles.md)
+
+The profile at `bbf40504` spent 13.80 seconds in `deepcopy`, including the
+work inside Python MMIO callbacks and native audio validation. Later key
+presses repeatedly copied more of the earlier stop and programming records.
+The validators now inspect live records synchronously and copy only the rows
+they normalize for proof digests. Public diagnostics still take detached
+snapshots. The programming validator also derives the expected MED
+configuration once per proof. Profiled copy time fell to 5.86 seconds, and
+the later programming history validator fell from 9.29 to 3.58 seconds.
+
+| Median of four alternating pairs on Windows, CPython 3.14.7 | `bbf40504` | Optimized |
+| --- | ---: | ---: |
+| Wall time for the six-contact replay | 17.68 s | 16.71 s |
+| Process CPU time for the replay | 17.53 s | 15.86 s |
+| Second Up to first changed native frame | 2.09 s | 2.04 s |
+| Fourth Up to first changed native frame | 2.52 s | 2.08 s |
+| Sixth Up to first changed native frame | 2.95 s | 2.15 s |
+
+Three of four pairs improved in both wall and process CPU time under variable
+host load. Timings exclude loading and writing archives. Both builds used the
+same native Unicorn observer DLL. Every pair matched the six native key events,
+27 observed frame updates, 6,021 quanta, and the final instruction and device
+clocks of 200,422,961 and 253,688,224. Each complete archive matched across
+20,701 model nodes and 116 binary payloads, apart from creation time.
+
+The targeted regression run passed 120 checks with zero skips. The sole
+failure, an ILM read during WT replacement-play admission in the owned
+follow-up suite, also reproduced at `bbf40504`. The no-SIM rapid-Up check
+verifies that public snapshots can be edited independently of live proofs.
+
 ## Main-menu scrolling
 
 Headless replays use the unlocked ALNL1 firmware, the normal matrix contact

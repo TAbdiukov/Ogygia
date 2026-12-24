@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 import struct
+from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -711,18 +712,33 @@ class NativeAudioProgrammingCycle:
         return self._operation.observe_guest_write(address, size, value, pc=pc)
 
     def snapshot(self):
+        return self._snapshot(copy.deepcopy)
+
+    def _snapshot(self, copy_record):
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='CPU OUTPUT CONFINEMENT: one fourth programming job; no DSP status, completion, IRQ or tone inputs',
             cycle_serial=4, phase=self._phase, completed=self._notification is not None,
-            sequence_pending=self.sequence_pending, captured_native_request=copy.deepcopy(self._request),
+            sequence_pending=self.sequence_pending, captured_native_request=copy_record(self._request),
             fir=self._fir_snapshot(), med=self._med_snapshot(), operation=self._operation.snapshot(),
-            captured_am_enqueue=copy.deepcopy(self._enqueue), captured_am_dequeue=copy.deepcopy(self._dequeue),
-            captured_notification=copy.deepcopy(self._notification), native_am_store_history=copy.deepcopy(self._queue_stores),
-            captured_am_dequeue_store=copy.deepcopy(self._dequeue_store), prefix_stores=copy.deepcopy(self._prefix_records),
+            captured_am_enqueue=copy_record(self._enqueue), captured_am_dequeue=copy_record(self._dequeue),
+            captured_notification=copy_record(self._notification), native_am_store_history=copy_record(self._queue_stores),
+            captured_am_dequeue_store=copy_record(self._dequeue_store), prefix_stores=copy_record(self._prefix_records),
             predecessor_history_sha256=self._parents_hash, source_analog_history_sha256=self._source_analog_hash,
             third_stop_history_sha256=self._third_stop_hash, observed_absolute_writes=self._observed_writes,
-            invalidating_native_observation=copy.deepcopy(self._invalid),
+            invalidating_native_observation=copy_record(self._invalid),
             future_jobs_playback_inputs_and_physical_completion='unsupported; diagnostic; no missing-token adoption')
 
     def trace_snapshot(self):
         return self.snapshot()
+
+
+_PROGRAMMING_SNAPSHOT = NativeAudioProgrammingCycle.snapshot
+
+
+def live_programming_snapshot(snapshot):
+    """Borrow standard programming records for an immediate, read-only proof."""
+    from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
+    if (type(snapshot) is MethodType and snapshot.__func__ is _PROGRAMMING_SNAPSHOT
+            and type(snapshot.__self__) in (NativeAudioProgrammingCycle, NativeAudioProgrammingEpoch)):
+        return snapshot.__self__._snapshot(lambda value: value)
+    return snapshot()

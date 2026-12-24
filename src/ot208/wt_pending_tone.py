@@ -175,6 +175,6 @@ def consumer_allowed(owner,value):
         and value==p['admission']['consumer_before'])
 
 
-def snapshot(owner):
+def snapshot(owner, *, copy_record=deepcopy):
     row=proof(owner)
-    return deepcopy(row)if row is not None else None
+    return copy_record(row) if row is not None else None

@@ -1,5 +1,6 @@
 """Construct fresh native audio resources; issue no guest event or write."""
 from .analog_shutdown_cycle import AnalogShutdownCycle
+from .audio_programming_cycle import live_programming_snapshot
 from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
 from .virtual_keytone_epoch import VirtualKeytoneEpoch
 from .keytone_power_output_epoch import KeytonePowerOutputEpoch
@@ -20,6 +21,8 @@ def followup_resources(machine, *, serial, stop, off, previous_shutdowns,
         enabled=True)
 
     def programming_history():
+        # The programming validators consume this history synchronously and
+        # copy any row they normalize before hashing.
         return dict(
             fir=[m.dsp_upsample_fir_copy.snapshot(), m.dsp_second_upsample_fir_copy.snapshot(),
                 m.dsp_third_upsample_fir_copy.snapshot(), *(item._fir_snapshot() for item in previous_programs)],
@@ -28,7 +31,8 @@ def followup_resources(machine, *, serial, stop, off, previous_shutdowns,
             operation=[m.opaque_afe_audio_operation_reassert.snapshot(), m.opaque_third_afe_audio_operation_reassert.snapshot(),
                 *(item._operation.snapshot() for item in previous_programs)],
             vbi=[m.vbi_pending_audio_notification.snapshot(), m.vbi_second_audio_notification.snapshot(),
-                m.vbi_third_audio_notification.snapshot(), *(item.snapshot() for item in previous_programs)])
+                m.vbi_third_audio_notification.snapshot(),
+                *(live_programming_snapshot(item.snapshot) for item in previous_programs)])
 
     program = NativeAudioProgrammingEpoch(m.firmware.data, m.board.afe.backing,
         cycle_serial=serial+1, memory_read=m.read, registers=lambda n: m.cpu.reg(n),

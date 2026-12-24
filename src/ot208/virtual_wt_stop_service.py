@@ -436,15 +436,18 @@ class VirtualWTStopService:
         return True  # Capture an authored pending output, never a reply/IRQ.
 
     def snapshot(self):
+        return self._snapshot(copy.deepcopy)
+
+    def _snapshot(self, copy_record):
         return dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='PROPOSED EMULATOR POLICY: bounded seven-event first WT stop test input',
             recorded_native_stop_requests=int(self._request is not None),
-            request=copy.deepcopy(self._request), invalidating_stop_write=copy.deepcopy(self._invalid),
+            request=copy_record(self._request), invalidating_stop_write=copy_record(self._invalid),
             issued_notifications=self._event, completed_native_tick_events=self._completed,
-            event_stage=self._stage, virtual_inputs=copy.deepcopy(self._inputs),
-            captured_native_stop_clear=copy.deepcopy(self._native_clear),
-            captured_native_control3=copy.deepcopy(self._control_stop),
-            captured_pending_vbi839=copy.deepcopy(self._vbi_stop),
+            event_stage=self._stage, virtual_inputs=copy_record(self._inputs),
+            captured_native_stop_clear=copy_record(self._native_clear),
+            captured_native_control3=copy_record(self._control_stop),
+            captured_pending_vbi839=copy_record(self._vbi_stop),
             native_state2_observed=self._native_state2, next_deadline=self.next_deadline(),
             sequence_pending=False,
             virtual_convention='H16 status0; mailboxes04/0A/0C=0; mailbox08=19; six control2 then one0; one nominal tick after verified native progress',

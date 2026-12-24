@@ -5,6 +5,7 @@ start histories are retained separately; no GUI key or screen selects credit.
 """
 from copy import deepcopy
 import struct
+from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -98,6 +99,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         return wt_cycle_object.object_address(self)
 
     def _parents(self):
+        from .audio_programming_cycle import live_programming_snapshot
         if self._pre is not None:wt_pending_tone.validate(self)
         call = wt_call_stop_context.current(self)
         if call is not None and 'early_sos_start_sha256' in call:
@@ -119,11 +121,12 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 analog=_digest(self._analog()), programming=_digest(call))
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         previous_stops, previous_starts = self._history()
-        stops, starts = tuple(fn() for fn in previous_stops), tuple(fn() for fn in previous_starts)
+        stops = tuple(live_stop_snapshot(fn) for fn in previous_stops)
+        starts = tuple(fn() for fn in previous_starts)
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
             and len(starts) == len(stops), 'native epoch serial or immutable prior history prefix changed')
         fixed_stops, fixed_starts = [], []
-        captured_handles = wt_cycle_object.descriptor(self) is not None
+        captured_handles = wt_cycle_object.descriptor(self, detached=False) is not None
         for stop in stops:
             _guard(_matches(stop, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
@@ -173,7 +176,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
             fixed.pop('observed_absolute_writes', None)
             fixed_starts.append(fixed)
             last_ordinal = start['request']['write_ordinal']
-        ack, afe, vbi, analog, program = self._ack(), self._afe(), self._vbi(), self._analog(), self._programming()
+        ack, afe, vbi, analog = self._ack(), self._afe(), self._vbi(), self._analog()
+        program = live_programming_snapshot(self._programming)
         _guard(_matches(ack, common | dict(recorded_native_requests=1, issued_test_inputs=1))
             and _matches(ack.get('latest_input'), dict(address=CONTROL, width=2, value=2, pc=0x08188112, iteration=1))
             and _matches(afe, common | dict(mcu_start_requests=1, pending_engine_request=True,
@@ -428,29 +432,40 @@ class VirtualWTStopCycle(VirtualWTStopService):
         self._vbi_stop = dict(address=address, width=width, value=value, pc=pc)
         return True
 
-    def snapshot(self):
-        state = super().snapshot()
+    def _snapshot(self, copy_record):
+        state = super()._snapshot(copy_record)
         stops, starts = self._history()
         state.update(cycle_serial=self.cycle_serial,
             policy='EXPLICIT VIRTUAL POLICY: seven notifications/42 reads for this fresh native playing-stop epoch',
             previous_stop_count=len(stops), previous_start_count=len(starts),
-            native_shutdown_enqueue=deepcopy(self._shutdown_enqueue), native_shutdown_dequeue=deepcopy(self._shutdown_dequeue),
-            native_shutdown_stores=deepcopy(self._shutdown_stores), native_shutdown_dequeue_store=deepcopy(self._shutdown_dequeue_store),
+            native_shutdown_enqueue=copy_record(self._shutdown_enqueue), native_shutdown_dequeue=copy_record(self._shutdown_dequeue),
+            native_shutdown_stores=copy_record(self._shutdown_stores), native_shutdown_dequeue_store=copy_record(self._shutdown_dequeue_store),
             am_cursor_before=self._am_cursor, shutdown_slot=self._am_slot,
             subsequent_notifications_restarts_reads='this epoch is finite; another requires a separate fresh native request/ledger entry')
-        tone=wt_pending_tone.snapshot(self)
+        tone=wt_pending_tone.snapshot(self, copy_record=copy_record)
         if tone is not None:state['pending_native_tone_on']=tone
         call_stop=wt_call_stop_context.proof(self)
-        if call_stop is not None:state['native_call_stop']=deepcopy(call_stop)
+        if call_stop is not None:state['native_call_stop']=copy_record(call_stop)
         replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY) if self._pre is not None else None
         if self._request is not None and (wt_cycle_object.is_catalog_replacement(replacement)
                 or wt_cycle_object.relocated_play_packet(replacement) is not None):
-            state[wt_cycle_object.REPLACEMENT_PLAY] = deepcopy(replacement)
+            state[wt_cycle_object.REPLACEMENT_PLAY] = copy_record(replacement)
         if self._request is not None and self._pre is not None and wt_cycle_object.PREVIEW_STOP in self._pre:
-            state[wt_cycle_object.PREVIEW_STOP] = deepcopy(self._pre[wt_cycle_object.PREVIEW_STOP])
+            state[wt_cycle_object.PREVIEW_STOP] = copy_record(self._pre[wt_cycle_object.PREVIEW_STOP])
         return state
 
     def validate_state(self):
         wt_pending_tone.validate(self)
         wt_call_stop_context.validate(self)
         wt_cycle_object.validate_retained(self)
+
+
+_STOP_SNAPSHOT = VirtualWTStopService.snapshot
+
+
+def live_stop_snapshot(snapshot):
+    """Borrow the standard WT histories for an immediate, read-only proof."""
+    if (type(snapshot) is MethodType and snapshot.__func__ is _STOP_SNAPSHOT
+            and type(snapshot.__self__) in (VirtualWTStopService, VirtualWTStopCycle)):
+        return snapshot.__self__._snapshot(lambda value: value)
+    return snapshot()

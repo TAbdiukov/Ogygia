@@ -105,8 +105,10 @@ def captured_prefix(owner):
             'the real consumed callback commit lost its producer/store identity')
 
 
-def source(owner):
-    stop = owner._wt()
+def source(owner, *, stop=None):
+    if stop is None:
+        from .virtual_wt_stop_cycle import live_stop_snapshot
+        stop = live_stop_snapshot(owner._wt)
     if not retained_audio(stop):
         _guard(owner._request is None or KEY not in owner._request,
             'ordinary programming imported a pending-tone receipt')
