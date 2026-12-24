@@ -68,6 +68,14 @@ All three bodies matched the known archive hashes. The navigation
 dispatcher, Java download handler and Save As call counts stayed at
 zero.
 
+### Static resolver and raw-read boundary
+
+`0x03EF12CC` receives a `file:` URL handle. Its first two callbacks through `0x03F4D140` obtain the member's MIME and optional charset via `0x03EBC1F8` and `0x03EBC154`. The repeated size lookups at `0x03EF1302` and `0x03EF1322` use the same ROM literal `body` at `0x03F7F480`. The resolver returns success and supplies MIME, charset, byte count and an auxiliary byte to its caller. The path normalizer `0x03F1F2B4` keeps single-slash paths absolute and roots double-slash paths in `/UD/HTML` or `/SDM/HTML`, selected by the `/UD/HTML/TEST.XHTML` probe. Media type 36 maps to `application/java-archive`. The selected member and its metadata determine that MIME.
+
+The synchronous caller `0x03EF121C` uses the returned byte count to call `0x03EA5F74` at `0x03EF1276`. The veneer enters copied `0x000153F4`, which allocates the destination and calls the copied veneer `0x00011DC4` from `0x00015424`. That veneer targets the original reader `0x03EBC364` directly. The reader opens the selected member, reads the requested byte count and checks the actual count. Both copied spans match the original image and the retained snapshot. The synchronous path returns the body handle to its caller.
+
+Ordinary navigation sends a successful local result through `0x03EF1900`, which classifies the archive MIME as 1. The document dispatcher calls the Java download handler `0x03EC6FC0` at `0x03F3295C`. Changing the URL suffix to `.BIN` can still select the same JAR member and dispatch class. The multipart encoder is a separate synchronous consumer at `0x03F481FA`. It places the returned body and its MIME into the form part at `0x03F4821A`. This predicts raw JAR staging without Java dispatch at that boundary. The retained multipart run verified XHTML bytes, and the JAR multipart case remains untested. [Multipart file trace](openwave-file-input.md#shared-resolver-with-wmlscript)
+
 ## Guest filesystem save
 
 The probe kept the original resource body locked and passed slices
@@ -446,8 +454,8 @@ response. The browser was able to use `/UD/INBOX` through its typed resolver.
   `0x03F0678C`, `0x03F39584`, `0x03F39670` and `0x03F471F0`. The word
   `0x03EBC365` at `0x03FD132C` belongs to an interworking veneer starting
   at `0x03FD1320`. The emulator trace reached the reader with LR `0x00015429`,
-  proving a call context beyond the direct ROM list. The bridge from the copied
-  caller to that veneer still needs reconstruction.
+  matching the call from `0x00015424` through copied veneer `0x00011DC4`.
+  The copied veneer and `0x03FD1320` independently point to the same reader.
 - `0x03EF0C48` compares its event with `0x52` and calls `0x03EF15A4` at
   `0x03EF0C56`. The ROM response pointer at `0x03FA7BC4` is `0x03F32809`.
   The same browser event dispatcher has cases for `0x09`, `0x0A`, `0x0F`,
