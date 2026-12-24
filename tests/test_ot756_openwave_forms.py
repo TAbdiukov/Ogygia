@@ -156,7 +156,8 @@ def test_case_resume_still_counts_previous_time_against_the_campaign_cap(tmp_pat
         budget.check_limit("native deferred Select timer", 1)
 
 
-def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monkeypatch):
+@pytest.mark.parametrize("interrupted", ["CAPPED", "STALLED"])
+def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monkeypatch, interrupted):
     directory = tmp_path / "F2"
     directory.mkdir()
     loaded = directory / "loaded.ppst"
@@ -207,6 +208,8 @@ def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monk
         assert "pairs" not in trace
         if restores == ["focus-4.ppst"]:
             trace["pairs"] = [{"value": "partial first attempt"}]
+            if interrupted == "STALLED":
+                raise forms.TimeLimit("native focus change, last bound view 1")
             raise forms.BudgetLimit("test paused after confirming and starting submit")
         trace["status"] = "BUILD FAILED"
 
@@ -220,7 +223,7 @@ def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monk
     monkeypatch.setattr(forms, "save_state", lambda machine, path: path.write_bytes(b"confirmed"))
     args = SimpleNamespace(out=tmp_path, firmware=tmp_path / "firmware.bin", smoke=False)
 
-    assert forms.run_case(args, None, None, None, "F2", None) == "CAPPED"
+    assert forms.run_case(args, None, None, None, "F2", None) == interrupted
     assert forms.run_case(args, None, None, None, "F2", None) == "COMPLETE"
     assert restores == ["focus-4.ppst", "typed-confirmed.ppst"]
     assert edits == ["a"]
@@ -231,6 +234,8 @@ def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monk
     assert row["submission"]["typed"]["prior_editor_attempt"]["input"]["status"] == "NO EDITOR"
     assert row["submission"]["path"]["staged"]["body_length"] == 828
     assert row["submission"]["path"]["source_receipt"] == "native-trace.json"
+    if interrupted == "STALLED":
+        assert row["prior_submit_focus_stall"] == "native focus change, last bound view 1"
 
 
 def test_confirmation_restarts_and_keeps_unrelated_files(campaign, monkeypatch):
@@ -275,30 +280,30 @@ def test_prepare_resumes_only_the_legacy_dispatch_stall(tmp_path, monkeypatch, d
     assert json.loads(journal.read_bytes())["status"] == expected
 
 
-def test_focus_waits_for_browser_before_sending_the_next_contact():
+def test_focus_accepts_scroll_only_after_browser_dispatch_finishes():
     probe = forms.FormRun.__new__(forms.FormRun)
-    selected = 0
+    position = (1, 5, (0, 224))
+    moves = iter([(1, 6, (0, 224)), (1, 6, (-18, 224)), (1, 11, (-97, 224))])
     busy = False
     contacts = []
-    probe.document_tags = lambda: (selected, [])
+    probe.focus_position = lambda: position
     probe.settle_form_focus = lambda: None
     probe.view_id = lambda: 1
     probe.press = contacts.append
     probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=busy, wrapper_callback_busy=0)
 
     def wait_for_move(stage, ready, *, epochs):
-        nonlocal selected, busy
+        nonlocal position, busy
         assert ready() is None
-        assert len(contacts) == selected // 5 + 1
-        selected += 5
+        position = next(moves)
         busy = True
         assert ready() is None
         busy = False
         return ready()
 
     probe.wait_key_action = wait_for_move
-    probe.focus_index(10)
-    assert contacts == ["down", "down"]
+    probe.focus_index(11)
+    assert contacts == ["down", "down", "down"]
 
 
 def test_focus_scan_continues_when_the_viewport_scrolls_at_the_same_tag(tmp_path, monkeypatch):

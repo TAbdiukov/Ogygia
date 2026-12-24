@@ -19,6 +19,7 @@
 - **Confirmed.** F7 resume recovered error 33 from the capped receipt and exited successfully. A separate headless replay from the confirmed value reached the resolver at epoch 469,804 and observed a fresh matching error at epoch 469,825. The ledger records the case as `COMPLETE` with a `LOCAL ERROR` path outcome.
 - **Confirmed.** F2, F4 and F6 recorded `NO EDITOR` on the original typed and path attempts. Replaying the F2 focus checkpoint with the editor binding wait accepted the native capitalized value `A`. The file pair contained `A` and the native builder rejected it as a file value.
 - **Confirmed.** F5's original typed character was discarded during the editor handoff. A headless replay observed the same cancellation, then admitted one character on the newly bound editor and saved the confirmed value `A`.
+- **Confirmed.** F4 saved the confirmed file-field value, then stalled on the second Down contact before Submit. On replay, that contact moved the viewport from 0 to −18 while the selected tag stayed at 6. A later contact scrolled from −36 to −54 while the selected tag stayed at 8. Six Down contacts moved the selection from tag 5 to Submit at tag 11.
 - **Unknown.** Whether any bearer would transmit the staged body. Earlier F7 default and short-text receipts captured staged URLs and file opens without a resolver URI.
 
 | Order | Fixture | Question |
@@ -50,7 +51,7 @@ Use `--resume` to keep existing output and skip the confirmation. Otherwise, if 
 
 With a `READY` preparation receipt, pass the original seed and the same output directory. The runner checks the saved hash and restores `fixtures-ready.ppst` for each pending case. An older stall that opened a different fixture can resume from that checkpoint and records the original observation in `prior_wrong_link`.
 
-The revised control checks reuse saved `loaded.ppst` files and retain earlier receipts as `legacy-control-results.json` or `control-results-v2.json`. They wait for a native focus or scroll witness, capture viewport changes, and mark cases `INCOMPLETE` when submit focus is unobserved. The text element and its companion button are tested separately.
+The control checks reuse saved `loaded.ppst` files and retain earlier receipts as `legacy-control-results.json` or `control-results-v2.json`. They wait for a native focus or scroll witness, capture viewport changes, and mark cases `INCOMPLETE` when submit focus is unobserved. The text element and its companion button are tested separately. Navigation to Submit also waits for focus or a viewport move before sending the next key. Resume recovers the earlier `native focus change, last bound view 1` stall when a confirmed edit is available and retains the diagnostic in `prior_submit_focus_stall`.
 
 Exit 2 reports a cap, stall or incomplete observation. The campaign continues through incomplete cases and records why each one stopped short. A case wall cap now records `CAPPED`. Resume with the same seed and output to run the remaining observations from their saved checkpoints. The runner also recognizes the old `STALLED` wall-cap diagnostic. Use `--resume --case F0` to resume only F0. Ctrl+C records a pause with completed stages retained.
 

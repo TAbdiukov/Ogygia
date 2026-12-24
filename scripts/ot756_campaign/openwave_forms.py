@@ -347,26 +347,27 @@ class FormRun(WapNavigation):
 
     def focus_index(self, wanted):
         self.settle_form_focus()
-        selected, _ = self.document_tags()
-        if selected != wanted and self.view_id() != 1 and self.editor_content() is not None:
+        if self.view_id() != 1 and self.editor_content() is not None:
             self.confirm_editor(dismiss_empty=True)
-            selected, _ = self.document_tags()
+        position = self.focus_position()
         for _ in range(FOCUS_STEPS):
+            if position is None:
+                break
+            table, selected, _ = position
             if selected == wanted:
                 return
-            if selected is None:
-                break
             self.press("down" if selected < wanted else "up")
-            # The keypad router can acknowledge multiple contacts before Openwave
-            # applies the first move to the document's selected tag.
-            def changed_selection():
-                current, _ = self.document_tags()
-                if current is not None and current != selected and dispatch_idle(self.browser_schedule()):
-                    return (current,)
+            # A contact can scroll without changing the selected tag. Wait
+            # for that native move and let dispatch finish before another key.
+            def moved():
+                current = self.focus_position()
+                if (current and current[0] == table and current != position
+                        and dispatch_idle(self.browser_schedule())):
+                    return current
                 return None
 
-            selected, = self.wait_key_action("native focus change", changed_selection, epochs=8192)
-        if selected == wanted:
+            position = self.wait_key_action("native focus or viewport scroll", moved, epochs=8192)
+        if position and position[1] == wanted:
             return
         raise TimeLimit(f"Native focus did not reach element {wanted}")
 
@@ -1005,6 +1006,13 @@ def legacy_case_cap(row, case):
                 or re.fullmatch(r"Campaign reached the \d+ s limit during .+", diagnostic))
 
 
+def legacy_submit_focus_stall(row):
+    return (row.get("status") == "STALLED"
+            and row.get("diagnostic") == "native focus change, last bound view 1"
+            and any(trace.get("confirmed_sha256") and not trace.get("status")
+                    for trace in row.get("submission", {}).values()))
+
+
 def local_submission_status(trace, errors):
     for error in errors:
         if error["url"] in trace.get("lookup_urls", []):
@@ -1093,6 +1101,7 @@ def run_case(args, profile, work, source, case, budget):
     result_path = directory / "results.json"
     row = read_object(result_path, new_row(case))
     wrong_link = legacy_wrong_link(row)
+    focus_stall = legacy_submit_focus_stall(row)
     status = row.get("status")
     retry_edit = status == "INCOMPLETE" and any(retry_editor_failure(trace)
                                                 for trace in row.get("submission", {}).values())
@@ -1100,7 +1109,7 @@ def run_case(args, profile, work, source, case, budget):
                and "loaded_sha256" in row and (status == "STALLED" or "controls" in row or "submission" in row)
                and row.get("control_probe_version") != CONTROL_PROBE_VERSION)
     if status in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (
-            wrong_link or refresh or retry_edit or legacy_case_cap(row, case)):
+            wrong_link or refresh or retry_edit or focus_stall or legacy_case_cap(row, case)):
         return status
     loaded = directory / "loaded.ppst"
     try:
@@ -1134,6 +1143,8 @@ def run_case(args, profile, work, source, case, budget):
             atomic_json(directory / name, row)
             row.pop("controls", None)
             row.pop("submission", None)
+        if focus_stall:
+            row["prior_submit_focus_stall"] = row["diagnostic"]
         row["status"] = "RUNNING"
         row.pop("diagnostic", None)
         if args.smoke and case == "F2":
