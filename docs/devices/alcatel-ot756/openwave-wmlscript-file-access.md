@@ -234,6 +234,7 @@ These paths are under the ignored audit directory.
   The worker at `0x03EF15A4` calls the local loader at `0x03EF12CC`.
   The response callback at `0x03F4E9AC` checks the returned MIME
   before supplying the body to the VM continuation.
+  [Same-fixture comparison with multipart forms](openwave-file-input.md#shared-resolver-with-wmlscript)
 - The formatting probe exercised `WMLBrowser.setVar` at
   `0x03F2126C` and read the value back through `0x03F08754`.
   The compiler at `0x03EB4B50` produced the WML variable token.

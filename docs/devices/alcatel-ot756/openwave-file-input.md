@@ -117,6 +117,20 @@ See the [L3 campaign ledger and launcher](openwave-forms-l3.md) for the expanded
 
 Use `file:/UD/HTML/F0.XHTML` in the text element for the multipart path probe. The absolute `file:/UD/HTML/…` form has prior L3 lookup evidence. Bare paths and `file://` authority spellings require separate tests. F3 gives a text-only comparison, while F6 and F7 exercise URLencoded and GET paths. [Running native call traces](openwave-forms-l3.md#native-call-traces)
 
+### Shared resolver with WMLScript
+
+The multipart encoder passes the decoded field value to the synchronous loader at `0x03EF121C`. Its call at `0x03EF1268` enters the same `file:` resolver at `0x03EF12CC` as the queued worker's call at `0x03EF16DE`. WMLScript's `URL.loadString()` queues that worker via `0x03F4E81C`. Both loaders can call the alternate lookup at `0x03EF1194`. They share the path normalization, directory and sidecar lookup, and content reader at `0x03EBC364`. The file-picker button uses the separate stub at `0x03E75124`.
+
+The F2 Submit trace placed all 783 bytes of `F0.XHTML` in an 828-byte staged WAP multipart body. On separate restores of that same F2 confirmed-edit checkpoint, a harness-supplied WMLScript function executed through the stock VM and its native request worker. These controls performed zero NOR operations.
+
+| WMLScript request | Native result |
+| --- | --- |
+| `file:/UD/HTML/F0.XHTML` as `text/html` | Opened the same path and returned a string with the matching 783-byte response. |
+| Same URL as `text/plain` | Read the same file. The text response callback at `0x03F4E9AC` rejected its `text/html` MIME and returned integer 406 with no body. |
+| F7's exact URL with the dotted query as `text/html` | Tried the same query-bearing sidecar as F7, reached no content read, and returned integer 33 with no body. |
+
+The multipart builder appends the resolved bytes and MIME to the form body. `URL.loadString()` supplies a text value or an error through the VM. F6's URLencoded form sends the file-field value as a string, while F7's GET appends the value to the destination URL and navigates through the queued worker. [WMLScript file access](openwave-wmlscript-file-access.md#native-script-evidence) · [F7 lookup and error payload](openwave-forms-l3.md#f7-local-get-error-33)
+
 ## Three cheapest observations
 
 1. **L3 from the first loaded page.** Open `FP.XHTML`, save the first LCD frame, then focus and activate the field and companion button separately. Record the focus order, soft-key text and whether a new screen appears. Save a headless checkpoint before submitting.
