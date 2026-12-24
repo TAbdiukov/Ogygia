@@ -20,6 +20,8 @@
 - **Confirmed.** F2, F4 and F6 recorded `NO EDITOR` on the original typed and path attempts. Replaying the F2 focus checkpoint with the editor binding wait accepted the native capitalized value `A`. The file pair contained `A` and the native builder rejected it as a file value.
 - **Confirmed.** F5's original typed character was discarded during the editor handoff. A headless replay observed the same cancellation, then admitted one character on the newly bound editor and saved the confirmed value `A`.
 - **Confirmed.** F4 saved the confirmed file-field value, then stalled on the second Down contact before Submit. On replay, that contact moved the viewport from 0 to −18 while the selected tag stayed at 6. A later contact scrolled from −36 to −54 while the selected tag stayed at 8. Six Down contacts moved the selection from tag 5 to Submit at tag 11.
+- **Confirmed.** F4 resumed from the saved edit and observed the build failure for `A`. Its guest-path probe reached the network handoff with all fixture bytes in a 926-byte staged WAP multipart body. F6, with no `enctype`, staged its guest path as the percent-encoded field value in a 32-byte `application/x-www-form-urlencoded` body.
+- **Confirmed.** The L3 launcher exited 0 with all seven cases `COMPLETE` in a validation copy that reused matching campaign receipts and included the headless F4 and F6 replays.
 - **Unknown.** Whether any bearer would transmit the staged body. Earlier F7 default and short-text receipts captured staged URLs and file opens without a resolver URI.
 
 | Order | Fixture | Question |
