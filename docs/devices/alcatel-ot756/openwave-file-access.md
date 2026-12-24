@@ -465,6 +465,21 @@ chosen HTML directory. Firmware probes `/UD/HTML/TEST.XHTML` to select
 slash reaches the native filesystem with an absolute stem. The helper
 bounds the name to its 99-byte buffer.
 
+### Slash forms in the queued resolver
+
+Headless trials restored the same F7 checkpoint for each URL. The browser had selected `/SDM/HTML` as its HTML root. The single-slash form opened and compiled the exact fixture from `/UD/HTML`. The other three spellings of the fixture returned local error 33.
+
+| Supplied URL | URL at queued lookup | Native lookup stem |
+| --- | --- | --- |
+| `file:/UD/HTML/F0.XHTML` | `file:/UD/HTML/F0.XHTML` | `/UD/HTML/F0` |
+| `file://F0.XHTML` | `file://f0.xhtml/` | `/SDM/HTML/f0.xhtml` |
+| `file://UD/HTML/F0.XHTML` | `file://ud/HTML/F0.XHTML` | `/SDM/HTML/ud/HTML/F0.XHTML` |
+| `file:///UD/HTML/F0.XHTML` | `file:///UD/HTML/F0.XHTML` | `/SDM/HTML//UD/HTML/F0.XHTML` |
+
+The factory control `file://a_default.XHTML` opened `/SDM/HTML/a_default.XHTML` and reached the local response before the GUI pump hit the observation cap. The single-slash fixture trace entered worker `0x03EF15A4` and resolver `0x03EF12CC`, then used resource lookup `0x03EBC29C`, normalizer `0x03F1F2B4`, directory member lookup `0x03F1F8AC` and sidecar probe `0x03F1F4C8`. After local response entry `0x03EF1900`, content callback `0x03EBC364` read the fixture through native open `0x03B2DCC8`. The trials performed zero NOR operations.
+
+### Resource formats
+
 The Alcatel resource route checks resource metadata and resolves a
 directory entry. The response uses native media types. The mapping
 table at `0x03F7B680` includes Java archives and descriptors, common
