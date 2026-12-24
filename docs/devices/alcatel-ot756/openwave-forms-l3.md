@@ -46,7 +46,13 @@ Each headless control restored the same F7 confirmed-edit snapshot with stock L3
 | `file:/UD/HTML/F0.XHTML?f=A` | Normalized to `/UD/HTML/F0`, opened the fixture and compiled its exact bytes. |
 | `file:/UD/HTML/F0.XHTML?f=file%3A%2FUD%2FHTML%2FF0.XHTML` | Normalized to `/UD/HTML/F0.XHTML?f=file%3A%2FUD%2FHTML%2FF0`, missed the sidecar and directory lookup, and returned error 33. |
 
-The long URL gave zero returns at both queued lookup boundaries, `0x03EF16E2` and `0x03EF1702`. The alternate backend at `0x03E73498` returns zero in the original ROM. The worker loads `0x21` at `0x03EF172E` before calling the local error handler. The observed resolver and error instructions match the firmware image. This predicts the same internal result on a handset running this build with the same files and request. Physical-handset behavior and the displayed message remain unverified. [Alcatel OT-756 WAP guide](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=33)
+The long URL gave zero returns at both queued lookup boundaries, `0x03EF16E2` and `0x03EF1702`. The alternate backend at `0x03E73498` returns zero in the original ROM. The worker loads `0x21` at `0x03EF172E` before calling the local error handler. The observed resolver and error instructions match the firmware image. This predicts the same internal result on a handset running this build with the same files and request. The physical handset has yet to be tested. [Alcatel OT-756 WAP guide](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf#page=33)
+
+### Error payload and browser display
+
+A headless keypad replay and two queued controls observed the original callback at `0x03F4CA68` receive the request handle, error 33 and two zero arguments. The request body slot was zero. The queued controls used the exact F7 URL and an absent `/UD/HTML/F33MISS.XHTML`. All three trials returned error 33 and dispatched the bundled `internal:error-noresp` page with internal status 200 on a separate request handle. In this Russian-language profile, the later LCD frame displayed “Идет соединение GPRS...” (“Connecting via GPRS…”). The original failure was already recorded at the local resolver before that screen appeared.
+
+Use `local_error.url` and `file_opens` in the case receipt to distinguish a missing resource from a misconstructed path. The earlier WMLScript probe recovered integer 33 and a zero body handle when `URL.loadString` failed on a descriptor that the native filesystem could open. [WMLScript JAR and JAD retest](openwave-wmlscript-file-access.md#jar-and-jad-retest) · [WMLScript standard libraries, §10.14](https://www.openmobilealliance.org/tech/affiliates/wap/wap-194-wmlscriptlibraries-20000925-a.pdf#page=43)
 
 ## Run from a checkpoint
 
