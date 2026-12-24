@@ -131,6 +131,80 @@ def test_case_resume_still_counts_previous_time_against_the_campaign_cap(tmp_pat
         budget.check_limit("native deferred Select timer", 1)
 
 
+def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monkeypatch):
+    directory = tmp_path / "F2"
+    directory.mkdir()
+    loaded = directory / "loaded.ppst"
+    loaded.write_bytes(b"loaded")
+    checksum = forms.digest(loaded.read_bytes())
+    control = {"index": 4, "kind": 0x1B, "locator": "file", "focus": ["initial"],
+               "interaction": {"outcome": "editor"}}
+    button = {"index": 5, "kind": 0x1C, "locator": "file", "focus": ["down"]}
+    submit = {"index": 6, "kind": 0x23, "locator": "submit", "focus": ["down"]}
+    results = directory / "results.json"
+    forms.atomic_json(results, forms.new_row("F2") | {
+        "status": "CAPPED", "loaded_sha256": checksum, "control_probe_version": forms.CONTROL_PROBE_VERSION,
+        "controls": [control, button, submit], "submission": {"default": {"status": "NETWORK ENTRY"}},
+    })
+    forms.atomic_json(tmp_path / "plan.json", {
+        "identity": {"firmware_sha256": "firmware", "fixtures_sha256": {"F0.XHTML": "fixture"}},
+    })
+    receipt = {
+        "lineage": "L3", "case": "F2", "firmware_sha256": "firmware", "loaded_sha256": checksum,
+        "path_fixture": {"uri": forms.UPLOAD_URL, "sha256": "fixture"},
+        "probes": {
+            "picker": {"status": "OBSERVED", "tag": button, "interaction": {"key": "select"},
+                       "capture_directory": "native-trace-picker", "native_trace": {"hits": {"0x03E75124": 1}}},
+            "path": {"status": "NETWORK ENTRY", "tag": control, "path_probe": forms.UPLOAD_URL,
+                     "input": {"status": "CHANGED", "after_text": forms.UPLOAD_URL},
+                     "staged": {"body_length": 828}, "network": {"body_length": 0},
+                     "capture_directory": "native-trace-path"},
+        },
+    }
+    forms.atomic_json(directory / "native-trace.json", receipt | {"loaded_sha256": "different"})
+    row = json.loads(results.read_bytes())
+    forms.reuse_saved_trace(directory, row, control)
+    assert "interaction" not in row["controls"][1]
+    assert "path" not in row["submission"]
+    forms.atomic_json(directory / "native-trace.json", receipt)
+    restores = []
+    edits = []
+
+    @contextmanager
+    def restore(firmware, profile, snapshot, output):
+        restores.append(snapshot.name)
+        yield snapshot
+
+    def submit_form(index, trace):
+        assert index == 6
+        assert "pairs" not in trace
+        if restores == ["focus-4.ppst"]:
+            trace["pairs"] = [{"value": "partial first attempt"}]
+            raise forms.BudgetLimit("test paused after confirming and starting submit")
+        trace["status"] = "BUILD FAILED"
+
+    def confirm(session, tag, value, *, path_probe):
+        edits.append(value)
+        return {"status": "CHANGED", "after_text": value}
+
+    monkeypatch.setattr(forms, "restored", restore)
+    monkeypatch.setattr(forms, "FormRun", lambda *a: SimpleNamespace(browser_document=lambda: True, submit=submit_form))
+    monkeypatch.setattr(forms, "confirm_typed_value", confirm)
+    monkeypatch.setattr(forms, "save_state", lambda machine, path: path.write_bytes(b"confirmed"))
+    args = SimpleNamespace(out=tmp_path, firmware=tmp_path / "firmware.bin", smoke=False)
+
+    assert forms.run_case(args, None, None, None, "F2", None) == "CAPPED"
+    assert forms.run_case(args, None, None, None, "F2", None) == "COMPLETE"
+    assert restores == ["focus-4.ppst", "typed-confirmed.ppst"]
+    assert edits == ["a"]
+    row = json.loads(results.read_bytes())
+    assert row["controls"][1]["interaction"]["source_receipt"] == "native-trace.json"
+    assert row["submission"]["default"]["status"] == "NETWORK ENTRY"
+    assert row["submission"]["typed"]["status"] == "BUILD FAILED"
+    assert row["submission"]["path"]["staged"]["body_length"] == 828
+    assert row["submission"]["path"]["source_receipt"] == "native-trace.json"
+
+
 def test_confirmation_restarts_and_keeps_unrelated_files(campaign, monkeypatch):
     ledger = campaign.out / "ledger.md"
     notes = campaign.out / "notes.txt"

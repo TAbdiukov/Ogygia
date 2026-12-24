@@ -14,6 +14,7 @@
 - **Confirmed.** A bounded L3 replay closed the text editor with Back and moved focus to the companion button with Down. At epoch 442,526 the focus had reached tag 5 while the Down dispatch was still busy. The runner now waits for that dispatch before sending another contact.
 - **Confirmed.** In the F2 L3 trace, `Перейти...` called and returned from picker hook `0x03E75124` with field identifier `4` and null `accept` and `value`. No chooser appeared. Submitting the typed path `file:/UD/HTML/F0.XHTML` called loader `0x03EF121C` and opened the fixture. The staged binary WAP multipart POST contained all fixture bytes in its 828-byte body. The network entry had a separate zero-length explicit body argument.
 - **Confirmed.** The F0 campaign reached focus on every visible control, including the submit button below the first viewport. The 2,400 s case wall cap expired after the first control probe completed and while the next deferred key was pending. The earlier runner recorded this deadline as a terminal stall.
+- **Confirmed.** The next F0 run finished the remaining control probes and reached the network entry for the default submission. The following F2 run saved the control probes and default submission before reaching its wall cap during the separate `a` attempt.
 - **Unknown.** Whether any bearer would transmit the staged body. F7's URL may lose the query before lookup.
 
 | Order | Fixture | Question |
@@ -53,12 +54,14 @@ Each invocation allows 40 minutes per case. Prior attempts still count against t
 
 - `preparation.json` keeps the import and WAP startup checkpoints with their hashes. A resumed startup continues the pending WAP or Homepage wait without pressing Select again. The 60 s heartbeat includes the guest epoch, view, task, NOR queue, reclaim phase and LCD writes. `--plan` lists the current preparation, case and campaign caps.
 - Hub entry is a harness-supplied URL through the original local request queue. The harness checks the queued URL and the compiler body that backs the foreground view. The retained L3 probe verified the route with the exact C2 archive, through compilation and LCD paint. The campaign uses it to read `/UD/HTML/FHUB.XHTML`. Cases restore `fixtures-ready.ppst` and follow the page's links with the keypad. The earlier stock Go To URL tests hit the scheme rejection before local lookup. [URL editor evidence](openwave-jar-guest-save.md#full-editor-checkpoint-retry)
-- Each case's `results.json` records the route, NOR operations and epochs, native focus witnesses, LCD frames and submission attempts. Soft-key crops carry labels that are still unrecognized. Any observed chooser is recorded in LCD frames for entry and category transcription. Default, `a` and guest-path submissions use separate checkpoints. The path probe enters the existing `file:/UD/HTML/F0.XHTML` in an empty field, includes F3 as a plain-text control, and records native opens and whether the exact F0 bytes appear in the staged or handoff body. `SKIPPED` and `VALUE NOT CONFIRMED` identify missing prerequisites.
+- Each case's `results.json` records the route, NOR operations and epochs, native focus witnesses, LCD frames and submission attempts. Soft-key crops carry labels that are still unrecognized. Any observed chooser is recorded in LCD frames for entry and category transcription. Default, `a` and guest-path submissions use separate checkpoints. Once the editor returns to the form with a typed value, the runner saves that state so a cap during Submit can resume there. The path probe enters the existing `file:/UD/HTML/F0.XHTML` in an empty field, includes F3 as a plain-text control, and records native opens and whether the exact F0 bytes appear in the staged or handoff body. `SKIPPED` and `VALUE NOT CONFIRMED` identify missing prerequisites.
 - The request trace gives method code, URL, native header fields, exact body length and up to 256 body bytes in hex. `STAGED ONLY`, `NO TRACE` and `NETWORK ENTRY` identify which boundary was observed. The local F7 case reports native opens and the URL at lookup when available. The output `ledger.md` can be regenerated with `report --out`.
 
 ## Native call traces
 
 Replay from a saved `loaded.ppst` to collect the picker and path call arguments. These bounded probes write `F2/native-trace.json` and their own capture folders. They reuse the verified guest files and leave the case results and campaign budgets intact.
+
+The regular campaign reuses completed picker and path observations from that receipt when the firmware, loaded checkpoint, control and relevant fixture match. The case receipt identifies the source and its capture directory. The default and literal `a` submissions remain separate observations.
 
 ```powershell
 $env:PYTHONPATH = 'src'

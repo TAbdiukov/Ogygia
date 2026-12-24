@@ -71,9 +71,9 @@ CAMPAIGN_FILES = {"plan.json", "budget.json", "preparation.json", "hub-results.j
                   "fixtures-ready.json", "fixtures-ready.ppst", "imports-0.ppst", "imports-1.ppst",
                   "hub-0.ppst", "hub-1.ppst"}
 HUB_CHECKPOINTS = ("hub-0.ppst", "hub-1.ppst")
-CAPTURE_FILE = re.compile(r"(?:\d+-of-\d+-[a-z0-9-]+|focus-\d+-softkeys)\.png")
+CAPTURE_FILE = re.compile(r"(?:(?:frame-(\d+)|(\d+)-of-\d+)-[a-z0-9-]+|focus-\d+-softkeys)\.png")
 NOR_FILE = re.compile(r"run-[a-f0-9]{32}\.nv")
-CASE_SNAPSHOT = re.compile(r"(?:loaded|focus-\d+)\.ppst")
+CASE_SNAPSHOT = re.compile(r"(?:loaded|focus-\d+|(?:typed|path)-confirmed)\.ppst")
 
 
 class BudgetLimit(TimeLimit):
@@ -183,9 +183,21 @@ class FormRun(WapNavigation):
         self.hub_checkpoint = None
         self.bind_navigation(row, (FIXTURES / f"{case}.XHTML").read_bytes())
         self.bind_ui()
-        self.screenshot_step = len(row["lcd"])
+        for path in directory.glob("*.png"):
+            if match := CAPTURE_FILE.fullmatch(path.name):
+                self.screenshot_step = max(self.screenshot_step, int(match[1] or match[2] or 0))
         for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, LOCAL_ENQUEUE, FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
             machine.uc.hook_add(UC_HOOK_CODE, self.observe_form, begin=address, end=address)
+
+    def saved_frame(self, stage):
+        # A resumed form case can take any number of captures. Keep the next
+        # number even when an interrupted attempt left an unlisted PNG.
+        step = self.screenshot_step + 1
+        frame = self.frame(f"frame-{step:02d}-{stage}.png")
+        if "png" in frame:
+            self.screenshot_step = step
+            frame["step"] = step
+        return frame
 
     def hub_progress(self):
         queue, reclaim = queue_state(self.m)
@@ -942,6 +954,49 @@ def legacy_case_cap(row, case):
                 or re.fullmatch(r"Campaign reached the \d+ s limit during .+", diagnostic))
 
 
+def reuse_saved_trace(directory, row, control):
+    filename = "native-trace.json"
+    if not (directory / filename).is_file():
+        return
+    try:
+        trace = read_object(directory / filename, {})
+    except json.JSONDecodeError:
+        return
+    identity = read_object(directory.parent / "plan.json", {}).get("identity", {})
+    if (trace.get("lineage") != "L3" or trace.get("case") != row["case"]
+            or trace.get("loaded_sha256") != row["loaded_sha256"]
+            or not identity.get("firmware_sha256")
+            or trace.get("firmware_sha256") != identity["firmware_sha256"]):
+        return
+
+    def matches_tag(probe, tag):
+        saved_tag = probe.get("tag") or {}
+        return all(saved_tag.get(key) == tag[key] for key in ("index", "kind", "locator"))
+
+    picker = trace.get("probes", {}).get("picker", {})
+    for tag in row["controls"]:
+        if (tag["kind"] == 0x1C and picker.get("status") == "OBSERVED" and matches_tag(picker, tag)
+                and picker.get("interaction", {}).get("key") and not tag.get("interaction", {}).get("key")):
+            tag["interaction"] = picker["interaction"] | {
+                "source_receipt": filename, "capture_directory": picker["capture_directory"],
+            }
+            tag["native_trace"] = picker["native_trace"]
+            print(f"[L3 {row['case']}] Reused the saved companion-button observation", flush=True)
+            break
+
+    fixture_hash = identity.get("fixtures_sha256", {}).get("F0.XHTML")
+    path = trace.get("probes", {}).get("path", {})
+    submissions = row.setdefault("submission", {})
+    if (control and fixture_hash and trace.get("path_fixture") == dict(uri=UPLOAD_URL, sha256=fixture_hash)
+            and matches_tag(path, control) and path.get("path_probe") == UPLOAD_URL
+            and path.get("input", {}).get("status") == "CHANGED"
+            and path["input"].get("after_text") == UPLOAD_URL
+            and path.get("status") in ("NETWORK ENTRY", "STAGED ONLY", "LOCAL LOOKUP", "BUILD FAILED")
+            and submissions.get("path", {}).get("status") in (None, "SKIPPED", "NO TRACE", "VALUE NOT CONFIRMED")):
+        submissions["path"] = path | {"source_receipt": filename}
+        print(f"[L3 {row['case']}] Reused the saved guest-path submission observation", flush=True)
+
+
 def run_case(args, profile, work, source, case, budget):
     directory = args.out / case
     result_path = directory / "results.json"
@@ -996,6 +1051,10 @@ def run_case(args, profile, work, source, case, budget):
             with restored(args.firmware, profile, loaded, directory) as machine:
                 row["controls"] = FormRun(machine, work, directory, row, case, budget).focus_scan()
             atomic_json(result_path, row)
+        control = file_text_control(row["controls"]) if case in FILE_CASES else None
+        if case == "F3":
+            control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
+        reuse_saved_trace(directory, row, control)
         scan = row.get("focus_scan", {})
         for tag in row["controls"]:
             if (scan.get("deferred_key") or not tag["focus"]
@@ -1019,9 +1078,6 @@ def run_case(args, profile, work, source, case, budget):
                 session.capture("before-default-submit")
                 session.submit(submit["index"], submissions.setdefault("default", {}))
             atomic_json(result_path, row)
-        control = file_text_control(row["controls"]) if case in FILE_CASES else None
-        if case == "F3":
-            control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
         probes = [("typed", "a")]
         if case in FILE_CASES or case == "F3":
             probes.append(("path", UPLOAD_URL))
@@ -1032,16 +1088,31 @@ def run_case(args, profile, work, source, case, budget):
             if not (submit and control and control["focus"]):
                 trace["status"] = "SKIPPED"
             else:
+                confirmed = directory / f"{label}-confirmed.ppst"
+                checksum = trace.get("confirmed_sha256")
+                if checksum and digest(confirmed.read_bytes()) != checksum:
+                    raise ValueError(f"The {label} submission checkpoint differs from its receipt")
+                # Retain the edited value across caps. A restarted submission
+                # must collect fresh pairs and request events from that state.
+                trace = {key: trace[key] for key in ("input", "confirmed_sha256")} if checksum else {}
+                submissions[label] = trace
                 path_probe = label == "path"
                 if path_probe:
                     trace["path_probe"] = value
-                with restored(args.firmware, profile, directory / f"focus-{control['index']}.ppst", directory) as machine:
+                snapshot = confirmed if checksum else directory / f"focus-{control['index']}.ppst"
+                print(f"[L3 {case}] {label} submission from {snapshot.name}", flush=True)
+                with restored(args.firmware, profile, snapshot, directory) as machine:
                     session = FormRun(machine, work, directory, row, case, budget)
                     recording = (record_native(session, "path", trace.setdefault("native_trace", {}))
                                  if path_probe else nullcontext())
                     with recording:
-                        trace["input"] = confirm_typed_value(session, control, value, path_probe=path_probe)
+                        if not checksum:
+                            trace["input"] = confirm_typed_value(session, control, value, path_probe=path_probe)
                         if trace["input"]["status"] == "CHANGED" and session.browser_document():
+                            if not checksum:
+                                save_state(machine, confirmed)
+                                trace["confirmed_sha256"] = digest(confirmed.read_bytes())
+                                atomic_json(result_path, row)
                             session.submit(submit["index"], trace)
                         else:
                             trace["status"] = "VALUE NOT CONFIRMED"
