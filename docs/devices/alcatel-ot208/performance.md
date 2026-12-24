@@ -44,6 +44,44 @@ failure, an ILM read during WT replacement-play admission in the owned
 follow-up suite, also reproduced at `bbf40504`. The no-SIM rapid-Up check
 verifies that public snapshots can be edited independently of live proofs.
 
+### Runtime MMIO writes
+
+After the audio-history fix, the same replay on `bfbe5c2a` spent most of its
+MMIO time routing 13,208 writes through the board's audio, DSP and SIM
+decoders. The access census identified recurring SHERIF frame-table, LCD,
+passive DMA limiter, power, interrupt, watchdog, TDMA and AFC writes. Once
+SHERIF is active on the unlocked no-SIM board, the observed address, width
+and writer PC combinations can enter the existing device handlers earlier.
+The handlers still check the data and publish their normal observations.
+Other accesses, live opaque sequences, pending machine actions and SIM-card
+runs keep full dispatch.
+
+In the matched profiles, cumulative board write time fell from 7.48 to
+5.81 seconds. Time in the write method itself fell from 2.01 to 0.30
+seconds, and per-write register-cache lookups fell from 2,348,424 to 479,600.
+Board reads accounted for more cumulative time than writes in the patched
+profile.
+
+| Median of four alternating pairs on Windows, CPython 3.14.7 | `bfbe5c2a` | Optimized |
+| --- | ---: | ---: |
+| Wall time for the six-contact replay | 11.73 s | 10.25 s |
+| Process CPU time for the replay | 11.69 s | 10.09 s |
+| Second Up to first changed native frame | 1.32 s | 1.31 s |
+| Fourth Up to first changed native frame | 1.66 s | 1.44 s |
+| Sixth Up to first changed native frame | 1.65 s | 1.63 s |
+
+Wall time improved by 7.1% to 17.5% across the four pairs. Both builds used
+the same native Unicorn observer DLL. Timing excludes archive load and save.
+Each pair matched six native key events, 27 observed frame updates, 6,021
+quanta and the final instruction and device clocks of 200,422,961 and
+253,688,224. The complete archives matched across 20,701 model nodes and
+116 binary payloads, apart from creation time. An instrumented pair also
+matched the ordered trace of all 22,397 MMIO accesses.
+
+The targeted suite passed 1,327 checks, including firmware-backed no-SIM
+scrolling, TEST SIM menu navigation and native idle sleep. One optional
+save-state check skipped because `OT208_HOME_RETURN_RUN` was unavailable.
+
 ## Main-menu scrolling
 
 Headless replays use the unlocked ALNL1 firmware, the normal matrix contact

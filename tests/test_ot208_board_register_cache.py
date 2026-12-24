@@ -1,6 +1,6 @@
 """Architectural register observations are local to one complete MMIO dispatch.
 
-Every owner remains in the routing chain, including opaque retirement guards.
+Full dispatch preserves every owner in order, including opaque retirement guards.
 The delegates below reject unrelated ports and expose order/operands; real TDMA
 counter and existing Board polling/retained EMI behavior supply the endpoints.
 """
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ot208.machine import OT208Board
+from ot208.machine import OT208Board, OT208Machine
 from ot208.profile import OT208Profile
 from ot208.tdma_clock import TDMAClock
 from ot208_board_helpers import board_machine
@@ -236,3 +236,58 @@ def test_authoritative_sherif_and_all_continuous_observers_keep_their_original_o
         ('virtual_frame_marker', 'observe')]
     assert f.cpu.calls[15] == 2 and f.cpu.calls[13] == 1
     assert f.board.config[0x80010050] == 0x30000
+
+
+@pytest.fixture
+def runtime_dispatch(dispatch):
+    f = dispatch
+    machine = OT208Machine.__new__(OT208Machine)
+    vars(machine).update(vars(f.machine))
+    f.machine = f.board.machine = machine
+    f.board.sherif.active = True
+    machine.pending = machine.virtual_sim_card = machine.sim_dma = None
+    machine.native_audio_programming_cycle = machine.native_audio_programming_epoch = None
+    machine.shutdown_audio_programming = None
+    return f
+
+
+def test_runtime_watchdog_write_preserves_the_owner_and_access_log(runtime_dispatch):
+    f = runtime_dispatch
+    f.cpu.values[15] = 0x400004E4
+    f.board.last_poll, f.board.poll_count = ('previous',), 2
+    f.board.write(0x80040008, 2, 0x1971)
+    assert f.board.config[0x80040008] == 0x1971
+    assert not any(name in CONTROLS for name, _, _, _ in f.log)
+    assert f.board.last_poll is None and f.board.poll_count == 0
+    assert f.board.accesses[-1] == dict(address=0x80040008, width=2,
+        direction='write', value=0x1971, pc=0x400004E4, task='bootstrap')
+
+
+def test_runtime_sherif_frame_table_write_preserves_post_store_observers(runtime_dispatch):
+    f = runtime_dispatch
+    f.cpu.values[15] = 0x080EA982
+    f.board.sherif.write_result = True
+    f.board.write(0x50000210, 2, 1)
+    assert [(name, operation) for name, operation, _, _ in f.log] == [
+        ('sherif', 'write'), ('virtual_initial_playback_ack', 'observe'),
+        ('virtual_keytone_start', 'observe'), ('virtual_frame_marker', 'observe')]
+
+
+@pytest.mark.parametrize('pc,width,blocker', [
+    (0x400004E6, 2, None),
+    (0x400004E4, 4, None),
+    (0x400004E4, 2, 'virtual_sim_card'),
+    (0x400004E4, 2, 'pending'),
+    (0x400004E4, 2, 'opaque_bfe_backup'),
+    (0x400004E4, 2, '_active_opaque_control'),
+])
+def test_runtime_write_falls_back_for_other_sites_and_live_guards(runtime_dispatch, pc, width, blocker):
+    f = runtime_dispatch
+    f.cpu.values[15] = pc
+    if blocker:
+        setattr(f.machine, blocker, SimpleNamespace(sequence_pending=True))
+    f.machine.opaque_debug_control.failure = 'full write dispatch reached'
+    with pytest.raises(Trap, match='full write dispatch reached'):
+        f.board.write(0x80040008, width, 0x1971)
+    assert 0x80040008 not in f.board.config
+    assert len(f.board.accesses) == 1

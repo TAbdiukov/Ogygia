@@ -37,7 +37,7 @@ from .display import LCDFrameCapture
 from .provisioning import create_security_engine
 from .security_operation import WRAPPERS, capture_native_security_call
 from .nvram_context import capture_native_nvram_context
-from .startup_config import StartupConfiguration
+from .startup_config import ACIF_CON0, DMA_LIMITERS, StartupConfiguration
 from .task_evidence import NativeTaskEvidence
 from .tdma_clock import TDMAClock, OFFCHIP_POSITION_OFFSETS, PASSIVE_BDL_POSITION_OFFSETS
 from .bsi import BSIRegisters
@@ -171,6 +171,60 @@ from .variant import (UNLOCKED_VARIANT, UNLOCKED_TIMING_LATCHES,
                       load_unlocked, assert_unlocked_bootstrap, unlocked_virtual_identity)
 
 
+# Exact (address, width) and writer PC from the unlocked runtime. These sites
+# reach the regular device owners without consulting the audio and SIM decoders.
+_RUNTIME_WRITE_SITES = {
+    # LCD configuration, panel bus and frame kick.
+    (0x90000000, 1): (0x081A2A78, 0x081A2A7E, 0x081A2A82, 0x081A2A86, 0x081A2A8A,
+                      0x081A2A90, 0x081A2A94, 0x081A2A9E, 0x081A2AA2, 0x081A2AA8, 0x081A2AAE),
+    (0x90000004, 2): (0x08138B44, 0x081A2AB8),
+    (0x9000000C, 2): (0x081390DA, 0x081A2ACC, 0x081A2AD2, 0x081E8ACC),
+    (0x90000050, 4): (0x08138B7C, 0x08138B84, 0x08138B8E, 0x08138BDE, 0x08138BE6,
+                      0x081A2AC2, 0x081E8756, 0x081E875C, 0x081E87B4, 0x081E87BE),
+    (0x90000054, 4): (0x08138B56,),
+    (0x90000058, 4): (0x08138BEE,),
+    (0x9000005C, 4): (0x08138BF2,),
+    (0x90000060, 4): (0x08138B70,),
+    (0x90000070, 4): (0x08113002,),
+    (0x90000074, 4): (0x0811300C,),
+    (0x90000078, 4): (0x08113010,),
+    (0x9000007C, 4): (0x0811301A,),
+    (0x90009000, 1): (0x081A2A72, 0x081A2A8E, 0x081A2AAC),
+    (0x90009100, 1): (0x081A2A7C, 0x081A2A80, 0x081A2A84, 0x081A2A88, 0x081A2A92,
+                      0x081A2A9C, 0x081A2AA0, 0x081A2AA6),
+    # Paired native SHERIF frame-table updates.
+    (0x5000020C, 2): (0x080EA95C,),
+    (0x5000020E, 2): (0x080EA974,),
+    (0x580000AE, 2): (0x080EA960,),
+    (0x580000B0, 2): (0x080EA976,),
+    **{(address, 2): (0x080EA982,) for address in range(0x50000210, 0x50000220, 2)},
+    **{(address, 2): (0x080EA992,) for address in range(0x580000B2, 0x580000C2, 2)},
+    # Passive DMA limiters and ACIF word stores.
+    (ACIF_CON0, 4): (0x081CA1EC, 0x081CA228),
+    (0x80030128, 4): (0x081CA1CC, 0x081CA234),
+    **{(address, 4): (0x081CA1D6, 0x081CA240) for address in DMA_LIMITERS if address != 0x80030128},
+    # The runtime sleep request, display power gates, interrupt controller,
+    # watchdog, TDMA and AFC writes.
+    (0x80000114, 2): (0x08127032, 0x40000F10, 0x40000F16),
+    (0x80000314, 2): (0x08139102, 0x081E8AF0),
+    (0x80000318, 2): (0x080EBE94,),
+    (0x80000324, 2): (0x081E8750, 0x081E87AE, 0x081E8B02),
+    (0x80000328, 2): (0x080EBE9A,),
+    (0x80020020, 4): (0x08192AD4,),
+    (0x80020024, 4): (0x08192AB4,),
+    (0x80020044, 4): (0x081002C2,),
+    (0x80040008, 2): (0x400004E4,),
+    (0x80200004, 2): (0x40003358,),
+    (0x80200150, 2): (0x080EDE50, 0x400036EE),
+    (0x80200158, 2): (0x080EDE5A,),
+    (0x8020015C, 2): (0x080EDE62,),
+    (0x80200160, 2): (0x080EDE6A,),
+    (0x80200164, 2): (0x080EDE72,),
+    (0x80200168, 2): (0x080EDE78,),
+    **{(0x80240000 + offset, 2): (0x40003554 + offset,) for offset in range(0, 0x14, 4)},
+}
+
+
 class OT208Board:
     # Exact observed register access forms, with an explicit virtual reset 0.
     SHADOWS = {0x801700C0: ((2, 4), (4,)), 0x80000304: ((2,), (2,))}
@@ -263,6 +317,19 @@ class OT208Board:
             return False
         # All four instructions lie in this copied block and its literal pool.
         return machine.diagnostic_memory_read(0x3B4, 0x24) == machine.firmware.data[0x26EE60:0x26EE84]
+
+    def _can_route_runtime_write(self):
+        machine = self.machine
+        if (type(machine) is not OT208Machine or machine.profile.variant != UNLOCKED_VARIANT
+                or machine.virtual_sim_card is not None or machine.sim_dma is not None
+                or self.sherif is None or not self.sherif.active
+                or machine._active_opaque_control is not None or machine.pending is not None):
+            return False
+        # Programming sequences can own a write before the board has armed a
+        # confined owner. Preserve their preflight across all register banks.
+        return not any(owner is not None and owner.sequence_pending for owner in (
+            machine.opaque_dsp_word, machine.opaque_bfe_backup, machine.native_audio_programming_cycle,
+            machine.native_audio_programming_epoch, machine.shutdown_audio_programming))
 
     def read(self, address, width):
         try:
@@ -983,6 +1050,11 @@ class OT208Board:
             if index not in registers:
                 registers[index] = self.machine.cpu.reg(index)
             return registers[index]
+        if type(address) is int and type(width) is int:
+            sites = _RUNTIME_WRITE_SITES.get((address, width))
+            if (sites and event['pc'] in sites and self._can_route_runtime_write()
+                    and reg(15) == event['pc']):
+                return self._write_device(address, width, value, reg)
         pending_control = getattr(self.machine, '_active_opaque_control', None)
         if isinstance(pending_control, OpaqueVoiceBiasReassert):
             pending_control.write_override(address, width, value, pc=reg(15), sp=reg(13))
@@ -1365,8 +1437,12 @@ class OT208Board:
         if (sim is not None and 0x80140000 <= address < 0x80141000
                 and sim.write_override(address, width, value, pc=reg(15))):
             return
+        return self._write_device(address, width, value, reg)
+
+    def _write_device(self, address, width, value, reg):
         if (self.sherif is not None and self.sherif.write_override(address, width, value,
                 pc=reg(15))):
+            voice_nonzero = getattr(self.machine, 'opaque_voice_analog_nonzero_read', None)
             receipt = getattr(voice_nonzero, '_receipt', None)
             if receipt is not None and 'early_keytone' in receipt:
                 from .wt_early_sos_stop import early_keytone
