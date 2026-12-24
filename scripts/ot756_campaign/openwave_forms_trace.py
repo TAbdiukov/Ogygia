@@ -94,7 +94,7 @@ def decoded_arguments(session, address, regs, stack):
     if address in (0x03EB9506, 0x03EB9512, 0x03EB952C):
         return dict(attribute_id=r2, element_locator=r1)
     if address == 0x03F2AD10:
-        return dict(value=session.url(r0), name=session.url(r1), file_kind=bool(stack[0]) if stack else None)
+        return dict(name=session.url(r0), value=session.url(r1), file_kind=bool(stack[0]) if stack else None)
     if address == 0x03F48104:
         return dict(kind_byte=r0, is_file=r0 == ord("f"))
     if address == 0x03F48134:

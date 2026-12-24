@@ -184,7 +184,7 @@ def campaign_plan(cases, manifest):
                          ready="fixtures-ready.ppst"),
         cases=[dict(id=case, url="file:" + ROOT + case + ".XHTML", route="native hub link",
                     cold_imports=0, cap_seconds=CASE_SECONDS, optional=case not in DEFAULT_CASES,
-                    submission=("local GET; query may be stripped before lookup" if case == "F7"
+                    submission=("local GET through the native file resolver" if case == "F7"
                                 else "staged descriptor and network handoff")) for case in cases],
         smoke=dict(cases=["F0", "F2 load"], budget_seconds=600,
                    optimistic_seconds=estimate,
@@ -212,14 +212,21 @@ def main(argv=None):
     fixtures.add_argument("--out", type=Path, default=FIXTURES)
     plan = commands.add_parser("plan", help="Print the L3 cases and cost without guest execution")
     add_selection(plan)
-    run = commands.add_parser("run", help="Prepare or resume a campaign from an external OT-756 checkpoint")
-    run.add_argument("--checkpoint", required=True, type=Path, help="Original seed or post-import .ppst with sibling profile JSON")
-    run.add_argument("--out", required=True, type=Path, help="Disposable campaign output directory")
-    run.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
-    run.add_argument("--resume", action="store_true", help="Keep existing output and skip the clean-run prompt")
-    run.add_argument("--smoke", action="store_true", help="Run F0 and stop F2 after loading")
-    run.add_argument("--prepare-only", action="store_true", help="Stop after saving the fixtures-ready checkpoint")
-    add_selection(run)
+    for command in ("run", "launch"):
+        run = commands.add_parser(command, help="Prepare or resume a campaign from an external OT-756 checkpoint")
+        checkpoint_help = "Original seed or post-import .ppst with sibling profile JSON"
+        output_help = "Disposable campaign output directory"
+        if command == "launch":
+            run.add_argument("checkpoint", type=Path, help=checkpoint_help)
+            run.add_argument("out", type=Path, help=output_help)
+        else:
+            run.add_argument("--checkpoint", required=True, type=Path, help=checkpoint_help)
+            run.add_argument("--out", required=True, type=Path, help=output_help)
+        run.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+        run.add_argument("--resume", action="store_true", help="Keep existing output and skip the clean-run prompt")
+        run.add_argument("--smoke", action="store_true", help="Run F0 and stop F2 after loading")
+        run.add_argument("--prepare-only", action="store_true", help="Stop after saving the fixtures-ready checkpoint")
+        add_selection(run)
     report = commands.add_parser("report", help="Render the campaign ledger from saved receipts")
     report.add_argument("--out", required=True, type=Path)
     trace = commands.add_parser("trace", help="Trace native calls from saved L3 form checkpoints")
@@ -231,16 +238,27 @@ def main(argv=None):
     try:
         if args.command == "fixtures":
             result = write_fixtures(args.out)
-        elif args.command in ("run", "plan"):
+        elif args.command in ("run", "launch", "plan"):
+            running = args.command != "plan"
+            if running and args.firmware is None:
+                raise ValueError("Supply --firmware or set OT756_FIRMWARE")
+            if running and args.smoke and (args.case or args.optional or args.prepare_only):
+                raise ValueError("Use --smoke by itself for case selection")
             requested = args.case or (CASES if args.optional else DEFAULT_CASES)
             cases = tuple(case for case in CASES if case in requested)
+            if running and args.smoke:
+                cases = ("F0", "F2")
+            if running and args.prepare_only:
+                cases = ()
             manifest = fixture_manifest()
             result = campaign_plan(cases, manifest)
-            if args.command == "run":
-                if args.firmware is None:
-                    raise ValueError("Supply --firmware or set OT756_FIRMWARE")
-                if args.smoke and (args.case or args.optional or args.prepare_only):
-                    raise ValueError("Use --smoke by itself for case selection")
+            if running:
+                if args.smoke:
+                    result["cases"][1]["submission"] = "load only"
+                if args.command == "launch":
+                    print("[L3 1/2] Verifying fixtures and estimating work without guest execution.", flush=True)
+                    print(json.dumps(result, indent=2), flush=True)
+                    print("[L3 2/2] Starting the forms campaign.", flush=True)
                 from ot756_campaign.openwave_forms import run_campaign
 
                 return run_campaign(args, cases, manifest, result)

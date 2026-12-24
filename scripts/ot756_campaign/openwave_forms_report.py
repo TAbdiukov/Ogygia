@@ -35,7 +35,7 @@ def write_report(directory):
     if prep.get("diagnostic"):
         diagnostics.insert(0, f"- L3 preparation · {prep['diagnostic'].splitlines()[0]}")
     lines.extend(["", *diagnostics,
-                  "- L3 F7 · Local lookup may discard the query. Compare staged and loader URLs.",
+                  "- L3 F7 · Compare the staged URL, resolver input and local outcome.",
                   "- Per-case `results.json` links to LCD frames and contains the request observations."])
     content = "\n".join(lines) + "\n"
     (directory / "ledger.md").write_text(content, encoding="utf-8")

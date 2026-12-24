@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from audit_ot756_openwave_forms import CASES, main
+from ot756_campaign import openwave_forms as launcher_forms
 from scripts.ot756_campaign import openwave_forms as forms
 from scripts.ot756_campaign.openwave_forms_trace import decoded_arguments
 from scripts.ot756_campaign.openwave_hub import dispatch_idle
@@ -29,6 +31,29 @@ def campaign(tmp_path, monkeypatch):
 
 def run(campaign):
     return forms.run_campaign(campaign, (), {}, {"network": "host-only test"})
+
+
+@pytest.mark.parametrize(("flags", "expected"), [
+    (["--optional"], CASES),
+    (["--case", "F7", "--case", "F2"], ("F2", "F7")),
+    (["--smoke"], ("F0", "F2")),
+    (["--prepare-only"], ()),
+])
+def test_launcher_prints_the_plan_for_the_selected_run(flags, expected, monkeypatch, capsys):
+    monkeypatch.setenv("OT756_FIRMWARE", "firmware.bin")
+    received = []
+
+    def run_campaign(args, cases, manifest, plan):
+        received.append(cases)
+        return 0
+
+    monkeypatch.setattr(launcher_forms, "run_campaign", run_campaign)
+    assert main(["launch", "seed.ppst", "captures", *flags]) == 0
+    output = capsys.readouterr().out
+    preview = json.loads(output[output.index("{"):output.rindex("}") + 1])
+    assert tuple(case["id"] for case in preview["cases"]) == received[0] == expected
+    if flags == ["--smoke"]:
+        assert preview["cases"][1]["submission"] == "load only"
 
 
 def test_pending_clean_confirmation_allows_writer_and_expires(campaign, monkeypatch):
@@ -143,8 +168,10 @@ def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monk
     submit = {"index": 6, "kind": 0x23, "locator": "submit", "focus": ["down"]}
     results = directory / "results.json"
     forms.atomic_json(results, forms.new_row("F2") | {
-        "status": "CAPPED", "loaded_sha256": checksum, "control_probe_version": forms.CONTROL_PROBE_VERSION,
-        "controls": [control, button, submit], "submission": {"default": {"status": "NETWORK ENTRY"}},
+        "status": "INCOMPLETE", "loaded_sha256": checksum, "control_probe_version": forms.CONTROL_PROBE_VERSION,
+        "controls": [control, button, submit],
+        "submission": {"default": {"status": "NETWORK ENTRY"},
+                       "typed": {"status": "VALUE NOT CONFIRMED", "input": {"status": "NO EDITOR"}}},
     })
     forms.atomic_json(tmp_path / "plan.json", {
         "identity": {"firmware_sha256": "firmware", "fixtures_sha256": {"F0.XHTML": "fixture"}},
@@ -201,6 +228,7 @@ def test_file_case_reuses_trace_and_resumes_after_confirming_text(tmp_path, monk
     assert row["controls"][1]["interaction"]["source_receipt"] == "native-trace.json"
     assert row["submission"]["default"]["status"] == "NETWORK ENTRY"
     assert row["submission"]["typed"]["status"] == "BUILD FAILED"
+    assert row["submission"]["typed"]["prior_editor_attempt"]["input"]["status"] == "NO EDITOR"
     assert row["submission"]["path"]["staged"]["body_length"] == 828
     assert row["submission"]["path"]["source_receipt"] == "native-trace.json"
 
@@ -346,6 +374,65 @@ def test_multipart_file_lookup_does_not_end_submission_trace():
     assert trace["file_opens"] == [forms.UPLOAD_PATH]
 
 
+@pytest.mark.parametrize("rejected", [False, True])
+def test_local_get_observes_the_queued_resolver_and_local_outcome(rejected):
+    probe = forms.FormRun.__new__(forms.FormRun)
+    probe.row = forms.new_row("F7")
+    probe.focus_index = lambda index: None
+    probe.deferred_key_pending = lambda: False
+    probe.capture = lambda stage: None
+    probe.events = []
+    registers = {0: 1, 6: 1, 14: 0}
+    probe.m = SimpleNamespace(cpu=SimpleNamespace(reg=registers.__getitem__))
+    uri = forms.UPLOAD_URL + "?f=file%3A%2FUD%2FHTML%2FF0.XHTML"
+    probe.url = {1: uri, 2: "file:/UD/HTML/F2.XHTML"}.get
+    error = {"url": uri, "code": 33}
+    probe.row["local_errors"].append(error)  # A previous submission's error is out of scope.
+    steps = []
+    trace = {}
+
+    def press(key):
+        probe.observe_form(None, forms.LOCAL, None, None)
+        probe.observe_form(None, forms.FILE_RESOLVER, None, None)
+        assert "lookup_urls" not in trace
+        registers[14] = forms.FILE_RESOLVER_RETURNS[0] | 1
+        probe.observe_form(None, forms.FILE_RESOLVER, None, None)
+
+    def step(stage):
+        steps.append(stage)
+        if rejected:
+            probe.row["local_errors"].append(error)
+        else:
+            registers[6] = 2
+            probe.observe_form(None, forms.FILE_RESOLVER_RETURNS[0], None, None)
+            assert "local_lookup_return" not in trace
+            registers[6] = 1
+            probe.observe_form(None, forms.FILE_RESOLVER_RETURNS[0], None, None)
+
+    probe.press, probe.step = press, step
+    probe.submit(6, trace)
+    assert steps == ["form request observation"]
+    assert trace["lookup_urls"] == [uri]
+    assert trace["status"] == ("LOCAL ERROR" if rejected else "LOCAL LOOKUP")
+    assert trace.get("local_error") == (error if rejected else None)
+
+
+def test_capped_local_error_can_be_recovered_from_the_saved_trace():
+    row = forms.new_row("F7")
+    uri = forms.UPLOAD_URL + "?f=file%3A%2FUD%2FHTML%2FF0.XHTML"
+    trace = {"staged": {"url": uri}, "native_trace": {"events": [
+        {"pc": "0x03EF12CC", "lr": "0x03EF16E3", "decoded": {"uri": uri}},
+    ]}}
+    row["submission"] = {"path": trace}
+    row["local_errors"].append({"url": forms.UPLOAD_URL + "?f=", "code": 33})
+    forms.recover_saved_local_error(row)
+    assert "status" not in trace
+    row["local_errors"].append({"url": uri, "code": 33})
+    forms.recover_saved_local_error(row)
+    assert trace["status"] == "LOCAL ERROR"
+    assert trace["lookup_urls"] == [uri]
+
+
 def test_key_action_waits_for_deferred_timer_before_trying_a_fallback():
     probe = forms.FormRun.__new__(forms.FormRun)
     timer = 12
@@ -420,6 +507,58 @@ def test_dismissed_modal_can_return_to_an_inline_text_target():
     assert keys == ["back"]
 
 
+def test_typing_waits_for_a_bound_editor_after_a_transient_inline_target(monkeypatch):
+    probe = forms.FormRun.__new__(forms.FormRun)
+    probe.m = SimpleNamespace(quanta=0)
+    view = None
+    content = None
+    probe.view_id = lambda: view
+    probe.editor_content = lambda: content
+    probe.browser_schedule = lambda: dict(request_count=0, dispatch_busy=0, wrapper_callback_busy=0)
+
+    def wait(stage, ready, *, sample, epochs):
+        nonlocal view, content
+        assert not ready()
+        view, content = 1, ""
+        assert not ready()
+        probe.m.quanta += sample
+        view, content = 481, ""
+        assert ready()
+
+    def queue(value):
+        nonlocal content
+        assert view == 481
+        content = "800041"
+        return {"rejected": []}
+
+    probe.wait = wait
+    typing = SimpleNamespace(pending=False, busy=False, browser_outstanding=None, counts={"completed": 1},
+                             set_enabled=lambda enabled: None, queue_text=queue, close=lambda **kw: None)
+    monkeypatch.setattr(forms, "NativeTextInput", lambda machine: typing)
+    assert probe.type_probe("a")["after_text"] == "A"
+
+
+@pytest.mark.parametrize(("delivery", "retried"), [
+    ({}, True),
+    ({"completed": 1}, False),
+    ({"browser_consumed": 1}, False),
+])
+def test_typing_retries_only_after_the_entire_batch_was_cancelled(delivery, retried):
+    probe = forms.FormRun.__new__(forms.FormRun)
+    discarded = dict(status="UNCHANGED", before_hex="", after_hex="",
+                     counts=dict(queued=1, cancelled=1, discarded_context=1) | delivery)
+    attempts = []
+
+    def type_once(text, *, require_empty):
+        attempts.append((text, require_empty))
+        return discarded if len(attempts) == 1 else {"status": "CHANGED"}
+
+    probe.type_once = type_once
+    result = probe.type_probe("a", require_empty=True)
+    assert attempts == [("a", True)] * (2 if retried else 1)
+    assert result.get("prior_context_attempt") == (discarded if retried else None)
+
+
 def test_guest_path_is_read_from_the_native_wide_editor_buffer():
     wide = b"\x80" + forms.UPLOAD_URL.encode("utf-16-be")
     assert forms.editor_text(wide.hex()) == forms.UPLOAD_URL
@@ -437,6 +576,10 @@ def test_native_picker_and_loader_arguments_use_their_distinct_representations()
     assert decoded_arguments(session, 0x03E75124, [10, 0, 0, 0], ())["accept"] is None
     assert decoded_arguments(session, 0x03EF121C, [55, 11, 12, 13], (14,)) == {
         "uri": forms.UPLOAD_URL, "body_out": 11, "mime_out": 12, "auxiliary_out": 13, "flag_out": 14,
+    }
+    session.url = {10: "f", 55: forms.UPLOAD_URL}.get
+    assert decoded_arguments(session, 0x03F2AD10, [10, 55, 0, 0], (1,)) == {
+        "name": "f", "value": forms.UPLOAD_URL, "file_kind": True,
     }
 
 

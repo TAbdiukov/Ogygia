@@ -46,6 +46,9 @@ from phoneemu.savestates import load_state, save_state
 
 
 STAGED, NETWORK, LOCAL = 0x03F57946, 0x03F11044, 0x03EF121C
+FILE_RESOLVER = 0x03EF12CC
+# The queued request keeps its URI handle in R6 across both lookup calls.
+FILE_RESOLVER_RETURNS = (0x03EF16E2, 0x03EF1702)
 FORM_ACTION, BUILD_FAILED = 0x03EFC1A8, 0x03EEC370
 COLLECT_PAIR = 0x03F2AD10
 ACTIVATIONS = {
@@ -63,6 +66,7 @@ HEADER_NAMES = {
 OBSERVED_ERRORS = (TimeLimit, RuntimeError, OSError, ValueError, UcError, Trap)
 FOCUS_STEPS = 16
 CONTROL_PROBE_VERSION = 3
+EDITOR_PROBE_VERSION = 2
 FOCUS_KEYS = {"up": 0xD2, "down": 0xD3}
 UPLOAD_PATH = ROOT + "F0.XHTML"
 UPLOAD_URL = "file:" + UPLOAD_PATH
@@ -186,7 +190,8 @@ class FormRun(WapNavigation):
         for path in directory.glob("*.png"):
             if match := CAPTURE_FILE.fullmatch(path.name):
                 self.screenshot_step = max(self.screenshot_step, int(match[1] or match[2] or 0))
-        for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, LOCAL_ENQUEUE, FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
+        for address in (*ACTIVATIONS, STAGED, NETWORK, LOCAL, FILE_RESOLVER, *FILE_RESOLVER_RETURNS, LOCAL_ENQUEUE,
+                        FORM_ACTION, BUILD_FAILED, COLLECT_PAIR):
             machine.uc.hook_add(UC_HOOK_CODE, self.observe_form, begin=address, end=address)
 
     def saved_frame(self, stage):
@@ -502,8 +507,9 @@ class FormRun(WapNavigation):
     def editor_ready(self):
         # A browser text field may become readable before its modal editor
         # binds. The modal owns input while the browser callback stays busy.
-        return (self.editor_content() is not None
-                and (self.view_id() != 1 or dispatch_idle(self.browser_schedule())))
+        view = self.bound_view_except()
+        return (view is not None and self.editor_content() is not None
+                and (view != 1 or dispatch_idle(self.browser_schedule())))
 
     def confirm_editor(self, activation_key=None, *, dismiss_empty=False):
         self.wait("editor binding before confirmation", self.editor_ready, sample=16, epochs=2048)
@@ -520,9 +526,42 @@ class FormRun(WapNavigation):
         ), epochs=8192)
 
     def type_probe(self, text="a", *, require_empty=False):
-        if self.editor_content() is None:
+        first = self.type_once(text, require_empty=require_empty)
+        counts = first.get("counts", {})
+        queued = counts.get("queued", 0)
+        # The native editor can take over after admission but before the
+        # adapter's first safe dispatch boundary. Retry only a fully cancelled
+        # batch so a character already consumed by the guest stays unique.
+        if (first["status"] == "UNCHANGED" and first["before_hex"] == first["after_hex"]
+                and queued and queued == counts.get("cancelled") == counts.get("discarded_context")
+                and not (counts.get("completed") or counts.get("browser_consumed"))):
+            second = self.type_once(text, require_empty=require_empty)
+            second["prior_context_attempt"] = first
+            return second
+        return first
+
+    def type_once(self, text, *, require_empty):
+        inline_since = None
+
+        def bound_editor():
+            # The inline target can briefly resolve while a queued text
+            # activation is handing off to the handset editor.
+            nonlocal inline_since
+            if not self.editor_ready():
+                inline_since = None
+                return False
+            if self.view_id() != 1:
+                return True
+            if inline_since is None:
+                inline_since = self.m.quanta
+            return self.m.quanta - inline_since >= 256
+
+        try:
+            self.wait("editor binding before typing", bound_editor, sample=16, epochs=2048)
+        except BudgetLimit:
+            raise
+        except TimeLimit:
             return {"status": "NO EDITOR"}
-        self.wait("editor binding before typing", self.editor_ready, sample=16, epochs=2048)
         before = self.editor_content()
         if require_empty and editor_text(before) != "":
             return dict(status="FIELD NOT EMPTY", before_hex=before)
@@ -559,8 +598,14 @@ class FormRun(WapNavigation):
         self.events.clear()
 
         def activated():
-            return (self.editor_content() != editor or self.view_id() != view
+            return (self.editor_content() != editor or self.bound_view_except(view) is not None
                     or any(event != "compact-select" for event in self.events))
+
+        def settled():
+            if tag["kind"] == 0x1B:
+                return self.editor_ready()
+            return (self.bound_view_except(view) is not None
+                    or (self.view_id() == view and dispatch_idle(self.browser_schedule())))
 
         first = "left_soft" if tag["kind"] == 0x1B else "select"
         second = "select" if first == "left_soft" else "left_soft"
@@ -568,8 +613,7 @@ class FormRun(WapNavigation):
             self.press(key)
             try:
                 self.wait_key_action(f"native {tag['control']} activation", activated, epochs=2048)
-                self.wait("control activation settled", lambda: self.view_id() != view
-                          or dispatch_idle(self.browser_schedule()), sample=16, epochs=2048)
+                self.wait("control activation settled", settled, sample=16, epochs=2048)
                 return key
             except BudgetLimit:
                 raise
@@ -678,9 +722,9 @@ class FormRun(WapNavigation):
             self.trace.setdefault("action_sites", []).append(f"0x{address:08X}")
             return
         if address == COLLECT_PAIR:
-            size, value = self.handle_bytes(cpu.reg(0), 256)
+            size, value = self.handle_bytes(cpu.reg(1), 256)
             self.trace.setdefault("pairs", []).append(dict(
-                name=self.url(cpu.reg(1)), value_length=size, value_first_256_hex=value.hex(),
+                name=self.url(cpu.reg(0)), value_length=size, value_first_256_hex=value.hex(),
                 file_kind=bool(self.word(cpu.reg(13)))))
         elif address == STAGED:
             descriptor = cpu.reg(2)
@@ -689,10 +733,15 @@ class FormRun(WapNavigation):
                 method = self.ram(descriptor + 0x18, 1)[0]
                 self.trace["staged"] = self.request(method, url, self.word(descriptor + 8),
                                                      self.word(descriptor + 0x14))
-        elif address == LOCAL and (self.row["case"] == "F7" or self.trace.get("path_probe")):
+        elif ((address == FILE_RESOLVER and self.row["case"] == "F7"
+               and cpu.reg(14) == (FILE_RESOLVER_RETURNS[0] | 1))
+              or (address == LOCAL and self.row["case"] != "F7" and self.trace.get("path_probe"))):
             url = self.url(cpu.reg(0))
-            if "F0.XHTML" in url.upper():
+            if url.split("?", 1)[0].casefold() == UPLOAD_URL.casefold():
                 self.trace.setdefault("lookup_urls", []).append(url)
+        elif (address in FILE_RESOLVER_RETURNS and self.row["case"] == "F7"
+              and cpu.reg(0) and self.url(cpu.reg(6)) in self.trace.get("lookup_urls", [])):
+            self.trace["local_lookup_return"] = f"0x{address:08X}"
         elif address == NETWORK and self.url(cpu.reg(2)).split("?", 1)[0].casefold() == destination.casefold():
             self.trace["network"] = self.request(cpu.reg(1), self.url(cpu.reg(2)), cpu.reg(3),
                                                   self.word(cpu.reg(13)))
@@ -702,6 +751,7 @@ class FormRun(WapNavigation):
     def submit(self, index, trace):
         self.focus_index(index)
         opened = len(self.row["opens"])
+        errors = len(self.row["local_errors"])
         self.trace = trace
         self.submitting = True
         try:
@@ -709,10 +759,11 @@ class FormRun(WapNavigation):
             for epoch in range(8192):
                 if self.deferred_key_pending():
                     self.wait_deferred_key()
-                if (self.row["case"] == "F7" and trace.get("lookup_urls")
-                        and any("/UD/HTML/F0" in path.upper() for path in self.row["opens"][opened:])):
-                    trace["status"] = "LOCAL LOOKUP"
-                    break
+                if self.row["case"] == "F7":
+                    status = local_submission_status(trace, self.row["local_errors"][errors:])
+                    if status:
+                        trace["status"] = status
+                        break
                 if "0x03EEC370" in trace.get("action_sites", []):
                     trace["status"] = "BUILD FAILED"
                     break
@@ -954,6 +1005,46 @@ def legacy_case_cap(row, case):
                 or re.fullmatch(r"Campaign reached the \d+ s limit during .+", diagnostic))
 
 
+def local_submission_status(trace, errors):
+    for error in errors:
+        if error["url"] in trace.get("lookup_urls", []):
+            trace["local_error"] = error
+            return "LOCAL ERROR"
+    if trace.get("local_lookup_return"):
+        return "LOCAL LOOKUP"
+    return None
+
+
+def recover_saved_local_error(row):
+    for trace in row.get("submission", {}).values():
+        if trace.get("status"):
+            continue
+        staged_url = trace.get("staged", {}).get("url", "")
+        if staged_url.split("?", 1)[0].casefold() != UPLOAD_URL.casefold():
+            continue
+        events = trace.get("native_trace", {}).get("events", [])
+        saw_resolver = any(
+            event.get("pc") == f"0x{FILE_RESOLVER:08X}"
+            and event.get("lr") == f"0x{FILE_RESOLVER_RETURNS[0] | 1:08X}"
+            and event.get("decoded", {}).get("uri") == staged_url
+            for event in events
+        )
+        if staged_url not in trace.get("lookup_urls", []) and not saw_resolver:
+            continue
+        for error in row.get("local_errors", []):
+            if error["url"] == staged_url:
+                trace.update(status="LOCAL ERROR", lookup_urls=[staged_url], local_error=error)
+                print("[L3 F7] Reused the saved local request error", flush=True)
+                break
+
+
+def retry_editor_failure(trace):
+    typed = trace.get("input", {})
+    return (trace.get("editor_probe_version") != EDITOR_PROBE_VERSION
+            and trace.get("status") == "VALUE NOT CONFIRMED"
+            and (typed.get("status") == "NO EDITOR" or bool(typed.get("counts", {}).get("discarded_context"))))
+
+
 def reuse_saved_trace(directory, row, control):
     filename = "native-trace.json"
     if not (directory / filename).is_file():
@@ -991,7 +1082,7 @@ def reuse_saved_trace(directory, row, control):
             and matches_tag(path, control) and path.get("path_probe") == UPLOAD_URL
             and path.get("input", {}).get("status") == "CHANGED"
             and path["input"].get("after_text") == UPLOAD_URL
-            and path.get("status") in ("NETWORK ENTRY", "STAGED ONLY", "LOCAL LOOKUP", "BUILD FAILED")
+            and path.get("status") in ("NETWORK ENTRY", "STAGED ONLY", "LOCAL LOOKUP", "LOCAL ERROR", "BUILD FAILED")
             and submissions.get("path", {}).get("status") in (None, "SKIPPED", "NO TRACE", "VALUE NOT CONFIRMED")):
         submissions["path"] = path | {"source_receipt": filename}
         print(f"[L3 {row['case']}] Reused the saved guest-path submission observation", flush=True)
@@ -1003,11 +1094,13 @@ def run_case(args, profile, work, source, case, budget):
     row = read_object(result_path, new_row(case))
     wrong_link = legacy_wrong_link(row)
     status = row.get("status")
+    retry_edit = status == "INCOMPLETE" and any(retry_editor_failure(trace)
+                                                for trace in row.get("submission", {}).values())
     refresh = (status in ("COMPLETE", "PAUSED", "CAPPED", "RUNNING", "LOADED", "INCOMPLETE", "STALLED")
                and "loaded_sha256" in row and (status == "STALLED" or "controls" in row or "submission" in row)
                and row.get("control_probe_version") != CONTROL_PROBE_VERSION)
     if status in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (
-            wrong_link or refresh or legacy_case_cap(row, case)):
+            wrong_link or refresh or retry_edit or legacy_case_cap(row, case)):
         return status
     loaded = directory / "loaded.ppst"
     try:
@@ -1055,6 +1148,8 @@ def run_case(args, profile, work, source, case, budget):
         if case == "F3":
             control = next((tag for tag in row["controls"] if tag["kind"] == 0x1B), None)
         reuse_saved_trace(directory, row, control)
+        if case == "F7":
+            recover_saved_local_error(row)
         scan = row.get("focus_scan", {})
         for tag in row["controls"]:
             if (scan.get("deferred_key") or not tag["focus"]
@@ -1083,7 +1178,8 @@ def run_case(args, profile, work, source, case, budget):
             probes.append(("path", UPLOAD_URL))
         for label, value in probes:
             trace = submissions.setdefault(label, {})
-            if trace.get("status"):
+            retry_edit = retry_editor_failure(trace)
+            if trace.get("status") and not retry_edit:
                 continue
             if not (submit and control and control["focus"]):
                 trace["status"] = "SKIPPED"
@@ -1094,7 +1190,13 @@ def run_case(args, profile, work, source, case, budget):
                     raise ValueError(f"The {label} submission checkpoint differs from its receipt")
                 # Retain the edited value across caps. A restarted submission
                 # must collect fresh pairs and request events from that state.
-                trace = {key: trace[key] for key in ("input", "confirmed_sha256")} if checksum else {}
+                previous = trace
+                trace = {key: previous[key] for key in ("input", "confirmed_sha256")} if checksum else {}
+                trace["editor_probe_version"] = EDITOR_PROBE_VERSION
+                if retry_edit:
+                    trace["prior_editor_attempt"] = previous
+                elif "prior_editor_attempt" in previous:
+                    trace["prior_editor_attempt"] = previous["prior_editor_attempt"]
                 submissions[label] = trace
                 path_probe = label == "path"
                 if path_probe:
@@ -1326,7 +1428,7 @@ def run_campaign(args, cases, manifest, plan):
             if args.prepare_only:
                 return 0
             incomplete = False
-            for case in (("F0", "F2") if args.smoke else cases):
+            for case in cases:
                 budget = Budget(args.out / "budget.json", case, CASE_SECONDS, carry_case_time=False)
                 result_path = args.out / case / "results.json"
                 previous = read_object(result_path, {})
