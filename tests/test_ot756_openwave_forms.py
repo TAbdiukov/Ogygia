@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from contextlib import contextmanager
 from struct import pack
 from types import SimpleNamespace
 
@@ -60,6 +61,74 @@ def test_resume_skips_confirmation_and_keeps_output(campaign, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("Resume asked to clean output"))
     assert run(campaign) == 2
     assert ledger.read_text(encoding="utf-8") == "previous result"
+
+
+def test_resume_continues_an_old_case_cap_from_pending_controls(campaign, monkeypatch):
+    campaign.resume = True
+    campaign.smoke = campaign.prepare_only = False
+    directory = campaign.out / "F0"
+    directory.mkdir()
+    loaded = directory / "loaded.ppst"
+    loaded.write_bytes(b"loaded snapshot")
+    result = directory / "results.json"
+    cause = f"native deferred Select timer reached the {forms.CASE_SECONDS} s limit for F0"
+    forms.atomic_json(result, forms.new_row("F0") | {
+        "status": "STALLED", "diagnostic": cause, "loaded_sha256": forms.digest(loaded.read_bytes()),
+        "control_probe_version": forms.CONTROL_PROBE_VERSION,
+        "controls": [
+            {"index": 4, "kind": 0x1B, "focus": ["initial"], "interaction": {"outcome": "editor"}},
+            {"index": 6, "kind": 0x1B, "focus": ["down"]},
+            {"index": 8, "kind": 0x1D, "focus": ["down"]},
+        ],
+    })
+    time_file = campaign.out / "budget.json"
+    forms.atomic_json(time_file, {"F0": forms.CASE_SECONDS})
+    monkeypatch.setattr(forms, "prepare", lambda *args: campaign.out / "fixtures-ready.ppst")
+    started = []
+    now = 0
+    monkeypatch.setattr(forms, "perf_counter", lambda: now)
+
+    @contextmanager
+    def restore(firmware, profile, snapshot, output):
+        assert snapshot.name in ("focus-6.ppst", "focus-8.ppst")
+        yield snapshot.name
+
+    def session(machine, work, output, row, case, budget):
+        def probe(tag):
+            nonlocal now
+            index = tag["index"]
+            assert machine == f"focus-{index}.ppst"
+            started.append(index)
+            if started == [6, 8]:
+                now += forms.CASE_SECONDS
+            budget.check_limit("native deferred Select timer", now)
+            return {"outcome": "observed"}
+        return SimpleNamespace(probe_control=probe)
+
+    monkeypatch.setattr(forms, "restored", restore)
+    monkeypatch.setattr(forms, "FormRun", session)
+
+    assert forms.run_campaign(campaign, ("F0",), {}, {"network": "host-only test"}) == 2
+    assert started == [6, 8]
+    assert json.loads(result.read_bytes())["status"] == "CAPPED"
+    assert json.loads(time_file.read_bytes())["F0"] == 2 * forms.CASE_SECONDS
+
+    assert forms.run_campaign(campaign, ("F0",), {}, {"network": "host-only test"}) == 2
+    assert started == [6, 8, 8]
+    row = json.loads(result.read_bytes())
+    assert row["status"] == "INCOMPLETE"  # This fixture has no submit control.
+    assert [tag["interaction"]["outcome"] for tag in row["controls"]] == ["editor", "observed", "observed"]
+
+
+def test_case_resume_still_counts_previous_time_against_the_campaign_cap(tmp_path, monkeypatch):
+    time_file = tmp_path / "budget.json"
+    forms.atomic_json(time_file, {"F0": forms.CASE_SECONDS,
+                                 "preparation": forms.CAMPAIGN_SECONDS - forms.CASE_SECONDS - 1})
+    monkeypatch.setattr(forms, "perf_counter", lambda: 0)
+    budget = forms.Budget(time_file, "F0", forms.CASE_SECONDS, carry_case_time=False)
+    budget.check_limit("native deferred Select timer", 0)
+    with pytest.raises(forms.BudgetLimit, match="Campaign reached"):
+        budget.check_limit("native deferred Select timer", 1)
 
 
 def test_confirmation_restarts_and_keeps_unrelated_files(campaign, monkeypatch):

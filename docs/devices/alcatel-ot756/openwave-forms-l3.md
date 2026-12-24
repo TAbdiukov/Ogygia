@@ -12,7 +12,9 @@
 - **Confirmed.** The original control scan observed the initial focus only. Fresh F0 and F2 traces acknowledged keypad input at the handset router. The native pump queued the input behind a deferred Select packet (`0x800000D4`) in the priority queue at `0x03397400`. The timer at `0x03392C8C` remained set. The same block occurred in a live F2 session before any restore of the loaded snapshot.
 - **Confirmed.** In the retained F2 snapshot the native timer was reprogrammed for raw tick 6,887,456. The stock callback at `0x03F10044` ran at epoch 440,014, about 285 wall seconds after restoring epoch 428,745. The priority head still held the deferred Select while the browser finished dispatch. The earlier probes reached their caps before this callback. The runner now waits for the native timer and priority packet before another key. A consumed Select can leave Openwave busy while its editor is open. Stock L3 timing is unchanged.
 - **Confirmed.** A bounded L3 replay closed the text editor with Back and moved focus to the companion button with Down. At epoch 442,526 the focus had reached tag 5 while the Down dispatch was still busy. The runner now waits for that dispatch before sending another contact.
-- **Unknown.** Whether the companion button opens a chooser or the multipart builder loads the supplied fixture on stock execution. F7's URL may lose the query before lookup.
+- **Confirmed.** In the F2 L3 trace, `Перейти...` called and returned from picker hook `0x03E75124` with field identifier `4` and null `accept` and `value`. No chooser appeared. Submitting the typed path `file:/UD/HTML/F0.XHTML` called loader `0x03EF121C` and opened the fixture. The staged binary WAP multipart POST contained all fixture bytes in its 828-byte body. The network entry had a separate zero-length explicit body argument.
+- **Confirmed.** The F0 campaign reached focus on every visible control, including the submit button below the first viewport. The 2,400 s case wall cap expired after the first control probe completed and while the next deferred key was pending. The earlier runner recorded this deadline as a terminal stall.
+- **Unknown.** Whether any bearer would transmit the staged body. F7's URL may lose the query before lookup.
 
 | Order | Fixture | Question |
 | --- | --- | --- |
@@ -43,7 +45,9 @@ With a `READY` preparation receipt, pass the original seed and the same output d
 
 The revised control checks reuse saved `loaded.ppst` files and retain earlier receipts as `legacy-control-results.json` or `control-results-v2.json`. They wait for a native focus or scroll witness, capture viewport changes, and mark cases `INCOMPLETE` when submit focus is unobserved. The text element and its companion button are tested separately.
 
-Exit 2 reports a cap, stall or incomplete observation. The campaign continues through incomplete cases and records why each one stopped short. If preparation reached its wall cap, rerun after increasing the budget to resume the saved bridge checkpoint. An earlier `Openwave is already dispatching a request` receipt can resume from its saved foreground browser. Ctrl+C records a pause with completed stages and the last safe checkpoint retained. The defaults allow 150 minutes for preparation, 40 minutes per case and eight hours for the full campaign. The observed cold import and WAP startup took about 66 minutes combined.
+Exit 2 reports a cap, stall or incomplete observation. The campaign continues through incomplete cases and records why each one stopped short. A case wall cap now records `CAPPED`. Resume with the same seed and output to run the remaining observations from their saved checkpoints. The runner also recognizes the old `STALLED` wall-cap diagnostic. Use `--resume --case F0` to resume only F0. Ctrl+C records a pause with completed stages retained.
+
+Each invocation allows 40 minutes per case. Prior attempts still count against the cumulative eight-hour campaign cap. Preparation has a cumulative 150-minute cap. If preparation reaches it, increase that budget to resume the saved bridge checkpoint. An earlier `Openwave is already dispatching a request` receipt can resume from its saved foreground browser. The observed cold import and WAP startup took about 66 minutes combined.
 
 ## Reading results
 

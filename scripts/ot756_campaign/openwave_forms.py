@@ -81,9 +81,10 @@ class BudgetLimit(TimeLimit):
 
 
 class Budget:
-    def __init__(self, path, case, limit):
+    def __init__(self, path, case, limit, *, carry_case_time=True):
         self.path, self.case, self.limit = path, case, limit
         self.saved = read_object(path, {}) if path is not None else {}
+        self.carried_case_time = self.saved.get(case, 0) if carry_case_time else 0
         self.started = self.heartbeat = perf_counter()
 
     def save(self):
@@ -96,7 +97,7 @@ class Budget:
         elapsed = now - self.started
         if elapsed + sum(self.saved.values()) >= CAMPAIGN_SECONDS:
             raise BudgetLimit(f"Campaign reached the {CAMPAIGN_SECONDS} s limit during {phase}")
-        if elapsed + self.saved.get(self.case, 0) >= self.limit:
+        if elapsed + self.carried_case_time >= self.limit:
             raise BudgetLimit(f"{phase} reached the {self.limit} s limit for {self.case}")
 
     def check(self, phase, machine, checkpoint=None, detail=None):
@@ -933,16 +934,25 @@ def legacy_wrong_link(row):
             and expected not in opened and any(ROOT + case + ".XHTML" in opened for case in CASES))
 
 
+def legacy_case_cap(row, case):
+    if row.get("status") != "STALLED":
+        return False
+    diagnostic = row.get("diagnostic", "")
+    return bool(re.fullmatch(rf".+ reached the \d+ s limit for {case}", diagnostic)
+                or re.fullmatch(r"Campaign reached the \d+ s limit during .+", diagnostic))
+
+
 def run_case(args, profile, work, source, case, budget):
     directory = args.out / case
     result_path = directory / "results.json"
     row = read_object(result_path, new_row(case))
     wrong_link = legacy_wrong_link(row)
     status = row.get("status")
-    refresh = (status in ("COMPLETE", "PAUSED", "RUNNING", "LOADED", "INCOMPLETE", "STALLED")
+    refresh = (status in ("COMPLETE", "PAUSED", "CAPPED", "RUNNING", "LOADED", "INCOMPLETE", "STALLED")
                and "loaded_sha256" in row and (status == "STALLED" or "controls" in row or "submission" in row)
                and row.get("control_probe_version") != CONTROL_PROBE_VERSION)
-    if status in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (wrong_link or refresh):
+    if status in ("COMPLETE", "INCOMPLETE", "REJECTED", "STALLED") and not (
+            wrong_link or refresh or legacy_case_cap(row, case)):
         return status
     loaded = directory / "loaded.ppst"
     try:
@@ -1050,6 +1060,8 @@ def run_case(args, profile, work, source, case, budget):
     except KeyboardInterrupt:
         row.update(status="PAUSED", diagnostic="Interrupted at the last completed case stage")
         raise
+    except BudgetLimit as error:
+        row.update(status="CAPPED", diagnostic=str(error))
     except OBSERVED_ERRORS as error:
         row.update(status="STALLED", diagnostic=str(error))
     finally:
@@ -1244,16 +1256,21 @@ def run_campaign(args, cases, manifest, plan):
                 return 0
             incomplete = False
             for case in (("F0", "F2") if args.smoke else cases):
-                budget = Budget(args.out / "budget.json", case, CASE_SECONDS)
-                previous = read_object(args.out / case / "results.json", {})
+                budget = Budget(args.out / "budget.json", case, CASE_SECONDS, carry_case_time=False)
+                result_path = args.out / case / "results.json"
+                previous = read_object(result_path, {})
                 try:
                     status = run_case(args, profile, work, ready, case, budget)
                 finally:
                     budget.save()
-                print(f"[L3 {case}] {status}", flush=True)
-                if status == "STALLED" and (previous.get("status") != "STALLED" or legacy_wrong_link(previous)):
-                    return 2
-                incomplete |= status == "INCOMPLETE"
+                if status in ("CAPPED", "STALLED"):
+                    result = read_object(result_path, {})
+                    print(f"[L3 {case}] {status} · {result['diagnostic']}", flush=True)
+                    if status == "CAPPED" or result != previous:
+                        return 2
+                else:
+                    print(f"[L3 {case}] {status}", flush=True)
+                incomplete |= status in ("INCOMPLETE", "STALLED")
             return 2 if incomplete else 0
         except KeyboardInterrupt:
             return 130
