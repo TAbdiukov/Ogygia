@@ -154,6 +154,8 @@ class LCDWrites:
         if self.journal is not None:
             self._publish()
         self.gui.before_cpu()
+        if self.running:
+            self.machine.display.arm_ram_writes(self._context)
 
     def after_write(self, device, address, width, value):
         if not self.running or device is not self.bus:
@@ -199,6 +201,7 @@ class LCDWrites:
                 self.journal.resume_peer()
 
     def before_callback(self, kind):
+        self.machine.display.flush_ram_writes()
         self.gui.before_callback()
         self.flush()
         # Even a trusted board callback may change LCD observation policy.
@@ -209,6 +212,7 @@ class LCDWrites:
             self.running = False
 
     def finish_cpu(self):
+        self.machine.display.flush_ram_writes()
         self.gui.finish_cpu()
         self.flush()
         self.running = False
@@ -220,6 +224,7 @@ class LCDWrites:
 
     def close(self):
         self.finish_cpu()
+        self.machine.display._drop_ram_hook()
         self.gui.close()
         if self.journal is not None:
             self.journal.close()

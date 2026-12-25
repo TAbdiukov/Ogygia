@@ -12,6 +12,8 @@ from unicorn import UC_HOOK_MEM_WRITE, UcError
 
 from phoneemu.display import Display, PixelFormat, ScreenDescriptor
 from phoneemu.errors import Trap
+from phoneemu.machine import CoreMachine
+from phoneemu.memory_write_counter import create as create_write_counter
 
 CANDIDATE_FRAMEBUFFER = 0x55430000
 FRAMEBUFFER_POINTER = 0x030DA06C
@@ -211,6 +213,7 @@ class OT715Display(Display):
         self.dirty_rows = set()
         self._core = None
         self._hook = None
+        self._ram_write_counter = None
         self.gui_surface = None
         self._gui_write_counter = None
         self.gui_writes = 0
@@ -431,12 +434,66 @@ class OT715Display(Display):
         if observer is not None:
             observer.after_write()
 
-    def _install_hook(self):
-        if self._hook is not None:
+    def _drop_ram_hook(self):
+        if self._ram_write_counter is not None:
+            self.flush_ram_writes()
+            self._ram_write_counter.close()
+            self._ram_write_counter = None
+        elif self._hook is not None:
             self._core.uc.hook_del(self._hook)
+        self._hook = None
+
+    def _install_hook(self):
+        self._drop_ram_hook()
         screen = self.ram_surface
-        self._hook = self._core.uc.hook_add(UC_HOOK_MEM_WRITE, self._guest_write,
-            begin=screen.framebuffer, end=screen.framebuffer + screen.byte_size - 1)
+        core = self._core
+        if getattr(core, 'lcd_writes', None) is not None and self._ram_span_is_writable():
+            self._ram_write_counter = create_write_counter(core.cpu.native_hooks, core.uc,
+                self._guest_write, begin=screen.framebuffer, size=screen.byte_size, fixed_span=True)
+        if self._ram_write_counter is not None:
+            self._hook = self._ram_write_counter.hook
+        else:
+            self._hook = core.uc.hook_add(UC_HOOK_MEM_WRITE, self._guest_write,
+                begin=screen.framebuffer, end=screen.framebuffer + screen.byte_size - 1)
+
+    def _ram_span_is_writable(self):
+        # Game drawing uses initialized RAM. The observer is bound to this
+        # address until refresh_surface installs a new hook between slices.
+        memory = self._core.memory
+        mapping = memory._shared.get(0x03000000)
+        if mapping is None:
+            return False
+        region = mapping[0]
+        address = self.ram_surface.framebuffer
+        return (region in memory.descriptors and 'w' in region.permissions
+                and region.base <= address
+                and address + SURFACE_SIZE <= region.base + region.size)
+
+    def arm_ram_writes(self, context):
+        counter, core = self._ram_write_counter, self._core
+        if (counter is not None and type(self) is OT715Display
+                and self.source == 'lcd_gram' and core.pending is None
+                and type(self.ram_surface) is ScreenDescriptor
+                and self.ram_surface.framebuffer == counter.begin
+                and self.ram_surface.byte_size == SURFACE_SIZE
+                and type(self.write_count) is int
+                and type(core.milestones) is dict
+                and 'MILESTONE_FIRST_FRAMEBUFFER_WRITE' in core.milestones
+                and getattr(core.mark, '__func__', None) is CoreMachine.mark
+                and getattr(core.context, '__func__', None) is context
+                and getattr(self._guest_write, '__func__', None) is _RAM_GUEST_WRITE
+                and getattr(self.observe_write, '__func__', None) is _RAM_OBSERVE_WRITE
+                and self._ram_span_is_writable()):
+            counter.resume()
+
+    def flush_ram_writes(self):
+        counter = self._ram_write_counter
+        if counter is not None:
+            counter.revoke()
+            count = counter.value
+            if count:
+                self.write_count += count
+                counter.value = 0
 
     def _guest_write(self, uc, access, address, width, value, data):
         # Unicorn also invokes this pre-write hook for unmapped/protected
@@ -624,16 +681,15 @@ class OT715Display(Display):
     def close(self):
         self._invalidate_gui_capture()
         if self._core is not None:
+            self._drop_ram_hook()
             self._drop_gui_hook()
             for hook in self._gui_code_hooks:
                 self._core.uc.hook_del(hook)
             self._gui_code_hooks.clear()
-            for name in ('_hook', '_gui_hook'):
-                hook = getattr(self, name)
-                if hook is not None:
-                    self._core.uc.hook_del(hook)
-                    setattr(self, name, None)
 
+
+_RAM_GUEST_WRITE = OT715Display._guest_write
+_RAM_OBSERVE_WRITE = OT715Display.observe_write
 
 # Compatibility import: host controls are independent of LCD emulation.
 from .window import OT715Window

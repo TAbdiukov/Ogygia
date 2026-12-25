@@ -1,6 +1,9 @@
 """Complete OT states retain separate LCD and game RAM descriptors."""
 from hashlib import sha256
 
+import pytest
+from unicorn import UC_HOOK_MEM_WRITE
+
 from ot715.display import LCD_DATA_PORT, SURFACE_SIZE
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
@@ -9,8 +12,23 @@ from phoneemu.savestates import export_context, load_state, save_state
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
-def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware, tmp_path):
+def store_game_words(machine, address):
+    # Original copied ARM STM. The external image supplies the instruction.
+    pc = 0x2DC4C
+    machine.write(pc, machine.firmware.data[pc + 0x507188:pc + 0x507188 + 4])
+    machine.cpu.set_reg(0, address)
+    for register in (3, 4, 12, 14):
+        machine.cpu.set_reg(register, 0x01234567 + register)
+    machine.cpu.branch(pc)
+    machine._run_cpu(1)
+    assert machine.pending is None
+    assert machine.cpu.reg(0) == address + 16
+
+
+@pytest.mark.parametrize('native_hooks', ['auto', 'python'])
+def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware, tmp_path, native_hooks):
     machine = OT715Machine(firmware, output_dir=tmp_path,
+        native_hooks=native_hooks,
         profile=OT715Profile(auto_power_on=False), read_only_nvram=True,
         audio_config=dict(playback=False, wav_dump=False))
     clone = None
@@ -22,6 +40,12 @@ def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware
         # game's 160x104 RAM surface separately bound for future guest stores.
         machine.display.observe_lcd_word((99 << 5) | 18, 0xFFFF, 0xFFFF)
         assert machine.display.screens['main'] is not machine.display.ram_surface
+        # The original stores extend beyond the smaller 100x150 LCD extent.
+        store_game_words(machine, address + 3744)
+        assert machine.display.write_count == 4
+        previous = machine.display._ram_write_counter
+        if previous is not None:
+            assert previous.accepted == 4
         cpu = export_context(machine.cpu.save(), machine.cpu)
         ram = sha256(machine.read(0x03000000, 0x200000)).hexdigest()
         save_state(machine, tmp_path / 'lcd-game.ppst')
@@ -34,20 +58,23 @@ def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware
         assert clone.display.ram_surface.byte_size == SURFACE_SIZE
         assert clone.display.screens['main'].framebuffer == LCD_DATA_PORT
         assert (clone.display.screens['main'].width, clone.display.screens['main'].height) == (100, 150)
-        # Execute the original copied ARM STM that exposed the false bound in
-        # the real checkpoint. All bytes come from the external image; caller
-        # registers isolate a valid 16-byte store beyond the smaller LCD extent.
-        pc = 0x2DC4C
-        clone.write(pc, clone.firmware.data[pc + 0x507188:pc + 0x507188 + 4])
-        clone.cpu.set_reg(0, address + 3744)
-        for register in (3, 4, 12, 14):
-            clone.cpu.set_reg(register, 0x01234567 + register)
-        clone.cpu.branch(pc)
-        writes = clone.display.write_count
-        clone.cpu.run(1)
-        assert clone.pending is None
-        assert clone.display.write_count > writes
-        assert clone.cpu.reg(0) == address + 3760
+        assert clone.display.write_count == 4
+        counter = clone.display._ram_write_counter
+        if previous is not None:
+            assert counter is not previous and counter.accepted == 0
+
+        observed = []
+
+        def observe(uc, access, addr, width, value, data):
+            observed.append((clone.display.write_count, clone.read(addr, width)))
+
+        clone.uc.hook_add(UC_HOOK_MEM_WRITE, observe, begin=address + 3760, end=address + 3775)
+        store_game_words(clone, address + 3760)
+        assert observed == [(count, bytes(4)) for count in range(5, 9)]
+        assert clone.display.write_count == 8
+        assert clone.read(address + 3760, 16) == machine.read(address + 3744, 16)
+        if counter is not None:
+            assert counter.accepted == 1
     finally:
         if clone is not None:
             state.dispose(clone)

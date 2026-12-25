@@ -134,3 +134,47 @@ input and native C exit, not a faster host boot or a physical CPU-clock result.
 See [elapsed accounting](ot715-elapsed-cpu-opportunities.md),
 [original game controls](ot715-games-ui-progress.md) and
 [native milestone validation](ot715-milestone-validation.md).
+
+## Killer Expo framebuffer overhead
+
+A headless Killer Expo replay from the original New game route on `463f6ce6`
+made 273,923 Python callbacks for stores into the game's 160×104 RAM surface
+in 7,200 CPU slices. The active display source was already the 100×150 LCD
+controller. At that point the game RAM observer only increments its write
+count, but each callback also runs the device observation barrier and reads
+CPU context. Unicorn's Python callback wrapper accounted for 25.9 of 40.1
+seconds in the instrumented run, including other device callbacks. That profile
+was collected before building the optional VOX decoder.
+
+The existing native counter now counts in-bounds stores while the LCD owns
+presentation, the first-framebuffer-write milestone is recorded, and the game
+surface fits the initialized RAM mapping. It publishes the count and revokes
+the fast path before Python callbacks and at CPU-slice exit. A rebound surface
+or a loaded state gets a fresh hook. A visible game RAM surface, writes outside
+its bounds, and runtimes without the helper export use the ordinary observer.
+The original stores, LCD transfers, and CPU and board timing continue to run.
+
+Three alternating pairs on an Intel Core i7-8665U with CPython 3.14.7 and
+Unicorn 2.1.4 used the same firmware, checkpoint and native helpers, including
+the VOX decoder. Each headless replay ran 7,200 slices with elapsed pacing and
+enough initial board debt to measure saturated throughput. Physical 6 and 5
+were each held for 160 slices, with 160 released slices between contacts.
+Frame dumps and host audio playback were disabled. Both versions advanced
+7,200 board phases (4.15 guest seconds).
+
+| Measurement | `463f6ce6` | Native game RAM count |
+| --- | ---: | ---: |
+| Wall time, median | 14.38 s | 9.34 s |
+| Process CPU time, median | 14.36 s | 9.25 s |
+| Game RAM stores counted in C | 0 | 237,412 |
+
+Wall time dropped 35%. The replay reached 44% of real-time guest speed on
+this host. CPU banks, low and initialized RAM, NOR, keypad, timers, IRQ state,
+LCD history and pixels, trace event totals, and captured audio matched across
+all runs. Each run observed 39 native game updates, 38 renders, and both inputs.
+
+The fresh-reset game validator also passed the original movement, firing and
+joystick checks. Across the focused test runs, 308 distinct cases passed with
+zero skips, including the same save-state test with native hooks and with
+Python hooks. The staged Windows release passed its runtime self-test and the
+external OT-715 OS bootstrap smoke test.

@@ -16,7 +16,7 @@ PROOF = b'ownershipproof!!'
 
 
 class Counter:
-    def __init__(self, *, size=16, value=0, callback=None, callback_kind=None):
+    def __init__(self, *, size=16, value=0, callback=None, callback_kind=None, fixed_span=False):
         self.core = CoreMachine(native_hooks='native', grouped_pending_hooks=True,
                                 sparse_code_hooks=True)
         self.uc, self.hooks = self.core.uc, self.core.cpu.native_hooks
@@ -29,10 +29,13 @@ class Counter:
         self.proof[:] = PROOF
         self.rows = []
         self.native = create(self.hooks, self.uc, callback or self.observe,
-            begin=BASE, size=size, value=value, callback_kind=callback_kind)
+            begin=BASE, size=size, value=value, callback_kind=callback_kind, fixed_span=fixed_span)
         if self.native is None:
             pytest.skip('optional native RAM-write counter is unavailable')
-        self.native.prepare(((self.proof, PROOF),), owners=(self.ram,))
+        if fixed_span:
+            self.native.resume()
+        else:
+            self.native.prepare(((self.proof, PROOF),), owners=(self.ram,))
 
     def observe(self, uc, access, address, width, stored, unused):
         self.rows.append((access, address, width, stored, self.native.value))
@@ -146,12 +149,15 @@ def test_all_sixteen_proofs_are_live_and_retained_until_replaced_or_closed():
 @pytest.mark.parametrize('offset,width,native', [(0, 4, True), (12, 4, True),
     (15, 1, True), (14, 2, True), (15, 2, False), (14, 4, False),
     (16, 1, False), (-1, 1, False)])
-def test_bounded_span_including_overlap_uses_original_fallback(offset, width, native):
-    counter = Counter()
+@pytest.mark.parametrize('fixed_span', [False, True])
+def test_bounded_span_including_overlap_uses_original_fallback(offset, width, native, fixed_span):
+    counter = Counter(fixed_span=fixed_span)
     if offset < 0:
         # Directly exercise the installed callback for an out-of-range start;
         # Unicorn's range selector ordinarily omits that observer entirely.
-        counter.hooks.library.phoneemu_counted_memory_write_filter(counter.uc._uch,
+        function = (counter.hooks.library.phoneemu_counted_fixed_ram_write_filter if fixed_span
+                    else counter.hooks.library.phoneemu_counted_memory_write_filter)
+        function(counter.uc._uch,
             UC_MEM_WRITE, BASE+offset, width, 3, ctypes.byref(counter.native._state))
     else:
         counter.store(offset=offset, width=width, value=3)
@@ -251,7 +257,7 @@ def test_closed_observer_rejects_arming_and_removes_only_its_hook():
     assert bytes(counter.uc.mem_read(BASE, 4)) == bytes.fromhex('10325476')
 
 
-@pytest.mark.parametrize('mode', ['absent', 'old', 'layout'])
+@pytest.mark.parametrize('mode', ['absent', 'old', 'layout', 'dynamic-only'])
 def test_missing_or_incompatible_optional_helper_keeps_original_observer_available(mode):
     counter = Counter()
     library = counter.hooks.library
@@ -261,8 +267,11 @@ def test_missing_or_incompatible_optional_helper_keeps_original_observer_availab
                 raise AttributeError(name)
             if mode == 'layout' and name == 'phoneemu_counted_memory_write_size':
                 return wrong_size
+            if mode == 'dynamic-only' and name == 'phoneemu_counted_fixed_ram_write_filter':
+                raise AttributeError(name)
             return getattr(library, name)
     def wrong_size():
         return 0
     counter.hooks.library = None if mode == 'absent' else Older()
-    assert create(counter.hooks, counter.uc, counter.observe, begin=BASE, size=16) is None
+    assert create(counter.hooks, counter.uc, counter.observe, begin=BASE, size=16,
+                  fixed_span=mode == 'dynamic-only') is None
