@@ -127,9 +127,11 @@ def decoded_arguments(session, address, regs, stack):
 
 
 @contextmanager
-def record_native(session, phase, receipt):
+def record_native(session, phase, receipt, *, extra_sites=None):
     """Record instruction entry state without stepping, changing RAM or calling ROM."""
     sites = KEY_SITES | (PICKER_SITES if phase == "picker" else PATH_SITES)
+    if extra_sites:
+        sites.update(extra_sites)
     receipt.update(lineage="L3", phase=phase, before=queue_state(session),
                    monitored={f"0x{address:08X}": name for address, name in sites.items()},
                    events=[], hits={}, event_limit_per_site=MAX_EVENTS_PER_SITE, dropped_events=0)

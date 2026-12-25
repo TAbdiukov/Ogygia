@@ -234,6 +234,11 @@ def main(argv=None):
     trace.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     trace.add_argument("--case", action="append", choices=CASES[1:], help="Select cases in campaign order (default F2)")
     trace.add_argument("--seconds", type=int, default=1200, help="Wall cap per L3 button or path probe")
+    jar = commands.add_parser("verify-f2-jar", help="Replay F2 and verify the factory JAR multipart part")
+    jar.add_argument("--campaign", required=True, type=Path, help="Completed L3 campaign with the F2 loaded checkpoint")
+    jar.add_argument("--out", required=True, type=Path, help="New directory for this probe's receipt and frames")
+    jar.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    jar.add_argument("--seconds", type=int, default=CASE_SECONDS, help="Wall cap for the F2 replay")
     args = parser.parse_args(argv)
     try:
         if args.command == "fixtures":
@@ -267,6 +272,12 @@ def main(argv=None):
 
             print(write_report(args.out), end="")
             return 0
+        elif args.command == "verify-f2-jar":
+            if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
+                raise ValueError(f"Supply the firmware and a probe cap between 1 and {CASE_SECONDS} seconds")
+            from ot756_campaign.openwave_forms_jar import verify_f2_jar
+
+            return verify_f2_jar(args, fixture_manifest())
         elif args.command == "trace":
             if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
                 raise ValueError(f"Supply the firmware and a trace cap between 1 and {CASE_SECONDS} seconds")

@@ -111,6 +111,14 @@ Each invocation allows 40 minutes per case. Prior attempts still count against t
 - The request trace gives method code, URL, native header fields, exact body length and up to 256 body bytes in hex. `STAGED ONLY`, `NO TRACE` and `NETWORK ENTRY` identify which boundary was observed. The local F7 case reports the resolver URI and ends at a successful native resolver return or a matching `LOCAL ERROR`. The output `ledger.md` can be regenerated with `report --out`.
 - A text probe waits for the native editor to bind before it sends characters. If the editor changes after the input was queued, the probe retries once when the adapter confirms that it cancelled the whole batch before delivery. Resume retries older `NO EDITOR` and discarded-input results from their saved focus checkpoints and retains the prior attempt in the receipt. Completed control and submission observations are reused.
 
+## Verify the factory JAR in F2
+
+The `verify-f2-jar` probe restores the clean campaign's `F2/loaded.ppst`, enters `file:/UD/JAVA/A5173381.JAR` through the native editor, and submits once. The probe uses a new output directory and stops at the network entry. It compares the bytes of the entire length-delimited WAP multipart part with the verified 108,981-byte archive from the firmware image. The receipt records the part length and SHA-256, the exact comparison, and the hit counts for Java import sites through the handoff. A failed or incomplete observation exits 2.
+
+```powershell
+$env:PYTHONPATH = 'src'; & $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py verify-f2-jar --campaign C:\captures\forms-l3 --firmware $env:OT756_FIRMWARE --out C:\captures\f2-jar
+```
+
 ## Native call traces
 
 Replay from a saved `loaded.ppst` to collect the picker and path call arguments. These bounded probes write `F2/native-trace.json` and their own capture folders. They reuse the verified guest files and leave the case results and campaign budgets intact.

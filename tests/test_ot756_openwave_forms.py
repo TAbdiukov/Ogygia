@@ -358,6 +358,29 @@ def test_path_trace_checks_entire_body_and_limits_exported_bytes():
     assert trace["body_first_256_hex"] == body[:256].hex()
 
 
+@pytest.mark.parametrize(("damaged", "import_hits", "expected"), [
+    (False, 0, True), (True, 0, False), (False, 1, False),
+])
+def test_f2_jar_verification_checks_the_full_part_and_import_monitor(damaged, import_hits, expected):
+    from ot756_campaign.openwave_forms_jar import JAVA_SITES, JAR_URI, compare_jar_part, jar_verdict
+
+    reference = b"ABCD" * 27_245 + b"!"
+    prefix = b"\x01\x05\x86\xd3\x35text\0"  # One part with a three-byte payload length.
+    body = prefix + (reference[:-1] + b"?" if damaged else reference)
+    part = compare_jar_part(body, reference)
+    assert part["part_length"] == len(reference)
+    assert part["exact_match"] is not damaged
+    assert not compare_jar_part(body[:-1], reference)["exact_match"]
+    monitored = {f"0x{address:08X}": site for address, site in JAVA_SITES.items()}
+    receipt = dict(status="NETWORK ENTRY", lookup_urls=[JAR_URI],
+                   staged=dict(method="POST", url=forms.ACTION, body_length=len(body), body_verification=part,
+                               headers=[dict(name="Content-Type", value="application/vnd.wap.multipart.form-data")]),
+                   native_trace=dict(monitored=monitored, hits={"0x03EC6FC0": import_hits}))
+    assert jar_verdict(receipt)["passed"] == expected
+    monitored.clear()
+    assert not jar_verdict(receipt)["passed"]
+
+
 def test_multipart_file_lookup_does_not_end_submission_trace():
     probe = forms.FormRun.__new__(forms.FormRun)
     probe.row = forms.new_row("F2")

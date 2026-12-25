@@ -177,8 +177,9 @@ class FormRun(WapNavigation):
     link_position = LinkNavigation.link_position
     browser_schedule = LinkNavigation.browser_schedule
 
-    def __init__(self, machine, work, directory, row, case, budget):
+    def __init__(self, machine, work, directory, row, case, budget, *, inspect_staged_body=None):
         self.m, self.work, self.budget = machine, work, budget
+        self.inspect_staged_body = inspect_staged_body
         self.args = SimpleNamespace(out=directory)
         self.state = {"quanta": 0}
         self.trace = None
@@ -695,7 +696,7 @@ class FormRun(WapNavigation):
         request = dict(method={0: "GET", 1: "POST"}.get(code), method_code=code, url=url,
                        headers=fields, headers_length=header_size, body_length=size,
                        body_first_256_hex=raw.hex(), header_table_first_256_hex=entries[:256].hex())
-        if self.trace and self.trace.get("path_probe"):
+        if self.trace and self.trace.get("path_probe") == UPLOAD_URL:
             expected = (FIXTURES / "F0.XHTML").read_bytes()
             _, content = self.handle_bytes(body, size or 0)
             request["fixture_in_body"] = dict(path=UPLOAD_PATH, sha256=digest(expected),
@@ -732,13 +733,18 @@ class FormRun(WapNavigation):
             url = self.url(self.word(descriptor + 4))
             if url.split("?", 1)[0].casefold() == destination.casefold():
                 method = self.ram(descriptor + 0x18, 1)[0]
-                self.trace["staged"] = self.request(method, url, self.word(descriptor + 8),
-                                                     self.word(descriptor + 0x14))
+                body_handle = self.word(descriptor + 0x14)
+                staged = self.request(method, url, self.word(descriptor + 8), body_handle)
+                self.trace["staged"] = staged
+                if self.inspect_staged_body is not None:
+                    _, body = self.handle_bytes(body_handle, staged["body_length"] or 0)
+                    staged["body_verification"] = self.inspect_staged_body(body)
         elif ((address == FILE_RESOLVER and self.row["case"] == "F7"
                and cpu.reg(14) == (FILE_RESOLVER_RETURNS[0] | 1))
               or (address == LOCAL and self.row["case"] != "F7" and self.trace.get("path_probe"))):
             url = self.url(cpu.reg(0))
-            if url.split("?", 1)[0].casefold() == UPLOAD_URL.casefold():
+            lookup = self.trace.get("path_probe", UPLOAD_URL)
+            if url.split("?", 1)[0].casefold() == lookup.casefold():
                 self.trace.setdefault("lookup_urls", []).append(url)
         elif (address in FILE_RESOLVER_RETURNS and self.row["case"] == "F7"
               and cpu.reg(0) and self.url(cpu.reg(6)) in self.trace.get("lookup_urls", [])):
