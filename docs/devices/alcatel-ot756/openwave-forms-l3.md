@@ -1,5 +1,29 @@
 # OT-756 Openwave L3 form campaign
 
+## Clean campaign results
+
+The user ran all seven cases from a settled Home seed in `ot756-forms-clean-20261225-143919-113`. The typed bridge imported and verified the seven fixture pages and hub once, then saved `fixtures-ready.ppst`. Each case restored that checkpoint, followed its native hub link, and saved a matching LCD frame with zero NOR operations during navigation. Every case finished as `COMPLETE`. The generated ledger is 19 lines.
+
+| Case | Default submission | Typed `A` | Typed `file:/UD/HTML/F0.XHTML` |
+| --- | --- | --- | --- |
+| F0 | URLencoded POST, 59 bytes | No file field | — |
+| F2 | WAP multipart POST, 1 byte | Build failed | WAP multipart POST, 828 bytes with exact fixture bytes |
+| F3 | WAP multipart POST, 27 bytes | WAP multipart POST, 28 bytes | WAP multipart POST, 57 bytes with the percent-encoded URI in a text/plain part |
+| F4 | WAP multipart POST, 96 bytes | Build failed | WAP multipart POST, 926 bytes with exact fixture bytes |
+| F5 | WAP multipart POST, 88 bytes | Build failed | WAP multipart POST, 923 bytes with exact fixture bytes |
+| F6 | URLencoded POST, 2 bytes | URLencoded POST, 3 bytes | URLencoded POST, 32 bytes with the percent-encoded URI |
+| F7 | Local GET with `?f=` | Local GET with `?f=A` | Local GET with the encoded URI, error 33 |
+
+The LCD crops show `Измен.` and `Меню` on the file text fields and on F3's unknown-type text field. These fields accepted a character. The companion buttons show `Выбор` and `Меню`. Select called the picker hook and returned without a chooser in every file-input case. F0's text and password controls opened editors, its checkbox and radios toggled, and the hidden control was skipped during focus. The first F0 text-field probe cancelled its queued character during the editor handoff. The per-case receipts preserve the focus, Select and Back frames.
+
+The POST sizes are from the staged descriptor for `http://example.invalid/upload/`. The separate explicit body argument at the network entry was empty in every captured POST. The multipart file parts in F2, F4 and F5 each contained the full 783-byte XHTML fixture. [Transport boundary](openwave-file-input.md#k4-submission-and-transport-boundary)
+
+The plan estimated 2,565 seconds for preparation plus the smoke observations, so the 600-second smoke gate handed the run to the user. Preparation took 66 minutes and the accounted campaign wall time was 4 hours 31 minutes. The user's local run set wall caps of 38,400 seconds per case and 460,800 seconds overall. The completed run exceeded Task L's original 90-minute campaign target.
+
+The clean run exercised the XHTML attachment. The separate absolute JAR read confirms that the synchronous loader can return raw archive bytes. An end-to-end JAR multipart submission remains unverified. [JAR read evidence](openwave-jar-guest-save.md#static-resolver-and-raw-read-boundary)
+
+## Preparation and resume observations
+
 - **Confirmed.** The source in `src/ot756`, the device guide and the earlier browser audits provide no OT-756 HTTP/WSP or packet-data bearer emulation. The native browser still builds and queues requests. The campaign observes `0x03F57946` and stops the attempt at `0x03F11044` if it reaches that entry. [Earlier transport check](openwave-jar-guest-save.md) · [Trace ABI](openwave-file-input.md#k4-submission-and-transport-boundary)
 - **Confirmed.** L0 verified eight authored ASCII pages with exact SHA-256 values. All are stored as `.XHTML` so the typed bridge can import them into `/UD/HTML`. F5 retains HTML syntax, no DOCTYPE, the Windows-1251 declaration, external script tag and inline submit attribute. [Fixture hashes](../../../fixtures/openwave-forms/SHA256SUMS)
 - **Inferred.** The optimistic L3 import estimate uses 395 s for eight fixtures. The run-dependent import cost can exceed that estimate, especially during NOR reclaim. The separate cold WAP allowance uses the observed 31-minute startup. [Typed bridge measurement](openwave-jar-guest-save.md)
@@ -7,7 +31,7 @@
 - **Confirmed.** A clean L3 run successfully imported all eight fixtures. The post-import foreground transition took about 31 minutes and advanced the NOR count from 108,603 to 128,770. The later captures reached the homepage and the GPRS-unavailable menu. The repeated `open WAP` heartbeat covered stock guest work and waiting for its foreground document.
 - **Confirmed.** One L3 resume reached the homepage at epoch 410,823 with an empty request queue and the native dispatch flag still set. The flag cleared under stock execution by epoch 411,175. Waiting for that flag before queueing the hub URL let the campaign compile and paint `FHUB.XHTML` from the saved browser checkpoint. The resulting `fixtures-ready.ppst` retained all eight fixtures.
 - **Confirmed.** A later F0 attempt opened `/UD/HTML/F5.XHTML` and waited for the F0 paint. During keypad tracing, the router acknowledged Down before Openwave applied the focus change. The harness now waits for each native focus change and checks the actual queued link URL before looking for a matching document paint.
-- **Confirmed.** The corrected L3 route restored the same ready snapshot, queued `file:/UD/HTML/F0.XHTML`, and captured its matching LCD paint after 15,949 epochs and zero NOR operations. The probe witnessed the initial text field's focus. The remaining F0 control interactions and form submission are still unverified.
+- **Confirmed.** The corrected L3 route restored the same ready snapshot, queued `file:/UD/HTML/F0.XHTML`, and captured its matching LCD paint after 15,949 epochs and zero NOR operations. The probe witnessed the initial text field's focus. That probe stopped before the remaining control interactions and form submission.
 - **Confirmed.** F0, F2, F3, F4 and F5 compiled and painted. F2, F4 and F5 show a text field and a separate `Перейти...` button. Each pair shares the same compiled element locator. F3 shows a text field with no companion button. F0's submit control lies below the first LCD frame.
 - **Confirmed.** The original control scan observed the initial focus only. Fresh F0 and F2 traces acknowledged keypad input at the handset router. The native pump queued the input behind a deferred Select packet (`0x800000D4`) in the priority queue at `0x03397400`. The timer at `0x03392C8C` remained set. The same block occurred in a live F2 session before any restore of the loaded snapshot.
 - **Confirmed.** In the retained F2 snapshot the native timer was reprogrammed for raw tick 6,887,456. The stock callback at `0x03F10044` ran at epoch 440,014, about 285 wall seconds after restoring epoch 428,745. The priority head still held the deferred Select while the browser finished dispatch. The earlier probes reached their caps before this callback. The runner now waits for the native timer and priority packet before another key. A consumed Select can leave Openwave busy while its editor is open. Stock L3 timing is unchanged.
