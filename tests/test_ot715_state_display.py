@@ -25,8 +25,9 @@ def store_game_words(machine, address):
     assert machine.cpu.reg(0) == address + 16
 
 
-@pytest.mark.parametrize('native_hooks', ['auto', 'python'])
-def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware, tmp_path, native_hooks):
+@pytest.mark.parametrize('native_hooks,replace_observer', [('auto', False), ('auto', True), ('python', False)])
+def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(
+        firmware, tmp_path, native_hooks, replace_observer):
     machine = OT715Machine(firmware, output_dir=tmp_path,
         native_hooks=native_hooks,
         profile=OT715Profile(auto_power_on=False), read_only_nvram=True,
@@ -64,17 +65,26 @@ def test_lcd_state_keeps_full_game_ram_extent_and_its_native_write_hook(firmware
             assert counter is not previous and counter.accepted == 0
 
         observed = []
+        fallback = []
+        original_mark = clone.mark
+
+        def mark(name, **fields):
+            fallback.append(fields['address'])
+            original_mark(name, **fields)
 
         def observe(uc, access, addr, width, value, data):
             observed.append((clone.display.write_count, clone.read(addr, width)))
+            if replace_observer and len(observed) == 1:
+                clone.mark = mark
 
         clone.uc.hook_add(UC_HOOK_MEM_WRITE, observe, begin=address + 3760, end=address + 3775)
         store_game_words(clone, address + 3760)
         assert observed == [(count, bytes(4)) for count in range(5, 9)]
         assert clone.display.write_count == 8
         assert clone.read(address + 3760, 16) == machine.read(address + 3744, 16)
+        assert fallback == (list(range(address + 3764, address + 3776, 4)) if replace_observer else [])
         if counter is not None:
-            assert counter.accepted == 1
+            assert counter.accepted == (1 if replace_observer else 4)
     finally:
         if clone is not None:
             state.dispose(clone)

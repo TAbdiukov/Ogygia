@@ -10,6 +10,7 @@ import struct
 
 from unicorn import UC_HOOK_MEM_WRITE, UcError
 
+from phoneemu.cpu import UnicornCPU
 from phoneemu.display import Display, PixelFormat, ScreenDescriptor
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
@@ -472,15 +473,16 @@ class OT715Display(Display):
     def arm_ram_writes(self, context):
         counter, core = self._ram_write_counter, self._core
         if (counter is not None and type(self) is OT715Display
-                and self.source == 'lcd_gram' and core.pending is None
+                and core.display is self and self.source == 'lcd_gram' and core.pending is None
                 and type(self.ram_surface) is ScreenDescriptor
                 and self.ram_surface.framebuffer == counter.begin
                 and self.ram_surface.byte_size == SURFACE_SIZE
                 and type(self.write_count) is int
                 and type(core.milestones) is dict
                 and 'MILESTONE_FIRST_FRAMEBUFFER_WRITE' in core.milestones
-                and getattr(core.mark, '__func__', None) is CoreMachine.mark
+                and getattr(core.mark, '__func__', None) is _RAM_MARK
                 and getattr(core.context, '__func__', None) is context
+                and getattr(core.cpu.execution_position, '__func__', None) is _RAM_POSITION
                 and getattr(self._guest_write, '__func__', None) is _RAM_GUEST_WRITE
                 and getattr(self.observe_write, '__func__', None) is _RAM_OBSERVE_WRITE
                 and self._ram_span_is_writable()):
@@ -488,12 +490,14 @@ class OT715Display(Display):
 
     def flush_ram_writes(self):
         counter = self._ram_write_counter
-        if counter is not None:
-            counter.revoke()
-            count = counter.value
-            if count:
-                self.write_count += count
-                counter.value = 0
+        if counter is None or not counter.active:
+            return False
+        counter.revoke()
+        count = counter.value
+        if count:
+            self.write_count += count
+            counter.value = 0
+        return True
 
     def _guest_write(self, uc, access, address, width, value, data):
         # Unicorn also invokes this pre-write hook for unmapped/protected
@@ -690,6 +694,8 @@ class OT715Display(Display):
 
 _RAM_GUEST_WRITE = OT715Display._guest_write
 _RAM_OBSERVE_WRITE = OT715Display.observe_write
+_RAM_MARK = CoreMachine.mark
+_RAM_POSITION = UnicornCPU.execution_position
 
 # Compatibility import: host controls are independent of LCD emulation.
 from .window import OT715Window

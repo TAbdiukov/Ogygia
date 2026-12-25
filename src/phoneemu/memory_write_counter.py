@@ -81,6 +81,10 @@ class CountedMemoryWrites:
     def accepted(self):
         return self._state.accepted
 
+    @property
+    def active(self):
+        return bool(self._state.active)
+
     def prepare(self, proofs, *, owners=()):
         if self.hook is None:
             raise RuntimeError('Cannot publish a closed RAM-write observer')

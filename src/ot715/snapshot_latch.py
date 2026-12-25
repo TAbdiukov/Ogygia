@@ -150,6 +150,8 @@ class SnapshotLatch:
         # predicate after their real, width-checked device operation finishes.
         if self.running and kind == 'mmio' and not self.native.active:
             self._publish()
+        if (lcd := getattr(self.machine, 'lcd_writes', None)) is not None:
+            lcd.after_callback()
 
     def observe_write(self, address, width, value):
         if (not self.running or not self.enabled or width != 2

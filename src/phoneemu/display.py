@@ -135,6 +135,18 @@ def decode_pixels(raw, width, height, pixel_format):
     if pixel_format.layout == "packed":
         packed = bytes(raw)
         stride = (width * pixel_format.bpp + 7) // 8
+        if pixel_format.bpp == 2:
+            palette = pixel_format.grayscale_palette
+            decoder = "L;2"
+            if pixel_format.bit_order == "lsb":
+                # Pillow reverses all eight bits. Swap the two middle shades
+                # to preserve the significance of the bits inside each pair.
+                decoder = "L;2R"
+                palette = (palette[0], palette[2], palette[1], palette[3])
+            image = Image.frombytes("L", (width, height), packed, "raw", decoder, stride)
+            shades = [0] * 256
+            shades[::85] = palette
+            return image.point(shades)
         per_byte = 8 // pixel_format.bpp
         mask = (1 << pixel_format.bpp) - 1
         palette = pixel_format.grayscale_palette

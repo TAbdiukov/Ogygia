@@ -29,6 +29,14 @@ def test_packed_pixel_order_and_each_row_padding(order, expected):
     assert image.getpixel((4, 0)) == 255 and image.getpixel((4, 1)) == 0
 
 
+@pytest.mark.parametrize('order,expected', [('msb', [19, 213, 44, 8, 44]),
+                                            ('lsb', [8, 44, 213, 19, 213])])
+def test_packed_decode_preserves_custom_palette_and_partial_byte(order, expected):
+    fmt = PixelFormat(layout='packed', bpp=2, bit_order=order, palette=(19, 213, 44, 8))
+    image = decode_pixels(bytes([0x1B, 0x81]), 5, 1, fmt)
+    assert image.tobytes() == bytes(expected)
+
+
 def test_packed_rejects_planes_and_inexact_buffer():
     with pytest.raises(ValueError, match="no separate planes"):
         PixelFormat(layout="packed", bpp=2, plane_order=(0, 1))

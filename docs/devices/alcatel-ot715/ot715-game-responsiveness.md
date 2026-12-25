@@ -178,3 +178,40 @@ joystick checks. Across the focused test runs, 308 distinct cases passed with
 zero skips, including the same save-state test with native hooks and with
 Python hooks. The staged Windows release passed its runtime self-test and the
 external OT-715 OS bootstrap smoke test.
+
+### Follow-up with the native RAM hook enabled
+
+On `b86330a3`, the same replay with the native RAM hook, LCD companion and
+VOX decoder loaded made 69,897 Python callbacks from Unicorn. Of those,
+36,511 were game RAM stores after a callback had revoked the count for the
+rest of the CPU slice. Separate instruction-pointer sampling of the emulation
+thread placed 65% of 8,747 samples in CPython and 24% in Unicorn.
+
+The game RAM counter still publishes before a Python observer runs. After
+the observer returns, the same fixed-span proof is checked again against the
+live mapping, display source, milestone and callbacks. This allows resumed
+counting during drawing while preserving changes made by observers. The
+LCD transfer and device latch permissions retain their own callback rules.
+Packed 2-bit frames also use Pillow's native unpacker and the existing
+grayscale palette, including LSB-first and partial-byte rows.
+
+The follow-up profile recorded 32,465 Python callbacks and all 273,923 game
+RAM writes were counted in C. Separate uninstrumented measurements used the
+same firmware, helpers and elapsed replay as above, with three alternating
+pairs in the same session.
+
+| Measurement | `b86330a3` | Callback revalidation and native pixel unpacking |
+| --- | ---: | ---: |
+| Wall time, median | 7.17 s | 6.73 s |
+| Process CPU time, median | 7.17 s | 6.69 s |
+| Guest seconds per host second | 0.58 | 0.62 |
+
+The matched wall-time reduction was 6.2%. The earlier 44% result came from a
+separate session with a slower baseline. The elapsed replays matched at all 41
+changed frame timestamps, raw and decoded pixels, audio bytes, trace counts,
+guest CPU and memory, and device state. A separate deterministic pair also
+matched with 3,600 board phases and 21 changed frames.
+
+All 389 focused tests passed with zero skips. A fresh-reset headless firmware
+run passed the native Killer Expo movement and firing checks. The staged
+Windows release passed its runtime self-test and OT-715 OS bootstrap smoke test.

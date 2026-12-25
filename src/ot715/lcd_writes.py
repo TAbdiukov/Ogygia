@@ -49,6 +49,7 @@ class LCDWrites:
         self._guard = self._guard_owner = None
         self._guard_address = None
         self._elapsed = False
+        self._resume_ram_writes = False
         from .gui_writes import GUIWrites
         self.gui = GUIWrites(machine)
 
@@ -201,7 +202,7 @@ class LCDWrites:
                 self.journal.resume_peer()
 
     def before_callback(self, kind):
-        self.machine.display.flush_ram_writes()
+        self._resume_ram_writes = self.machine.display.flush_ram_writes()
         self.gui.before_callback()
         self.flush()
         # Even a trusted board callback may change LCD observation policy.
@@ -211,7 +212,16 @@ class LCDWrites:
         if kind == 'observer':
             self.running = False
 
+    def after_callback(self):
+        # The RAM count has its own fixed-span proof. Revalidate it after an
+        # observer even when LCD/MMIO permissions must stay revoked.
+        if self._resume_ram_writes:
+            self._resume_ram_writes = False
+            if self.enabled:
+                self.machine.display.arm_ram_writes(self._context)
+
     def finish_cpu(self):
+        self._resume_ram_writes = False
         self.machine.display.flush_ram_writes()
         self.gui.finish_cpu()
         self.flush()
