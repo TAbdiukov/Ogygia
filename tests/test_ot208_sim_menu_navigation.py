@@ -12,8 +12,11 @@ from ot208.machine import OT208Machine
 from ot208.profile import OT208Profile, load_profile
 from ot208.programming_epoch_request import KEY as OWNED_PROGRAM
 from ot208.sim_call_audio_idle import GAME_POLICY, GAME_TAG
-from ot208.virtual_wt_stop_cycle import live_stop_snapshot
+from ot208.virtual_keytone_epoch import live_keytone_snapshot
+from ot208.virtual_wt_stop_cycle import VirtualWTStopCycle, live_stop_snapshot
+from ot208.virtual_wt_stop_service import READ_SEQUENCE
 from ot208.wt_cycle_object import REPLACEMENT_PLAY, STRING_STOP, _replacement_shape, _string_packet_shape
+from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from tests.ot208_state_comparison import compare
 
@@ -169,13 +172,36 @@ def test_second_up_without_sim_accepts_mmi_base_timer_neighbor():
     assert machine.virtual_keytone_cycle.snapshot()['issued_start_replies'] == 1
 
 
-def test_rapid_up_without_sim_completes_five_fresh_audio_cycles():
+def test_rapid_up_without_sim_completes_five_fresh_audio_cycles(monkeypatch):
     _, machine = load_checkpoint('OT208_NO_SIM_RAPID_UP_STATE')
     assert machine.profile.audio_cycle_policy == 'virtual-request-cycles'
     assert machine.virtual_sim_card is None and not machine.keypad.pressed
     assert machine.read(0x42E38, 2) == b'\x06\x06'
     manager = machine.audio_runtime_epochs
     assert manager.active.stop.snapshot()['recorded_native_stop_requests'] == 0
+    read_override = VirtualWTStopCycle.read_override
+    first_address, first_pc, _ = READ_SEQUENCE[0]
+    checked = False
+
+    def read_with_changed_history(owner, address, width, *, pc, sp=None, r2=None):
+        nonlocal checked
+        if not checked and (address, pc, owner._event, owner._stage) == (first_address, first_pc, 1, 0):
+            start = owner._previous_starts[0].__self__
+            old_digest = start._request['frame_sha256']
+            with monkeypatch.context() as patch:
+                patch.setitem(start._request, 'frame_sha256', '0' * 64)
+                assert old_digest != start._request['frame_sha256']
+                with pytest.raises(Trap, match='provenance changed'):
+                    read_override(owner, address, width, pc=pc, sp=sp, r2=r2)
+            with monkeypatch.context() as patch:
+                patch.setattr(start, '_observed_total', start._observed_total - 1)
+                with pytest.raises(Trap, match='continuous cursor changed'):
+                    read_override(owner, address, width, pc=pc, sp=sp, r2=r2)
+            assert owner._stage == 0
+            checked = True
+        return read_override(owner, address, width, pc=pc, sp=sp, r2=r2)
+
+    monkeypatch.setattr(VirtualWTStopCycle, 'read_override', read_with_changed_history)
     first_tick, first_event = machine.device_clock(), machine.native_key_event_count
     edges = [(4_000_000 * turn + delay, pressed)
              for turn in range(5) for delay, pressed in ((0, True), (400_000, False))]
@@ -191,7 +217,7 @@ def test_rapid_up_without_sim_completes_five_fresh_audio_cycles():
     else:
         pytest.fail('five released Up contacts did not finish their native menu callbacks')
 
-    assert not machine.keypad.pressed and machine.read(0x712C6, 4) == b'\xe4\x36\xe4\x36'
+    assert checked and not machine.keypad.pressed and machine.read(0x712C6, 4) == b'\xe4\x36\xe4\x36'
     assert [event['code'] for event in list(machine.native_key_events)[-5:]] == [12] * 5
     assert [(row.serial, row.stop.snapshot()['issued_notifications'],
              row.tone.snapshot()['issued_start_replies']) for row in manager.epochs] == [
@@ -206,6 +232,7 @@ def assert_audio_snapshots_are_detached(epoch):
     for owner, view, field in (
         (epoch.stop, live_stop_snapshot, 'request'),
         (epoch.program, live_programming_snapshot, 'captured_native_request'),
+        (epoch.tone, live_keytone_snapshot, 'request'),
     ):
         detached = owner.snapshot()
         live = view(owner.snapshot)

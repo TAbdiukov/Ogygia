@@ -585,21 +585,24 @@ class VirtualKeytoneStart:
         _guard(call['registers'][0] == 2, 'spent native wait is not the requested Sleep2')
 
     def snapshot(self):
+        return self._snapshot(copy.deepcopy)
+
+    def _snapshot(self, copy_record):
         state = dict(enabled=self.enabled, firmware_sha256=UNLOCKED_IMAGE_SHA256,
             policy='PROPOSED EMULATOR POLICY: one Wood_mid idle0 and one post-native-Sleep2 start2',
             issued_idle_inputs=int(self._idle is not None), issued_start_replies=int(self._reply is not None),
             issued_test_inputs=int(self._idle is not None) + int(self._reply is not None),
             recorded_native_requests=int(self._request is not None), initial_authored_polls=int(self._initial_poll is not None),
-            idle_input=copy.deepcopy(self._idle), request=copy.deepcopy(self._request), initial_authored_poll=copy.deepcopy(self._initial_poll),
-            native_sleep_call=copy.deepcopy(self._sleep_call), native_sleep_return=copy.deepcopy(self._sleep_return),
-            start_reply=copy.deepcopy(self._reply), invalidating_native_write=copy.deepcopy(self._invalidated),
+            idle_input=copy_record(self._idle), request=copy_record(self._request), initial_authored_poll=copy_record(self._initial_poll),
+            native_sleep_call=copy_record(self._sleep_call), native_sleep_return=copy_record(self._sleep_return),
+            start_reply=copy_record(self._reply), invalidating_native_write=copy_record(self._invalidated),
             observed_absolute_writes=self._observed_total, sequence_pending=False,
             authoritative_mcu_word='3 retained at idle0; only actual MCUstore changes it to1; test2 never overwrites it',
             physical_dsp_audio_samples_irqs_completion='UNKNOWN; none supplied',
             future_requests_polls_and_held_bootstrap='unsupported; diagnostic; no existing-request capture method')
         pending_ff = getattr(self, '_pending_analog_ff', None)
         if pending_ff is not None:
-            state['pending_analog_ff_before_cleanup'] = copy.deepcopy(pending_ff)
+            state['pending_analog_ff_before_cleanup'] = copy_record(pending_ff)
         return state
 
     def trace_snapshot(self):

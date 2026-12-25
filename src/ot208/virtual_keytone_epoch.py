@@ -6,6 +6,7 @@ actual programming epoch; no key code, GUI screen or retained word creates credi
 from copy import deepcopy
 import hashlib
 import struct
+from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -13,6 +14,7 @@ from .analog_audio_power_request import keytone_wait_timer_pair_matches
 from .virtual_keytone_start import (VirtualKeytoneStart, ADDRESS, REQUEST_PC, FRAME_SP,
     MED_TCB, CODE_WINDOWS, SAVED_RETURNS, _digest)
 from .virtual_keytone_cycle import VirtualKeytoneCycle, _matches, _sha
+from .virtual_second_keytone_start import VirtualSecondKeytoneStart
 from .dsp_upsample_fir_copy import SOURCE, DESTINATION, STORE_PC as FIR_PC
 from .vbi_pending_audio_notification import PREFIX_OUTPUTS, IDLE_ROW
 from . import game_midi_request, keytone_pending_tone
@@ -434,8 +436,20 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         keytone_pending_tone.validate(self)
         keytone_epoch_request.validate_retained(self)
 
-    def snapshot(self):
-        state = super().snapshot()
+    def _snapshot(self, copy_record):
+        state = super()._snapshot(copy_record)
         state.update(policy='EXPLICIT VIRTUAL POLICY: one idle0 and one post-actual-first-Sleep2 reply2 for this fresh native epoch',
             request_scope='one native keytone epoch; every earlier request/input history remains separately retained')
         return state
+
+
+_KEYTONE_SNAPSHOT = VirtualKeytoneStart.snapshot
+
+
+def live_keytone_snapshot(snapshot):
+    """Borrow known producer records for one synchronous history proof."""
+    if (type(snapshot) is MethodType and snapshot.__func__ is _KEYTONE_SNAPSHOT
+            and type(snapshot.__self__) in (VirtualKeytoneStart, VirtualSecondKeytoneStart,
+                                            VirtualKeytoneCycle, VirtualKeytoneEpoch)):
+        return snapshot.__self__._snapshot(lambda value: value)
+    return snapshot()

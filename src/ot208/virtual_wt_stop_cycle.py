@@ -4,11 +4,14 @@ Reuse the original native IRQ/HISR/task/ring algorithm. Completed epochs and
 start histories are retained separately; no GUI key or screen selects credit.
 """
 from copy import deepcopy
+from functools import lru_cache
+import marshal
 import struct
 from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
+from .sherif import live_write_authority
 from . import game_midi_request,wt_pending_tone,wt_call_stop_context,wt_cycle_object
 from .wt_tone_off_completion import native_completion
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
@@ -31,6 +34,11 @@ def _matches(state, expected):
 
 def _sha(value):
     return type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
+@lru_cache(maxsize=4)
+def _history_digests(encoded):
+    return tuple(_digest(record) for record in marshal.loads(encoded))
 
 
 class VirtualWTStopCycle(VirtualWTStopService):
@@ -92,7 +100,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         call_stop=wt_call_stop_context.current(self)
         if self._pre is not None:
             replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY)
-        previous_catalog = wt_cycle_object.catalog_asset(self._image, self._previous_stops[-1]())
+        previous_catalog = wt_cycle_object.catalog_asset(self._image, live_stop_snapshot(self._previous_stops[-1]))
         address, size = previous_catalog or (0x082929AC, 0x84)
         _guard(self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
             and (call_stop is not None or replacement is not None
@@ -106,6 +114,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
 
     def _parents(self):
         from .audio_programming_cycle import live_programming_snapshot
+        from .virtual_keytone_epoch import live_keytone_snapshot
         if self._pre is not None:wt_pending_tone.validate(self)
         call = wt_call_stop_context.current(self)
         if call is not None and 'early_sos_start_sha256' in call:
@@ -128,7 +137,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         common = dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False)
         previous_stops, previous_starts = self._history()
         stops = tuple(live_stop_snapshot(fn) for fn in previous_stops)
-        starts = tuple(fn() for fn in previous_starts)
+        starts = tuple(live_keytone_snapshot(fn) for fn in previous_starts)
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
             and len(starts) == len(stops), 'native epoch serial or immutable prior history prefix changed')
         fixed_stops, fixed_starts = [], []
@@ -153,7 +162,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
             fixed = dict(stop)
             fixed.pop('invalidating_stop_write', None)  # Live retirement metadata, never a new request/budget.
             fixed_stops.append(fixed)
-        authority = self._sherif()
+        authority = live_write_authority(self._sherif)
         total = authority.get('counts', {}).get('writes') if isinstance(authority, dict) else None
         _guard(_matches(authority, dict(enabled=True, active=True, firmware_sha256=UNLOCKED_IMAGE_SHA256))
             and type(total) is int, 'actual authoritative MCU write cursor is unavailable')
@@ -207,9 +216,17 @@ class VirtualWTStopCycle(VirtualWTStopService):
         fixed_ack, fixed_program = dict(ack), dict(program)
         fixed_ack.pop('invalidating_native_write', None)
         fixed_program.pop('observed_absolute_writes', None)
-        return dict(completed_stops=_digest(fixed_stops), completed_starts=_digest(fixed_starts),
-            initial_reply=_digest(fixed_ack), afe=_digest(afe), vbi=_digest(vbi), analog=_digest(analog),
-            programming=_digest(fixed_program))
+        # Live predicates above still run for each input. Reuse canonical
+        # JSON digests only on an exact typed match of the normalized records.
+        records = (fixed_stops, fixed_starts, fixed_ack, afe, vbi, analog, fixed_program)
+        try:
+            encoded = marshal.dumps(records, 2)
+        except ValueError:
+            digests = tuple(_digest(record) for record in records)
+        else:
+            digests = _history_digests(encoded)
+        return dict(zip(('completed_stops', 'completed_starts', 'initial_reply', 'afe', 'vbi',
+                         'analog', 'programming'), digests))
 
     def _first_context(self, *, committed):
         frame_sp=self._regs(13)

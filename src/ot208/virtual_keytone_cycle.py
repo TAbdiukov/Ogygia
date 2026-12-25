@@ -426,11 +426,11 @@ class VirtualKeytoneCycle(VirtualSecondKeytoneStart):
             self._accepted_request['cycle_serial'] = self.cycle_serial
         return accepted
 
-    def snapshot(self):
-        state = VirtualKeytoneStart.snapshot(self)
+    def _snapshot(self, copy_record):
+        state = VirtualKeytoneStart._snapshot(self, copy_record)
         state.update(policy='EMULATOR POLICY: finite virtual cycle3 idle0/start2; explicitly selected',
-            cycle_serial=self.cycle_serial, native_request_pre=deepcopy(self._pre),
-            accepted_native_store=deepcopy(self._accepted_request), native_request_commit=deepcopy(self._request_commit),
+            cycle_serial=self.cycle_serial, native_request_pre=copy_record(self._pre),
+            accepted_native_store=copy_record(self._accepted_request), native_request_commit=copy_record(self._request_commit),
             request_scope='third Wood_mid start only; previous1/7/2/7/2/7 histories remain spent',
             queued_output_scope='separate fresh output proofs required; no inferred zero/FF phase',
             future_requests_polls_and_held_bootstrap='unsupported; no missing pre/store/commit/wait reconstruction')

@@ -8,6 +8,7 @@ from collections import deque
 from collections.abc import Mapping
 import hashlib
 import struct
+from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
@@ -385,3 +386,16 @@ class KnownMCUSherif:
         if audio_scope:
             state['audio_map_sha256'] = audio_map_digest(fully_known)
         return state
+
+
+_SHERIF_SNAPSHOT = KnownMCUSherif.snapshot
+
+
+def live_write_authority(snapshot):
+    """Read the current write cursor without building the full SHERIF map."""
+    if (type(snapshot) is MethodType and snapshot.__func__ is _SHERIF_SNAPSHOT
+            and type(snapshot.__self__) is KnownMCUSherif):
+        owner = snapshot.__self__
+        return dict(enabled=owner.enabled, active=owner.active, firmware_sha256=UNLOCKED_IMAGE_SHA256,
+                    counts={'writes': owner.counts.get('writes')})
+    return snapshot()

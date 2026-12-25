@@ -82,6 +82,46 @@ The targeted suite passed 1,327 checks, including firmware-backed no-SIM
 scrolling, TEST SIM menu navigation and native idle sleep. One optional
 save-state check skipped because `OT208_HOME_RETURN_RUN` was unavailable.
 
+### Runtime MMIO reads
+
+The six-contact replay at `e405beda` made 9,189 board reads. WT stop
+handling was the most expensive part of those reads. Each of the 252
+admitted WT stop inputs verifies prior stop and keytone records, checks the
+live SHERIF write cursor, and compares canonical digests with the recorded
+native request. The earlier path repeatedly copied keytone records,
+constructed the full SHERIF map snapshot and encoded prior records as JSON.
+
+The verifier borrows records from the standard history producers during each
+proof and reads the SHERIF authority fields from the live owner. Every proof
+still validates the current fields, including the write cursor. A bounded
+process-local cache uses CPython's `marshal` encoding to compare the exact
+typed normalized records before reusing their canonical JSON digests. Public
+snapshots continue to return detached records.
+
+The profiles recorded the same 432 WT predecessor checks. The optimized run
+rebuilt their digest sets six times. Cumulative WT read-handler time fell
+from 3.53 to 1.75 seconds under the profiler.
+
+| Median of four alternating pairs, pinned to the same logical CPU on Windows, CPython 3.14.7 | `e405beda` | Optimized |
+| --- | ---: | ---: |
+| Wall time for the six-contact replay | 11.43 s | 10.74 s |
+| Process CPU time for the replay | 11.24 s | 10.66 s |
+| Second Up to first changed native frame | 1.48 s | 1.36 s |
+| Fourth Up to first changed native frame | 1.75 s | 1.42 s |
+| Sixth Up to first changed native frame | 1.95 s | 1.65 s |
+
+Wall time improved in four pairs and CPU time improved in three. Each pair
+matched all six key callbacks, 27 observed frame updates, 6,021 quanta and
+the final instruction and device clocks of 200,422,961 and 253,688,224.
+The save archives matched across 20,704 graph nodes and 116 binary payloads
+apart from creation time. An instrumented pair matched all 22,397 ordered
+MMIO accesses.
+
+The targeted regression suite passed 269 tests and skipped 92 tests whose
+optional historical checkpoints were unavailable. The firmware-backed rapid-Up
+test checks that a changed nested playback record or stale observed write cursor
+traps at the WT read before advancing its stage, then resumes the actual replay.
+
 ## Main-menu scrolling
 
 Headless replays use the unlocked ALNL1 firmware, the normal matrix contact

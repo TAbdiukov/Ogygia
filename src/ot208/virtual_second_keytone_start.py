@@ -540,17 +540,17 @@ class VirtualSecondKeytoneStart(VirtualKeytoneStart):
                    'initial poll cannot reconstruct the missing native pre/store/commit token')
         return super().read_override(address, width, pc=pc, sp=sp, r2=r2)
 
-    def snapshot(self):
-        state = super().snapshot()
+    def _snapshot(self, copy_record):
+        state = super()._snapshot(copy_record)
         state.update(policy='EMULATOR POLICY: one second-Wood_mid idle0 and one post-native-Sleep2 start2',
             request_scope='second keypad-tone start (third playback) only; earlier1/7/2/7 budgets preserved',
-            phase=PHASE, native_request_pre=copy.deepcopy(self._pre),
-            accepted_native_store=copy.deepcopy(self._accepted_request),
-            native_request_commit=copy.deepcopy(self._request_commit),
+            phase=PHASE, native_request_pre=copy_record(self._pre),
+            accepted_native_store=copy_record(self._accepted_request),
+            native_request_commit=copy_record(self._request_commit),
             future_requests_polls_and_held_bootstrap='unsupported; no missing pre/store/commit/wait reconstruction')
         if self._idle is not None:
             fir=self._fir()
             descriptor=fir.get('initial_followup_request')if isinstance(fir,dict)else None
             if descriptor is not None:
-                state.update(initial_followup_request=copy.deepcopy(descriptor),phase=INITIAL_PHASE)
+                state.update(initial_followup_request=copy_record(descriptor),phase=INITIAL_PHASE)
         return state
