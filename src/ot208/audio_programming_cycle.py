@@ -62,8 +62,9 @@ class _ProgrammingOperation(OpaqueAFEAudioOperationReassert):
         return self._program._operation_metadata()
 
     def _starts_from_zero(self):
-        from .game_midi_request import KEY
-        return KEY in (getattr(self._program, '_request', None) or {})
+        from .game_midi_request import KEY, MENU_KEY
+        request = getattr(self._program, '_request', None) or {}
+        return KEY in request or MENU_KEY in request
 
     def _read_from_zero(self, address, width, *, pc, sp, r2):
         _guard(self._program._phase == 'operation' and self._program._dequeue is not None,

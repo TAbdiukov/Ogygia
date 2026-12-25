@@ -115,14 +115,20 @@ def validate_epochs(machine,ledger,power_ledger):
     from . import game_midi_request as game
     analog = machine.analog_audio_power_request
     game_output = getattr(analog, '_game_midi_power', None)
-    game_owners = 0
+    menu_output = getattr(analog, '_post_f1_keytone_ff', None)
+    analog_state = analog.snapshot()
+    game_owners = menu_owners = 0
     for index,row in enumerate(manager.epochs):
         serial=row.serial;stop,off,shutdown,program,tone,power=(getattr(row,k) for k in ALIASES)
         midi = game.record(program)
+        menu = (program._request or {}).get(game.MENU_KEY)
         gain = getattr(power, '_game_gain', None)
         if midi is not None:
             game_owners += 1
             game.validate_saved(machine, row, midi, gain, game_output)
+        elif menu is not None:
+            menu_owners += 1
+            game.validate_saved(machine, row, menu, gain, menu_output)
         else:
             require(gain is None, 'F1 gain lacks its native MIDI programming request')
         stop.validate_state()
@@ -220,8 +226,9 @@ def validate_epochs(machine,ledger,power_ledger):
                 and 2<=((tone._sleep_return['kernel_clock']-tone._sleep_call['kernel_clock'])&0xFFFFFFFF)<0x80000000,
                 'tone reply lacks its actual first native Sleep2 interval')
         records=tuple(record for record in (power._zero,power._ff) if record is not None)
-        start=2*(serial-3)
-        require((power._ff is None or power._zero is not None) and records==outputs[start:start+2]
+        start=2*len(game.keytone_serials(analog_state, serial))
+        expected = () if midi is not None or menu is not None else outputs[start:start+2]
+        require((power._ff is None or power._zero is not None) and records==expected
             and (not records or tone._request is not None and tone._sleep_call is not None
                 and power._source_analog is not None and power._request_hash==_digest(tone._request)
                 and power._sleep_hash==_digest(tone._sleep_call)),
@@ -244,3 +251,5 @@ def validate_epochs(machine,ledger,power_ledger):
                 'a new epoch bypassed an incomplete earlier native lifecycle')
     require(game_owners <= 1 and (game_output is None or game_owners == 1),
         'F1 power-on lacks a unique native MIDI request')
+    require(menu_owners <= 1 and (menu_output is None or menu_owners == 1),
+        'post-race power-on lacks a unique native Wood request')

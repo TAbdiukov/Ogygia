@@ -181,7 +181,7 @@ def test_f1_sound_on_renders_native_midi_after_game_start(monkeypatch, tmp_path)
 
 
 def test_f1_rapid_steering_then_exit_stops_the_registered_game_midi(tmp_path):
-    from ot208.game_midi_request import is_exit_stop, record
+    from ot208.game_midi_request import MENU_KEY, is_exit_stop, record
     from ot208.shared_window import UNLOCKED_CONTACTS
 
     firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
@@ -242,3 +242,60 @@ def test_f1_rapid_steering_then_exit_stops_the_registered_game_midi(tmp_path):
     assert restored.read(0x712C6, 4).hex() == 'c2b0c2b0'
     assert restored.read(0x42E38, 2) == ring
     assert restored.f1_exit_clear._receipt == machine.f1_exit_clear._receipt
+
+    machine = restored
+    exit_frame = machine.display.last_frame.raw
+    idle_receipt = machine.f1_exit_idle.snapshot()
+    analog = machine.analog_audio_power_request.snapshot()
+    first_event = machine.native_key_event_count
+    tap('down', 6_000_000)
+    first_down = machine.display.last_frame.raw
+    menu_epoch = machine.audio_runtime_epochs.active
+    assert menu_epoch.serial == row.serial
+    assert menu_epoch.tone._reply and menu_epoch.program._request[MENU_KEY]['menu'] is True
+    assert menu_epoch.power._game_gain['value'] == 0x44
+    published = machine.analog_audio_power_request.snapshot()
+    power = published['captured_post_f1_keytone_ff']
+    assert (power['address'], power['width'], power['value'], power['pc']) == (0x80500208, 2, 0xFF, 0x080D8EAA)
+    assert published['captured_keytone_cycle_outputs'] == analog['captured_keytone_cycle_outputs']
+    assert published['captured_game_exit_zero'] == analog['captured_game_exit_zero']
+
+    tap('down', 6_000_000)
+    second_down = machine.display.last_frame.raw
+    assert len({exit_frame, first_down, second_down}) == 3
+    tap('up', 6_000_000)
+    assert machine.display.last_frame.raw == first_down
+    tap('up', 6_000_000)
+    assert machine.display.last_frame.raw == exit_frame
+    current = machine.audio_runtime_epochs.active
+    assert current.serial == row.serial + 3 and current.tone._reply
+    assert [event['code'] for event in machine.native_key_events if event['sequence'] > first_event] == [13, 13, 12, 12]
+    assert machine.read(0x712C6, 4).hex() == 'c2b0c2b0'
+    ring = machine.read(0x42E38, 2)
+    assert ring[0] == ring[1] and not machine.keypad.pressed
+    assert machine.f1_exit_idle.snapshot() == idle_receipt
+
+    target = tmp_path / 'f1-menu-navigation.ppst'
+    save_state(machine, target)
+    machine = load_state(OT208Machine(firmware, profile), target)
+    assert machine.display.last_frame.raw == exit_frame
+    tap('down', 6_000_000)
+    assert machine.display.last_frame.raw == first_down
+    assert machine.audio_runtime_epochs.active.serial == current.serial + 1
+    tap('down', 6_000_000)
+    tap('left_soft', 6_000_000)
+    assert machine.read(0x712C6, 4).hex() == 'c5b0c5b0'
+    assert sha256(machine.display.last_frame.raw).hexdigest() == (
+        '085cf1ac433b960ec5927e1f675394b37aead394f99e5af7277f60f69f3886c6')
+    tap('right_soft', 6_000_000)
+    assert machine.read(0x712C6, 4).hex() == 'c2b0c2b0'
+    assert machine.display.last_frame.raw == second_down
+    ring = machine.read(0x42E38, 2)
+    assert ring[0] == ring[1] and not machine.keypad.pressed
+    tap('down', 6_000_000)
+    help_selection = machine.display.last_frame.raw
+    tap('left_soft', 6_000_000)
+    assert machine.read(0x712C6, 4).hex() == 'c6b0c6b0'
+    tap('right_soft', 6_000_000)
+    assert machine.read(0x712C6, 4).hex() == 'c2b0c2b0'
+    assert machine.display.last_frame.raw == help_selection

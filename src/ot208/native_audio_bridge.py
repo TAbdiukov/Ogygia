@@ -139,14 +139,15 @@ class NativeAudioBridge:
                 or request.get('source') == 'continuously-observed-native-feeling-off-start-store'):
             return self._shutdown_source(owner,request,commit)
         from . import game_midi_request
-        from .wt_cycle_object import catalog_asset
+        from .wt_cycle_object import REPLACEMENT_PLAY, catalog_asset, owned_play_packet
         catalog = catalog_asset(self._image, catalog_stop) if catalog_stop is not None else None
+        replacement = (catalog_stop or {}).get(REPLACEMENT_PLAY)
         parser_flag = 1
         if game is not None:
             if not game_midi_request.live_start(self, game, FRAME_SP):
-                raise ValueError('Native F1 MIDI frame differs from the admitted MED request')
-            address, size = game_midi_request.ASSET, game_midi_request.SIZE
-            flags, fmt, parser_flag = 0x240001, 0x7FFFFF11, 0
+                raise ValueError('Native MIDI frame differs from the admitted MED request after idle')
+            _, _, address, size, fmt = struct.unpack_from('<5I', bytes.fromhex(game['parameter_hex']))
+            flags, parser_flag = 0x240001, int(game.get('menu') is True)
         elif self._ordinary(0x12748, 4) != b'\x03\0\x01\x64':
             raise ValueError('Native MIDI playing handle/format state changed')
         elif catalog is not None:
@@ -156,6 +157,15 @@ class NativeAudioBridge:
             if (self._ordinary(FRAME_SP+0x6C, len(frame)) != frame
                     or self._u32(FRAME_SP+0xA4) != 0x081B6713):
                 raise ValueError('Actual catalog MIDI frame differs from the admitted MED request')
+        elif type(replacement) is dict and replacement.get('post_f1') is True:
+            owned = owned_play_packet(replacement)
+            if owned is None:
+                raise ValueError('Native post-race keytone lost its MED request')
+            local, packet, parameter = owned
+            if (self._u32(FRAME_SP+0x94) != local or self._ordinary(game_midi_request.ILM, 16) != packet
+                    or self._ordinary(local, 36) != parameter):
+                raise ValueError('Native post-race keytone differs from the admitted MED request')
+            flags, _, address, size, fmt = struct.unpack_from('<5I', parameter)
         else:
             flags, zero, address, size, fmt, end = struct.unpack('<6I', self._ordinary(0x127D8, 24))
             flags_ok = flags in (0x240000, 0x240001) if archival else flags == 0x240001
@@ -318,10 +328,10 @@ def observe_native_start(machine, owner):
         if (not isinstance(request, dict) or not isinstance(commit, dict)
             or commit.get('device_tick') != machine.device_clock()
             or request.get('write_ordinal') != machine.board.sherif.counts['writes']): return
-        from .game_midi_request import start_descriptor
+        from .game_midi_request import idle_descriptor
         fresh = owner is machine.virtual_keytone_epoch
         stop = machine.virtual_wt_stop_cycle.snapshot() if fresh else None
-        game = start_descriptor(machine.native_audio_programming_epoch.snapshot()) if fresh else None
+        game = idle_descriptor(machine.native_audio_programming_epoch.snapshot()) if fresh else None
         entry['bridge'].observe_start(state, catalog_stop=stop, game=game)
     except Exception as error: _record_error(entry, error, notify=False)
 

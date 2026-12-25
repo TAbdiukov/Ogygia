@@ -55,9 +55,10 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return super()._known_configuration()
 
     def _parents(self):
-        game = game_midi_request.record(self)
-        if game is not None or self._request is None and game_midi_request.source(self) is not None:
-            source = game_midi_request.source(self)
+        menu = game_midi_request.is_exit_stop(live_stop_snapshot(self._wt))
+        game = (self._request or {}).get(game_midi_request.MENU_KEY if menu else game_midi_request.KEY)
+        source = game_midi_request.source(self, menu=menu) if game is not None or self._request is None else None
+        if source is not None:
             analog = self._analog()
             game_midi_request.require((game is None or game['prior'] == source)
                 and analog.get('authored_configuration_word') == 0
@@ -180,10 +181,11 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         return result
 
     def _med_context(self):
-        game = (game_midi_request.record(self) is not None
-            or self._request is None and game_midi_request.source(self) is not None)
+        menu = game_midi_request.is_exit_stop(live_stop_snapshot(self._wt))
+        game = (game_midi_request.MENU_KEY if menu else game_midi_request.KEY) in (self._request or {})
+        game = game or self._request is None and game_midi_request.source(self, menu=menu) is not None
         if game:
-            game_midi_request.live(self)
+            game_midi_request.live(self, menu=menu)
         elif programming_epoch_request.initial_order(self):
             _guard(self._u32(0x40006594)==0x280AC
                 and self._ordinary(0x280AC+0xC,8)==struct.pack('<I',0x5441534B)+b'MED\0',
@@ -194,7 +196,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
             stop = live_stop_snapshot(self._wt)
             catalog = wt_cycle_object.catalog_asset(self._fir._image, stop)
             replacement = stop.get(wt_cycle_object.REPLACEMENT_PLAY)
-            relocated = wt_cycle_object.relocated_play_packet(replacement)
+            owned = wt_cycle_object.owned_play_packet(replacement)
             address, size = catalog or (0x082929AC, 0x84)
             tracks = struct.unpack_from('>H', self._fir._image, address-0x08000000+10)[0]
             if catalog is not None:
@@ -205,8 +207,8 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                     and self._u32(0x1C54C+8) == address + 0x5F)
             else:
                 parameter = 0x127D8
-                if relocated is not None:
-                    parameter, packet, payload = relocated
+                if owned is not None:
+                    parameter, packet, payload = owned
                     _guard(stop['request'].get('owned_replacement_play_sha256') == _digest(replacement)
                         and self._ordinary(0x28078, 16) == packet
                         and self._ordinary(parameter, 36) == payload,
@@ -219,7 +221,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
                 and self._ordinary(0x280AC+0xC, 8) == struct.pack('<I', 0x5441534B)+b'MED\0'
                 and self._ordinary(0x12748, 4) == b'\x03\0\x01\x64'
                 and self._ordinary(0x1C9EC, 12) == struct.pack('<3I', address, size, 1)
-                and (relocated is not None or self._ordinary(0x127D8, 24) == struct.pack(
+                and (owned is not None or self._ordinary(0x127D8, 24) == struct.pack(
                     '<6I', 0x240000 if catalog else 0x240001, 0, 0x082929AC, 0x84, 0x11, 0))
                 and self._ordinary(0x1C54C+0x234, 64) == bytes(64)
                 and self._ordinary(MED_SP+0x14, 8) == struct.pack('<2I', 0x1C54C, tracks)
@@ -236,7 +238,7 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
         words = struct.unpack('<10I', queue)
         if game:
-            source = game_midi_request.source(self)
+            source = game_midi_request.source(self, menu=menu)
             _guard(list(words) == source['register_queue'] and producer == source['am_cursor'],
                 'the F1 MIDI request lost its fully drained hardware and AM queues')
         elif pending_tone is not None and pending_tone['tag'] == program_pending_tone.VOICE_TAG:
@@ -264,18 +266,21 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         pending_tone=(program_pending_tone.source(self) if self.enabled and fresh and pc==FIR_PC and self._ready() else None)
         proof=None
         game = None
-        if self.enabled and fresh and pc == FIR_PC and self._ready() and game_midi_request.source(self) is not None:
-            game = game_midi_request.live(self)
-        if self.enabled and fresh and pc==FIR_PC and self._ready() and programming_epoch_request.initial_order(self):
-            self._med_context()
-            proof=programming_epoch_request.capture(self,address=address,width=width,value=value,pc=pc,sp=sp,
-                predecessor_history_sha256=self._parents())
+        if self.enabled and fresh and pc == FIR_PC and self._ready():
+            menu = game_midi_request.is_exit_stop(live_stop_snapshot(self._wt))
+            if game_midi_request.source(self, menu=menu) is not None:
+                game = game_midi_request.live(self, menu=menu)
+            elif programming_epoch_request.initial_order(self):
+                self._med_context()
+                proof=programming_epoch_request.capture(self,address=address,width=width,value=value,pc=pc,sp=sp,
+                    predecessor_history_sha256=self._parents())
         result = super().write_override(address, width, value, pc=pc, sp=sp)
         if result and fresh and self._request is not None:
             self._request.update(source='continuously-observed-native-programming-store', cycle_serial=self.cycle_serial)
             if pending_tone is not None:self._request[program_pending_tone.KEY]=pending_tone
             if proof is not None:self._request[programming_epoch_request.KEY]=proof
-            if game is not None:self._request[game_midi_request.KEY]=game
+            if game is not None:
+                self._request[game_midi_request.MENU_KEY if menu else game_midi_request.KEY] = game
         return result
 
     def validate_state(self):
@@ -387,12 +392,12 @@ class NativeAudioProgrammingEpoch(NativeAudioProgrammingCycle):
         if initial_order:
             programming_epoch_request.from_request(self)
             handle=programming_epoch_request.live_player(self)
-        game = game_midi_request.record(self)
+        game = game_midi_request.idle_descriptor(dict(captured_native_request=self._request))
         stop = live_stop_snapshot(self._wt)
         address, size = wt_cycle_object.catalog_asset(self._fir._image, stop) or (0x082929AC, 0x84)
         if game is not None:
             handle = game['player']
-            game_midi_request.registered(self, handle)
+            game_midi_request.registered(self, handle, menu=game.get('menu') is True)
         after = (self._native_am_cursor+1)&0xFFFFFFFF
         struct.pack_into('<2I', expected, 8, after, after)
         struct.pack_into('<2I', expected, self._native_am_slot-AM_BASE, 0x08184AF9, 0x20040)

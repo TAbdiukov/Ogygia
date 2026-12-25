@@ -47,6 +47,7 @@ def _tag(serial):
 
 
 def initial_order(owner):
+    from .game_midi_request import is_exit_stop
     from .native_audio_programming_epoch import NativeAudioProgrammingEpoch
     from .virtual_wt_stop_cycle import live_stop_snapshot
     if type(owner) is not NativeAudioProgrammingEpoch:
@@ -54,7 +55,7 @@ def initial_order(owner):
     stop = live_stop_snapshot(owner._wt)
     request = stop.get('request') if type(stop) is dict else None
     address = request.get('address') if type(request) is dict else None
-    if request is None or type(address) is int and address == 0x12749:
+    if request is None or type(address) is int and address == 0x12749 or is_exit_stop(stop):
         return False
     _player(stop, owner.cycle_serial)
     return True

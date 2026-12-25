@@ -179,7 +179,8 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
             keytone_observed_write_count=keytone['observed_absolute_writes'], programming_history_sha256=_digest(program),
             shutdown_history_sha256=_digest(shutdown), stop_history_sha256=_digest(stop),
             source_analog_history_sha256=_digest(analog), native_timer_entry=timer, device_tick=tick, kernel_clock=kernel)
-        prior_count = 2*(self.cycle_serial-3)
+        from .game_midi_request import keytone_serials
+        prior_count = 2*len(keytone_serials(analog, self.cycle_serial))
         if kind == 'zero':
             _guard(kernel == sleep['kernel_clock']
                 and self._frame_isr_during_wait(request['write_ordinal'], keytone['observed_absolute_writes'])
@@ -263,24 +264,26 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
                 'profile power queue or dispatcher code changed')
         return True
 
-    def write_game_gain(self, address, width, value, *, pc, sp):
+    def write_idle_playback_gain(self, address, width, value, *, pc, sp):
         from . import game_midi_request as game
-        if not self.enabled or address != 0x80500200 or pc != 0x081AD114 or value != 0x99:
+        if not self.enabled or address != 0x80500200 or pc != 0x081AD114 or value not in (0x44, 0x99):
             return False
         program = self._programming()
-        source = game.start_descriptor(program)
+        source = game.idle_descriptor(program)
         if source is None:
             return False
+        menu = source.get('menu') is True
+        gain, previous_gain = (0x44, 0x99) if menu else (0x99, 0x44)
         start = self._keytone()
-        _guard(type(width) is int and width == 2 and sp == self._regs(13) == 0x4000795C
-            and getattr(self, '_game_gain', None) is None and self._gain() == 0x44
-            and tuple(self._regs(n) for n in range(8)) == (4, 9, 0x99, 0x99, 0x80500200, 0, 0, 0)
+        _guard(type(width) is int and width == 2 and value == gain and sp == self._regs(13) == 0x4000795C
+            and getattr(self, '_game_gain', None) is None and self._gain() == previous_gain
+            and tuple(self._regs(n) for n in range(8)) == (4, gain & 15, gain, gain, 0x80500200, 0, 0, 0)
             and self._regs(14) == 0x081840D3
             and start.get('start_reply') is None and type(start.get('native_sleep_call')) is dict
             and self._clock() > start['native_sleep_call']['device_tick']
             and program.get('completed') is True,
-            'F1 gain is not this actual first-wait native output')
-        game.registered(self, source['player'])
+            'gain after idle is not this actual first-wait native output')
+        game.registered(self, source['player'], menu=menu)
         game.code(self, 0x081AD104, 0x12)
         machine = self._read.__self__
         machine.board.afe.backing[address] = value
@@ -294,25 +297,31 @@ class KeytonePowerOutputEpoch(KeytonePowerOutputCycle):
         if not isinstance(keytone, dict) or keytone.get('native_sleep_call') is None: return False
         from . import game_midi_request as game
         program = self._programming()
-        source = game.start_descriptor(program)
+        source = game.idle_descriptor(program)
         if source is not None:
+            menu = source.get('menu') is True
             request, sleep = self._native_token(keytone, program)
             analog = self._analog()
             gain = getattr(self, '_game_gain', None)
             power = self._read.__self__.analog_audio_power_request
-            _guard(width == 2 and value == 0xFF and self._invalid is None
-                and self._zero is None and self._ff is None and getattr(power, '_game_midi_power', None) is None
+            output_field = '_post_f1_keytone_ff' if menu else '_game_midi_power'
+            zero_key = 'captured_game_exit_zero' if menu else 'captured_shutdown_zero'
+            _guard((address, width, value, pc) == (PORT, 2, 0xFF, STORE_PC) and self._invalid is None
+                and self._zero is None and self._ff is None and getattr(power, output_field, None) is None
                 and isinstance(gain, dict) and gain['start_request_sha256'] == _digest(request)
                 and sleep['device_tick'] < gain['device_tick'] < self._clock()
-                and self._gain() == 0x99 and self._u32(0x40005ED8) == (sleep['kernel_clock']+1)&0xFFFFFFFF
+                and self._gain() == (0x44 if menu else 0x99) and self._u32(0x40005ED8) == (sleep['kernel_clock']+1)&0xFFFFFFFF
                 and analog.get('authored_configuration_word') == 0
-                and _digest(analog.get('captured_shutdown_zero')) == source['prior']['zero_sha256'],
-                'F1 power-on lacks the earlier cleanup zero and the actual current gain output')
+                and _digest(analog.get(zero_key)) == source['prior']['zero_sha256'],
+                'power-on after idle lacks the earlier cleanup zero and the actual current gain output')
             self._context('ff', sp, self._sources())
-            game.registered(self, source['player'])
-            power._game_midi_power = dict(address=address, width=width, value=value, pc=pc,
+            game.registered(self, source['player'], menu=menu)
+            output = dict(address=address, width=width, value=value, pc=pc,
                 device_tick=self._clock(), source_analog_sha256=_digest(analog), gain_sha256=_digest(gain),
                 start_request_sha256=_digest(request), sleep_sha256=_digest(sleep))
+            if menu:
+                output['cycle_serial'] = self.cycle_serial
+            setattr(power, output_field, output)
             power.backing[PORT] = value
             return True
         if self._ff is not None and self._profile_power_reassert(address, width, value, pc, sp):

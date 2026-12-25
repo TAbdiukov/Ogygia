@@ -66,7 +66,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         return self._previous_stops, self._previous_starts
 
     def _prior_stop_byte(self, stop, *, captured):
-        return wt_cycle_object.stop_byte(stop) if captured else STOP_BYTE
+        return wt_cycle_object.stop_byte(stop) if captured or game_midi_request.is_exit_stop(stop) else STOP_BYTE
 
     def _code(self):
         super()._code()
@@ -79,7 +79,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if game is not None:
             self._registered_player()
             header = b'\x05\0' if self._native_clear is not None else b'\x03\x01' if self._saw_store else b'\x03\0'
-            game_midi_request.registered(self, game[1]['player'], stop_header=header)
+            game_midi_request.registered(self, game[1]['player'], stop_header=header, menu=game[1].get('menu') is True)
             return
         if wt_cycle_object.registered(self):
             return
@@ -220,7 +220,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
         preview_stop=wt_cycle_object.admit_preview_stop(self)
         replacement = wt_cycle_object.admit_replacement_play(self) if call_stop is None else None
         game = game_midi_request.stop_source(self)
-        if game is not None:
+        if game is not None and not game[1].get('menu'):
             _guard(string_stop is not None and call_stop is None
                 and self._ordinary(0x712C6, 4) == b'\xc3\xb0\xc2\xb0',
                 'F1 exit requires its native MED stop-by-string and menu transition')
@@ -466,7 +466,7 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 state[wt_cycle_object.STRING_STOP] = copy_record(string)
         replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY) if self._pre is not None else None
         if self._request is not None and (wt_cycle_object.is_catalog_replacement(replacement)
-                or wt_cycle_object.relocated_play_packet(replacement) is not None):
+                or wt_cycle_object.owned_play_packet(replacement) is not None):
             state[wt_cycle_object.REPLACEMENT_PLAY] = copy_record(replacement)
         if self._request is not None and self._pre is not None and wt_cycle_object.PREVIEW_STOP in self._pre:
             state[wt_cycle_object.PREVIEW_STOP] = copy_record(self._pre[wt_cycle_object.PREVIEW_STOP])

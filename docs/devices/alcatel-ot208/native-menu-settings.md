@@ -522,8 +522,35 @@ of `80500208` and upper fifteen bits of the AFE operation word remain unknown.
 
 The headless regression uses four Left/Right pairs before releasing the
 right softkey. It checks the steering callbacks, returned menu RGB565 hash,
-and save/restore. In a separate follow-up, Down on that menu still reaches an
-unsupported native keytone programming request.
+and save/restore.
+
+### Menu navigation after leaving the race
+
+**Native observation.** Down after the exit starts Wood from idle. MED sends
+`157A`, opens the player at `12748` and copies the first FIR halfword at
+`080D97C4`. The new request uses `127D8` for parameters, which was the F1
+player's address. The live parameters identify `082929AC`, size `0084`, and
+format word `7FFFFF11`. The stopped F1 player is no longer the owner of the
+new request. Checking for a reopen of that old player caused the trap.
+
+**Native programming and power.** The completed race-exit zero and AFE clear
+provide the idle baseline. The firmware consumes the Wood programming
+callback, sets AFE bit 0, writes H16 gain `0044` at `081AD114` and consumes
+one new H16 power-on `00FF` entry at `080D8EAA` during the first native wait.
+The unlocked binary and the reference C's AM queue and AAPDN code corroborate
+the downstream native writes. The exit zero remains bound to the original
+cleanup. Subsequent menu movements replace the playing Wood request and
+take the regular stop and zero/FF path with their own observed queue entries.
+
+**Virtual inputs.** The new Wood request uses the existing bounded idle and
+start replies at the native DSP poll sites. The first menu key supplies no
+new analog idle sample. The low control bits follow observed CPU writes,
+with the upper analog and AFE lanes still unknown.
+
+Headless Down, Down, Up and Up move through **Contin.**, **Start** and
+**Best record**, then restore the original selection pixels. The replay saves
+and reloads the navigated menu, moves again, opens Best record at `B0C5` and
+Help at `B0C6`, and returns from each to `B0C2`.
 
 For the headless regressions, set `OT208_NO_SIM_MENU_TRAPS_RUN` to the external
 replay root and `OT208_UNLOCKED_FIRMWARE` to the verified image. The

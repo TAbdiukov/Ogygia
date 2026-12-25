@@ -438,6 +438,12 @@ class OT208Board:
         voice_off = getattr(self.machine, 'virtual_voice_audio_off_zero', None)
         if voice_off is not None and address == 0x80500208:
             exit_zero = getattr(self.machine, 'f1_exit_zero', None)
+            if reg(15) == 0x080D8EE8 and self.machine.has_post_f1_menu_stop():
+                epoch = self.machine.analog_shutdown_epoch
+                value = epoch.read_override(address, width, pc=reg(15), sp=reg(13), r2=reg(2))
+                if value is not None:
+                    self.machine.arm_opaque_control_sequence(epoch)
+                    return value
             if exit_zero is not None and self.machine.is_f1_exit_stop():
                 if exit_zero._request is None and reg(15) == 0x080D8EE8:
                     epoch = self.machine.analog_shutdown_epoch
@@ -1156,7 +1162,7 @@ class OT208Board:
             return
         if address == 0x80500200:
             power = self.machine.keytone_power_output_epoch
-            if power is not None and power.write_game_gain(address, width, value, pc=reg(15), sp=reg(13)):
+            if power is not None and power.write_idle_playback_gain(address, width, value, pc=reg(15), sp=reg(13)):
                 return
         programming_epoch = getattr(self.machine, 'native_audio_programming_epoch', None)
         if (programming_epoch is not None and programming_epoch.write_override(address, width, value,
@@ -4496,6 +4502,13 @@ class OT208Machine(CoreMachine):
         stop = self.virtual_wt_stop_cycle
         return (stop is not None and stop._request is not None
             and stop._pre.get(STRING_STOP, {}).get('f1_exit') is True)
+
+    def has_post_f1_menu_stop(self):
+        from .wt_cycle_object import REPLACEMENT_PLAY
+
+        stop = self.virtual_wt_stop_cycle
+        return (stop is not None and stop._native_state2 and stop._pre is not None
+            and stop._pre.get(REPLACEMENT_PLAY, {}).get('post_f1') is True)
 
     def f1_exit_idle_source(self):
         from .sim_call_audio_idle import GAME_EXIT_TAG

@@ -54,7 +54,9 @@ def descriptor(owner, program=None, stop=None):
     stopped = stop.get('request') if type(stop) is dict else None
     address = stopped.get('address') if type(stopped) is dict else None
     if proof is None:
+        from .game_midi_request import is_exit_stop, menu_descriptor
         _guard(address is None or type(address) is int and address == 0x12749
+            or is_exit_stop(stop) and menu_descriptor(program) is not None
             or request is None and _pristine(owner, program),
             'the nonlegacy player lost its owned programming request')
         return None
@@ -88,9 +90,9 @@ def live_context(owner, proof):
         from . import wt_cycle_object
         stop = owner._wt()
         receipt = stop.get(wt_cycle_object.REPLACEMENT_PLAY)
-        relocated = wt_cycle_object.relocated_play_packet(receipt)
-        if relocated is not None:
-            local, packet, payload = relocated
+        owned = wt_cycle_object.owned_play_packet(receipt)
+        if owned is not None:
+            local, packet, payload = owned
             return (stop['request'].get('owned_replacement_play_sha256') == _digest(receipt)
                 and owner._u32(0x6B624) == 0x12748
                 and owner._ordinary(0x12748, 4) == b'\x03\0\x01\x64'

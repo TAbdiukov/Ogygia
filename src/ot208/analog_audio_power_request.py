@@ -147,6 +147,7 @@ class AnalogAudioPowerRequest:
         self._shutdown_audio_ff = None
         self._game_midi_power = None
         self._game_exit_zero = None
+        self._post_f1_keytone_ff = None
         self._shutdown_audio_low2 = None
         self._shutdown_audio_final_zero = None
         self._second_shutdown_low2 = None
@@ -520,12 +521,16 @@ class AnalogAudioPowerRequest:
             _guard(0 < proof['native_timer_entry'] < 0x100000 and not proof['native_timer_entry'] & 3,
                    'actual native first-wait timer entry is not an aligned ordinary-memory address')
         previous = self._keytone_cycle_outputs
-        prior_count = 2*(cycle_serial-3)
+        from .game_midi_request import keytone_serials
+        analog = self.snapshot()
+        serials = keytone_serials(analog, cycle_serial)
+        serials.append(cycle_serial)
+        prior_count = 2*(len(serials)-1)
         rows = () if previous is None else previous
         _guard(type(rows) is tuple and len(rows) == prior_count+(kind == 'ff')
             and all(isinstance(row,dict) and set(row)=={'address','width','value','pc','proof'}
                 and isinstance(row.get('proof'),dict) and type(row['proof'].get('cycle_serial')) is int
-                and row['proof']['cycle_serial']==3+n//2
+                and row['proof']['cycle_serial']==serials[n//2]
                 and type(row['proof'].get('keytone_request_write_ordinal')) is int
                 and row['proof']['keytone_request_write_ordinal']>0
                 and all(type(row['proof'].get(k)) is str and len(row['proof'][k])==64
@@ -561,7 +566,7 @@ class AnalogAudioPowerRequest:
                     ('cycle_serial', 'keytone_request_sha256', 'keytone_sleep_call_sha256', 'keytone_request_write_ordinal'))
                 and (cycle_serial == 3 or keytone_wait_timer_pair_matches(previous[-1]['proof'], proof)),
                 'new FF requires the exact earlier zero and same native request/first-wait timer')
-        _guard(proof['source_analog_history_sha256'] == digest(self.snapshot()),
+        _guard(proof['source_analog_history_sha256'] == digest(analog),
                'keytone cycle output source does not match the current untouched analog authority')
         detached = deepcopy(request)
         self._keytone_cycle_outputs = (detached,) if previous is None else (*previous, detached)
@@ -757,6 +762,8 @@ class AnalogAudioPowerRequest:
                 partial_control_word=dict(representative=self.backing[PORT] & 31, known_mask=31, unknown_mask=0xFFE0))
         if getattr(self, '_game_exit_zero', None) is not None:
             state['captured_game_exit_zero'] = deepcopy(self._game_exit_zero)
+        if getattr(self, '_post_f1_keytone_ff', None) is not None:
+            state['captured_post_f1_keytone_ff'] = deepcopy(self._post_f1_keytone_ff)
         return state
 
     def trace_snapshot(self):

@@ -166,14 +166,16 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
     def _analog_phase(self):
         analog = self._analog()
         _guard(isinstance(analog, dict), 'actual analog authority is unavailable')
-        game = game_midi_request.start_descriptor(self._program())
+        game = game_midi_request.idle_descriptor(self._program())
         if game is not None:
-            source = game_midi_request.zero_view(analog)
+            menu = game.get('menu') is True
+            source = game_midi_request.exit_zero_view(analog) if menu else game_midi_request.zero_view(analog)
+            zero_key = 'captured_game_exit_zero' if menu else 'captured_shutdown_zero'
             _guard(_matches(source, dict(authored_configuration_word=0))
                 and source.get('partial_control_word') == dict(representative=0, known_mask=31, unknown_mask=0xFFE0)
-                and _digest(source.get('captured_shutdown_zero')) == game['prior']['zero_sha256'],
-                'the native game start lost its actual cleanup zero')
-            power = analog.get('captured_game_midi_power')
+                and _digest(source.get(zero_key)) == game['prior']['zero_sha256'],
+                'the native start from idle lost its actual cleanup zero')
+            power = analog.get('captured_post_f1_keytone_ff' if menu else 'captured_game_midi_power')
             if power is None:
                 return 'game-from-zero', source
             _guard(_matches(power, dict(address=0x80500208, width=2, value=0xFF, pc=0x080D8EAA,
@@ -200,7 +202,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
                 'malformed power output cannot restore an earlier phase')
             present.append(captured)
         _guard(not present[1] or present[0], 'same-cycle native FF requires the actual preceding zero')
-        prior_count = 2*(self.cycle_serial-3)
+        prior_count = 2*len(game_midi_request.keytone_serials(analog, self.cycle_serial))
         rows = analog.get('captured_keytone_cycle_outputs')
         current_count = int(present[0])+int(present[1])
         _guard(type(analog.get('mcu_keytone_cycle_outputs')) is int
@@ -232,7 +234,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _, analog = self._analog_phase()
         program, shutdown, stop, initial, afe = self._program(), self._shutdown(), self._wt(), self._initial(), self._afe()
         pending_tone=keytone_pending_tone.closure(self,program=program,analog=analog,stop=stop,shutdown=shutdown)
-        game = game_midi_request.start_descriptor(program)
+        game = game_midi_request.idle_descriptor(program)
         analog_word = 0 if game is not None else 0x1C
         clears = self.cycle_serial - 2
         if pending_tone is not None:
@@ -245,11 +247,15 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         _guard(len(prior_stops) == len(prior_starts) == self.cycle_serial-1,
             'the exact completed stop/start prefix is required for this separate epoch')
         for item in (*prior_stops, stop):
+            if game is not None:
+                retained = dict(item, invalidating_stop_write=None) if game.get('menu') else item
+                retired = item is not stop or _digest(retained) == game['prior']['stop_sha256']
+            else:
+                retired = (game_midi_request.is_exit_stop(item) or _matches(item.get('invalidating_stop_write'),
+                    keytone_epoch_request.retirement(self, item, owned_request)))
             _guard(_matches(item, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
-                and ((item is not stop or _digest(item) == game['prior']['stop_sha256']) if game is not None
-                     else _matches(item.get('invalidating_stop_write'),
-                         keytone_epoch_request.retirement(self, item, owned_request)))
+                and retired
                 and isinstance(item.get('virtual_inputs'), list) and len(item['virtual_inputs']) == 7
                 and all(_matches(row, dict(ordinal=n+1, logical_source=31, mailbox=0x58000008,
                     notification=19, control=2 if n < 6 else 0)) for n, row in enumerate(item['virtual_inputs'])),
@@ -370,7 +376,7 @@ class VirtualKeytoneEpoch(VirtualKeytoneCycle):
         stop = self._wt()
         catalog = wt_cycle_object.catalog_asset(self._image, stop)
         address, size = catalog or (0x082929AC, 0x84)
-        game = game_midi_request.start_descriptor(self._program())
+        game = game_midi_request.idle_descriptor(self._program())
         if game is not None:
             live_source = game_midi_request.live_start(self, game, FRAME_SP)
         elif catalog is not None:

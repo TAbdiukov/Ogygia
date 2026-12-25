@@ -1113,7 +1113,7 @@ def validate_archive(machine, manifest, blobs):
                 if '_shutdown_zero' in missing_analog_fields and '_shutdown_zero' in node.get('attrs',{}):
                     raise ValueError('Legacy OT208 archive cannot supply future shutdown-zero history')
                 required.difference_update(missing_analog_fields)
-                required.difference_update(('_game_midi_power', '_game_exit_zero'))
+                required.difference_update(('_game_midi_power', '_game_exit_zero', '_post_f1_keytone_ff'))
             elif cls.__name__ == 'KeytonePowerOutputEpoch':
                 required.discard('_game_gain')
             elif cls.__name__ == 'DSPRuntimeRequestEpoch':
@@ -1848,10 +1848,10 @@ def _validate_voice_afe_off_clear(machine, *, pristine=False):
             checked_clear_record(publication)
         except Trap as error:
             raise ValueError('OT208 AFE publication lost its typed clear receipt') from error
-    from .game_midi_request import record
+    from .game_midi_request import exit_afe_reenabled, record
     from .virtual_wt_stop_service import _digest
     manager = machine.audio_runtime_epochs
-    reenabled = (afe._game_exit_clear is None and manager is not None and any(
+    reenabled = exit_afe_reenabled(machine) if afe._game_exit_clear is not None else (manager is not None and any(
         (game := record(row.program)) is not None and game['prior']['clear_sha256'] == _digest(publication)
         and row.program._operation._board_op and row.program._operation._global_op for row in manager.epochs))
     if owner._published is not(publication is not None) or (publication is not None
@@ -2610,12 +2610,16 @@ def _validate_data(machine):
     if power_ledger is not None:
         if type(power_ledger) is not tuple or not power_ledger:
             raise ValueError('Invalid OT208 finite keytone power publication count')
+        from .game_midi_request import keytone_serials
+        serials = keytone_serials(analog.snapshot(), ledger[-1]['cycle_serial']+1) if ledger else []
+        if len(power_ledger) > 2*len(serials):
+            raise ValueError('OT208 keytone power publications extend beyond the native shutdown ledger')
         for index, record in enumerate(power_ledger):
             expected = dict(address=0x80500208, width=2, value=0 if index % 2 == 0 else 0xFF, pc=0x080D8EAA)
             if (type(record) is not dict or set(record) != set(expected) | {'proof'}
                     or any(type(record[key]) is not int or record[key] != value for key, value in expected.items())
                     or type(record['proof']) is not dict or type(record['proof'].get('cycle_serial')) is not int
-                    or record['proof']['cycle_serial'] != index//2+3):
+                    or record['proof']['cycle_serial'] != serials[index//2]):
                 raise ValueError('Invalid OT208 finite keytone power publication record')
     if power is not None:
         from .keytone_power_output_cycle import _digest as power_digest

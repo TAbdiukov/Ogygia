@@ -191,7 +191,7 @@ class AnalogShutdownQueuedZero:
     def validate_state(self):
         def check(condition,detail):
             if not condition:raise ValueError('Invalid OT208 delayed shutdown zero: '+detail)
-        from .game_midi_request import is_exit_stop, zero_view
+        from .game_midi_request import current_analog_word, exit_zero_view, is_exit_stop, zero_view
         game_exit = getattr(self, '_game_exit', False)
         analog=self._analog();published=analog.get('captured_game_exit_zero' if game_exit else 'captured_shutdown_zero')
         check(type(self.enabled) is bool,'policy type changed')
@@ -200,10 +200,9 @@ class AnalogShutdownQueuedZero:
             return
         from .analog_shutdown_audio_ff import retained_zero_view
         try:
-            source=analog if game_exit else zero_view(analog)
+            source=exit_zero_view(analog) if game_exit else zero_view(analog)
             if source is not analog:
-                exit_clear = analog['mcu_shutdown_cycle_low2_clears'] > source['mcu_shutdown_cycle_low2_clears']
-                physical_word = 0 if 'captured_game_exit_zero' in analog else 0x1C if exit_clear else 0xFF
+                physical_word = current_analog_word(analog)
                 analog = source
             else:
                 analog,physical_word=retained_zero_view(analog,self._word(),
