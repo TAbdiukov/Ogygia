@@ -48,6 +48,7 @@ class AFEConfiguration:
         self.iir_request_count = 0
         self.iir_request_clears = 0
         self._voice_audio_off_clear = None
+        self._game_exit_clear = None
         for address in ZERO_RESETS:
             self.backing.setdefault(address, 0)
         self.initialize_vlb_knowledge()
@@ -132,6 +133,15 @@ class AFEConfiguration:
             raise Trap('Unsupported OT208 repeated voice AFE-off publication')
         record = checked_clear_publication(self.backing.get(0x80400020), request)
         self._voice_audio_off_clear = record
+        self.backing[0x80400020] = 0
+        return True
+
+    def record_game_exit_clear(self, *, request):
+        from .opaque_voice_afe_off_clear import checked_clear_publication
+
+        if self._voice_audio_off_clear is None or self._game_exit_clear is not None:
+            raise Trap('Unsupported OT208 F1 exit AFE-off publication')
+        self._game_exit_clear = checked_clear_publication(self.backing.get(0x80400020), request)
         self.backing[0x80400020] = 0
         return True
 

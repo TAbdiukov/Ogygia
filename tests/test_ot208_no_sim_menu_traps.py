@@ -178,3 +178,67 @@ def test_f1_sound_on_renders_native_midi_after_game_start(monkeypatch, tmp_path)
     configure_host(restored, {'enabled': False, 'output_directory': tmp_path})
     service_host(restored)
     assert len(clips) == rendered_count
+
+
+def test_f1_rapid_steering_then_exit_stops_the_registered_game_midi(tmp_path):
+    from ot208.game_midi_request import is_exit_stop, record
+    from ot208.shared_window import UNLOCKED_CONTACTS
+
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    directory = os.environ.get('OT208_NO_SIM_MENU_TRAPS_RUN')
+    if not firmware or not directory:
+        pytest.skip('unlocked firmware and no-SIM menu replay checkpoints required')
+    seed = Path(directory) / 'menu0/pre-05-left_soft'
+    if not seed.with_suffix('.ppst').is_file():
+        pytest.skip('native F1 Race start-menu checkpoint required')
+    profile = OT208Profile(**json.loads(seed.with_suffix('.json').read_bytes()))
+    machine = load_state(OT208Machine(firmware, profile), seed.with_suffix('.ppst'))
+
+    def tap(key, wait):
+        contact = UNLOCKED_CONTACTS[key]
+        machine.set_contact(contact, True)
+        _advance(machine, 500_000)
+        machine.set_contact(contact, False)
+        _advance(machine, wait)
+
+    tap('left_soft', 30_000_000)
+    playback = machine.audio_runtime_epochs.active
+    midi = record(playback.program)
+    assert midi is not None and playback.tone._reply is not None
+    assert machine.read(0x712C6, 4).hex() == 'c3b0c3b0'
+    gameplay_frame = machine.display.frame_count
+    first_event = machine.native_key_event_count
+    for key in ('left', 'right') * 4:
+        tap(key, 1_000_000)
+    assert [event['handler'] for event in machine.native_key_events if event['sequence'] > first_event] == [
+        0x08022661, 0x08022681, 0x08022699, 0x080226B9,
+    ] * 4
+    assert machine.display.frame_count > gameplay_frame
+    assert machine.read(0x712C6, 4).hex() == 'c3b0c3b0'
+    tap('right_soft', 6_000_000)
+
+    row = machine.audio_runtime_epochs.active
+    stop = row.stop.snapshot()
+    assert row.serial == playback.serial + 1
+    assert is_exit_stop(stop)
+    request = stop['request']
+    assert (request['address'], request['width'], request['value'], request['pc']) == (
+        midi['player'] + 1, 1, 1, 0x080E90CE)
+    assert stop['issued_notifications'] == stop['completed_native_tick_events'] == 7
+    assert stop['native_state2_observed'] and row.off._completed and row.shutdown._low2_done
+    assert machine.f1_exit_zero._request['proof']['purpose'] == 'native-f1-exit'
+    assert machine.f1_exit_idle._request['tag'] == 'virtual-f1-exit-audio-idle-v1'
+    assert machine.f1_exit_clear._completed and machine.board.config[0x80400020] == 0
+    assert machine.read(0x712C6, 4).hex() == 'c2b0c2b0'
+    assert sha256(machine.display.last_frame.raw).hexdigest() == (
+        '125642f35127bba0dbbc247901fa1f16e653a7a880ca8022b80b5d0d1edad9d1')
+    ring = machine.read(0x42E38, 2)
+    assert ring[0] == ring[1] and not machine.keypad.pressed
+
+    target = tmp_path / 'f1-exit.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    _advance(restored, 2_000_000)
+    assert restored.read(0x712C6, 4).hex() == 'c2b0c2b0'
+    assert restored.read(0x42E38, 2) == ring
+    assert restored.f1_exit_clear._receipt == machine.f1_exit_clear._receipt

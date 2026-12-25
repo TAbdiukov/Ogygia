@@ -25,6 +25,17 @@ def start_descriptor(program):
     return (program.get('captured_native_request') or {}).get(KEY)
 
 
+def playback_serial(analog):
+    if analog.get('captured_game_midi_power') is not None:
+        return analog['captured_shutdown_zero']['proof']['cycle_serial']
+    return None
+
+
+def keytone_serials(analog, end):
+    game = playback_serial(analog)
+    return [serial for serial in range(3, end) if serial != game]
+
+
 def zero_view(analog):
     power = analog.get('captured_game_midi_power')
     if power is None:
@@ -32,9 +43,13 @@ def zero_view(analog):
     source = dict(analog, authored_configuration_word=0,
         partial_control_word=dict(representative=0, known_mask=31, unknown_mask=0xFFE0))
     del source['captured_game_midi_power']
-    require(analog.get('authored_configuration_word') == 0xFF
-        and analog.get('partial_control_word') == dict(representative=31, known_mask=31, unknown_mask=0xFFE0)
-        and power.get('source_analog_sha256') == _digest(source),
+    source.pop('captured_game_exit_zero', None)
+    serial = playback_serial(analog)
+    for count, history in (('mcu_shutdown_cycle_low2_clears', 'captured_shutdown_cycle_low2'),
+                           ('mcu_keytone_cycle_outputs', 'captured_keytone_cycle_outputs')):
+        source[history] = [row for row in source[history] if row.get('proof', row)['cycle_serial'] <= serial]
+        source[count] = len(source[history])
+    require(power.get('source_analog_sha256') == _digest(source),
         'the F1 power output lost its earlier native zero')
     return source
 
@@ -114,13 +129,103 @@ def code(owner, start, length):
         'the native F1 audio path code changed')
 
 
-def registered(owner, player):
-    require(owner._u32(0x6B624) == player and owner._ordinary(player, 4) == bytes.fromhex('03000064')
+def registered(owner, player, *, stop_header=b'\x03\0'):
+    header = owner._ordinary(player, 4)
+    require(owner._u32(0x6B624) == player
+        and header == stop_header + b'\0\x64'
         and owner._ordinary(player+0x14, 20) == struct.pack('<5I', 0x1C54C, 0x081B58D9, 0x1C9EC, 0x0813D2F9, 0x0813D36D)
         and owner._ordinary(0x1C9EC, 12) == struct.pack('<3I', ASSET, SIZE, 0)
         and owner._u32(0x1C54C+8) == ASSET + 0xC4
         and owner._ordinary(0x1C54C+0x234, 64) == bytes(64),
         'the registered F1 player, parser or inactive channels changed')
+
+
+def stop_source(owner):
+    from .audio_programming_cycle import live_programming_snapshot
+
+    program = live_programming_snapshot(owner._programming)
+    game = start_descriptor(program)
+    if game is None:
+        return None
+    require(program['cycle_serial'] == owner.cycle_serial and program['completed']
+        and program['phase'] == 'complete' and program['invalidating_native_observation'] is None,
+        'stop must follow the completed F1 MIDI programming request')
+    return program, game
+
+
+def is_exit_stop(stop):
+    from .wt_cycle_object import STRING_STOP
+
+    receipt = stop.get(STRING_STOP)
+    request = stop.get('request')
+    return (type(receipt) is dict and receipt.get('f1_exit') is True and type(request) is dict
+        and request.get('owned_stop_by_string_sha256') == _digest(receipt))
+
+
+def validate_exit_cleanup(machine):
+    from .analog_shutdown_queued_zero import AnalogShutdownQueuedZero
+    from .opaque_voice_afe_off_clear import OpaqueVoiceAFEOffClear
+    from .sim_call_audio_idle import GAME_EXIT_TAG, GAME_POLICY
+    from .virtual_voice_audio_off_zero import VirtualVoiceAudioOffZero
+
+    zero, idle, clear = machine.f1_exit_zero, machine.f1_exit_idle, machine.f1_exit_clear
+    afe = machine.board.afe
+    published = afe._game_exit_clear if afe is not None else None
+    if machine.analog_shutdown_queued_zero is None:
+        if any(owner is not None for owner in (zero, idle, clear, published)):
+            raise ValueError('F1 exit cleanup lacks its native audio board')
+        return
+    if (type(zero) is not AnalogShutdownQueuedZero or zero._game_exit is not True or zero.enabled is not True
+            or type(idle) is not VirtualVoiceAudioOffZero or type(clear) is not OpaqueVoiceAFEOffClear
+            or clear.enabled is not True
+            or idle.enabled is not (machine.profile.voice_audio_off_policy in (GAME_POLICY, 'virtual-post-voice-zero'))):
+        raise ValueError('F1 exit cleanup owners differ from the selected profile')
+    zero.validate_state()
+    idle.validate_state()
+    clear.validate_state()
+    if clear._receipt != published or (published is not None and machine.voice_afe_off_authored_word() != (0, 1)):
+        raise ValueError('F1 exit lost its independently published native AFE clear')
+    if zero._request is not None:
+        proof = zero._request['proof']
+        owners = [row for row in machine.audio_runtime_epochs.epochs if row.serial == proof['cycle_serial']]
+        if (len(owners) != 1 or not is_exit_stop(owners[0].stop.snapshot())
+                or _digest(owners[0].stop._request) != proof['stop_request_sha256']
+                or _digest(owners[0].shutdown.snapshot()) != proof['shutdown_history_sha256']):
+            raise ValueError('F1 exit cleanup is detached from its native stop and shutdown clear')
+    if idle._request is not None and idle._request['tag'] != GAME_EXIT_TAG:
+        raise ValueError('F1 exit idle cannot consume another request’s input')
+
+
+def stop_queues(owner, program, game, am, queue):
+    """Check the consumed F1 callback and the single authored playback FF."""
+    start = owner._previous_starts[-1]()
+    power = owner._analog().get('captured_game_midi_power')
+    baseline = program['native_queue_baseline']
+    cursor = baseline['am_cursor']
+    dequeue = program['captured_am_dequeue']
+    require(0 <= cursor < 0xFFFFFFFF and cursor == game['prior']['am_cursor']
+        and (dequeue['producer'], dequeue['consumer_before'], dequeue['consumer_after'],
+             dequeue['callback'], dequeue['argument'], dequeue['commit_pc'])
+            == (cursor+1, cursor, cursor+1, 0x08184AF9, 0x20040, 0x080D977C)
+        and start['issued_start_replies'] == 1 and power is not None
+        and power['start_request_sha256'] == _digest(start['request'])
+        and power['sleep_sha256'] == _digest(start['native_sleep_call'])
+        and dequeue['device_tick'] < power['device_tick'] <= start['native_sleep_return']['device_tick'],
+        'stop lost the consumed F1 programming callback or its native power-on')
+    expected_am = list(baseline['am_words'])
+    expected_am[:4] = [0x10, 0, cursor+1, cursor+1]
+    slot = 4 + 2*(cursor & 7)
+    expected_am[slot:slot+2] = [dequeue['callback'], dequeue['argument']]
+    expected_queue = list(baseline['register_queue_words'])
+    producer, consumer = expected_queue[:2]
+    require(expected_queue == game['prior']['register_queue'] and producer == consumer < 0xFFFFFFFF,
+        'stop lost the drained F1 register queue baseline')
+    expected_queue[:2] = [producer+1, producer+1]
+    slot = 2 + 2*(producer & 3)
+    expected_queue[slot:slot+2] = [PORT, 0xFF]
+    require(am == struct.pack('<20I', *expected_am) and queue == struct.pack('<10I', *expected_queue),
+        'stop queues differ from the consumed F1 callback and native FF')
+
 
 def validate_saved(machine, row, descriptor, gain, output):
     """Rebind the independent game cleanup, programming and power receipts."""

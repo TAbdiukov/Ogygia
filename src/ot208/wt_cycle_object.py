@@ -7,7 +7,7 @@ is used only before the new stop pre-instruction is observed.
 import struct
 
 from phoneemu.errors import Trap
-from . import programming_cycle_request, programming_epoch_request
+from . import game_midi_request, programming_cycle_request, programming_epoch_request
 from .cold_first_tone_request import WINDOWS
 from .program_pending_tone import wired_replacement
 from .wt_stop_object import LEGACY_OBJECT, object_address as captured_object
@@ -138,15 +138,18 @@ def legacy_wood_program(owner):
 
 def object_address(owner):
     """Current registration before pre; sealed pre.R4 and request thereafter."""
+    game = game_midi_request.stop_source(owner)
+    if game is not None:
+        return _verified_object(owner, game[1]['player'])
     proof = descriptor(owner, detached=False)
     if proof is None:
         return LEGACY_OBJECT
-    return _verified_object(owner, proof)
+    return _verified_object(owner, proof['handle_address'])
 
 
-def _verified_object(owner, proof):
+def _verified_object(owner, player):
     address = captured_object(owner)
-    _guard(address == proof['handle_address'],
+    _guard(address == player,
         'the current or captured player differs from its owned programming source')
     return address
 
@@ -156,7 +159,7 @@ def registered(owner):
     proof = descriptor(owner, detached=False)
     if proof is None:
         return False
-    object_ = _verified_object(owner, proof)
+    object_ = _verified_object(owner, proof['handle_address'])
     _guard(owner._ordinary(0xE5D8 + 31, 1) == b'\x1f'
         and owner._ordinary(0x40005FA4 + 31 * 12, 12)
             == struct.pack('<3I', 31, 0x080E9BAD, 0x08230CFC)
@@ -192,8 +195,7 @@ def admit_stop_by_string(owner):
     packet = owner._ordinary(ILM, 16)
     if packet[:6] != bytes.fromhex('252441007c15'):
         return None
-    source = descriptor(owner)
-    source_hash = source['evidence_sha256'] if source is not None else legacy_wood_program(owner)
+    source_hash = _string_program_hash(owner)
     _guard(source_hash is not None, 'stop-by-string requires the owned preceding MED playback')
     local = int.from_bytes(packet[8:12], 'little')
     _guard(0 < local and local + 6 <= 0x100000 and not local & 3,
@@ -207,8 +209,19 @@ def admit_stop_by_string(owner):
     offset = start - 0x08000000
     _guard(owner._ordinary(start, size) == owner._image[offset:offset+size],
         'native stop-by-string parameter producer changed')
-    return dict(packet_hex=packet.hex(), parameter_hex=parameter.hex(), frame_hex=frame.hex(),
+    receipt = dict(packet_hex=packet.hex(), parameter_hex=parameter.hex(), frame_hex=frame.hex(),
         program_sha256=source_hash, code_sha256=string_code(owner, True))
+    if game_midi_request.stop_source(owner) is not None:
+        receipt['f1_exit'] = True
+    return receipt
+
+
+def _string_program_hash(owner):
+    game = game_midi_request.stop_source(owner)
+    if game is not None:
+        return _digest(game[0]['captured_native_request'])
+    proof = descriptor(owner)
+    return proof['evidence_sha256'] if proof is not None else legacy_wood_program(owner)
 
 
 def _replacement_shape(packet, parameter, frame):
@@ -362,14 +375,15 @@ def admit_replacement_play(owner):
 
 def validate_retained(owner):
     """Join owned records at saves without rereading an expired MED frame."""
-    proof = descriptor(owner)
+    game = game_midi_request.stop_source(owner)
+    proof = descriptor(owner) if game is None else None
     replacement = owner._pre.get(REPLACEMENT_PLAY) if type(owner._pre) is dict else None
     preview = owner._pre.get(PREVIEW_STOP) if type(owner._pre) is dict else None
     catalog = is_catalog_replacement(replacement)
     string = owner._pre.get(STRING_STOP) if type(owner._pre) is dict else None
     if proof is None and replacement is None and preview is None and string is None:
         return
-    player = LEGACY_OBJECT if proof is None else proof['handle_address']
+    player = game[1]['player'] if game is not None else LEGACY_OBJECT if proof is None else proof['handle_address']
     if owner._pre is None:
         _guard(owner._request is None and owner._saw_store is False
             and all(value is None for value in (owner._am_before, owner._register_queue_before,
@@ -399,12 +413,14 @@ def validate_retained(owner):
     if string is not None:
         fields = {'packet_hex': 32, 'parameter_hex': 12, 'frame_hex': 0x120}
         keys = set(fields) | {'program_sha256', 'code_sha256'}
+        if game is not None:
+            keys.add('f1_exit')
         _guard(type(string) is dict and set(string) == keys
+            and (game is None or string['f1_exit'] is True)
             and all(type(string[k]) is str and len(string[k]) == length
                     and all(c in '0123456789abcdef' for c in string[k]) for k, length in fields.items())
             and _string_packet_shape(*(bytes.fromhex(string[k]) for k in fields))
-            and string['program_sha256'] == (
-                proof['evidence_sha256'] if proof is not None else legacy_wood_program(owner))
+            and string['program_sha256'] == _string_program_hash(owner)
             and string['code_sha256'] == string_code(owner, False),
             'retained stop-by-string lost the owned native packet or program source')
     _guard(type(registers) is tuple and len(registers) == 16
@@ -430,6 +446,9 @@ def validate_retained(owner):
             0, owner._am_cursor, (owner._am_cursor-int(tone is not None))&0xFFFFFFFF),
         'the retained actual AM baseline, cursor or shutdown slot changed')
     queue = struct.unpack('<10I', owner._register_queue_before)
+    if game is not None:
+        _guard(string is not None, 'retained F1 stop lacks its native MED stop packet')
+        game_midi_request.stop_queues(owner, *game, owner._am_before, owner._register_queue_before)
     _guard(play_stop or wired_string or queue[0] == queue[1]
         and all(queue[2 + 2 * n] == 0x80500208 and queue[3 + 2 * n] in (0, 0xFF) for n in range(4))
         and (queue[3 + 2 * ((queue[1] - 1) & 3)] == 0xFF

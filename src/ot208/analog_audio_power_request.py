@@ -146,6 +146,7 @@ class AnalogAudioPowerRequest:
         self._shutdown_zero = None
         self._shutdown_audio_ff = None
         self._game_midi_power = None
+        self._game_exit_zero = None
         self._shutdown_audio_low2 = None
         self._shutdown_audio_final_zero = None
         self._second_shutdown_low2 = None
@@ -402,24 +403,26 @@ class AnalogAudioPowerRequest:
             initial_cleanup = (getattr(self, '_pending_ff_restart', None) is None
                 and exact(self._partial_low2_clear, partial)
                 and exact(self._second_queued_zero, zero) and exact(self._third_queued_ff, first))
+            from .game_midi_request import keytone_serials
+            serials = keytone_serials(self.snapshot(), cycle_serial)
             _guard(self.enabled is True and type(value) is int and value == 0x1C
                 and type(pc) is int and pc == 0x081842BC
                 and type(ledger) is tuple and len(ledger) == cycle_serial-3
                 and all(exact(row, dict(cycle_serial=n+3, **partial)) for n, row in enumerate(ledger))
-                and type(outputs) is tuple and len(outputs) == 2*(cycle_serial-3)
+                and type(outputs) is tuple and len(outputs) == 2*len(serials)
                 and exact(self._request, first) and (pending_restart or initial_cleanup)
                 and exact(self._second_shutdown_low2, partial)
                 and exact(getattr(self, '_second_keytone_zero', None), zero)
                 and exact(getattr(self, '_second_keytone_ff', None), first)
                 and type(self.backing.get(PORT)) is int and self.backing[PORT] == 0xFF,
                 'fresh shutdown clear lacks the complete separate prior shutdown/output ledger')
-            for n in range(cycle_serial-3):
+            for n, serial in enumerate(serials):
                 pair = outputs[2*n:2*n+2]
                 _guard(all(isinstance(row, dict) and set(row) == {'address','width','value','pc','proof'}
                     and all(type(row.get(k)) is int and row[k] == v for k, v in
                         dict(address=PORT,width=2,value=expected,pc=STORE_PC).items())
                     and isinstance(row.get('proof'), dict) and type(row['proof'].get('cycle_serial')) is int
-                    and row['proof']['cycle_serial'] == n+3
+                    and row['proof']['cycle_serial'] == serial
                     and type(row['proof'].get('keytone_request_write_ordinal')) is int
                     and row['proof']['keytone_request_write_ordinal'] > 0
                     and all(type(row['proof'].get(k)) is str and len(row['proof'][k]) == 64
@@ -568,7 +571,9 @@ class AnalogAudioPowerRequest:
         """Publish one actual delayed shutdown store without a keytone wait."""
         def digest(value):
             return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        _guard(self.enabled is True and self._shutdown_zero is None
+        from .analog_shutdown_queued_zero import GAME_EXIT, GAME_START, PREVIEW_END, RELEASED_SHUTDOWN
+        from .game_midi_request import keytone_serials, playback_serial
+        _guard(self.enabled is True
             and type(request) is dict and set(request)=={'address','width','value','pc','proof'}
             and all(type(request.get(k)) is int and request[k]==v for k,v in
                 dict(address=PORT,width=2,value=0,pc=STORE_PC).items()),
@@ -576,11 +581,10 @@ class AnalogAudioPowerRequest:
         proof=request['proof']
         hashes=('stop_request_sha256','stop_history_sha256','shutdown_history_sha256',
                 'source_analog_history_sha256','predecessor_history_sha256')
-        from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END, RELEASED_SHUTDOWN
         fields = set(hashes) | {'cycle_serial', 'native_register_queue_before', 'native_register_queue_after', 'device_tick'}
         game_fields = {'purpose', 'native_am_cursor_after'}
         _guard(type(proof) is dict and (set(proof) == fields
-            or set(proof) == fields | game_fields and proof['purpose'] in (GAME_START, PREVIEW_END, RELEASED_SHUTDOWN)
+            or set(proof) == fields | game_fields and proof['purpose'] in (GAME_START, GAME_EXIT, PREVIEW_END, RELEASED_SHUTDOWN)
             and type(proof['native_am_cursor_after']) is int and 0 < proof['native_am_cursor_after'] <= 0xFFFFFFFF)
             and all(type(proof.get(k)) is str and len(proof[k])==64
                 and all(c in '0123456789abcdef' for c in proof[k]) for k in hashes)
@@ -588,14 +592,20 @@ class AnalogAudioPowerRequest:
             and type(proof.get('device_tick')) is int and proof['device_tick']>=0,
             'shutdown zero lacks its actual request/source/queue provenance')
         serial=proof['cycle_serial'];ledger=self._shutdown_cycle_low2;outputs=self._keytone_cycle_outputs
+        analog = self.snapshot()
+        game_exit = proof.get('purpose') == GAME_EXIT
+        completed_serials = keytone_serials(analog, serial)
+        _guard((getattr(self, '_game_exit_zero', None) is None and playback_serial(analog) == serial-1)
+               if game_exit else self._shutdown_zero is None,
+            'only one delayed zero belongs to each native cleanup')
         partial=dict(address=PORT,width=2,value=0x1C,pc=0x081842BC,source_known_value=0x1F,known_mask=0x1F,unknown_mask=0xFFE0)
         _guard(type(ledger) is tuple and len(ledger)==serial-2
             and all(row==dict(cycle_serial=n+3,**partial) and all(type(row[k]) is int for k in row)
                 for n,row in enumerate(ledger))
-            and type(outputs) is tuple and len(outputs)==2*(serial-3)
-            and outputs[-1]['proof']['cycle_serial']==serial-1 and outputs[-1]['value']==0xFF
+            and type(outputs) is tuple and len(outputs)==2*len(completed_serials)
+            and bool(outputs) and outputs[-1]['proof']['cycle_serial']==completed_serials[-1] and outputs[-1]['value']==0xFF
             and type(self.backing.get(PORT)) is int and self.backing[PORT]==0x1C
-            and proof['source_analog_history_sha256']==digest(self.snapshot()),
+            and proof['source_analog_history_sha256']==digest(analog),
             'delayed zero cannot replace an old keytone output or incomplete current shutdown clear')
         before,after=proof['native_register_queue_before'],proof['native_register_queue_after']
         _guard(type(before) is list and type(after) is list and len(before)==len(after)==10
@@ -605,7 +615,10 @@ class AnalogAudioPowerRequest:
         expected=before[:];expected[0]=expected[1]=before[0]+1;index=2+2*(before[0]&3)
         expected[index:index+2]=[PORT,0]
         _guard(after==expected,'delayed zero did not follow its one fresh native enqueue/dequeue')
-        self._shutdown_zero=deepcopy(request)
+        if game_exit:
+            self._game_exit_zero = deepcopy(request)
+        else:
+            self._shutdown_zero=deepcopy(request)
         self.backing[PORT]=0  # Authored low5 only; reserved upper11 remain unknown.
 
     def record_shutdown_audio_ff(self, *, request):
@@ -741,7 +754,9 @@ class AnalogAudioPowerRequest:
         game_power = getattr(self, '_game_midi_power', None)
         if game_power is not None:
             state.update(captured_game_midi_power=deepcopy(game_power),
-                partial_control_word=dict(representative=31, known_mask=31, unknown_mask=0xFFE0))
+                partial_control_word=dict(representative=self.backing[PORT] & 31, known_mask=31, unknown_mask=0xFFE0))
+        if getattr(self, '_game_exit_zero', None) is not None:
+            state['captured_game_exit_zero'] = deepcopy(self._game_exit_zero)
         return state
 
     def trace_snapshot(self):

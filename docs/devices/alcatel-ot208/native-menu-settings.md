@@ -494,6 +494,37 @@ MIDI-start policy for the status reply, and the host audio bridge renders
 the original MIDI bytes. Physical DSP samples and analog behavior are
 **UNKNOWN**.
 
+### Leaving F1 Race with game audio on
+
+**Native observation.** Right softkey release dispatches `08026B75`. MED
+receives `157C` with a six-byte stop-by-string parameter and reaches the U8
+store at `080E90CE`. In the reported run and the headless replay, R4 is the
+registered F1 player at `127D8`. The stop frame is at `27FEC` and returns
+through `0810BE55`. The existing Wood player is a different allocation.
+The F1 MIDI descriptor and consumed playback callback identify the actual
+player and explain why the original stop guard stopped here.
+
+**Native cleanup.** The firmware reaches player state 2, consumes the new AM
+shutdown callback and writes `0839` as H16 to `80320004`. At the first H16
+read of `80500208` from `080D8EE8`, the authored low controls are nonzero.
+The binary and the original reference C's `sub_D8E10` show that the zero
+branch is skipped. The usual low-two-bit clear writes `001C`, then the native
+register queue carries a separate H16 zero at `080D8EAA`. The replay consumes
+that slot from `13/13` to `14/14` in decimal and executes the second H16 read
+in the registered NVRAM task. The firmware clears AFE bit 0 at `080D8EFE` and
+renders the F1 Race menu at `B0C2` with the key ring drained.
+
+**Virtual inputs.** The stop uses its own existing seven notifications and
+42 ordered H16 reads. The game audio idle policy allows one full-word zero
+sample after the exit's own consumed H16 zero and verified native frame.
+The earlier game-start sample remains spent. The physical upper eleven bits
+of `80500208` and upper fifteen bits of the AFE operation word remain unknown.
+
+The headless regression uses four Left/Right pairs before releasing the
+right softkey. It checks the steering callbacks, returned menu RGB565 hash,
+and save/restore. In a separate follow-up, Down on that menu still reaches an
+unsupported native keytone programming request.
+
 For the headless regressions, set `OT208_NO_SIM_MENU_TRAPS_RUN` to the external
 replay root and `OT208_UNLOCKED_FIRMWARE` to the verified image. The
 [test](../../../tests/test_ot208_no_sim_menu_traps.py) lists the exact

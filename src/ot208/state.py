@@ -841,6 +841,8 @@ def before_save(machine):
     _validate_vapdn_route_update(machine)
     _validate_voice_audio_off_zero(machine)
     _validate_voice_afe_off_clear(machine)
+    from .game_midi_request import validate_exit_cleanup
+    validate_exit_cleanup(machine)
     _validate_runtime_audio_profile(machine)
     _validate_vlb_profile_set(machine)
     _validate_headset_adc(machine)
@@ -1041,6 +1043,9 @@ def validate_archive(machine, manifest, blobs):
                     THIRD_STOP_POLICY, THIRD_AUDIO_OFF_POLICY, ANALOG_SHUTDOWN_CYCLE_POLICY,
                     AUDIO_PROGRAMMING_CYCLE_POLICY, KEYTONE_CYCLE_POLICY):
                 missing_analog_fields.add('_keytone_cycle_outputs')
+    game_exit_fields = {'f1_exit_zero', 'f1_exit_idle', 'f1_exit_clear'}
+    if game_exit_fields.isdisjoint(nodes[root['ref']]['attrs']):
+        additions.update(game_exit_fields)
     machine._state_restore_contract['added_components'] = tuple(
         field for field in additions if field not in nodes[root['ref']]['attrs'])
     machine._state_restore_contract['legacy_headset_followup'] = legacy_headset_followup
@@ -1108,15 +1113,17 @@ def validate_archive(machine, manifest, blobs):
                 if '_shutdown_zero' in missing_analog_fields and '_shutdown_zero' in node.get('attrs',{}):
                     raise ValueError('Legacy OT208 archive cannot supply future shutdown-zero history')
                 required.difference_update(missing_analog_fields)
-                required.discard('_game_midi_power')  # Older states omit this optional receipt.
+                required.difference_update(('_game_midi_power', '_game_exit_zero'))
             elif cls.__name__ == 'KeytonePowerOutputEpoch':
                 required.discard('_game_gain')
             elif cls.__name__ == 'DSPRuntimeRequestEpoch':
                 required.difference_update(('_normal_restart', '_scan_address', '_scan_history'))
-            elif cls.__name__ == 'AFEConfiguration' and legacy_voice_afe_clear:
-                if '_voice_audio_off_clear' in node.get('attrs', {}):
-                    raise ValueError('Legacy OT208 archive cannot supply future AFE clear authority')
-                required.discard('_voice_audio_off_clear')
+            elif cls.__name__ == 'AFEConfiguration':
+                required.discard('_game_exit_clear')
+                if legacy_voice_afe_clear:
+                    if '_voice_audio_off_clear' in node.get('attrs', {}):
+                        raise ValueError('Legacy OT208 archive cannot supply future AFE clear authority')
+                    required.discard('_voice_audio_off_clear')
             elif cls.__name__ == 'BPIRegisters' and legacy_bpi_output:
                 if 'output' in node.get('attrs', {}):
                     raise ValueError('Legacy OT208 archives cannot supply the previously omitted BPI output')
@@ -1843,10 +1850,10 @@ def _validate_voice_afe_off_clear(machine, *, pristine=False):
             raise ValueError('OT208 AFE publication lost its typed clear receipt') from error
     from .game_midi_request import record
     from .virtual_wt_stop_service import _digest
-    program = machine.native_audio_programming_epoch
-    game = record(program) if program is not None else None
-    reenabled = (game is not None and game['prior']['clear_sha256'] == _digest(publication)
-        and program._operation._board_op and program._operation._global_op)
+    manager = machine.audio_runtime_epochs
+    reenabled = (afe._game_exit_clear is None and manager is not None and any(
+        (game := record(row.program)) is not None and game['prior']['clear_sha256'] == _digest(publication)
+        and row.program._operation._board_op and row.program._operation._global_op for row in manager.epochs))
     if owner._published is not(publication is not None) or (publication is not None
             and (owner._receipt!=publication or not(owner._board_store and owner._global_store)
                 or type(machine.board.config.get(0x80400020)) is not int
@@ -2381,6 +2388,8 @@ def _validate_data(machine):
         raise ValueError('OT208 commanded shutdown partial-word authority belongs to another owner')
     if machine.analog_shutdown_queued_zero is not None:
         machine.analog_shutdown_queued_zero.validate_state()
+    from .game_midi_request import validate_exit_cleanup
+    validate_exit_cleanup(machine)
     for name in ('virtual_commanded_off', 'opaque_afe_shutdown_clear'):
         owner = getattr(machine, name, None)
         if owner is not None:

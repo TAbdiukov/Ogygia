@@ -8,6 +8,7 @@ from .analog_shutdown_output_cycle import (AnalogShutdownOutputCycle, _guard, _m
 from .opaque_analog_audio_power_read import OpaqueAnalogAudioPowerRead
 from .variant import UNLOCKED_IMAGE_SHA256
 from .wt_cycle_object import stop_byte as captured_stop_byte
+from .game_midi_request import keytone_serials
 
 
 class AnalogShutdownCycle(AnalogShutdownOutputCycle):
@@ -91,19 +92,20 @@ class AnalogShutdownCycle(AnalogShutdownOutputCycle):
                 known_mask=0x1F,unknown_mask=0xFFE0)),
             'source is not an intact authored FF with unknown upper11')
         ledger=source.get('captured_shutdown_cycle_low2');outputs=source.get('captured_keytone_cycle_outputs')
+        serials = keytone_serials(source, self.cycle_serial)
         _guard(type(ledger) is list and len(ledger)==self.cycle_serial-3
             and type(source.get('mcu_shutdown_cycle_low2_clears')) is int
             and source['mcu_shutdown_cycle_low2_clears']==len(ledger)
             and all(_exact(row,dict(self._publication(),cycle_serial=n+3)) for n,row in enumerate(ledger))
-            and type(outputs) is list and len(outputs)==2*(self.cycle_serial-3)
+            and type(outputs) is list and len(outputs)==2*len(serials)
             and type(source.get('mcu_keytone_cycle_outputs')) is int
             and source['mcu_keytone_cycle_outputs']==len(outputs),
             'earlier independent shutdown and queued-output ledger is incomplete or reordered')
-        for n in range(self.cycle_serial-3):
+        for n, serial in enumerate(serials):
             zero,ff=outputs[2*n:2*n+2]
             _guard(all(_matches(row,dict(address=ADDRESS,width=2,value=value,pc=0x080D8EAA))
                 and set(row)=={'address','width','value','pc','proof'}
-                and _matches(row.get('proof'),dict(cycle_serial=n+3)) for row,value in ((zero,0),(ff,0xFF)))
+                and _matches(row.get('proof'),dict(cycle_serial=serial)) for row,value in ((zero,0),(ff,0xFF)))
                 and ff['proof'].get('zero_request_sha256')==_digest(zero)
                 and all(type(zero['proof'].get(k)) is type(ff['proof'].get(k))
                     and zero['proof'].get(k)==ff['proof'].get(k) for k in
@@ -259,7 +261,7 @@ class AnalogShutdownCycle(AnalogShutdownOutputCycle):
         current_outputs=analog.get('captured_keytone_cycle_outputs') if type(analog) is dict else None
         _guard(type(ledger) is list and len(ledger)==self.cycle_serial-3
             and all(_exact(row,dict(self._publication(),cycle_serial=n+3)) for n,row in enumerate(ledger))
-            and type(outputs) is list and len(outputs)==2*(self.cycle_serial-3)
+            and type(outputs) is list and len(outputs)==2*len(keytone_serials(source, self.cycle_serial))
             and type(current) is list and len(current)>=len(ledger)+int(self._global_store)
             and (self._global_store or len(current)==len(ledger))
             and type(analog.get('mcu_shutdown_cycle_low2_clears')) is int

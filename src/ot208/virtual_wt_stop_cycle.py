@@ -9,7 +9,7 @@ from types import MethodType
 
 from phoneemu.errors import Trap
 from .variant import UNLOCKED_IMAGE_SHA256
-from . import wt_pending_tone,wt_call_stop_context,wt_cycle_object
+from . import game_midi_request,wt_pending_tone,wt_call_stop_context,wt_cycle_object
 from .wt_tone_off_completion import native_completion
 from .virtual_wt_stop_service import (VirtualWTStopService, STOP_PC, STOP_COMMIT_PC, STOP_BYTE,
     OBJECT, FRAME_SP, MED_TCB, CONTROL, MAILBOX, VBI_STOP, END_COMMIT, _digest)
@@ -75,6 +75,12 @@ class VirtualWTStopCycle(VirtualWTStopService):
                 'native AM consumer or evidenced MED stop caller changed')
 
     def _registered(self, replacement=None):
+        game = game_midi_request.stop_source(self)
+        if game is not None:
+            self._registered_player()
+            header = b'\x05\0' if self._native_clear is not None else b'\x03\x01' if self._saw_store else b'\x03\0'
+            game_midi_request.registered(self, game[1]['player'], stop_header=header)
+            return
         if wt_cycle_object.registered(self):
             return
         super()._registered()
@@ -126,7 +132,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
         _guard(type(self.cycle_serial) is int and self.cycle_serial == len(stops)+1
             and len(starts) == len(stops), 'native epoch serial or immutable prior history prefix changed')
         fixed_stops, fixed_starts = [], []
-        captured_handles = wt_cycle_object.descriptor(self, detached=False) is not None
+        captured_handles = (game_midi_request.stop_source(self) is not None
+            or wt_cycle_object.descriptor(self, detached=False) is not None)
         for stop in stops:
             _guard(_matches(stop, common | dict(recorded_native_stop_requests=1, issued_notifications=7,
                 completed_native_tick_events=7, event_stage=7, native_state2_observed=True))
@@ -212,6 +219,11 @@ class VirtualWTStopCycle(VirtualWTStopService):
             else wt_cycle_object.admit_stop_by_string(self))
         preview_stop=wt_cycle_object.admit_preview_stop(self)
         replacement = wt_cycle_object.admit_replacement_play(self) if call_stop is None else None
+        game = game_midi_request.stop_source(self)
+        if game is not None:
+            _guard(string_stop is not None and call_stop is None
+                and self._ordinary(0x712C6, 4) == b'\xc3\xb0\xc2\xb0',
+                'F1 exit requires its native MED stop-by-string and menu transition')
         if self._pre is not None:
             _guard(replacement == self._pre.get(wt_cycle_object.REPLACEMENT_PLAY),
                 'replacement MED packet changed between actual pre/store/commit')
@@ -256,6 +268,8 @@ class VirtualWTStopCycle(VirtualWTStopService):
             and self._u16(AM_BASE) == 0x10),
             'the actual currently consumed playback callback/cursor or cleared analog flags changed')
         am, queue = self._ordinary(AM_BASE, 80), self._ordinary(0x45B7C, 40)
+        if game is not None:
+            game_midi_request.stop_queues(self, *game, am, queue)
         q = struct.unpack('<10I', queue)
         _guard(call_stop is not None or q[0] == q[1] and all(q[2+2*n] == 0x80500208 and q[3+2*n] in (0, 0xFF) for n in range(4))
             and (q[3+2*((q[1]-1)&3)] == 0xFF
@@ -446,6 +460,10 @@ class VirtualWTStopCycle(VirtualWTStopService):
         if tone is not None:state['pending_native_tone_on']=tone
         call_stop=wt_call_stop_context.proof(self)
         if call_stop is not None:state['native_call_stop']=copy_record(call_stop)
+        if self._request is not None and self._pre is not None:
+            string = self._pre.get(wt_cycle_object.STRING_STOP)
+            if string is not None and string.get('f1_exit') is True:
+                state[wt_cycle_object.STRING_STOP] = copy_record(string)
         replacement = self._pre.get(wt_cycle_object.REPLACEMENT_PLAY) if self._pre is not None else None
         if self._request is not None and (wt_cycle_object.is_catalog_replacement(replacement)
                 or wt_cycle_object.relocated_play_packet(replacement) is not None):

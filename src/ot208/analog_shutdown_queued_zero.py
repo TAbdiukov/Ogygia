@@ -10,6 +10,7 @@ from .wt_cycle_object import has_preview_stop, stop_byte
 
 PORT,STORE_PC,FRAME_SP=0x80500208,0x080D8EAA,0x40005C14
 GAME_START = 'native-game-start'
+GAME_EXIT = 'native-f1-exit'
 PREVIEW_END = 'native-preview-end'
 RELEASED_SHUTDOWN = 'native-shutdown-released-player'
 
@@ -49,7 +50,8 @@ def shutdown_asset_player(zero):
 class AnalogShutdownQueuedZero:
     def __init__(self,image,*,memory_read,registers,stop_snapshot,off_snapshot,shutdown_snapshot,
                  program_snapshot,tone_snapshot,analog_power_snapshot,afe_start_snapshot,
-                 stop_register_queue,authored_power_word,record_output,device_clock,enabled=False):
+                 stop_register_queue,authored_power_word,record_output,device_clock,enabled=False,
+                 game_exit=False):
         if type(enabled) is not bool:raise ValueError('Shutdown zero enable must be boolean')
         self._image=bytes(image)
         if len(self._image)!=0x400000 or sha256(self._image).hexdigest()!=UNLOCKED_IMAGE_SHA256:
@@ -62,6 +64,8 @@ class AnalogShutdownQueuedZero:
             self._analog,self._afe,self._queue,self._word,self._record,self._clock)=callbacks
         self._request=self._sources=None
         self._successor_power=None
+        if game_exit:
+            self._game_exit = True
 
     def configure_native_power_successor(self,callback):
         if not callable(callback) or self._successor_power is not None:
@@ -83,6 +87,10 @@ class AnalogShutdownQueuedZero:
     def write_override(self,address,width,value,*,pc,sp=None):
         if not self.enabled or address!=PORT or value!=0 or self._request is not None:return False
         stop,shutdown,program,tone=self._stop(),self._shutdown(),self._program(),self._tone()
+        from .game_midi_request import is_exit_stop
+        game_exit = getattr(self, '_game_exit', False)
+        if game_exit != is_exit_stop(stop):
+            return False
         if not (stop.get('native_state2_observed') is True and shutdown.get('low2_clear',{}).get('completed') is True
                 and program.get('phase')=='unissued' and tone.get('native_sleep_call') is None
                 and tone.get('issued_test_inputs')==0):return False
@@ -110,7 +118,8 @@ class AnalogShutdownQueuedZero:
             screen = self._ordinary(0x712C6, 4)
             game_start = screen == b'\xc3\xb0\xc3\xb0'
             output_context = (self._ordinary(0x96A38,8) == bytes(8)
-                and (game_start or screen == b'\x22\x27\x22\x27' and serial == 7))
+                and (game_start or screen == b'\x22\x27\x22\x27' and serial == 7
+                     or game_exit and screen in (b'\xc3\xb0\xc2\xb0', b'\xc2\xb0\xc2\xb0')))
             if released is not None:
                 output_context = (screen == bytes(4)
                     and self._ordinary(0x96A38,8) == bytes.fromhex('0000000000010000')
@@ -148,18 +157,28 @@ class AnalogShutdownQueuedZero:
             shutdown_history_sha256=digest(shutdown),source_analog_history_sha256=digest(analog),
             predecessor_history_sha256=digest(sources),native_register_queue_before=before,native_register_queue_after=current,
             device_tick=tick)
-        if released is not None:
+        if game_exit:
+            proof.update(purpose=GAME_EXIT, native_am_cursor_after=cursor+1)
+        elif released is not None:
             proof.update(purpose=RELEASED_SHUTDOWN, native_am_cursor_after=cursor+1)
         elif game_start or preview_end:
             proof.update(purpose=GAME_START if game_start else PREVIEW_END, native_am_cursor_after=cursor+1)
         record=dict(address=address,width=width,value=value,pc=pc,proof=proof)
         self._record(request=deepcopy(record))
-        expected_analog=deepcopy(analog);expected_analog.update(authored_configuration_word=0,
-            mcu_shutdown_zero_requests=1,captured_shutdown_zero=record,
-            partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        expected_analog = self._after_store(analog, record)
         guard(self._analog()==expected_analog and self._word()==0,'authoritative publication changed beyond this exact CPU store')
         self._sources,self._request=deepcopy(sources),deepcopy(record)
         return True
+
+    def _after_store(self, analog, record):
+        expected = deepcopy(analog)
+        expected.update(authored_configuration_word=0,
+            partial_control_word=dict(representative=0, known_mask=0x1F, unknown_mask=0xFFE0))
+        if getattr(self, '_game_exit', False):
+            expected['captured_game_exit_zero'] = record
+        else:
+            expected.update(mcu_shutdown_zero_requests=1, captured_shutdown_zero=record)
+        return expected
 
     def snapshot(self):
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,
@@ -172,17 +191,20 @@ class AnalogShutdownQueuedZero:
     def validate_state(self):
         def check(condition,detail):
             if not condition:raise ValueError('Invalid OT208 delayed shutdown zero: '+detail)
-        analog=self._analog();published=analog.get('captured_shutdown_zero')
+        from .game_midi_request import is_exit_stop, zero_view
+        game_exit = getattr(self, '_game_exit', False)
+        analog=self._analog();published=analog.get('captured_game_exit_zero' if game_exit else 'captured_shutdown_zero')
         check(type(self.enabled) is bool,'policy type changed')
         if self._request is None:
             check(self._sources is None and published is None,'unissued owner has published authority')
             return
         from .analog_shutdown_audio_ff import retained_zero_view
-        from .game_midi_request import zero_view
         try:
-            source=zero_view(analog)
+            source=analog if game_exit else zero_view(analog)
             if source is not analog:
-                analog,physical_word=source,0xFF
+                exit_clear = analog['mcu_shutdown_cycle_low2_clears'] > source['mcu_shutdown_cycle_low2_clears']
+                physical_word = 0 if 'captured_game_exit_zero' in analog else 0x1C if exit_clear else 0xFF
+                analog = source
             else:
                 analog,physical_word=retained_zero_view(analog,self._word(),
                     self._successor_power() if self._successor_power is not None else None)
@@ -211,13 +233,13 @@ class AnalogShutdownQueuedZero:
             stop = sources['stop']
             cursor = stop.get('am_cursor_before')
             check((proof['purpose'] == GAME_START and 'owned_stop_by_string_sha256' in stop['request']
+                 or proof['purpose'] == GAME_EXIT and game_exit and is_exit_stop(stop)
                  or proof['purpose'] == PREVIEW_END and has_preview_stop(stop)
                  or proof['purpose'] == RELEASED_SHUTDOWN and released_shutdown_player(stop) is not None)
                 and type(cursor) is int and type(proof.get('native_am_cursor_after')) is int
                 and proof['native_am_cursor_after'] == cursor+1,
                 'queued zero lost its actual MED stop and AM consumer')
-        expected=deepcopy(sources['analog']);expected.update(authored_configuration_word=0,mcu_shutdown_zero_requests=1,
-            captured_shutdown_zero=request,partial_control_word=dict(representative=0,known_mask=0x1F,unknown_mask=0xFFE0))
+        expected=self._after_store(sources['analog'], request)
         check(analog==expected and self._word()==physical_word,'zero authority changed beyond its one actual authored store')
 
     trace_snapshot=snapshot

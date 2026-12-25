@@ -2,7 +2,7 @@
 import struct
 
 from phoneemu.errors import Trap
-from .analog_shutdown_queued_zero import GAME_START, PREVIEW_END
+from .analog_shutdown_queued_zero import GAME_EXIT, GAME_START, PREVIEW_END
 from .voice_dac_route_requests import _digest, _matches, _sha, _uint
 
 
@@ -12,12 +12,14 @@ GAME_TAG = 'virtual-game-start-audio-idle-v1'
 GAME_POLICY = 'virtual-game-start-idle'
 PREVIEW_TAG = 'virtual-preview-end-audio-idle-v1'
 PREVIEW_POLICY = 'virtual-preview-end-idle'
-IDLE_TAGS = (TAG, GAME_TAG, PREVIEW_TAG)
+GAME_EXIT_TAG = 'virtual-f1-exit-audio-idle-v1'
+IDLE_TAGS = (TAG, GAME_TAG, PREVIEW_TAG, GAME_EXIT_TAG)
 IDLE_POLICIES = (POLICY, GAME_POLICY, PREVIEW_POLICY)
 PORT, READ_PC, FRAME_SP = 0x80500208, 0x080D8EE8, 0x40005C14
 FLAG_BYTES = '0000000001000000'
 TASK = dict(tcb=0x29490, header_hex='4b5341544d4d49004d4d4920', entry=0x08031D99, self_link=0x29490)
 IDLE_TASK = dict(tcb=0x29798, header_hex=b'KSATIDLE\0IDL'.hex(), stack=(0x40007BD4, 0x40007B4C))
+NVRAM_TASK = dict(tcb=0x21F2C, header_hex=b'KSATNVRAM\0NV'.hex(), entry=0x081F7421, self_link=0x21F2C)
 FRAME_TAIL = (0x45BAC, 1, 0x580002A4, 0x080D9785)
 KEYS = {'tag', 'address', 'width', 'value', 'pc', 'registers', 'cpsr', 'native_frame',
         'device_tick', 'zero_request_sha256', 'am_queue', 'code_sha256'}
@@ -29,6 +31,8 @@ def guard(condition, detail):
 
 
 def task_for(row):
+    if row['tag'] == GAME_EXIT_TAG and row['registers'][11] == NVRAM_TASK['tcb']-8:
+        return NVRAM_TASK
     return IDLE_TASK if row['tag'] == PREVIEW_TAG and row['registers'][11] == 0x40007BD4 else TASK
 
 
@@ -57,7 +61,7 @@ def queued_zero(zero, tag=TAG):
               'actual consumed SIM-call zero queue changed')
     else:
         before = proof.get('native_register_queue_before')
-        purpose = GAME_START if tag == GAME_TAG else PREVIEW_END
+        purpose = {GAME_TAG: GAME_START, PREVIEW_TAG: PREVIEW_END, GAME_EXIT_TAG: GAME_EXIT}[tag]
         guard(proof.get('purpose') == purpose and _uint(proof.get('native_am_cursor_after'))
               and type(before) is list and len(before) == 10 and all(_uint(v) for v in before)
               and before[0] == before[1] and 0 < before[0] < 0xFFFFFFFF,
@@ -81,6 +85,9 @@ def retained(row, zero, *, tag=TAG):
     regs, frame, am = (row[k] for k in ('registers', 'native_frame', 'am_queue'))
     task_regs = ((0x59CBC, 0, 0x400054B0, 0x2948C), (0x13, 1, 0x400054B0, 0x40007BD4)
                  ) if tag == PREVIEW_TAG else ((0x59CBC, 0xFFFF, 0x400054B0, 0x2948C),)
+    if tag == GAME_EXIT_TAG:
+        guard(type(regs) is tuple and len(regs) == 16, 'missing native F1 cleanup registers')
+        task_regs = ((regs[8], regs[9], 0x400054B0, task_for(row)['tcb']-8),)
     guard(type(regs) is tuple and regs[8:12] in task_regs
           and regs[:8] == (0x80000300, 0x80500200, 0, FRAME_SP, 0x45B74, 0x45B64, 0, 0)
           and regs[12:] == (0x080D9651, FRAME_SP, 0x080D9785, READ_PC)
@@ -96,16 +103,17 @@ def retained(row, zero, *, tag=TAG):
 
 def capture(owner, address, width, pc, sp, r2, source):
     zero, analog = source['call_idle'], source['analog']
+    tag = source.get('idle_tag', TAG)
+    publication = 'captured_game_exit_zero' if tag == GAME_EXIT_TAG else 'captured_shutdown_zero'
     word = owner._word()
     guard(_matches(analog, dict(authored_configuration_word=0)) and
           _matches(analog.get('partial_control_word'), dict(representative=0, known_mask=31, unknown_mask=0xFFE0))
-          and analog.get('captured_shutdown_zero') == zero and type(word) is tuple
+          and analog.get(publication) == zero and type(word) is tuple
           and word == (0, 31) and all(type(value) is int for value in word),
           'current analog authority differs from the actual low-five-bit zero store')
     guard(type(width) is int and width == 2 and type(sp) is int and sp == FRAME_SP
           and type(r2) is int and r2 == 0, 'the native halfword operands changed')
     frame = struct.unpack('<18I', owner._ordinary(FRAME_SP, 72))
-    tag = source.get('idle_tag', TAG)
     row = dict(tag=tag, address=address, width=width, value=0, pc=pc, cpsr=owner._cpsr(),
                registers=tuple(owner._regs(n) for n in range(16)), native_frame=frame,
                device_tick=owner._clock(), zero_request_sha256=_digest(zero),
@@ -123,4 +131,7 @@ def capture(owner, address, width, pc, sp, r2, source):
         guard(owner._ordinary(0x712C6, 4) in (b'\x95\x56\x95\x56', b'\x94\x56\x94\x56')
               and owner._ordinary(0x96A38, 8) == bytes(8),
               'the native ringtone preview exit context changed')
+    if tag == GAME_EXIT_TAG:
+        guard(owner._ordinary(0x712C6, 4) in (b'\xc3\xb0\xc2\xb0', b'\xc2\xb0\xc2\xb0')
+              and owner._ordinary(0x96A38, 8) == bytes(8), 'the native F1 exit context changed')
     return row
