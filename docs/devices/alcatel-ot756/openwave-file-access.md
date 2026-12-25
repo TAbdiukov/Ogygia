@@ -7,7 +7,9 @@ native local loader returned the complete factory GulosTale JAR, a MIDI,
 a 3GP video, GIF and JPEG images, and built-in XHTML. Both the
 extensionless GulosTale name and its full JAR filename work in the
 firmware's single-slash absolute form. The loader also read both tested
-JARs in the standard `/UD/JAVA` directory.
+JARs in the standard `/UD/JAVA` directory. The F2 multipart form used the
+absolute GulosTale URI and staged the exact archive with zero Java import
+hits through the network handoff. [F2 factory JAR result](openwave-forms-l3.md#f2-factory-jar-result)
 
 See the [WMLScript file-access report](openwave-wmlscript-file-access.md)
 for local reads made from scripts.

@@ -20,7 +20,7 @@ The POST sizes are from the staged descriptor for `http://example.invalid/upload
 
 The plan estimated 2,565 seconds for preparation plus the smoke observations, so the 600-second smoke gate handed the run to the user. Preparation took 66 minutes and the accounted campaign wall time was 4 hours 31 minutes. The user's local run set wall caps of 38,400 seconds per case and 460,800 seconds overall. The completed run exceeded Task L's original 90-minute campaign target.
 
-The clean run exercised the XHTML attachment. The separate absolute JAR read confirms that the synchronous loader can return raw archive bytes. An end-to-end JAR multipart submission remains unverified. [JAR read evidence](openwave-jar-guest-save.md#static-resolver-and-raw-read-boundary)
+A separate F2 replay from this run's loaded checkpoint staged the exact factory JAR with zero hits at the monitored Java import sites. [F2 factory JAR result](#f2-factory-jar-result)
 
 ## Preparation and resume observations
 
@@ -110,6 +110,14 @@ Each invocation allows 40 minutes per case. Prior attempts still count against t
 - Each case's `results.json` records the route, NOR operations and epochs, native focus witnesses, LCD frames and submission attempts. Soft-key crops carry labels that are still unrecognized. Any observed chooser is recorded in LCD frames for entry and category transcription. Default, `a` and guest-path submissions use separate checkpoints. Once the editor returns to the form with a typed value, the runner saves that state so a cap during Submit can resume there. The path probe enters the existing `file:/UD/HTML/F0.XHTML` in an empty field, includes F3 as a plain-text control, and records native opens and whether the exact F0 bytes appear in the staged or handoff body. `SKIPPED` and `VALUE NOT CONFIRMED` identify missing prerequisites.
 - The request trace gives method code, URL, native header fields, exact body length and up to 256 body bytes in hex. `STAGED ONLY`, `NO TRACE` and `NETWORK ENTRY` identify which boundary was observed. The local F7 case reports the resolver URI and ends at a successful native resolver return or a matching `LOCAL ERROR`. The output `ledger.md` can be regenerated with `report --out`.
 - A text probe waits for the native editor to bind before it sends characters. If the editor changes after the input was queued, the probe retries once when the adapter confirms that it cancelled the whole batch before delivery. Resume retries older `NO EDITOR` and discarded-input results from their saved focus checkpoints and retains the prior attempt in the receipt. Completed control and submission observations are reused.
+
+## F2 factory JAR result
+
+The L3 replay in `ot756-f2-jar-20261225-205403-706/results.json` restored the clean campaign's `F2/loaded.ppst`. The native editor retained `file:/UD/JAVA/A5173381.JAR` exactly. The form passed that URI to the synchronous loader at `0x03F481FA`, and the guest opened the archive under `/UD/JAVA`. The loader returned 108,981 bytes with MIME `application/java-archive`. The builder used the same body handle when appending the part at `0x03F4821A`.
+
+The staged `application/vnd.wap.multipart.form-data` POST to `http://example.invalid/upload/` was 109,046 bytes. The single part used field name `f` and filename `A5173381.JAR`. The part body began at byte offset 65. The verifier compared all 108,981 part bytes with the factory archive in the external firmware image. The exact comparison passed, with SHA-256 `b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+
+The replay reached the network entry at `0x03F11044`. The archive handler `0x03EC6FC0`, descriptor handler `0x03EC6F04`, staging entry `0x03F47738`, stage validation `0x03F47B68`, continuation `0x03F47A38`, and notification `0x03B025BC` each recorded zero hits through that boundary. The separate explicit body argument at the network entry was empty. Delivery over a bearer remains unobserved. [Resolver and dispatch evidence](openwave-jar-guest-save.md#static-resolver-and-raw-read-boundary)
 
 ## Verify the factory JAR in F2
 
