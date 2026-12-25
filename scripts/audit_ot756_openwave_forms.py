@@ -81,6 +81,25 @@ CALLS = {
     0x03F57946: 0x03EC6BAC,  # Pre-queue trace
     0x03EF0CD2: 0x03F11044,  # Network submission trace
     0x03F110B0: 0x03ED54C0,  # Pass serialized headers to network code
+    0x03ED54FA: 0x03F42170,  # Queue request and explicit body handles separately
+    0x03F42744: 0x03F13374,  # Connectionless WSP Post builder
+    0x03F42792: 0x03F159D0,  # Session WSP Post builder
+    0x03F14A2E: 0x03F44448,  # Copy explicit body into Post PDU
+    0x03F1B244: 0x03ED56E8,  # Ask for the retained request's body length
+    0x03F1B314: 0x03ED56E8,  # Fill the session send buffer
+    0x03F15E4E: 0x03ED56E8,  # Offset read into transmit buffer
+    0x03ED5730: 0x03EF1F00,  # Select the request by transaction identifiers
+    0x03EF1F54: 0x03ECBA80,  # Query staged body length from request +0x14
+    0x03EF1F86: 0x03F44448,  # Copy a bounded slice of the staged body
+    0x03F480DA: 0x03ED352C,  # Store base form-data disposition
+    0x03F480E4: 0x03ED35B4,  # Store field name separately
+    0x03F481C4: 0x03ED35B4,  # Store basename separately
+    0x03EB5118: 0x03ECAD10,  # Serialize parameterized disposition
+    0x03EB5180: 0x03ECAD10,  # Serialize base disposition in the general header loop
+    0x03EF1302: 0x03EBC29C,  # First size lookup for the body member
+    0x03EF1322: 0x03EBC29C,  # Repeat the same size lookup after success
+    0x03F1F8D2: 0x03F1F4C8,  # Probe the sidecar
+    0x03F1F904: 0x03EA5FFC,  # Fall back to directory enumeration
 }
 OPCODES = {
     0x03E6E51A: bytes.fromhex("4b 21 49 03"),  # Browser pool size, 0x4b << 13
@@ -93,6 +112,16 @@ OPCODES = {
     0x03F48104: bytes.fromhex("66 28"),  # Compare f
     0x03F481E4: bytes.fromhex("00 25"),  # Empty file adds zero bytes
     0x03EEC292: bytes.fromhex("7f 2d"),  # Multipart postfield child index
+    0x03F576AE: bytes.fromhex("60 61"),  # Save body at descriptor +0x14
+    0x03F42286: bytes.fromhex("01 62"),  # Save request handle at session +0xA0
+    0x03F422A6: bytes.fromhex("c6 62"),  # Save explicit body at session +0xAC
+    0x03ED5712: bytes.fromhex("00 6a"),  # Read the retained request handle
+    0x03EF1F50: bytes.fromhex("78 69"),  # Read request +0x14
+    0x03F1B270: bytes.fromhex("0b 99 88 42 02 d2"),  # Check full PDU length against session limit
+    0x03F13396: bytes.fromhex("00 04 00 0c"),  # Narrow explicit body length to 16 bits
+    0x03F159F2: bytes.fromhex("00 04 00 0c"),  # Same explicit length conversion in session mode
+    0x03EF12E8: bytes.fromhex("00 28 21 d0"),  # Resolver requires a MIME handle
+    0x03E73498: bytes.fromhex("00 20 70 47"),  # Alternate provider returns zero
 }
 
 
