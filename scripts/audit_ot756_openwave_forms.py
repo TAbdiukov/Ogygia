@@ -50,6 +50,13 @@ STRINGS = {
     0x03FA0F7D: "Content-Disposition",
     0x03FA164E: "boundary",
     0x03FA18AD: "filename=",
+    0x03336D1D: "pxlogical..7.forcewtpsart",
+    0x03336D41: "pxlogical..7.port..0.portnbr9201",
+    0x03336E4D: "pxlogical..7.sargroupsize3",
+    0x03336E71: "pxlogical..8.forcewtpsart",
+    0x03336E95: "pxlogical..8.port..0.portnbr9201",
+    0x03336F69: "pxlogical..8.sargroupsize3",
+    0x03FA3BEC: "bearer.sms.wspcl",
     0x03FA9A60: "form-data",
     0x03FA9A6C: "--UP.Browser.Boundary",
     0x03FA9A84: "application/vnd.wap.multipart.form-data",
@@ -82,11 +89,23 @@ CALLS = {
     0x03EF0CD2: 0x03F11044,  # Network submission trace
     0x03F110B0: 0x03ED54C0,  # Pass serialized headers to network code
     0x03ED54FA: 0x03F42170,  # Queue request and explicit body handles separately
+    0x03EEC252: 0x03ED352C,  # Set the form Content-Type before choosing a bearer
+    0x03ED2E40: 0x03F3C2CC,  # Text multipart serializer
+    0x03F577E0: 0x03ED3CCC,  # Test for an existing Content-Type
+    0x03F4243C: 0x03F407E8,  # Select connection mode before building the Post PDU
+    0x03F407FA: 0x03F1F020,  # Check bearer support for connectionless mode
+    0x03F1F070: 0x03ECEC8C,  # Look up the SMS WSP connectionless property
     0x03F42744: 0x03F13374,  # Connectionless WSP Post builder
     0x03F42792: 0x03F159D0,  # Session WSP Post builder
     0x03F14A2E: 0x03F44448,  # Copy explicit body into Post PDU
     0x03F1B244: 0x03ED56E8,  # Ask for the retained request's body length
     0x03F1B314: 0x03ED56E8,  # Fill the session send buffer
+    0x03F140CC: 0x03F130D4,  # Write the outgoing Server SDU Size capability
+    0x03F13560: 0x03F13D74,  # Decode Server SDU Size from ConnectReply
+    0x03F1051C: 0x03F1B56C,  # Apply proxy SAR options
+    0x03F1B36C: 0x03F614A0,  # Segment a Post PDU that exceeds the send buffer
+    0x03F60D80: 0x03EA5E1C,  # Invoke the group refill callback
+    0x03F15DB6: 0x03ED56E8,  # Refill with a full-width body offset
     0x03F15E4E: 0x03ED56E8,  # Offset read into transmit buffer
     0x03ED5730: 0x03EF1F00,  # Select the request by transaction identifiers
     0x03EF1F54: 0x03ECBA80,  # Query staged body length from request +0x14
@@ -120,6 +139,15 @@ OPCODES = {
     0x03F1B270: bytes.fromhex("0b 99 88 42 02 d2"),  # Check full PDU length against session limit
     0x03F13396: bytes.fromhex("00 04 00 0c"),  # Narrow explicit body length to 16 bits
     0x03F159F2: bytes.fromhex("00 04 00 0c"),  # Same explicit length conversion in session mode
+    0x03F407F2: bytes.fromhex("00 68 00 28 04 d1"),  # Check cached connectionless flag
+    0x03F1F08E: bytes.fromhex("00 79 04 28 01 d0 08 28"),  # Bearer class 4 or 8
+    0x03FBF858: bytes.fromhex("00 b8 04 00 00 b8 04 00"),  # Default client and server SDU sizes
+    0x03F13564: bytes.fromhex("60 60"),  # Store the peer-advertised server receive limit
+    0x03F5FDA8: bytes.fromhex("aa 05 00 00"),  # Default send buffer, 1450
+    0x03F1B27C: bytes.fromhex("0e 98 01 7a 00 29 05 d1"),  # Skip single-buffer limit with SAR
+    0x03F15E1A: bytes.fromhex("1b 04 1b 0c"),  # Narrow append offset to 16 bits
+    0x03F1B46C: bytes.fromhex("02 20 00 00"),  # WTP size rejection code
+    0x03F41510: bytes.fromhex("a0 28 01 d1 0b 25"),  # Map size event to browser reason 11
     0x03EF12E8: bytes.fromhex("00 28 21 d0"),  # Resolver requires a MIME handle
     0x03E73498: bytes.fromhex("00 20 70 47"),  # Alternate provider returns zero
 }
@@ -236,7 +264,7 @@ def main(argv=None):
         argv[0] = "plan"
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("audit", help="Verify the Task K ROM anchors (also the default)")
+    commands.add_parser("audit", help="Verify the Openwave form and transport ROM anchors (also the default)")
     fixtures = commands.add_parser("fixtures", help="Verify or copy the authored fixture bundle")
     fixtures.add_argument("--out", type=Path, default=FIXTURES)
     plan = commands.add_parser("plan", help="Print the L3 cases and cost without guest execution")
