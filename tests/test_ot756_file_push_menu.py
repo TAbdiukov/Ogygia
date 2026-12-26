@@ -130,6 +130,7 @@ def test_file_action_coexists_with_serial_submenus_and_restores_root_focus(ui):
 def test_right_arrow_on_file_leaf_never_opens_the_chooser(ui, monkeypatch):
     monkeypatch.setattr(host_actions, 'choose_phone_file', lambda: pytest.fail('Right arrow selected a leaf action'))
     click(ui, ui.menu_tabs['interfaces'])
+    assert tuple(ui.interface_items) == (('', 'send_file'),)
     post(ui, ui.pg.KEYDOWN, key=ui.pg.K_RIGHT)
     assert ui.pump()
-    assert ui.menu_group == 'help' and ui.take_action() is None
+    assert ui.menu_group == 'internet' and ui.take_action() is None

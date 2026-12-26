@@ -22,7 +22,7 @@ def test_selected_path_reaches_backend_and_receipt_reaches_notice(
     ui.take_file_path = lambda: selected
     services = []
     class Transfer:
-        def __init__(self, owner):
+        def __init__(self, owner, *, document_import):
             assert owner is machine
             self.last_result = None
             self.requested, self.polled, self.closed = [], [], False
@@ -44,7 +44,7 @@ def test_selected_path_reaches_backend_and_receipt_reaches_notice(
                                         error='Phone storage is full')
             return result
         def close(self): self.closed = True
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
     transfer, = services
     assert adopted is machine and result == 'window_closed' and status == 0
@@ -74,7 +74,7 @@ def test_cancel_action_publishes_a_queued_receipt_and_leaves_the_phone_running(m
         busy = True
         progress = dict(filename=selected.name, stage='waiting', active=True, can_cancel=True)
 
-        def __init__(self, owner): assert owner is machine
+        def __init__(self, owner, *, document_import): assert owner is machine
         def request(self, path): assert path == selected
         def after_run(self, result): return result
         def close(self): pass
@@ -85,7 +85,7 @@ def test_cancel_action_publishes_a_queued_receipt_and_leaves_the_phone_running(m
             self.progress = dict(self.progress, stage='cancelled', active=False, can_cancel=False)
             return True
 
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     _, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
     assert result == 'window_closed' and status == 0 and calls == [('old', 1)]*3
     assert ui.notices.count(receipt['detail']) == 1 and report['file_transfers'] == [receipt]
@@ -103,11 +103,11 @@ def test_transfer_owner_retires_only_after_successful_replacement(monkeypatch, t
         last_result = None
         busy = True
         progress = dict(filename='Photo.jpg', size=100, stage='waiting', active=True)
-        def __init__(self, owner): assert owner is machine
+        def __init__(self, owner, *, document_import): assert owner is machine
         def request(self, path): events.append('request')
         def after_run(self, result): events.append('poll'); return result
         def close(self): events.append('close')
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     if failed:
         def reset(**kwargs): raise ValueError('Reset failed')
     else:
@@ -132,9 +132,9 @@ def test_paused_work_budget_refuses_transfer_without_stranding_a_request(monkeyp
         monkeypatch, tmp_path, [None, 'send_file_requested', None])
     paths = []
     ui.take_file_path = lambda: paths.append('consumed') or tmp_path/'Photo.jpg'
-    def forbidden(owner):
+    def forbidden(owner, *, document_import):
         pytest.fail('Paused phone created a transfer that cannot execute')
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', forbidden)
+    monkeypatch.setattr(session, 'NativeFileTransfer', forbidden)
     _, result, status, _ = session.run_windowed(machine, settings, max_quanta=1)
     assert result == 'budget_exhausted' and status == 2 and calls == [('old', 1)]
     assert paths == ['consumed'] and any('emulation is stopped' in notice for notice in ui.notices)
@@ -151,7 +151,7 @@ def test_later_observer_receipts_keep_identity_and_wait_for_install_persistence(
     receipts, services = [queued, accepted, persisted], []
     class Transfer:
         last_result = None
-        def __init__(self, owner): services.append(self)
+        def __init__(self, owner, *, document_import): services.append(self)
         def request(self, path): pass
         @property
         def busy(self): return self.last_result is None or not self.last_result['persistence_confirmed']
@@ -171,7 +171,7 @@ def test_later_observer_receipts_keep_identity_and_wait_for_install_persistence(
     machine.run = run
     notices = []
     ui.set_notice = lambda text, **kwargs: notices.append((len(calls), text))
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     _, _, status, report = session.run_windowed(machine, settings, max_quanta=0)
     assert status == 0 and calls == [('old', 1)]*3
     assert all(actual is expected for actual, expected in zip(report['file_transfers'], receipts))
@@ -191,7 +191,7 @@ def test_validation_error_card_survives_idle_old_service_progress(monkeypatch, t
     class Transfer:
         last_result = None
         busy = False
-        def __init__(self, owner): pass
+        def __init__(self, owner, *, document_import): pass
         def request(self, path):
             if path == bad: raise ValueError('Unsupported Java manifest profile')
             self.busy = True
@@ -204,7 +204,7 @@ def test_validation_error_card_survives_idle_old_service_progress(monkeypatch, t
                 self.busy = False
             return result
         def close(self): pass
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     _, _, status, report = session.run_windowed(machine, settings, max_quanta=0)
     assert status == 0 and calls == [('old', 1)]*3 and not report['errors']
     assert len(report['file_transfers']) == 1
@@ -222,13 +222,13 @@ def test_busy_installation_choice_keeps_original_progress_and_native_work(monkey
         last_result = None
         busy = False
         progress = dict(filename='Actraiser.JAR', size=97609, stage='installing', active=True)
-        def __init__(self, owner): pass
+        def __init__(self, owner, *, document_import): pass
         def request(self, path):
             if self.busy: raise ValueError('Wait for the current file transfer to finish')
             self.busy = True
         def after_run(self, result): return result
         def close(self): pass
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     _, _, status, _ = session.run_windowed(machine, settings, max_quanta=0)
     assert status == 0 and calls == [('old', 1)]*3
     assert all(row['filename'] == 'Actraiser.JAR' and row['stage'] == 'installing' for row in ui.transfers)
@@ -245,7 +245,7 @@ def test_busy_transfer_stop_has_reset_advice_without_extra_native_work(monkeypat
         last_result = None
         busy = True
         progress = dict(filename='Photo.jpg', size=100, stage='cleanup', accepted=100, active=True)
-        def __init__(self, owner): pass
+        def __init__(self, owner, *, document_import): pass
         def request(self, path): pass
         def after_run(self, result): return result
         def close(self): pass
@@ -256,7 +256,7 @@ def test_busy_transfer_stop_has_reset_advice_without_extra_native_work(monkeypat
         machine.run = run
     elif stop == 'power-off':
         machine.run = lambda count: calls.append(('old', count)) or 'POWER_OFF'
-    monkeypatch.setattr(file_transfer, 'NativeFileTransfer', Transfer)
+    monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
     session.run_windowed(machine, settings, max_quanta=1 if stop == 'budget' else 0)
     assert calls == [('old', 1)]
     assert ui.transfers[-1]['stage'] == 'error' and ui.transfers[-1]['active'] is False
