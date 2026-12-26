@@ -24,6 +24,10 @@ language instructions, peripheral support and known limits. Shared features
 do not imply equal compatibility or performance. Local test SIMs and virtual
 board inputs provide no cellular service or claim of physical accuracy.
 
+WAP browsing is available on the OT-756 through a WAP 1.x gateway. WAP
+browsing is currently unsupported on the LG W5200, OT-715 and OT-208.
+[OT-756 Internet setup](docs/devices/alcatel-ot756/README.md#internet)
+
 ## Quick start
 
 Keep the packaged directory together, then launch with an external image.

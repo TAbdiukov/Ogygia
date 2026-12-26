@@ -42,6 +42,8 @@ the tasks, queues, display updates and key callbacks.
   DMA transmit remains diagnostic.
   [Wired AT and raw UARTs](serial-interfaces.md)
 
+WAP browsing is currently unsupported on the OT-208 in Ogygia.
+
 ## Run and configuration
 
 Point the launcher at a supported external image. It identifies the locked

@@ -77,9 +77,16 @@ def test_larger_heap_hack_starts_unchecked_and_requests_a_live_change(window):
     assert ui.take_action() == 'enable_java_heap_requested'
 
 
-def test_document_import_is_checked_under_experimental_and_uses_live_actions(window):
+def test_document_import_is_checked_under_hacks_and_uses_live_actions(window, monkeypatch):
     ui, pg = window, window.pg
-    assert ui.spec.hack_heading == 'Experimental'
+    rendered = []
+    original = ui.small.render
+
+    def observe(text, *args, **kwargs):
+        rendered.append(text)
+        return original(text, *args, **kwargs)
+
+    monkeypatch.setattr(ui.small, 'render', observe)
     assert ui.hack_enabled['document_import'] is True
     for enabled, action in ((True, 'disable_document_import_requested'),
                             (False, 'enable_document_import_requested')):
@@ -87,6 +94,8 @@ def test_document_import_is_checked_under_experimental_and_uses_live_actions(win
         post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
         rect = ui.hack_items['document_import']
         assert ui.hack_heading_rect.bottom <= rect.top and ui.menu_rect.contains(rect)
+        assert {'Hacks', 'Fast NOR', 'Larger Java heap', 'HTML document import'} <= set(rendered)
+        assert 'Restarts phone. Keeps saved data.' not in rendered
         post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
         post(ui, pg.MOUSEBUTTONUP, button=1, pos=rect.center)
         assert ui.take_action() == action and ui.restart_requested is None

@@ -140,9 +140,18 @@ def test_live_gateway_switch_keeps_old_socket_on_failure_and_replaces_it_on_succ
         live.ingress.append((route, b'old reply'))
         original = live.socket
         destination = socket.AF_INET, new.getsockname()
+        preferences = tmp_path / 'wap-gateway.json'
+        wap_udp.save_gateway_preferences(preferences, f'127.0.0.1:{old.getsockname()[1]}', False)
+        saved = preferences.read_bytes()
 
         def rejected(_address):
             raise OSError('Controlled socket error')
+
+        def save_rejected(_temporary, _path):
+            raise OSError('Controlled preference error')
+
+        def persist():
+            wap_udp.save_gateway_preferences(preferences, f'127.0.0.1:{new.getsockname()[1]}', False)
 
         try:
             with monkeypatch.context() as patch:
@@ -152,8 +161,18 @@ def test_live_gateway_switch_keeps_old_socket_on_failure_and_replaces_it_on_succ
             assert live.socket is original and live.socket.getpeername() == old.getsockname()
             assert list(live.ingress) == [(route, b'old reply')]
 
-            live.set_gateway(destination)
+            with monkeypatch.context() as patch:
+                patch.setattr(wap_udp, 'replace_storage_file', save_rejected)
+                with pytest.raises(OSError, match='Controlled preference error'):
+                    live.set_gateway(destination, persist=persist)
+            assert live.socket is original and live.socket.getpeername() == old.getsockname()
+            assert list(live.ingress) == [(route, b'old reply')]
+            assert preferences.read_bytes() == saved
+            assert not list(tmp_path.glob('*.tmp'))
+
+            live.set_gateway(destination, persist=persist)
             assert original.fileno() == -1 and live.socket.getpeername() == new.getsockname()
+            assert wap_udp.load_gateway_preferences(preferences) == (f'127.0.0.1:{new.getsockname()[1]}', False)
             assert live.route is None and list(live.ingress) == [(route, None)]
             live.set_gateway((socket.AF_INET, old.getsockname()))
             live.set_gateway(destination)

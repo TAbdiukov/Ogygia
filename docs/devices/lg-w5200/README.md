@@ -16,6 +16,8 @@ menu and game coverage are outside the validated scope. Physical clock, LCD
 intensity and sound-chip accuracy remain limited. Current limitations and
 recorded checks are listed below; discovery notes preserve earlier evidence.
 
+WAP browsing is currently unsupported on the LG W5200 in Ogygia.
+
 ## Run and configuration
 
 Keep a packaged directory together and provide your own firmware. The examples

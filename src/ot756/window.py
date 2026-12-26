@@ -102,7 +102,6 @@ OT756_WINDOW = PhoneWindowSpec(
     internet_supported=True,
     file_transfer_supported=True,
     startup_optimizations=True,
-    hack_heading='Experimental',
     hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
                                  'enable_fast_nor_requested', 'disable_fast_nor_requested'),
                   PhoneHackOption('large_java_heap', 'Larger Java heap',

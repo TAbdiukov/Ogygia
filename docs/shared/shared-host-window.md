@@ -316,9 +316,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   the cable and reboot button above the connection choices. Off, Console, Command line
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
-- **Internet** is a shared menu for models with a browser transport. The OT-756
-  provides **Enable Internet** and **Disable Internet**, plus **WAP gateway…**
-  to set the UDP destination and probe it before saving.
+- **Internet** is available on the OT-756. **WAP gateway…** probes and saves
+  the UDP destination across Ogygia restarts. Each new window starts with
+  Internet disabled.
   [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet)
 - **Screen** previews and applies the shared LCD palettes. This tab appears on
   phones with monochrome LCDs, immediately before **Help**.

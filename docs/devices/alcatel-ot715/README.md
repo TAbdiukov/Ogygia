@@ -15,6 +15,8 @@ validation. Complete handset/game fidelity, cellular service and optical IrDA
 remain outside coverage. Historical stopped boundaries and timings are separated
 in the [evidence catalog](EVIDENCE.md).
 
+WAP browsing is currently unsupported on the OT-715 in Ogygia.
+
 ## Run and configuration
 
 Keep a packaged directory together and supply your own external image:

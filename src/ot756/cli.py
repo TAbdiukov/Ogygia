@@ -113,8 +113,9 @@ def tree_identity():
 
 
 def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False, validation=False,
-                   preferences=None):
-    inputs = [Path(path) for path in (firmware, nvram, config, host_config, preferences) if path is not None]
+                   preferences=None, gateway_preferences=None):
+    inputs = [Path(path) for path in (firmware, nvram, config, host_config, preferences, gateway_preferences)
+              if path is not None]
     generated = [output / name for name in ('trace.jsonl', 'summary.json', 'run-manifest.json', 'audio.wav')]
     if capture:
         generated.append(output / 'lcd.png')
@@ -186,9 +187,10 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         output = Path(args.output)
         nvram = Path(args.nvram) if args.nvram else output / 'ot756.nv'
         preferences = None if diagnostic_profile or observer_factory is not None else startup_settings.preference_path()
+        gateway_preferences = None if args.headless or diagnostic_profile else wap_udp.gateway_preference_path()
         validate_paths(args.firmware, output, nvram, args.config, args.host_config,
                        capture=args.lcd_capture, validation=observer_factory is not None,
-                       preferences=preferences)
+                       preferences=preferences, gateway_preferences=gateway_preferences)
         # Validate image and profile before creating output or touching storage.
         from .firmware import load_ot756
         image = load_ot756(args.firmware)
@@ -242,12 +244,12 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 from .session import run_windowed
                 machine, result, status, host_window = run_windowed(machine, settings,
                     max_quanta=max_quanta,
-                    protected_inputs=(args.config, args.host_config, preferences),
+                    protected_inputs=(args.config, args.host_config, preferences, gateway_preferences),
                     startup_preferences=preferences, startup_mode=startup_mode,
                     interfaces=interfaces, interface_requests=requests,
                     document_import=args.experimental_document_import,
-                    wap_gateway=args.wap_udp_adapter or wap_udp.LOOPBACK_RECEIVER,
-                    allow_nonloopback_wap=args.allow_nonloopback)
+                    wap_gateway=args.wap_udp_adapter, allow_nonloopback_wap=args.allow_nonloopback,
+                    wap_gateway_preferences=gateway_preferences)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)

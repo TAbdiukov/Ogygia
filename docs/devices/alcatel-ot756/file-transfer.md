@@ -85,7 +85,7 @@ the transfer API used by the headless audit. The L3 XHTML validation
 preserved all 108,981 bytes of the GulosTale archive after cold NOR reopen.
 [GulosTale comparison](openwave-jar-guest-save.md#gulostale-cold-nor-comparison).
 
-Uncheck **Emulation → Experimental → HTML document import** to disable
+Uncheck **Emulation → Hacks → HTML document import** to disable
 new document transfers for the current session. In Ogygia Dashboard, set
 **Launch settings → HTML import (experimental)** to **Off** and save it for
 future launches of that firmware entry. Standalone launches can pass

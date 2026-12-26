@@ -226,13 +226,15 @@ its numeric IP address and UDP port. Select **Allow non-loopback gateway**
 if needed. Choose **Probe** to send one WTP Invoke with WSP Connect from a
 temporary UDP socket. A matching, complete ConnectReply confirms that the
 gateway answered the handshake. Ogygia acknowledges the reply and sends
-Disconnect. A timeout leaves the cause unknown. Choose **Save** to apply
-the current fields. If Internet was already enabled, reopen the page to
-start a session at the new address.
+Disconnect. A timeout leaves the cause unknown. Choose **Save** to remember
+the endpoint and the non-loopback setting across Ogygia restarts. If Internet
+was already enabled, reopen the page to start a session at the new address.
+Each new window starts with Internet disabled.
 
-Use `--wap-udp-adapter IP:PORT` to set the launch default. Add
-`--allow-nonloopback` for a gateway outside loopback. Headless mode with
-the adapter flag opens the connection at startup.
+Use `--wap-udp-adapter IP:PORT` to override the saved gateway for one
+launch. Add `--allow-nonloopback` for a gateway outside loopback. Headless
+mode uses the command-line setting and opens the connection at startup
+when the adapter flag is present.
 
 The Python browsing gateway forwards GET, supports redirects and negotiates
 up to 4,093 bytes per WSP reply in a single loopback datagram. It preserves

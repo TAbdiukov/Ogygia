@@ -4,13 +4,18 @@ from argparse import Namespace
 from collections import deque
 from ipaddress import ip_address
 import json
+import os
 from pathlib import Path
 import socket
+from tempfile import NamedTemporaryFile
 from time import monotonic
 from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
+
+from phoneemu.artifacts import user_data_root
+from .flash import replace_storage_file
 
 
 STATUS = 0x03E7BA88
@@ -36,7 +41,7 @@ CALLERS = {
 def add_arguments(parser):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--wap-udp-adapter', metavar='IP:PORT',
-                      help='Select the WAP UDP gateway (headless runs connect at startup)')
+                      help='Override the saved WAP UDP gateway (headless runs connect at startup)')
     mode.add_argument('--wap-udp-replay', type=Path, metavar='JSONL',
                       help='Replay captured WDP ingress by absolute epoch without a socket')
     parser.add_argument('--wap-udp-trace', type=Path, metavar='JSONL',
@@ -67,6 +72,39 @@ def endpoint(value, allow_nonloopback=False, *,
     if not allow_nonloopback and not (mapped or address).is_loopback:
         raise ValueError(nonloopback_error)
     return (socket.AF_INET if address.version == 4 else socket.AF_INET6), (str(address), number)
+
+
+def gateway_preference_path():
+    return user_data_root() / 'alcatel-ot756' / 'wap-gateway.json'
+
+
+def load_gateway_preferences(path):
+    try:
+        settings = json.loads(path.read_text(encoding='utf8'))
+    except FileNotFoundError:
+        return LOOPBACK_RECEIVER, False
+    if (not isinstance(settings, dict) or not isinstance(settings.get('gateway'), str)
+            or type(settings.get('allow_nonloopback')) is not bool):
+        raise ValueError('Invalid WAP gateway preferences')
+    gateway, allow_nonloopback = settings['gateway'], settings['allow_nonloopback']
+    endpoint(gateway, allow_nonloopback)
+    return gateway, allow_nonloopback
+
+
+def save_gateway_preferences(path, gateway, allow_nonloopback):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile(mode='w', encoding='utf8', dir=path.parent,
+                                prefix=path.name + '.', suffix='.tmp', delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(dict(gateway=gateway, allow_nonloopback=allow_nonloopback), stream, indent=2)
+            stream.write('\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        replace_storage_file(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _connect_udp(address):
@@ -229,13 +267,20 @@ class WapUdp:
                 self.ingress.append((self.route, None))
                 self.route = None
 
-    def set_gateway(self, address):
-        if address != self.address:
-            if self.socket is not None:
-                replacement = _connect_udp(address)
-                self.set_live_enabled(False)
-                self.socket = replacement
-            self.address = address
+    def set_gateway(self, address, *, persist=None):
+        """Prepare the replacement before saving and switching a live socket."""
+        replacement = _connect_udp(address) if self.socket is not None and address != self.address else None
+        try:
+            if persist is not None:
+                persist()
+        except BaseException:
+            if replacement is not None:
+                replacement.close()
+            raise
+        if replacement is not None:
+            self.set_live_enabled(False)
+            self.socket = replacement
+        self.address = address
 
     def attach(self, machine):
         if self.machine is not None or machine._wap_udp is not None:

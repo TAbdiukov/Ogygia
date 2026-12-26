@@ -48,7 +48,10 @@ def launch(monkeypatch, tmp_path):
 
     def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
                interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE,
-               document_import=False, wap_gateway=None, allow_nonloopback_wap=False):
+               document_import=False, wap_gateway=None, allow_nonloopback_wap=False,
+               wap_gateway_preferences=None):
+        assert wap_gateway_preferences == record.gateway_preferences
+        assert wap_gateway_preferences in protected_inputs
         record.window_budgets.append(max_quanta)
         record.document_import.append(document_import)
         record.wap_gateways.append((wap_gateway, allow_nonloopback_wap))
@@ -61,7 +64,9 @@ def launch(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, 'OT756Machine', Machine)
     monkeypatch.setattr(session, 'run_windowed', window)
     record.preferences = tmp_path / 'startup.json'
+    record.gateway_preferences = tmp_path / 'wap-gateway.json'
     monkeypatch.setattr(startup_settings, 'preference_path', lambda: record.preferences)
+    monkeypatch.setattr(cli.wap_udp, 'gateway_preference_path', lambda: record.gateway_preferences)
     monkeypatch.setattr(startup_settings, 'arm', lambda machine, options: record.startup.append(options))
     record.arguments = [str(firmware), '--output', str(output)]
     record.output = output
@@ -136,6 +141,15 @@ def test_window_gateway_option_configures_the_toggle_without_starting_a_socket(l
     assert not launch.machines
     assert cli.main(launch.arguments + options + ['--allow-nonloopback']) == 0
     assert launch.wap_gateways == [('192.0.2.5:9201', True)]
+
+
+def test_headless_launch_ignores_window_gateway_preferences(launch, monkeypatch):
+    def unexpected_gateway_access(*_args):
+        pytest.fail('Headless launch accessed the desktop WAP gateway preference')
+
+    monkeypatch.setattr(cli.wap_udp, 'gateway_preference_path', unexpected_gateway_access)
+    monkeypatch.setattr(cli.wap_udp, 'WapUdp', unexpected_gateway_access)
+    assert cli.main(launch.arguments + ['--headless']) == 2
 
 
 @pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
@@ -233,7 +247,10 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
     ui.after_run = lambda result: result
     ui.text_input = SimpleNamespace(snapshot=lambda: {'active': False, 'pending': 0})
     ui.set_savestates = lambda states: None
-    ui.configure_internet_gateway = lambda *args, **callbacks: vars(ui).update(callbacks)
+    def configure_gateway(*settings, **callbacks):
+        vars(ui).update(gateway=settings, **callbacks)
+
+    ui.configure_internet_gateway = configure_gateway
     ui.set_status = ui.statuses.append
     ui.set_notice = lambda text, **kwargs: ui.notices.append(text)
     ui.set_file_transfer = ui.transfers.append
@@ -321,9 +338,10 @@ def test_window_gateway_edits_preserve_enable_state_and_survive_reset(monkeypatc
         def __init__(self, address):
             self.address = address
 
-        def set_gateway(self, address):
+        def set_gateway(self, address, *, persist):
             if address[1][1] == 9221:
                 raise OSError('Controlled socket error')
+            persist()
             self.address = address
             switched.append(address[1])
 
@@ -336,11 +354,65 @@ def test_window_gateway_edits_preserve_enable_state_and_survive_reset(monkeypatc
 
     monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
     monkeypatch.setattr(session, 'GatewayProbe', lambda address: probes.append(address[1]))
-    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0)
+    preferences = tmp_path / 'wap-gateway.json'
+    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0,
+                                                     wap_gateway_preferences=preferences)
     assert adopted is replacement and result == 'window_closed' and status == 0
     assert opened == [(machine, '127.0.0.1:9218', False), (replacement, '127.0.0.1:9220', False)]
     assert enabled == [True, False, True]
     assert probes == [('127.0.0.1', 9219)] and switched == [('127.0.0.1', 9220)]
+    assert session.load_gateway_preferences(preferences) == ('127.0.0.1:9220', False)
+
+
+def test_saved_gateway_survives_new_windows_and_command_line_override(monkeypatch, tmp_path):
+    preferences = tmp_path / 'wap-gateway.json'
+    opened = []
+
+    def open_transport(_machine, gateway, allow_nonloopback):
+        opened.append((gateway, allow_nonloopback))
+        return SimpleNamespace(socket=object(), close=lambda: None)
+
+    def save_from_editor():
+        assert ui.gateway == ('127.0.0.1', 9201, False)
+        assert ui.apply('2001:db8::1', 9218, True) == ('2001:db8::1', 9218, True)
+        assert not opened
+        yield 'internet_toggle_requested'
+
+    monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
+    machine, _, ui, _, settings = window_fixture(monkeypatch, tmp_path, save_from_editor())
+    first_enabled = []
+    ui.set_internet_enabled = first_enabled.append
+    session.run_windowed(machine, settings, max_quanta=0, wap_gateway_preferences=preferences)
+    assert opened == [('[2001:db8::1]:9218', True)] and first_enabled == [True]
+    opened.clear()
+    assert json.loads(preferences.read_text(encoding='utf8')) == {
+        'gateway': '[2001:db8::1]:9218', 'allow_nonloopback': True,
+    }
+
+    machine, _, ui, _, settings = window_fixture(monkeypatch, tmp_path, [])
+    session.run_windowed(machine, settings, max_quanta=0, wap_gateway_preferences=preferences,
+                         wap_gateway='127.0.0.1:9220')
+    assert ui.gateway == ('127.0.0.1', 9220, False) and not opened
+
+    def enable_from_new_window():
+        assert ui.gateway == ('2001:db8::1', 9218, True) and not opened
+        yield 'internet_toggle_requested'
+
+    machine, _, ui, _, settings = window_fixture(monkeypatch, tmp_path, enable_from_new_window())
+    enabled = []
+    ui.set_internet_enabled = enabled.append
+    session.run_windowed(machine, settings, max_quanta=0, wap_gateway_preferences=preferences)
+    assert opened == [('[2001:db8::1]:9218', True)] and enabled == [True]
+
+
+def test_invalid_saved_gateway_falls_back_to_loopback(monkeypatch, tmp_path):
+    preferences = tmp_path / 'wap-gateway.json'
+    preferences.write_text('{"gateway":"192.0.2.5:9201","allow_nonloopback":false}', encoding='utf8')
+    machine, _, ui, _, settings = window_fixture(monkeypatch, tmp_path, [])
+    _, _, status, _ = session.run_windowed(machine, settings, max_quanta=0,
+                                          wap_gateway_preferences=preferences)
+    assert status == 0 and ui.gateway == ('127.0.0.1', 9201, False)
+    assert any('Could not load saved WAP gateway' in notice for notice in ui.notices)
 
 
 def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monkeypatch, tmp_path):

@@ -2443,7 +2443,7 @@ WML, WMLC and WMLSC require separate observations.
 
 The experimental bridge is enabled by default. Select **All files** in
 **Interfacing → Send file to phone…** to choose one of the four document
-suffixes. The current session can disable it in **Emulation → Experimental →
+suffixes. The current session can disable it in **Emulation → Hacks →
 HTML document import**. Ogygia Dashboard stores the launch override under
 **Launch settings → HTML import (experimental)**. The standalone CLI
 override is `--no-experimental-document-import`.

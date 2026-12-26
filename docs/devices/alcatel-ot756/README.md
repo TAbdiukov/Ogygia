@@ -112,6 +112,9 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   Java closed to give the next JBlend launch a 4 MiB buffer. It is also available
   in Dashboard launch settings and as `--large-java-heap`.
   [Memory map and validation](memory.md#optional-larger-java-heap)
+- **Emulation → Hacks → HTML document import** starts checked. Toggle it
+  to control new document transfers while the phone is running.
+  [HTML document import](file-transfer.md#experimental-html-documents)
 - **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an
   exclusive peripheral, and UART 1 requires its native initialization.
@@ -141,25 +144,26 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 ### Internet
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data
-interface to a WAP 1.x gateway. The default is `127.0.0.1:9201`. In
-**Internet → WAP gateway…**, enter a numeric IP address and UDP port.
+interface to a WAP 1.x gateway. The initial gateway is `127.0.0.1:9201`.
+In **Internet → WAP gateway…**, enter a numeric IP address and UDP port.
 For a gateway outside loopback, select **Allow non-loopback gateway**.
 Choose **Probe** to check for a WAP ConnectReply on a separate UDP socket,
-then choose **Save** to use the endpoint. The probe has a three-second
-timeout and checks the WAP handshake. Open a URL in the phone's native
-browser to test browsing.
+then choose **Save** to remember the endpoint and its non-loopback setting
+across Ogygia restarts. The probe has a three-second timeout. Open a URL in
+the phone's native browser to test browsing.
 
 The Internet toggle starts off in each new window. **Disable Internet**
 closes the socket. Saving a different gateway while Internet is enabled
 switches the UDP socket and signals link loss to the browser. Reopen the
-page to connect through the new gateway.
-A menu selection lasts for the current window, including reboots and
-save-state loads. While enabled, those operations start a fresh gateway
-connection and trace file. Use `--wap-udp-adapter IP:PORT` to set the
-launch default, with `--allow-nonloopback` for an address outside
-loopback. The browsing gateway in this repository fetches WML, XHTML
-and other supported content from the HTTP(S) origins selected when it
-starts. [Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
+page to connect through the new gateway. Rebooting the emulated phone or
+loading a save state starts a fresh gateway connection and trace file if
+Internet is enabled.
+
+Use `--wap-udp-adapter IP:PORT` to override the saved gateway for one
+launch, with `--allow-nonloopback` for an address outside loopback.
+The browsing gateway in this repository fetches WML, XHTML and other
+supported content from the HTTP(S) origins selected when it starts.
+[Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
 
 ### Local file access
 

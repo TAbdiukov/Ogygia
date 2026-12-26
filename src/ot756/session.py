@@ -10,7 +10,8 @@ from phoneemu.savestates import SlotStore
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
 from .window import DOCUMENT_IMPORT_ACTIONS, FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
-from .wap_udp import LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint
+from .wap_udp import (LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint,
+                      load_gateway_preferences, save_gateway_preferences)
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -80,7 +81,7 @@ def _transfer_notice(receipt):
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
                  startup_mode=startup_settings.DEFAULT_MODE, document_import=DOCUMENT_IMPORT_DEFAULT,
-                 wap_gateway=LOOPBACK_RECEIVER, allow_nonloopback_wap=False):
+                 wap_gateway=None, allow_nonloopback_wap=False, wap_gateway_preferences=None):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -134,11 +135,19 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     def apply_gateway(host, port, allow_nonloopback):
         nonlocal wap_gateway, allow_nonloopback_wap
         address = gateway_address(host, port, allow_nonloopback)
-        switched = internet is not None and internet.socket is not None and address != internet.address
-        if internet is not None:
-            internet.set_gateway(address)
         host, port = address[1]
-        wap_gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+        gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+
+        def persist():
+            if wap_gateway_preferences is not None:
+                save_gateway_preferences(wap_gateway_preferences, gateway, allow_nonloopback)
+
+        switched = internet is not None and internet.socket is not None and address != internet.address
+        if internet is None:
+            persist()
+        else:
+            internet.set_gateway(address, persist=persist)
+        wap_gateway = gateway
         allow_nonloopback_wap = allow_nonloopback
         if switched:
             ui.set_notice(f'WAP gateway switched to {wap_gateway}. Reopen the page to connect.')
@@ -202,6 +211,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             pass  # A presentation error must preserve the original stop reason.
 
     try:
+        if wap_gateway is None:
+            wap_gateway = LOOPBACK_RECEIVER
+            if wap_gateway_preferences is not None:
+                try:
+                    wap_gateway, allow_nonloopback_wap = load_gateway_preferences(wap_gateway_preferences)
+                except (OSError, ValueError) as error:
+                    ui.set_notice(f'Could not load saved WAP gateway. Using {wap_gateway}. {error}')
         _, (gateway_host, gateway_port) = endpoint(wap_gateway, allow_nonloopback_wap)
         ui.configure_internet_gateway(gateway_host, gateway_port, allow_nonloopback_wap,
                                       apply=apply_gateway, probe=probe_gateway)
