@@ -39,6 +39,45 @@ below stay the same across host addresses. Kannel sends them directly to
 the local origin through the configured HTTP proxy. No public DNS entry
 for `wap-origin.test` is needed.
 
+## Develop without Docker
+
+Run the HTTP origin and customer browser from the repository root using
+Python 3.11 or newer. These commands use the standard library. Run the
+first two in separate PowerShell terminals. Both use the same evidence
+directory.
+
+```powershell
+python -u examples/ot756-wap-lab/upload.py serve --fixtures fixtures/openwave-forms --evidence captures/ot756-wap-lab
+python -u examples/ot756-wap-lab/library.py --evidence captures/ot756-wap-lab
+```
+
+Open `http://127.0.0.1:8080/upload.xhtml` to test the form and
+`http://127.0.0.1:8081/` to browse customers. For the native development
+servers, Ctrl+C stops each foreground command. This workflow exercises
+HTTP and storage directly. A live WAP test still needs the gateway and
+packet-data bearer.
+
+## Pre-upload the sample fixtures
+
+From the repository root, run the seeder against the running HTTP origin.
+It sends each original XHTML fixture as a multipart attachment and prints
+the capture ID returned by the server. Repeating the command creates new
+upload events. Search for `Ogygia-Fixture-Seed` in the customer browser to
+find the files and their HTTP metadata.
+
+```powershell
+python examples/ot756-wap-lab/upload.py seed --fixtures fixtures/openwave-forms
+```
+
+Append `F0.XHTML` to seed only that attachment. You can also run the seeder
+inside the Compose origin. From the lab directory, this starts the stack
+and uploads F0. Port overrides let it run alongside the native development
+servers. Browse the Compose customer UI at `http://127.0.0.1:8083/`.
+
+```powershell
+$env:WAP_HTTP_PORT = '8082'; $env:WAP_LIBRARY_PORT = '8083'; docker compose up --build --wait; if ($LASTEXITCODE -eq 0) { docker compose exec -T origin python /lab/upload.py seed --fixtures /fixtures F0.XHTML }
+```
+
 ## Upload and browse files
 
 Open `http://wap-origin.test:8080/FHUB.XHTML` on the handset for the

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import socket
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from form_parts import WAP_FORM, http_parts, wap_parts
@@ -257,6 +258,35 @@ def verify(capture):
     return 0 if checks["passed"] else 2
 
 
+def seed_fixtures(origin, fixtures, names):
+    known = tuple(dict.fromkeys(fixture for fixture, _ in PAGES.values()))
+    names = names or known
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        raise ValueError(f"Unknown XHTML fixture names: {', '.join(unknown)}")
+
+    url = origin.rstrip("/") + "/upload"
+    for name in dict.fromkeys(names):
+        boundary = uuid4().hex
+        media = "text/html" if name == "F5.XHTML" else "application/xhtml+xml"
+        preamble = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="f"; filename="{name}"\r\n'
+            f"Content-Type: {media}\r\n\r\n"
+        ).encode("ascii")
+        body = preamble + (fixtures / name).read_bytes() + f"\r\n--{boundary}--\r\n".encode("ascii")
+        request = Request(url, body, {
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "User-Agent": "Ogygia-Fixture-Seed/1.0",
+            "X-Ogygia-Fixture": name,
+        })
+        with urlopen(request, timeout=10) as reply:
+            result = reply.read(256).decode("ascii").strip()
+        if not result.startswith("STORED "):
+            raise ValueError(f"{name} was not stored: {result}")
+        print(f"{name} {result}", flush=True)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -268,14 +298,22 @@ def main():
     origin.add_argument("--trusted-proxy", help="Only trust Kannel client IP headers from this host or address")
     verifier = commands.add_parser("verify")
     verifier.add_argument("capture", type=Path)
+    seeder = commands.add_parser("seed", help="POST the original XHTML fixtures as attachments")
+    seeder.add_argument("--origin", default="http://127.0.0.1:8080")
+    seeder.add_argument("--fixtures", type=Path, required=True)
+    seeder.add_argument("names", nargs="*", metavar="FIXTURE")
     args = parser.parse_args()
     if args.command == "serve":
         serve(args)
         return 0
     try:
-        return verify(args.capture)
+        if args.command == "verify":
+            return verify(args.capture)
+        seed_fixtures(args.origin, args.fixtures, args.names)
+        return 0
     except (OSError, ValueError, KeyError) as error:
-        parser.exit(2, f"Verification failed. {error}\n")
+        operation = "Verification" if args.command == "verify" else "Fixture upload"
+        parser.exit(2, f"{operation} failed. {error}\n")
 
 
 if __name__ == "__main__":
