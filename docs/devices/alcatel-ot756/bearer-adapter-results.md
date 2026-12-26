@@ -1,8 +1,8 @@
 # OT-756 Task U loopback delivery check
 
-**Confirmed in the GPRS follow-up.** The native browser established WSP,
-sent a GET through the loopback receiver, acknowledged its reply and
-displayed the receiver's XHTML fixture. [Current browsing evidence](#gprs-browsing-follow-up)
+**Confirmed in the live-origin check.** Openwave rendered a WML deck
+fetched from a separate HTTP origin through the loopback gateway.
+[Live WML browsing](#live-wml-browsing)
 
 ## Adapter and evidence boundary
 
@@ -85,9 +85,17 @@ ConnectReply capability processing in the ROM.
 | Correcting the selector and local-port order allows connection setup. | Confirmed | The live Task Q checkpoint run sent Connect and acknowledged ConnectReply. The firmware accepted Server SDU Size 309,248 at `0x03F13564` and reached state `2` at `0x0331AB80`. The offline F0 replay reached the same state. |
 | The task that sends a request can differ from the task that handles its response. | Confirmed | The GET probe sent from GUI task `0x1BBC` at `0x03E7BAEE`. The incoming packet reached the host, then only task `0x1CBC` entered `0x03E6E424`. The sending-task guard left the packet queued. The corrected guard identifies the WAP task by its ROM entry `0x03E82DDD` in the native task stack descriptor and delivers in that task. The next GET probe acknowledged ConnectReply. |
 | The first request can establish WSP while the browser issues no method. | Confirmed | The staged F0 run reached WSP state `2` and the browser's ConnectReply decision at `0x03F08CE0`. It released the bearer through `0x03F418E0 → 0x03E7BCDA` before `0x03F42792` was observed. The driver gives the first GET time to send and then queues one follow-up GET if the session is established and `0x03F15400` has not been reached. |
-| A subsequent native GET operated over that session. | Confirmed | The live receiver logged `http://origin.test/upload` in session `1`, TID `0x03BA`. It returned a 291-byte WTP Result. The guest sent the Ack and reached `0x03F1549E`, then displayed the “Input probe” page and its file field. [Run artifacts and commands](speed-ledger.md#l3-gprs-browsing-follow-up) |
+| A subsequent native GET operated over that session. | Confirmed | The live receiver logged `http://origin.test/upload` in session `1`, TID `0x03BA`. It returned a 291-byte WTP Result. The guest sent the Ack and reached `0x03F1549E`. The “Input probe” LCD frame still showed the original F2 form at the capture boundary. [Run artifacts and commands](speed-ledger.md#l3-gprs-browsing-follow-up) |
 | Multipart delivery in the follow-up remains open. | Unknown | The live small and factory JAR attempts sent Connect and Ack. The receiver captured no POST body, and the instrumented staged runs did not reach the session POST sender. The reason the original requests did not issue a method has yet to be established. |
 
 The window's **Internet** menu starts off and uses the same WDP adapter
-with the default receiver at `127.0.0.1:9201`. The host feature covers the
-emulated WAP path. [OT-756 Internet controls](README.md#internet)
+with the default gateway at `127.0.0.1:9201`. It can also use a gateway
+chosen at launch. [OT-756 Internet controls](README.md#internet)
+
+## Live WML browsing
+
+| Observation | Label | Evidence |
+| --- | --- | --- |
+| The WAP gateway fetched the actual content requested by the handset. | Confirmed | The native GET addressed a separate loopback HTTP origin. The origin handled `GET /start.wml` with status 200 and served a 1,823-byte deck. The WAP gateway returned those bytes in a 1,830-byte WTP Result at epoch 431,832. |
+| Openwave rendered the downloaded WML. | Confirmed | A continuation from the post-reply checkpoint showed the title “WAP origin”, the distinct origin text and its “Next card” link. The first frame had shown the local F2 form. The follow-up allows the native receive and display work to complete. [Checkpoints and capture](speed-ledger.md#l3-live-wml-origin) |
+| Browser compatibility on other sites and gateways varies. | Unknown | The firmware check used a controlled HTTP origin and one WML deck. The gateway supports HTTP(S) GET and redirects to configured origins. The supplied Kannel lab and native secure-site negotiation were outside the run. |

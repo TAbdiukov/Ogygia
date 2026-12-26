@@ -299,8 +299,8 @@ The final run used UDP 9201. The first native GET was queued at epoch
 428,823. The WSP state was established by 429,643, and the follow-up GET
 was queued at 430,852. The receiver got the 31-byte Invoke at 431,812.
 The guest processed the 291-byte Result at `0x03F1549E` at 431,825 and
-acknowledged it at 431,827. The saved LCD frame shows “Input probe” and
-its File and Send controls. The final archive SHA-256 is
+acknowledged it at 431,827. The saved LCD frame still shows the starting
+F2 form “Input probe”. The final archive SHA-256 is
 `692380c386a76dcdc5605852ed451cc7c3ca1f64b6ec35041597f2d20f5e210f`.
 See `C:/tmp/ot756-gprs-final-receiver/receiver.log` and
 `C:/tmp/ot756-gprs-final/frame-01-wdp-stop.png`.
@@ -344,3 +344,52 @@ The flag-off continuation uses the same passive driver as Task T.
 ```powershell
 py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-gprs-flag-off/end.ppst --profile C:/tmp/ot756-gprs-flag-off/end-profile.json --out C:/tmp/ot756-gprs-flag-off-resume --epochs 512 --seconds 120 --resume-after-handoff
 ```
+
+## L3 live WML origin
+
+**Confirmed.** The HTTP origin served a real WML deck of 1,823 bytes with
+SHA-256 `6805c858d01f04a2b6425a6828f7c68bcc21c0c232604b9dd2c5ab5461f12cf5`.
+The gateway and origin both listened on loopback. Each run used L3 with
+stock NOR timing. The latest run matched the origin bytes at the native
+parser and stopped at the corresponding LCD paint. The decoded WSP payload
+contained the original WML and the forwarded UTF-8 charset parameter. The
+browser acknowledged the 1,833-byte WTP Result at epoch 431,847 and
+painted “WAP origin” and “Live WML from the HTTP server”.
+
+| External artifact directory | Start epoch | End epoch | Active stop | NOR operations |
+| --- | ---: | ---: | --- | ---: |
+| `C:/tmp/ot756-wap-browsing-first/handset` | 428,671 | 432,355 | Native method Reply plus 512 epochs in 61.254 s of a 300 s wall cap | 1,057 |
+| `C:/tmp/ot756-wap-browsing-paint` | 432,355 | 441,355 | 9,000-epoch continuation cap in 186.038 s of a 240 s wall cap | 4,285 |
+| `C:/tmp/ot756-wap-browsing-verified/handset` | 428,671 | 432,650 | Matched browser paint in 88.538 s of a 330 s wall cap | 1,057 |
+
+Each directory holds `end.ppst`, `end-profile.json` and `receipt.json`.
+The final archive SHA-256 is
+`31f799f1d1c9a67ffbf135aa401c0472d5dfea258a80adeb476db2b8e8d2c955`.
+Its `frame-01-browser-paint.png` is the exact-byte match. Across both
+WML renders, the resulting LCD RGB SHA-256 is
+`6268cb13d4259fecf98100797608560add941cbc7a949604735120b8e4443ad2`.
+
+The retained local origin harness starts the gateway and chooses two
+unused loopback ports. Its GET driver starts from the existing F2 loaded
+checkpoint and requires a matching native document paint.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = '.;src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-wap-origin-render.py C:/tmp/ot756-wap-browsing-rerun
+```
+
+For a passive continuation, point the diagnostic driver at any retained
+adapter end checkpoint and its trace. The live gateway session is external
+to the archive. An end-state continuation does not replay earlier epochs.
+
+```powershell
+$run = 'C:/tmp/ot756-wap-browsing-verified/handset'
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "${run}-resume" --seconds 120 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
+```
+
+To reproduce the first run's post-reply display settle from its end
+checkpoint, run `C:/tmp/ot756-wap-origin-paint.py` with the same firmware
+and Python environment. The retained helper uses its documented input and
+writes `C:/tmp/ot756-wap-browsing-paint`; choose a fresh output path in the
+helper when retaining another run.

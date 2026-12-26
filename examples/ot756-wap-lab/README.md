@@ -1,10 +1,11 @@
 # OT-756 WAP upload lab
 
 This lab runs Kannel 1.4.5 with a local HTTP upload origin and a separate
-file browser for stock TH42V-3EALRU1 form tests. The phone needs a working packet-data bearer
-with a route to the Docker host's UDP port 9201. A physical handset and
-bearer are required for the live test. The L3 emulator has no packet-data
-bearer. See the [Openwave findings](../../docs/devices/alcatel-ot756/openwave-file-input.md#function-level-body-read).
+file browser for stock TH42V-3EALRU1 form tests. A physical handset needs
+a packet-data route to the Docker host's UDP port 9201. The emulated
+OT-756 can connect its native WAP stack to a WAP gateway through the host
+Internet toggle. Kannel interoperability and multipart upload from the
+emulator are unverified. [OT-756 gateway setup](../../docs/devices/alcatel-ot756/gateway-test-runbook.md#browse-a-live-http-origin)
 
 Kannel receives connection-oriented WSP over WTP and issues HTTP requests
 to the lab origin. Its upstream proxy is the origin itself, which serves

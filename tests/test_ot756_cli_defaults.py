@@ -14,7 +14,8 @@ def launch(monkeypatch, tmp_path):
     import ot756.firmware as firmware_module
 
     record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[], startup=[],
-                             results=['budget_exhausted'], window_result='window_closed', document_import=[])
+                             results=['budget_exhausted'], window_result='window_closed', document_import=[],
+                             wap_gateways=[])
     firmware = tmp_path / 'routing-only.bin'
     firmware.write_bytes(b'host fixture; image validation mocked, never executed')
     output = tmp_path / 'output'
@@ -47,9 +48,10 @@ def launch(monkeypatch, tmp_path):
 
     def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
                interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE,
-               document_import=False):
+               document_import=False, wap_gateway=None, allow_nonloopback_wap=False):
         record.window_budgets.append(max_quanta)
         record.document_import.append(document_import)
+        record.wap_gateways.append((wap_gateway, allow_nonloopback_wap))
         return machine, record.window_result, 0, {'open_firmware_path': None}
 
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
@@ -122,6 +124,18 @@ def test_document_import_flag_sets_the_window_preference(launch, args, enabled):
     assert cli.main(launch.arguments + args) == 0
     assert launch.document_import == [enabled]
     assert launch.machines[0].profile == load_runtime_profile()
+
+
+def test_window_gateway_option_configures_the_toggle_without_starting_a_socket(launch, monkeypatch):
+    def unexpected_socket(*_args):
+        pytest.fail('Selecting a gateway activated the window transport')
+
+    monkeypatch.setattr(cli.wap_udp, 'WapUdp', unexpected_socket)
+    options = ['--wap-udp-adapter', '192.0.2.5:9201']
+    assert cli.main(launch.arguments + options) == 1
+    assert not launch.machines
+    assert cli.main(launch.arguments + options + ['--allow-nonloopback']) == 0
+    assert launch.wap_gateways == [('192.0.2.5:9201', True)]
 
 
 @pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
@@ -262,13 +276,15 @@ def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path
             self.socket = None
             self.closed = True
 
-    def open_transport(owner):
+    def open_transport(owner, gateway, allow_nonloopback):
+        assert (gateway, allow_nonloopback) == ('127.0.0.1:9218', False)
         owners.append(owner)
         transports.append(Transport())
         return transports[-1]
 
     monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
-    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0)
+    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0,
+                                                     wap_gateway='127.0.0.1:9218')
     assert adopted is replacement and result == 'window_closed' and status == 0
     assert owners == [machine, replacement, replacement]
     assert enabled == [True, False, True, False, False, True]

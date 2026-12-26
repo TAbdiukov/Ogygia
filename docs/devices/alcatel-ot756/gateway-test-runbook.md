@@ -196,6 +196,46 @@ test builds a 109,046-byte entity with a deterministic 108,981-byte
 synthetic part and the same 65-byte part offset. It checks the received
 entity digest against the synthetic source and compares every part byte.
 
+## Browse a live HTTP origin
+
+`scripts/wap_browsing_gateway.py` accepts the phone's connection-oriented
+WAP 1.x GET and fetches the requested page from an HTTP(S) origin. The
+gateway listens on loopback. List each origin you want to browse with a
+separate `--origin` argument, including its scheme and port when the port
+is nonstandard. Relative links stay within their origin. Links and redirects
+to a different origin require that origin in the list.
+
+For example, if you are serving WML on a local HTTP server at port 8080,
+start the gateway from the repository root in a separate terminal.
+
+```powershell
+python -u scripts/wap_browsing_gateway.py --origin http://127.0.0.1:8080
+```
+
+1. In the OT-756 window, select **Internet → Enable Internet**.
+2. Open the phone's native WAP browser and enter the page's HTTP URL, such
+   as `http://127.0.0.1:8080/index.wml`. If the connection establishes before
+   the page is requested, open the URL again. The headless browsing check
+   makes this follow-up request automatically when the first establishes
+   WSP without sending a method.
+3. Look for the gateway's `WSP Get` and `HTTP GET` entries. The latter
+   shows the upstream status alongside the resulting WSP size.
+
+To use a separate WAP 1.x gateway, set its literal IP and UDP port on
+the emulator command line with `--wap-udp-adapter`. The Internet menu
+still controls when the window opens the connection. Use
+`--allow-nonloopback` for a gateway outside loopback. Headless mode with
+the adapter flag opens the connection at startup.
+
+The Python browsing gateway forwards GET, supports redirects and negotiates
+up to 4,093 bytes per WSP reply in a single loopback datagram. It preserves
+the supplied WML, compiled WML, XHTML, HTML and supported image bytes.
+Larger replies produce a gateway error. An external gateway can supply
+additional WAP behavior. The upload-conformance receiver in the earlier
+sections continues serving its built-in pages and saving test uploads.
+[WSP codes used by the gateway](https://www.kannel.org/download/1.4.5/gateway-1.4.5.tar.gz) ·
+[Native WML verification](bearer-adapter-results.md#live-wml-browsing)
+
 ### Kannel comparison
 
 **Not run.** The Windows test host had no runnable bearerbox/wapbox,

@@ -162,8 +162,11 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             raise ValueError('OT756 milestone observers do not service live serial endpoints')
         if args.firmware is None:
             raise ValueError('OT756 firmware is required')
-        if wap_udp.enabled(args) and not args.headless:
-            raise ValueError('OT756 WAP UDP requires --headless for one continuous epoch timeline')
+        wap_configured = wap_udp.enabled(args)
+        if not args.headless and (args.wap_udp_replay is not None or args.wap_udp_trace is not None):
+            raise ValueError('OT756 WAP replay and explicit trace paths require --headless')
+        if args.wap_udp_adapter is not None:
+            wap_udp.endpoint(args.wap_udp_adapter, args.allow_nonloopback)
         settings = load_host_settings('alcatel-ot756', args.host_config, args.host_set)
         if args.operator_name:
             raise ValueError('OT756 custom SIM operator names are unavailable')
@@ -223,7 +226,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             stop_at=args.stop_at, sim_inserted=sim_inserted,
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
-        if wap_udp.enabled(args):
+        if args.headless and wap_configured:
             adapter = wap_udp.WapUdp(args, output)
             adapter.attach(machine)
         if preferences is not None or args.startup_settings is not None:
@@ -242,7 +245,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                     protected_inputs=(args.config, args.host_config, preferences),
                     startup_preferences=preferences, startup_mode=startup_mode,
                     interfaces=interfaces, interface_requests=requests,
-                    document_import=args.experimental_document_import)
+                    document_import=args.experimental_document_import,
+                    wap_gateway=args.wap_udp_adapter or wap_udp.LOOPBACK_RECEIVER,
+                    allow_nonloopback_wap=args.allow_nonloopback)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)

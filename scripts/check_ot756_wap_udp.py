@@ -7,6 +7,7 @@ from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from urllib.parse import urlsplit
 
 from unicorn import UC_HOOK_CODE
 
@@ -37,7 +38,8 @@ SITES = {
 }
 ESTABLISHED = 'ConnectReply store and WSP state 2 observed'
 DELIVERED = 'matching POST received and native WSP method Reply observed'
-GET_REPLIED = 'native WSP reply to the fixture GET observed'
+GET_REPLIED = 'native WSP reply to the GET observed'
+GET_RENDERED = 'native browser painted the matching GET document'
 GET_URL = 'http://origin.test/upload'
 GET_SESSION_EPOCHS = 1024
 
@@ -97,12 +99,15 @@ class Submission:
 
 def run(machine, work, args, budget, receipt, adapter):
     submission = Submission(machine, args.out)
-    case = HUB if args.get_fixture else 'F2'
+    case = HUB if args.get_url else 'F2'
     row = new_row(case)
-    if args.get_fixture:
-        row['url'] = GET_URL
+    if args.get_url:
+        row['url'] = args.get_url
     session = FormRun(machine, work, args.out, row, case, budget,
                       inspect_staged_body=submission.store_body, handoff=submission)
+    if args.expect_document is not None:
+        session.expected = args.expect_document.read_bytes()
+        receipt['expected_document_sha256'] = sha256(session.expected).hexdigest()
     probe = receipt['submission'] = dict(path_probe=UPLOAD_URL)
     events = receipt['events'] = []
     hits = receipt['hits'] = dict.fromkeys(SITES.values(), 0)
@@ -125,7 +130,7 @@ def run(machine, work, args, budget, receipt, adapter):
 
     hooks = [machine.uc.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in SITES]
     try:
-        if args.get_fixture:
+        if args.get_url:
             requests = receipt['get_requests'] = []
             queue_get(session, requests)
             observation_epoch = machine.quanta
@@ -145,9 +150,13 @@ def run(machine, work, args, budget, receipt, adapter):
             if not adapter.counts['sent'] and machine.quanta - observation_epoch >= 512:
                 return '512 observation epochs without a platform datagram'
             if adapter.callback is None:
-                if args.get_fixture:
-                    if reply_epoch is not None and machine.quanta - reply_epoch >= 512:
-                        return GET_REPLIED
+                if args.get_url:
+                    if reply_epoch is not None:
+                        if args.expect_document is not None:
+                            if row.get('matched_browser_paint'):
+                                return GET_RENDERED
+                        elif machine.quanta - reply_epoch >= 512:
+                            return GET_REPLIED
                     if machine.read(0x0331AB80, 1) == b'\x02':
                         if established_epoch is None:
                             established_epoch = machine.quanta
@@ -173,6 +182,9 @@ def run(machine, work, args, budget, receipt, adapter):
         receipt['established_epoch'] = established_epoch
         receipt['wsp_state'] = machine.u32(0x0331AB80)
         receipt['native_frame'] = session.saved_frame('wdp-stop')
+        if args.expect_document is not None:
+            receipt['document'] = {key: row[key] for key in ('parser', 'matched_browser_paint', 'local_errors')
+                                   if key in row}
         staged = args.out / 'staged.ppst'
         if staged.exists():
             receipt['staged_checkpoint_sha256'] = sha256(staged.read_bytes()).hexdigest()
@@ -190,20 +202,37 @@ def main():
     parser.add_argument('--receiver-output', type=Path,
                         help='Observe through POST and compare the receiver output directory')
     parser.add_argument('--part-sha256', help='Also require an exact saved file part')
+    parser.add_argument('--expect-document', type=Path,
+                        help='For GET, require a native paint matched to these exact source bytes')
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--resume-after-handoff', action='store_true',
                        help='Observe from a staged or post-handoff checkpoint without submitting again')
     start.add_argument('--get-fixture', action='store_true',
                        help='Queue a native GET for http://origin.test/upload from a loaded browser checkpoint')
+    start.add_argument('--get-url', help='Queue a native GET for an HTTP(S) URL from a loaded browser checkpoint')
     wap_udp.add_arguments(parser)
     args = parser.parse_args()
     if not wap_udp.enabled(args) or not 0 < args.seconds <= 3600:
         parser.error('Supply a WDP mode and a wall cap of 1 through 3600 seconds')
-    if args.get_fixture and (args.receiver_output is not None or args.part_sha256 is not None):
-        parser.error('POST comparison options cannot be combined with --get-fixture')
+    if args.get_fixture:
+        args.get_url = GET_URL
+    if args.get_url is not None:
+        try:
+            url = urlsplit(args.get_url)
+            if (not 0 < len(args.get_url) < 127 or not args.get_url.isascii()
+                    or any(ord(char) <= 32 or ord(char) == 127 for char in args.get_url)
+                    or url.scheme not in ('http', 'https') or not url.hostname
+                    or url.port == 0 or url.username is not None or url.password is not None):
+                raise ValueError('Use an absolute ASCII HTTP(S) URL under 127 bytes without credentials')
+        except ValueError as error:
+            parser.error(str(error))
+        if args.receiver_output is not None or args.part_sha256 is not None:
+            parser.error('POST comparison options cannot be combined with a GET')
     if args.part_sha256 is not None and args.receiver_output is None:
         parser.error('--part-sha256 requires --receiver-output')
-    if ((not (args.resume_after_handoff or args.get_fixture) or args.receiver_output is not None)
+    if args.expect_document is not None and args.get_url is None:
+        parser.error('--expect-document requires a GET')
+    if ((not (args.resume_after_handoff or args.get_url) or args.receiver_output is not None)
             and args.staged_sha256 is None):
         parser.error('Supply --staged-sha256 for a fresh submission or POST comparison')
     profile, work = l3_profile(args.profile)
@@ -234,7 +263,7 @@ def main():
                     adapter.close()
                     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2)+'\n', encoding='utf-8')
                     print(json.dumps({key: receipt[key] for key in ('stop', 'end_epoch', 'adapter')}), flush=True)
-    return 0 if reason in (ESTABLISHED, DELIVERED, GET_REPLIED) else 1
+    return 0 if reason in (ESTABLISHED, DELIVERED, GET_REPLIED, GET_RENDERED) else 1
 
 
 if __name__ == '__main__':

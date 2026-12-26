@@ -35,7 +35,7 @@ CALLERS = {
 def add_arguments(parser):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--wap-udp-adapter', metavar='IP:PORT',
-                      help='Connect the OT756 GPRS WDP fixture to one UDP endpoint')
+                      help='Select the WAP UDP gateway (headless runs connect at startup)')
     mode.add_argument('--wap-udp-replay', type=Path, metavar='JSONL',
                       help='Replay captured WDP ingress by absolute epoch without a socket')
     parser.add_argument('--wap-udp-trace', type=Path, metavar='JSONL',
@@ -104,8 +104,8 @@ def receive_task(machine, task):
 
 class WapUdp:
     @classmethod
-    def open_window_transport(cls, machine):
-        args = Namespace(wap_udp_adapter=LOOPBACK_RECEIVER, allow_nonloopback=False,
+    def open_window_transport(cls, machine, gateway, allow_nonloopback):
+        args = Namespace(wap_udp_adapter=gateway, allow_nonloopback=allow_nonloopback,
                          wap_udp_replay=None,
                          wap_udp_trace=machine.output / f'wap-udp-{uuid4().hex}.jsonl')
         transport = cls(args, machine.output)

@@ -141,14 +141,16 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 ### Internet
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data
-interface to the WAP receiver at `127.0.0.1:9201`. Start the receiver first,
-then use the handset's native WAP browser. The setting starts off in each
-new emulator window. **Disable Internet** closes the socket. While enabled,
-reboot and save-state load start a fresh receiver connection and trace file.
-The host setting is separate from the phone's native browser profile and
-provides loopback service on the computer. The verified browsing check
-issued a second GET after WSP establishment and displayed the reply.
-[Reference receiver setup](gateway-test-runbook.md) · [Browsing check](bearer-adapter-results.md#gprs-browsing-follow-up)
+interface to a WAP 1.x gateway. Start a gateway on `127.0.0.1:9201`, then
+open the desired URL in the phone's native WAP browser. To choose another
+gateway, launch the emulator with `--wap-udp-adapter IP:PORT`. An endpoint
+outside loopback requires `--allow-nonloopback`.
+
+The Internet toggle starts off in each new window. **Disable Internet**
+closes the socket. While enabled, reboot and save-state load start a fresh
+gateway connection and trace file. The browsing gateway in this repository
+fetches WML, XHTML and other supported content from HTTP(S) origins selected
+when it starts. [Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
 
 ### Local file access
 

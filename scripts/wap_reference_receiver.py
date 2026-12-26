@@ -297,11 +297,13 @@ class Transaction:
 
 
 class Receiver:
-    def __init__(self, output, group_size=3, server_sdu=DEFAULT_SDU, hex_dumps=False):
+    def __init__(self, output, group_size=3, server_sdu=DEFAULT_SDU, hex_dumps=False,
+                 *, client_sdu_limit=MAX_REPLY):
         self.output = Path(output)
         self.output.mkdir(parents=True, exist_ok=True)
         self.group_size = group_size
         self.server_sdu = server_sdu
+        self.client_sdu_limit = client_sdu_limit
         self.sessions = {}
         self.transactions = {}
         self.next_session = 1
@@ -465,19 +467,21 @@ class Receiver:
         if kind == GET:
             LOG.info("WSP Get tid=%04x session=%d uri=%r headers=%d",
                      tid, session.session_id, uri, len(cursor.rest()))
-            page = FORM_PAGE
+            reply = self.get_reply(uri, session.client_sdu)
         else:
             header_data = cursor.take(header_size)
             headers = Cursor(header_data)
             media = content_type(headers)
             if media != WAP_FORM:
                 raise ProtocolError(f"unsupported WSP POST Content-Type {media!r}")
-            page = self.save_post(peer, tid, session, uri, media, header_data, cursor.rest())
+            reply = wsp_reply(self.save_post(peer, tid, session, uri, media, header_data, cursor.rest()))
         session.touched = now
-        reply = wsp_reply(page)
         if len(reply) > session.client_sdu:
             raise ProtocolError("fixed reply exceeds Client SDU Size")
         return reply
+
+    def get_reply(self, uri, client_sdu):
+        return wsp_reply(FORM_PAGE)
 
     def connect(self, peer, tid, cursor, now):
         version = cursor.byte()
@@ -490,7 +494,7 @@ class Receiver:
         if peer not in self.sessions and len(self.sessions) >= MAX_SESSIONS:
             raise ProtocolError("session capacity reached")
         server_sdu = min(self.server_sdu, offered.get(SERVER_SDU, self.server_sdu))
-        client_sdu = min(MAX_REPLY, offered.get(CLIENT_SDU, MAX_REPLY))
+        client_sdu = min(self.client_sdu_limit, offered.get(CLIENT_SDU, MAX_REPLY))
         session_id = self.next_session
         self.next_session = 1 + session_id % 0xFFFFFFFF
         self.transactions = {key: tx for key, tx in self.transactions.items()
@@ -523,6 +527,14 @@ class Receiver:
                 f'<body><p>{summary["bytes"]} bytes. SHA-256 {summary["sha256"][:8]}.</p></body></html>\n').encode("ascii")
 
 
+def serve(receiver, listener):
+    while True:
+        data, peer = listener.recvfrom(65535)
+        for response in receiver.receive(peer, data):
+            listener.sendto(response, peer)
+            receiver.log_datagram("TX", peer, response, parse_datagram(response))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", type=ipaddress.ip_address, default="127.0.0.1", help="literal IPv4 or IPv6 address")
@@ -547,11 +559,7 @@ def main(argv=None):
             receiver = Receiver(args.output, args.group_size, args.server_sdu_size, args.hex_dumps)
             LOG.info("listening UDP %s port=%d group_size=%d server_sdu=%d output=%s",
                      args.bind, args.port, args.group_size, args.server_sdu_size, args.output)
-            while True:
-                data, peer = listener.recvfrom(65535)
-                for response in receiver.receive(peer, data):
-                    listener.sendto(response, peer)
-                    receiver.log_datagram("TX", peer, response, parse_datagram(response))
+            serve(receiver, listener)
     except KeyboardInterrupt:
         return 0
     except OSError as error:

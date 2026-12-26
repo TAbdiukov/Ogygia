@@ -222,7 +222,7 @@ identifies the candidate loopback boundary. The
 and the [receiver conformance procedure](../../../examples/ot756-wap-lab/README.md#interpret-the-result)
 describe the evidence needed.
 
-**Confirmed (GPRS follow-up).** The emulator established WSP and displayed the loopback receiver's GET response. Multipart upload delivery remains **Unknown**. [Browsing and upload results](bearer-adapter-results.md#gprs-browsing-follow-up)
+**Confirmed (GPRS follow-up).** The emulator established WSP and later rendered a WML deck fetched from a separate HTTP origin. Multipart upload delivery remains **Unknown**. [Browsing and upload results](bearer-adapter-results.md#live-wml-browsing)
 
 ## 8. Reproduction and limits
 
