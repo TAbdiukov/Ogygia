@@ -82,9 +82,9 @@ $env:WAP_HTTP_PORT = '8082'; $env:WAP_LIBRARY_PORT = '8083'; docker compose up -
 
 Open `http://wap-origin.test:8080/FHUB.XHTML` on the handset for the
 fixture menu. F0 and F2–F7 are served from the authored files. F7 keeps
-its original local-file GET action. The served F5 keeps its older HTML
-syntax and drops the probe script and submit hook. The fixtures on disk
-stay available for exact-byte tests.
+its original local-file GET action. The served copy of F5 uses XHTML and
+drops the probe script and submit hook. The fixtures on disk stay available
+for exact-byte tests.
 
 For a regular upload, open `http://wap-origin.test:8080/upload.xhtml`.
 Enter the guest file URI in Openwave's File text field, confirm it, and
@@ -95,6 +95,10 @@ command-line upload to the same endpoint:
 ```powershell
 curl.exe --fail -F 'f=@C:/path/to/local-file.bin' http://127.0.0.1:8080/upload
 ```
+
+The XHTML receipt includes a **Back** link to the form that submitted it.
+The fixture pages and general upload form have bottom links back to the
+fixture menu. The menu's **Back** link opens the general upload form.
 
 Open the separate customer browser to see uploads grouped by client. Select a customer,
 search by IP, user agent or filename, and open **Request details** for all

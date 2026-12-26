@@ -6,6 +6,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 from threading import Thread
+from xml.etree.ElementTree import fromstring
 
 import pytest
 
@@ -24,6 +25,17 @@ def lab(monkeypatch):
         spec.loader.exec_module(module)
         modules.append(module)
     return modules
+
+
+@pytest.fixture
+def lab_origin(lab, tmp_path):
+    upload, _ = lab
+    origin = upload.ThreadingHTTPServer(("127.0.0.1", 0), upload.UploadHandler)
+    origin.pages = upload.handset_pages(ROOT / "fixtures" / "openwave-forms")
+    origin.uploads = tmp_path / "uploads"
+    origin.uploads.mkdir()
+    origin.trusted_proxy = "127.0.0.1"
+    return origin
 
 
 @contextmanager
@@ -51,6 +63,13 @@ def request(port, method, url, body=None, headers=()):
         return reply.status, reply.headers, reply.read()
     finally:
         conn.close()
+
+
+def assert_back(page, href):
+    body = fromstring(page).find("{http://www.w3.org/1999/xhtml}body")
+    link = body[-1].find("{http://www.w3.org/1999/xhtml}a")
+    assert link.text == "Back"
+    assert link.get("href") == href
 
 
 def test_wap_multipart_keeps_files_and_text_fields(lab):
@@ -85,13 +104,9 @@ def test_direct_client_ignores_forwarded_addresses(lab):
     assert upload.client_identity(("192.0.2.25", 12345), headers, None)["id"] != client["id"]
 
 
-def test_uploads_and_client_groups_in_read_only_library(lab, tmp_path):
-    upload, library = lab
-    origin = upload.ThreadingHTTPServer(("127.0.0.1", 0), upload.UploadHandler)
-    origin.pages = upload.handset_pages(ROOT / "fixtures" / "openwave-forms")
-    origin.uploads = tmp_path / "uploads"
-    origin.uploads.mkdir()
-    origin.trusted_proxy = "127.0.0.1"
+def test_uploads_and_client_groups_in_read_only_library(lab, lab_origin):
+    _, library = lab
+    origin = lab_origin
     payload = b"\x00\r\n\xff\r\n"
     mime = (
         b'--kannel_boundary\nContent-Type: text/plain\nContent-Disposition: form-data; name="desc"\n\nnote\n'
@@ -106,21 +121,28 @@ def test_uploads_and_client_groups_in_read_only_library(lab, tmp_path):
         status, received, page = request(port, "GET", "/FHUB.XHTML")
         assert status == 200 and received.get("Set-Cookie") is None
         assert b'href="/F4.XHTML"' in page and b'href="/upload.xhtml"' in page
-        for fixture in ("F0", "F2", "F3", "F4", "F5", "F6", "F7"):
-            assert request(port, "GET", f"/{fixture}.XHTML")[0] == 200
+        assert_back(page, "/upload.xhtml")
+        for fixture in ("F0", "F2", "F2-small", "F3", "F4", "F5", "F6", "F7"):
+            status, received, page = request(port, "GET", f"/{fixture}.XHTML")
+            assert status == 200 and received.get_content_type() == "application/xhtml+xml"
+            assert_back(page, "/FHUB.XHTML")
         _, direct_headers, direct_form = request(port, "GET", "/upload.xhtml")
         assert direct_headers.get_content_type() == "application/xhtml+xml"
         assert b'action="/upload"' in direct_form
+        assert_back(direct_form, "/FHUB.XHTML")
         _, wap_headers, wap_form = request(port, "GET", "http://wap-origin.test:8080/upload.xhtml")
         assert wap_headers.get_content_type() == "application/vnd.wap.xhtml+xml"
         assert b'action="http://wap-origin.test:8080/upload"' in wap_form
+        assert_back(wap_form, "http://wap-origin.test:8080/FHUB.XHTML")
 
         for address, session in (("192.0.2.25", "1"), ("192.0.2.25", "2"), ("192.0.2.26", "3")):
             wap_headers = [
                 ("X-WAP-Network-Client-IP", f"192.0.2.254, {address}"), ("X-WAP-Session-ID", session),
             ]
             status, response_headers, text = request(port, "POST", "/upload/f2", mime, headers + wap_headers)
-            assert status == 200 and text.startswith(b"STORED ") and response_headers.get("Set-Cookie") is None
+            assert status == 200 and response_headers.get("X-Ogygia-Upload-Status") == "STORED"
+            assert b"Stored." in text and response_headers.get("Set-Cookie") is None
+            assert_back(text, "/F2.XHTML")
 
     records = [json.loads(path.read_text(encoding="utf-8")) for path in origin.uploads.glob("*/receipt.json")]
     assert len(records) == 3
@@ -147,3 +169,27 @@ def test_uploads_and_client_groups_in_read_only_library(lab, tmp_path):
         assert response_headers["Content-Disposition"].startswith("attachment;")
         assert response_headers["X-Content-Type-Options"] == "nosniff"
         assert request(port, "GET", route + "body.bin")[0] == 404
+
+
+def test_xhtml_receipts_keep_return_links_and_fixture_seeding(lab, lab_origin, capsys):
+    upload, _ = lab
+    fixtures = ROOT / "fixtures" / "openwave-forms"
+    with running(lab_origin) as port:
+        upload.seed_fixtures(f"http://127.0.0.1:{port}", fixtures, ["F0.XHTML"])
+        assert "F0.XHTML STORED upload-" in capsys.readouterr().out
+        case, = lab_origin.uploads.iterdir()
+        assert (case / "file-001.bin").read_bytes() == (fixtures / "F0.XHTML").read_bytes()
+
+        form_headers = [("Content-Type", "application/x-www-form-urlencoded")]
+        status, headers, page = request(port, "POST", "http://wap-origin.test:8080/upload/f0",
+                                        b"note=probe&marker=F0", form_headers)
+        assert status == 200 and headers.get_content_type() == "application/vnd.wap.xhtml+xml"
+        assert headers.get("X-Ogygia-Upload-Status") == "RECORDED"
+        assert_back(page, "http://wap-origin.test:8080/F0.XHTML")
+
+        status, headers, page = request(port, "POST", "/upload", b"x", [("Content-Type", "text/plain")])
+        assert status == 422 and headers.get("X-Ogygia-Upload-Status") == "REJECTED"
+        assert_back(page, "/upload.xhtml")
+        status, _, page = request(port, "GET", "/unknown")
+        assert status == 404
+        assert_back(page, "/FHUB.XHTML")

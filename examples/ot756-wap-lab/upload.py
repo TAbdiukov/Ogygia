@@ -3,10 +3,12 @@
 from argparse import ArgumentParser
 from datetime import datetime, timezone
 from hashlib import sha256
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 import json
 from pathlib import Path
+import re
 import socket
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -19,6 +21,9 @@ ORIGIN_AUTHORITY = "wap-origin.test:8080"
 ORIGIN = f"http://{ORIGIN_AUTHORITY}"
 MAX_BODY = 2 * 1024 * 1024
 XHTML = "application/vnd.wap.xhtml+xml; charset=utf-8"
+XHTML_OPEN = b'<html xmlns="http://www.w3.org/1999/xhtml">'
+FIXTURE_MENU = "/FHUB.XHTML"
+UPLOAD_PAGE = "/upload.xhtml"
 PAGES = {
     "/F0.XHTML": ("F0.XHTML", "f0"),
     "/F2-small.XHTML": ("F2.XHTML", "f2-small"),
@@ -36,6 +41,21 @@ ATTACHMENTS = {
 }
 UPLOADS = {f"/upload/{case}": case for _, case in PAGES.values() if case}
 UPLOADS["/upload"] = "upload"
+FORM_PAGES = {case: route for route, (_, case) in PAGES.items() if case} | {"upload": UPLOAD_PAGE}
+
+
+def with_back(page, target):
+    page, closing, tail = page.rpartition(b"</body>")
+    if not closing:
+        raise ValueError("XHTML page is missing its closing body tag")
+    return page + f'<p><a href="{ORIGIN}{target}">Back</a></p>'.encode("ascii") + closing + tail
+
+
+def message_page(title, message, back):
+    page = XHTML_OPEN + (
+        f"<head><title>{escape(title)}</title></head><body><p>{escape(message)}</p></body></html>"
+    ).encode("utf-8")
+    return with_back(page, back)
 
 
 def inspect(case, content_type, body):
@@ -120,29 +140,33 @@ class UploadHandler(BaseHTTPRequestHandler):
             return None
         return target.path
 
-    def reply(self, status, content, media_type="text/plain; charset=utf-8"):
+    def reply(self, status, content, media_type="text/plain; charset=utf-8", *, headers=()):
         self.send_response(status)
         self.send_header("Content-Type", media_type)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(content)
+
+    def reply_xhtml(self, status, body, *, headers=()):
+        media = XHTML
+        if self.path.startswith("/"):
+            # A browser on the loopback HTTP port can navigate locally.
+            # Kannel's absolute-form fetch gets absolute handset links.
+            body = body.replace(ORIGIN.encode("ascii"), b"")
+            media = "application/xhtml+xml; charset=utf-8"
+        self.reply(status, body, media, headers=headers)
 
     def do_GET(self):
         path = self.route()
         if path == "/healthz":
             self.reply(200, b"OK\n")
         elif path in self.server.pages:
-            media, body = self.server.pages[path]
-            if self.path.startswith("/"):
-                # A browser on the loopback HTTP port can submit locally.
-                # Kannel's absolute-form fetch gets the handset form action.
-                body = body.replace(ORIGIN.encode("ascii"), b"")
-                if media == XHTML:
-                    media = "application/xhtml+xml; charset=utf-8"
-            self.reply(200, body, media)
+            self.reply_xhtml(200, self.server.pages[path])
         else:
-            self.reply(404, b"Unknown lab URL\n")
+            self.reply_xhtml(404, message_page("Page unavailable", "Unknown lab URL.", FIXTURE_MENU))
 
     def read_form(self, case, content_type):
         lengths = self.headers.get_all("Content-Length", [])
@@ -169,7 +193,7 @@ class UploadHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         case = UPLOADS.get(self.route())
         if case is None:
-            self.reply(404, b"Unknown lab URL\n")
+            self.reply_xhtml(404, message_page("Page unavailable", "Unknown lab URL.", FIXTURE_MENU))
             return
         when = datetime.now(timezone.utc)
         content_type = self.headers.get("Content-Type", "")
@@ -195,14 +219,15 @@ class UploadHandler(BaseHTTPRequestHandler):
         pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         pending.replace(capture / "receipt.json")
         print(f"{verdict} {capture.name} {len(files)} files, HTTP {code}", flush=True)
-        self.reply(code, f"{verdict} {capture.name}\n".encode("ascii"))
+        title = verdict.title()
+        headers = (("X-Ogygia-Upload-Status", verdict), ("X-Ogygia-Upload-Id", capture.name))
+        self.reply_xhtml(code, message_page(title, f"{title}. Receipt {capture.name}", FORM_PAGES[case]), headers=headers)
 
 
 def handset_pages(fixtures):
     pages = {}
     for route, (fixture, case) in PAGES.items():
         page = (fixtures / fixture).read_bytes()
-        media = XHTML
         if case:
             old_action = b"http://example.invalid/upload/"
             if page.count(old_action) != 1:
@@ -212,20 +237,21 @@ def handset_pages(fixtures):
             page = page.replace(b'href="file:/UD/HTML/', b'href="/')
             page = page.replace(b"</p>", b'<br /><a href="/upload.xhtml">Upload a file</a></p>')
         elif fixture == "F5.XHTML":
-            # This fixture deliberately uses HTML syntax. Keep it usable
-            # with JavaScript disabled by removing the fixture's probe hook.
-            media = "text/html; charset=windows-1251"
+            # Serve a well-formed XHTML copy of the older HTML fixture.
+            page = page.replace(b"<html>", XHTML_OPEN)
+            page = page.replace(b'<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">', b"")
             page = page.replace(b'<script type="text/javascript" src="/forms-probe.js"></script>', b"")
             page = page.replace(b' onsubmit="return formProbe()"', b"")
-        pages[route] = media, page
-    main_form = (
-        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Upload file</title></head>'
+            page = re.sub(rb"(<input\b[^>]*?)(?<!/)>", rb"\1 />", page)
+        pages[route] = with_back(page, UPLOAD_PAGE if route == FIXTURE_MENU else FIXTURE_MENU)
+    main_form = XHTML_OPEN + (
+        '<head><title>Upload file</title></head>'
         f'<body><form action="{ORIGIN}/upload" method="post" enctype="multipart/form-data"><p>'
         '<label for="file">File</label> <input id="file" name="f" type="file" /><br />'
         '<input type="submit" value="Upload" /></p></form></body></html>'
-    )
-    pages["/upload.xhtml"] = XHTML, main_form.encode("ascii")
-    pages["/"] = pages["/FHUB.XHTML"]
+    ).encode("ascii")
+    pages[UPLOAD_PAGE] = with_back(main_form, FIXTURE_MENU)
+    pages["/"] = pages[FIXTURE_MENU]
     return pages
 
 
@@ -281,7 +307,10 @@ def seed_fixtures(origin, fixtures, names):
             "X-Ogygia-Fixture": name,
         })
         with urlopen(request, timeout=10) as reply:
-            result = reply.read(256).decode("ascii").strip()
+            status = reply.headers.get("X-Ogygia-Upload-Status")
+            capture = reply.headers.get("X-Ogygia-Upload-Id")
+            # Older development servers returned the receipt as plain text.
+            result = f"{status} {capture}" if status and capture else reply.read(256).decode("ascii").strip()
         if not result.startswith("STORED "):
             raise ValueError(f"{name} was not stored: {result}")
         print(f"{name} {result}", flush=True)
