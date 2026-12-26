@@ -37,9 +37,20 @@ TRANSPORT_SITES = (
 MISSING_SENDER_STATE = (
     "Live bearer index/class, source of per-bearer overhead and send latch state",
     "Accepted peer Server SDU Size and live WTP SAR state after ConnectReply",
-    "Live transaction IDs, prefix length and how the initial transaction +0x54 offset is seeded",
+    "Live transaction IDs, prefix length and actual offset stores from transaction initialization onward",
     "Group progression, requested count and existing buffer on each refill; which refill arm runs",
 )
+
+
+def handoff_checkpoint(output, firmware_sha256):
+    prior = read_object(output / "results.json", {})
+    snapshot = prior.get("task_q", {}).get("checkpoint", {})
+    path = output / CHECKPOINT
+    if (prior.get("lineage") != "L3" or prior.get("firmware_sha256") != firmware_sha256
+            or snapshot.get("file") != CHECKPOINT or snapshot.get("pc") != STAGED
+            or snapshot.get("sha256") != digest(path.read_bytes())):
+        raise ValueError("Task Q requires the matching L3 staged checkpoint and receipt")
+    return path, snapshot
 
 
 def body_copy_plan(seconds, rom):
@@ -380,6 +391,7 @@ def write_ledger(output):
     receipt = read_object(output / "results.json", {})
     q1 = receipt.get("task_q", {})
     q2 = read_object(output / "body-copy.json", {})
+    q3 = read_object(output / "q3-transport.json", {})
     window = q1.get("window", {})
     checkpoint = q1.get("checkpoint", {})
     pieces = q2.get("pieces", [])
@@ -402,7 +414,10 @@ def write_ledger(output):
         f"- Q2 unexpected short pieces (offsets) {[item['offset'] for item in pieces if item['unexpected_short']]}.",
         f"- Q2 differing pieces (offsets) {[item['offset'] for item in pieces if item.get('exact') is False]}.",
         f"- Q2 different firmware copy extents {[item['offset'] for item in pieces if not item['extent_matches']]}.",
-        "- Q3 **Unknown.** Required live inputs are unresolved.",
+        "- Q3 **Unknown.** A documented refill record and live transport evidence are still required.",
+        *([f"- Q3 passive window {q3['status']}, {q3['epochs']} epochs, {q3['seconds']} s. "
+           "See `q3-transport.json`."] if q3.get("checkpoint_sha256") == checkpoint.get("sha256")
+          and q3.get("status") else []),
         *(f"  - {field}." for field in MISSING_SENDER_STATE),
         "- No bearer or gateway was observed.",
     ]
@@ -414,15 +429,9 @@ def run_body_copy(args):
 
     output, firmware = args.out.resolve(), args.firmware.resolve()
     with campaign_lock(output):
-        prior = read_object(output / "results.json", {})
-        snapshot = prior.get("task_q", {}).get("checkpoint", {})
-        path = output / CHECKPOINT
         image = firmware.read_bytes()
         audit(image)
-        if (prior.get("lineage") != "L3" or prior.get("firmware_sha256") != digest(image)
-                or snapshot.get("file") != CHECKPOINT or snapshot.get("pc") != STAGED
-                or snapshot.get("sha256") != digest(path.read_bytes())):
-            raise ValueError("Task Q requires the matching L3 staged checkpoint and receipt")
+        path, snapshot = handoff_checkpoint(output, digest(image))
         profile, work = l3_profile(output / "handoff-profile.json")
         started = perf_counter()
         result = dict(lineage="L3", label="harness-driven", status="INCOMPLETE",

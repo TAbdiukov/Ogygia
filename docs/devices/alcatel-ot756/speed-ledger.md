@@ -119,7 +119,7 @@ collection began after provider return and the queue drain.
 | Preparation and Q1 | **Confirmed (earlier L3).** Epoch 428,671 to 466,869. About 629 s directory creation to receipt, including restore. The frame before editor confirmation splits that at roughly 370 s and 259 s. | 600 s for confirmed-URI preparation and 600 s for restored handoff/window |
 | Q1 window | **Confirmed (L3).** 2,000 epochs in 32.3 s. Handle and allocation header read. No payload read or monitored sender/refill hit. | 120 s window or 2,000 epochs |
 | Q2 | **Confirmed (L3, harness-driven).** The first attempt stopped at the RAM-only callback guard. The retry from the same checkpoint matched all 109,046 staged bytes across 76 reads, with the same SHA-256 and a zero-byte read at EOF. | 600 s |
-| Q3 | **Unknown.** Stopped at missing live session, transaction and refill inputs. | — |
+| Q3 | **Unknown (L3).** Passive capture prepared and plan checked. A live bearer is needed for session, transaction and refill observations. Direct refill calls remain blocked. | 600 s |
 
 **Confirmed (L3).** The user completed stock Q1 and the harness-driven Q2
 retry with TH42V-3EALRU1. No network connection or gateway was observed.

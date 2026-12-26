@@ -239,11 +239,9 @@ allocation header at `0x03ECBD74` and `0x03ECBD7A` (LR `0x03EC8A45`).
 No payload reads or hits at the monitored sender or refill sites occurred.
 Activity after the window remains **Unknown (L3)**.
 
-**Confirmed (L3 ROM).** The form constructor stores the ROM options
-table `0x03FA7BCC` at request `+0x4C` at `0x03F32AE6`. The callback
-word it reads at `0x03FA7BE4` is zero. The initial Q2 guard accepted only
-RAM for this lookup and stopped before its first copy. The guard now
-reads this exact ROM field and reports the resolved callback words.
+**Confirmed (L3 ROM).** At `0x03F32AE6`, the form constructor sets request
+`+0x4C` to ROM table `0x03FA7BCC`, with a zero callback at `0x03FA7BE4`.
+The initial RAM-only Q2 guard stopped before copying. It now reads that ROM word.
 
 **Confirmed (L3 Q2, harness-driven).** The retry restored the staged
 checkpoint. All 76 reads matched the staged 109,046 bytes and the expected
@@ -256,10 +254,12 @@ The maximum body the browser can assemble remains **Unknown (L3)**.
 **Unknown (L3 Q3).** The simpler explanation for a quiet stock window is the
 missing bearer. The factory profile suggests a wide positive-count refill
 if the request reaches segmentation. A smaller accepted session limit can
-reject the request, and the zero-count append path can wrap offsets. Q3 stops
-at the unresolved live bearer overhead/index, send latch, negotiated SDU/SAR,
-transaction identifiers and prefix/offset state, and the buffer and count
-for each refill. No values are synthesized. A native transport trace with
-ConnectReply and refill arguments could distinguish those paths.
+reject the request, and the zero-count append path can wrap offsets.
+**Confirmed (L3 ROM).** The transaction initializer clears `+0x54` at
+`0x03F609AE`. The Q3 observer watches that word from native initialization.
+**Unknown (L3 Q3).** The observer is prepared and only its plan was run.
+Actual bearer/overhead, latch and negotiated SDU/SAR, transaction IDs and
+offset progression, and the selected refill and its arguments need live
+transport. Direct refill calls remain blocked.
 
 No stage observes a network connection or a gateway. [L3 commands and ledger](openwave-forms-l3.md#task-q-handoff-and-body-copy)

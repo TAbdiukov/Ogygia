@@ -322,6 +322,11 @@ def main(argv=None):
     copy = commands.add_parser("body-copy-f2-jar", help="Run the isolated L3 Task Q body-copy harness")
     copy.add_argument("--out", required=True, type=Path, help="The verify-f2-jar --save-handoff output directory")
     copy.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    q3 = commands.add_parser("capture-q3-f2-jar", help="Observe native L3 transport from the saved F2 handoff")
+    q3.add_argument("--out", type=Path, help="The verify-f2-jar --save-handoff output directory")
+    q3.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
+    q3.add_argument("--seconds", type=int, default=120, help="Wall cap after restore (1–600 s)")
+    q3.add_argument("--plan", action="store_true", help="Print capture points without restoring or executing firmware")
     args = parser.parse_args(argv)
     try:
         if args.command == "fixtures":
@@ -377,6 +382,13 @@ def main(argv=None):
             from ot756_campaign.openwave_body_copy import run_body_copy
 
             return run_body_copy(args)
+        elif args.command == "capture-q3-f2-jar":
+            from ot756_campaign.openwave_q3_capture import capture_plan, run_capture
+
+            if args.plan:
+                result = capture_plan(args)
+            else:
+                return run_capture(args)
         elif args.command == "trace":
             if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
                 raise ValueError(f"Supply the firmware and a trace cap between 1 and {CASE_SECONDS} seconds")

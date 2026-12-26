@@ -162,3 +162,25 @@ console reports chunk progress, elapsed time, and the verified SHA-256 on
 PASS. Each run rewrites `body-copy.json` with its UTC start and finish times
 and refreshes the ledger. A failed or incomplete probe exits 2 with a
 diagnostic in its receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)
+
+### Q3 passive transport capture
+
+```powershell
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py capture-q3-f2-jar --out C:\captures\f2-task-q --plan
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py capture-q3-f2-jar --out C:\captures\f2-task-q
+```
+
+The plan verifies the ROM anchors and, when given an output folder, checks
+the saved handoff hash. It opens no emulator and writes no capture. The
+capture command restores that handoff with disposable NOR backing and
+observes stock instructions and RAM stores. The default window is 120 s
+after restore. Use `--seconds` for a different cap up to 600 s.
+
+`q3-transport.json` records site hit counts and time-ordered events with
+PC, LR, task, epoch, tick, and decoded fields. It records the selected bearer
+and overhead, SDU checks and SAR, transaction IDs and offset stores, refill
+arguments, body offsets, and return counts when those sites run. A zero
+hit count means the site was unobserved in the window. A window can complete
+with zero body reads. Direct refill calls remain blocked until the live
+inputs are documented. The L3 capture observes no network connection or
+gateway.
