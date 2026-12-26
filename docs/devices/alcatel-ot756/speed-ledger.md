@@ -110,3 +110,17 @@ python scripts/audit_ot756_provider_receive.py provider MIDI_L3/finished.ppst MI
 **PROCEED-L3.** The stock scheduler makes durable progress. CTL.MID
 and C7 spent time in reclamation before End-of-Body returned. In Camera,
 collection began after provider return and the queue drain.
+
+## L3 Task Q ledger
+
+| Stage | Evidence or plan | Cap after restore |
+| --- | --- | ---: |
+| Q0 | **Confirmed.** Read Task P (`e47acc00`) and predictions (`ea5a15ee`). The large request can require refill paths absent from the small control. | — |
+| Preparation and Q1 | **Confirmed (earlier L3).** Epoch 428,671 to 466,869. About 629 s directory creation to receipt, including restore. The frame before editor confirmation splits that at roughly 370 s and 259 s. | 600 s for confirmed-URI preparation and 600 s for restored handoff/window |
+| Q1 window | **Inferred.** About 50 s for 2,000 epochs at 40/s, plus observer overhead. Last replay plus nominal window is about 679 s before the additional restore and capture overhead. Applying the deferred-key rate to the whole replay instead yields about 955 s before the window. **Unknown.** Observed reads and actual elapsed time. | 120 s window or 2,000 epochs |
+| Q2 | **Unknown (harness-driven run pending).** 76 planned requests of 1,450 bytes. The expected short final piece has 296 bytes. The copy site will report source offsets and counts. | 600 s |
+| Q3 | **Unknown.** Stopped at missing live session, transaction and refill inputs. | — |
+
+**Confirmed.** Ran the host-only plan and checked ROM anchors against
+TH42V-3EALRU1. No Task Q guest execution, bearer or gateway observation.
+[Run commands](openwave-forms-l3.md#task-q-handoff-and-body-copy)

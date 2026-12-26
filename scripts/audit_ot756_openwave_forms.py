@@ -97,6 +97,11 @@ CALLS = {
     0x03F1F070: 0x03ECEC8C,  # Look up the SMS WSP connectionless property
     0x03F42744: 0x03F13374,  # Connectionless WSP Post builder
     0x03F42792: 0x03F159D0,  # Session WSP Post builder
+    0x03F13392: 0x03ECBA80,  # Connectionless explicit length before narrowing
+    0x03F133F6: 0x03F14950,  # Serialize the explicit-only Post PDU
+    0x03F159EE: 0x03ECBA80,  # Session explicit length before narrowing
+    0x03F15A88: 0x03F15400,  # Dispatch the session Post
+    0x03F15422: 0x03F1B1E0,  # Session send and size checks
     0x03F14A2E: 0x03F44448,  # Copy explicit body into Post PDU
     0x03F1B244: 0x03ED56E8,  # Ask for the retained request's body length
     0x03F1B314: 0x03ED56E8,  # Fill the session send buffer
@@ -108,6 +113,7 @@ CALLS = {
     0x03F15DB6: 0x03ED56E8,  # Refill with a full-width body offset
     0x03F15E4E: 0x03ED56E8,  # Offset read into transmit buffer
     0x03ED5730: 0x03EF1F00,  # Select the request by transaction identifiers
+    0x03EF1F0A: 0x03ECBB44,  # Pin and resolve request handle
     0x03EF1F54: 0x03ECBA80,  # Query staged body length from request +0x14
     0x03EF1F86: 0x03F44448,  # Copy a bounded slice of the staged body
     0x03F480DA: 0x03ED352C,  # Store base form-data disposition
@@ -132,10 +138,17 @@ OPCODES = {
     0x03F481E4: bytes.fromhex("00 25"),  # Empty file adds zero bytes
     0x03EEC292: bytes.fromhex("7f 2d"),  # Multipart postfield child index
     0x03F576AE: bytes.fromhex("60 61"),  # Save body at descriptor +0x14
+    0x03F11044: bytes.fromhex("f0 b5 16 1c"),  # Handoff entry
+    0x03F577EE: bytes.fromhex("28 4a 01 e0"),  # Select the multipart Content-Type literal
     0x03F42286: bytes.fromhex("01 62"),  # Save request handle at session +0xA0
     0x03F422A6: bytes.fromhex("c6 62"),  # Save explicit body at session +0xAC
     0x03ED5712: bytes.fromhex("00 6a"),  # Read the retained request handle
     0x03EF1F50: bytes.fromhex("78 69"),  # Read request +0x14
+    0x03EF1F00: bytes.fromhex("ff b5 06 1c 14 1c 1d 1c"),  # Request, offset, count registers
+    0x03EF1F60: bytes.fromhex("02 98 00 28 01 d1 38 1c"),  # Null destination queries length
+    0x03EF1F6A: bytes.fromhex("bc 42 01 db 00 20 ec e7 60 19 b8 42 00 dd 3d 1b"),
+    0x03EF1F80: bytes.fromhex("01 19 02 98 2a 1c"),  # Source + offset, destination, count
+    0x03F4444C: bytes.fromhex("8b 5c 83 54"),  # Payload byte read and write
     0x03F1B270: bytes.fromhex("0b 99 88 42 02 d2"),  # Check full PDU length against session limit
     0x03F13396: bytes.fromhex("00 04 00 0c"),  # Narrow explicit body length to 16 bits
     0x03F159F2: bytes.fromhex("00 04 00 0c"),  # Same explicit length conversion in session mode
@@ -143,8 +156,10 @@ OPCODES = {
     0x03F1F08E: bytes.fromhex("00 79 04 28 01 d0 08 28"),  # Bearer class 4 or 8
     0x03FBF858: bytes.fromhex("00 b8 04 00 00 b8 04 00"),  # Default client and server SDU sizes
     0x03F13564: bytes.fromhex("60 60"),  # Store the peer-advertised server receive limit
+    0x03F5FD5C: bytes.fromhex("90 b5 0c 20"),  # Read the configured send buffer
     0x03F5FDA8: bytes.fromhex("aa 05 00 00"),  # Default send buffer, 1450
     0x03F1B27C: bytes.fromhex("0e 98 01 7a 00 29 05 d1"),  # Skip single-buffer limit with SAR
+    0x03F1B358: bytes.fromhex("0a a9 02 91"),  # Oversize branch
     0x03F15E1A: bytes.fromhex("1b 04 1b 0c"),  # Narrow append offset to 16 bits
     0x03F1B46C: bytes.fromhex("02 20 00 00"),  # WTP size rejection code
     0x03F41510: bytes.fromhex("a0 28 01 d1 0b 25"),  # Map size event to browser reason 11
@@ -292,10 +307,15 @@ def main(argv=None):
     trace.add_argument("--case", action="append", choices=CASES[1:], help="Select cases in campaign order (default F2)")
     trace.add_argument("--seconds", type=int, default=1200, help="Wall cap per L3 button or path probe")
     jar = commands.add_parser("verify-f2-jar", help="Replay F2 and verify the factory JAR multipart part")
-    jar.add_argument("--campaign", required=True, type=Path, help="Completed L3 campaign with the F2 loaded checkpoint")
-    jar.add_argument("--out", required=True, type=Path, help="New directory for this probe's receipt and frames")
+    jar.add_argument("--campaign", type=Path, help="Completed L3 campaign with the F2 loaded checkpoint")
+    jar.add_argument("--out", type=Path, help="New directory for this probe's receipt and frames")
     jar.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
-    jar.add_argument("--seconds", type=int, default=CASE_SECONDS, help="Wall cap for the F2 replay")
+    jar.add_argument("--seconds", type=int, help="Wall cap after each restore (2400 s, or up to 600 s for Task Q)")
+    jar.add_argument("--save-handoff", action="store_true", help="Save the staged body and observe the stock handoff (L3 Task Q)")
+    jar.add_argument("--plan", action="store_true", help="Print the Task Q plan without restoring or executing firmware")
+    copy = commands.add_parser("body-copy-f2-jar", help="Run the isolated L3 Task Q body-copy harness")
+    copy.add_argument("--out", required=True, type=Path, help="The verify-f2-jar --save-handoff output directory")
+    copy.add_argument("--firmware", type=Path, default=os.environ.get("OT756_FIRMWARE"))
     args = parser.parse_args(argv)
     try:
         if args.command == "fixtures":
@@ -330,11 +350,27 @@ def main(argv=None):
             print(write_report(args.out), end="")
             return 0
         elif args.command == "verify-f2-jar":
-            if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
-                raise ValueError(f"Supply the firmware and a probe cap between 1 and {CASE_SECONDS} seconds")
-            from ot756_campaign.openwave_forms_jar import verify_f2_jar
+            from ot756_campaign.openwave_body_copy import STAGE_SECONDS, body_copy_plan
 
-            return verify_f2_jar(args, fixture_manifest())
+            cap = STAGE_SECONDS if args.save_handoff or args.plan else CASE_SECONDS
+            args.seconds = cap if args.seconds is None else args.seconds
+            if not 0 < args.seconds <= cap:
+                raise ValueError(f"Supply a probe cap between 1 and {cap} seconds")
+            if args.plan:
+                image = args.firmware.read_bytes() if args.firmware else None
+                result = body_copy_plan(args.seconds, audit(image) if image is not None else None)
+            else:
+                if not (args.firmware and args.out and args.campaign):
+                    raise ValueError("Supply --campaign, --out and --firmware (or OT756_FIRMWARE)")
+                from ot756_campaign.openwave_forms_jar import verify_f2_jar
+
+                return verify_f2_jar(args, fixture_manifest())
+        elif args.command == "body-copy-f2-jar":
+            if args.firmware is None:
+                raise ValueError("Supply --firmware or set OT756_FIRMWARE")
+            from ot756_campaign.openwave_body_copy import run_body_copy
+
+            return run_body_copy(args)
         elif args.command == "trace":
             if args.firmware is None or not 0 < args.seconds <= CASE_SECONDS:
                 raise ValueError(f"Supply the firmware and a trace cap between 1 and {CASE_SECONDS} seconds")

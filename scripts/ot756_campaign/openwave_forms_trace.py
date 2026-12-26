@@ -127,7 +127,7 @@ def decoded_arguments(session, address, regs, stack):
 
 
 @contextmanager
-def record_native(session, phase, receipt, *, extra_sites=None):
+def record_native(session, phase, receipt, *, extra_sites=None, until=None):
     """Record instruction entry state without stepping, changing RAM or calling ROM."""
     sites = KEY_SITES | (PICKER_SITES if phase == "picker" else PATH_SITES)
     if extra_sites:
@@ -137,6 +137,8 @@ def record_native(session, phase, receipt, *, extra_sites=None):
                    events=[], hits={}, event_limit_per_site=MAX_EVENTS_PER_SITE, dropped_events=0)
 
     def observe(_uc, address, _width, _data):
+        if until is not None and until():
+            return
         machine, cpu = session.m, session.m.cpu
         if address == INPUT_ROUTER and cpu.reg(1) not in (0x1680, 0x1684, 0x1685):
             return

@@ -169,7 +169,7 @@ The table concerns part construction. **Inferred** rows require a matching, read
 
 **Confirmed (ROM).** The loader allocates the sized file buffer through `0x00015402 → 0x03EEA2B0`. The multipart serializer grows a separate browser-heap buffer at `0x03F3C4EE`. The retained F2 load records a 614,400-byte browser pool and a separate 262,144-byte region. Both explicit PDU builders narrow explicit length to 16 bits (`0x03F13396`, `0x03F159F2`). The session sender checks the full-width body length plus PDU overhead against a session limit at `0x03F1B270` and tests send-buffer space when a capability flag is clear (`0x03F1B27C`). It has a separate oversized-buffer branch at `0x03F1B358`. One refill branch narrows the read offset to 16 bits at `0x03F15E1A`. The configured send buffer defaults to 1,450 bytes (`0x03F5FD5C`). **Unknown.** The effective attachment ceiling depends on the link and available memory. The [session analysis below](#session-mode-and-size-limits) traces the default proposal and the two refill paths. [WAP WSP §8.3](https://www.openmobilealliance.org/tech/affiliates/wap/wap-230-wsp-20010705-a.pdf#page=77)
 
-**Inferred (bounded replay design).** Recreate the factory-JAR receipt once from `F2/loaded.ppst`. The JAR receipt has no handoff snapshot. At `0x03F57946`, save the entity handle, pointer, length and hash. Continue from `0x03F11044` for 512 L3 epochs or 60 wall seconds, whichever comes first, with read-only watches on the handle, its allocation header and payload. Log PC, LR, task, ranges and copy destinations at the first reads and at the callback and PDU sites above. Track the live pointer across relocation and stop attribution if the handle is freed. Compare copied ranges with the staged bytes. No hit within budget would leave the bearer branch open. Estimate about 13 wall seconds for 512 epochs at the retained deferred-key rate (11,269 epochs in about 285 s), plus watch overhead and the separate capped F2 reconstruction (up to 2,400 s). [L3 timing and checkpoints](openwave-forms-l3.md#preparation-and-resume-observations)
+The retained JAR receipt has no staging snapshot. [Task Q](#function-level-body-read) prepares that capture and extends the stock observation window past the handoff.
 
 **Confirmed (ROM).** The companion button checks widget kind `0x24`, fetches `value` and `accept`, and calls `0x03E75124` directly at `0x03EB959A` with decimal field ID, `accept`, and `value`. The hook is one Thumb `bx lr` (`70 47`). The result hook at `0x03E75120` returns zero. No registered callback or `accept` value changes this route, so the conditional fixture is unnecessary.
 
@@ -212,3 +212,54 @@ The table concerns part construction. **Inferred** rows require a matching, read
 - **Unknown (L3, bearer or handset required).** Exercise a peer limit below the F2 entity plus headers, then a limit high enough for segmentation. Record whether the gateway sees a partial transaction, the final browser error, and the handset page. Check any claimed native HTTP profile for a device-side request line before attributing HTTP to the handset.
 
 [Pre-run transport predictions](../../../scripts/ot756_campaign/transport_predictions.md)
+
+## Function-level body read
+
+**Confirmed (L3 ROM).** At the Task P callback target `0x03EF1F00`, R0 is the
+retained request handle, R1 the destination pointer, R2 the full-width body
+offset, and R3 the requested count. R1 zero queries length. On the direct
+branch, request `+0x14` supplies the body handle, `0x03EF1F6A` checks EOF,
+and `0x03EF1F78` clips the count to bytes remaining. The call at
+`0x03EF1F86` passes destination, source plus offset, and clipped count to
+`0x03F44448`. The body reader returns the copied count in R0. A nonzero `+0x10` selects
+another body callback. With a destination, the target at request
+`+0x4C → +0x18` can also trigger a callback before that check.
+
+**Confirmed (L3 ROM).** The outsize branch begins at `0x03F1B358` and calls
+`0x03F614A0` at `0x03F1B36C`. The 1,450 default comes from the ROM word
+at `0x03F5FDA8` in the routine starting at `0x03F5FD5C`. Task P traces
+profile selection, serialization and size checks. Its small F0 control
+can take the initial fill at offset zero. The large case needs refills,
+which use the same reader but can supply a narrower offset.
+
+**Unknown (L3 Q1).** Which routines read the staged body after handoff. The
+prepared probe saves `handoff.ppst` at the first matching `0x03F57946` and
+records the handle, pointer, byte count and SHA-256. It continues the same
+live stock run from `0x03F11044` for up to 2,000 L3 epochs or 120 wall
+seconds. The receipt gives PC, LR, task, epoch, raw tick, access width and
+half-open byte ranges for the allocation and payload. It ends attribution
+when ownership cannot be verified. No read in the window leaves later
+activity unknown.
+
+**Unknown (L3 Q2, harness-driven run pending).** The isolated restore
+follows the original queue to obtain the retained request handle. It invokes
+the ROM body reader with 1,450-byte requests, including offsets above
+`0xFFFF`. The 109,046-byte entity implies 75 complete pieces and a final
+296-byte piece. The harness records the source offsets and counts actually
+passed to the copy routine. It compares each piece and the joined hash with
+the staged allocation, whose part it checks against the stored factory JAR.
+It holds IRQ and FIQ during each CPU-only call and supplies a stack
+destination. A passing receipt would be **Confirmed (harness-driven)** at
+this function boundary. The results so far contain a plan only. The maximum
+body the browser can assemble remains **Unknown (L3)**.
+
+**Unknown (L3 Q3).** The simpler explanation for a quiet stock window is the
+missing bearer. The factory profile suggests a wide positive-count refill
+if the request reaches segmentation. A smaller accepted session limit can
+reject the request, and the zero-count append path can wrap offsets. Q3 stops
+at the unresolved live bearer overhead/index, send latch, negotiated SDU/SAR,
+transaction identifiers and prefix/offset state, and the buffer and count
+for each refill. No values are synthesized. A native transport trace with
+ConnectReply and refill arguments could distinguish those paths.
+
+No stage observes a network connection or a gateway. [L3 commands and ledger](openwave-forms-l3.md#task-q-handoff-and-body-copy)

@@ -177,9 +177,10 @@ class FormRun(WapNavigation):
     link_position = LinkNavigation.link_position
     browser_schedule = LinkNavigation.browser_schedule
 
-    def __init__(self, machine, work, directory, row, case, budget, *, inspect_staged_body=None):
+    def __init__(self, machine, work, directory, row, case, budget, *, inspect_staged_body=None, handoff=None):
         self.m, self.work, self.budget = machine, work, budget
         self.inspect_staged_body = inspect_staged_body
+        self.handoff = handoff
         self.args = SimpleNamespace(out=directory)
         self.state = {"quanta": 0}
         self.trace = None
@@ -261,6 +262,8 @@ class FormRun(WapNavigation):
         # Openwave can hold dispatch while a delivered Select has its editor
         # open. The consumed priority packet, rather than that flag, is proof.
         while self.deferred_key_pending():
+            if self.handoff is not None and self.handoff.started is not None:
+                return
             for _ in range(16):
                 self.step("native deferred Select timer")
 
@@ -731,7 +734,8 @@ class FormRun(WapNavigation):
         elif address == STAGED:
             descriptor = cpu.reg(2)
             url = self.url(self.word(descriptor + 4))
-            if url.split("?", 1)[0].casefold() == destination.casefold():
+            if (url.split("?", 1)[0].casefold() == destination.casefold()
+                    and (self.handoff is None or "staged" not in self.trace)):
                 method = self.ram(descriptor + 0x18, 1)[0]
                 body_handle = self.word(descriptor + 0x14)
                 staged = self.request(method, url, self.word(descriptor + 8), body_handle)
@@ -739,6 +743,8 @@ class FormRun(WapNavigation):
                 if self.inspect_staged_body is not None:
                     _, body = self.handle_bytes(body_handle, staged["body_length"] or 0)
                     staged["body_verification"] = self.inspect_staged_body(body)
+                if self.handoff is not None:
+                    self.handoff.stage(body_handle)
         elif ((address == FILE_RESOLVER and self.row["case"] == "F7"
                and cpu.reg(14) == (FILE_RESOLVER_RETURNS[0] | 1))
               or (address == LOCAL and self.row["case"] != "F7" and self.trace.get("path_probe"))):
@@ -750,10 +756,17 @@ class FormRun(WapNavigation):
               and cpu.reg(0) and self.url(cpu.reg(6)) in self.trace.get("lookup_urls", [])):
             self.trace["local_lookup_return"] = f"0x{address:08X}"
         elif address == NETWORK and self.url(cpu.reg(2)).split("?", 1)[0].casefold() == destination.casefold():
+            if self.handoff is not None and "network" in self.trace:
+                return
+            if self.handoff is not None and not self.handoff.matches_post():
+                return
             self.trace["network"] = self.request(cpu.reg(1), self.url(cpu.reg(2)), cpu.reg(3),
                                                   self.word(cpu.reg(13)))
-            self.m.pending = ("stop", "forms-submitted")
-            uc.emu_stop()
+            if self.handoff is None:
+                self.m.pending = ("stop", "forms-submitted")
+                uc.emu_stop()
+            else:
+                self.handoff.network()
 
     def submit(self, index, trace):
         self.focus_index(index)
@@ -766,6 +779,9 @@ class FormRun(WapNavigation):
             for epoch in range(8192):
                 if self.deferred_key_pending():
                     self.wait_deferred_key()
+                if self.handoff is not None and "network" in trace:
+                    trace["status"] = "NETWORK ENTRY"
+                    break
                 if self.row["case"] == "F7":
                     status = local_submission_status(trace, self.row["local_errors"][errors:])
                     if status:

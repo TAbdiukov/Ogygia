@@ -139,3 +139,23 @@ $env:PYTHONPATH = 'src'
 ```
 
 The receipt lists monitored addresses, hit counts and up to six examples per site. Each example includes the guest epoch, task, PC, LR, SP, R0–R7 and eight stack words, with decoded arguments where the ROM establishes their meaning. Before and after snapshots show focus, scroll position, the deferred timer and its native deadline, and both queue states. A monitored address with zero hits is an unobserved boundary. The ordinary campaign also includes this trace when it reaches a companion-button or guest-path probe. A short `--seconds` cap is enough to capture the initial queue state. Leave the default budget in place to give the native deferred keys time to retire.
+
+## Task Q handoff and body copy
+
+Set `OT756_FIRMWARE` and `OGYGIA_PYTHON` as for the factory-JAR verifier. From
+the repository root, use the original clean L3 campaign and a fresh external
+output folder.
+
+```powershell
+$env:PYTHONPATH = 'src'
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py verify-f2-jar --save-handoff --plan
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py verify-f2-jar --save-handoff --campaign C:\captures\forms-l3 --out C:\captures\f2-task-q
+& $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py body-copy-f2-jar --out C:\captures\f2-task-q
+```
+
+Only the plan has been run. The second command prepares the confirmed native
+URI in its own capped restore. It then restores that state for Q1 so the
+handoff and window have a separate ten-minute cap. The harness-driven third
+command restores `handoff.ppst` and needs no typed input. Output includes `results.json`,
+`body-copy.json` and `ledger.md`. A failed or incomplete probe exits 2 with
+its partial receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)
