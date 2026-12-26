@@ -41,7 +41,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_startup_settings', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore', '_java_heap_hooks'),
+            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_startup_settings', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore', '_java_heap_hooks', '_wap_udp'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay', '_commit_observer', '_commit_owner')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -152,6 +152,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if machine._wap_udp is not None and machine._wap_udp.callback is not None:
+        raise ValueError('Wait for the OT756 WDP indication to return before saving')
     from .java_heap import validate_cache
     validate_cache(machine)
     if machine._startup_settings is not None and machine._startup_settings.work is not None:

@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import time
 
+from . import wap_udp
+
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
@@ -22,6 +24,7 @@ def build_parser():
     parser.add_argument('firmware', nargs='?')
     parser.add_argument('--profile', choices=['alcatel-ot756'], default='alcatel-ot756')
     parser.add_argument('--headless', action='store_true')
+    wap_udp.add_arguments(parser)
     parser.add_argument('--play-midi', metavar='FILE',
                         help='With --headless, play external MIDI using OT756 voices and capture audio.wav; no guest boot')
     parser.add_argument('--config', help='JSON overrides for the OT756 virtual startup profile')
@@ -139,7 +142,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     args = parser.parse_args(argv)
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
-    machine = trace = observer = interfaces = None
+    machine = trace = observer = interfaces = adapter = None
     host_window = None
     native_report = None
     observer_close_attempted = False
@@ -159,6 +162,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             raise ValueError('OT756 milestone observers do not service live serial endpoints')
         if args.firmware is None:
             raise ValueError('OT756 firmware is required')
+        if wap_udp.enabled(args) and not args.headless:
+            raise ValueError('OT756 WAP UDP requires --headless for one continuous epoch timeline')
         settings = load_host_settings('alcatel-ot756', args.host_config, args.host_set)
         if args.operator_name:
             raise ValueError('OT756 custom SIM operator names are unavailable')
@@ -218,6 +223,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             stop_at=args.stop_at, sim_inserted=sim_inserted,
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
+        if wap_udp.enabled(args):
+            adapter = wap_udp.WapUdp(args, output)
+            adapter.attach(machine)
         if preferences is not None or args.startup_settings is not None:
             startup_settings.arm(machine, startup_mode)
         if observer_factory is None and not diagnostic_profile:
@@ -358,6 +366,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     finally:
+        if adapter is not None:
+            adapter.close()
         if machine is not None:
             boot_progress.detach(machine)
             java_exceptions.detach(machine)

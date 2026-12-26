@@ -40,6 +40,7 @@ MILESTONES = ('RESET_VECTOR', 'RESET_HANDLER', 'RUNTIME_RELOCATION', 'KERNEL_ENT
 
 class OT756Machine(CoreMachine):
     model_id = 'alcatel-ot756'
+    _wap_udp = None
 
     def __init__(self, firmware, profile=None, *, trace=None, output=None,
                  nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False, audio_config=None,
@@ -491,6 +492,8 @@ class OT756Machine(CoreMachine):
         self.board.startup_sample.advance(device_ticks)
         self.board.card_channel_transport.advance(
             self.board.timers.elapsed_ticks,self.board.timers.epochs)
+        if self._wap_udp is not None:
+            self._wap_udp.advance()
         if progress is not None: progress.after_epoch()
 
     def _finish_run_pending(self):

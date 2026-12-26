@@ -168,3 +168,100 @@ endpoint can participate in the initial setup.
 ```powershell
 py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-t-512/end.ppst --profile C:/tmp/ot756-task-t-512/end-profile.json --out C:/tmp/ot756-task-t-resume --epochs 512 --seconds 120 --resume-after-handoff
 ```
+
+## L3 Task U flag-off control
+
+**Confirmed.** The post-change control used the Task T inputs and no WAP
+UDP options. It restored epoch 466,839, reached the POST handoff at
+466,869 and stopped at 467,381. The **512 post-handoff epoch cap** stopped
+it in 13.852 seconds. The 120-second wall cap was unused. Saving the end
+checkpoint brought total wall time to 14.474 seconds. NOR operations
+remained zero.
+
+The retained Task T archive and the flag-off end archive have identical
+members except for `created_utc` in `manifest.json`. The shared state
+SHA-256 is `c81ee8afc542eb651e266e52ee2e8f8d51911b71506adf53269c30959e49d104`.
+Compute it over members sorted by path, hashing the UTF-8 path, a NUL,
+the payload length as an eight-byte big-endian integer, and the payload.
+For the manifest, remove `created_utc` and encode sorted compact JSON.
+The shared NOR-sector SHA-256 is
+`2e46b84e6cb76b8af42d7d96ef4131ead111e47048ea2a52bac514bea5fa544f`
+over all 15 changed sectors, each hashed as its four-byte big-endian
+index and length followed by its bytes, in index order. The archive ZIP
+SHA-256 is `a6bb5c449004faf37812213df10d0160ef7defa9706e42c27923a77f8c16df7b`.
+An earlier baseline taken before editing the adapter used the same epoch
+cap and stopped in 12.778 seconds. Its checkpoint is
+`C:/tmp/ot756-task-u-off/end.ppst`, SHA-256
+`ff8ec9b6ba6abb5856718294921a7f11409814ff09546db767391bdada46d43c`.
+Substitute that path and its `end-profile.json` in the resume command
+below to continue that baseline.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-q/handoff.ppst --profile C:/tmp/ot756-task-q/handoff-profile.json --out C:/tmp/ot756-task-u-off-final --epochs 512 --seconds 120
+```
+
+The retained end state can be resumed with a fresh output directory.
+
+```powershell
+py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-u-off-final/end.ppst --profile C:/tmp/ot756-task-u-off-final/end-profile.json --out C:/tmp/ot756-task-u-off-resume --epochs 512 --seconds 120 --resume-after-handoff
+```
+
+## L3 Task U1 F0 handshake
+
+**Confirmed.** U1 used the campaign's F2 `path-confirmed.ppst` with
+`file:/UD/HTML/F0.XHTML` already in the native field and pressed Submit
+through the existing headless driver. The start archive SHA-256 was
+`dc0ed935334cb9e4bee65a0d4fbf8bc6f61c325b373336b1f6ad218d2756460e`.
+The run restored epoch 449,039, reached the native POST handoff at 465,424
+and passed the first-datagram gate at 465,674. The **3,600-second wall cap**
+stopped U1 at epoch 681,071 in 3,600.028 seconds with zero NOR operations.
+The 512-epoch gate had already been satisfied by the outbound datagram.
+
+The external archive is `C:/tmp/ot756-task-u1-final/end.ppst`, SHA-256
+`abce512e1410f9edde024d21783777b731f03dedecc8047f4ed969b52371d51b`.
+The same directory holds `end-profile.json`, `receipt.json`, the
+epoch-stamped `wap-udp.jsonl`, `staged-entity.bin` and LCD captures.
+The Task S UDP 9201 receipt is `C:/tmp/ot756-task-u1-receiver/receiver.log`.
+[Handshake result and receive finding](bearer-adapter-results.md#staged-delivery)
+
+The first U1 launch stopped at epoch 450,477 after 39.838 seconds because
+the new test driver lacked the `started` field required by the deferred
+Select helper. No cap fired, the POST handoff had not happened, and the
+adapter counts were zero. Its end checkpoint is
+`C:/tmp/ot756-task-u1/end.ppst`, SHA-256
+`647a60d61c25c7bbc988a98739b6ddb66cfb23fee33d73f5c075ac64e598a70a`.
+The recovery reran U1 from the same F2 checkpoint after fixing the driver.
+
+To reproduce the live setup, first start the receiver in a separate
+terminal on loopback and wait for its listening line. Use new output
+directories. The current source includes the receive argument correction
+identified in U1.
+
+```powershell
+python -u scripts/wap_reference_receiver.py --bind 127.0.0.1 --port 9201 --output C:/tmp/ot756-task-u1-live-receiver --hex-dumps
+```
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+$campaign = 'C:/tmp/ot756-forms-clean-20261225-143919-113'
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$campaign/F2/path-confirmed.ppst" --profile "$campaign/fixtures-ready.json" --out C:/tmp/ot756-task-u1-live --seconds 3600 --staged-sha256 1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a --wap-udp-adapter 127.0.0.1:9201
+```
+
+The offline round-trip command starts at the same pre-Submit checkpoint,
+so it can feed the captured reply at epoch 465,675. This command was
+recorded and left unrun after the U1 stage gate.
+
+```powershell
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$campaign/F2/path-confirmed.ppst" --profile "$campaign/fixtures-ready.json" --out C:/tmp/ot756-task-u1-replay --seconds 3600 --staged-sha256 1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a --wap-udp-replay C:/tmp/ot756-task-u1-final/wap-udp.jsonl
+```
+
+The end checkpoint can resume a bounded guest observation. The captured
+reply's epoch precedes this checkpoint, so use the fresh replay above to
+reproduce the actual handshake exchange. The continuation was left unrun.
+
+```powershell
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-u1-final/end.ppst --profile C:/tmp/ot756-task-u1-final/end-profile.json --out C:/tmp/ot756-task-u1-resume --seconds 120 --resume-after-handoff --wap-udp-replay C:/tmp/ot756-task-u1-final/wap-udp.jsonl
+```

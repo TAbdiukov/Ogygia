@@ -217,10 +217,12 @@ last monitored event in the passive Q3 window, with zero sender hits.
 
 The [Task S receiver and handset runbook](gateway-test-runbook.md) supplies the
 controlled delivery fixture. The [Task T bearer study](bearer-adapter-design.md)
-identifies the candidate loopback boundary. Task U remains open. The
+identifies the candidate loopback boundary. The
 [remaining transport observations](openwave-file-input.md#remaining-transport-observations)
 and the [receiver conformance procedure](../../../examples/ot756-wap-lab/README.md#interpret-the-result)
 describe the evidence needed.
+
+**Confirmed (Task U).** The loopback receiver logged Connect, and the session was still pending at the wall cap. Upload delivery remains **Unknown**. [Task U result](bearer-adapter-results.md#staged-delivery)
 
 ## 8. Reproduction and limits
 
