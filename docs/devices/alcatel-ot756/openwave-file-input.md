@@ -245,12 +245,13 @@ word it reads at `0x03FA7BE4` is zero. The initial Q2 guard accepted only
 RAM for this lookup and stopped before its first copy. The guard now
 reads this exact ROM field and reports the resolved callback words.
 
-**Unknown (L3 Q2, harness-driven).** The retry restores the same staged
-checkpoint and issues 76 requests of 1,450 bytes. The final request should
-return 296 bytes. It compares every slice and its copy offset with the
-staged entity, including offsets above `0xFFFF`. The first attempt
-confirmed the staged JAR bytes and copied zero slices. The maximum
-body the browser can assemble remains **Unknown (L3)**.
+**Confirmed (L3 Q2, harness-driven).** The retry restored the staged
+checkpoint. All 76 reads matched the staged 109,046 bytes and the expected
+copy offsets, including offsets above `0xFFFF`. The final request at offset
+108,750 returned 296 bytes. A read at EOF returned zero and made no copy.
+The staged and reassembled bodies shared SHA-256
+`ac385de13eab744364596010eaf8b88410f5607b0aca8755102401a3fdfeda8f`.
+The maximum body the browser can assemble remains **Unknown (L3)**.
 
 **Unknown (L3 Q3).** The simpler explanation for a quiet stock window is the
 missing bearer. The factory profile suggests a wide positive-count refill

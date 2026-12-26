@@ -118,10 +118,9 @@ collection began after provider return and the queue drain.
 | Q0 | **Confirmed.** Read Task P (`e47acc00`) and predictions (`ea5a15ee`). The large request can require refill paths absent from the small control. | — |
 | Preparation and Q1 | **Confirmed (earlier L3).** Epoch 428,671 to 466,869. About 629 s directory creation to receipt, including restore. The frame before editor confirmation splits that at roughly 370 s and 259 s. | 600 s for confirmed-URI preparation and 600 s for restored handoff/window |
 | Q1 window | **Confirmed (L3).** 2,000 epochs in 32.3 s. Handle and allocation header read. No payload read or monitored sender/refill hit. | 120 s window or 2,000 epochs |
-| Q2 | **Confirmed (L3, harness-driven).** The staged JAR matched the factory bytes. The RAM-only callback guard stopped before the first body copy. **Unknown.** Byte reads after including the verified ROM options table. | 600 s |
+| Q2 | **Confirmed (L3, harness-driven).** The first attempt stopped at the RAM-only callback guard. The retry from the same checkpoint matched all 109,046 staged bytes across 76 reads, with the same SHA-256 and a zero-byte read at EOF. | 600 s |
 | Q3 | **Unknown.** Stopped at missing live session, transaction and refill inputs. | — |
 
-**Confirmed.** The user completed stock Q1 and supplied the incomplete Q2
-receipt. The revised guard was checked against TH42V-3EALRU1 and the saved
-checkpoint. No network connection or gateway was observed.
+**Confirmed (L3).** The user completed stock Q1 and the harness-driven Q2
+retry with TH42V-3EALRU1. No network connection or gateway was observed.
 [Run commands](openwave-forms-l3.md#task-q-handoff-and-body-copy)

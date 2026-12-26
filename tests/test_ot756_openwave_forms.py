@@ -76,6 +76,80 @@ def test_q2_checks_only_the_known_rom_option_word_or_bounded_ram(option_kind, al
     assert reads == {"rom": ["rom"], "ram": ["ram"], "other_rom": ["ram"], "null": []}[option_kind]
 
 
+def test_q2_replays_an_existing_pass_and_prints_copy_evidence(tmp_path, monkeypatch, capsys):
+    from ot756_campaign import openwave_body_copy as body
+
+    payload = b"test"
+    entity = b"\x01\x01\x04X" + payload
+    source, destination = 0x1000, 0x2000
+    firmware = tmp_path / "firmware.bin"
+    firmware.write_bytes(payload)
+    checkpoint = tmp_path / body.CHECKPOINT
+    checkpoint.write_bytes(b"test archive")
+    snapshot = dict(file=checkpoint.name, pc=body.STAGED, epoch=42, handle=1, data=source,
+                    length=len(entity), sha256=body.digest(checkpoint.read_bytes()),
+                    body_sha256=body.digest(entity))
+    (tmp_path / "results.json").write_text(json.dumps(dict(
+        lineage="L3", firmware_sha256=body.digest(payload), task_q={"checkpoint": snapshot})),
+        encoding="utf-8")
+    receipt = tmp_path / "body-copy.json"
+    receipt.write_text('{"status":"PASS","passed":true,"final_sha256":"old"}', encoding="utf-8")
+    scratch, calls = {}, []
+
+    def read(address, count):
+        return entity[:count] if address == source else scratch[address][:count]
+
+    machine = SimpleNamespace(read=read, write=scratch.__setitem__)
+
+    @contextmanager
+    def restore(firmware_path, profile, path, output):
+        assert (firmware_path, path, output) == (firmware, checkpoint, tmp_path)
+        yield machine
+
+    def copy(session, request, expected, result):
+        assert (session.m, request, expected) == (machine, 9, entity)
+        copies = []
+
+        def invoke(target, offset, size):
+            calls.append((target, offset, size))
+            if not target:
+                return len(entity)
+            chunk = entity[offset:offset + size]
+            if chunk:
+                copies.append(dict(offset=offset, count=len(chunk), destination=target))
+                scratch[target] = chunk
+            return len(chunk)
+
+        body.check_pieces(machine, destination, expected, result, invoke, copies)
+
+    monkeypatch.setattr(body, "BODY_LENGTH", len(entity))
+    monkeypatch.setattr(body, "SEND_BUFFER", 3)
+    monkeypatch.setattr(body, "COPY_PROGRESS_EVERY", 2)
+    monkeypatch.setattr(body, "GULOS_START", 0)
+    monkeypatch.setattr(body, "GULOS_END", len(payload))
+    monkeypatch.setattr(body, "audit", lambda image: None)
+    monkeypatch.setattr(body, "l3_profile", lambda path: (None, None))
+    monkeypatch.setattr(body, "restored", restore)
+    monkeypatch.setattr(body, "FormRun", lambda machine, *args: SimpleNamespace(m=machine))
+    monkeypatch.setattr(body, "binding", lambda session, handle: (source, len(entity)))
+    monkeypatch.setattr(body, "native_request", lambda session, saved: 9)
+    monkeypatch.setattr(body, "copy_pieces", copy)
+
+    assert body.run_body_copy(SimpleNamespace(firmware=firmware, out=tmp_path)) == 0
+    assert calls == [(0, 0, 0), *((destination, offset, 3) for offset in (0, 3, 6, 8))]
+    result = json.loads(receipt.read_text(encoding="utf-8"))
+    assert result["final_sha256"] == body.digest(entity)
+    assert result["started_utc"] <= result["finished_utc"] and result["elapsed_seconds"] >= 0
+    assert result["pieces"][-1]["returned"] == 2
+
+    lines = capsys.readouterr().out
+    assert "Starting a fresh harness replay" in lines
+    assert "Read 2/3 chunks, 6/8 bytes" in lines
+    assert "PASS · 3 chunks, 8 bytes" in lines
+    assert "EOF returned 0" in lines
+    assert body.digest(entity) in lines
+
+
 @pytest.mark.parametrize(("flags", "expected"), [
     (["--optional"], CASES),
     (["--case", "F7", "--case", "F2"], ("F2", "F7")),

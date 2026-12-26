@@ -156,7 +156,9 @@ $env:PYTHONPATH = 'src'
 The second command prepares the confirmed native URI in its own capped
 restore. It then restores that state for Q1 so the handoff and window have
 a separate ten-minute cap. The user completed Q1 in `ot756-task-q`.
-To retry Q2, run only the third command on the same output folder. It uses
-`handoff.ppst` and needs no typed input. It rewrites `body-copy.json` and
-the ledger. A failed or incomplete probe exits 2 with a diagnostic in its
-receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)
+The third command runs a fresh Q2 replay every time from `handoff.ppst` in
+the same output folder. It needs no typed input and can finish quickly. The
+console reports chunk progress, elapsed time, and the verified SHA-256 on
+PASS. Each run rewrites `body-copy.json` with its UTC start and finish times
+and refreshes the ledger. A failed or incomplete probe exits 2 with a
+diagnostic in its receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)

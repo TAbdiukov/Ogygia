@@ -1,6 +1,7 @@
 """Save and observe the L3 F2 handoff, then copy its body in an isolated harness."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from time import perf_counter
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
@@ -23,6 +24,7 @@ COPY_CALL = 0x03EF1F86
 POST_RETURN = 0x03EF0CD7  # Thumb return address from the BL at 0x03EF0CD2.
 SEND_BUFFER = 1450
 BODY_LENGTH = 109046
+COPY_PROGRESS_EVERY = 16
 STAGE_SECONDS = 600
 WINDOW_SECONDS, WINDOW_EPOCHS = 120, 2000
 CHECKPOINT = "handoff.ppst"
@@ -339,8 +341,11 @@ def copy_pieces(session, request, expected, result):
 def check_pieces(machine, dst, expected, result, invoke, copies):
     result["native_length"] = invoke(0, 0, 0)
     result["length_query_copies"] = copies[:]
+    piece_count = (BODY_LENGTH + SEND_BUFFER - 1) // SEND_BUFFER
+    print(f"[L3 Q2] ROM length query returned {result['native_length']:,} bytes. "
+          f"Reading {piece_count} chunks from 0x{BODY_COPY:08X}.", flush=True)
     joined = bytearray()
-    for offset in range(0, BODY_LENGTH, SEND_BUFFER):
+    for index, offset in enumerate(range(0, BODY_LENGTH, SEND_BUFFER), 1):
         source = expected[offset:offset + SEND_BUFFER]
         # A complement sentinel detects unwritten bytes even on repeated data.
         machine.write(dst, bytes(byte ^ 0xFF for byte in source).ljust(SEND_BUFFER, b"\xA5"))
@@ -360,6 +365,8 @@ def check_pieces(machine, dst, expected, result, invoke, copies):
             first = next((i for i, (a, b) in enumerate(zip(actual, source)) if a != b), min(count, len(source)))
             piece["first_difference"] = offset + first
         result.update(final_length=len(joined), final_sha256=digest(joined))
+        if index == piece_count or index % COPY_PROGRESS_EVERY == 0:
+            print(f"[L3 Q2] Read {index}/{piece_count} chunks, {len(joined):,}/{BODY_LENGTH:,} bytes.", flush=True)
     copies.clear()
     result["eof_return"] = invoke(dst, BODY_LENGTH, SEND_BUFFER)
     result["eof_copies"] = copies[:]
@@ -417,9 +424,13 @@ def run_body_copy(args):
                 or snapshot.get("sha256") != digest(path.read_bytes())):
             raise ValueError("Task Q requires the matching L3 staged checkpoint and receipt")
         profile, work = l3_profile(output / "handoff-profile.json")
+        started = perf_counter()
         result = dict(lineage="L3", label="harness-driven", status="INCOMPLETE",
+                      started_utc=datetime.now(timezone.utc).isoformat(),
                       staged_sha256=snapshot["body_sha256"], checkpoint_sha256=snapshot["sha256"],
                       pieces=[], final_length=0, final_sha256=digest(b""), passed=False)
+        print(f"[L3 Q2] Starting a fresh harness replay from {path} at epoch {snapshot['epoch']:,}.",
+              flush=True)
         try:
             with restored(firmware, profile, path, output) as machine:
                 session = FormRun(machine, work, output, new_row("F2"), "F2", Budget(None, "Q2", STAGE_SECONDS))
@@ -430,14 +441,24 @@ def run_body_copy(args):
                 result["stored_jar_part"] = compare_jar_part(expected, image[GULOS_START:GULOS_END])
                 if not result["stored_jar_part"]["exact_match"]:
                     raise ValueError("The staged multipart part differs from the stored factory JAR")
-                copy_pieces(session, native_request(session, snapshot), expected, result)
+                print("[L3 Q2] Staged body verified. Replaying the firmware queue to the POST handoff.",
+                      flush=True)
+                request = native_request(session, snapshot)
+                copy_pieces(session, request, expected, result)
                 result["status"] = "PASS" if result["passed"] else "DIFFERENT"
         except OBSERVED_ERRORS as error:
             result["diagnostic"] = str(error)
         finally:
+            result["finished_utc"] = datetime.now(timezone.utc).isoformat()
+            result["elapsed_seconds"] = round(perf_counter() - started, 3)
             atomic_json(output / "body-copy.json", result)
             write_ledger(output)
-    print(f"[L3 Q2] {result['status']} · {output / 'ledger.md'}")
+    byte_count, elapsed = result["final_length"], result["elapsed_seconds"]
+    detail = f"{len(result['pieces'])} chunks, {byte_count:,} bytes in {elapsed:.2f} s"
+    print(f"[L3 Q2] {result['status']} · {detail} · {output / 'ledger.md'}", flush=True)
+    if result["passed"]:
+        print(f"[L3 Q2] Byte-for-byte match with staged body, EOF returned {result['eof_return']}. "
+              f"SHA-256 {result['final_sha256']}", flush=True)
     if result.get("diagnostic"):
         print(f"[L3 Q2] {result['diagnostic']}")
     return 0 if result["passed"] else 2
