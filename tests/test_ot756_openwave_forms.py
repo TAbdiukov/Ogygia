@@ -33,6 +33,49 @@ def run(campaign):
     return forms.run_campaign(campaign, (), {}, {"network": "host-only test"})
 
 
+@pytest.mark.parametrize(("option_kind", "alternate", "callback", "message"), [
+    ("rom", 0, 0, None),
+    ("ram", 0, 0, None),
+    ("rom", 0, 1, "Unexpected body callbacks"),
+    ("rom", 1, 0, "Unexpected body callbacks"),
+    ("other_rom", 0, None, "Cannot verify"),
+    ("null", 0, None, "Cannot verify"),
+])
+def test_q2_checks_only_the_known_rom_option_word_or_bounded_ram(option_kind, alternate, callback, message):
+    from audit_ot756_openwave_forms import FORM_REQUEST_OPTIONS
+    from ot756_campaign.openwave_body_copy import direct_copy_body
+
+    request, pointer, handle = 0x032FE7B8, 0x0332AA34, 0x032FE7A8
+    options = {"rom": FORM_REQUEST_OPTIONS, "ram": 0x0315913C,
+               "other_rom": FORM_REQUEST_OPTIONS + 4, "null": 0}[option_kind]
+    words = {pointer + 0x4C: options, pointer + 0x10: alternate, pointer + 0x14: handle}
+    reads = []
+
+    def read(address, size):
+        assert option_kind == "rom" and (address, size) == (FORM_REQUEST_OPTIONS + 0x18, 4)
+        reads.append("rom")
+        return pack("<I", callback)
+
+    def ram(address, size):
+        assert option_kind not in {"rom", "null"} and (address, size) == (options + 0x18, 4)
+        reads.append("ram")
+        return b"" if callback is None else pack("<I", callback)
+
+    machine = SimpleNamespace(u32=words.__getitem__, read=read)
+    session = SimpleNamespace(m=machine, ram=ram,
+                              browser_allocation=lambda addr, minimum: (pointer, 0x64)
+                              if (addr, minimum) == (request, 0x50) else None)
+    receipt = {}
+    if message:
+        with pytest.raises(ValueError, match=message):
+            direct_copy_body(session, request, receipt)
+    else:
+        assert direct_copy_body(session, request, receipt) == handle
+    assert receipt["request_descriptor"]["alternate_body_reader"] == alternate
+    assert receipt["request_descriptor"]["body_notification_callback"] == callback
+    assert reads == {"rom": ["rom"], "ram": ["ram"], "other_rom": ["ram"], "null": []}[option_kind]
+
+
 @pytest.mark.parametrize(("flags", "expected"), [
     (["--optional"], CASES),
     (["--case", "F7", "--case", "F2"], ("F2", "F7")),
@@ -383,6 +426,7 @@ def test_f2_jar_verification_checks_the_full_part_and_import_monitor(damaged, im
 
 def test_multipart_file_lookup_does_not_end_submission_trace():
     probe = forms.FormRun.__new__(forms.FormRun)
+    probe.handoff = None
     probe.row = forms.new_row("F2")
     probe.focus_index = lambda index: None
     probe.deferred_key_pending = lambda: False
@@ -405,6 +449,7 @@ def test_multipart_file_lookup_does_not_end_submission_trace():
 @pytest.mark.parametrize("rejected", [False, True])
 def test_local_get_observes_the_queued_resolver_and_local_outcome(rejected):
     probe = forms.FormRun.__new__(forms.FormRun)
+    probe.handoff = None
     probe.row = forms.new_row("F7")
     probe.focus_index = lambda index: None
     probe.deferred_key_pending = lambda: False
@@ -482,6 +527,7 @@ def test_key_action_waits_for_deferred_timer_before_trying_a_fallback():
 
 def test_deferred_key_waits_for_the_priority_packet_after_timer_clear():
     probe = forms.FormRun.__new__(forms.FormRun)
+    probe.handoff = None
     epochs = 0
     probe.word = lambda address: 12 if epochs < 2048 else 0
     probe.ram = lambda address, size: (pack("<H2xHHI", 1, 1, 0, 0x800000D4)

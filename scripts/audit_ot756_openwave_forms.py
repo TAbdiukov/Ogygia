@@ -18,6 +18,7 @@ DEFAULT_CASES = CASES[:5]
 HUB = "FHUB"
 ROOT = "/UD/HTML/"
 ACTION = "http://example.invalid/upload/"
+FORM_REQUEST_OPTIONS = 0x03FA7BCC
 CASE_SECONDS = 40 * 60
 # A cold L3 run spent about 35 minutes importing and 31 minutes opening WAP.
 PREP_SECONDS = 150 * 60
@@ -143,8 +144,13 @@ OPCODES = {
     0x03F42286: bytes.fromhex("01 62"),  # Save request handle at session +0xA0
     0x03F422A6: bytes.fromhex("c6 62"),  # Save explicit body at session +0xAC
     0x03ED5712: bytes.fromhex("00 6a"),  # Read the retained request handle
+    0x03F32AE0: bytes.fromhex("53 49 60 62 08 31 e1 64"),  # Set request +0x4C from the ROM table
+    0x03F32C30: struct.pack("<I", FORM_REQUEST_OPTIONS - 8),
+    FORM_REQUEST_OPTIONS + 0x18: bytes(4),  # No form body notification callback
     0x03EF1F50: bytes.fromhex("78 69"),  # Read request +0x14
     0x03EF1F00: bytes.fromhex("ff b5 06 1c 14 1c 1d 1c"),  # Request, offset, count registers
+    0x03EF1F16: bytes.fromhex("f8 6c 80 69 00 28 09 d0"),  # Read request +0x4C -> +0x18
+    0x03EF1F32: bytes.fromhex("38 69 00 28 0b d0"),  # Select direct copy when request +0x10 is zero
     0x03EF1F60: bytes.fromhex("02 98 00 28 01 d1 38 1c"),  # Null destination queries length
     0x03EF1F6A: bytes.fromhex("bc 42 01 db 00 20 ec e7 60 19 b8 42 00 dd 3d 1b"),
     0x03EF1F80: bytes.fromhex("01 19 02 98 2a 1c"),  # Source + offset, destination, count

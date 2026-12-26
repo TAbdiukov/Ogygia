@@ -232,25 +232,24 @@ profile selection, serialization and size checks. Its small F0 control
 can take the initial fill at offset zero. The large case needs refills,
 which use the same reader but can supply a narrower offset.
 
-**Unknown (L3 Q1).** Which routines read the staged body after handoff. The
-prepared probe saves `handoff.ppst` at the first matching `0x03F57946` and
-records the handle, pointer, byte count and SHA-256. It continues the same
-live stock run from `0x03F11044` for up to 2,000 L3 epochs or 120 wall
-seconds. The receipt gives PC, LR, task, epoch, raw tick, access width and
-half-open byte ranges for the allocation and payload. It ends attribution
-when ownership cannot be verified. No read in the window leaves later
-activity unknown.
+**Confirmed (L3 Q1).** The user saved the 109,046-byte staged entity at
+`0x03F57946`. The stock window from `0x03F11044` ran 2,000 epochs in
+32.3 seconds. At epoch 466,967, task `0x1CBC` read the handle and the
+allocation header at `0x03ECBD74` and `0x03ECBD7A` (LR `0x03EC8A45`).
+No payload reads or hits at the monitored sender or refill sites occurred.
+Activity after the window remains **Unknown (L3)**.
 
-**Unknown (L3 Q2, harness-driven run pending).** The isolated restore
-follows the original queue to obtain the retained request handle. It invokes
-the ROM body reader with 1,450-byte requests, including offsets above
-`0xFFFF`. The 109,046-byte entity implies 75 complete pieces and a final
-296-byte piece. The harness records the source offsets and counts actually
-passed to the copy routine. It compares each piece and the joined hash with
-the staged allocation, whose part it checks against the stored factory JAR.
-It holds IRQ and FIQ during each CPU-only call and supplies a stack
-destination. A passing receipt would be **Confirmed (harness-driven)** at
-this function boundary. The results so far contain a plan only. The maximum
+**Confirmed (L3 ROM).** The form constructor stores the ROM options
+table `0x03FA7BCC` at request `+0x4C` at `0x03F32AE6`. The callback
+word it reads at `0x03FA7BE4` is zero. The initial Q2 guard accepted only
+RAM for this lookup and stopped before its first copy. The guard now
+reads this exact ROM field and reports the resolved callback words.
+
+**Unknown (L3 Q2, harness-driven).** The retry restores the same staged
+checkpoint and issues 76 requests of 1,450 bytes. The final request should
+return 296 bytes. It compares every slice and its copy offset with the
+staged entity, including offsets above `0xFFFF`. The first attempt
+confirmed the staged JAR bytes and copied zero slices. The maximum
 body the browser can assemble remains **Unknown (L3)**.
 
 **Unknown (L3 Q3).** The simpler explanation for a quiet stock window is the

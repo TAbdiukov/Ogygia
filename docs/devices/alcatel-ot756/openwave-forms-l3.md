@@ -153,9 +153,10 @@ $env:PYTHONPATH = 'src'
 & $env:OGYGIA_PYTHON scripts/audit_ot756_openwave_forms.py body-copy-f2-jar --out C:\captures\f2-task-q
 ```
 
-Only the plan has been run. The second command prepares the confirmed native
-URI in its own capped restore. It then restores that state for Q1 so the
-handoff and window have a separate ten-minute cap. The harness-driven third
-command restores `handoff.ppst` and needs no typed input. Output includes `results.json`,
-`body-copy.json` and `ledger.md`. A failed or incomplete probe exits 2 with
-its partial receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)
+The second command prepares the confirmed native URI in its own capped
+restore. It then restores that state for Q1 so the handoff and window have
+a separate ten-minute cap. The user completed Q1 in `ot756-task-q`.
+To retry Q2, run only the third command on the same output folder. It uses
+`handoff.ppst` and needs no typed input. It rewrites `body-copy.json` and
+the ledger. A failed or incomplete probe exits 2 with a diagnostic in its
+receipt. [Evidence and limits](openwave-file-input.md#function-level-body-read)

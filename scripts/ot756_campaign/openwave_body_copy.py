@@ -6,7 +6,7 @@ from time import perf_counter
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
-from audit_ot756_openwave_forms import ACTION, audit
+from audit_ot756_openwave_forms import ACTION, FORM_REQUEST_OPTIONS, audit
 from audit_ot756_provider_receive import TCB_CURRENT, digest
 from ot756.text_targets import BROWSER_HEAP, BROWSER_HEAP_SIZE
 from ot756_campaign.openwave_forms import (
@@ -262,17 +262,35 @@ def native_request(session, snapshot):
     raise ValueError("The staged checkpoint did not reach the POST handoff")
 
 
-def copy_pieces(session, request, expected, result):
-    machine, cpu = session.m, session.m.cpu
+def direct_copy_body(session, request, result):
+    machine = session.m
     descriptor = session.browser_allocation(request, 0x50)
     if descriptor is None:
         raise ValueError("The POST request has no live retained descriptor")
     pointer = descriptor[0]
     options = machine.u32(pointer + 0x4C)
-    no_callback = session.ram(options + 0x18, 4) == bytes(4)
-    if machine.u32(pointer + 0x10) or not no_callback:
-        raise ValueError("The retained descriptor selects an alternate callback; direct-copy ABI unverified")
-    handle = machine.u32(pointer + 0x14)
+    alternate = machine.u32(pointer + 0x10)
+    result["request_descriptor"] = dict(handle=request, data=pointer, options=options,
+                                        alternate_body_reader=alternate)
+    # The form constructor stores this exact pointer to a read-only ROM
+    # table. Keep the original bounded RAM read for other descriptors.
+    if options == FORM_REQUEST_OPTIONS:
+        target = machine.read(options + 0x18, 4)
+    else:
+        target = session.ram(options + 0x18, 4) if options else b""
+    callback = int.from_bytes(target, "little") if len(target) == 4 else None
+    result["request_descriptor"]["body_notification_callback"] = callback
+    if callback is None:
+        raise ValueError(f"Cannot verify the body notification callback at options 0x{options:08X} + 0x18")
+    if alternate or callback:
+        raise ValueError(f"Unexpected body callbacks: request +0x10 is 0x{alternate:08X}, "
+                         f"options +0x18 is 0x{callback:08X}")
+    return machine.u32(pointer + 0x14)
+
+
+def copy_pieces(session, request, expected, result):
+    machine, cpu = session.m, session.m.cpu
+    handle = direct_copy_body(session, request, result)
     data, size = binding(session, handle)
     if machine.read(data, size) != expected:
         raise ValueError("The original queue retained a different body")
@@ -371,6 +389,7 @@ def write_ledger(output):
         f"- Q1 staged payload reads {window.get('body_reads', 'Unknown')}.",
         f"- Q2 **{q2_label}.** {q2.get('status', 'pending')}. {len(pieces)} pieces, "
         f"{q2.get('final_length', 0)} joined bytes.",
+        *([f"- Q2 diagnostic {q2['diagnostic']}"] if q2.get("diagnostic") else []),
         f"- Q2 joined SHA-256 `{q2.get('final_sha256', 'pending')}`.",
         f"- Q2 short pieces (offsets) {[item['offset'] for item in pieces if item['short']]}.",
         f"- Q2 unexpected short pieces (offsets) {[item['offset'] for item in pieces if item['unexpected_short']]}.",
@@ -419,4 +438,6 @@ def run_body_copy(args):
             atomic_json(output / "body-copy.json", result)
             write_ledger(output)
     print(f"[L3 Q2] {result['status']} · {output / 'ledger.md'}")
+    if result.get("diagnostic"):
+        print(f"[L3 Q2] {result['diagnostic']}")
     return 0 if result["passed"] else 2
