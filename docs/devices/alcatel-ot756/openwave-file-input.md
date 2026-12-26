@@ -251,15 +251,15 @@ The staged and reassembled bodies shared SHA-256
 `ac385de13eab744364596010eaf8b88410f5607b0aca8755102401a3fdfeda8f`.
 The maximum body the browser can assemble remains **Unknown (L3)**.
 
-**Unknown (L3 Q3).** The simpler explanation for a quiet stock window is the
-missing bearer. The factory profile suggests a wide positive-count refill
-if the request reaches segmentation. A smaller accepted session limit can
-reject the request, and the zero-count append path can wrap offsets.
-**Confirmed (L3 ROM).** The transaction initializer clears `+0x54` at
-`0x03F609AE`. The Q3 observer watches that word from native initialization.
-**Unknown (L3 Q3).** The observer is prepared and only its plan was run.
-Actual bearer/overhead, latch and negotiated SDU/SAR, transaction IDs and
-offset progression, and the selected refill and its arguments need live
-transport. Direct refill calls remain blocked.
+**Confirmed (L3 Q3, passive).** The window ran 6,869 epochs in 120.006 s.
+The stock POST reached `0x03F11044` at epoch 466,869. At 467,020,
+`0x03F12260` looked up index 0 and `0x03F12268` returned record
+`0x033CBC4C`, class 1 (LR `0x03F1F08F`). The other 28 sites, including both
+POST senders and the body reader, had zero hits. The ROM predicate accepts class 4 or 8.
+
+**Inferred (L3).** The lookup is consistent with the factory session route.
+**Unknown (L3).** The active bearer, overhead/latch, negotiated SDU/SAR,
+transaction offsets and actual refill arguments need a live bearer.
+Direct refill calls remain blocked.
 
 No stage observes a network connection or a gateway. [L3 commands and ledger](openwave-forms-l3.md#task-q-handoff-and-body-copy)

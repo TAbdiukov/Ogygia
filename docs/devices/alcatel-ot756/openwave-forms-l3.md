@@ -184,3 +184,14 @@ hit count means the site was unobserved in the window. A window can complete
 with zero body reads. Direct refill calls remain blocked until the live
 inputs are documented. The L3 capture observes no network connection or
 gateway.
+
+**Confirmed (L3, passive).** The user ran the 120 s window from epoch
+466,839 to 473,708. Task `0x1CBC` reached the staged POST handoff with
+request handle `0x032FE7B8` and looked up bearer index 0, class 1. Both
+lookup events had LR `0x03F1F08F`, from the ROM check for SMS
+connectionless eligibility. All other monitored sites had zero hits.
+**Unknown (L3).** A live bearer and a native transport trace are needed
+to correlate the negotiated peer limit and SAR, the send latch, the
+transaction `+0x54` initialization and advances, and the actual refill
+arguments with gateway traffic. The ROM zero store at `0x03F609AE`
+was outside the observed path. No network connection or gateway was observed.

@@ -35,7 +35,7 @@ TRANSPORT_SITES = (
     BODY_COPY, 0x03EF1F50, COPY_CALL,
 )
 MISSING_SENDER_STATE = (
-    "Live bearer index/class, source of per-bearer overhead and send latch state",
+    "Active bearer after connection, per-bearer overhead and send latch state",
     "Accepted peer Server SDU Size and live WTP SAR state after ConnectReply",
     "Live transaction IDs, prefix length and actual offset stores from transaction initialization onward",
     "Group progression, requested count and existing buffer on each refill; which refill arm runs",
@@ -414,13 +414,30 @@ def write_ledger(output):
         f"- Q2 unexpected short pieces (offsets) {[item['offset'] for item in pieces if item['unexpected_short']]}.",
         f"- Q2 differing pieces (offsets) {[item['offset'] for item in pieces if item.get('exact') is False]}.",
         f"- Q2 different firmware copy extents {[item['offset'] for item in pieces if not item['extent_matches']]}.",
-        "- Q3 **Unknown.** A documented refill record and live transport evidence are still required.",
-        *([f"- Q3 passive window {q3['status']}, {q3['epochs']} epochs, {q3['seconds']} s. "
-           "See `q3-transport.json`."] if q3.get("checkpoint_sha256") == checkpoint.get("sha256")
-          and q3.get("status") else []),
-        *(f"  - {field}." for field in MISSING_SENDER_STATE),
-        "- No bearer or gateway was observed.",
     ]
+    if q3.get("status") and q3.get("checkpoint_sha256") == checkpoint.get("sha256"):
+        events = q3.get("events", [])
+        lines.append(f"- Q3 **Confirmed (passive).** {q3['status']}, {q3['epochs']:,} epochs in "
+                     f"{q3['seconds']} s. {len(events)} events, {q3.get('dropped_events', 'unknown')} dropped. "
+                     "See `q3-transport.json`.")
+        if request := q3.get("staged_request_handle"):
+            lines.append(f"- Q3 staged POST reached handoff with request handle `0x{request:08X}`.")
+        indices = sorted({event["bearer_index"] for event in events if event.get("bearer_index") is not None})
+        classes = sorted({event["bearer_class"] for event in events if event.get("bearer_class") is not None})
+        if indices or classes:
+            lines.append(f"- Q3 lookup observed bearer indices {indices} and record classes {classes}.")
+        if "staged_body_read_calls" in q3:
+            sites = q3.get("sites", {})
+            lines.append(f"- Q3 POST sender hits {sites.get('0x03F42744', 'unknown')} explicit and "
+                         f"{sites.get('0x03F42792', 'unknown')} session. "
+                         f"Staged body read calls {q3['staged_body_read_calls']}.")
+        if q3.get("diagnostic"):
+            lines.append(f"- Q3 diagnostic {q3['diagnostic']}")
+    lines.extend([
+        "- Q3 **Unknown.** Live transport evidence is still required before direct refill calls.",
+        *(f"  - {field}." for field in MISSING_SENDER_STATE),
+        "- No network connection or gateway was observed.",
+    ])
     (output / "ledger.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
