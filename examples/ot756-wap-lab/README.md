@@ -1,7 +1,7 @@
 # OT-756 WAP upload lab
 
-This lab runs Kannel 1.4.5 with a local HTTP origin for the F0 and F2 form
-tests on stock TH42V-3EALRU1. The phone needs a working packet-data bearer
+This lab runs Kannel 1.4.5 with a local HTTP upload origin and a separate
+file browser for stock TH42V-3EALRU1 form tests. The phone needs a working packet-data bearer
 with a route to the Docker host's UDP port 9201. A physical handset and
 bearer are required for the live test. The L3 emulator has no packet-data
 bearer. See the [Openwave findings](../../docs/devices/alcatel-ot756/openwave-file-input.md#function-level-body-read).
@@ -30,12 +30,48 @@ docker compose logs --tail 30 bearerbox wapbox origin
 curl.exe --fail http://127.0.0.1:8080/healthz
 ```
 
-`WAP_HTTP_PORT` can change the host-side HTTP smoke-test port. The handset
+`WAP_HTTP_PORT` can change the host-side HTTP smoke-test port. Open the
+read-only file browser at `http://127.0.0.1:8081/`
+(`WAP_LIBRARY_PORT` overrides the host port). The handset
 uses the WAP profile's gateway IPv4 address and UDP port 9201, with the
 connection-oriented WAP mode and a working APN. The handset's page URLs
 below stay the same across host addresses. Kannel sends them directly to
 the local origin through the configured HTTP proxy. No public DNS entry
 for `wap-origin.test` is needed.
+
+## Upload and browse files
+
+Open `http://wap-origin.test:8080/FHUB.XHTML` on the handset for the
+fixture menu. F0 and F2–F7 are served from the authored files. F7 keeps
+its original local-file GET action. The served F5 keeps its older HTML
+syntax and drops the probe script and submit hook. The fixtures on disk
+stay available for exact-byte tests.
+
+For a regular upload, open `http://wap-origin.test:8080/upload.xhtml`.
+Enter the guest file URI in Openwave's File text field, confirm it, and
+submit. The form requires no scripts, cookies, or sign-in. A desktop
+browser can upload at `http://127.0.0.1:8080/upload.xhtml`. For a
+command-line upload to the same endpoint:
+
+```powershell
+curl.exe --fail -F 'f=@C:/path/to/local-file.bin' http://127.0.0.1:8080/upload
+```
+
+Open the separate customer browser to see uploads grouped by client. Select a customer,
+search by IP, user agent or filename, and open **Request details** for all
+headers and the JSON receipt. Downloads are attachments. The viewer has a
+read-only evidence mount and is published on loopback only. Older receipts
+without customer metadata appear under **Earlier captures**.
+
+Each event records the ordered HTTP headers the origin received, including
+duplicates, the User-Agent, the direct HTTP peer, the observed client IP,
+and WAP session data when available. Only the configured `wapbox` peer
+can supply the client IP via `X-WAP-Network-Client-IP`. The user grouping
+is derived from the observed IP, User-Agent and optional UA profile.
+It is a correlation key. Shared NAT, device resets and IP changes can
+merge or split groups. Kannel can rewrite headers, so the receipt reflects
+the HTTP request it delivered. Keep this evidence private. Its headers
+and form fields can contain credentials and identifiers.
 
 ## Capture the WSP/WTP exchange
 
@@ -66,8 +102,7 @@ For the small control, copy the exact
 using the handset's available file-transfer method. F0's URL-encoded
 control needs no local attachment. The large case assumes the factory
 JAR is still at its original path. Enter the file URI in the text editor
-because the stock companion button has no chooser. The served forms use
-the repository fixtures with only their form actions rewritten.
+because the stock companion button has no chooser.
 [F0 and F2 firmware observations](../../docs/devices/alcatel-ot756/openwave-forms-l3.md)
 
 Record the handset display, case, and UTC time of each submit. In
@@ -83,11 +118,14 @@ are separate observations.
 
 ## Verify the origin receipt
 
-Each submitted HTTP body has its own directory under `uploads` in the
-evidence folder. The origin logs its ID and writes `body.bin` and
-`receipt.json`, plus `part.xhtml` or `part.jar` when a part can be decoded.
-Keep failed receipts as well. The verifier accepts the original binary WAP
-multipart format and the HTTP multipart format produced by Kannel.
+Each upload event has its own directory under `uploads` in the evidence
+folder. The origin logs its ID and writes `receipt.json`, the received
+`body.bin` when available, and separate files for decoded attachments.
+Original names and per-file SHA-256 hashes are recorded in the receipt.
+The first F2 and small-control attachments retain the convenience names
+`part.jar` and `part.xhtml`. Valid files are stored even when a fixture
+hash differs. The verifier accepts the original binary WAP multipart
+format and the HTTP multipart format produced by Kannel.
 
 ```powershell
 docker compose logs --tail 30 origin

@@ -39,15 +39,35 @@ services:
     image: python:3.12-slim-bookworm
     init: true
     entrypoint: ["python", "-u", "/lab/upload.py"]
-    command: ["serve", "--bind", "0.0.0.0", "--fixtures", "/fixtures", "--evidence", "/evidence"]
+    command: ["serve", "--bind", "0.0.0.0", "--fixtures", "/fixtures", "--evidence", "/evidence", "--trusted-proxy", "wapbox"]
     volumes:
       - ./upload.py:/lab/upload.py:ro
+      - ./form_parts.py:/lab/form_parts.py:ro
       - ../../fixtures/openwave-forms:/fixtures:ro
       - "${WAP_EVIDENCE_DIR:-../../captures/ot756-wap-lab}:/evidence"
     ports:
       - "127.0.0.1:${WAP_HTTP_PORT:-8080}:8080/tcp"
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  library:
+    image: python:3.12-slim-bookworm
+    init: true
+    read_only: true
+    command: ["python", "-u", "/lab/library.py", "--bind", "0.0.0.0", "--evidence", "/evidence"]
+    volumes:
+      - ./library.py:/lab/library.py:ro
+      - ./library.css:/lab/library.css:ro
+      - "${WAP_EVIDENCE_DIR:-../../captures/ot756-wap-lab}:/evidence:ro"
+    ports:
+      - "127.0.0.1:${WAP_LIBRARY_PORT:-8081}:8081/tcp"
+    networks:
+      - viewer
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/healthz', timeout=2).read()"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -59,3 +79,6 @@ services:
     entrypoint: ["tcpdump", "-p", "-i", "any", "-s", "0", "-U", "-Z", "root"]
     volumes:
       - "${WAP_EVIDENCE_DIR:-../../captures/ot756-wap-lab}:/evidence"
+
+networks:
+  viewer: {}
