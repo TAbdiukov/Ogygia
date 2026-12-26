@@ -6,6 +6,7 @@ from ipaddress import ip_address
 import json
 from pathlib import Path
 import socket
+from time import monotonic
 from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE
@@ -51,7 +52,8 @@ def enabled(args):
     return configured
 
 
-def endpoint(value, allow_nonloopback=False):
+def endpoint(value, allow_nonloopback=False, *,
+             nonloopback_error='WAP UDP endpoint outside loopback requires --allow-nonloopback'):
     host, separator, port = value.rpartition(':')
     if host.startswith('[') and host.endswith(']'):
         host = host[1:-1]
@@ -63,8 +65,82 @@ def endpoint(value, allow_nonloopback=False):
         raise ValueError('WAP UDP port must be 1 through 65535')
     mapped = getattr(address, 'ipv4_mapped', None)
     if not allow_nonloopback and not (mapped or address).is_loopback:
-        raise ValueError('WAP UDP endpoint outside loopback requires --allow-nonloopback')
+        raise ValueError(nonloopback_error)
     return (socket.AF_INET if address.version == 4 else socket.AF_INET6), (str(address), number)
+
+
+def _connect_udp(address):
+    family, destination = address
+    connection = socket.socket(family, socket.SOCK_DGRAM)
+    try:
+        connection.setblocking(False)
+        connection.connect(destination)
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def _probe_uintvar(payload, offset):
+    value = 0
+    for end, octet in enumerate(payload[offset:offset + 5], offset + 1):
+        value = (value << 7) | (octet & 0x7f)
+        if not octet & 0x80:
+            if value <= 0xffffffff:
+                return value, end
+            break
+    raise ValueError('Gateway returned an invalid WSP ConnectReply.')
+
+
+def _probe_session(payload):
+    """Return the wire session ID after checking the ConnectReply lengths."""
+    _, session_end = _probe_uintvar(payload, 1)
+    capabilities, offset = _probe_uintvar(payload, session_end)
+    headers, offset = _probe_uintvar(payload, offset)
+    if offset + capabilities + headers != len(payload):
+        raise ValueError('Gateway returned an invalid WSP ConnectReply.')
+    return payload[1:session_end]
+
+
+class GatewayProbe:
+    """One WSP Connect on an independent UDP socket with no origin request."""
+
+    def __init__(self, address, *, timeout=3):
+        self.socket = _connect_udp(address)
+        try:
+            # Complete class-2 Invoke, fresh TID 1, WSP 1.3 and empty caps/headers.
+            self.socket.send(bytes.fromhex('0e 00 01 22 01 13 00 00'))
+        except BaseException:
+            self.close()
+            raise
+        self.deadline = monotonic() + timeout
+
+    def poll(self):
+        if monotonic() >= self.deadline:
+            raise TimeoutError('No WSP ConnectReply within the probe timeout.')
+        for _ in range(8):
+            try:
+                reply = self.socket.recv(65535)
+            except BlockingIOError:
+                return None
+            if len(reply) < 3 or reply[1:3] != b'\x80\x01':
+                raise ValueError('Gateway returned an unexpected UDP reply.')
+            if reply[0] in (0x18, 0x19) and len(reply) == 3:
+                continue  # An Invoke acknowledgment can precede the Result.
+            if reply[0] & ~0x05 != 0x12 or reply[3:4] != b'\x02':
+                raise ValueError('Gateway did not return a complete WSP ConnectReply.')
+            session = _probe_session(reply[3:])
+            # Acknowledge the Result, then release the probe's WSP session.
+            try:
+                self.socket.send(b'\x18\x00\x01')
+                self.socket.send(b'\x0e\x00\x02\x00\x05' + session)
+            except OSError:
+                return 'Got WAP ConnectReply. Session cleanup send failed.'
+            return 'Gateway replied to WAP Connect.'
+        return None
+
+    def close(self):
+        self.socket.close()
 
 
 def replay_events(path):
@@ -142,24 +218,24 @@ class WapUdp:
 
     def set_live_enabled(self, enabled):
         if enabled and self.socket is None:
-            family, destination = self.address
-            connection = socket.socket(family, socket.SOCK_DGRAM)
-            try:
-                connection.setblocking(False)
-                connection.connect(destination)
-            except BaseException:
-                connection.close()
-                raise
-            self.socket = connection
+            self.socket = _connect_udp(self.address)
         elif not enabled and self.socket is not None:
             self.socket.close()
             self.socket = None
-            self.ingress.clear()
             if self.route is not None:
                 # Notify the same native recipient that it lost its bearer.
                 # A reply already being copied can complete on its own stack.
+                self.ingress.clear()
                 self.ingress.append((self.route, None))
                 self.route = None
+
+    def set_gateway(self, address):
+        if address != self.address:
+            if self.socket is not None:
+                replacement = _connect_udp(address)
+                self.set_live_enabled(False)
+                self.socket = replacement
+            self.address = address
 
     def attach(self, machine):
         if self.machine is not None or machine._wap_udp is not None:

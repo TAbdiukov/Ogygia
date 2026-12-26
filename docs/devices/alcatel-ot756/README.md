@@ -141,16 +141,25 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 ### Internet
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data
-interface to a WAP 1.x gateway. Start a gateway on `127.0.0.1:9201`, then
-open the desired URL in the phone's native WAP browser. To choose another
-gateway, launch the emulator with `--wap-udp-adapter IP:PORT`. An endpoint
-outside loopback requires `--allow-nonloopback`.
+interface to a WAP 1.x gateway. The default is `127.0.0.1:9201`. In
+**Internet → WAP gateway…**, enter a numeric IP address and UDP port.
+For a gateway outside loopback, select **Allow non-loopback gateway**.
+Choose **Probe** to check for a WAP ConnectReply on a separate UDP socket,
+then choose **Save** to use the endpoint. The probe has a three-second
+timeout and checks the WAP handshake. Open a URL in the phone's native
+browser to test browsing.
 
 The Internet toggle starts off in each new window. **Disable Internet**
-closes the socket. While enabled, reboot and save-state load start a fresh
-gateway connection and trace file. The browsing gateway in this repository
-fetches WML, XHTML and other supported content from HTTP(S) origins selected
-when it starts. [Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
+closes the socket. Saving a different gateway while Internet is enabled
+switches the UDP socket and signals link loss to the browser. Reopen the
+page to connect through the new gateway.
+A menu selection lasts for the current window, including reboots and
+save-state loads. While enabled, those operations start a fresh gateway
+connection and trace file. Use `--wap-udp-adapter IP:PORT` to set the
+launch default, with `--allow-nonloopback` for an address outside
+loopback. The browsing gateway in this repository fetches WML, XHTML
+and other supported content from the HTTP(S) origins selected when it
+starts. [Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
 
 ### Local file access
 

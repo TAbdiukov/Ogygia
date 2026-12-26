@@ -91,13 +91,13 @@ def test_startup_optimization_slider_is_opt_in(ui):
         ui.set_optimization_mode('optimized-first')
 
 
-def test_internet_menu_has_one_toggle_on_supported_phones(ui):
+def test_internet_menu_has_toggle_and_gateway_on_supported_phones(ui):
     assert 'internet' not in ui.menu_tabs and not ui.internet_items
     ui.spec = replace(ui.spec, internet_supported=True)
     ui._apply_zoom()
     pg = ui.pg
     assert ui.screen.get_rect().contains(ui.menu_tabs['internet'])
-    assert list(ui.internet_items) == ['internet_toggle']
+    assert list(ui.internet_items) == ['internet_toggle', 'internet_gateway']
     assert ui.internet_label == 'Enable Internet'
     for enabled in (True, False):
         tab = ui.menu_tabs['internet']
@@ -110,6 +110,62 @@ def test_internet_menu_has_one_toggle_on_supported_phones(ui):
         assert not ui.menu_open
         ui.set_internet_enabled(enabled)
         assert ui.internet_label == ('Disable Internet' if enabled else 'Enable Internet')
+
+
+def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applying(ui):
+    from ot756.wap_udp import endpoint
+
+    ui.spec = replace(ui.spec, internet_supported=True)
+    ui._apply_zoom()
+    pg = ui.pg
+    saved, probed, closed, replies = [], [], [], []
+
+    def apply(host, port, allow):
+        saved.append((host, port, allow))
+        return saved[-1]
+
+    def probe(host, port, allow):
+        endpoint(f'{host}:{port}', allow)
+        probed.append((host, port, allow))
+        return SimpleNamespace(poll=lambda: replies.pop() if replies else None,
+                               close=lambda: closed.append(True))
+
+    def click(rect):
+        assert not post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
+        assert not post(ui, pg.MOUSEBUTTONUP, button=1, pos=rect.center)
+
+    ui.configure_internet_gateway('127.0.0.1', 9201, False, apply=apply, probe=probe)
+    click(ui.menu_tabs['internet'])
+    assert not post(ui, pg.KEYDOWN, key=pg.K_DOWN)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    assert (ui.socket_host, ui.socket_port) == ('127.0.0.1', '9201')
+    assert not ui.gateway_probe_rect.colliderect(ui.socket_save_rect)
+    assert not post(ui, pg.TEXTINPUT, text='192.0.2.1')
+    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.TEXTINPUT, text='9218')
+    click(ui.gateway_probe_rect)
+    assert not saved and not probed and 'allow-nonloopback' in ui.socket_error
+    click(ui.gateway_nonloopback_rect)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    assert not saved and probed == [('192.0.2.1', 9218, True)]
+    assert 'Waiting' in ui.gateway_probe_status
+    ui.present()
+    replies.append('Gateway replied to WAP Connect.')
+    assert ui.poll() == [] and closed == [True]
+    assert ui.gateway_probe_status == 'Gateway replied to WAP Connect.'
+    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    assert saved == [('192.0.2.1', 9218, True)]
+    assert ui.socket_editing is None and not ui.internet_enabled and not ui.host_commands
+
+    click(ui.internet_items['internet_gateway'])
+    assert (ui.socket_host, ui.socket_port, ui.gateway_allow_nonloopback) == ('192.0.2.1', '9218', True)
+    assert not post(ui, pg.TEXTINPUT, text='127.0.0.1')
+    click(ui.gateway_probe_rect)
+    assert probed[-1] == ('127.0.0.1', 9218, True)
+    click(ui.socket_cancel_rect)
+    assert closed == [True, True] and len(saved) == 1 and ui.socket_editing is None
 
 
 def open_nvram(ui):

@@ -317,8 +317,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Internet** is a shared menu for models with a browser transport. The OT-756
-  currently provides the single **Enable Internet** or **Disable Internet**
-  action. [OT-756 loopback setup](../devices/alcatel-ot756/README.md#internet)
+  provides **Enable Internet** and **Disable Internet**, plus **WAP gateway…**
+  to set the UDP destination and probe it before saving.
+  [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet)
 - **Screen** previews and applies the shared LCD palettes. This tab appears on
   phones with monochrome LCDs, immediately before **Help**.
 - **Help** opens [Legacy Computing Wiki](https://lpcwiki.miraheze.org/wiki/Main_Page)

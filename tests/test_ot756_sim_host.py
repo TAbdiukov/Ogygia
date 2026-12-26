@@ -204,6 +204,7 @@ def fake_session_ui(monkeypatch, action):
             return self.count == 1
         def take_action(self): return action
         def set_savestates(self, states): self.states = states
+        def configure_internet_gateway(self, *args, **kwargs): pass
         def set_status(self, status): self.statuses.append(status)
         def set_notice(self, message, **kwargs): self.notices.append(message)
         def set_file_transfer(self, progress): pass

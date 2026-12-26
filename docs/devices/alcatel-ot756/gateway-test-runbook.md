@@ -221,9 +221,16 @@ python -u scripts/wap_browsing_gateway.py --origin http://127.0.0.1:8080
 3. Look for the gateway's `WSP Get` and `HTTP GET` entries. The latter
    shows the upstream status alongside the resulting WSP size.
 
-To use a separate WAP 1.x gateway, set its literal IP and UDP port on
-the emulator command line with `--wap-udp-adapter`. The Internet menu
-still controls when the window opens the connection. Use
+For a separate WAP 1.x gateway, open **Internet → WAP gateway…** and enter
+its numeric IP address and UDP port. Select **Allow non-loopback gateway**
+if needed. Choose **Probe** to send one WTP Invoke with WSP Connect from a
+temporary UDP socket. A matching, complete ConnectReply confirms that the
+gateway answered the handshake. Ogygia acknowledges the reply and sends
+Disconnect. A timeout leaves the cause unknown. Choose **Save** to apply
+the current fields. If Internet was already enabled, reopen the page to
+start a session at the new address.
+
+Use `--wap-udp-adapter IP:PORT` to set the launch default. Add
 `--allow-nonloopback` for a gateway outside loopback. Headless mode with
 the adapter flag opens the connection at startup.
 

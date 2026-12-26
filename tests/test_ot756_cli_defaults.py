@@ -233,6 +233,7 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
     ui.after_run = lambda result: result
     ui.text_input = SimpleNamespace(snapshot=lambda: {'active': False, 'pending': 0})
     ui.set_savestates = lambda states: None
+    ui.configure_internet_gateway = lambda *args, **callbacks: vars(ui).update(callbacks)
     ui.set_status = ui.statuses.append
     ui.set_notice = lambda text, **kwargs: ui.notices.append(text)
     ui.set_file_transfer = ui.transfers.append
@@ -289,6 +290,57 @@ def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path
     assert owners == [machine, replacement, replacement]
     assert enabled == [True, False, True, False, False, True]
     assert all(transport.closed for transport in transports)
+
+
+def test_window_gateway_edits_preserve_enable_state_and_survive_reset(monkeypatch, tmp_path):
+    toggle = 'internet_toggle_requested'
+    opened, enabled, switched, probes = [], [], [], []
+
+    def actions():
+        assert ui.apply('127.0.0.1', 9218, False) == ('127.0.0.1', 9218, False)
+        assert not opened
+        yield toggle
+        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+            ui.probe('192.0.2.1', 9219, False)
+        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+            ui.apply('192.0.2.1', 9219, False)
+        assert not switched and not probes
+        ui.probe('127.0.0.1', 9219, False)
+        assert not switched
+        ui.apply('127.0.0.1', 9220, False)
+        with pytest.raises(OSError, match='Controlled socket error'):
+            ui.apply('127.0.0.1', 9221, False)
+        yield 'reset_requested'
+
+    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, actions())
+    ui.set_internet_enabled = enabled.append
+
+    class Transport:
+        socket = object()
+
+        def __init__(self, address):
+            self.address = address
+
+        def set_gateway(self, address):
+            if address[1][1] == 9221:
+                raise OSError('Controlled socket error')
+            self.address = address
+            switched.append(address[1])
+
+        def close(self):
+            self.socket = None
+
+    def open_transport(owner, gateway, allow_nonloopback):
+        opened.append((owner, gateway, allow_nonloopback))
+        return Transport(session.endpoint(gateway, allow_nonloopback))
+
+    monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
+    monkeypatch.setattr(session, 'GatewayProbe', lambda address: probes.append(address[1]))
+    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0)
+    assert adopted is replacement and result == 'window_closed' and status == 0
+    assert opened == [(machine, '127.0.0.1:9218', False), (replacement, '127.0.0.1:9220', False)]
+    assert enabled == [True, False, True]
+    assert probes == [('127.0.0.1', 9219)] and switched == [('127.0.0.1', 9220)]
 
 
 def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monkeypatch, tmp_path):

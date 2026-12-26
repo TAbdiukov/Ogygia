@@ -128,6 +128,90 @@ def test_disabling_live_socket_queues_one_native_link_loss(tmp_path):
             live.close()
 
 
+def test_live_gateway_switch_keeps_old_socket_on_failure_and_replaces_it_on_success(tmp_path, monkeypatch):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as old, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as new:
+        old.bind(('127.0.0.1', 0))
+        new.bind(('127.0.0.1', 0))
+        new.settimeout(2)
+        live = wap_udp.WapUdp(options(adapter=f'127.0.0.1:{old.getsockname()[1]}'), tmp_path)
+        live.attach(fixture_machine(10))
+        route = (8502, 0, bytes(8))
+        live.route = route
+        live.ingress.append((route, b'old reply'))
+        original = live.socket
+        destination = socket.AF_INET, new.getsockname()
+
+        def rejected(_address):
+            raise OSError('Controlled socket error')
+
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(wap_udp, '_connect_udp', rejected)
+                with pytest.raises(OSError, match='Controlled socket error'):
+                    live.set_gateway(destination)
+            assert live.socket is original and live.socket.getpeername() == old.getsockname()
+            assert list(live.ingress) == [(route, b'old reply')]
+
+            live.set_gateway(destination)
+            assert original.fileno() == -1 and live.socket.getpeername() == new.getsockname()
+            assert live.route is None and list(live.ingress) == [(route, None)]
+            live.set_gateway((socket.AF_INET, old.getsockname()))
+            live.set_gateway(destination)
+            assert list(live.ingress) == [(route, None)]
+            assert live.send(b'new request') == 0
+            assert new.recv(100) == b'new request'
+        finally:
+            live.close()
+
+
+@pytest.mark.parametrize('browsing', [False, True])
+def test_gateway_probe_connects_and_disconnects_on_loopback(tmp_path, browsing):
+    from scripts.wap_browsing_gateway import BrowsingGateway
+    from scripts.wap_reference_receiver import Receiver
+
+    responder = BrowsingGateway(tmp_path, []) if browsing else Receiver(tmp_path)
+    responder.get_reply = lambda *_: pytest.fail('The probe requested an origin')
+    responder.next_session = 130
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.settimeout(2)
+        probe = wap_udp.GatewayProbe((socket.AF_INET, listener.getsockname()))
+        try:
+            request, peer = listener.recvfrom(128)
+            reply, = responder.receive(peer, request)
+            assert responder.sessions[peer].session_id == 130
+            assert probe.poll() is None
+            listener.sendto(b'\x18\x80\x01', peer)
+            assert probe.poll() is None
+            listener.sendto(reply, peer)
+            assert probe.poll() == 'Gateway replied to WAP Connect.'
+            for expected in (b'\x18\x00\x01', b'\x0e\x00\x02\x00\x05\x81\x02'):
+                data, sender = listener.recvfrom(128)
+                assert sender == peer and data == expected
+                assert responder.receive(peer, data) == ()
+            assert peer not in responder.sessions
+        finally:
+            probe.close()
+
+
+def test_gateway_probe_rejects_invalid_reply_and_has_a_deadline(monkeypatch):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.settimeout(2)
+        monkeypatch.setattr(wap_udp, 'monotonic', lambda: 5)
+        probe = wap_udp.GatewayProbe((socket.AF_INET, listener.getsockname()))
+        try:
+            _, peer = listener.recvfrom(128)
+            listener.sendto(b'\x16\x80\x01\x02\x01\x01\x00', peer)
+            with pytest.raises(ValueError, match='invalid WSP ConnectReply'):
+                probe.poll()
+            monkeypatch.setattr(wap_udp, 'monotonic', lambda: 8)
+            with pytest.raises(TimeoutError, match='No WSP ConnectReply'):
+                probe.poll()
+        finally:
+            probe.close()
+
+
 def test_native_indication_register_order_and_return(tmp_path):
     trace = tmp_path / 'empty.jsonl'
     trace.touch()

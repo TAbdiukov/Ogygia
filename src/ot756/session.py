@@ -10,7 +10,7 @@ from phoneemu.savestates import SlotStore
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
 from .window import DOCUMENT_IMPORT_ACTIONS, FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
-from .wap_udp import LOOPBACK_RECEIVER, WapUdp
+from .wap_udp import LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -127,6 +127,28 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             if reason is not None:
                 ui.set_notice('Audio: ' + reason, timeout=None)
 
+    def gateway_address(host, port, allow_nonloopback):
+        return endpoint(f'{host.strip()}:{port}', allow_nonloopback,
+                        nonloopback_error='Select Allow non-loopback gateway.')
+
+    def apply_gateway(host, port, allow_nonloopback):
+        nonlocal wap_gateway, allow_nonloopback_wap
+        address = gateway_address(host, port, allow_nonloopback)
+        switched = internet is not None and internet.socket is not None and address != internet.address
+        if internet is not None:
+            internet.set_gateway(address)
+        host, port = address[1]
+        wap_gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+        allow_nonloopback_wap = allow_nonloopback
+        if switched:
+            ui.set_notice(f'WAP gateway switched to {wap_gateway}. Reopen the page to connect.')
+        else:
+            ui.set_notice(f'WAP gateway saved as {wap_gateway}.')
+        return host, port, allow_nonloopback
+
+    def probe_gateway(host, port, allow_nonloopback):
+        return GatewayProbe(gateway_address(host, port, allow_nonloopback))
+
     def rebind_internet():
         nonlocal internet
         if internet is not None:
@@ -180,6 +202,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             pass  # A presentation error must preserve the original stop reason.
 
     try:
+        _, (gateway_host, gateway_port) = endpoint(wap_gateway, allow_nonloopback_wap)
+        ui.configure_internet_gateway(gateway_host, gateway_port, allow_nonloopback_wap,
+                                      apply=apply_gateway, probe=probe_gateway)
         ui.set_savestates(states)
         if hasattr(ui, 'set_keypad_clock'):
             from .time_grid import corrected
