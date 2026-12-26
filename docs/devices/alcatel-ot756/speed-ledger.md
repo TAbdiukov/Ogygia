@@ -125,3 +125,46 @@ collection began after provider return and the queue drain.
 the send latch, negotiated SDU/SAR, transaction offsets and refill arguments.
 Direct refill calls remain blocked. No network connection or gateway was observed.
 [Run commands](openwave-forms-l3.md#task-q-handoff-and-body-copy)
+
+## L3 Task T bearer boundary
+
+**Confirmed (passive L3).** One stock replay tested whether the retained
+F2 POST reaches the platform GPRS-open wrapper `0x03E7BC58` within 512
+epochs after `0x03F11044`. It restored the matching Task Q staged
+`handoff.ppst` at epoch 466,839, reached handoff at 466,869 and stopped
+at 467,381. The **512 post-handoff epoch cap** stopped the replay in
+8.497 seconds. The 120-second wall cap did not stop it. Saving the end
+checkpoint brought total wall time to 8.831 seconds. NOR operations
+remained zero.
+
+Task `0x1CBC` polled GPRS `(0, 0)` and CSD `(1, 1)` at `0x03E7BA88`, at
+epoch 467,020. The end checkpoint retained status 2 for GPRS and 1 for
+CSD at `0x033294CE` and `0x033294D1`. The open, Connect, send and receive
+sites had zero hits. The named hypothesis was not met in this window.
+[Bearer design and Task U gate](bearer-adapter-design.md#t2-bearer-classes-and-the-connecting-wait)
+
+The external run directory `C:/tmp/ot756-task-t-512` retains the trace
+receipt, the diagnostic driver, and `end.ppst` with `end-profile.json`.
+The end archive SHA-256 is
+`ab284714c8b2cac7a40c1f16ef3ecc5020c5491895134588b04f8fbcf4360c45`.
+The diagnostic driver is source-pinned by SHA-256
+`9282b8bcb51c2f77cd2f38d06bca0698c9f1928ac232a7070cebe8f1267431c6`.
+Use the following replay command with the external artifacts and a fresh
+output directory. The driver uses the checked L3 restore, watches the
+matching POST and bearer PCs without changing guest state, and saves the
+endpoint before disposing the machine.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-q/handoff.ppst --profile C:/tmp/ot756-task-q/handoff-profile.json --out C:/tmp/ot756-task-t-replay --epochs 512 --seconds 120
+```
+
+The passive continuation command starts another bounded observation from
+the saved end state. It is recorded for reproduction and was not run.
+Task U should start its adapter from the staged checkpoint so the virtual
+endpoint can participate in the initial setup.
+
+```powershell
+py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-t-512/end.ppst --profile C:/tmp/ot756-task-t-512/end-profile.json --out C:/tmp/ot756-task-t-resume --epochs 512 --seconds 120 --resume-after-handoff
+```
