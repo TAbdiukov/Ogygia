@@ -215,8 +215,8 @@ last monitored event in the passive Q3 window, with zero sender hits.
   HTTP request line, headers, and body send before attributing HTTP to the
   handset.
 
-Tasks S, T and U remain open items. The device evidence index has no
-corresponding task reports or task-to-test mapping. The
+The [Task S receiver and handset runbook](gateway-test-runbook.md) supplies the
+controlled delivery fixture. Tasks T and U remain open items. The
 [remaining transport observations](openwave-file-input.md#remaining-transport-observations)
 and the [receiver conformance procedure](../../../examples/ot756-wap-lab/README.md#interpret-the-result)
 describe the evidence needed.
