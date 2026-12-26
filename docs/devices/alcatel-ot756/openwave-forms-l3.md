@@ -195,3 +195,6 @@ to correlate the negotiated peer limit and SAR, the send latch, the
 transaction `+0x54` initialization and advances, and the actual refill
 arguments with gateway traffic. The ROM zero store at `0x03F609AE`
 was outside the observed path. No network connection or gateway was observed.
+
+The [Kannel WAP upload lab](../../../examples/ot756-wap-lab/README.md)
+defines the live-bearer controls, packet capture, and origin SHA-256 check.

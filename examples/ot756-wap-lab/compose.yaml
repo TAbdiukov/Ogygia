@@ -1,0 +1,61 @@
+name: ot756-wap-lab
+
+x-kannel: &kannel
+  image: ogygia-ot756-kannel:1.4.5-bookworm
+  build: .
+  init: true
+
+services:
+  bearerbox:
+    <<: *kannel
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        sed "s/@ADMIN_PASSWORD@/$$(cat /proc/sys/kernel/random/uuid)/" /lab/kannel.conf > /tmp/kannel.conf
+        exec /usr/sbin/bearerbox -v 1 /tmp/kannel.conf
+    volumes:
+      - ./kannel.conf:/lab/kannel.conf:ro
+    ports:
+      - "${WAP_BIND_IP:-127.0.0.1}:9201:9201/udp"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:13000/status.txt"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  wapbox:
+    <<: *kannel
+    command: ["/usr/sbin/wapbox", "-v", "1", "/lab/kannel.conf"]
+    volumes:
+      - ./kannel.conf:/lab/kannel.conf:ro
+    depends_on:
+      bearerbox:
+        condition: service_healthy
+      origin:
+        condition: service_healthy
+
+  origin:
+    image: python:3.12-slim-bookworm
+    init: true
+    entrypoint: ["python", "-u", "/lab/upload.py"]
+    command: ["serve", "--bind", "0.0.0.0", "--fixtures", "/fixtures", "--evidence", "/evidence"]
+    volumes:
+      - ./upload.py:/lab/upload.py:ro
+      - ../../fixtures/openwave-forms:/fixtures:ro
+      - "${WAP_EVIDENCE_DIR:-../../captures/ot756-wap-lab}:/evidence"
+    ports:
+      - "127.0.0.1:${WAP_HTTP_PORT:-8080}:8080/tcp"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  capture:
+    <<: *kannel
+    profiles: ["capture"]
+    network_mode: "service:bearerbox"
+    entrypoint: ["tcpdump", "-p", "-i", "any", "-s", "0", "-U", "-Z", "root"]
+    volumes:
+      - "${WAP_EVIDENCE_DIR:-../../captures/ot756-wap-lab}:/evidence"
