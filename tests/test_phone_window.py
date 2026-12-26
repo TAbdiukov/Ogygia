@@ -1,5 +1,5 @@
 """Shared host presentation capabilities without importing a phone model."""
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -89,6 +89,27 @@ def test_startup_optimization_slider_is_opt_in(ui):
     assert not hasattr(ui, 'optimization_slider')
     with pytest.raises(ValueError, match='unavailable'):
         ui.set_optimization_mode('optimized-first')
+
+
+def test_internet_menu_has_one_toggle_on_supported_phones(ui):
+    assert 'internet' not in ui.menu_tabs and not ui.internet_items
+    ui.spec = replace(ui.spec, internet_supported=True)
+    ui._apply_zoom()
+    pg = ui.pg
+    assert ui.screen.get_rect().contains(ui.menu_tabs['internet'])
+    assert list(ui.internet_items) == ['internet_toggle']
+    assert ui.internet_label == 'Enable Internet'
+    for enabled in (True, False):
+        tab = ui.menu_tabs['internet']
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=tab.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=tab.center)
+        assert ui.menu_open and ui.menu_group == 'internet'
+        assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+        assert tuple(ui.host_commands) == ('internet_toggle',)
+        ui.host_commands.clear()
+        assert not ui.menu_open
+        ui.set_internet_enabled(enabled)
+        assert ui.internet_label == ('Disable Internet' if enabled else 'Enable Internet')
 
 
 def open_nvram(ui):

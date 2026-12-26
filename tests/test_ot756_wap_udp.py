@@ -106,6 +106,28 @@ def test_receive_rejects_short_guest_buffer_without_writing(tmp_path):
         replay.close()
 
 
+def test_disabling_live_socket_queues_one_native_link_loss(tmp_path):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(('127.0.0.1', 0))
+        address = f'127.0.0.1:{receiver.getsockname()[1]}'
+        live = wap_udp.WapUdp(options(adapter=address), tmp_path)
+        route = (8502, 0, bytes(8), 0x1cbc)
+        live.attach(fixture_machine(10))
+        live.route = route
+        live.ingress.append((route, b'undelivered'))
+        try:
+            active = live.socket
+            live.set_live_enabled(False)
+            live.set_live_enabled(False)
+            assert active.fileno() == -1 and live.socket is None and live.route is None
+            assert list(live.ingress) == [(route, None)]
+            live.advance()
+            live.set_live_enabled(True)
+            assert live.socket is not active and live.socket.getpeername() == receiver.getsockname()
+        finally:
+            live.close()
+
+
 def test_native_indication_register_order_and_return(tmp_path):
     trace = tmp_path / 'empty.jsonl'
     trace.touch()

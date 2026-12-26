@@ -138,6 +138,16 @@ reboot or state load closes active serial endpoints, and a failed load keeps the
 active phone. The window retains the native display after power-off or a
 diagnostic stop, with reboot and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
 
+### Internet
+
+**Internet → Enable Internet** connects the emulated OT-756 packet-data
+interface to the WAP receiver at `127.0.0.1:9201`. Start the receiver first,
+then use the handset's native WAP browser. The setting starts off in each
+new emulator window. **Disable Internet** closes the socket. While enabled,
+reboot and save-state load start a fresh receiver connection and trace file.
+The host setting is separate from the phone's native browser profile and
+provides loopback service on the computer. [Reference receiver setup](gateway-test-runbook.md)
+
 ### Local file access
 
 Openwave's native `file:` loader reads the tested factory archives, media and

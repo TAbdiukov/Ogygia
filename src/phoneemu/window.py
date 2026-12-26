@@ -76,6 +76,7 @@ class PhoneWindowSpec:
     startup_optimizations: bool = False
     default_screen_palette: str = "grayscale"
     keypad_split_row: int | None = None
+    internet_supported: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -105,6 +106,8 @@ class PhoneWindowSpec:
             raise ValueError("Host maximum scale must be a positive integer")
         if type(self.interface_submenus) is not bool:
             raise ValueError("Interface submenus must be a boolean")
+        if type(self.internet_supported) is not bool:
+            raise ValueError("Internet support must be a boolean")
         if type(self.file_transfer_supported) is not bool:
             raise ValueError("File transfer support must be a boolean")
         if type(self.startup_optimizations) is not bool:
@@ -201,6 +204,7 @@ class SharedPhoneWindow:
         self.show_secondary = bool(display.config.get("show_secondary", True)) and display.screen("secondary") is not None
         self.allow_any = 'allow_any' in self.MENU_NAMES and bool(self.controls_config.get("allow_any", False))
         self.at_interfaces = None
+        self.internet_enabled = False
         self._at_signature = None
         self.interface_error = ""
         self.interface_channel = None
@@ -376,7 +380,7 @@ class SharedPhoneWindow:
         return tuple(name for name, visible in (
             ('file', True), ('emulation', True), ('nvram', True), ('phone', True),
             ('sim', 'sim' in self.spec.toolbar_actions), ('interfaces', self._has_interfaces()),
-            ('screen', monochrome), ('help', True),
+            ('internet', self.spec.internet_supported), ('screen', monochrome), ('help', True),
         ) if visible)
 
     def _has_interfaces(self):
@@ -511,6 +515,8 @@ class SharedPhoneWindow:
         if 'sim' in self.menu_tabs:
             sim_actions = ('sim', 'no_sim') if self.no_sim_steps else ('sim',)
         self.sim_menu_rect, self.sim_items = popup('sim', sim_actions)
+        internet_actions = ('internet_toggle',) if self.spec.internet_supported else ()
+        self.internet_menu_rect, self.internet_items = popup('internet', internet_actions)
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.nvram_items
                                       if name == 'delete_nvram' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
@@ -1021,6 +1027,15 @@ class SharedPhoneWindow:
             return "SIM unavailable"
         return "Eject SIM (F9)" if self.sim_inserted else "Insert SIM (F9)"
 
+    def set_internet_enabled(self, enabled):
+        if enabled != self.internet_enabled:
+            self.internet_enabled = enabled
+            self.dirty = True
+
+    @property
+    def internet_label(self):
+        return 'Disable Internet' if self.internet_enabled else 'Enable Internet'
+
     def _release_all(self):
         self._cancel_keypad_clicks()
         self.sim_key_held = self.sim_mouse_held = False
@@ -1281,7 +1296,8 @@ class SharedPhoneWindow:
 
     def _host_menu_items(self):
         return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items,
-                'nvram': self.nvram_items, 'help': self.help_items}[self.menu_group]
+                'internet': self.internet_items, 'nvram': self.nvram_items,
+                'help': self.help_items}[self.menu_group]
 
     def _scroll_info(self, amount):
         self.info_scroll = max(0, min(self.info_scroll_limit, self.info_scroll + amount))
@@ -1421,6 +1437,9 @@ class SharedPhoneWindow:
                 self.sim_mouse_held = True
                 self.host_commands.append('sim_toggle')
                 self._close_menu()
+        elif action == 'internet_toggle' and self.spec.internet_supported:
+            self.host_commands.append(action)
+            self._close_menu()
         elif action == 'language':
             self.language_help_open = True
             self.info_scroll = self.info_scroll_limit = 0
@@ -1810,6 +1829,7 @@ class SharedPhoneWindow:
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
                                'nvram': self.nvram_menu_rect,
                                'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect,
+                               'internet': self.internet_menu_rect,
                                'help': self.help_menu_rect, 'screen': self.palette_menu_rect}[self.menu_group])
         if self.menu_group == 'screen':
             self.palette_menu.draw(self.screen, self.small, self.palette_font,
@@ -1839,6 +1859,7 @@ class SharedPhoneWindow:
                       'import_nvram': 'Import…', 'export_nvram': 'Export…',
                       'delete_nvram': _RESET_NVRAM_LABEL, 'reset': REBOOT_PHONE_LABEL,
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
+                      'internet_toggle': self.internet_label,
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
             labels['about'] = ABOUT_LABEL

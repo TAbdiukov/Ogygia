@@ -19,7 +19,8 @@ ACTIVE_TAB = '#447084'
 
 _LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing', 'media player': 'Media Player'}
 _OGYGIA_WIDTHS = {'file': 58, 'emulation': 116, 'nvram': 88, 'phone': 76,
-                  'sim': 58, 'interfaces': 104, 'screen': 72, 'media player': 120, 'help': 64}
+                  'sim': 58, 'interfaces': 104, 'internet': 84, 'screen': 72,
+                  'media player': 120, 'help': 64}
 
 
 def tab_label(name):

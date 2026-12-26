@@ -10,6 +10,7 @@ from phoneemu.savestates import SlotStore
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
 from .window import DOCUMENT_IMPORT_ACTIONS, FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
+from .wap_udp import LOOPBACK_RECEIVER, WapUdp
 
 
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
@@ -95,6 +96,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     used = total = resets = loads = 0
     paused = None
     last_error = None
+    internet = None
     transfer = FileTransferSession(
         ui, lambda phone: NativeFileTransfer(phone, document_import=document_import), _transfer_notice)
     result, status = 'window_closed', 0
@@ -123,6 +125,21 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 reason = str(error)
             if reason is not None:
                 ui.set_notice('Audio: ' + reason, timeout=None)
+
+    def rebind_internet():
+        nonlocal internet
+        if internet is not None:
+            enabled = internet.socket is not None
+            internet.close()
+            internet = None
+            ui.set_internet_enabled(False)
+            if enabled:
+                try:
+                    internet = WapUdp.open_window_transport(machine)
+                except (OSError, ValueError) as error:
+                    ui.set_notice(f'Could not reconnect Internet: {error}')
+                else:
+                    ui.set_internet_enabled(True)
 
     def retain_error(error, origin):
         nonlocal result, paused, last_error
@@ -213,6 +230,15 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                 pass
                     elif action == 'cancel_file_transfer_requested':
                         transfer.cancel()
+                    elif action == 'internet_toggle_requested':
+                        enabled = internet is None or internet.socket is None
+                        if internet is None:
+                            internet = WapUdp.open_window_transport(machine)
+                        else:
+                            internet.set_live_enabled(enabled)
+                        ui.set_internet_enabled(enabled)
+                        ui.set_notice(f'Internet enabled for the WAP receiver at {LOOPBACK_RECEIVER}.'
+                                      if enabled else 'Internet disabled.')
                     elif action in FAST_NOR_ACTIONS:
                         enabled = FAST_NOR_ACTIONS[action]
                         machine.set_fast_nor(enabled)
@@ -292,6 +318,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         transfer.reset()
                         if optimization_restart:
                             ui.set_optimization_mode(startup_mode)
+                        rebind_internet()
                         ui.rebind(machine)
                         if interfaces is not None: interfaces.rebind(machine)
                         ui.set_status('Rebooting phone')
@@ -312,6 +339,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         loads += 1
                         try:
                             transfer.reset()
+                            rebind_internet()
                             ui.rebind(machine)
                             if interfaces is not None: interfaces.rebind(machine)
                             ui.set_status('Resuming original firmware')
@@ -394,9 +422,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         except Exception as error:
             result, status = f'{result}; window cleanup failed: {error}', 1
         finally:
-            if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
-                from .sound import close_host
-                close_host(machine)
+            try:
+                if internet is not None:
+                    internet.close()
+            finally:
+                if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+                    from .sound import close_host
+                    close_host(machine)
         host['direct_typing'] = ui.text_input.snapshot()
         errors = getattr(ui, 'native_errors', None)
         if errors is not None: host['native_errors'] = errors.snapshot()

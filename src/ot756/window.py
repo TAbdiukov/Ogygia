@@ -99,6 +99,7 @@ OT756_WINDOW = PhoneWindowSpec(
     device_id='alcatel-ot756', text_input_supported=True,
     pace_keyboard=True,
     interface_submenus=True,
+    internet_supported=True,
     file_transfer_supported=True,
     startup_optimizations=True,
     hack_heading='Experimental',
@@ -266,6 +267,8 @@ class OT756Window(SharedPhoneWindow):
             if action == 'sim_toggle':
                 self._action = ('eject_sim_requested' if self.machine.sim_card.inserted
                                 else 'insert_sim_requested')
+            elif action == 'internet_toggle':
+                self._action = 'internet_toggle_requested'
             elif action == 'text_input':
                 outcome = self.text_input.queue_text(command[1])
                 if outcome['rejected']:

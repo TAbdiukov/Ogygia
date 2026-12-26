@@ -1,10 +1,12 @@
 """Opt-in UDP transport at the OT756 Openwave WDP platform interface."""
 
+from argparse import Namespace
 from collections import deque
 from ipaddress import ip_address
 import json
 from pathlib import Path
 import socket
+from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
@@ -20,6 +22,7 @@ READY = 0x03EE9BB4
 LINK_ERROR = 0x03EE9BBC
 CURRENT_TASK = 0x2D30
 MAX_DATAGRAM = 65507
+LOOPBACK_RECEIVER = '127.0.0.1:9201'
 CALLER_SAVED = (0, 1, 2, 3, 12, 14)
 
 CALLERS = {
@@ -89,6 +92,19 @@ def replay_events(path):
 
 
 class WapUdp:
+    @classmethod
+    def open_window_transport(cls, machine):
+        args = Namespace(wap_udp_adapter=LOOPBACK_RECEIVER, allow_nonloopback=False,
+                         wap_udp_replay=None,
+                         wap_udp_trace=machine.output / f'wap-udp-{uuid4().hex}.jsonl')
+        transport = cls(args, machine.output)
+        try:
+            transport.attach(machine)
+        except BaseException:
+            transport.close()
+            raise
+        return transport
+
     def __init__(self, args, output):
         self.address = (endpoint(args.wap_udp_adapter, args.allow_nonloopback)
                         if args.wap_udp_adapter is not None else None)
@@ -108,13 +124,31 @@ class WapUdp:
         self.counts = dict(sent=0, received=0, pulled=0, indicated=0, errors=0)
         try:
             if self.address is not None:
-                family, destination = self.address
-                self.socket = socket.socket(family, socket.SOCK_DGRAM)
-                self.socket.setblocking(False)
-                self.socket.connect(destination)
+                self.set_live_enabled(True)
         except BaseException:
             self.close()
             raise
+
+    def set_live_enabled(self, enabled):
+        if enabled and self.socket is None:
+            family, destination = self.address
+            connection = socket.socket(family, socket.SOCK_DGRAM)
+            try:
+                connection.setblocking(False)
+                connection.connect(destination)
+            except BaseException:
+                connection.close()
+                raise
+            self.socket = connection
+        elif not enabled and self.socket is not None:
+            self.socket.close()
+            self.socket = None
+            self.ingress.clear()
+            if self.route is not None:
+                # Notify the same native recipient that it lost its bearer.
+                # A reply already being copied can complete on its own stack.
+                self.ingress.append((self.route, None))
+                self.route = None
 
     def attach(self, machine):
         if self.machine is not None or machine._wap_udp is not None:
@@ -175,6 +209,8 @@ class WapUdp:
                 self.replay_cursor += 1
                 self.accept(data)
             return
+        if self.socket is None:
+            return
         for _ in range(64):
             try:
                 data = self.socket.recv(65535)
@@ -213,7 +249,7 @@ class WapUdp:
             if self.callback is not None and machine.u32(CURRENT_TASK) == self.callback[2]:
                 cpu.return_call(self.pull(r1, r2, cpu.reg(3), cpu.reg(13)))
             return
-        if r1 != 0:
+        if r1 != 0 or self.socket is None and self.replay is None:
             return
         if pc == STATUS:
             cpu.return_call(3)

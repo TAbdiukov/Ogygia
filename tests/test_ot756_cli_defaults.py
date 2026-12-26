@@ -244,6 +244,37 @@ def test_fast_nor_menu_changes_live_policy_before_resuming_guest_work(monkeypatc
     assert result == 'window_closed'
 
 
+def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path):
+    toggle = 'internet_toggle_requested'
+    actions = [toggle, 'reset_requested', toggle, 'load_state_requested', toggle]
+    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, actions)
+    owners, enabled, transports = [], [], []
+    ui.set_internet_enabled = enabled.append
+
+    class Transport:
+        socket = object()
+        closed = False
+
+        def set_live_enabled(self, value):
+            self.socket = object() if value else None
+
+        def close(self):
+            self.socket = None
+            self.closed = True
+
+    def open_transport(owner):
+        owners.append(owner)
+        transports.append(Transport())
+        return transports[-1]
+
+    monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
+    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0)
+    assert adopted is replacement and result == 'window_closed' and status == 0
+    assert owners == [machine, replacement, replacement]
+    assert enabled == [True, False, True, False, False, True]
+    assert all(transport.closed for transport in transports)
+
+
 def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monkeypatch, tmp_path):
     actions = ['send_file_requested', 'disable_document_import_requested', 'send_file_requested',
                'reset_requested', 'send_file_requested', 'enable_document_import_requested',
