@@ -41,7 +41,7 @@ def test_endpoint_requires_explicit_nonloopback_and_literal():
 
 def test_datagrams_are_traced_and_replayed_at_ingress_epoch(tmp_path, monkeypatch):
     live_path = tmp_path / 'live.jsonl'
-    route = (8502, 0, bytes.fromhex('040023f17f000001'), 0x1cbc)
+    route = (8502, 0, bytes.fromhex('040023f17f000001'))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
         receiver.bind(('127.0.0.1', 0))
         receiver.settimeout(2)
@@ -90,7 +90,7 @@ def test_receive_rejects_short_guest_buffer_without_writing(tmp_path):
     replay = wap_udp.WapUdp(options(replay=trace), tmp_path)
     machine = fixture_machine(0)
     replay.attach(machine)
-    replay.callback = (None, 0, 0x1cbc, (8502, 0, bytes.fromhex('040023f17f000001'), 0x1cbc), b'abc')
+    replay.callback = (None, 0, 0x1cbc, (8502, 0, bytes.fromhex('040023f17f000001')), b'abc')
     try:
         machine.write(0x1000, bytes.fromhex('0011000000120000'))
         machine.write(0x1200, b'\x02\0\0\0')
@@ -111,7 +111,7 @@ def test_disabling_live_socket_queues_one_native_link_loss(tmp_path):
         receiver.bind(('127.0.0.1', 0))
         address = f'127.0.0.1:{receiver.getsockname()[1]}'
         live = wap_udp.WapUdp(options(adapter=address), tmp_path)
-        route = (8502, 0, bytes(8), 0x1cbc)
+        route = (8502, 0, bytes(8))
         live.attach(fixture_machine(10))
         live.route = route
         live.ingress.append((route, b'undelivered'))
@@ -140,10 +140,20 @@ def test_native_indication_register_order_and_return(tmp_path):
     machine.uc.reg_write = lambda reg, value: writes.append((reg, value))
     machine.cpu = SimpleNamespace(cpsr=0x33, reg=registers.__getitem__,
                                   set_reg=registers.__setitem__, branch=branches.append)
-    machine.write(wap_udp.CURRENT_TASK, (0x1cbc).to_bytes(4, 'little'))
+    def put(address, value):
+        machine.write(address, value.to_bytes(4, 'little'))
+
+    for address, value in ((0x660, 0x1a3c), (0x664, 50), (0x668, 0x40),
+                           (0x1cbc + 0x18, 0x315913c), (wap_udp.CURRENT_TASK, 0x1bbc)):
+        put(address, value)
+    read_word = machine.u32
+    machine.u32 = lambda addr: wap_udp.WAP_TASK_ENTRY if addr == 0x315913c else read_word(addr)
     replay.attach(machine)
-    replay.ingress.append(((8502, 0, bytes(8), 0x1cbc), b'abc'))
+    replay.ingress.append(((8502, 0, bytes(8)), b'abc'))
     try:
+        replay.pump()
+        assert not branches
+        put(wap_udp.CURRENT_TASK, 0x1cbc)
         replay.pump()
         assert registers[:3] == [0, 0, 8502]
         assert registers[14] == wap_udp.PUMP | 1

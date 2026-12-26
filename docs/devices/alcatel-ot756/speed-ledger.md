@@ -265,3 +265,82 @@ reproduce the actual handshake exchange. The continuation was left unrun.
 ```powershell
 py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-u1-final/end.ppst --profile C:/tmp/ot756-task-u1-final/end-profile.json --out C:/tmp/ot756-task-u1-resume --seconds 120 --resume-after-handoff --wap-udp-replay C:/tmp/ot756-task-u1-final/wap-udp.jsonl
 ```
+
+## L3 GPRS browsing follow-up
+
+**Confirmed.** All runs used `runtime-default` and stock NOR timing. The
+directories in the table are under `C:/tmp/ot756-gprs-<run>`. Each retains
+`end.ppst`, `end-profile.json`, and a receipt with the full archive hash.
+Runs using the adapter also retain the epoch trace. Live receiver logs are
+under the corresponding receiver directories.
+
+| Run | Checkpoint input | End epoch | Actual stop | NOR operations |
+| --- | --- | ---: | --- | ---: |
+| `live-1` | Task Q staged JAR | 467,588 | Established WSP in 17.672 s of the 120 s cap | 0 |
+| `replay-1` | F2 `path-confirmed.ppst` and Task U1 trace | 466,146 | Established WSP in 308.185 s of the 750 s cap | 0 |
+| `jar-1` | Task Q staged JAR | 492,591 | 600 s wall cap, WSP established and zero POST datagrams | 5,342 |
+| `jar-probe` | Task Q staged JAR and `live-1` trace | 469,764 | 90 s wall cap, no session POST sender entry | 2,062 |
+| `f0-live` | F2 `path-confirmed.ppst` | 482,865 | 780 s wall cap, WSP established and zero POST datagrams | 5,342 |
+| `staged-f0` | `f0-live/staged.ppst` | 469,049 | 150 s wall cap, browser closed the bearer after ConnectReply | 2,761 |
+| `get-1` | F2 `loaded.ppst` | 437,112 | 180 s wall cap, reply queued for the wrong guest task | 0 |
+| `get-fixed` | F2 `loaded.ppst` | 437,402 | 300 s wall cap, native WAP task processed ConnectReply | 5,342 |
+| `get-followup` | F2 `loaded.ppst` | 432,337 | Native GET reply and 512 observation epochs in 136.583 s of the 180 s cap | 1,057 |
+| `update` | `f0-live/staged.ppst` | 472,323 | 120 s wall cap, experimental bearer change indication did not complete the round trip | 0 |
+| `flag-off` | Task Q staged JAR | 467,381 | 512 post-handoff epoch cap in 36.034 s of the 120 s cap | 0 |
+| `final` | F2 `loaded.ppst` | 432,337 | Native GET reply and 512 observation epochs in 63.413 s of the 300 s cap | 1,057 |
+
+`f0-live/staged.ppst` begins at epoch 465,394 and has SHA-256
+`9c60cf5aef23113be7440b218032a7229af18defc96a4c6fbb11d64c743363d9`.
+The exploratory drivers `C:/tmp/ot756-gprs-get-followup.py` and
+`C:/tmp/ot756-gprs-bearer-update.py` remain with the external evidence.
+Only the observed follow-up GET behavior is part of the checked driver.
+
+The final run used UDP 9201. The first native GET was queued at epoch
+428,823. The WSP state was established by 429,643, and the follow-up GET
+was queued at 430,852. The receiver got the 31-byte Invoke at 431,812.
+The guest processed the 291-byte Result at `0x03F1549E` at 431,825 and
+acknowledged it at 431,827. The saved LCD frame shows “Input probe” and
+its File and Send controls. The final archive SHA-256 is
+`692380c386a76dcdc5605852ed451cc7c3ca1f64b6ec35041597f2d20f5e210f`.
+See `C:/tmp/ot756-gprs-final-receiver/receiver.log` and
+`C:/tmp/ot756-gprs-final/frame-01-wdp-stop.png`.
+
+The repeated flag-off control has the same saved-state SHA-256
+`c81ee8afc542eb651e266e52ee2e8f8d51911b71506adf53269c30959e49d104`
+after excluding `created_utc`. Its NOR-sector bytes also match the Task T
+baseline. [Hash method](#l3-task-u-flag-off-control)
+
+### Live browsing command
+
+Start the fixed-page receiver in one terminal on loopback and run the
+checkpoint driver in another. Use new output directories on each run.
+
+```powershell
+python -u scripts/wap_reference_receiver.py --bind 127.0.0.1 --port 9201 --output C:/tmp/ot756-gprs-rerun-receiver --hex-dumps
+```
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+$campaign = 'C:/tmp/ot756-forms-clean-20261225-143919-113'
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$campaign/F2/loaded.ppst" --profile "$campaign/fixtures-ready.json" --out C:/tmp/ot756-gprs-rerun --seconds 300 --wap-udp-adapter 127.0.0.1:9201 --get-fixture
+```
+
+### End-checkpoint continuation
+
+Set `$run` to a retained adapter run in the table. This command observes
+the resumed guest for up to 120 seconds, with the first-datagram gate
+at 512 epochs. Past datagram epochs remain past, and the live receiver
+session is external to the guest checkpoint. For the complete exchange,
+repeat the live browsing command from `F2/loaded.ppst`.
+
+```powershell
+$run = 'C:/tmp/ot756-gprs-final'
+py -V:Astral/CPython3.14.7 scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --seconds 120 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
+```
+
+The flag-off continuation uses the same passive driver as Task T.
+
+```powershell
+py -V:Astral/CPython3.14.7 C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-gprs-flag-off/end.ppst --profile C:/tmp/ot756-gprs-flag-off/end-profile.json --out C:/tmp/ot756-gprs-flag-off-resume --epochs 512 --seconds 120 --resume-after-handoff
+```

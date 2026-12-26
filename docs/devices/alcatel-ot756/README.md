@@ -146,7 +146,9 @@ then use the handset's native WAP browser. The setting starts off in each
 new emulator window. **Disable Internet** closes the socket. While enabled,
 reboot and save-state load start a fresh receiver connection and trace file.
 The host setting is separate from the phone's native browser profile and
-provides loopback service on the computer. [Reference receiver setup](gateway-test-runbook.md)
+provides loopback service on the computer. The verified browsing check
+issued a second GET after WSP establishment and displayed the reply.
+[Reference receiver setup](gateway-test-runbook.md) · [Browsing check](bearer-adapter-results.md#gprs-browsing-follow-up)
 
 ### Local file access
 

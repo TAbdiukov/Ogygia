@@ -1,4 +1,4 @@
-"""Bounded L3 observation of an OT756 F2 submission through virtual WDP."""
+"""Bounded L3 check of an OT756 browser request through virtual WDP."""
 
 import argparse
 from hashlib import sha256
@@ -12,8 +12,9 @@ from unicorn import UC_HOOK_CODE
 
 from ot756 import wap_udp
 from ot756_campaign.openwave_body_copy import POST_RETURN
-from ot756_campaign.openwave_forms import Budget, BudgetLimit, FormRun, UPLOAD_URL, l3_profile, new_row, restored
+from ot756_campaign.openwave_forms import Budget, BudgetLimit, FormRun, HUB, UPLOAD_URL, l3_profile, new_row, restored
 from ot756_campaign.openwave_forms_jar import controls
+from ot756_campaign.openwave_hub import request_hub
 from phoneemu.savestates import save_state
 
 
@@ -27,9 +28,42 @@ SITES = {
     0x03F42030: 'start session', 0x03F140CC: 'propose Connect',
     0x03F1B1E0: 'WTP transmit', 0x03E7BAEE: 'platform send',
     0x03ED5274: 'datagram ready', 0x03E7BB6C: 'pull datagram',
-    0x03F13564: 'ConnectReply SDU store',
+    0x03F13564: 'ConnectReply SDU store', 0x03F1549E: 'WSP method Reply',
+    0x03F15154: 'WSP indication', 0x03F15400: 'WSP method send', 0x03F42792: 'WSP session POST',
+    0x03F08CE0: 'browser ConnectReply decision', 0x03F41AE4: 'browser session ready',
+    0x03F418E0: 'browser bearer release', 0x03E7BCDA: 'platform close',
+    0x03F1B270: 'server SDU check', 0x03F1B29A: 'send rejected',
+    0x03F1B358: 'segmented send', 0x03F60D80: 'group refill',
 }
 ESTABLISHED = 'ConnectReply store and WSP state 2 observed'
+DELIVERED = 'matching POST received and native WSP method Reply observed'
+GET_REPLIED = 'native WSP reply to the fixture GET observed'
+GET_URL = 'http://origin.test/upload'
+GET_SESSION_EPOCHS = 1024
+
+
+def received_post(directory, before, staged_sha256, part_sha256):
+    for path in sorted(set(directory.glob('post-*/receipt.json')) - before):
+        try:
+            receipt = json.loads(path.read_text(encoding='utf-8'))
+        except (FileNotFoundError, json.JSONDecodeError):
+            continue  # The receiver may still be writing the receipt.
+        body = (path.parent / 'entity.bin').read_bytes()
+        if sha256(body).hexdigest() != staged_sha256:
+            continue
+        if part_sha256 is not None and not any(
+                sha256((path.parent / part['file']).read_bytes()).hexdigest() == part_sha256
+                for part in receipt['parts']):
+            continue
+        return dict(receipt=receipt, path=str(path))
+    return None
+
+
+def queue_get(session, requests):
+    session.submitting = True
+    session.row.pop('hub_request', None)
+    request_hub(session)
+    requests.append(session.row['hub_request'])
 
 
 class Submission:
@@ -44,7 +78,14 @@ class Submission:
         return dict(length=len(body), sha256=sha256(body).hexdigest())
 
     def stage(self, _handle):
-        pass
+        # Keep a pre-handoff checkpoint so receiver changes can be verified
+        # without repeating the deferred native Select timer and file read.
+        allowance = self.machine._frame_poll_run
+        self.machine._frame_poll_run = None
+        try:
+            save_state(self.machine, self.output / 'staged.ppst')
+        finally:
+            self.machine._frame_poll_run = allowance
 
     def matches_post(self):
         return self.machine.cpu.reg(1) == 1 and self.machine.cpu.reg(14) == POST_RETURN
@@ -56,15 +97,26 @@ class Submission:
 
 def run(machine, work, args, budget, receipt, adapter):
     submission = Submission(machine, args.out)
-    session = FormRun(machine, work, args.out, new_row('F2'), 'F2', budget,
+    case = HUB if args.get_fixture else 'F2'
+    row = new_row(case)
+    if args.get_fixture:
+        row['url'] = GET_URL
+    session = FormRun(machine, work, args.out, row, case, budget,
                       inspect_staged_body=submission.store_body, handoff=submission)
     probe = receipt['submission'] = dict(path_probe=UPLOAD_URL)
     events = receipt['events'] = []
     hits = receipt['hits'] = dict.fromkeys(SITES.values(), 0)
+    reply_epoch = None
+    established_epoch = None
+    prior_posts = (set(args.receiver_output.glob('post-*/receipt.json'))
+                   if args.receiver_output is not None else set())
 
     def observe(_uc, pc, _size, _data):
+        nonlocal reply_epoch
         name = SITES[pc]
         hits[name] += 1
+        if name == 'WSP method Reply' and reply_epoch is None:
+            reply_epoch = machine.quanta
         if hits[name] <= 16:
             cpu = machine.cpu
             events.append(dict(epoch=machine.quanta, site=f'{pc:08X}', event=name,
@@ -73,7 +125,11 @@ def run(machine, work, args, budget, receipt, adapter):
 
     hooks = [machine.uc.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in SITES]
     try:
-        if args.resume_after_handoff:
+        if args.get_fixture:
+            requests = receipt['get_requests'] = []
+            queue_get(session, requests)
+            observation_epoch = machine.quanta
+        elif args.resume_after_handoff:
             observation_epoch = machine.quanta
         else:
             _, button = controls(session)
@@ -88,16 +144,38 @@ def run(machine, work, args, budget, receipt, adapter):
         while True:
             if not adapter.counts['sent'] and machine.quanta - observation_epoch >= 512:
                 return '512 observation epochs without a platform datagram'
-            if (hits['ConnectReply SDU store'] and machine.read(0x0331AB80, 1) == b'\x02'
-                    and adapter.callback is None):
-                return ESTABLISHED
+            if adapter.callback is None:
+                if args.get_fixture:
+                    if reply_epoch is not None and machine.quanta - reply_epoch >= 512:
+                        return GET_REPLIED
+                    if machine.read(0x0331AB80, 1) == b'\x02':
+                        if established_epoch is None:
+                            established_epoch = machine.quanta
+                        if (len(requests) == 1 and not hits['WSP method send']
+                                and machine.quanta - established_epoch >= GET_SESSION_EPOCHS):
+                            # The first request may only establish WSP. Use a
+                            # fresh native GET to exercise the live session.
+                            queue_get(session, requests)
+                elif args.receiver_output is None:
+                    if hits['ConnectReply SDU store'] and machine.read(0x0331AB80, 1) == b'\x02':
+                        return ESTABLISHED
+                elif reply_epoch is not None and machine.quanta - reply_epoch >= 512:
+                    post = received_post(args.receiver_output, prior_posts, args.staged_sha256, args.part_sha256)
+                    if post:
+                        receipt['received_post'] = post
+                        return DELIVERED
             session.step('WDP observation')
     finally:
         for hook in hooks:
             machine.uc.hook_del(hook)
         receipt['handoff_epoch'] = submission.epoch
+        receipt['reply_epoch'] = reply_epoch
+        receipt['established_epoch'] = established_epoch
         receipt['wsp_state'] = machine.u32(0x0331AB80)
         receipt['native_frame'] = session.saved_frame('wdp-stop')
+        staged = args.out / 'staged.ppst'
+        if staged.exists():
+            receipt['staged_checkpoint_sha256'] = sha256(staged.read_bytes()).hexdigest()
 
 
 def main():
@@ -109,17 +187,28 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--seconds', type=int, default=3600)
     parser.add_argument('--staged-sha256')
-    parser.add_argument('--resume-after-handoff', action='store_true',
-                        help='Observe from a post-handoff checkpoint without submitting again')
+    parser.add_argument('--receiver-output', type=Path,
+                        help='Observe through POST and compare the receiver output directory')
+    parser.add_argument('--part-sha256', help='Also require an exact saved file part')
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument('--resume-after-handoff', action='store_true',
+                       help='Observe from a staged or post-handoff checkpoint without submitting again')
+    start.add_argument('--get-fixture', action='store_true',
+                       help='Queue a native GET for http://origin.test/upload from a loaded browser checkpoint')
     wap_udp.add_arguments(parser)
     args = parser.parse_args()
     if not wap_udp.enabled(args) or not 0 < args.seconds <= 3600:
         parser.error('Supply a WDP mode and a wall cap of 1 through 3600 seconds')
-    if not args.resume_after_handoff and args.staged_sha256 is None:
-        parser.error('Supply --staged-sha256 for a fresh submission')
+    if args.get_fixture and (args.receiver_output is not None or args.part_sha256 is not None):
+        parser.error('POST comparison options cannot be combined with --get-fixture')
+    if args.part_sha256 is not None and args.receiver_output is None:
+        parser.error('--part-sha256 requires --receiver-output')
+    if ((not (args.resume_after_handoff or args.get_fixture) or args.receiver_output is not None)
+            and args.staged_sha256 is None):
+        parser.error('Supply --staged-sha256 for a fresh submission or POST comparison')
     profile, work = l3_profile(args.profile)
     args.out.mkdir(parents=True)
-    budget = Budget(None, 'U1 F0 WDP', args.seconds)
+    budget = Budget(None, 'OT756 WDP', args.seconds)
     started = perf_counter()
     receipt = dict(lineage='L3', checkpoint_sha256=sha256(args.checkpoint.read_bytes()).hexdigest())
     reason = 'execution error'
@@ -145,7 +234,7 @@ def main():
                     adapter.close()
                     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2)+'\n', encoding='utf-8')
                     print(json.dumps({key: receipt[key] for key in ('stop', 'end_epoch', 'adapter')}), flush=True)
-    return 0 if reason == ESTABLISHED else 1
+    return 0 if reason in (ESTABLISHED, DELIVERED, GET_REPLIED) else 1
 
 
 if __name__ == '__main__':

@@ -222,7 +222,7 @@ identifies the candidate loopback boundary. The
 and the [receiver conformance procedure](../../../examples/ot756-wap-lab/README.md#interpret-the-result)
 describe the evidence needed.
 
-**Confirmed (Task U).** The loopback receiver logged Connect, and the session was still pending at the wall cap. Upload delivery remains **Unknown**. [Task U result](bearer-adapter-results.md#staged-delivery)
+**Confirmed (GPRS follow-up).** The emulator established WSP and displayed the loopback receiver's GET response. Multipart upload delivery remains **Unknown**. [Browsing and upload results](bearer-adapter-results.md#gprs-browsing-follow-up)
 
 ## 8. Reproduction and limits
 

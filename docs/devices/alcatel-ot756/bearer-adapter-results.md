@@ -1,5 +1,9 @@
 # OT-756 Task U loopback delivery check
 
+**Confirmed in the GPRS follow-up.** The native browser established WSP,
+sent a GET through the loopback receiver, acknowledged its reply and
+displayed the receiver's XHTML fixture. [Current browsing evidence](#gprs-browsing-follow-up)
+
 ## Adapter and evidence boundary
 
 | Claim | Label | Evidence |
@@ -19,8 +23,8 @@ The default trace is `wap-udp.jsonl` in the output directory.
 `--wap-udp-trace` selects a different new file. The trace records inbound
 and outbound lengths, payloads in hex and absolute epoch numbers. Host
 ingress is sampled at positive epoch boundaries. The adapter presents
-queued data through `0x03EE9BB4` when the guest next enters `0x03E6E424`
-in the sending task. The paired RX pull checks the guest buffer capacity
+queued data through `0x03EE9BB4` when the WAP task next enters `0x03E6E424`.
+The paired RX pull checks the guest buffer capacity
 before copying bytes. This prototype uses synchronous virtual readiness
 and open/close results. The profile property query at `0x03E7BD20` and
 all native WTP, WSP and HTTP handling use original firmware code.
@@ -34,8 +38,10 @@ outside it.
 
 ## Staged delivery
 
-**Not delivered.** U1 exchanged WTP datagrams with the Task S receiver.
-The guest never established its WSP session during the 60-minute run.
+**Original Task U outcome — Not delivered.** U1 exchanged WTP datagrams
+with the Task S receiver. The guest never established its WSP session during
+that 60-minute run. The follow-up below retains the original results and
+records the later successful browser check.
 
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
@@ -58,7 +64,7 @@ ConnectReply capability processing in the ROM.
 | --- | --- | --- |
 | The U1 build reversed the port and selector in the receive indication. | Confirmed | Open and send received selector `0` and local port `8502`. The U1 indication at `0x03ED5274` instead showed R1 `8502`, R2 `0`. At `0x03ED52E8–0x03ED52EE` the firmware takes its downstream port from the saved R2 and selector from the saved R1. The committed adapter uses R1 `0`, R2 `8502` for this case. |
 | The reversal accounts for the observed stall before ConnectReply processing. | Inferred | The passed port becomes `0` and fails the native local-port comparison at `0x03F12350–0x03F12354` against the connection opened on `8502`. The receipt shows the pull and zero hits at the ConnectReply SDU store. |
-| Whether the corrected indication completes the round trip, and whether any later gates remain. | Unknown | The native connection lookup return was outside the U1 probe set. The corrected register order and offline replay passed fixture tests. The campaign stopped at the failed U1 and the corrected receive path has no firmware run. |
+| Whether the corrected indication completed the round trip in the original U1 run. | Unknown | The campaign stopped on that failure. The change initially passed fixture tests, and firmware validation came in the later follow-up. [Current browsing evidence](#gprs-browsing-follow-up) |
 
 ## Validation
 
@@ -69,5 +75,19 @@ ConnectReply capability processing in the ROM.
 - **Confirmed.** The source launcher exposes the opt-in options in OT-756
   help. The stock flag-off run and its state comparison are recorded in
   the ledger. [Flag-off state comparison](speed-ledger.md#l3-task-u-flag-off-control)
-- **Unknown.** Physical bearer delivery and a successful firmware run
-  with the corrected adapter are outside the recorded result.
+- **Unknown.** A physical handset and its packet-data service were outside
+  the recorded result.
+
+## GPRS browsing follow-up
+
+| Observation | Label | Evidence |
+| --- | --- | --- |
+| Correcting the selector and local-port order allows connection setup. | Confirmed | The live Task Q checkpoint run sent Connect and acknowledged ConnectReply. The firmware accepted Server SDU Size 309,248 at `0x03F13564` and reached state `2` at `0x0331AB80`. The offline F0 replay reached the same state. |
+| The task that sends a request can differ from the task that handles its response. | Confirmed | The GET probe sent from GUI task `0x1BBC` at `0x03E7BAEE`. The incoming packet reached the host, then only task `0x1CBC` entered `0x03E6E424`. The sending-task guard left the packet queued. The corrected guard identifies the WAP task by its ROM entry `0x03E82DDD` in the native task stack descriptor and delivers in that task. The next GET probe acknowledged ConnectReply. |
+| The first request can establish WSP while the browser issues no method. | Confirmed | The staged F0 run reached WSP state `2` and the browser's ConnectReply decision at `0x03F08CE0`. It released the bearer through `0x03F418E0 → 0x03E7BCDA` before `0x03F42792` was observed. The driver gives the first GET time to send and then queues one follow-up GET if the session is established and `0x03F15400` has not been reached. |
+| A subsequent native GET operated over that session. | Confirmed | The live receiver logged `http://origin.test/upload` in session `1`, TID `0x03BA`. It returned a 291-byte WTP Result. The guest sent the Ack and reached `0x03F1549E`, then displayed the “Input probe” page and its file field. [Run artifacts and commands](speed-ledger.md#l3-gprs-browsing-follow-up) |
+| Multipart delivery in the follow-up remains open. | Unknown | The live small and factory JAR attempts sent Connect and Ack. The receiver captured no POST body, and the instrumented staged runs did not reach the session POST sender. The reason the original requests did not issue a method has yet to be established. |
+
+The window's **Internet** menu starts off and uses the same WDP adapter
+with the default receiver at `127.0.0.1:9201`. The host feature covers the
+emulated WAP path. [OT-756 Internet controls](README.md#internet)

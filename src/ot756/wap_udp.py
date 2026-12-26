@@ -21,6 +21,7 @@ PUMP = 0x03E6E424
 READY = 0x03EE9BB4
 LINK_ERROR = 0x03EE9BBC
 CURRENT_TASK = 0x2D30
+WAP_TASK_ENTRY = 0x03E82DDD
 MAX_DATAGRAM = 65507
 LOOPBACK_RECEIVER = '127.0.0.1:9201'
 CALLER_SAVED = (0, 1, 2, 3, 12, 14)
@@ -89,6 +90,16 @@ def replay_events(path):
                     raise ValueError('unknown direction')
             except (ValueError, KeyError, TypeError) as error:
                 raise ValueError(f'{path}:{line_number}: invalid WAP UDP trace: {error}') from error
+
+
+def receive_task(machine, task):
+    pool, count, stride = (machine.u32(address) for address in (0x660, 0x664, 0x668))
+    if (pool, count, stride) != (0x1A3C, 50, 0x40):
+        return False
+    if not pool <= task < pool + count * stride or (task - pool) % stride:
+        return False
+    stack = machine.u32(task + 0x18)
+    return 0x03000000 <= stack < 0x03400000 and machine.u32(stack) == WAP_TASK_ENTRY
 
 
 class WapUdp:
@@ -268,7 +279,7 @@ class WapUdp:
                 return
             # Use the guest peer for WDP demultiplexing. Only the host socket
             # interprets the separately configured host IP and UDP port.
-            self.route = (r2, r1, peer, machine.u32(CURRENT_TASK))
+            self.route = r2, r1, peer
             cpu.return_call(self.send(machine.read(pointer, length)))
 
     def pump(self):
@@ -286,10 +297,12 @@ class WapUdp:
                 for register, value in zip(CALLER_SAVED, regs):
                     cpu.set_reg(register, value)
             return
-        if not self.ingress or self.ingress[0][0][3] != task:
+        # The GUI can send through WDP too. The platform delivers socket
+        # indications in the WAP task, regardless of the sender's task.
+        if not self.ingress or not receive_task(machine, task):
             return
         route, data = self.ingress.popleft()
-        port, selector, _peer, _owner = route
+        port, selector, _peer = route
         frame = tuple(cpu.reg(register) for register in CALLER_SAVED), cpu.cpsr
         self.callback = frame, cpu.reg(13), task, route, data
         self.counts['indicated'] += 1
@@ -304,7 +317,7 @@ class WapUdp:
     def pull(self, selector, port, peer_out, sp):
         machine = self.machine
         frame, saved_sp, task, route, data = self.callback
-        packet_port, packet_selector, peer, _owner = route
+        packet_port, packet_selector, peer = route
         if data is None or (port, selector) != (packet_port, packet_selector):
             return -1
         length_out = machine.u32(sp + 4)
