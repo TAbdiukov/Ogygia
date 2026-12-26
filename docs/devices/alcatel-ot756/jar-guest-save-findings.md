@@ -6,6 +6,8 @@ Java installation? The answer depends on who supplies the copy or receive
 action. The tested firmware SHA-256 is
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 
+[Outbound file attachment through an Openwave form](openwave-upload-route-findings.md)
+
 ## 1. An explicit native save works
 
 The synchronous Openwave resource wrapper `0x03EF0614` retrieved the bytes

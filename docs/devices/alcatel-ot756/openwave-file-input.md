@@ -5,6 +5,7 @@ code builds a text element and a companion button whose chooser hook returns
 immediately. The multipart builder skips an empty file value. A nonempty
 value that resolves through the local loader can contribute a filename,
 MIME type and file bytes. What reaches the wire remains unknown.
+[Upload route findings and reproduction](openwave-upload-route-findings.md)
 
 ## Static findings
 
@@ -107,9 +108,9 @@ $env:PYTHONPATH = 'src'
 python scripts/audit_ot756_openwave_forms.py
 ```
 
-The original fixture markup and pre-run probabilities are recorded with the campaign. [Task L fixtures and predictions](../../../scripts/ot756_campaign/forms_predictions.md)
-
-See the [L3 campaign ledger and launcher](openwave-forms-l3.md) for the expanded fixture set and execution budget.
+The [original Task L predictions](../../../scripts/ot756_campaign/forms_predictions.md)
+describe proposed fixtures. For the checked-in F2 multipart fixture, F6
+encoding control and execution budget, use the [L3 campaign ledger and launcher](openwave-forms-l3.md).
 
 **Confirmed in L3.** F2, F4 and F5 render a field and a separate `Перейти...` button backed by the same compiled element. F3 renders a field alone. In F2, the button called the picker stub and returned without a chooser. Submitting the manually typed `file:/UD/HTML/F0.XHTML` loaded the fixture and staged its bytes in an 828-byte binary WAP multipart POST. The separate explicit body argument at the network entry had zero length. **Unknown.** Whether a bearer would transmit the staged bytes. [L3 control and submission evidence](openwave-forms-l3.md)
 

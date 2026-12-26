@@ -1,5 +1,7 @@
 # OT-756 Openwave L3 form campaign
 
+[Upload route findings, delivery limits and reproduction](openwave-upload-route-findings.md)
+
 ## Clean campaign results
 
 The user ran all seven cases from a settled Home seed in `ot756-forms-clean-20261225-143919-113`. The typed bridge imported and verified the seven fixture pages and hub once, then saved `fixtures-ready.ppst`. Each case restored that checkpoint, followed its native hub link, and saved a matching LCD frame with zero NOR operations during navigation. Every case finished as `COMPLETE`. The generated ledger is 19 lines.
