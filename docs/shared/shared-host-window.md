@@ -337,11 +337,13 @@ See the [palette evidence and RGB values](screen-palettes.md).
   supported device names, Apache License 2.0 and “With 🩶 by Tim Abdiukov”. Version
   comes from `phoneemu.__version__`, also used by package metadata; device names
   come from bundled definitions, so another supported phone needs no UI edit.
-  The logo's phone display uses the selected **Screen** palette. The birds
-  and water animate while About is open. Click the water for a dolphin
-  breach and landing ripples, or the sky to add a sun. The **One Day**
-  palette shows a crescent. Both cast glitter that follows the water,
-  including the ripples from the dolphin's landing.
+  The logo's vector landscape uses the selected **Screen** palette. The
+  birds and water animate while About is open. Click the water for a
+  left-to-right dolphin breach and landing ripples. A jump runs to completion
+  before another can start. Click the sky to add a sun, or a crescent in
+  **One Day**. Click any of the twinkling One Day stars to toggle the crescent.
+  Both lights cast glitter that follows the ripples, including the ripples
+  from the dolphin's landing.
 
 Mouse or keyboard navigation consumes host menu input and releases held phone
 contacts. Left/Right switches open menu groups; Up/Down selects an item and

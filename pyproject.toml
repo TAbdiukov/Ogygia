@@ -23,7 +23,7 @@ version = {attr = "phoneemu.__version__"}
 
 [tool.setuptools.package-data]
 ot756 = ["native/*.c"]
-phoneemu = ["branding/*.png", "branding/*.ico"]
+phoneemu = ["branding/*.png", "branding/*.ico", "branding/*.svg"]
 
 [tool.setuptools.data-files]
 "share/ogygia/profiles" = ["profiles/ot208-unlocked.toml"]

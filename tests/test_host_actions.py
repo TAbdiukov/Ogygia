@@ -257,7 +257,8 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
 def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monkeypatch, tmp_path):
     import webbrowser
 
-    from phoneemu.about_logo import BREACH_MS, LANDING_MS, WAKE_MS
+    from phoneemu.about_logo import BREACH_MS, GRID, LANDING_MS, STARS, WAKE_MS
+    from phoneemu.screen_palettes import palette_swatches
 
     pg = ui.pg
     ticks = 0
@@ -290,9 +291,13 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     green = ui.screen.get_at(sky.center)
     water = lcd_band(lcd, 61, 78)
     shore = lcd_band(lcd, 43, 61)
+    idle_sky = lcd_pixels(lcd_band(lcd, 14, 23))
     initial_water = lcd_pixels(water)
     initial_shore = lcd_pixels(shore)
     initial_birds = lcd_pixels(lcd_band(lcd, 24, 40))
+    ticks = 80
+    ui.present()
+    assert lcd_pixels(water) == initial_water
     ticks = 160
     ui.present()
     assert lcd_pixels(lcd_band(lcd, 24, 40)) == initial_birds
@@ -301,6 +306,7 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert lcd_pixels(lcd_band(lcd, 24, 40)) != initial_birds
     assert ui.about_logo.celestial is None and lcd_pixels(water) != initial_water
     assert lcd_pixels(shore) == initial_shore
+    assert lcd_pixels(lcd_band(lcd, 14, 23)) == idle_sky
     before_sun = lcd_pixels(lcd)
     birds = lcd_pixels(lcd_band(lcd, 24, 40))
     unlit_water = lcd_pixels(water)
@@ -315,11 +321,13 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert lcd_pixels(water) != reflection
     breach_started = ticks
     assert click(ui, spot(lcd, 32, 68)) == []
+    breach = ui.about_logo.breach
+    assert breach[0] < GRID[0] // 2
     ticks = breach_started + 1600
+    assert click(ui, spot(lcd, 55, 70)) == []
     ui.present()
     during_breach = lcd_pixels(lcd)
-    assert ui.about_logo.breach is not None and ui.about_logo.wake is None
-    breach = ui.about_logo.breach
+    assert ui.about_logo.breach == breach and ui.about_logo.wake is None
     ui.about_logo.breach = None
     ui.dirty = True
     ui.present()
@@ -329,6 +337,7 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ui.present()
     assert ui.about_logo.breach is None and ui.about_logo.wake is not None
     assert ui.about_logo.wake[1] == breach_started + LANDING_MS
+    assert ui.about_logo.wake[0] > GRID[0] // 2
     splash_water = lcd_pixels(water)
     wake = ui.about_logo.wake
     ui.about_logo.wake = None
@@ -347,6 +356,17 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert ui.screen.get_at(sky.center) != green
     assert click(ui, spot(lcd, 51, 53)) == []  # The island is inert.
     assert ui.about_logo.celestial is None
+    star_area = lcd_band(lcd, 14, 23)
+    stars = lcd_pixels(star_area)
+    ticks += 480
+    ui.present()
+    assert lcd_pixels(star_area) != stars
+    x, y, _ = STARS[1]
+    star = pg.Rect(lcd.x + lcd.width * (2 * x + 1) // (2 * GRID[0]),
+                   lcd.y + lcd.height * (2 * y + 1) // (2 * GRID[1]), 1, 1)
+    assert tuple(ui.screen.get_at(star.center))[:3] in palette_swatches('one-day')
+    assert click(ui, star) == [] and ui.about_logo.celestial is not None
+    assert click(ui, star) == [] and ui.about_logo.celestial is None and not opened
     birds = lcd_pixels(lcd_band(lcd, 24, 40))
     water = lcd_band(lcd, 61, 78)
     unlit_water = lcd_pixels(water)

@@ -118,6 +118,7 @@ def test_about_logo_fits_without_squeezing_details_or_showing_a_dark_badge(sdl, 
         window.draw_about()
         artwork = window.about_logo.rect
         assert artwork.height >= minimum and window.screen.get_rect().contains(artwork)
+        assert window.about_logo._landscape.get_size() == window.about_logo._lcd_rect(artwork).size
         assert window.about_scroll_limit == 0
         if stacked:
             assert artwork.centerx == window.screen.get_rect().centerx
