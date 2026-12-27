@@ -22,21 +22,120 @@ and full multipart POST checks remained open.
 | Follow-up WSP session and GET | Passed | Confirmed | The corrected adapter established WSP in a live run and an offline replay. The live receiver returned the follow-up GET Result and the guest acknowledged it. `b384223a`. [Follow-up results](../alcatel-ot756/bearer-adapter-results.md#gprs-browsing-follow-up) |
 | Live WML browsing | Passed | Confirmed | The native browser rendered the deck fetched from a separate loopback HTTP origin. `40f50766`. [Live WML evidence](../alcatel-ot756/speed-ledger.md#l3-live-wml-origin) |
 
+## Identification
+
+**Confirmed.** V1b authorized continuing with the OT-756 multipart POST
+checks open. Inspection and the headless run used one external image,
+`___103_KK188451 (BF51G-1CALCN1).dat`, 6,291,456 bytes. Its SHA-256 is
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
+The ROM contains `BF51G-1CALCN1` at `0x03AF0028` and `KK188451` at
+`0x03C009E0` and `0x03C00A00`. Raw offsets for the addresses in this
+report are relative to `0x03A00000`. Code addresses omit the Thumb bit.
+
+## Browser
+
+**Confirmed.** The Openwave copyright is at `0x03ECF720`. The version
+string at `0x03EC9F2C` is `5.0.3.1`. The build record at `0x03EC9F34`
+contains May 09 2002 13:08:20, ARM ADS 110723 and Revision #29.
+
+**Confirmed.** The WSP User-Agent header encoder at
+`0x03E86F36–0x03E86F8E` emits `0xA9` followed by
+`Alcatel-BF5/1.0 UP.Browser/5.0.3.1` and a zero terminator. Its model
+getter at `0x03E5CC6A` loads `Alcatel-BF5/1.0` from `0x03E5CE04`.
+The separator and browser name are at `0x03ECE253`.
+
+## Markup and content types
+
+| Item | OT-715 evidence | Label |
+| --- | --- | --- |
+| WML media dispatch | `0x03E92268–0x03E92296` compares `text/vnd.wap.wml` at `0x03E9261C` and `application/vnd.wap.wmlc` at `0x03E92648`. It maps them to distinct codes, `0x88` and `0x94`. The WBXML public-ID decoder at `0x03EB4CA8` checks WML 1.0 and WML 1.1 identifiers at `0x03EB5094` and `0x03EB50B4`. | Confirmed |
+| Image media names | The pointer table at `0x03ECF9CC` lists GIF, JPEG, TIFF, PNG and `image/vnd.wap.wbmp` (string at `0x03ECFA0A`). | Confirmed |
+| Rendering and XHTML | Native acceptance and rendering of the named media remain open. The ROM search found no XHTML MIME match in the traced dispatch. | Unknown |
+| Tag and attribute tables | `0x03EB8A66–0x03EB8A98` registers the 55-entry tag table at `0x03ED62E8` and 136-entry attribute table at `0x03ED65D0`. Both tables are registered for selectors 0 and `0xFF`. The 8-byte tag rows at `0x03ED63A0`, `0x03ED63E0` and `0x03ED6498` map `input`, `postfield` and `wml` to `0x2F`, `0x21` and `0x3F`. | Confirmed |
+| Named input types | Attribute-start rows `0x03ED68A0`, `0x03ED68A8` and `0x03ED68C0` recognize `type=password`, `type=phonenum` and `type=text`. The table establishes recognized tokens. The corresponding runtime widget behavior remains open. | Confirmed |
+
+## File-input support
+
+| Item | OT-715 evidence | Label |
+| --- | --- | --- |
+| File input or attachment | No `type=file` entry was found in the registered WML tables. The `enctype` strings contain `application/x-www-form-urlencoded` at `0x03ED6B01` and `multipart/form-data` at `0x03ED6B2B`. No file widget or file body producer was identified. Other parser or attachment paths remain open. | Unknown |
+| Local `file:` URL | The scheme dispatch tests the literal at `0x03E95670` from `0x03E953B0`. It calls `0x03E5DF30` at `0x03E953EE`. That function returns zero, and the caller takes the error branch to `0x03E954A8`. This route reads zero local file bytes. | Confirmed |
+
+## Profile records
+
+| Item | OT-715 evidence | Label |
+| --- | --- | --- |
+| Property dispatch | ROM strings name `proxy.current` at `0x03EC92F1`, `proxy..*.address..*.wdp` at `0x03EC934F`, bearer name at `0x03EC9367`, and GPRS APN, username and password keys at `0x03EC9448`, `0x03EC9464` and `0x03EC9485`. The current-profile setter at `0x03E67ACE–0x03E67AD8` saves one profile-index byte to record `0x910A`. The property row at `0x03EC913C` calls the WDP accessor at `0x03E67DF8`. The GPRS APN accessor at `0x03E68650` uses the profile index and allocates a `0x65`-byte cache row. | Confirmed |
+| Gateway layout | `0x03E5C0A8–0x03E5C0E4` writes record `0x910F` as one address-count byte followed by two six-byte entries. Each entry contains a two-byte big-endian port and four address octets, as decoded at `0x03E668AE–0x03E668C4`. The read offset is `13 × profile + 6 × address + 1` at `0x03E6681A–0x03E66832`. `0x03E5C020–0x03E5C034` writes the separate browser profile record `0x910E` using a `0x1EF`-byte stride. | Confirmed |
+| Factory selections | The selected factory profile, gateway address and port, connection mode, APN and any profile-wide SAR settings remain open. The receiver's 9201 is a fixture choice. No ROM evidence tied 9200 or 9201 to this image's factory profile. | Unknown |
+
+## Stack layers
+
+| Layer | OT-715 evidence | Label |
+| --- | --- | --- |
+| WDP | `0x03E62072–0x03E6213C` registers GSM GPRS, CSD and SMS. `0x03E621BC` sends and `0x03E6221E` pulls a packet. The data peer descriptor is 29 bytes, with port bytes at `+2` and IPv4 bytes at `+4`. The browser checks the peer and port at `0x03EB60E0`. | Confirmed |
+| WTP | `0x03EBABB0` calls the Invoke path with class 2. The builder at `0x03EC1F7C–0x03EC1FA4` writes WTP version bits 0. The traced receive dispatch `0x03EC1C5A–0x03EC1CB6` accepts types 1–4 and drops segment types 5 and 6. The traced path supports multiple complete PDUs per datagram at `0x03EC1CEA–0x03EC1D54`. | Confirmed |
+| WSP | `0x03EBB920–0x03EBB928` writes Connect type `0x01` and version `0x10` (WSP 1.0). The default block at `0x03ED61A8` and encoder at `0x03EBA9CC–0x03EBAA2E` yield Client SDU 8,000, Server SDU 8,000, options `0xB0`, Method MOR 3 and Push MOR 1. The base bytes are `03 80 BE 40 03 81 BE 40 02 82 B0 02 83 03 02 84 01`. | Confirmed |
+| SAR fixture policy | Use a single datagram for the initial fixture because the traced WTP dispatcher drops segment types and the Connect and method paths pass complete packet handles at `0x03EBABB0` and `0x03EBAD8C`. Device-wide SAR support and alternate-path limits remain open. | Inferred |
+
+[Bearer calls and capability decoding](wap-bearer-boundary.md#v24-wtp-and-wsp-receiver-profile)
+
+## Handoff
+
+| Item | OT-715 evidence | Label |
+| --- | --- | --- |
+| Wait and bearer request | `0x03E84B0E` queues browser event `(0x53, 2, 0)` through `0x03E7A916`. The open path is `0x03E88010 → 0x03EB6050 → 0x03E622F2`. The data status at `0x03E6219E–0x03E621B2` uses an availability word and a ready-state byte. | Confirmed |
+| Session and method entry points | Browser session start at `0x03E87152` calls `0x03EBAAE4`. The WSP method path tests the session state at `0x03EBAD6E` and passes the packet to WTP at `0x03EBAD8C → 0x03EC14F2`. | Confirmed |
+| Connecting label and staged request | The localized wait label, displayed transition and the staging state for `http://origin.test/` remain open. | Unknown |
+
+## Speed baseline
+
+**Confirmed.** One deterministic, headless run started at PC and quantum
+zero with fresh NOR and the virtual SIM inserted. The driver used the
+native milestone runner's matrix contacts and release checks. Home OK
+entered the carousel, then the driver used Up, OK and OK, following the
+earlier Internet → Homepage route. The early contacts were observed by
+the native UI handler. The captured LCD did not verify either menu label
+during this attempt. [Earlier route](ot715-direct-typing.md#reproduction-and-validation)
+
+| Stage | Result | Label |
+| --- | --- | --- |
+| Reset to visible Home | **47.497 s** from the reset observer, quantum **11,008**, 6,933 completed NOR programs. Process start to the recorded Home sample took 48.816 s including emulator construction. | Confirmed |
+| Home to Openwave initialization | The word at `0x030D28F8`, set by the initializer at `0x03E9569E`, was still 0 at quantum 11,244 and was 1 at 12,268. This brackets the change between **1.677 and 9.939 s** of active guest stepping after Home. | Confirmed |
+| Home to visible browser idle | No verified browser screen or browser-idle checkpoint. After navigation and additional physical contacts, the endpoint again showed the date, clock and Home artwork. The reason the browser did not paint remains open. | Unknown |
+| Emulator rate | **232.2 quanta/s** while stepping to Home and **453.8 quanta/s** across all guest stepping in this run. The two rates include different amounts of native NOR and UI work. | Confirmed |
+| NOR operation cost | The 6,933 matched boot halfword programs took **1.426 ms median**, **1.621 ms mean** from begin to completion; range 1.231–16.105 ms. The whole run completed 8,586 halfword programs with zero failures. | Confirmed |
+| Cap and checkpoint | The **900 s wall cap** stopped the run at quantum **127,152**. `end.ppst` preserves the observed Home endpoint with Openwave initialized. The 250,000-quantum cap did not fire. | Confirmed |
+
+**Confirmed.** The reserved URL was not submitted, so Part C remains
+unrun. This run supplied a Home baseline and a diagnostic checkpoint. The
+ledger records the archive hash, exact stop and resume command.
+[OT-715 V1b ledger](../alcatel-ot756/speed-ledger.md#v1b-cold-reset-and-browser-attempt)
+
 ## Header assumptions
 
-**Confirmed.** The assumption that all prerequisite stages had passed was
-wrong. The synthetic receiver comparison passed and the later browsing
-checks passed. The original U1 failed, and U2 and U3 remain open.
+**Confirmed.** The assumption that every OT-756 prerequisite had passed was
+wrong. The original handshake failed at its cap and the two multipart
+checks remain open. V1b expressly allowed this recon to proceed.
+
+**Unknown.** The public WAP 1.2.1, GPRS class 10 and no-Java listings remain
+unverified for this image. The ROM does establish WSP 1.0 for the traced
+Connect path. That session field and the product's WAP release are separate
+properties.
 
 ## Open items
 
-Parts A, B and C were skipped at pre-flight. There is no OT-715 run,
-timing measurement, checkpoint, cap result or resume command for V1.
-
 | OT-756 fact | OT-715 counterpart | Label |
 | --- | --- | --- |
-| The verified image is TH42V-3EALRU1 and includes Openwave `6.2.2.6.i.1.110`. | Firmware identity, SHA-256, browser build and user-agent. | Unknown |
-| F2 stages a multipart entity using a file input and a local `file:` URI. | Markup and attribute tables, input types, accepted content types, file-input support and local URL reads. | Unknown |
-| The traced factory proxy record supplies port 9201, forced WTP SAR and group size 3. | WAP/GPRS record layout and factory values, WDP/WTP/WSP layers, WSP version and capability proposal. | Unknown |
-| The passive capture shows a native POST handoff and a GPRS connecting screen. | Request entry point, wait-state string, staged request and the result of navigating to `http://origin.test/`. | Unknown |
-| The ledger contains capped checkpoint runs with timings and resume commands. | Cold boot to idle, idle to browser, epoch rate, NOR cost and checkpoint. | Unknown |
+| TH42V-3EALRU1 contains Openwave `6.2.2.6.i.1.110`. | BF51G-1CALCN1 / KK188451 contains Openwave `5.0.3.1` and emits the `Alcatel-BF5/1.0 UP.Browser/5.0.3.1` user-agent. [Browser](#browser) | Confirmed |
+| The traced form stages a local `file:` URI into a multipart entity. | The traced `file:` entry rejects the request before a read. [File-input support](#file-input-support) | Confirmed |
+| F2 uses a native file widget. | Native file-input or other attachment support remains open. [File-input support](#file-input-support) | Unknown |
+| The traced factory proxy record sets UDP 9201 and forced SAR with group size 3. | The WDP record layout is decoded. Its factory values and profile-wide SAR settings remain open. [Profile records](#profile-records) | Unknown |
+| The known bearer handoff stages a POST. | The WSP session and method entry points are identified. A reserved-URL handoff, LCD wait label and staged request remain open. [Handoff](#handoff) | Unknown |
+| The speed ledger records capped, checkpointed runs. | V1b measured boot, throughput and observed NOR completion; the browser-idle stage has a separate criterion. [Speed baseline](#speed-baseline) | Confirmed |
+
+**Inferred.** V4 stays gated under the V2b readiness criteria. The browser
+checkpoint criterion and actual browser-to-wait cost require a visible
+browser and the reserved-address navigation. The correct guest receive and
+status notification context still needs its own evidence.
+[V2b verdict](wap-bearer-boundary.md#verdict)

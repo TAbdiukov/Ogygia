@@ -405,3 +405,76 @@ flag-off controls were skipped. No wall or epoch cap fired. Measurements,
 end checkpoints and resume commands are unavailable for this entry.
 [V4 stage results](../alcatel-ot715/wap-transport-results.md#stages) ·
 [V2b verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
+
+### V1b cold reset and browser attempt
+
+**Confirmed.** The original V4 skip above predates V1b. V1b used one
+PC-zero reset against the 6 MiB KK188451 image
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
+The source revision was `4872b683b053e2c5b0c39b12ce639a758837d904`.
+The host was an Intel Core i7-8665U with CPython 3.14.7, Unicorn 2.1.4,
+and the native observer DLL
+`3d20f38fbc8c9ae44ba746c40cdcc46d9388f0ac0131c26d1e89dc764aad73ff`.
+The guest used a virtual SIM, deterministic timing, stock NOR timing,
+fresh NVRAM and native keypad contacts. No receiver or datagram adapter
+was running.
+
+**Inferred planning.** The run used a 300 s planning allowance before
+OT-715 measurements were available. Its announced cap was three times
+that allowance, 900 s wall, with a 250,000-quantum secondary cap.
+
+| Boundary | Native quanta | Cumulative host wall | Time inside guest stepping | Completed NOR programs | Label |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Visible Home | 11,008 | 48.816 s | 47.403 s | 6,933 | Confirmed |
+| Last sample before Openwave initialization | 11,244 | 50.601 s | 49.079 s | 6,933 | Confirmed |
+| First initialized sample | 12,268 | 88.399 s | 57.341 s | 8,556 | Confirmed |
+| Wall cap and end checkpoint | 127,152 | 900.113 s | 280.164 s | 8,586 | Confirmed |
+
+**Confirmed.** Boot to visible Home took 47.497 s on the reset observer.
+One reported epoch is one completed OT-715 emulator quantum. Dividing by
+the measured stepping time gives 232.2 quanta/s to Home and 453.8 quanta/s
+across the full run, excluding review pauses. All operations observed were
+two-byte programs. The 6,933 programs paired during boot had 1.426 ms
+median and 1.621 ms mean elapsed host time from begin to completion
+(range 1.231–16.105 ms). This is a host measurement for the observed
+stock NOR policy. An erase cost remains **Unknown** because no erase was
+observed.
+
+**Confirmed.** Guest stepping stopped at the wall cap and the archive
+finished writing at 900.441 s. The last frame returned to the Home date
+and clock screen, with two matching final captures 64 quanta apart.
+`0x030D28F8` was 1. The run left a Home endpoint with the browser module
+initialized. No `browser-idle.ppst` was established. The last frame
+(`052-browser-settled.png`) has packed LCD SHA-256
+`dc28429fda3e099c4fffffb91f2c7cc2d64ed7e44abee5c8fb234b581efc3ddd`.
+The artifact directory `C:/tmp/ot715-v1b` contains `receipt.json`,
+`native-events.json`, `flash-events.json`, `contacts.json`, and `end.ppst`.
+The archive SHA-256 is
+`e1d65722e983bd8c3f2a3f00243ea6d2f69c0e199c7cbe32134456d53cba7133`.
+Offline validation checked its device and firmware identity and all 774
+manifest-listed blobs. A second emulator run and a live restore were
+deferred under the one-run limit.
+
+#### V1b endpoint continuation
+
+**Inferred continuation plan.** The command uses the retained headless
+driver, the same firmware and the diagnostic end state. It gives the
+continued attempt 120 s wall and 50,000 quanta. The output path must be
+new. The driver first captures two frames and then accepts physical
+`key` or bounded `advance` commands through its output-directory
+`control.txt`. Use a visible foreground browser and settled LCD as the
+criterion for the browser-idle checkpoint. This continuation was not run
+in V1b.
+
+```powershell
+$env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v1b-tools/run.py --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-v1b/end.ppst --out C:/tmp/ot715-v1b-resume --seconds 120 --epochs 50000
+```
+
+**Confirmed.** The retained driver's SHA-256 is
+`fff1b548b0d3535a152db3612630345087915afbd85a605bbc23ddb844cc602e`.
+All 13 boot-observer tests passed. The browser-idle cost, reserved-URL
+wait cost and guest notification context remain **Unknown**. V4 remains
+gated. [V1b findings](../alcatel-ot715/wap-transport-recon.md#speed-baseline) ·
+[V2b verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
