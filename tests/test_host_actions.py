@@ -312,11 +312,26 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ticks = 1150
     ui.present()
     during_breach = lcd_pixels(lcd)
-    assert ui.about_logo.breach is not None
+    assert ui.about_logo.breach is not None and ui.about_logo.wake is None
+    breach = ui.about_logo.breach
     ui.about_logo.breach = None
     ui.dirty = True
     ui.present()
     assert lcd_pixels(lcd) != during_breach
+    ui.about_logo.breach = breach
+    ticks = 2010
+    ui.present()
+    assert ui.about_logo.breach is None and ui.about_logo.wake is not None
+    splash_water = lcd_pixels(water)
+    wake = ui.about_logo.wake
+    ui.about_logo.wake = None
+    ui.dirty = True
+    ui.present()
+    assert lcd_pixels(water) != splash_water
+    ui.about_logo.wake = wake
+    ticks = 2330
+    ui.present()
+    assert ui.about_logo.wake is None
     assert not opened
     assert click(ui, ui.about_close_rect) == []
 

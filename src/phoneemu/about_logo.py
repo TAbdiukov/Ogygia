@@ -1,7 +1,7 @@
 """The logo's LCD is a host-only animated scene."""
 
 from functools import lru_cache
-from math import pi, sin, tau
+from math import hypot, pi, sin, tau
 from pathlib import Path
 import webbrowser
 
@@ -18,6 +18,8 @@ WATERLINE = 60
 MOON_RADIUS = 7
 FRAME_MS = 80
 BREACH_MS = 1250
+LANDING_MS = 1050
+WAKE_MS = 720
 EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
 ORIGINAL_COLORS = ((214, 253, 198), (126, 181, 120), (61, 103, 70), (5, 23, 19))
 
@@ -76,9 +78,10 @@ class AboutLogo:
         self._background_key = None
         self.celestial = None
         self.breach = None
+        self.wake = None
 
     def reset(self):
-        self.rect = self.celestial = self.breach = None
+        self.rect = self.celestial = self.breach = self.wake = None
 
     def needs_redraw(self, now):
         return self.rect is not None and self._frame != now // FRAME_MS
@@ -128,7 +131,7 @@ class AboutLogo:
             self._draw_breach(scene, now, light, mid, shade, ink)
         lcd = self._lcd_rect(rect)
         screen.blit(self.pg.transform.scale(scene, lcd.size), lcd)
-        self._ripple_water(screen, lcd)
+        self._ripple_water(screen, lcd, now, light, mid)
 
     def click(self, pos, palette, now):
         if self.rect is None:
@@ -203,7 +206,7 @@ class AboutLogo:
                 if phase in (1, 6):
                     draw.line(scene, glint, (flank, row - 2), (flank, row))
 
-    def _ripple_water(self, screen, lcd):
+    def _ripple_water(self, screen, lcd, now, light, mid):
         # Shift the painted water and its glitter together after compositing the scene.
         # Leave the shoreline and the LCD's rounded edges in place.
         scale_x = lcd.width / GRID[0]
@@ -227,9 +230,46 @@ class AboutLogo:
                 source = self.pg.Rect(inset - offset, y - water_top, lcd.width - 2 * inset, height)
                 screen.blit(water, (lcd.x + inset, lcd.y + y), source)
 
+        if self.wake is not None:
+            self._ripple_wake(screen.subsurface(area), (scale_x, scale_y), inset, now, light, mid)
+
+    def _ripple_wake(self, water, scale, inset, now, light, mid):
+        impact_x, started = self.wake
+        progress = (now - started) / WAKE_MS
+        if progress >= 1:
+            self.wake = None
+            return
+        scale_x, scale_y = scale
+        width, height = water.get_size()
+        radius = 3 + 27 * progress
+        fade = 1 - progress ** 2
+        stretch = 0.38  # Circles on the water look shorter in the direction of the shore.
+        glint = tuple((channel + 255) // 2 for channel in light)
+        source = water.copy()
+        left = max(inset, round((impact_x - radius) * scale_x))
+        right = min(width - inset, round((impact_x + radius) * scale_x) + 1)
+        for y in range(height):
+            dy = (y / scale_y - 1) / stretch
+            for x in range(left, right):
+                dx = x / scale_x - impact_x
+                distance = hypot(dx, dy)
+                behind = radius - distance
+                if not 0 < behind < 8:
+                    continue
+                # Two fading wave crests move the water pixels and reflected highlights together.
+                edge = min(1, (x - inset + 1) / (2 * scale_x), (width - inset - x) / (2 * scale_x))
+                pulse = sin(tau * behind / 4) * fade * edge * min(1, behind, (8 - behind) / 2)
+                displacement = 2.2 * pulse / max(1, distance)
+                sx = max(0, min(width - 1, round(x - dx * displacement * scale_x)))
+                sy = max(0, min(height - 1, round(y - dy * displacement * scale_y * stretch)))
+                tint = glint if pulse > 0 else mid
+                water.set_at((x, y), source.get_at((sx, sy)).lerp(tint, abs(pulse) * 0.55))
+
     def _draw_breach(self, scene, now, light, mid, shade, ink):
         start_x, started = self.breach
         progress = (now - started) / BREACH_MS
+        if now >= started + LANDING_MS:
+            self.wake = (start_x + 16, started + LANDING_MS)
         if progress >= 1:
             self.breach = None
             return
