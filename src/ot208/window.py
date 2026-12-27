@@ -6,6 +6,7 @@ shell does not draw handset UI, translate guest events or assert an interrupt.
 Importing this module does not initialize pygame or open a window.
 """
 from phoneemu import APP_NAME
+from phoneemu.about_logo import set_window_icon
 from phoneemu.window_placement import startup_work_area, client_bounds, center_initial_window
 
 
@@ -79,6 +80,7 @@ class OT208Window:
         try:
             pygame.display.init()
             pygame.font.init()
+            set_window_icon(pygame)
             self.font = pygame.font.Font(None, 22)
             pygame.display.set_caption(f'{APP_NAME} - Alcatel OT-208')
             self.work_area = startup_work_area(pygame)

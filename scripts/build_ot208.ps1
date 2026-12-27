@@ -74,6 +74,7 @@ function Get-OT208SourceHashes {
         $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "src/$taskPackageName") -Recurse -File -Filter "*.py"
     }
     $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -File -Filter "*.json"
+    $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "src/phoneemu/branding") -File
     foreach ($taskRelative in @("scripts/run_ot208.py", "scripts/build_ot208.ps1",
                                 "scripts/configure_windows_launcher.py", "pyproject.toml", "profiles/ot208-unlocked.toml")) {
         $taskFiles += Get-Item -LiteralPath (Join-Path $taskRoot $taskRelative)
@@ -108,6 +109,8 @@ try {
             "--paths", (Join-Path $taskRoot "src"),
             "--collect-all", "unicorn", "--collect-submodules", "ot208",
             "--collect-submodules", "phoneemu",
+            "--icon", (Join-Path $taskRoot "src/phoneemu/branding/ogygia.ico"),
+            "--add-data", ("{0};phoneemu/branding" -f (Join-Path $taskRoot "src/phoneemu/branding")),
             "--add-data", ("{0};devices" -f (Join-Path $taskRoot "devices")),
             "--add-data", ("{0};profiles" -f (Join-Path $taskRoot "profiles/ot208-unlocked.toml")),
             "--recursive-copy-metadata", "py7zr",

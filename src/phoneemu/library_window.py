@@ -6,6 +6,7 @@ from threading import Thread
 from PIL import Image
 
 from . import host_actions
+from .about_logo import AboutLogo, set_window_icon
 from .host_font import HostFont
 from .info_dialog import draw_about_dialog, draw_attribution, layout_info_dialog
 from .menu_bar import (ACCENT, BORDER, MENU_FONT_SIZE, MUTED, PANEL, STATUS_FONT_SIZE, TEXT,
@@ -29,6 +30,7 @@ class LibraryWindow:
         self.pg = pg
         pg.display.init()
         pg.font.init()
+        set_window_icon(pg)
         self.screen = pg.display.set_mode(size, pg.RESIZABLE)
         pg.display.set_caption(title)
         self.font = HostFont(pg, None, 21)
@@ -50,6 +52,7 @@ class LibraryWindow:
         self.default_palette = None
         self.status = ''
         self.about = None
+        self.about_logo = AboutLogo(pg)
         self.about_close = None
         self.about_scroll = self.about_scroll_limit = 0
         self.messages = SimpleQueue()
@@ -187,15 +190,20 @@ class LibraryWindow:
 
     def show_about(self):
         self.about = host_actions.about_details()
+        self.about_logo.reset()
         self.about_scroll = self.about_scroll_limit = 0
         self.dirty = True
 
+    @property
+    def about_palette(self):
+        return self.default_palette if self.palette in (None, DEVICE_DEFAULT) else self.palette
+
     def draw_about(self):
-        rect, self.about_close = layout_info_dialog(self.pg, self.screen.get_width())
+        rect, self.about_close = layout_info_dialog(self.pg, self.screen.get_width(), about=True)
         version, devices = self.about
         self.about_scroll, self.about_scroll_limit = draw_about_dialog(
             self.pg, self.screen, self.font, self.small, version, devices, rect, self.about_close,
-            self.about_scroll)
+            self.about_scroll, logo=self.about_logo, palette=self.about_palette)
 
     def dispatch_about(self, event):
         pg = self.pg
@@ -209,6 +217,8 @@ class LibraryWindow:
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             if self.about_close is not None and self.about_close.collidepoint(event.pos):
                 self.about = None
+            else:
+                self.about_logo.click(event.pos, self.about_palette, pg.time.get_ticks())
         else:
             return
         self.about_scroll = min(max(0, self.about_scroll), self.about_scroll_limit)
@@ -303,7 +313,7 @@ class LibraryWindow:
         try:
             while not self.closed:
                 self.update()
-                if self.dirty:
+                if self.dirty or (self.about is not None and self.about_logo.needs_redraw(self.pg.time.get_ticks())):
                     self.screen = self.pg.display.get_surface()
                     self.screen.fill(BACKGROUND)
                     self.buttons.clear()

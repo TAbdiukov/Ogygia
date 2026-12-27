@@ -88,12 +88,14 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert window.menu == 'Screen'
         click(window.palette_menu.buttons[DEVICE_DEFAULT])
         assert window.palette == DEVICE_DEFAULT
+        click(window.palette_menu.buttons['one-day'])
         click(window.menu_tabs['Help'])
         click(window.menu_rows[0][0])
         assert links == ['wiki']
         click(window.menu_tabs['Help'])
         click(window.menu_rows[-1][0])
         window.draw_about()
+        assert window.about_palette == 'one-day' and window.about_logo.rect is not None
         colors = sdl.image.tobytes(window.screen, 'RGB')
         assert bytes((166, 172, 181)) in colors  # Shared gray heart in About.
         assert 'LG W5200' in window.about[1]

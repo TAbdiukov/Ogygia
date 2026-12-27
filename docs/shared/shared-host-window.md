@@ -337,6 +337,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   supported device names, Apache License 2.0 and “With 🩶 by Tim Abdiukov”. Version
   comes from `phoneemu.__version__`, also used by package metadata; device names
   come from bundled definitions, so another supported phone needs no UI edit.
+  The logo's phone display uses the selected **Screen** palette. Its birds
+  animate while About is open. Click the water for a dolphin breach or the sky
+  to add a sun with a reflection. The **One Day** palette shows a crescent.
 
 Mouse or keyboard navigation consumes host menu input and releases held phone
 contacts. Left/Right switches open menu groups; Up/Down selects an item and

@@ -254,6 +254,72 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
     assert host_actions.about_details() == (__version__, ('Future Phone',))
 
 
+def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monkeypatch, tmp_path):
+    import webbrowser
+
+    pg = ui.pg
+    ticks = 0
+    opened = []
+    monkeypatch.setattr(pg.time, 'get_ticks', lambda: ticks)
+    monkeypatch.setattr(webbrowser, 'open', lambda url, *, new: opened.append((url, new)))
+    monkeypatch.setattr(ui, '_palette_preference', tmp_path / 'screen-palette.txt')
+    ui.resize((770, 680))
+
+    def open_about(palette):
+        assert click(ui, ui.menu_tabs['screen']) == []
+        assert click(ui, ui.palette_buttons[palette]) == []
+        assert click(ui, ui.menu_tabs['help']) == []
+        assert click(ui, ui.help_items['about']) == []
+        ui.present()
+        return ui.about_logo._lcd_rect(ui.about_logo.rect)
+
+    def spot(area, x, y):
+        return pg.Rect(area.x + area.width * x // 64, area.y + area.height * y // 78, 1, 1)
+
+    def lcd_pixels(area):
+        return pg.image.tobytes(ui.screen.subsurface(area), 'RGB')
+
+    lcd = open_about('green')
+    sky = spot(lcd, 38, 21)
+    green = ui.screen.get_at(sky.center)
+    initial = lcd_pixels(lcd)
+    ticks = 400
+    ui.present()
+    assert lcd_pixels(lcd) != initial  # Birds redraw without new guest frames.
+    before_sun = lcd_pixels(lcd)
+    assert click(ui, sky) == []
+    ui.present()
+    assert ui.about_logo.celestial is not None and lcd_pixels(lcd) != before_sun
+    water = pg.Rect(lcd.left, spot(lcd, 0, 61).top, lcd.width, lcd.bottom - spot(lcd, 0, 61).top)
+    reflection = lcd_pixels(water)
+    ticks = 560
+    ui.present()
+    assert lcd_pixels(water) != reflection
+    assert click(ui, spot(lcd, 32, 68)) == []
+    ticks = 1150
+    ui.present()
+    during_breach = lcd_pixels(lcd)
+    assert ui.about_logo.breach is not None
+    ui.about_logo.breach = None
+    ui.dirty = True
+    ui.present()
+    assert lcd_pixels(lcd) != during_breach
+    assert not opened
+    assert click(ui, ui.about_close_rect) == []
+
+    lcd = open_about('one-day')
+    sky = spot(lcd, 38, 21)
+    assert ui.screen.get_at(sky.center) != green
+    assert click(ui, spot(lcd, 51, 53)) == []  # The island is inert.
+    assert ui.about_logo.celestial is None
+    assert click(ui, sky) == []
+    assert ui.about_logo.celestial is not None and not opened
+    x, y = ui.about_logo.celestial
+    assert click(ui, spot(lcd, x - 2, y + 2)) == []
+    assert opened == [('https://youtu.be/rsbzM18flUY', 2)]
+    assert not ui.host_commands and not ui.keymap.pressed
+
+
 @pytest.mark.parametrize('dialog', ['about', 'language', 'no_sim'])
 def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(ui, monkeypatch, dialog):
     # About wraps a single comma-separated paragraph, which needs more entries than a step-by-step guide.

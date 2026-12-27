@@ -68,6 +68,8 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","ogygia-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
                  "--collect-submodules","ot715","--collect-submodules","ot756","--collect-submodules","w5200",
                  "--collect-submodules","phoneemu",
+                 "--icon",(Join-Path $taskRoot "src/phoneemu/branding/ogygia.ico"),
+                 "--add-data",("{0};phoneemu/branding" -f (Join-Path $taskRoot "src/phoneemu/branding")),
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
                  "--add-data",("{0};profiles" -f (Join-Path $taskRoot "profiles/ot208-unlocked.toml")),
                  "--recursive-copy-metadata","py7zr",

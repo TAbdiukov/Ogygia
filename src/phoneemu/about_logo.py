@@ -1,0 +1,186 @@
+"""The logo's LCD is a host-only animated scene."""
+
+from functools import lru_cache
+from math import pi, sin
+from pathlib import Path
+import webbrowser
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+from .screen_palettes import palette_swatches, resolve_palette_id, tint_lcd
+
+
+BRANDING = Path(__file__).with_name('branding')
+LCD = (495, 275, 752, 586)  # Bounds in the supplied 1254×1254 artwork.
+GRID = (64, 78)
+WATERLINE = 60
+FRAME_MS = 80
+BREACH_MS = 1250
+EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
+ORIGINAL_COLORS = ((214, 253, 198), (126, 181, 120), (61, 103, 70), (5, 23, 19))
+
+
+def set_window_icon(pg):
+    with Image.open(BRANDING / 'ogygia.ico') as icon:
+        small = icon.ico.getimage((32, 32))
+        pg.display.set_icon(pg.image.frombytes(small.tobytes(), small.size, 'RGBA'))
+
+
+@lru_cache(maxsize=1)
+def _artwork():
+    with Image.open(BRANDING / 'ogygia-logo.png') as source:
+        logo = source.convert('RGB')
+    lcd = logo.crop(LCD)
+    # Replace the two printed birds with nearby sky so the live sprites can move.
+    for left, top, right, bottom in ((26, 104, 83, 135), (80, 75, 140, 107)):
+        sky = lcd.crop((left, bottom, right, bottom + 1)).resize((right - left, bottom - top))
+        feather = Image.new('L', sky.size)
+        ImageDraw.Draw(feather).rectangle((3, 3, sky.width - 4, sky.height - 4), fill=255)
+        lcd.paste(sky, (left, top), feather.filter(ImageFilter.GaussianBlur(1)))
+    mask = Image.new('L', lcd.size)
+    ImageDraw.Draw(mask).rounded_rectangle((1, 1, lcd.width - 2, lcd.height - 2), radius=22,
+                                           fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(0.8))
+    levels = lcd.convert('L').point(lambda level: max(0, min(255, round((level - 13) * 255 / 210))))
+    red, green, blue = logo.split()
+    border = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    border = border.point(lambda level: 0 if level < 12 else 255)
+    ImageDraw.floodfill(border, (0, 0), 128)
+    logo.putalpha(border.point(lambda level: 0 if level == 128 else 255))
+    return logo, lcd, mask, levels
+
+
+class AboutLogo:
+    def __init__(self, pg):
+        self.pg = pg
+        self.rect = None
+        self._frame = None
+        self._background_key = None
+        self.celestial = None
+        self.breach = None
+
+    def reset(self):
+        self.rect = self.celestial = self.breach = None
+
+    def needs_redraw(self, now):
+        return self.rect is not None and self._frame != now // FRAME_MS
+
+    def _background(self, size, palette):
+        key = (size, palette)
+        if key != self._background_key:
+            logo, lcd, mask, levels = _artwork()
+            shaded = logo.copy()
+            shaded.paste(tint_lcd(levels, palette) if palette else lcd, LCD[:2], mask)
+            shaded = shaded.resize(size, Image.Resampling.LANCZOS)
+            self._surface = self.pg.image.frombytes(shaded.tobytes(), size, 'RGBA')
+            self._background_key = key
+        return self._surface
+
+    def _lcd_rect(self, rect):
+        extent = _artwork()[0].width
+        left, top, right, bottom = (round(coord * rect.width / extent) for coord in LCD)
+        return self.pg.Rect(rect.x + left, rect.y + top, right - left, bottom - top)
+
+    def draw(self, screen, rect, palette, now):
+        self.rect = rect
+        if rect is None:
+            return
+        palette = resolve_palette_id(palette)
+        self._frame = now // FRAME_MS
+        screen.blit(self._background(rect.size, palette), rect)
+        light, mid, shade, ink = palette_swatches(palette) if palette else ORIGINAL_COLORS
+        scene = self.pg.Surface(GRID, self.pg.SRCALPHA)
+        if self.celestial is not None:
+            self._draw_celestial(scene, palette, light, mid, shade)
+        for index, (x, y) in enumerate(((14, 31), (27, 24))):
+            phase = (self._frame + index * 5) % 16
+            wing = (4, 4, 4, 3, 2, 1, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4)[phase]
+            x += phase // 8
+            self.pg.draw.lines(scene, ink, False, [(x - 6, y - wing), (x - 4, y - wing),
+                               (x, y), (x + 4, y - wing), (x + 6, y - wing)], 2)
+        if self.breach is not None:
+            self._draw_breach(scene, now, light, mid, shade, ink)
+        lcd = self._lcd_rect(rect)
+        screen.blit(self.pg.transform.scale(scene, lcd.size), lcd)
+
+    def click(self, pos, palette, now):
+        if self.rect is None:
+            return False
+        area = self._lcd_rect(self.rect)
+        if not area.collidepoint(pos):
+            return False
+        _, _, mask, levels = _artwork()
+        source_pos = ((pos[0] - area.x) * mask.width // area.width,
+                      (pos[1] - area.y) * mask.height // area.height)
+        if mask.getpixel(source_pos) < 128:
+            return False
+        x = source_pos[0] * GRID[0] // mask.width
+        y = source_pos[1] * GRID[1] // mask.height
+        palette = resolve_palette_id(palette)
+        if self.celestial is not None and palette == 'one-day':
+            mx, my = self.celestial
+            if (x - mx) ** 2 + (y - my) ** 2 <= 6 ** 2:
+                try:
+                    webbrowser.open(EASTER_EGG, new=2)
+                except (OSError, webbrowser.Error):
+                    pass  # Leave About open if the host cannot launch a browser.
+                return True
+        if y >= WATERLINE:
+            self.breach = (min(32, max(16, x - 7)), now)
+            return True
+        if levels.getpixel(source_pos) >= 140:
+            self.celestial = (min(53, max(10, x)), min(24, max(19, y)))
+            return True
+        return False
+
+    def _draw_celestial(self, scene, palette, light, mid, shade):
+        draw = self.pg.draw
+        x, y = self.celestial
+        if palette == 'one-day':
+            draw.circle(scene, shade, (x, y), 6)
+            draw.circle(scene, light, (x, y), 5)
+            draw.circle(scene, (0, 0, 0, 0), (x + 3, y - 3), 5)
+            return
+        draw.circle(scene, shade, (x, y), 5)
+        draw.circle(scene, light, (x, y), 4)
+        for dx, dy in ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)):
+            distance = 7 if dx == 0 or dy == 0 else 5
+            draw.line(scene, shade, (x + dx * distance, y + dy * distance),
+                      (x + dx * (distance + 2), y + dy * (distance + 2)))
+        for index, row in enumerate(range(WATERLINE + 2, WATERLINE + 15, 3)):
+            phase = (self._frame + index * 3) % 8
+            center = x + (phase % 3) - 1
+            width = 2 + index + phase // 3
+            draw.line(scene, mid, (center - width, row), (center + width, row))
+            draw.line(scene, light, (center - width // 2, row), (center + width // 2, row))
+
+    def _draw_breach(self, scene, now, light, mid, shade, ink):
+        start_x, started = self.breach
+        progress = (now - started) / BREACH_MS
+        if progress >= 1:
+            self.breach = None
+            return
+        draw = self.pg.draw
+        dolphin = self.pg.Surface((30, 20), self.pg.SRCALPHA)
+        outline = [(0, 12), (5, 13), (8, 11), (13, 7), (16, 6), (14, 2), (20, 5), (21, 6),
+                   (24, 7), (26, 10), (29, 11), (29, 13), (24, 13), (21, 14), (17, 18),
+                   (15, 18), (16, 14), (11, 14), (7, 15), (4, 18), (4, 15)]
+        draw.polygon(dolphin, shade, outline)
+        draw.polygon(dolphin, ink, outline, 1)
+        draw.lines(dolphin, mid, False, [(8, 13), (15, 12), (21, 12), (25, 11)])
+        dolphin.set_at((24, 9), light)
+        dolphin = self.pg.transform.rotate(dolphin, 48 - 96 * progress)
+        center = (round(start_x + 16 * progress), round(WATERLINE + 9 - 35 * sin(pi * progress)))
+        scene.set_clip(self.pg.Rect(0, 0, GRID[0], WATERLINE + 1))
+        scene.blit(dolphin, dolphin.get_rect(center=center))
+        scene.set_clip(None)
+        # Spray at takeoff and re-entry, with a short arc for each particle.
+        if progress < 0.3 or progress > 0.74:
+            landing = progress > 0.74
+            phase = (progress - 0.74) / 0.26 if landing else progress / 0.3
+            x = start_x + 16 if landing else start_x
+            for dx, height in ((-12, 7), (-7, 11), (5, 8), (10, 5)):
+                px, py = round(x + dx * phase), WATERLINE - round(height * sin(pi * phase))
+                draw.line(scene, shade, (px, py), (px + 1, py))
+            width = round(3 + 8 * phase)
+            draw.line(scene, mid, (x - width, WATERLINE + 2), (x + width, WATERLINE + 2))

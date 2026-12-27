@@ -5,8 +5,8 @@ from .host_font import wrap_lines
 from .menu_bar import MENU_TEXT
 
 
-def layout_info_dialog(pg, width):
-    panel_width = min(560, max(1, width - 40))
+def layout_info_dialog(pg, width, *, about=False):
+    panel_width = min(700 if about else 560, max(1, width - 40))
     rect = pg.Rect((width - panel_width) // 2, 64, panel_width, 220)
     close = pg.Rect(rect.right - 96, 0, 80, 30)
     return rect, close
@@ -20,7 +20,8 @@ def fit_text(font, text, width, color):
     return font.render(text, True, color)
 
 
-def draw_about_dialog(pg, screen, font, small, version, devices, rect, close, scroll, *, current_phone=None):
+def draw_about_dialog(pg, screen, font, small, version, devices, rect, close, scroll, *,
+                      logo, palette, current_phone=None):
     names = ', '.join(devices) or 'Device list unavailable'
     paragraphs = ['Original-firmware phone emulator.', 'Supported devices: ' + names + '.']
     if current_phone is not None:
@@ -28,22 +29,36 @@ def draw_about_dialog(pg, screen, font, small, version, devices, rect, close, sc
     paragraphs.append('Supply your own firmware. Cellular service is outside scope.')
     return draw_info_dialog(pg, screen, font, small, f'About {APP_NAME}',
                             f'Version {version} · Apache License 2.0', paragraphs, rect, close, scroll,
-                            attribution=True)
+                            attribution=True, logo=logo, palette=palette)
 
 
 def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect, close, scroll,
-                     *, attribution=False):
+                     *, attribution=False, logo=None, palette=None):
     """Shared, bounded host popup; long per-device guidance can scroll."""
+    extra = 32 if attribution else 0
+    height = screen.get_height() - 32
+    body_height = height - 114 - extra
+    side_by_side = rect.width >= 420
+    logo_size = 0
+    if logo is not None:
+        logo_size = min(420, rect.width - (215 if side_by_side else 32),
+                        body_height - (0 if side_by_side else 50))
+        if logo_size < 64:
+            logo_size = 0
+    side_space = logo_size + 16 if logo_size and side_by_side else 0
+    top_space = logo_size + 12 if logo_size and not side_by_side else 0
+    text_width = max(1, rect.width - 32 - side_space)
     lines = []
     for paragraph in paragraphs:
         if lines:
             lines.append('')
-        lines.extend(wrap_lines(small, paragraph, rect.width - 32))
-    extra = 32 if attribution else 0
-    rect.height = min(114 + len(lines) * 19 + extra, screen.get_height() - 32)
+        lines.extend(wrap_lines(small, paragraph, text_width))
+    rect.height = min(114 + extra + max(len(lines) * 19 + top_space, logo_size), height)
     rect.centery = screen.get_height() // 2
     close.top = rect.bottom - 44
-    body = pg.Rect(rect.left + 16, rect.top + 70, rect.width - 32, rect.height - 114 - extra)
+    text_inset = top_space + (max(0, (logo_size - len(lines) * 19) // 2) if side_space else 0)
+    body = pg.Rect(rect.left + 16 + side_space, rect.top + 70 + text_inset,
+                   text_width, rect.height - 114 - extra - text_inset)
     visible = max(1, body.height // 19)
     limit = max(0, len(lines) - visible)
     scroll = min(scroll, limit)
@@ -55,6 +70,12 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
                 (rect.left + 16, rect.top + 16))
     screen.blit(fit_text(small, subtitle, rect.width - 32, (177, 187, 201)),
                 (rect.left + 16, rect.top + 42))
+    if logo is not None:
+        artwork = None
+        if logo_size:
+            artwork = pg.Rect(rect.left + 16 if side_by_side else rect.centerx - logo_size // 2,
+                              rect.top + 70, logo_size, logo_size)
+        logo.draw(screen, artwork, palette, pg.time.get_ticks())
     clip = screen.get_clip()
     screen.set_clip(body)
     for index, line in enumerate(lines[scroll:scroll + visible]):

@@ -11,6 +11,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from . import APP_NAME, window_placement
+from .about_logo import AboutLogo, set_window_icon
 from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
 from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_checkbox, draw_popup,
@@ -224,6 +225,7 @@ class SharedPhoneWindow:
         self.language_help_open = False
         self.no_sim_help_open = False
         self.about_open = False
+        self.about_logo = AboutLogo(pygame)
         self.info_scroll = self.info_scroll_limit = 0
         from .host_actions import HELP_LINKS, language_guide, no_sim_guide
         self.help_links = HELP_LINKS
@@ -257,6 +259,7 @@ class SharedPhoneWindow:
         self._automatic_host_status = True
         pygame.display.init()
         pygame.font.init()
+        set_window_icon(pygame)
         from .host_font import HostFont
         self.font = HostFont(pygame, None, 22)
         self.small = HostFont(pygame, None, 18)
@@ -533,8 +536,7 @@ class SharedPhoneWindow:
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
         self.language_help_rect, self.language_close_rect = layout_info_dialog(pg, self.screen.get_width())
-        self.about_rect = self.language_help_rect.copy()
-        self.about_close_rect = self.language_close_rect.copy()
+        self.about_rect, self.about_close_rect = layout_info_dialog(pg, self.screen.get_width(), about=True)
         self.footer_rect = status_strip_rect(self.screen)
         self.footer_rect.x, self.footer_rect.width = x, keypad_width
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
@@ -1164,6 +1166,12 @@ class SharedPhoneWindow:
     def screen_palette(self):
         return self._effective_palette(self._screen_palette_choice)
 
+    @property
+    def about_palette(self):
+        if self._screen_palette_choice == DEVICE_DEFAULT and not self._monochrome_screens:
+            return None
+        return self.screen_palette
+
     def _select_screen_palette(self, palette):
         self._screen_palette_choice = palette
         self._preview_screen_palette(None)
@@ -1278,6 +1286,8 @@ class SharedPhoneWindow:
                            else (self.about_rect, self.about_close_rect))
             if close.collidepoint(pos) or not rect.collidepoint(pos):
                 self._close_menu()
+            elif self.about_open and self.about_logo.click(pos, self.about_palette, self.pg.time.get_ticks()):
+                self.dirty = True
             return
         if self.delete_confirmation:
             if self.delete_confirm_rect.collidepoint(pos):
@@ -1528,6 +1538,7 @@ class SharedPhoneWindow:
             from .host_actions import about_details
             self.about_version, self.about_devices = about_details()
             self.about_open = True
+            self.about_logo.reset()
             self.info_scroll = self.info_scroll_limit = 0
         elif action in self.help_links:
             from .host_actions import open_help_link
@@ -2335,7 +2346,8 @@ class SharedPhoneWindow:
     def _draw_about(self):
         self.info_scroll, self.info_scroll_limit = draw_about_dialog(
             self.pg, self.screen, self.font, self.small, self.about_version, self.about_devices,
-            self.about_rect, self.about_close_rect, self.info_scroll, current_phone=self.spec.title)
+            self.about_rect, self.about_close_rect, self.info_scroll, logo=self.about_logo,
+            palette=self.about_palette, current_phone=self.spec.title)
 
     def _draw_info_dialog(self, title, subtitle, paragraphs, rect, close):
         self.info_scroll, self.info_scroll_limit = draw_info_dialog(
@@ -2421,7 +2433,8 @@ class SharedPhoneWindow:
             self._layout()
         splash_index = self.splash.frame_index() if self.splash and "main" not in self.display.frames else None
         signature = (tuple((name, frame.digest) for name, frame in sorted(self.display.frames.items())), splash_index)
-        if signature == self.presented and not self.dirty:
+        animate_about = self.about_open and self.about_logo.needs_redraw(self.pg.time.get_ticks())
+        if signature == self.presented and not self.dirty and not animate_about:
             return
         self.presented = signature
         self.dirty = False

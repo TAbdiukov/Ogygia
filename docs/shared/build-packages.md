@@ -9,6 +9,9 @@ records the Debug and Release packages from that repair.
 new directory under `build/package-staging`. PyInstaller never receives the
 installed `dist/ogygia-MODE` directory as its collection destination. The shared
 Windows executables are `ogygia-debug.exe` and `ogygia-release.exe`.
+The original About artwork and the multi-size Windows icon live in
+[`src/phoneemu/branding`](../../src/phoneemu/branding). The smallest EXE icon
+sizes use a handset crop so it stays legible in Explorer and the taskbar.
 
 The script configures and self-tests the clean staged executable, copies its
 generated files into the existing installation, then self-tests the installed
