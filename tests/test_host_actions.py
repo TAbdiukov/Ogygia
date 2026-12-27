@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from phoneemu import host_actions
+from phoneemu.screen_palettes import DEVICE_DEFAULT
 from ot715.input import Keypad
 from ot715.window import OT715Window
 
@@ -509,16 +510,20 @@ def test_close_from_file_menu_stops_later_phone_events_in_same_batch(ui, method)
 
 
 
-def test_player_and_dashboard_use_independent_host_actions(ui, monkeypatch):
+@pytest.mark.parametrize('palette', [DEVICE_DEFAULT, 'green'])
+def test_player_and_dashboard_use_independent_host_actions(ui, monkeypatch, tmp_path, palette):
     launched = []
     ui.player_firmware = 'original.dat'
+    ui._palette_preference = tmp_path / 'screen-palette.txt'
     monkeypatch.setattr(host_actions, 'launch_player',
-                        lambda device, firmware, **kw: launched.append((device, firmware)))
+                        lambda device, firmware, **kw: launched.append((device, firmware, kw)))
     monkeypatch.setattr(host_actions, 'launch_dashboard',
                         lambda: pytest.fail('Dashboard launch must wait for phone cleanup'))
+    click(ui, ui.menu_tabs['screen'])
+    click(ui, ui.palette_buttons[palette])
     click(ui, ui.menu_tabs['file'])
     click(ui, ui.file_items['player'])
-    assert launched == [('alcatel-ot715', 'original.dat')]
+    assert launched == [('alcatel-ot715', 'original.dat', dict(volume=None, palette=palette))]
     assert not ui.closed
     click(ui, ui.menu_tabs['file'])
     click(ui, ui.file_items['dashboard'])

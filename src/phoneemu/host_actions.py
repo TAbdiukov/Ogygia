@@ -221,7 +221,7 @@ def receive_player_volume(token):
         path.unlink(missing_ok=True)
 
 
-def launch_player(device_id=None, firmware=None, *, volume=None, library_directory=None):
+def launch_player(device_id=None, firmware=None, *, volume=None, library_directory=None, palette=None):
     args = ['--player']
     if device_id is not None:
         args.append(device_id)
@@ -231,6 +231,8 @@ def launch_player(device_id=None, firmware=None, *, volume=None, library_directo
         args.append(str(Path(firmware).resolve(strict=True)))
     if library_directory is not None:
         args.extend(('--firmware-directory', str(library_directory)))
+    if palette is not None:
+        args.extend(('--screen-palette', palette))
     if volume is None:
         return subprocess.Popen(_launcher_command(*args))
     token = uuid.uuid4().hex

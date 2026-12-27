@@ -5,6 +5,7 @@ from pathlib import Path
 from time import monotonic, sleep
 import wave
 
+from PIL import Image
 import pytest
 
 from phoneemu import dashboard, firmware_library, host_actions, player
@@ -12,6 +13,7 @@ from phoneemu.dashboard_launch import GATEWAY_SETTINGS, launch_settings
 from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
+from phoneemu.host_startup import start_host_window
 from phoneemu.library_window import PANEL, LibraryWindow
 from phoneemu.menu_bar import ACCENT, ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
@@ -76,7 +78,7 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert [label for label, _ in window.menus()['Media Player']] == ['Open Media Player…']
         click(window.menu_tabs['Media Player'])
         click(window.menu_rows[0][0])
-        assert players == [(('lg-w5200', firmware), dict(library_directory=tmp_path))]
+        assert players == [(('lg-w5200', firmware), dict(library_directory=tmp_path, palette=None))]
         assert not window.closed
         click(window.menu_tabs['Screen'])
         tab = window.menu_tabs['Screen']
@@ -89,6 +91,9 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         click(window.palette_menu.buttons[DEVICE_DEFAULT])
         assert window.palette == DEVICE_DEFAULT
         click(window.palette_menu.buttons['one-day'])
+        click(window.menu_tabs['Media Player'])
+        click(window.menu_rows[0][0])
+        assert players[-1] == (('lg-w5200', firmware), dict(library_directory=tmp_path, palette='one-day'))
         click(window.menu_tabs['Help'])
         click(window.menu_rows[0][0])
         assert links == ['wiki']
@@ -431,7 +436,7 @@ def test_dashboard_shows_media_menu_only_for_detected_firmware(sdl, monkeypatch,
         menu = window.menus()['Media Player']
         assert len(menu) == 1
         menu[0][1]()
-        assert launches == [(('alcatel-ot208', locked), dict(library_directory=tmp_path))]
+        assert launches == [(('alcatel-ot208', locked), dict(library_directory=tmp_path, palette=None))]
         window.select_menu('Media Player')
         locked.unlink()
         unlocked.unlink()
@@ -641,7 +646,35 @@ def test_global_player_accepts_a_custom_firmware_directory(monkeypatch, tmp_path
 
     monkeypatch.setattr(player, 'Player', window)
     assert player.main(['--firmware-directory', str(tmp_path)]) == 0
-    assert calls == [(None, None, None, dict(directory=tmp_path, only_device=None))]
+    assert calls == [(None, None, None, dict(directory=tmp_path, only_device=None, palette=None))]
+
+
+@pytest.mark.parametrize('palette,cover_color', [
+    ('green', (177, 207, 112)), (DEVICE_DEFAULT, (170, 224, 244)),
+])
+def test_player_renders_the_inherited_screen_palette(sdl, monkeypatch, tmp_path, palette, cover_color):
+    card = FirmwareSource(tmp_path / 'phone.bif', 'lg-w5200', 'LG W5200', 2002)
+    preview = FirmwarePreview(card.device_id, Image.new('L', (128, 80), 255), True, 'lg-blue')
+    monkeypatch.setattr(player, 'discover_firmware', lambda *args, **kw: ([card], 0))
+    monkeypatch.setattr(player, 'read_device_preview', lambda *args: preview)
+    monkeypatch.setattr(player, 'guest_tracks', lambda *args: ())
+    commands = []
+    monkeypatch.setattr(host_actions.subprocess, 'Popen', commands.append)
+
+    def check_cover(window):
+        try:
+            wait_for(window, lambda: window.preview is not None)
+            assert window.palette == palette
+            window.draw()
+            assert window.screen.get_at((167, 223)) == sdl.Color(*cover_color)
+            return 0
+        finally:
+            window.close()
+
+    monkeypatch.setattr(player.Player, 'run', check_cover)
+    host_actions.launch_player(library_directory=tmp_path, palette=palette)
+    command, = commands
+    assert start_host_window(command[command.index('--player'):]) == 0
 
 
 def test_volume_handoff_launches_a_separate_process_and_is_consumed(tmp_path, monkeypatch):
@@ -651,8 +684,8 @@ def test_volume_handoff_launches_a_separate_process_and_is_consumed(tmp_path, mo
     monkeypatch.setattr(host_actions.tempfile, 'gettempdir', lambda: str(tmp_path))
     monkeypatch.setattr(host_actions.subprocess, 'Popen', lambda command: commands.append(command))
     data = bytes(SECTOR_SIZE * SECTORS)
-    host_actions.launch_player('alcatel-ot756', volume=data)
-    assert commands[0][-4:-1] == ['--player', 'alcatel-ot756', '--volume-handoff']
+    host_actions.launch_player('alcatel-ot756', volume=data, palette='green')
+    assert commands[0][-6:-1] == ['--player', 'alcatel-ot756', '--screen-palette', 'green', '--volume-handoff']
     assert host_actions.receive_player_volume(commands[0][-1]) == data
     assert not list(tmp_path.iterdir())
 

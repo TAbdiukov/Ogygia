@@ -1560,7 +1560,7 @@ class SharedPhoneWindow:
             from .host_actions import launch_player
             try:
                 launch_player(self.spec.device_id, self.player_firmware,
-                              volume=self.player_volume())
+                              volume=self.player_volume(), palette=self._screen_palette_choice)
             except (ValueError, OSError) as error:
                 self.set_notice(f'Cannot open {MEDIA_PLAYER_LABEL}: {error}', timeout=None)
             self._close_menu()

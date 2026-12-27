@@ -139,6 +139,10 @@ for a host file, then choose **Play** or **Save as WAV…**. The Player uses the
 same firmware artwork as the dashboard and opens its own window and audio
 output in a separate process.
 
+The Player starts with the **Screen** palette selected in the handset window
+or dashboard that opened it. **Device default** uses each phone's original
+preview colors. Palette changes in the Player apply only to that Player window.
+
 | Model | Formats | Guest library |
 | --- | --- | --- |
 | LG W5200 | SMAF/MMF | Supported Yamaha sample and score resources in the supplied ROM |

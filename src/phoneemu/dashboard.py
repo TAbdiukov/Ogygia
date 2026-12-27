@@ -210,9 +210,9 @@ class Dashboard(LibraryWindow):
     def open_player(self):
         card = self.selected_card()
         if card is not None and card.device_id in self.media_devices:
-            launch_player(card.device_id, card.path, library_directory=self.directory)
+            launch_player(card.device_id, card.path, library_directory=self.directory, palette=self.palette)
         else:
-            launch_player(library_directory=self.directory)
+            launch_player(library_directory=self.directory, palette=self.palette)
 
     def menus(self):
         if self.editing_launch is not None:

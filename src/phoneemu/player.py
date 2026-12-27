@@ -12,6 +12,7 @@ from .host_font import wrap_lines
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .player_media import guest_tracks, open_track, player_devices, render_track, save_wav
+from .screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES
 
 
 def _validate_source(path, device_id):
@@ -24,12 +25,14 @@ def _validate_source(path, device_id):
 class Player(LibraryWindow):
     player_menus = True
 
-    def __init__(self, device_id=None, firmware=None, volume=None, *, directory=None, only_device=None):
+    def __init__(self, device_id=None, firmware=None, volume=None, *,
+                 directory=None, only_device=None, palette=None):
         self.devices = {model: get_device_definition(model) for model in player_devices()
                         if only_device in (None, model)}
         if device_id is not None and device_id not in self.devices:
             raise ValueError('No Media Player is available for this phone.')
         super().__init__(f'{APP_NAME} {MEDIA_PLAYER_LABEL}', (870, 620))
+        self.palette = palette
         self.directory = library_directory() if directory is None else directory
         self.sources = {}
         self.recent_sources = {}
@@ -380,6 +383,7 @@ def main(argv, *, only_device=None):
     parser.add_argument('model', nargs='?', choices=models)
     parser.add_argument('firmware', nargs='?', type=Path)
     parser.add_argument('--firmware-directory', type=Path, help='directory to scan for available devices')
+    parser.add_argument('--screen-palette', choices=(DEVICE_DEFAULT, *SCREEN_PALETTES), help=argparse.SUPPRESS)
     parser.add_argument('--volume-handoff', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     volume = receive_player_volume(args.volume_handoff) if args.volume_handoff else None
@@ -387,4 +391,5 @@ def main(argv, *, only_device=None):
     if firmware is not None:
         _validate_source(firmware, args.model)
     directory = args.firmware_directory.resolve() if args.firmware_directory is not None else None
-    return Player(args.model, firmware, volume, directory=directory, only_device=only_device).run()
+    return Player(args.model, firmware, volume, directory=directory, only_device=only_device,
+                  palette=args.screen_palette).run()
