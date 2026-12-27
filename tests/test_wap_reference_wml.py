@@ -122,7 +122,7 @@ class WmlReceiverTests(unittest.TestCase):
         newer = load_profile(ROOT / "profiles/ot756.json")
         self.assertEqual((older.wsp_version, older.port, older.sar, older.group_size), ("1.0", 9201, False, 1))
         self.assertEqual((older.client_sdu, older.server_sdu, older.default_content_type),
-                         (8000, 8000, "text/vnd.wap.wml"))
+                         (8000, 8000, "application/vnd.wap.wmlc"))
         self.assertEqual(older.peer_offer, {"protocol_options": 176, "method_mor": 3, "push_mor": 1})
         self.assertEqual((newer.wsp_version, newer.port, newer.sar, newer.group_size), ("1.x", 9201, True, 3))
         self.assertEqual((newer.client_sdu, newer.server_sdu, newer.default_content_type),
@@ -140,9 +140,9 @@ class WmlReceiverTests(unittest.TestCase):
                     load_profile(path)
 
     def test_get_and_form_post_in_both_wire_encodings(self):
-        for media, media_code in (("text/vnd.wap.wml", 0x88), ("application/vnd.wap.wmlc", 0x94)):
-            with self.subTest(media=media):
-                receiver = self.receiver(media)
+        for profile_override, media_code in ((None, 0x94), ("text/vnd.wap.wml", 0x88)):
+            with self.subTest(profile_override=profile_override):
+                receiver = self.receiver(profile_override)
                 self.connect(receiver)
                 for tid, uri, name in ((2, b"http://origin.test/", "cards"),
                                        (3, b"http://origin.test/form", "form")):

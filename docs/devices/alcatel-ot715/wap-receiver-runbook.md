@@ -30,7 +30,7 @@ fetch or DNS lookup. A non-loopback bind requires `--allow-nonloopback`.
 | OT-715 SAR policy | Use SAR off with local group size 1 based on the traced WTP path. | | Inferred |
 | OT-756 SAR policy | | SAR on with groups of three. | Confirmed |
 | OT-715 factory UDP port | The initial loopback test uses the conventional connection-oriented port 9201. The factory value is open. | | Unknown |
-| Bundled listener port and default media | 9201 and text WML. | 9201 and the existing XHTML upload fixture and receipt. | Confirmed |
+| Bundled listener port and default media | 9201 and `application/vnd.wap.wmlc`. | 9201 and the existing XHTML upload fixture and receipt. | Confirmed |
 
 The [OT-715 profile](../../../profiles/ot715.json) holds the baseline and its
 evidence labels. Running with the default [OT-756 profile](../../../profiles/ot756.json)
@@ -38,23 +38,23 @@ preserves the existing XHTML and multipart exchange. `--port`, `--group-size`
 and `--server-sdu-size` override the corresponding profile values.
 
 **Confirmed.** The emulated KK188451 browser renders `application/vnd.wap.wmlc`
-and rejects `text/vnd.wap.wml` in the inbound content-type decoder. For the
-Ogygia Internet menu, use a copy of the profile with `default_content_type`
-set to `application/vnd.wap.wmlc`. [ROM and W2 evidence](wap-transport-results.md#text-wml-rejection)
+and rejects `text/vnd.wap.wml` in the inbound content-type decoder. Start the
+receiver with the bundled OT-715 profile for compiled WML.
+[ROM and W2 evidence](wap-transport-results.md#text-wml-rejection)
+
+```powershell
+python -u scripts/wap_reference_receiver.py --profile profiles/ot715.json --output captures/ot715-wmlc --hex-dumps
+```
+
+For a text WML comparison, stop the compiled receiver and use a temporary
+copy of the profile with the following media selection.
 
 ```powershell
 $profile = Get-Content -Raw profiles/ot715.json | ConvertFrom-Json
-$profile.default_content_type = 'application/vnd.wap.wmlc'
-$compiledProfile = Join-Path $env:TEMP 'ogygia-ot715-wmlc.json'
-$profile | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -LiteralPath $compiledProfile
-python -u scripts/wap_reference_receiver.py --profile $compiledProfile --output captures/ot715-wmlc --hex-dumps
-```
-
-For a text WML comparison, stop the compiled receiver and start a fresh
-session with the bundled profile.
-
-```powershell
-python -u scripts/wap_reference_receiver.py --profile profiles/ot715.json --output captures/ot715-wml --hex-dumps
+$profile.default_content_type = 'text/vnd.wap.wml'
+$textProfile = Join-Path $env:TEMP 'ogygia-ot715-text.json'
+$profile | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -LiteralPath $textProfile
+python -u scripts/wap_reference_receiver.py --profile $textProfile --output captures/ot715-wml --hex-dumps
 ```
 
 ## Handset conformance check
@@ -75,7 +75,7 @@ menu labels, factory profile values and editable SAR controls are **Unknown**.
 3. Record the handset firmware, exact profile labels and settings, LCD text,
    run time, request URLs, negotiated SDUs, WTP TIDs, reply media and lengths,
    Result acknowledgments, and the decoded field log. Repeat from a fresh
-   session in compiled mode and compare the two LCD and form results. Retain
+   session in text WML mode and compare the two LCD and form results. Retain
    logs and datagram dumps outside commits.
 
 ## Limits and validation

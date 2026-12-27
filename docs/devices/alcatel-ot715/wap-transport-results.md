@@ -39,9 +39,10 @@ receiver session from the clean browser archive.
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
 | W1. Session | Passed | Confirmed | Receiver Connect, native state 2 and guest Ack. `ot715-v4-w1/end.ppst`, q157,624. Socketless W1 replay matched the trace byte for byte. | `Invoke-Ot715WapStage session 24 12000` |
-| W2. Text deck | Rejected after a delivered and acknowledged Reply | Confirmed | The LCD showed `数据未被支持` (Data not supported). `ot715-v4-w2/end.ppst`, q158,778. | `Invoke-Ot715WapStage deck 36 14000` |
-| W2. Compiled deck | Passed | Confirmed | Receiver logged a 138-byte WSP Reply as `application/vnd.wap.wmlc`. The guest acknowledged it and painted the first card. `ot715-v4-w2-compiled/end.ppst`, q158,778. | `Invoke-Ot715WapStage deck 36 14000 @('--compiled')` |
-| W3. Form POST | Passed on the automated repeat | Confirmed | Receiver decoded `[["message", "Hi there+"]]`. The guest acknowledged the 102-byte compiled WSP Reply and painted the acknowledgement. `ot715-v4-w3-repeat/end.ppst`, q161,520. In the first attempt the POST arrived before the wall cap and the acknowledgement paint remained pending. `ot715-v4-w3/end.ppst`, q160,435. | `Invoke-Ot715WapStage form 90 24000 @('--compiled', '--submit-form')` |
+| W2. Text deck | Rejected after a delivered and acknowledged Reply | Confirmed | The LCD showed `数据未被支持` (Data not supported). `ot715-v4-w2/end.ppst`, q158,778. | `Invoke-Ot715WapStage deck 36 14000 @('--receiver-profile', $textProfile)` |
+| W2. Compiled deck | Passed | Confirmed | Receiver logged a 138-byte WSP Reply as `application/vnd.wap.wmlc`. The guest acknowledged it and painted the first card. `ot715-v4-w2-compiled/end.ppst`, q158,778. | `Invoke-Ot715WapStage deck 36 14000` |
+| W2. Bundled profile | Passed | Confirmed | `profiles/ot715.json` selected compiled WML directly. The 138-byte Reply was acknowledged and the LCD hash matched the original compiled run. `ot715-wml-default-profile/end.ppst`, q158,778. | `Invoke-Ot715WapStage deck 36 14000` |
+| W3. Form POST | Passed on the automated repeat | Confirmed | Receiver decoded `[["message", "Hi there+"]]`. The guest acknowledged the 102-byte compiled WSP Reply and painted the acknowledgement. `ot715-v4-w3-repeat/end.ppst`, q161,520. In the first attempt the POST arrived before the wall cap and the acknowledgement paint remained pending. `ot715-v4-w3/end.ppst`, q160,435. | `Invoke-Ot715WapStage form 90 24000 @('--submit-form')` |
 | W4. File leg | Not applicable: no file input found | Confirmed | No file leg ran. V1's device-wide attachment capability remains Unknown. | — |
 
 ## Session
@@ -72,9 +73,11 @@ without a socket.
 
 ## LCD and POST evidence
 
-**Confirmed.** The compiled deck's final LCD capture
-`C:/tmp/ot715-v4-w2-compiled/016-endpoint.png` reads as follows
-with the original line break in the link.
+**Confirmed.** The bundled profile rerun and the original compiled deck run
+produced the same LCD SHA-256
+`46a8d240a6be04a6d73c6244c676b320e8d36b60acaea1897032ed1cfa181216`.
+The final capture `C:/tmp/ot715-wml-default-profile/016-endpoint.png`
+reads as follows with the original line break in the link.
 
 ```text
 WML check
@@ -148,6 +151,9 @@ probe exchanges WSP 1.0 Connect and Disconnect with the receiver.
 navigation and uses the V3 receiver on a local socket. Use a fresh
 timestamped output directory per invocation. The archive contains guest
 state, and the receiver keeps its session in the host process.
+For the text comparison, prepare `$textProfile` using the profile-copy steps
+in the receiver runbook. The driver starts its own receiver on port 9201.
+[Text WML profile setup](wap-receiver-runbook.md#select-a-receiver-profile)
 
 ```powershell
 $env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
@@ -155,7 +161,7 @@ $env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
 $browserIdle = 'C:/tmp/ot715-ready-profile/browser-idle.ppst'
 function Invoke-Ot715WapStage($Stage, $Seconds, $Epochs, $Options = @()) {
     $destination = 'C:/tmp/ot715-v4-' + $Stage + '-' + (Get-Date -Format yyyyMMdd-HHmmss-fff)
-    py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v4-tools/drive.py --firmware $env:OT715_FIRMWARE --checkpoint $browserIdle --out $destination --stage $Stage --seconds $Seconds --epochs $Epochs --wap-udp-adapter 127.0.0.1:9201 @Options
+    py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v4-tools/trace-wml-profile.py --firmware $env:OT715_FIRMWARE --checkpoint $browserIdle --out $destination --stage $Stage --seconds $Seconds --epochs $Epochs --wap-udp-adapter 127.0.0.1:9201 @Options
 }
 ```
 
