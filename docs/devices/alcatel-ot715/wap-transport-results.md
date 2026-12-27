@@ -10,7 +10,8 @@ inputs. [Readiness](wap-bearer-boundary.md#verdict)
 
 **Confirmed.** The existing `--wap-udp-adapter`, `--wap-udp-replay`,
 `--wap-udp-trace` and loopback guard now have a shared host transport.
-OT-715 exposes these options through the headless CLI. Its stack-facing
+OT-715 exposes capture and replay through the headless CLI and live UDP through
+Ogygia's Internet menu. Its stack-facing
 hooks are the five WDP platform operations selected in V2. Open schedules
 the native `0x11` queue event through `0x03E7A9AC`. The receive pump at
 `0x03E6A864` checks the native WAP task and stack, calls the original
@@ -96,11 +97,33 @@ submission.
 Open form
 ```
 
+## Text WML rejection
+
+**Confirmed.** The receiver sent WSP Reply `04 20 01 88` for text WML
+and `04 20 01 94` for compiled WML. Both Replies were acknowledged with
+WTP `18 15 22`. Here `0x20` is OK, `0x01` is the header length, and
+`0x88` and `0x94` are the WSP media short-integers. The original V4 traces
+and the follow-up traces agree. [Media encoding and receiver sources](wap-receiver-runbook.md#wire-evidence)
+
+| ROM path | Observed or decoded behavior | Label |
+| --- | --- | --- |
+| `0x03E92268–0x03E92296` | Outbound encoding recognizes both MIME names. This is the routine previously identified in V1 as the WML media dispatch. | Confirmed |
+| `0x03E9464A` → `0x03E9288C` | The inbound WSP Reply parser calls the Content-Type decoder. At q158,268 the decoder received one byte, `88` for text or `94` for compiled. R0 at `0x03E92914` held the decoded media integer. | Confirmed |
+| `0x03E9293A–0x03E92940` → `0x03E929B0` → `0x03E92A76–0x03E92A78` | Text media `0x08` reaches the default case, which stores internal type 0. The LCD then displays `数据未被支持` (Data not supported), a string at `0x03F67926`. | Confirmed |
+| `0x03E929D8–0x03E929DC` → `0x03EB8A54` | Compiled media `0x14` stores internal type 1. At q158,312 the browser entered the WBXML parser from LR `0x03E942C9` and rendered `WML check` and `First card. Next card`. | Confirmed |
+| `0x03E928C8–0x03E928F2` → `0x03E92706` | The alternate literal-MIME classifier recognizes `application/vnd.wap.wmlc` at `0x03ECF78B`. There is no text-WML match and the fallback at `0x03E92888` returns zero. Charset parameters are processed after media classification at `0x03E92A86–0x03E92AB0`. | Confirmed |
+
+**Confirmed.** On this ROM, the text WML reply is rejected during media
+classification, before its deck body is parsed. The receiver's two encodings
+already select their respective media correctly. The compiled reply is the
+working choice for the OT-715 fixture. Each follow-up began from the same
+browser-idle archive and stopped after the method reply and LCD settle.
+[Follow-up caps, captures and commands](../alcatel-ot756/speed-ledger.md#w2-media-decoder-follow-up)
+
 ## Unknowns
 
 | Item | Open question | Label |
 | --- | --- | --- |
-| Text WML | The native cause of the text media rejection remains open. WTP delivery, acknowledgement and compiled WML rendering were observed. | Unknown |
 | File leg | V1 found no file input in the traced tables. Other native attachment paths remain open. | Unknown |
 
 ## Validation
@@ -111,6 +134,13 @@ existing CLI symlink checks were skipped because this Windows session
 could not create symlinks. The live and replay checks used the original
 KK188451 ROM and native browser. The two disabled controls are recorded
 separately in the ledger.
+
+**Confirmed.** In the follow-up, enabling the Internet menu's controller in
+the headless fixture delivered the compiled Reply and produced the same LCD
+hash as the W2 run using the CLI adapter. This run used the original KK188451
+firmware and the unchanged terminal receiver. The window tests also verified
+that the menu routes the toggle to the OT-715 session and that the gateway
+probe exchanges WSP 1.0 Connect and Disconnect with the receiver.
 
 ## Run commands
 

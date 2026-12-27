@@ -334,7 +334,7 @@ def test_monochrome_screen_menu_previews_and_applies_without_a_guest_frame(
 
         tabs = ('file', 'emulation', 'nvram', 'phone', 'sim')
         if model == 'alcatel-ot715':
-            tabs += ('interfaces',)
+            tabs += ('interfaces', 'internet')
         assert tuple(window.menu_tabs) == (*tabs, 'screen', 'help')
         assert window.menu_tabs['screen'].right == window.menu_tabs['help'].left
         click(window.menu_tabs['screen'].center)

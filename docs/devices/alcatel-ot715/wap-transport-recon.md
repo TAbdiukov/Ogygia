@@ -48,9 +48,10 @@ The separator and browser name are at `0x03ECE253`.
 
 | Item | OT-715 evidence | Label |
 | --- | --- | --- |
-| WML media dispatch | `0x03E92268–0x03E92296` compares `text/vnd.wap.wml` at `0x03E9261C` and `application/vnd.wap.wmlc` at `0x03E92648`. It maps them to distinct codes, `0x88` and `0x94`. The WBXML public-ID decoder at `0x03EB4CA8` checks WML 1.0 and WML 1.1 identifiers at `0x03EB5094` and `0x03EB50B4`. | Confirmed |
+| Outbound media encoder | `0x03E92268–0x03E92296` maps `text/vnd.wap.wml` at `0x03E9261C` and `application/vnd.wap.wmlc` at `0x03E92648` to `0x88` and `0x94`. | Confirmed |
+| Inbound WML support | WSP Reply decoder `0x03E9288C` maps compiled WML to internal type 1 at `0x03E929D8` and text WML to unsupported type 0 at `0x03E92A76`. The compiled fixture rendered in W2; the text reply reached the unsupported-media LCD. The WBXML public-ID decoder at `0x03EB4CA8` checks WML 1.0 and WML 1.1 identifiers at `0x03EB5094` and `0x03EB50B4`. [W2 comparison](wap-transport-results.md#text-wml-rejection) | Confirmed |
 | Image media names | The pointer table at `0x03ECF9CC` lists GIF, JPEG, TIFF, PNG and `image/vnd.wap.wbmp` (string at `0x03ECFA0A`). | Confirmed |
-| Rendering and XHTML | Native acceptance and rendering of the named media remain open. The ROM search found no XHTML MIME match in the traced dispatch. | Unknown |
+| XHTML and images | Native acceptance and rendering of the named image media and XHTML remain open. The ROM search found no XHTML MIME match in the traced dispatch. | Unknown |
 | Tag and attribute tables | `0x03EB8A66–0x03EB8A98` registers the 55-entry tag table at `0x03ED62E8` and 136-entry attribute table at `0x03ED65D0`. Both tables are registered for selectors 0 and `0xFF`. The 8-byte tag rows at `0x03ED63A0`, `0x03ED63E0` and `0x03ED6498` map `input`, `postfield` and `wml` to `0x2F`, `0x21` and `0x3F`. | Confirmed |
 | Named input types | Attribute-start rows `0x03ED68A0`, `0x03ED68A8` and `0x03ED68C0` recognize `type=password`, `type=phonenum` and `type=text`. The table establishes recognized tokens. The corresponding runtime widget behavior remains open. | Confirmed |
 

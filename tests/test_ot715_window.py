@@ -46,6 +46,17 @@ def test_display_compatibility_import_is_shared_shell_ot_adapter():
     assert issubclass(OT715Window, SharedPhoneWindow)
 
 
+def test_internet_menu_routes_toggle_to_ot715_session(window):
+    assert window.screen.get_rect().contains(window.menu_tabs['internet'])
+    assert list(window.internet_items) == ['internet_toggle', 'internet_gateway']
+    assert window.internet_label == 'Enable Internet'
+    window._activate_host_action('internet_toggle')
+    assert window.pump()
+    assert window.take_action() == 'internet_toggle_requested'
+    window.set_internet_enabled(True)
+    assert window.internet_label == 'Disable Internet'
+
+
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])
 def test_nvram_commands_reach_session_with_selected_path(window, operation):
     path = None if operation == 'delete_nvram' else 'chosen.ppnv'

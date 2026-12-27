@@ -609,3 +609,39 @@ py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-task-t-512/observe-bearer.py --firmwa
 $env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
 py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-readiness-tools/verify-preflight.py --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-ready-profile/browser-idle.ppst --out C:/tmp/ot715-v4-flag-off-repeat --seconds 24 --epochs 8000 --from-idle --stop-at-wait
 ```
+
+### W2 media decoder follow-up
+
+**Confirmed.** All three runs restored `ot715-ready-profile/browser-idle.ppst`
+at quantum 153,120 and stopped after the method reply and LCD settle at
+quantum 158,778. The wall and quantum caps matched V4 W2. The receiver
+used only `127.0.0.1:9201` with `http://origin.test/`.
+
+| Directory under `C:/tmp` | Caps | Actual stop and wall | NOR programs | End checkpoint | Label |
+| --- | --- | --- | ---: | --- | --- |
+| `ot715-wml-rom-text` | 36 s, 14,000 quanta | Unsupported media LCD, 17.398 s | 0 | `end.ppst` | Confirmed |
+| `ot715-wml-rom-compiled` | 36 s, 14,000 quanta | First card LCD, 16.270 s | 89 | `end.ppst` | Confirmed |
+| `ot715-wml-window-compiled` | 36 s, 14,000 quanta | First card LCD, 16.530 s | 89 | `end.ppst` | Confirmed |
+
+**Confirmed.** The first two runs added ROM probes to the V4 headless
+driver. The third exercised the Internet menu's session controller from
+headless mode. Enabling Internet attached the adapter and reproduced the
+compiled reply and LCD. Each run retains `receipt.json`, `receiver.log`,
+and `016-endpoint.png`. The text and compiled packed LCD hashes match V4.
+[W2 ROM comparison](../alcatel-ot715/wap-transport-results.md#text-wml-rejection)
+
+For a repeat, use the same browser-idle input so the receiver can open a new
+WSP session. Set `$case` to `rom-text`, `rom-compiled` or `window-compiled`.
+For passive continuation from an end archive, use the command under
+[V1b endpoint continuation](#v1b-endpoint-continuation) with `$endpoint`
+set to the corresponding `end.ppst`.
+
+```powershell
+$env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+$case = 'rom-text'
+$driver = if ($case -eq 'window-compiled') {'trace-wml-window.py'} else {'trace-wml.py'}
+$media = @(); if ($case -ne 'rom-text') {$media = @('--compiled')}
+$output = 'C:/tmp/ot715-wml-' + $case + '-' + (Get-Date -Format yyyyMMdd-HHmmss-fff)
+py -V:Astral/CPython3.14.7 -u "C:/tmp/ot715-v4-tools/$driver" --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-ready-profile/browser-idle.ppst --out $output --stage deck --seconds 36 --epochs 14000 --wap-udp-adapter 127.0.0.1:9201 @media
+```

@@ -86,6 +86,7 @@ def lifecycle(monkeypatch, tmp_path):
     output = tmp_path / 'output'
     state.preferences = tmp_path / 'startup-settings.json'
     monkeypatch.setattr(cli.startup_prefs, 'preference_path', lambda device: state.preferences)
+    monkeypatch.setattr(cli, 'gateway_preference_path', lambda: tmp_path / 'wap-gateway.json')
 
     class Trace:
         def __init__(self, directory, categories):
@@ -176,6 +177,11 @@ def lifecycle(monkeypatch, tmp_path):
 
         def set_optimization_mode(self, mode): self.optimization_mode = mode
 
+        def configure_internet_gateway(self, host, port, allow_nonloopback, *, apply, probe):
+            self.gateway = host, port, allow_nonloopback
+
+        def set_internet_enabled(self, enabled): self.internet_enabled = enabled
+
         def release_state_inputs(self): return []
 
         def rebind(self, display, keypad, *, sim=None):
@@ -254,6 +260,13 @@ def lifecycle(monkeypatch, tmp_path):
     state.invoke = lambda *extra: cli.main(['external.dat', '--output', str(output), *extra])
     state.summary = lambda: json.loads((output / 'summary.json').read_text(encoding='utf8'))
     return state
+
+
+def test_window_gateway_override_requires_enable(lifecycle):
+    assert lifecycle.invoke('--wap-udp-adapter', '127.0.0.1:9202') == 0
+    assert lifecycle.ui.gateway == ('127.0.0.1', 9202, False)
+    assert lifecycle.ui.internet_enabled is False
+    assert not list(lifecycle.output.glob('wap-udp-*.jsonl'))
 
 
 @pytest.mark.parametrize('saved, override, expected', [

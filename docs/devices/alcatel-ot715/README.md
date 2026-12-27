@@ -144,6 +144,22 @@ Identification commands are validated; arbitrary modem services are not. See
 [wired AT/Infrared guidance](ot715-infrared-at.md) and
 [shared AT interfaces](../../shared/at-interfaces.md).
 
+### Internet
+
+**Internet → WAP gateway…** sets the numeric IP address and UDP port, initially
+`127.0.0.1:9201`. **Test** checks for a WSP 1.0 ConnectReply. **Apply** saves
+the destination for future Ogygia sessions. Each new window starts with
+Internet disabled. Use **Internet → Enable Internet** to open the UDP socket.
+**Disable Internet** closes it. The window records datagrams in
+`wap-udp-*.jsonl` under the run's output directory.
+
+For the loopback fixture, start the receiver in compiled WML mode, use a
+connection-oriented GPRS profile in the phone, and open `http://origin.test/`
+from the phone's Internet menu. The KK188451 browser renders the compiled deck
+and rejects the text WML reply at its content-type decoder.
+[Receiver setup](wap-receiver-runbook.md#select-a-receiver-profile) ·
+[ROM and W2 evidence](wap-transport-results.md#text-wml-rejection)
+
 ## Validation and limitations
 
 The evidence distinguishes native phone runs from isolated protocol fixtures,

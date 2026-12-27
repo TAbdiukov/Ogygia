@@ -22,6 +22,7 @@ from .display import OT715Window
 from .display_views import display_view
 from .profile import load_profile
 from . import startup_settings
+from .wap_window import WindowInternet, gateway_preference_path
 
 
 def _file_identity(path):
@@ -40,19 +41,23 @@ def _capture_filename(name):
     return bool(match and int(match[1]) > 0 and match[1] == f'{int(match[1]):06d}')
 
 
-def _validate_paths(firmware, nvram, output, config=None, host_config=None, startup_preferences=None):
+def _validate_paths(firmware, nvram, output, config=None, host_config=None, startup_preferences=None,
+                    gateway_preferences=None):
     """Reject destructive aliases before opening any generated output file."""
     inputs = [('firmware input', Path(firmware))]
     if config is not None:
         inputs.append(('profile input', Path(config)))
     if host_config is not None:
         inputs.append(('host settings input', Path(host_config)))
-    if startup_preferences is not None:
-        resolved, identity = startup_preferences.resolve(), _file_identity(startup_preferences)
+    for label, preferences in (('startup', startup_preferences),
+                               ('WAP gateway', gateway_preferences)):
+        if preferences is None:
+            continue
+        resolved, identity = preferences.resolve(), _file_identity(preferences)
         if any(path.resolve() == resolved or identity is not None and identity == _file_identity(path)
                for _, path in inputs):
-            raise ValueError('OT715 startup preferences must not replace a protected input')
-        inputs.append(('startup settings preferences', startup_preferences))
+            raise ValueError(f'OT715 {label} preferences must not replace a protected input')
+        inputs.append((f'{label} preferences', preferences))
     nvram_resolved, nvram_identity = nvram.resolve(), _file_identity(nvram)
     protected_paths = {}
     protected_ids = {}
@@ -180,8 +185,8 @@ def _main(argv=None):
     try:
         requests = at_requests(args, 'alcatel-ot715', headless=args.headless)
         wap_enabled = wap_transport.enabled(args)
-        if wap_enabled and not args.headless:
-            raise ValueError('OT-715 WAP UDP options require --headless')
+        if not args.headless and (args.wap_udp_replay is not None or args.wap_udp_trace is not None):
+            raise ValueError('OT-715 WAP UDP replay and explicit trace options require --headless')
         if args.wap_udp_adapter is not None:
             wap_transport.endpoint(args.wap_udp_adapter, args.allow_nonloopback)
     except ValueError as error:
@@ -199,8 +204,11 @@ def _main(argv=None):
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
     startup_preferences = startup_prefs.preference_path('ot715')
+    gateway_preferences = None if args.headless else gateway_preference_path()
+    protected_inputs = tuple(path for path in (args.config, args.host_config, startup_preferences,
+                                              gateway_preferences) if path is not None)
     try:
-        if wap_enabled:
+        if wap_enabled and args.headless:
             wap_trace = (args.wap_udp_trace or output / 'wap-udp.jsonl').resolve()
             if (wap_trace in {nvram.resolve(), startup_preferences.resolve()}
                     or wap_trace.parent == output.resolve()
@@ -208,7 +216,8 @@ def _main(argv=None):
                                                       'sound-errors.jsonl'}
                          or _capture_filename(wap_trace.name))):
                 raise ValueError('OT-715 WAP UDP trace conflicts with another output')
-        _validate_paths(args.firmware, nvram, output, args.config, args.host_config, startup_preferences)
+        _validate_paths(args.firmware, nvram, output, args.config, args.host_config, startup_preferences,
+                        gateway_preferences)
         trace = Trace(output, args.trace)
     except (ValueError, OSError) as error:
         # There may be no safe diagnostics path, so leave files untouched and
@@ -217,6 +226,7 @@ def _main(argv=None):
         return 1
     machine = None
     wap_adapter = None
+    internet = None
     ui = None
     transfer = None
     interfaces = None
@@ -265,18 +275,21 @@ def _main(argv=None):
         trace.on_lcd_frame = report_frame
         startup_settings.arm(machine, startup_mode)
         machine.configure_host(host_settings)
-        if wap_enabled:
+        if wap_enabled and args.headless:
             from .wap_udp import WapUdp
             wap_adapter = WapUdp(args, output)
             wap_adapter.attach(machine)
         interfaces = ATInterfaceManager(machine, host_settings)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
-                           protected_inputs=(args.config, args.host_config, startup_preferences))
+                           protected_inputs=protected_inputs)
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
             ui.player_firmware = args.firmware
+            internet = WindowInternet(machine, ui, output, gateway_preferences,
+                                      gateway=args.wap_udp_adapter,
+                                      allow_nonloopback=args.allow_nonloopback)
             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
             if startup_mode != startup_prefs.DEFAULT_MODE:
                 ui.set_optimization_mode(startup_mode)
@@ -323,6 +336,12 @@ def _main(argv=None):
                 ui.set_status(PHONE_OFF_REBOOT_STATUS)
                 transfer.stop('The phone is off.')
                 continue
+            if result == 'internet_toggle_requested' and internet is not None:
+                try:
+                    internet.toggle()
+                except (OSError, ValueError) as error:
+                    ui.set_notice(f'Could not enable Internet: {error}')
+                continue
             if result == 'send_file_requested':
                 reason = transfer.request(machine, stopped=stopped_reason is not None or powered_off)
                 if reason is not None:
@@ -353,6 +372,8 @@ def _main(argv=None):
                         if frame is not None:
                             display.observe(machine, frame.digest)
                         dispose(old)
+                        if internet is not None:
+                            internet.rebind(machine)
                         stopped_reason = None
                         powered_off = False
                         gc.collect()
@@ -371,7 +392,7 @@ def _main(argv=None):
                 from phoneemu.nvram import export_nvram
                 try:
                     path = export_nvram(machine, ui.take_nvram_path(),
-                                        protected_inputs=(args.config, args.host_config, startup_preferences))
+                                        protected_inputs=protected_inputs)
                     ui.set_notice(f'Exported NVRAM to {path}')
                 except (Trap, ValueError, OSError) as error:
                     ui.set_notice(f'NVRAM export failed: {error}', timeout=None)
@@ -411,7 +432,7 @@ def _main(argv=None):
                             raise ValueError('Choose an NVRAM file to import')
                         bundle = read_nvram(machine, path) if path is not None else None
                         replacement = restart_with_nvram(machine, bundle,
-                            protected_inputs=(args.config, args.host_config, path, startup_preferences))
+                            protected_inputs=(*protected_inputs, path))
                     else:
                         replacement = (restart_with_cyberpoint(machine, result == 'enable_cyberpoint_requested')
                                    if cyberpoint else restart_with_serial_cable(machine) if attach_cable else
@@ -431,6 +452,8 @@ def _main(argv=None):
                 if getattr(machine, 'at_interfaces', None) is not interfaces:
                     interfaces.rebind(machine)
                 machine.configure_host(host_settings)
+                if internet is not None:
+                    internet.rebind(machine)
                 states.machine = machine
                 stopped_reason = None
                 powered_off = False
@@ -475,6 +498,8 @@ def _main(argv=None):
     finally:
         errors = []
         cleanup = []
+        if internet is not None:
+            cleanup.append(('close Internet', internet.close))
         if wap_adapter is not None:
             cleanup.append(('close WAP UDP transport', wap_adapter.close))
         if transfer is not None:

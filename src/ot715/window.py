@@ -131,6 +131,7 @@ OT715_WINDOW = PhoneWindowSpec(
     direction_keys=('up', 'right', 'down', 'left'),
     file_transfer_supported=True, file_transfer_types=FILE_TYPES,
     startup_optimizations=True, interface_submenus=True, default_screen_palette='ot715-blue',
+    internet_supported=True,
     hack_options=(PhoneHackOption('cyberpoint', 'Enable Cyberpoint game',
                                  'enable_cyberpoint_requested', 'disable_cyberpoint_requested',
                                  requires_restart=True),),
@@ -238,6 +239,9 @@ class OT715Window(SharedPhoneWindow):
                 continue
             elif action == 'select_state_slot':
                 self.apply_state_slot_selection(command[1])
+                continue
+            elif action == 'internet_toggle':
+                self._action = 'internet_toggle_requested'
                 continue
             elif action == "reset":
                 self._action = "reset_requested"

@@ -35,7 +35,7 @@ class Indication:
     cpsr: int
     sp: int
     task: int
-    route: tuple
+    route: tuple | None
     data: bytes | None
 
 
@@ -48,6 +48,7 @@ class WapUdp(DatagramTransport):
         self.binding = None
         self.route = None
         self.callback = None
+        self.status_pending = False
 
     def attach(self, machine):
         if machine.firmware.sha256 != FIRMWARE_SHA256:
@@ -73,10 +74,20 @@ class WapUdp(DatagramTransport):
         self.hooks.clear()
         self.ingress.clear()
         self.binding = self.route = self.callback = None
+        self.status_pending = False
 
     def close(self):
         self.detach()
         self.close_host()
+
+    def replace_live_socket(self, replacement):
+        """Retire the old virtual bearer at the next WAP worker opportunity."""
+        if self.socket is not None:
+            self.socket.close()
+        self.socket = replacement
+        self.status_pending |= self.binding is not None
+        self.binding = self.route = None
+        self.ingress.clear()
 
     def accept(self, data):
         self.record_ingress(self.machine.quanta, data)
@@ -113,12 +124,14 @@ class WapUdp(DatagramTransport):
             return
         if pc == STATUS:
             if guest_ram(r2, 4) and guest_ram(r3, 4):
-                m.write(r2, b'\x01\x00\x00\x00')
+                available = self.socket is not None or self.replay is not None
+                m.write(r2, int(available).to_bytes(4, 'little'))
                 ready = self.binding is not None and self.binding[0] == index
                 m.write(r3, int(ready).to_bytes(4, 'little'))
                 cpu.return_call()
         elif pc == OPEN:
-            if self.wap_task() is not None and 0 < port <= 0xffff:
+            if ((self.socket is not None or self.replay is not None)
+                    and self.wap_task() is not None and 0 < port <= 0xffff):
                 if self.binding == (index, port):
                     cpu.return_call()
                     return
@@ -166,20 +179,25 @@ class WapUdp(DatagramTransport):
                 for register, value in zip(CALLER_SAVED, callback.registers):
                     cpu.set_reg(register, value)
             return
-        if not self.ingress or (task := self.wap_task()) is None:
+        if (not self.status_pending and not self.ingress) or (task := self.wap_task()) is None:
             return
-        route, data = self.ingress.popleft()
+        if self.status_pending:
+            route, data = None, None
+            self.status_pending = False
+        else:
+            route, data = self.ingress.popleft()
         self.callback = Indication(tuple(cpu.reg(register) for register in CALLER_SAVED),
                                    cpu.cpsr, cpu.reg(13), task, route, data)
-        index, port, _peer = route
         cpu.set_reg(14, PUMP | 1)
         if data is None:
-            self.binding = self.route = None
-            self.ingress.clear()
+            if route is not None:
+                self.binding = self.route = None
+                self.ingress.clear()
             cpu.set_reg(0, 0x11)
             cpu.set_reg(1, 0)
             cpu.branch(NOTIFY_STATUS | 1)
         else:
+            index, port, _peer = route
             self.counts['indicated'] += 1
             cpu.set_reg(0, index)
             cpu.set_reg(1, port)

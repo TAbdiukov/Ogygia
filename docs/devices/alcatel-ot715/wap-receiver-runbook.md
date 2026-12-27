@@ -37,15 +37,10 @@ evidence labels. Running with the default [OT-756 profile](../../../profiles/ot7
 preserves the existing XHTML and multipart exchange. `--port`, `--group-size`
 and `--server-sdu-size` override the corresponding profile values.
 
-Start the text WML receiver from the repository root.
-
-```powershell
-python -u scripts/wap_reference_receiver.py --profile profiles/ot715.json --output captures/ot715-wml --hex-dumps
-```
-
-For the compiled WML trial, use a copy of the profile with
-`default_content_type` set to `application/vnd.wap.wmlc`. Run it in a fresh
-session after stopping the text receiver.
+**Confirmed.** The emulated KK188451 browser renders `application/vnd.wap.wmlc`
+and rejects `text/vnd.wap.wml` in the inbound content-type decoder. For the
+Ogygia Internet menu, use a copy of the profile with `default_content_type`
+set to `application/vnd.wap.wmlc`. [ROM and W2 evidence](wap-transport-results.md#text-wml-rejection)
 
 ```powershell
 $profile = Get-Content -Raw profiles/ot715.json | ConvertFrom-Json
@@ -53,6 +48,13 @@ $profile.default_content_type = 'application/vnd.wap.wmlc'
 $compiledProfile = Join-Path $env:TEMP 'ogygia-ot715-wmlc.json'
 $profile | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii -LiteralPath $compiledProfile
 python -u scripts/wap_reference_receiver.py --profile $compiledProfile --output captures/ot715-wmlc --hex-dumps
+```
+
+For a text WML comparison, stop the compiled receiver and start a fresh
+session with the bundled profile.
+
+```powershell
+python -u scripts/wap_reference_receiver.py --profile profiles/ot715.json --output captures/ot715-wml --hex-dumps
 ```
 
 ## Handset conformance check
