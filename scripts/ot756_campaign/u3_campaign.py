@@ -649,6 +649,7 @@ def preflight(plan, root):
 
 DEFAULTS = dict(total_seconds=21600, stall_seconds=1800, checkpoint_seconds=1200,
                 progress_seconds=60, keep_checkpoints=3, prepare_epochs=4096, observation_epochs=None)
+U3_TOTAL_SECONDS = 12 * 60 * 60
 
 
 def paths(args):
@@ -675,6 +676,8 @@ def settings(args, root):
         plan = dict(case='U2' if args.action == 'smoke' else 'U3', checkpoint=str(checkpoint),
                     firmware=str(firmware), profile=str(profile), keep_awake=False, **DEFAULTS,
                     commit='shown during execution' if args.dry_run else read_git('rev-parse', 'HEAD'))
+        if plan['case'] == 'U3':
+            plan['total_seconds'] = U3_TOTAL_SECONDS
     plan.update({key: getattr(args, key) for key in DEFAULTS if getattr(args, key) is not None})
     if args.keep_awake:
         plan['keep_awake'] = True

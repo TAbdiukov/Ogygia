@@ -88,6 +88,10 @@ def test_dry_run_starts_nothing(action, tmp_path, monkeypatch, capsys):
     assert f'{action} --directory' in output
     assert 'driver.log' in output and 'receiver.log' in output
     assert 'Dry run' in output
+    if action in ('preflight', 'run', 'smoke'):
+        plan = json.loads(next(line.removeprefix('Plan: ') for line in output.splitlines()
+                               if line.startswith('Plan: ')))
+        assert plan['total_seconds'] == (21600 if action == 'smoke' else 43200)
     assert not directory.exists()
 
 

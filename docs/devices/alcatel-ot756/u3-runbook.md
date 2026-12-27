@@ -45,11 +45,12 @@ matched, and the handset displayed the reply. This clears the smoke
 gate for starting U3 with `run`.
 [Smoke checkpoints and wire comparison](speed-ledger.md#native-u2-smoke-and-checkpoint-restore)
 
-**Confirmed in the runner.** Defaults allow six hours of active wall time
-across attempts, 30 minutes of inactivity and periodic checkpoint attempts
-every 20 minutes. Deferred Select waits are excluded from inactivity
-accounting. Each warm GET or form-reload observation defaults to 4,096
-epochs. Commands accept `--total-seconds`, `--stall-seconds`,
+**Confirmed in the runner.** U3 defaults to 12 hours (43,200 seconds) of
+active wall time across attempts. The U2 smoke cap is six hours. The
+inactivity cap is 30 minutes and periodic checkpoint attempts occur every
+20 minutes. Deferred Select waits are excluded from inactivity accounting.
+Each warm GET or form-reload observation defaults to 4,096 epochs.
+Commands accept `--total-seconds`, `--stall-seconds`,
 `--checkpoint-seconds`, `--progress-seconds`, `--keep-checkpoints`,
 `--prepare-epochs` and optional `--observation-epochs`.
 
