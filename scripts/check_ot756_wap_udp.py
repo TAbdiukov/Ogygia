@@ -14,10 +14,13 @@ from unicorn import UC_HOOK_CODE
 from audit_ot756_provider_receive import TimeLimit
 from ot756 import wap_udp
 from ot756_campaign.openwave_body_copy import POST_RETURN
-from ot756_campaign.openwave_forms import Budget, BudgetLimit, FormRun, HUB, UPLOAD_URL, l3_profile, new_row, restored
+from ot756_campaign.openwave_forms import (
+    Budget, BudgetLimit, FIXTURES, FormRun, HUB, UPLOAD_URL, confirm_typed_value, l3_profile, new_row, restored,
+)
 from ot756_campaign.openwave_forms_jar import controls
 from ot756_campaign.openwave_hub import dispatch_idle, request_hub
 from phoneemu.savestates import save_state
+from wap_reference_receiver import FORM_PAGE
 
 
 SITES = {
@@ -27,12 +30,20 @@ SITES = {
     0x03F54BF8: 'build context', 0x03F40C6C: 'get endpoint',
     0x03F12414: 'open wrapper', 0x03E7BC58: 'platform open',
     0x03E7BD20: 'platform profile property', 0x03E6E424: 'platform pump',
+    0x03F21D30: 'platform mailbox receive',
     0x03F42030: 'start session', 0x03F140CC: 'propose Connect',
     0x03F1B1E0: 'WTP transmit', 0x03E7BAEE: 'platform send',
     0x03ED5274: 'datagram ready', 0x03E7BB6C: 'pull datagram',
-    0x03F13564: 'ConnectReply SDU store', 0x03F1549E: 'WSP method Reply',
+    0x03F13564: 'ConnectReply SDU store', 0x03F135BA: 'ConnectReply header page count',
+    0x03F1549E: 'WSP method Reply',
     0x03F15154: 'WSP indication', 0x03F15400: 'WSP method send', 0x03F42792: 'WSP session POST',
     0x03F08CE0: 'browser ConnectReply decision', 0x03F41AE4: 'browser session ready',
+    0x03F08D24: 'ConnectReply release branch', 0x03F08D2A: 'ConnectReply x-up-1 branch',
+    0x03F11044: 'WSP handoff', 0x03F42286: 'browser queues method',
+    0x03F424AC: 'browser checks request URI', 0x03F4BB54: 'browser clears request',
+    0x03F4CA68: 'browser reports request error', 0x03F41C2C: 'browser reevaluates method queue',
+    0x03F413B6: 'browser accepts reconnect mode',
+    0x03F40884: 'browser checks proxy selection', 0x03F4088E: 'browser checks profile activation',
     0x03F418E0: 'browser bearer release', 0x03E7BCDA: 'platform close',
     0x03F1B270: 'server SDU check', 0x03F1B29A: 'send rejected',
     0x03F1B358: 'segmented send', 0x03F60D80: 'group refill',
@@ -71,37 +82,64 @@ def queue_get(session, requests):
     requests.append(session.row['hub_request'])
 
 
-def warm_post_session(session, probe):
-    """Use the native GET route to establish WSP before pressing Submit."""
-    document = session.browser_document()
-    if document is None:
-        raise ValueError('The warm POST needs the foreground F2 form')
-    probe['original_document'] = document
+def warm_post_session(session, probe, hits):
+    """Exercise the native proxy route before loading a fresh local F2 form."""
     row = session.row
-    url = row['url']
-    requests = []
-    row.update(case=HUB, url=GET_URL)
-    try:
-        queue_get(session, requests)
-    finally:
-        row.update(case='F2', url=url)
+    probe['original_document'] = session.browser_document()
+    if probe['original_document'] is None:
+        raise ValueError('The warm POST needs a foreground browser document')
+    expected, form_url = session.expected, row['url']
+    requests = probe['requests'] = []
+
+    def queue(url):
+        row.update(case=HUB, url=url)
+        try:
+            queue_get(session, requests)
+        finally:
+            row.update(case='F2', url=form_url)
+
+    def watch_document(page):
+        session.expected = page
+        row.pop('parser', None)
+        row.pop('matched_browser_paint', None)
+        row['presentation'].clear()
+
     machine = session.m
-    probe['request'] = requests[0]
     try:
-        probe['phase'] = 'warm GET WSP state 2'
-        established = session.wait(probe['phase'],
-                                   lambda: machine.quanta if machine.read(0x0331AB80, 1) == b'\x02' else None,
-                                   epochs=WARM_PHASE_EPOCHS)
-        probe.update(established_epoch=established, phase='warm GET return to the original form')
-        session.wait(probe['phase'],
-                     lambda: (machine.quanta - established >= GET_SESSION_EPOCHS
-                              and session.browser_document() == document
-                              and dispatch_idle(session.browser_schedule())), sample=16, epochs=WARM_PHASE_EPOCHS)
+        watch_document(FORM_PAGE)
+        probe['phase'] = 'warm GET proxy initialization'
+        queue(GET_URL)
+        established = session.wait(
+            probe['phase'], lambda: machine.quanta if machine.read(0x0331AB80, 1) == b'\x02' else None,
+            epochs=WARM_PHASE_EPOCHS)
+        probe.update(established_epoch=established, phase='warm GET with initialized proxy')
+        session.wait(probe['phase'], lambda: (row.get('matched_browser_paint') or
+                     (machine.quanta - established >= GET_SESSION_EPOCHS
+                      and machine.read(0x0331AB80, 1) == b'\x02'
+                      and dispatch_idle(session.browser_schedule()))), sample=16, epochs=WARM_PHASE_EPOCHS)
+        if not hits['WSP method send']:
+            queue(GET_URL)
+        session.wait('warm GET fixture paint', lambda: row.get('matched_browser_paint'),
+                     sample=16, epochs=WARM_PHASE_EPOCHS)
+        probe['get_paint'] = row.pop('matched_browser_paint')
+
+        probe['phase'] = 'reload local F2 form'
+        watch_document((FIXTURES / 'F2.XHTML').read_bytes())
+        queue(form_url)
+        session.wait(probe['phase'], lambda: row.get('matched_browser_paint'), sample=16, epochs=WARM_PHASE_EPOCHS)
+        probe['form_paint'] = row.pop('matched_browser_paint')
+        probe['phase'] = 'type and confirm file URI'
+        field, _button = controls(session)
+        session.focus_index(field['index'])
+        entered = probe['input'] = confirm_typed_value(session, field, UPLOAD_URL, path_probe=True)
+        if entered['status'] != 'CHANGED' or entered.get('after_text') != UPLOAD_URL:
+            return 'native editor did not confirm the F0 file URI'
     except BudgetLimit:
         raise
-    except TimeLimit:
-        return f'{WARM_PHASE_EPOCHS} observation epoch cap: {probe["phase"]}'
+    except TimeLimit as error:
+        return f'warm POST observation cap: {error}'
     finally:
+        watch_document(expected)
         probe['active_document'] = session.browser_document()
     probe.update(before_submit_epoch=machine.quanta, form=session.saved_frame('before-warm-submit'))
     return None
@@ -177,7 +215,7 @@ def run(machine, work, args, budget, receipt, adapter):
             observation_epoch = machine.quanta
         else:
             if args.warm_post_session:
-                if stop := warm_post_session(session, receipt.setdefault('warmup', {})):
+                if stop := warm_post_session(session, receipt.setdefault('warmup', {}), hits):
                     return stop
                 reply_epoch = None
             _, button = controls(session)
@@ -262,7 +300,7 @@ def main():
                        help='Queue a native GET for http://origin.test/upload from a loaded browser checkpoint')
     start.add_argument('--get-url', help='Queue a native GET for an HTTP(S) URL from a loaded browser checkpoint')
     start.add_argument('--warm-post-session', action='store_true',
-                       help='Establish WSP with one native GET before submitting the F2 form')
+                       help='Verify the native GET route, reload F2, then type the file URI and submit')
     wap_udp.add_arguments(parser)
     args = parser.parse_args()
     if not wap_udp.enabled(args) or not 0 < args.seconds <= 10800:

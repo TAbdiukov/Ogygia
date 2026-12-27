@@ -78,6 +78,17 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(self.receiver.receive(PEER, bytes.fromhex("0e 00 03 00 05 01")), ())
         self.assertEqual(self.receiver.receive(PEER, get[:2] + b"\x04" + get[3:]), ())
 
+    def test_connect_acknowledges_openwave_header_page_when_offered(self):
+        connect = client_connect()
+        offer = b"\x09\x86\x10x-up-1\0"
+        prefix = connect[:6] + bytes((connect[6] + len(offer),)) + connect[7:]
+        reply, = self.receiver.receive(PEER, prefix + offer)
+        self.assertEqual(reply, bytes.fromhex("16 80 01 02 01 0c 00 04 81 92 f0 00 03 80 89 30 02 86 10"))
+
+        other_peer = (PEER[0], PEER[1] + 1)
+        reply, = self.receiver.receive(other_peer, prefix + offer.replace(b"x-up-1", b"x-up-2"))
+        self.assertEqual(reply, bytes.fromhex("16 80 01 02 02 09 00 04 81 92 f0 00 03 80 89 30"))
+
     def test_small_post_saves_bytes_and_duplicate_dispositions(self):
         self.connect()
         payload = (ROOT / "fixtures/openwave-forms/F0.XHTML").read_bytes()

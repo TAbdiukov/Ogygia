@@ -27,6 +27,9 @@ TID_RESPONSE = 0x8000
 PSN_TPI = 0x03
 CONNECT, CONNECT_REPLY, REPLY, DISCONNECT, GET, POST = 1, 2, 4, 5, 0x40, 0x60
 CLIENT_SDU, SERVER_SDU = 0x80, 0x81
+HEADER_CODE_PAGES = 0x86
+OPENWAVE_HEADER_PAGE = 0x10
+OPENWAVE_HEADER_OFFER = bytes((OPENWAVE_HEADER_PAGE,)) + b"x-up-1\0"
 PEER_CAPABILITIES = {0x82: "protocol_options", 0x83: "method_mor", 0x84: "push_mor"}
 WAP_FORM = "application/vnd.wap.multipart.form-data"
 URLENCODED = "application/x-www-form-urlencoded"
@@ -282,7 +285,7 @@ def capabilities(data):
             if not value or kind in fields:
                 raise ProtocolError("zero or duplicate WSP SDU capability")
             fields[kind] = value
-        elif kind in PEER_CAPABILITIES:
+        elif kind == HEADER_CODE_PAGES or kind in PEER_CAPABILITIES:
             fields[kind] = cap.rest()
     return fields
 
@@ -604,6 +607,11 @@ class Receiver:
                              if key[0] != peer or key[1] == tid}
         self.sessions[peer] = Session(session_id, server_sdu, client_sdu, now)
         accepted = size_capability(SERVER_SDU, server_sdu) + size_capability(CLIENT_SDU, client_sdu)
+        if offered.get(HEADER_CODE_PAGES) == OPENWAVE_HEADER_OFFER:
+            # Openwave scans the reply's list of assigned page IDs at 0x03F42B2C.
+            # Method headers on this page are opaque to the terminal receiver.
+            accepted += bytes((2, HEADER_CODE_PAGES, OPENWAVE_HEADER_PAGE))
+            LOG.info("WSP accepted header code page 0x10 (x-up-1) tid=%04x", tid)
         LOG.info("WSP Connect tid=%04x session=%d version=%d.%d server_sdu=%d client_sdu=%d headers=%d",
                  tid, session_id, version >> 4, version & 15, server_sdu, client_sdu, header_size)
         if self.profile.peer_offer:

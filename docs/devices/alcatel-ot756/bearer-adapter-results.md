@@ -4,9 +4,10 @@
 fetched from a separate HTTP origin through the loopback gateway.
 [Live WML browsing](#live-wml-browsing)
 
-**Task U rerun — Not delivered.** U1 passed on loopback. U2 stopped before
-the native Submit action, and U3 remained unrun.
-[Current stage results](#task-u-rerun)
+**Confirmed.** U1 and U2 passed on loopback. The U2 receiver saved the
+exact F0 multipart entity and file, and the browser displayed the reply.
+Factory JAR delivery in U3 remains **Unknown**.
+[U2 follow-up and reproduction](#u2-post-connect-follow-up)
 
 ## Adapter and evidence boundary
 
@@ -27,7 +28,11 @@ The default trace is `wap-udp.jsonl` in the output directory.
 `--wap-udp-trace` selects a different new file. The trace records inbound
 and outbound lengths, payloads in hex and absolute epoch numbers. Host
 ingress is sampled at positive epoch boundaries. The adapter presents
-queued data through `0x03EE9BB4` when the WAP task next enters `0x03E6E424`.
+queued data through `0x03EE9BB4` when the WAP task next enters `0x03E6E424`
+or reaches its native mailbox receive at `0x03F21D30`. After a successful
+send the receive hook allows up to 12 epochs for host polling before the
+task enters an empty mailbox wait. Delivery after the task blocks without
+another native wakeup remains **Unknown**.
 The paired RX pull checks the guest buffer capacity
 before copying bytes. This prototype uses synchronous virtual readiness
 and open/close results. The profile property query at `0x03E7BD20` and
@@ -72,6 +77,8 @@ ConnectReply capability processing in the ROM.
 
 ## Task U rerun
 
+This table records the earlier rerun. The follow-up below supersedes the U2 result.
+
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
 | U1. Handshake | Passed | Confirmed | Native Connect, receiver ConnectReply, native Ack, and state `2` at `0x0331AB80`. The run stopped at epoch 466,146 in 21.573 s of the 60-minute wall cap. Network-free replay reached the same state and produced a byte-identical datagram trace. | [U1 and offline replay commands](speed-ledger.md#task-u-rerun-commands) |
@@ -109,13 +116,65 @@ that state produces the expected entity and displayed reply. The
 loopback receiver had no U2 entity to compare. The captured results
 do not establish a receiver-side multipart or SAR limit.
 
-**Confirmed.** The current flag-off control matched the normalized
-Task T state hash and NOR-sector hash over all 15 changed sectors.
-The 512-epoch cap stopped the run with zero NOR operations.
+**Confirmed.** The flag-off control matched the normalized Task T state
+hash and NOR-sector hash over all 15 changed sectors. The 512-epoch cap
+stopped the run with zero NOR operations.
 [Control and hash method](speed-ledger.md#l3-task-u-rerun)
+
+## U2 post-Connect follow-up
+
+| Stage | Result | Label | Evidence | Resume command |
+| --- | --- | --- | --- | --- |
+| U2. Small POST | Delivered | Confirmed | WTP TID `0x03BD`, exact 828-byte multipart entity, exact 783-byte `F0.XHTML` part, and native paint of the fixed XHTML reply. | [Live rerun from F2/loaded.ppst](speed-ledger.md#rerun-u2-from-the-loaded-form) |
+| U3. Full body | Unrun | Unknown | Factory JAR delivery, SAR group acknowledgments, retransmissions and length handling remain open. | Pending U3. |
+
+**Confirmed.** Replay of the original F0 Submit reached the POST handoff
+at `0x03F11044` at epoch 465,424 and queued the method at `0x03F42286` at
+465,441. Proxy selection at `0x03F40884` returned `-1` at 465,442.
+The branch at `0x03F40886` led to `0x03F4BB54` from `0x03F408B6`, clearing
+the request before the first Connect. At 465,574, proxy selection returned
+`0` and the profile check at `0x03F4088E` returned `1`. The native
+ConnectReply handling proceeded with the earlier POST already cleared.
+
+**Confirmed.** WSP state `2` at `0x0331AB80` and browser request handling
+are separate. In the original run the receiver returned SDU capabilities
+only. The ROM tests for page `0x10` at `0x03F4138E–0x03F41392`. The updated
+receiver acknowledges the handset's exact `x-up-1` offer. The first reply
+took the reconnect branch at `0x03F08D2A`. A follow-up with only the
+receiver change recorded the second reply at the host socket, and the
+adapter indicated and pulled only one reply. With the mailbox receive
+hook at `0x03F21D30`, the guest pulled both replies and acknowledged the
+second Connect. The connecting frame persisted when the original POST had
+already been cleared.
+
+**Inferred.** The browser's early proxy selection failure explains the
+stale connecting view in U2. Once profile selection succeeded, the first
+method still needed a fresh browser request. The driver now checks a
+native GET through the initialized proxy, reloads F2, and enters the
+file URI again before native Submit. The live run recorded the same early
+selection failure on the first GET and success on the fresh GET and POST.
+The reason the profile was initially unselectable in the restored form
+state remains **Unknown**.
+
+**Confirmed.** The successful run observed the handshake's two Connects,
+the reopened session ID `2`, Server SDU Size 309,248, and Client SDU Size
+1,200. It observed the native POST handoff at epoch 474,646, the outbound
+927-byte Invoke at 474,678, and the native method Reply at `0x03F1549E`
+at 474,683. The saved entity SHA-256 is
+`1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a`.
+The saved part SHA-256 is
+`f954441891946b906926b02ba107b3e9c90070f706fc27d4c171b15744b145bd`.
+Both match the separately saved staged entity and fixture. The guest
+parsed the expected reply and painted `Upload received` and
+`783 bytes. SHA-256 f9544418.` in `frame-07-browser-paint.png`.
+[Run caps, hashes and checkpoints](speed-ledger.md#l3-u2-post-connect-follow-up)
 
 ## Validation
 
+- **Confirmed.** The U2 follow-up passed the five targeted pytest suites
+  with 73 tests and 12 subtests. The new checks cover the exact Openwave
+  header-page offer, the native callback return site, and the mailbox
+  polling deadline. The live round trip used the verified OT-756 firmware.
 - **Confirmed.** The adapter and Task S receiver suites passed all 11
   tests. The adapter tests cover loopback selection, live trace and
   offline replay by epoch, the receive buffer bound, the ready indication

@@ -685,6 +685,9 @@ unrun. [Stage results](bearer-adapter-results.md#task-u-rerun)
 
 ### Task U rerun commands
 
+These commands record the driver at commit `ccf5f0af`. For the revised
+`--warm-post-session` flow, use the [current U2 rerun command](#rerun-u2-from-the-loaded-form).
+
 Set the external firmware and use fresh output directories. The F0
 staged checkpoint and retained form checkpoints have their own profiles.
 
@@ -745,5 +748,99 @@ py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-task-t-512/observe-bearer.py --firmwa
 
 # Select ot756-u-rerun-u1, ot756-u-rerun-u1-replay, or ot756-u-rerun-u2.
 $run = 'C:/tmp/ot756-u-rerun-u2'
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --seconds 120 --observation-epochs 512 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
+```
+
+## L3 U2 post-Connect follow-up
+
+**Confirmed.** These runs used `runtime-default` and stock NOR timing.
+The first four restored `C:/tmp/ot756-gprs-f0-live/staged.ppst` at epoch
+465,394 with `end-profile.json` from the same directory. The successful
+live run restored `C:/tmp/ot756-forms-clean-20261225-143919-113/F2/loaded.ppst`
+at epoch 428,671 with the campaign's `fixtures-ready.json`. The loaded
+archive SHA-256 is
+`e275dcdd03a082bcb23229917e2599884e91745624db757c48bfd1e0be1cbe1a`.
+Each output directory below is under `C:/tmp` and retains `end.ppst`,
+`end-profile.json`, `receipt.json` and `wap-udp.jsonl`.
+
+| Output directory | Configuration | Stop | End epoch | Wall | NOR operations |
+| --- | --- | --- | ---: | ---: | ---: |
+| `ot756-u2-header-page` | Live with code-page acknowledgment | 8,192-epoch cap within 5,400 s | 473,586 | 170.505 s | 2,577 |
+| `ot756-u2-receive-wait` | Live with code-page acknowledgment and mailbox receive | 8,192-epoch cap within 5,400 s | 473,586 | 236.566 s | 6,786 |
+| `ot756-u2-queue-replay` | Replay of `ot756-u2-receive-wait` with browser queue probes | 1,500-epoch cap within 120 s | 466,894 | 38.820 s | 515 |
+| `ot756-u2-routing-replay` | Same replay with proxy-selection and activation probes | 512-epoch cap within 90 s | 465,906 | 12.503 s | 0 |
+| `ot756-u2-fresh-submit` | Live GET initialization, F2 reload and native F0 Submit | Exact POST and native reply paint before the 8,192-epoch or 5,400 s cap | 475,272 | 1,205.590 s | 8,950 |
+
+**Confirmed.** The successful run's `staged.ppst` and `end.ppst` SHA-256
+values are `77741dd9b3413017dcb32a46670720c4a30659547619ed72d1ab9014b1adbf05`
+and `c1d10833c0667bd4a39cfe006b2556447307c8ebf456a41815521eda992cf106`.
+The terminal receiver wrote `entity.bin`, `part-001.bin`, and its receipt
+in `C:/tmp/ot756-u2-fresh-submit-receiver/post-u65u7xds`.
+[Result and hashes](bearer-adapter-results.md#u2-post-connect-follow-up)
+
+### Rerun U2 from the loaded form
+
+Use the `F2/loaded.ppst` checkpoint from the campaign above or the same
+form checkpoint and its matching profile on your host. Use a fresh
+receiver process and new output directories. The later `staged.ppst`
+retains an established guest session whose live UDP peer and receiver
+session are external to the checkpoint. The loaded-form route establishes
+both sides afresh. The recorded rerun took about 20 minutes with stock
+timing.
+
+Start the terminal fixture in one PowerShell window from the repository
+root. Choose a new output path and use the same path in the emulator
+command.
+
+```powershell
+py -V:Astral/CPython3.14.7 -u scripts/wap_reference_receiver.py --bind 127.0.0.1 --port 9201 --group-size 3 --server-sdu-size 309248 --output C:/tmp/ot756-u2-repeat-receiver --hex-dumps
+```
+
+In a second PowerShell window, generate the expected page in a separate
+directory from the retained 828-byte staged entity. Then run the live
+check from the loaded form.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:/firmware/ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+$env:OT756_U_F0_STAGED_ENTITY = 'C:/tmp/ot756-gprs-f0-live/staged-entity.bin'
+$env:OT756_U_REPLY_FIXTURE = 'C:/tmp/ot756-u2-repeat-expected'
+$campaign = 'C:/tmp/ot756-forms-clean-20261225-143919-113'
+@'
+from os import environ
+from pathlib import Path
+from wap_reference_receiver import Receiver, Session, WAP_FORM
+
+root = Path(environ['OT756_U_REPLY_FIXTURE'])
+body = Path(environ['OT756_U_F0_STAGED_ENTITY']).read_bytes()
+page = Receiver(root / 'fixture').save_post(
+    ('127.0.0.1', 0), 1, Session(1, 309248, 1200, 0),
+    'http://example.invalid/upload/', WAP_FORM, b'', body)
+(root / 'f0-reply.xhtml').write_bytes(page)
+'@ | py -V:Astral/CPython3.14.7 -
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$campaign/F2/loaded.ppst" --profile "$campaign/fixtures-ready.json" --out C:/tmp/ot756-u2-repeat --seconds 5400 --observation-epochs 8192 --warm-post-session --staged-sha256 1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a --part-sha256 f954441891946b906926b02ba107b3e9c90070f706fc27d4c171b15744b145bd --expect-document "$env:OT756_U_REPLY_FIXTURE/f0-reply.xhtml" --receiver-output C:/tmp/ot756-u2-repeat-receiver --wap-udp-adapter 127.0.0.1:9201
+```
+
+Check `receipt.json` for the stop `matching POST received and native
+browser painted the exact receiver reply`, the matching `received_post`
+and the native paint PNG. Stop the receiver after the driver exits.
+
+### Trace and resume commands
+
+In the environment above, this command repeats the original proxy-selection
+and queue-clear observation without network. The output directory must be new.
+
+```powershell
+$f0 = 'C:/tmp/ot756-gprs-f0-live'
+$trace = 'C:/tmp/ot756-u2-receive-wait/wap-udp.jsonl'
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$f0/staged.ppst" --profile "$f0/end-profile.json" --out C:/tmp/ot756-u2-routing-replay-repeat --seconds 90 --observation-epochs 512 --resume-after-handoff --staged-sha256 1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a --receiver-output C:/tmp/ot756-u2-receive-wait-receiver --wap-udp-replay $trace
+```
+
+Set `$run` to any output directory in the follow-up table to resume a
+passive bounded observation from its end checkpoint. This uses the
+existing trace and will not generate a new receiver receipt.
+
+```powershell
+$run = 'C:/tmp/ot756-u2-fresh-submit'
 py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --seconds 120 --observation-epochs 512 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
 ```

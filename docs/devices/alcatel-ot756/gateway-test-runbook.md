@@ -166,9 +166,11 @@ session per UDP peer and a bounded set of transactions. It matches
 segments by peer, TID and PSN, waits for a complete group, and replays
 recent ACKs or a cached Result when a duplicate arrives. It decodes the
 Client and Server SDU Size capabilities, the required media values and
-the form disposition parameters. Other length-delimited capabilities
-are skipped. Unrecognized header values are retained as wire evidence
-where applicable. The group size setting is local to this receiver.
+the form disposition parameters. It acknowledges Openwave's exact offer
+of header code page `0x10` (`x-up-1`) and retains method header bytes as
+wire evidence. Other length-delimited capabilities are skipped. The group
+size setting is local to this receiver.
+[Openwave negotiation and U2 trace](bearer-adapter-results.md#u2-post-connect-follow-up)
 
 **Unsupported.** Missing-PSN NACK generation, retry timers, segmented
 outbound replies, WTP concatenation and TID verification exchanges,

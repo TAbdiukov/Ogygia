@@ -95,7 +95,7 @@ def test_receive_rejects_short_guest_buffer_without_writing(tmp_path):
     replay = wap_udp.WapUdp(options(replay=trace), tmp_path)
     machine = fixture_machine(0)
     replay.attach(machine)
-    replay.callback = (None, 0, 0x1cbc, (8502, 0, bytes.fromhex('040023f17f000001')), b'abc')
+    replay.callback = (None, 0, 0x1cbc, (8502, 0, bytes.fromhex('040023f17f000001')), b'abc', wap_udp.PUMP)
     try:
         machine.write(0x1000, bytes.fromhex('0011000000120000'))
         machine.write(0x1200, b'\x02\0\0\0')
@@ -236,7 +236,8 @@ def test_gateway_probe_rejects_invalid_reply_and_has_a_deadline(monkeypatch):
             probe.close()
 
 
-def test_native_indication_register_order_and_return(tmp_path):
+@pytest.mark.parametrize('site', [wap_udp.PUMP, wap_udp.WAP_RECEIVE])
+def test_native_indication_register_order_and_return(tmp_path, site):
     trace = tmp_path / 'empty.jsonl'
     trace.touch()
     replay = wap_udp.WapUdp(options(replay=trace), tmp_path)
@@ -246,6 +247,11 @@ def test_native_indication_register_order_and_return(tmp_path):
     writes = []
     branches = []
     machine.uc.reg_write = lambda reg, value: writes.append((reg, value))
+    machine.uc.emu_stop = lambda: pytest.fail('A queued packet should be indicated without waiting')
+    machine.pending = None
+    if site == wap_udp.WAP_RECEIVE:
+        registers[14] = wap_udp.WAP_RECEIVE_RETURN
+    saved_lr = registers[14]
     machine.cpu = SimpleNamespace(cpsr=0x33, reg=registers.__getitem__,
                                   set_reg=registers.__setitem__, branch=branches.append)
     def put(address, value):
@@ -259,18 +265,43 @@ def test_native_indication_register_order_and_return(tmp_path):
     replay.attach(machine)
     replay.ingress.append(((8502, 0, bytes(8)), b'abc'))
     try:
-        replay.pump()
+        replay.instruction(machine.uc, site, 2, None)
         assert not branches
         put(wap_udp.CURRENT_TASK, 0x1cbc)
-        replay.pump()
+        replay.instruction(machine.uc, site, 2, None)
         assert registers[:3] == [0, 0, 8502]
-        assert registers[14] == wap_udp.PUMP | 1
+        assert registers[14] == site | 1
         assert branches == [wap_udp.READY | 1]
-        replay.pump()
+        other_site = wap_udp.PUMP if site == wap_udp.WAP_RECEIVE else wap_udp.WAP_RECEIVE
+        replay.instruction(machine.uc, other_site, 2, None)
+        assert replay.callback is not None
+        replay.instruction(machine.uc, site, 2, None)
         assert registers[:4] == [0, 1, 2, 3]
-        assert registers[14] == 14
+        assert registers[14] == saved_lr
         assert writes[0][1] == 0x33
         assert replay.callback is None
+    finally:
+        replay.close()
+
+
+def test_mailbox_poll_window_expires(tmp_path, monkeypatch):
+    trace = tmp_path / 'empty.jsonl'
+    trace.touch()
+    replay = wap_udp.WapUdp(options(replay=trace), tmp_path)
+    machine = fixture_machine(40)
+    stops = []
+    machine.pending = None
+    machine.uc.emu_stop = lambda: stops.append(machine.quanta)
+    machine.cpu = SimpleNamespace(cpsr=0x33, reg=lambda _index: wap_udp.WAP_RECEIVE_RETURN)
+    monkeypatch.setattr(wap_udp, 'receive_task', lambda _machine, _task: True)
+    replay.attach(machine)
+    try:
+        replay.receive_poll_until = machine.quanta + wap_udp.RECEIVE_POLL_EPOCHS
+        replay.instruction(machine.uc, wap_udp.WAP_RECEIVE, 2, None)
+        assert stops == [40]
+        machine.quanta = replay.receive_poll_until
+        replay.instruction(machine.uc, wap_udp.WAP_RECEIVE, 2, None)
+        assert stops == [40]
     finally:
         replay.close()
 

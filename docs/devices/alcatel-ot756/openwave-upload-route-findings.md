@@ -201,8 +201,8 @@ last monitored event in the passive Q3 window, with zero sender hits.
 [Connection-attempt display](openwave-file-input.md#session-mode-and-size-limits) ·
 [Passive Q3](openwave-forms-l3.md#q3-passive-transport-capture)
 
-- **Unknown — Unobserved.** A live bearer, the negotiated Server SDU Size
-  and SAR state, and the WSP POST and reply. A bidirectional capture from a
+- **Unknown — Unobserved.** A physical handset bearer, its negotiated Server
+  SDU Size and SAR state, and the WSP POST and reply. A bidirectional capture from a
   fresh session on a controlled bearer can show Connect and ConnectReply,
   the accepted limit, WTP segment sequence and ACKs or aborts, and the
   reassembled entity for the small and factory JAR controls.
@@ -226,9 +226,9 @@ identifies the candidate loopback boundary. The
 and the [receiver conformance procedure](../../../examples/ot756-wap-lab/README.md#interpret-the-result)
 describe the evidence needed.
 
-**Confirmed (GPRS follow-up).** The emulator established WSP and later rendered a WML deck fetched from a separate HTTP origin. Multipart upload delivery remains **Unknown**. [Browsing and upload results](bearer-adapter-results.md#live-wml-browsing)
+**Confirmed (GPRS follow-up).** The emulator established WSP and later rendered a WML deck fetched from a separate HTTP origin. [Browsing results](bearer-adapter-results.md#live-wml-browsing)
 
-**Confirmed (Task U rerun).** U1 established WSP and matched its offline replay. U2 stopped before Submit at the form-return cap. Multipart delivery remains **Unknown**. [Task U stage results](bearer-adapter-results.md#task-u-rerun)
+**Confirmed (Task U).** U2 delivered the exact F0 multipart entity over loopback and displayed the receiver reply. Factory JAR delivery remains **Unknown**. [Task U follow-up](bearer-adapter-results.md#u2-post-connect-follow-up)
 
 ## 8. Reproduction and limits
 

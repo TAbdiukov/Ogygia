@@ -21,6 +21,9 @@ CLOSE = 0x03E7BCDA
 SEND = 0x03E7BAEE
 PULL = 0x03E7BB6C
 PUMP = 0x03E6E424
+WAP_RECEIVE = 0x03F21D30
+WAP_RECEIVE_RETURN = 0x03E82C93
+RECEIVE_POLL_EPOCHS = 12
 READY = 0x03EE9BB4
 LINK_ERROR = 0x03EE9BBC
 CURRENT_TASK = 0x2D30
@@ -134,6 +137,7 @@ class WapUdp(DatagramTransport):
         self.ingress = deque()
         self.route = None
         self.callback = None
+        self.receive_poll_until = 0
 
     def set_live_enabled(self, enabled):
         if enabled and self.socket is None:
@@ -141,6 +145,7 @@ class WapUdp(DatagramTransport):
         elif not enabled and self.socket is not None:
             self.socket.close()
             self.socket = None
+            self.receive_poll_until = 0
             if self.route is not None:
                 # Notify the same native recipient that it lost its bearer.
                 # A reply already being copied can complete on its own stack.
@@ -170,7 +175,7 @@ class WapUdp(DatagramTransport):
         machine._wap_udp = self
         self.start_replay(machine.quanta)
         try:
-            for address in (*CALLERS, PUMP):
+            for address in (*CALLERS, PUMP, WAP_RECEIVE):
                 self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE, self.instruction,
                                                       begin=address, end=address))
         except BaseException:
@@ -186,6 +191,7 @@ class WapUdp(DatagramTransport):
         self.hooks.clear()
         self.ingress.clear()
         self.route = self.callback = None
+        self.receive_poll_until = 0
 
     def close(self):
         self.detach()
@@ -210,6 +216,17 @@ class WapUdp(DatagramTransport):
         if pc == PUMP:
             self.pump()
             return
+        if pc == WAP_RECEIVE:
+            if self.callback is not None:
+                self.pump(pc)
+            elif cpu.reg(14) == WAP_RECEIVE_RETURN and receive_task(machine, machine.u32(CURRENT_TASK)):
+                if self.ingress:
+                    self.pump(pc)
+                elif machine.quanta < self.receive_poll_until:
+                    # Give the host socket a bounded poll window before the
+                    # native WAP thread blocks on its platform mailbox.
+                    _uc.emu_stop()
+            return
         expected = CALLERS[pc]
         if cpu.reg(14) != expected or cpu.reg(0) != 0:
             return
@@ -227,6 +244,7 @@ class WapUdp(DatagramTransport):
         elif pc == CLOSE:
             self.route = None
             self.ingress.clear()
+            self.receive_poll_until = 0
             cpu.return_call()
         elif pc == SEND:
             sp = cpu.reg(13)
@@ -238,23 +256,27 @@ class WapUdp(DatagramTransport):
             # Use the guest peer for WDP demultiplexing. Only the host socket
             # interprets the separately configured host IP and UDP port.
             self.route = r2, r1, peer
-            cpu.return_call(self.send(machine.read(pointer, length)))
+            result = self.send(machine.read(pointer, length))
+            if result == 0:
+                self.receive_poll_until = machine.quanta + RECEIVE_POLL_EPOCHS
+            cpu.return_call(result)
 
-    def pump(self):
+    def pump(self, site=PUMP):
         machine = self.machine
         cpu = machine.cpu
         task = machine.u32(CURRENT_TASK)
         if self.callback is not None:
-            frame, sp, owner, _route, _data = self.callback
-            if sp == cpu.reg(13) and owner == task:
-                regs, cpsr = frame
-                if cpu.cpsr & 0x1f != cpsr & 0x1f:
-                    return
-                self.callback = None
-                machine.uc.reg_write(UC_ARM_REG_CPSR, cpsr)
-                for register, value in zip(CALLER_SAVED, regs):
-                    cpu.set_reg(register, value)
-            return
+            frame, sp, owner, _route, _data, return_site = self.callback
+            regs, cpsr = frame
+            if (site != return_site or sp != cpu.reg(13) or owner != task
+                    or cpu.cpsr & 0x1f != cpsr & 0x1f):
+                return
+            self.callback = None
+            machine.uc.reg_write(UC_ARM_REG_CPSR, cpsr)
+            for register, value in zip(CALLER_SAVED, regs):
+                cpu.set_reg(register, value)
+            if site == PUMP:
+                return
         # The GUI can send through WDP too. The platform delivers socket
         # indications in the WAP task, regardless of the sender's task.
         if not self.ingress or not receive_task(machine, task):
@@ -262,19 +284,19 @@ class WapUdp(DatagramTransport):
         route, data = self.ingress.popleft()
         port, selector, _peer = route
         frame = tuple(cpu.reg(register) for register in CALLER_SAVED), cpu.cpsr
-        self.callback = frame, cpu.reg(13), task, route, data
+        self.callback = frame, cpu.reg(13), task, route, data, site
         self.counts['indicated'] += 1
         cpu.set_reg(0, 0)
         # The platform already translates the context when calling this seam.
         # At 03E6E64A–52 R1 gets the selector and R2 the original local port.
         cpu.set_reg(1, selector)
         cpu.set_reg(2, port)
-        cpu.set_reg(14, PUMP | 1)
+        cpu.set_reg(14, site | 1)
         cpu.branch((LINK_ERROR if data is None else READY) | 1)
 
     def pull(self, selector, port, peer_out, sp):
         machine = self.machine
-        frame, saved_sp, task, route, data = self.callback
+        frame, saved_sp, task, route, data, site = self.callback
         packet_port, packet_selector, peer = route
         if data is None or (port, selector) != (packet_port, packet_selector):
             return -1
@@ -286,6 +308,6 @@ class WapUdp(DatagramTransport):
         if data:
             machine.write(machine.u32(sp), data)
         machine.write(length_out, len(data).to_bytes(4, 'little'))
-        self.callback = frame, saved_sp, task, route, None
+        self.callback = frame, saved_sp, task, route, None, site
         self.counts['pulled'] += 1
         return 0
