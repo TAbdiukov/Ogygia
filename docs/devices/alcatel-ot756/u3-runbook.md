@@ -2,24 +2,27 @@
 
 ## Start the campaign
 
-From the repository root in PowerShell, set the external firmware, retained
-F2 checkpoint and development Python. The profile defaults to
-`fixtures-ready.json` in the campaign directory above F2. Use
-`--profile` for a different location. Python 3.11 or newer is required.
+From the repository root in Command Prompt or PowerShell, run these commands
+in order. The runner uses the recorded checkpoint and firmware paths by
+default and checks that the selected Python can import the driver.
 
 ```powershell
-$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
-$env:OGYGIA_U3_CHECKPOINT = 'C:\tmp\ot756-forms-clean-20261225-143919-113\F2\loaded.ppst'
-$env:PYTHONPATH = "$PWD\.venv\Lib\site-packages"
-$env:OGYGIA_PYTHON = py -V:Astral/CPython3.14.7 -c 'import sys; print(sys.executable)'
 .\scripts\ot756_campaign\run_u3_l3.bat preflight
 .\scripts\ot756_campaign\run_u3_l3.bat smoke
 .\scripts\ot756_campaign\run_u3_l3.bat run
 ```
 
-The Python setup above uses the launcher and development packages from the
-recorded runs. On another host, set `OGYGIA_PYTHON` to its working
-development Python executable and use its installed dependencies.
+**Confirmed.** The selector tests the checkout's virtual environment and
+registered Python interpreters. It adds the checkout's installed packages
+only to a matching Python major and minor version. Set `OGYGIA_PYTHON`
+to a specific development interpreter to override selection. The minimum
+version is Python 3.11.
+
+If the external inputs are elsewhere, supply `--firmware` and
+`--checkpoint` to the first three commands, or set `OT756_FIRMWARE`
+and `OGYGIA_U3_CHECKPOINT` once. The profile defaults to
+`fixtures-ready.json` in the campaign directory above F2. Use
+`--profile` for a different location.
 
 **Confirmed.** The runner manages the receiver and driver in the same
 window. Keep that window open. It owns `127.0.0.1:9201` and writes to a
@@ -45,7 +48,7 @@ epochs. Commands accept `--total-seconds`, `--stall-seconds`,
 
 ## Stop, inspect and resume
 
-Press Ctrl-C once and wait for the checkpoint message and PowerShell
+Press Ctrl-C once and wait for the checkpoint message and terminal
 prompt. Keep the terminal open while the save completes. The driver writes
 an end archive on a cooperative stop, and a cap or stall writes
 `diagnosis.json` with the WSP state, browser queue, epoch and last 20

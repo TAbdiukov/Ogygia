@@ -762,6 +762,10 @@ def main(argv=None):
                         print('Smoke: resuming the paired handoff checkpoint in a fresh receiver.', flush=True)
                         status = run_segment(root, plan)
         return 0 if status['outcome'] == 'DELIVERED' else 1
+    except ImportError as error:
+        print(f'Error: {sys.executable} cannot import the U3 driver ({error}). '
+              'Use run_u3_l3.bat to select a compatible Python.', file=sys.stderr)
+        return 1
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f'Error: {error}', file=sys.stderr)
         return 1
