@@ -38,6 +38,13 @@ resume at post handoff. **Unknown.** U3 time per SAR group and the total
 U3 delivery time. [L3 U1 and U2 measurements](speed-ledger.md#l3-task-u-rerun) ·
 [Successful U2 elapsed time](speed-ledger.md#l3-u2-post-connect-follow-up)
 
+**Confirmed.** The live Windows smoke paused at the native POST handoff,
+restored the pair with a fresh receiver, and returned `DELIVERED` in
+1,035.143 seconds. The exact 828-byte entity and 783-byte F0 attachment
+matched, and the handset displayed the reply. This clears the smoke
+gate for starting U3 with `run`.
+[Smoke checkpoints and wire comparison](speed-ledger.md#native-u2-smoke-and-checkpoint-restore)
+
 **Confirmed in the runner.** Defaults allow six hours of active wall time
 across attempts, 30 minutes of inactivity and periodic checkpoint attempts
 every 20 minutes. Deferred Select waits are excluded from inactivity

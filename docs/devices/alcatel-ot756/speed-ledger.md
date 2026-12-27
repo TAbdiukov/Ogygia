@@ -871,3 +871,34 @@ pair exists. Archive writes finish before a cooperative stop returns.
 Guest-only end and periodic diagnostic archives remain available for
 inspection. Each attempt retains its epoch trace, and its stop and wall
 time are included in the campaign status.
+
+### Native U2 smoke and checkpoint restore
+
+**Confirmed.** The Windows runner at commit
+`7b0487d71359e1e901e801467dd1aaa894ce0566` completed `smoke` under L3.
+The run directory was `out/u3/20261228-095031-594322`. No cap was hit.
+
+| Attempt | Start → end epoch | Active wall time | Stop |
+| --- | ---: | ---: | --- |
+| 1 | 428,671 → 474,647 | 1,017.576 s | Deliberate pause after the native handoff |
+| 2 | 474,647 → 475,272 | 17.567 s | Matching POST and native reply paint |
+
+**Confirmed.** The runner restored `checkpoints/pair-0001-000000474647`
+with a fresh receiver. Both saved files matched the hashes in the pair
+manifest, and the second driver receipt named the same guest archive
+hash. The resumed trace carried the POST with TID `0x03BD` at epoch
+474,678. The total was 1,035.143 seconds, with nine outbound and four
+inbound UDP datagrams across both attempts.
+
+**Confirmed.** The final summary reports `DELIVERED`. The WTP Invoke
+carried one 923-byte WSP payload containing the 828-byte multipart
+entity. Decoding the resumed trace reproduced the staged entity and the
+783-byte `F0.XHTML` fixture byte for byte. Both SHA-256 values match the
+receiver receipt. The native frame reads `Upload received` and
+`783 bytes. SHA-256 f9544418.`. No group ACKs or retransmissions were
+observed in this single-datagram POST.
+
+**Unknown.** Native U3 factory JAR delivery, segmented traffic and
+mid-transfer resume remain unverified. The smoke validated resume at
+handoff. Repeat it with `.\scripts\ot756_campaign\run_u3_l3.bat smoke`.
+[U3 runbook](u3-runbook.md#start-the-campaign)

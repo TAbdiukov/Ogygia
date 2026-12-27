@@ -128,6 +128,11 @@ stopped the run with zero NOR operations.
 | U2. Small POST | Delivered | Confirmed | WTP TID `0x03BD`, exact 828-byte multipart entity, exact 783-byte `F0.XHTML` part, and native paint of the fixed XHTML reply. | [Live rerun from F2/loaded.ppst](speed-ledger.md#rerun-u2-from-the-loaded-form) |
 | U3. Full body | Unrun | Unknown | Factory JAR delivery, SAR group acknowledgments, retransmissions and length handling remain open. | Pending U3. |
 
+**Confirmed in the Windows smoke.** The runner restored the native
+handoff checkpoint and paired receiver state, then completed the F0
+upload with an exact entity, matching attachment and native reply paint.
+[Native smoke evidence](speed-ledger.md#native-u2-smoke-and-checkpoint-restore)
+
 **Confirmed.** Replay of the original F0 Submit reached the POST handoff
 at `0x03F11044` at epoch 465,424 and queued the method at `0x03F42286` at
 465,441. Proxy selection at `0x03F40884` returned `-1` at 465,442.
