@@ -228,6 +228,8 @@ describe the evidence needed.
 
 **Confirmed (GPRS follow-up).** The emulator established WSP and later rendered a WML deck fetched from a separate HTTP origin. Multipart upload delivery remains **Unknown**. [Browsing and upload results](bearer-adapter-results.md#live-wml-browsing)
 
+**Confirmed (Task U rerun).** U1 established WSP and matched its offline replay. U2 stopped before Submit at the form-return cap. Multipart delivery remains **Unknown**. [Task U stage results](bearer-adapter-results.md#task-u-rerun)
+
 ## 8. Reproduction and limits
 
 Use the external verified firmware, a development Python environment, and

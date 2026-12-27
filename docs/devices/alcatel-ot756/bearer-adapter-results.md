@@ -4,6 +4,10 @@
 fetched from a separate HTTP origin through the loopback gateway.
 [Live WML browsing](#live-wml-browsing)
 
+**Task U rerun — Not delivered.** U1 passed on loopback. U2 stopped before
+the native Submit action, and U3 remained unrun.
+[Current stage results](#task-u-rerun)
+
 ## Adapter and evidence boundary
 
 | Claim | Label | Evidence |
@@ -65,6 +69,50 @@ ConnectReply capability processing in the ROM.
 | The U1 build reversed the port and selector in the receive indication. | Confirmed | Open and send received selector `0` and local port `8502`. The U1 indication at `0x03ED5274` instead showed R1 `8502`, R2 `0`. At `0x03ED52E8–0x03ED52EE` the firmware takes its downstream port from the saved R2 and selector from the saved R1. The committed adapter uses R1 `0`, R2 `8502` for this case. |
 | The reversal accounts for the observed stall before ConnectReply processing. | Inferred | The passed port becomes `0` and fails the native local-port comparison at `0x03F12350–0x03F12354` against the connection opened on `8502`. The receipt shows the pull and zero hits at the ConnectReply SDU store. |
 | Whether the corrected indication completed the round trip in the original U1 run. | Unknown | The campaign stopped on that failure. The change initially passed fixture tests, and firmware validation came in the later follow-up. [Current browsing evidence](#gprs-browsing-follow-up) |
+
+## Task U rerun
+
+| Stage | Result | Label | Evidence | Resume command |
+| --- | --- | --- | --- | --- |
+| U1. Handshake | Passed | Confirmed | Native Connect, receiver ConnectReply, native Ack, and state `2` at `0x0331AB80`. The run stopped at epoch 466,146 in 21.573 s of the 60-minute wall cap. Network-free replay reached the same state and produced a byte-identical datagram trace. | [U1 and offline replay commands](speed-ledger.md#task-u-rerun-commands) |
+| U2. Small POST | Failed at the 4,096-epoch form-return cap in 159.114 s of the 90-minute wall cap | Confirmed | A native GET established WSP before Submit. WSP reached state `2`, but the original F2 form did not return at the readiness check and the final LCD showed “Идет соединение GPRS...”. Zero hits at `0x03F42792` and `0x03F15400`, zero POST receipts and no browser reply. | [U2 reproduction and saved-state continuation](speed-ledger.md#task-u-rerun-commands) |
+| U3. Full body | Unrun after U2 stopped | Unknown | Delivery of the 109,046-byte entity and the 108,981-byte factory JAR part remains unobserved. Short-body or length-mismatch events, group ACKs and retransmissions for this submission are also unobserved. | Pending U2. |
+
+**Confirmed.** U1 restored the retained F0 checkpoint after the path
+`file:/UD/HTML/F0.XHTML` had been entered and its form staged. The expected
+828-byte entity SHA-256 was
+`1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a`.
+The first datagram was a 1,179-byte WTP class 2 Invoke with TID `0x03B9`
+and leading bytes `0a03b9120110` at epoch 465,673. The receiver's 16-byte
+Result arrived at epoch 465,674. The WSP 1.0 ConnectReply returned session
+ID `1`, Server SDU Size 309,248 and Client SDU Size 1,200. The
+native Server SDU store at `0x03F13564` observed 309,248 at epoch 466,036.
+The guest sent `1803b9` at epoch 466,038. The run stopped on the state-2
+success condition. The recorded handshake carries no POST SAR traffic.
+[Trace and checkpoints](speed-ledger.md#l3-task-u-rerun)
+
+**Confirmed.** In U2 the native release at `0x03F418E0` and platform
+close at `0x03E7BCDA` ran at epoch 450,028. The saved browser view
+descriptor at `0x03392D10` changed from a seven-tag table at `0x032FE37C`
+to a one-tag table at `0x032FE7A4`. The request count at `0x03392BA8`
+and dispatch flag at `0x03396DAC` were both zero at the stopping
+checkpoint. The checked driver saves the cap phase and document
+identities in the receipt. The trial receipt used the generic
+`execution error` label for that gate timeout. Earlier native F0 Submit
+runs staged the expected entity before encountering the separate
+post-Connect wait described below.
+[Earlier F0 attempt](#gprs-browsing-follow-up)
+
+**Unknown.** Which native event will clear the connecting view while
+retaining the typed form, and whether a subsequent native Submit from
+that state produces the expected entity and displayed reply. The
+loopback receiver had no U2 entity to compare. The captured results
+do not establish a receiver-side multipart or SAR limit.
+
+**Confirmed.** The current flag-off control matched the normalized
+Task T state hash and NOR-sector hash over all 15 changed sectors.
+The 512-epoch cap stopped the run with zero NOR operations.
+[Control and hash method](speed-ledger.md#l3-task-u-rerun)
 
 ## Validation
 

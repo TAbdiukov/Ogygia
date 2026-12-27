@@ -648,3 +648,102 @@ $env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
 $output = 'C:/tmp/ot715-wml-window-compiled-' + (Get-Date -Format yyyyMMdd-HHmmss-fff)
 py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v4-tools/trace-wml-window.py --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-ready-profile/browser-idle.ppst --out $output --stage deck --seconds 36 --epochs 14000 --wap-udp-adapter 127.0.0.1:9201 --compiled
 ```
+
+## L3 Task U rerun
+
+**Confirmed.** The runs used `runtime-default`, stock NOR timing and
+the retained Task Q or F2 checkpoints. The live receiver bound to
+`127.0.0.1:9201` with SAR group size 3 and Server SDU Size 309,248.
+The adapter receipts report elapsed time before writing the end archive.
+Every run retained `end.ppst` and `end-profile.json`.
+
+| Directory under `C:/tmp` | Start → stop epoch | Caps | Actual stop and wall | NOR operations |
+| --- | ---: | --- | --- | ---: |
+| `ot756-u-rerun-control` | 466,839 → 467,381 | 120 s and 512 post-handoff epochs | Epoch cap, 18.362 s run, 18.859 s with checkpoint | 0 |
+| `ot756-u-rerun-u1` | 465,394 → 466,146 | 3,600 s, with a first-datagram gate at 512 epochs | Native state 2 and accepted Server SDU, 21.573 s | 0 |
+| `ot756-u-rerun-u1-replay` | 465,394 → 466,146 | 120 s, with a first-datagram gate at 512 epochs | Same state and native SDU store, 26.246 s | 0 |
+| `ot756-u-rerun-u2` | 449,039 → 454,017 | 5,400 s, with a 4,096-epoch limit for each preparation phase and 8,192 epochs after POST handoff | The form-return phase reached 4,096 epochs before Submit, 159.114 s | 3,611 |
+
+**Confirmed.** The flag-off control reached the handoff at 466,869.
+Its normalized state SHA-256 was
+`c81ee8afc542eb651e266e52ee2e8f8d51911b71506adf53269c30959e49d104`.
+The SHA-256 across the 15 changed NOR sectors was
+`2e46b84e6cb76b8af42d7d96ef4131ead111e47048ea2a52bac514bea5fa544f`.
+Both hashes matched the retained Task T archive and the earlier flag-off
+control. [Hash procedure](#l3-task-u-flag-off-control)
+
+**Confirmed.** The U1 live and replay `wap-udp.jsonl` files both have
+SHA-256 `af3a5d122207dfe57169c2aa24ba06c8c154a941a2b755c5afdadec79b42e4c1`.
+The U1 end archive SHA-256 is
+`bf1db44e171081003ae8682144e3ffe56e9c1d49fcc114824e7e09050f4ddd01`.
+The U2 end archive SHA-256 is
+`e21a2504ac118df55bdf6d0a3f9519680a8ec6263541d09ca53e53fcd31dec79`.
+The two live runs have receiver logs and datagram dumps in their
+sibling `-receiver` directories. U2 reached state 2 at epoch 449,921,
+then reached the form-return gate at 454,017 with no POST. U3 was left
+unrun. [Stage results](bearer-adapter-results.md#task-u-rerun)
+
+### Task U rerun commands
+
+Set the external firmware and use fresh output directories. The F0
+staged checkpoint and retained form checkpoints have their own profiles.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+$f0 = 'C:/tmp/ot756-gprs-f0-live'
+$campaign = 'C:/tmp/ot756-forms-clean-20261225-143919-113'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-q/handoff.ppst --profile C:/tmp/ot756-task-q/handoff-profile.json --out C:/tmp/ot756-u-rerun-control-repeat --epochs 512 --seconds 120
+```
+
+For U1 and U2, start the following receiver in a separate terminal.
+Restart the receiver between stages with a fresh output directory.
+Use that same directory for U2's `--receiver-output`.
+
+```powershell
+py -V:Astral/CPython3.14.7 -u scripts/wap_reference_receiver.py --bind 127.0.0.1 --port 9201 --group-size 3 --server-sdu-size 309248 --output C:/tmp/ot756-u-rerun-u2-receiver-repeat --hex-dumps
+```
+
+```powershell
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$f0/staged.ppst" --profile "$f0/end-profile.json" --out C:/tmp/ot756-u-rerun-u1-repeat --seconds 3600 --resume-after-handoff --wap-udp-adapter 127.0.0.1:9201
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$f0/staged.ppst" --profile "$f0/end-profile.json" --out C:/tmp/ot756-u-rerun-u1-replay-repeat --seconds 120 --resume-after-handoff --wap-udp-replay C:/tmp/ot756-u-rerun-u1/wap-udp.jsonl
+```
+
+For U2, the expected reply is the Task S receiver's fixed XHTML page for
+the retained staged entity. The synthetic receipt below is only an input
+to the paint comparison. Its output directory is separate from the live
+receiver.
+
+```powershell
+$fixture = 'C:/tmp/ot756-u-rerun-fixtures-repeat'
+$env:OT756_U_F0_STAGED_ENTITY = "$f0/staged-entity.bin"
+$env:OT756_U_REPLY_FIXTURE = $fixture
+@'
+from os import environ
+from pathlib import Path
+from wap_reference_receiver import Receiver, Session, WAP_FORM
+
+root = Path(environ['OT756_U_REPLY_FIXTURE'])
+body = Path(environ['OT756_U_F0_STAGED_ENTITY']).read_bytes()
+page = Receiver(root / 'expected-f0').save_post(
+    ('127.0.0.1', 0), 1, Session(1, 309248, 1200, 0),
+    'http://origin.test/upload', WAP_FORM, b'', body)
+(root / 'f0-reply.xhtml').write_bytes(page)
+'@ | py -V:Astral/CPython3.14.7 -
+$f0Digest = (Get-FileHash -LiteralPath fixtures/openwave-forms/F0.XHTML -Algorithm SHA256).Hash.ToLowerInvariant()
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$campaign/F2/path-confirmed.ppst" --profile "$campaign/fixtures-ready.json" --out C:/tmp/ot756-u-rerun-u2-repeat --seconds 5400 --observation-epochs 8192 --warm-post-session --staged-sha256 1449b2a623f5958a0fad34756e5130b7f8e980c231ddc07e26b743ac0bb74a1a --part-sha256 $f0Digest --expect-document "$fixture/f0-reply.xhtml" --receiver-output C:/tmp/ot756-u-rerun-u2-receiver-repeat --wap-udp-adapter 127.0.0.1:9201
+```
+
+Use the following commands for passive observations from the saved end
+checkpoints. To repeat a live session, start from the earlier archive
+used in the stage command. The receiver's session is outside the guest
+archive and past ingress epochs are skipped on replay.
+
+```powershell
+$run = 'C:/tmp/ot756-u-rerun-control'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --epochs 512 --seconds 120 --resume-after-handoff
+
+# Select ot756-u-rerun-u1, ot756-u-rerun-u1-replay, or ot756-u-rerun-u2.
+$run = 'C:/tmp/ot756-u-rerun-u2'
+py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --seconds 120 --observation-epochs 512 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
+```

@@ -11,11 +11,12 @@ from urllib.parse import urlsplit
 
 from unicorn import UC_HOOK_CODE
 
+from audit_ot756_provider_receive import TimeLimit
 from ot756 import wap_udp
 from ot756_campaign.openwave_body_copy import POST_RETURN
 from ot756_campaign.openwave_forms import Budget, BudgetLimit, FormRun, HUB, UPLOAD_URL, l3_profile, new_row, restored
 from ot756_campaign.openwave_forms_jar import controls
-from ot756_campaign.openwave_hub import request_hub
+from ot756_campaign.openwave_hub import dispatch_idle, request_hub
 from phoneemu.savestates import save_state
 
 
@@ -38,10 +39,12 @@ SITES = {
 }
 ESTABLISHED = 'ConnectReply store and WSP state 2 observed'
 DELIVERED = 'matching POST received and native WSP method Reply observed'
+POST_RENDERED = 'matching POST received and native browser painted the exact receiver reply'
 GET_REPLIED = 'native WSP reply to the GET observed'
 GET_RENDERED = 'native browser painted the matching GET document'
 GET_URL = 'http://origin.test/upload'
 GET_SESSION_EPOCHS = 1024
+WARM_PHASE_EPOCHS = 4096
 
 
 def received_post(directory, before, staged_sha256, part_sha256):
@@ -66,6 +69,42 @@ def queue_get(session, requests):
     session.row.pop('hub_request', None)
     request_hub(session)
     requests.append(session.row['hub_request'])
+
+
+def warm_post_session(session, probe):
+    """Use the native GET route to establish WSP before pressing Submit."""
+    document = session.browser_document()
+    if document is None:
+        raise ValueError('The warm POST needs the foreground F2 form')
+    probe['original_document'] = document
+    row = session.row
+    url = row['url']
+    requests = []
+    row.update(case=HUB, url=GET_URL)
+    try:
+        queue_get(session, requests)
+    finally:
+        row.update(case='F2', url=url)
+    machine = session.m
+    probe['request'] = requests[0]
+    try:
+        probe['phase'] = 'warm GET WSP state 2'
+        established = session.wait(probe['phase'],
+                                   lambda: machine.quanta if machine.read(0x0331AB80, 1) == b'\x02' else None,
+                                   epochs=WARM_PHASE_EPOCHS)
+        probe.update(established_epoch=established, phase='warm GET return to the original form')
+        session.wait(probe['phase'],
+                     lambda: (machine.quanta - established >= GET_SESSION_EPOCHS
+                              and session.browser_document() == document
+                              and dispatch_idle(session.browser_schedule())), sample=16, epochs=WARM_PHASE_EPOCHS)
+    except BudgetLimit:
+        raise
+    except TimeLimit:
+        return f'{WARM_PHASE_EPOCHS} observation epoch cap: {probe["phase"]}'
+    finally:
+        probe['active_document'] = session.browser_document()
+    probe.update(before_submit_epoch=machine.quanta, form=session.saved_frame('before-warm-submit'))
+    return None
 
 
 class Submission:
@@ -137,18 +176,24 @@ def run(machine, work, args, budget, receipt, adapter):
         elif args.resume_after_handoff:
             observation_epoch = machine.quanta
         else:
+            if args.warm_post_session:
+                if stop := warm_post_session(session, receipt.setdefault('warmup', {})):
+                    return stop
+                reply_epoch = None
             _, button = controls(session)
             session.submit(button['index'], probe)
             if submission.epoch is None:
                 return 'native Submit returned before the POST handoff'
             body = (args.out / 'staged-entity.bin').read_bytes()
             if sha256(body).hexdigest() != args.staged_sha256:
-                return 'staged entity differs from the F0 comparison'
+                return 'staged entity differs from the expected multipart entity'
             observation_epoch = submission.epoch
         receipt['observation_epoch'] = observation_epoch
         while True:
             if not adapter.counts['sent'] and machine.quanta - observation_epoch >= 512:
                 return '512 observation epochs without a platform datagram'
+            if args.observation_epochs is not None and machine.quanta - observation_epoch >= args.observation_epochs:
+                return f'{args.observation_epochs} post-handoff observation epoch cap'
             if adapter.callback is None:
                 if args.get_url:
                     if reply_epoch is not None:
@@ -169,10 +214,15 @@ def run(machine, work, args, budget, receipt, adapter):
                     if hits['ConnectReply SDU store'] and machine.read(0x0331AB80, 1) == b'\x02':
                         return ESTABLISHED
                 elif reply_epoch is not None and machine.quanta - reply_epoch >= 512:
-                    post = received_post(args.receiver_output, prior_posts, args.staged_sha256, args.part_sha256)
+                    post = receipt.get('received_post')
+                    if post is None:
+                        post = received_post(args.receiver_output, prior_posts, args.staged_sha256, args.part_sha256)
                     if post:
                         receipt['received_post'] = post
-                        return DELIVERED
+                        if args.expect_document is None:
+                            return DELIVERED
+                        if row.get('matched_browser_paint'):
+                            return POST_RENDERED
             session.step('WDP observation')
     finally:
         for hook in hooks:
@@ -194,7 +244,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--firmware', type=Path, required=True)
     parser.add_argument('--checkpoint', type=Path, required=True,
-                        help='F2/path-confirmed.ppst with the F0 path already entered')
+                        help='For a fresh POST, an F2 checkpoint with the file path already entered')
     parser.add_argument('--profile', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--seconds', type=int, default=3600)
@@ -203,17 +253,22 @@ def main():
                         help='Observe through POST and compare the receiver output directory')
     parser.add_argument('--part-sha256', help='Also require an exact saved file part')
     parser.add_argument('--expect-document', type=Path,
-                        help='For GET, require a native paint matched to these exact source bytes')
+                        help='Require a native paint matched to these exact GET or POST reply bytes')
+    parser.add_argument('--observation-epochs', type=int, help='Optional cap after handoff or GET queue')
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--resume-after-handoff', action='store_true',
                        help='Observe from a staged or post-handoff checkpoint without submitting again')
     start.add_argument('--get-fixture', action='store_true',
                        help='Queue a native GET for http://origin.test/upload from a loaded browser checkpoint')
     start.add_argument('--get-url', help='Queue a native GET for an HTTP(S) URL from a loaded browser checkpoint')
+    start.add_argument('--warm-post-session', action='store_true',
+                       help='Establish WSP with one native GET before submitting the F2 form')
     wap_udp.add_arguments(parser)
     args = parser.parse_args()
-    if not wap_udp.enabled(args) or not 0 < args.seconds <= 3600:
-        parser.error('Supply a WDP mode and a wall cap of 1 through 3600 seconds')
+    if not wap_udp.enabled(args) or not 0 < args.seconds <= 10800:
+        parser.error('Supply a WDP mode and a wall cap of 1 through 10800 seconds')
+    if args.observation_epochs is not None and args.observation_epochs <= 0:
+        parser.error('--observation-epochs must be positive')
     if args.get_fixture:
         args.get_url = GET_URL
     if args.get_url is not None:
@@ -230,8 +285,10 @@ def main():
             parser.error('POST comparison options cannot be combined with a GET')
     if args.part_sha256 is not None and args.receiver_output is None:
         parser.error('--part-sha256 requires --receiver-output')
-    if args.expect_document is not None and args.get_url is None:
-        parser.error('--expect-document requires a GET')
+    if args.expect_document is not None and args.get_url is None and args.receiver_output is None:
+        parser.error('--expect-document requires a GET or a POST comparison')
+    if args.warm_post_session and args.receiver_output is None:
+        parser.error('--warm-post-session requires --receiver-output')
     if ((not (args.resume_after_handoff or args.get_url) or args.receiver_output is not None)
             and args.staged_sha256 is None):
         parser.error('Supply --staged-sha256 for a fresh submission or POST comparison')
@@ -263,7 +320,7 @@ def main():
                     adapter.close()
                     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2)+'\n', encoding='utf-8')
                     print(json.dumps({key: receipt[key] for key in ('stop', 'end_epoch', 'adapter')}), flush=True)
-    return 0 if reason in (ESTABLISHED, DELIVERED, GET_REPLIED, GET_RENDERED) else 1
+    return 0 if reason in (ESTABLISHED, DELIVERED, POST_RENDERED, GET_REPLIED, GET_RENDERED) else 1
 
 
 if __name__ == '__main__':
