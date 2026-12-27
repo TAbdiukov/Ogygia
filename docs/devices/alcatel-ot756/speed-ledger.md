@@ -398,13 +398,14 @@ helper when retaining another run.
 
 ### V4 readiness gate
 
-**Confirmed.** V4 was skipped because V2b records **V4 readiness: NOT READY**.
+**Confirmed.** The earlier V4 attempt was skipped under the
+**V4 readiness: NOT READY** verdict at `629fea1d`.
 V1 supplied neither a browser-idle checkpoint nor measured stage costs, and
 the guest notification context remains unverified. W1 through W4 and both
 flag-off controls were skipped. No wall or epoch cap fired. Measurements,
 end checkpoints and resume commands are unavailable for this entry.
 [V4 stage results](../alcatel-ot715/wap-transport-results.md#stages) ·
-[V2b verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
+[Current verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
 
 ### V1b cold reset and browser attempt
 
@@ -475,6 +476,78 @@ py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v1b-tools/run.py --firmware $env:OT71
 **Confirmed.** The retained driver's SHA-256 is
 `fff1b548b0d3535a152db3612630345087915afbd85a605bbc23ddb844cc602e`.
 All 13 boot-observer tests passed. The browser-idle cost, reserved-URL
-wait cost and guest notification context remain **Unknown**. V4 remains
-gated. [V1b findings](../alcatel-ot715/wap-transport-recon.md#speed-baseline) ·
-[V2b verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
+wait cost and guest notification context were **Unknown** at the
+V1b endpoint. [V1b findings](../alcatel-ot715/wap-transport-recon.md#speed-baseline) ·
+[Later preflight](#v4-readiness-preflight)
+
+### V4 readiness preflight
+
+**Confirmed.** All runs restored an existing checkpoint with the V1b
+firmware and deterministic policy. The native `loopback` profile
+selected GPRS and used `127.0.0.1` with homepage
+`http://origin.test/`. The idle LCD read `GPRS暂时无效` (GPRS
+temporarily unavailable). After restore, Right opened the browser
+menu and the native address editor accepted the reserved URL.
+
+| Artifact directory under `C:/tmp` | Start → end quantum | Wall | Wall and quantum caps | Stop and end checkpoint | Label |
+| --- | ---: | ---: | --- | --- | --- |
+| `ot715-ready-probe01` | 127,152 → 134,907 | 166.362 s | 240 s, 40,000 | Operator stop after declining stock GSM fallback, `end.ppst` | Confirmed |
+| `ot715-ready-profile` | 134,907 → 155,330 | 275.066 s | 420 s, 40,000 | Operator stop in browser EnterAddress, `end.ppst`. Earlier idle archive retained. | Confirmed |
+| `ot715-ready-natural` | 130,276 → 131,088 | 4.774 s | 120 s, 4,096 | Stock reserved-URL attempt reached fallback, `end.ppst` | Confirmed |
+| `ot715-ready-context` | 130,276 → 131,088 | 4.802 s | 120 s, 4,096 | Original-profile probe stopped at an unbound peer, `diagnostic-end.ppst` | Confirmed |
+| `ot715-ready-loopback-natural` | 153,120 → 156,912 | 8.136 s | 120 s, 8,000 | First OK opened the address action menu, `end.ppst` | Confirmed |
+| `ot715-ready-loopback-submit` | 153,120 → 157,184 | 9.037 s | 120 s, 8,000 | Second OK submitted the URL and reached the offline page, `end.ppst` | Confirmed |
+| `ot715-ready-loopback-context` | 153,120 → 157,184 | 10.120 s | 120 s, 8,000 | Original pull returned the fixture peer and three bytes, `diagnostic-end.ppst` | Confirmed |
+| `ot715-ready-loopback-status` | 153,120 → 156,679 | 8.318 s | 120 s, 8,000 | Synthetic ready reached the Connect entry, `diagnostic-end.ppst` | Confirmed |
+| `ot715-ready-connecting` | 153,120 → 156,512 | 10.793 s | 120 s, 8,000 | Matching `0%` wait frame, `connecting.ppst` | Confirmed |
+
+**Confirmed.** No cap fired. In `ot715-ready-loopback-submit/receipt.json`
+the restore took 1.026 s. The restored frame was captured at 1.039 s,
+the final OK contact began at 7.014 s, the wait branch ran at 7.249 s,
+and the `0%` frame was captured at 7.514 s. There were zero NOR
+programs. Submit to the wait branch took 0.235 s. Submit to the
+corresponding frame took 0.501 s.
+
+| Clean archive under `C:/tmp` | Quantum | SHA-256 | Label |
+| --- | ---: | --- | --- |
+| `ot715-ready-profile/browser-idle.ppst` | 153,120 | `190758f3f8fca2d82735cfd6312191eeb72deac871206dbba5e70b78962d33bf` | Confirmed |
+| `ot715-ready-loopback-submit/address-entry.ppst` | 156,098 | `02bd8844ebe92e416017f1542f88c0dd19defb90e8aa4e5a3271e15abff6c3c7` | Confirmed |
+| `ot715-ready-connecting/connecting.ppst` | 156,512 | `abfe111b2759c35187761e9d72a62251ba9595d33189981579ba876be8919d98` | Confirmed |
+
+**Confirmed.** The restored idle LCD is
+`ot715-ready-loopback-submit/001-restored-browser-idle.png`
+(packed LCD SHA-256
+`3aca45fcb2a0ba093d9b207abc3c26de13a737b1fea48048895367a06e757b4e`).
+The wait LCD is `ot715-ready-loopback-submit/018-native-frame.png`
+(packed LCD SHA-256
+`c117244aba7ad102b4266dbede737f6e47387cad99125df2c85fc331f2c59106`).
+The isolated context probes used no host sockets.
+[Context and readiness](../alcatel-ot715/wap-bearer-boundary.md#readiness-preflight)
+
+#### Preflight resume commands
+
+**Confirmed.** This command repeats the wait capture. Use
+`--context-probe` or `--ready-probe` in place of `--stop-at-wait`
+to repeat the corresponding diagnostic from the same clean archive.
+Choose a new output directory for each invocation.
+
+```powershell
+$env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-readiness-tools/verify-preflight.py --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-ready-profile/browser-idle.ppst --out C:/tmp/ot715-ready-connecting-repeat --seconds 120 --epochs 8000 --from-idle --stop-at-wait
+```
+
+**Inferred.** For a bounded continuation from a clean endpoint in the
+stage table, set `$endpoint` to that archive. The driver captures
+the restored screen and accepts physical key or bounded advance
+commands. Use the clean idle archive when repeating a synthetic test.
+
+```powershell
+$endpoint = 'C:/tmp/ot715-ready-connecting/connecting.ppst'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v1b-tools/run.py --firmware $env:OT715_FIRMWARE --checkpoint $endpoint --out C:/tmp/ot715-ready-continue --seconds 120 --epochs 8000
+```
+
+**Confirmed.** The retained preflight driver SHA-256 is
+`3b2e1c0795f636d46af7c96389778e4cd364ee67ffda3c70d76da0732b521997`.
+V4 delivery and the OT-756 flag-off control remain unrun. The latter
+is due with the shared adapter change.

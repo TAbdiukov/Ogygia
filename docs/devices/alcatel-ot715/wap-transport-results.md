@@ -2,12 +2,14 @@
 
 ## Readiness gate
 
-**Confirmed. Not delivered.** V4 stopped at pre-flight. V2b records
-**Boundary feasibility: PASS** and **V4 readiness: NOT READY**. The V1
-browser-idle checkpoint and timing baseline are missing, and the OT-715
-guest context for receive and status notifications still needs verification.
-The GO requirement blocked implementation and execution.
-[V2b verdict](wap-bearer-boundary.md#verdict) · [V1 open items](wap-transport-recon.md#open-items)
+**Confirmed. Not delivered.** The earlier V4 attempt stopped at pre-flight.
+At `629fea1d`, V2b recorded **Boundary feasibility: PASS** and
+**V4 readiness: NOT READY**. The browser-idle checkpoint, measured stages
+and notification contexts were still open at that point. This remains
+the record of that skipped attempt. The follow-up completed the readiness
+checks before a new delivery run.
+[Current readiness verdict](wap-bearer-boundary.md#verdict) ·
+[V1 readiness follow-up](wap-transport-recon.md#v1-readiness-follow-up)
 
 ## Stages
 

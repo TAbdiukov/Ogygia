@@ -86,7 +86,8 @@ The separator and browser name are at `0x03ECE253`.
 | --- | --- | --- |
 | Wait and bearer request | `0x03E84B0E` queues browser event `(0x53, 2, 0)` through `0x03E7A916`. The open path is `0x03E88010 → 0x03EB6050 → 0x03E622F2`. The data status at `0x03E6219E–0x03E621B2` uses an availability word and a ready-state byte. | Confirmed |
 | Session and method entry points | Browser session start at `0x03E87152` calls `0x03EBAAE4`. The WSP method path tests the session state at `0x03EBAD6E` and passes the packet to WTP at `0x03EBAD8C → 0x03EC14F2`. | Confirmed |
-| Connecting label and staged request | The localized wait label, displayed transition and the staging state for `http://origin.test/` remain open. | Unknown |
+| Connecting LCD | The readiness follow-up displayed `0%` after reserved-URL confirmation and the GPRS unavailable screen when the stock bearer failed. [V1 readiness follow-up](#v1-readiness-follow-up) | Confirmed |
+| Staged request | The stock path reached bearer open. A captured WSP Connect datagram, negotiated session and staged method request remain open. | Unknown |
 
 ## Speed baseline
 
@@ -108,9 +109,32 @@ during this attempt. [Earlier route](ot715-direct-typing.md#reproduction-and-val
 | Cap and checkpoint | The **900 s wall cap** stopped the run at quantum **127,152**. `end.ppst` preserves the observed Home endpoint with Openwave initialized. The 250,000-quantum cap did not fire. | Confirmed |
 
 **Confirmed.** The reserved URL was not submitted, so Part C remains
-unrun. This run supplied a Home baseline and a diagnostic checkpoint. The
-ledger records the archive hash, exact stop and resume command.
+unrun in V1b. That run supplied a Home baseline and a diagnostic
+checkpoint. The ledger records the archive hash, exact stop and resume
+command.
 [OT-715 V1b ledger](../alcatel-ot756/speed-ledger.md#v1b-cold-reset-and-browser-attempt)
+
+## V1 readiness follow-up
+
+**Confirmed.** Waiting for each native menu transition after restoring
+V1b Home exposed Internet → EnterAddress. The initial configuration list
+had one checked profile named `CMCC`. The original profile reached the
+GPRS fallback prompt when the reserved URL was submitted. A new native
+fixture profile with homepage `http://origin.test/`, IP
+`127.0.0.1` and channel GPRS led to a foreground browser page that
+read `GPRS暂时无效` (GPRS temporarily unavailable). The browser's
+Right menu opened its own EnterAddress editor from that offline idle page.
+
+**Confirmed.** The endpoint was saved as `browser-idle.ppst` at quantum
+153,120 and restored with the same LCD frame. Using Right, Down three
+times and OK reached the native browser editor. Submission of the
+reserved address takes two OK presses after typing. The first opens
+actions, and the second confirms the selected OK. The stock run
+reached `0x03E84B08` and painted `0%` before returning to the offline
+page. It did not reach the WSP Connect entry. The readiness diagnostics
+separately verified the correct task and stack context for status and
+receive. [V4 readiness evidence](wap-bearer-boundary.md#readiness-preflight) ·
+[Checkpoints and measured costs](../alcatel-ot756/speed-ledger.md#v4-readiness-preflight)
 
 ## Header assumptions
 
@@ -131,11 +155,9 @@ properties.
 | The traced form stages a local `file:` URI into a multipart entity. | The traced `file:` entry rejects the request before a read. [File-input support](#file-input-support) | Confirmed |
 | F2 uses a native file widget. | Native file-input or other attachment support remains open. [File-input support](#file-input-support) | Unknown |
 | The traced factory proxy record sets UDP 9201 and forced SAR with group size 3. | The WDP record layout is decoded. Its factory values and profile-wide SAR settings remain open. [Profile records](#profile-records) | Unknown |
-| The known bearer handoff stages a POST. | The WSP session and method entry points are identified. A reserved-URL handoff, LCD wait label and staged request remain open. [Handoff](#handoff) | Unknown |
-| The speed ledger records capped, checkpointed runs. | V1b measured boot, throughput and observed NOR completion; the browser-idle stage has a separate criterion. [Speed baseline](#speed-baseline) | Confirmed |
+| The known bearer handoff stages a POST. | The reserved URL reached the WDP open and `0%` wait. The stock run did not send WSP Connect. A live staged WSP request remains open. [V1 readiness follow-up](#v1-readiness-follow-up) | Confirmed |
+| The speed ledger records capped, checkpointed runs. | V1b measured boot, throughput and NOR completion. The follow-up verified the browser-idle restore and measured the path from the restored archive to the wait frame. [Speed baseline](#speed-baseline) | Confirmed |
 
-**Inferred.** V4 stays gated under the V2b readiness criteria. The browser
-checkpoint criterion and actual browser-to-wait cost require a visible
-browser and the reserved-address navigation. The correct guest receive and
-status notification context still needs its own evidence.
-[V2b verdict](wap-bearer-boundary.md#verdict)
+**Unknown.** Factory gateway address, port, APN and file-attach support
+remain open. The reserved-page session and delivery checks belong to V4.
+[Current readiness verdict](wap-bearer-boundary.md#verdict)

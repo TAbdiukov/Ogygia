@@ -42,7 +42,7 @@ roles in its own firmware. [OT-756 calls and events](../alcatel-ot756/bearer-ada
 | What makes GPRS available and ready? | `0x03E6219E–0x03E621B2` reports available from `u32[0x030BEF74]`. It writes ready = 1 only with available = 1 and `u8[0x030BEFBD]` equal to 2 or 4. Actual send at `0x03E621E0–0x03E621E6` requires state 2. If availability changes, `0x03E56698–0x03E566B8` updates the word and requests browser event `0x11` or sets the deferred notification byte. | Confirmed |
 | Which endpoints and context matter? | The data send reads the selected peer descriptor and bound socket. Openwave puts its WDP connection at browser object `+0x60` at `0x03E87BD8`. `0x03EB6050` reads its bearer and port, and `0x03EB60E0` matches inbound port and peer. Receiver placement must preserve the guest tuple while using the configured host loopback endpoint. | Inferred |
 | What should qualify as leaving the transport wait? | Require a selected class 1 descriptor, a native WDP connection with a peer and local port, and readiness visible to the browser through `0x11` and the two status outputs. For a session, require the guest to reach the ConnectReply state-2 store at `0x03EBB440`. These follow from `0x03EB6050`, `0x03E841C8`, the send gate, and the WSP transition. | Inferred |
-| What shows on the LCD? | `0x03E84B08–0x03E84B1A` queues browser event `(0x53, 2, 0)` and proceeds to acquire the bearer. Its localized text and the event that clears the visible wait are unknown. No claim is made about the stock profile for `origin.test`. | Unknown |
+| What shows on the LCD? | `0x03E84B08–0x03E84B1A` queues browser event `(0x53, 2, 0)`. The stock reserved-URL attempt displayed `0%` and then a GPRS fallback prompt. With the GPRS-only fixture profile it displayed `0%` and then the offline error page. The successful-session clear transition is open. | Confirmed |
 
 ## V2.3 Adapter placement
 
@@ -72,7 +72,7 @@ roles in its own firmware. [OT-756 calls and events](../alcatel-ot756/bearer-ada
 | Epoch boundary | OT-756 polls after advancing the positive device epoch in `_advance_epoch`. Guest delivery occurs later in `pump`, with an OT-756 WAP task and register check. [OT-756 machine source](../../../src/ot756/machine.py) | Confirmed |
 | Smallest shared change | Extract the endpoint, socket, trace and replay routines into a `phoneemu` host transport that receives the epoch explicitly and returns ingress bytes or a receive error. Keep the model's call-site guard, guest route, pending callback and cleanup in its adapter. Reuse the host poll/replay convention after an OT-715 positive epoch and deliver only at a verified guest execution point. OT-756 can keep its current constructor, flags, cutoff semantics, and scheduler order while forwarding host I/O to the extracted code. | Inferred |
 | OT-715 glue | Key selection on the verified image, bearer class and native caller. Translate the two status words and state notification, preserve each packet's guest peer and local port, bound the pull by the 32-bit capacity and write the original descriptor shape. Handle close by clearing that session's queued data. This follows from `0x03E62164`, `0x03E621BC`, `0x03E6221E`, `0x03E6232C`, and `0x03E5ACF6`. | Inferred |
-| Runtime contract still needed | The safe OT-715 task entry for this virtual receive/notification, the open-to-ready event order for the target profile, and the result of a native Connect round trip through this glue remain unknown. | Unknown |
+| Runtime contract | The readiness preflight exercised both notification contexts and observed open, ready status and Connect-entry order for the fixture profile. Host enqueue and wake behavior and the native Connect round trip through the adapter remain open. [Readiness preflight](#readiness-preflight) | Confirmed |
 
 ### OT-756 regression for the extraction
 
@@ -107,19 +107,17 @@ core to cover the enabled path. No extraction is part of V2.
 
 | Stage | Planned stop and checkpoint | Cost and cap | Label |
 | --- | --- | --- | --- |
-| Restore V1 browser idle | Restore the verified OT-715 archive with its matching firmware hash, SIM, NVRAM and timing policy. Verify the native browser frame. | No V1 archive or OT-715 stage timing was produced. Expected cost and numeric cap are unknown. | Unknown |
-| Enter and confirm the URL | Use headless native key press/release to open the browser's Right → EnterAddress editor, fill `http://origin.test/`, and affirm the native action. Capture the editor or request checkpoint. The earlier OT-715 editor evidence provides a route to test. | Once measured, cap at three times restore-to-confirm cost within the 4 h wall budget. | Inferred |
-| Reach the connecting wait | Continue from the latest checkpoint. Observe status/open, `0x03E84B0E`, frame text and the native Connect entry at `0x03E87152` if reached. Capture the endpoint and receipt before continuing to any adapter experiment. | Once measured, cap at three times confirm-to-wait cost within the remaining 4 h. | Inferred |
-| Session round trip | Resume with the explicit loopback fixture after the wait checkpoint. Require guest WTP Invoke with WSP Connect, receiver ConnectReply, native WSP state 2 and guest Ack. Checkpoint on the milestone or cap and record the resume command and actual stop. | No OT-715 round-trip cost is measured. Apply the same three-times rule after a measurement and keep the total at or below 4 h. | Unknown |
+| Restore V1 browser idle | Restore the matching firmware, SIM, NOR and deterministic timing policy from the validated offline browser archive. | Confirmed measurement 1.026 s. Initial cap 4 s. | Inferred |
+| Enter and confirm the URL | Open the native browser menu with Right, move Down three times, open EnterAddress and append `origin.test/` to the native `http://` prefix. Press OK to open actions and OK again to submit. Verify the LCD and retain the editor archive. | Confirmed measurement 5.974 s between restored LCD capture and Submit. Initial cap 18 s. | Inferred |
+| Reach the connecting wait | Observe the wait event at `0x03E84B0E`, the WDP open and the `0%` paint. Use the pre-submit archive for a run that needs to observe the first open with the adapter enabled. | Confirmed measurements 0.235 s to the wait branch and 0.501 s to the first `0%` frame from Submit. Initial cap 2 s. | Inferred |
+| Session round trip | Start from the browser-idle or pre-submit archive with the explicit loopback fixture. Require WTP Invoke with WSP Connect, receiver ConnectReply, native WSP state 2 and guest Ack. Checkpoint on milestone or cap. | Time to a real fixture round trip is Unknown. The synthetic readiness check reached only the Connect entry. Measure the exchange during W1. | Unknown |
 
-**Inferred planning only.** Under the shared header's allowance, use about
-114 ms per NOR operation and 13 epochs/s as interim cost estimates derived
-from the OT-756 figures. The OT-715 epoch and operation counts for these stages
-are unknown, so those rates cannot supply numerical V4 caps. Enforce
-`min(3 × measured stage wall time, remaining wall budget)` and a 4 h total
-hard cap once the measurements exist. Use a new artifact directory and retain
-the checkpoint and exact resume command at each boundary.
-[Native EnterAddress evidence](ot715-direct-typing.md#browser-enteraddress-toolkit)
+**Inferred planning.** The first three caps round up three times the
+measured OT-715 stage costs and give 24 s through the initial wait.
+Apply the 4 h hard cap. Keep the W1 exchange measurement separate from
+the stock wait. Record the cap, end checkpoint and resume command for each
+V4 stage. [Measured preflight](#readiness-preflight) ·
+[OT-715 speed ledger](../alcatel-ot756/speed-ledger.md#v4-readiness-preflight)
 
 ## V2b Evidence needed
 
@@ -128,8 +126,8 @@ condition at `ff1d9d25`.
 
 > A runnable V4 requires the missing V1 browser checkpoint and timing baseline, and a verified way to deliver OT-715 status and receive notifications on the correct guest context.
 
-The table covers all seven original **Unknown** rows and the separate timing
-blocker. **Inferred planning only.** Static allowances below assume one ROM
+The table records the seven original **Unknown** rows and the separate timing
+blocker as assessed in V2b. **Inferred planning only.** Static allowances below assume one ROM
 image, the existing disassembly tooling and the addressed entry points in
 V2. They require zero guest epochs. At the interim 13 epochs/s and 114 ms
 per NOR operation, a 512-epoch window with no NOR work would take about
@@ -196,8 +194,46 @@ OT-756 regression and the optional OT-715 emulator run were skipped.
 and the notification call sites against the external ROM. V2b ran zero
 emulator sessions.
 
+## Readiness preflight
+
+**Confirmed.** The paced menu run restored the V1b Home archive and
+observed the Internet carousel, the native address editor, bearer open
+and connecting wait for `http://origin.test/`. With the original profile,
+the LCD then read `GPRS暂时无效。是否切换到WAP/GSM?` (GPRS temporarily
+unavailable. Switch to WAP/GSM?). The later loopback-profile run used
+native settings to set homepage `http://origin.test/`, gateway address
+`127.0.0.1` and channel GPRS. Activation led to a settled foreground
+browser page reading `GPRS暂时无效`. Right opened the browser's own
+menu, and a separate restore reproduced that LCD frame and reached the
+browser toolkit address editor. The receiver port 9201 is the V3
+fixture setting. [Checkpoints and timing](../alcatel-ot756/speed-ledger.md#v4-readiness-preflight)
+
+| Blocker | Evidence | Label |
+| --- | --- | --- |
+| Browser checkpoint | The verified offline browser archive is `browser-idle.ppst` at quantum 153,120. The independent continuation used the foreground browser menu and saved a native editor checkpoint with the exact reserved URL. | Confirmed |
+| Stage sizing | The restore, input and Submit-to-wait measurements are in V2.6. The wait probe captured the native `0%` screen, and the stock continuation returned to the unavailable page. | Confirmed |
+| Status and ready ordering | On the stock queued `0x11` event the worker drained at `0x03E7AA46 → 0x03E7AB3C` and queried GPRS index 0 at `0x03E62164`. In the disposable ready probe, native open came at quantum 156,488, status refresh at 156,650 and the Connect entry at 156,679. The fixture changed the two native output words from `[1, 0]` to `[1, 1]` at `0x03EB616C`, then stopped at `0x03E87152` before executing that instruction. The task was TCB `0x17A0`, with status SP `0x0307BE90` and Connect-entry SP `0x0307BE30`. | Confirmed |
+| Receive context and tuple | In a separate disposable probe, a real queued record at `0x03E6A8D8` was dispatched once as synthetic notification `0x43C9`. Native code passed index 0 and local port 8502 to `0x03E5ACF6` and the original pull at `0x03E6221E`, all at quantum 156,512. The fixture supplied three fixed bytes and source `127.0.0.1:9201` at the lower receive call. The original pull returned those bytes and peer descriptor at `0x03EB5E76` within its 8,036-byte capacity. The dispatch and pull ran on TCB `0x17A0`, with SPs `0x0307BF28` and `0x0307BEC8` in Thumb supervisor mode. | Confirmed |
+
+**Confirmed in ROM.** `0x03E697BE–0x03E697D8` maps message `0x43C9`
+to `0x03E6980E`. The original state gate at `0x03E69810–0x03E6981E`
+allowed the fixture on the observed state 4. The worker entry for TCB
+`0x17A0` was `0x03E6A993`, with a 7,000-byte stack starting at
+`0x0307A418`. The status and receive calls used that stack.
+
+**Inferred.** Use the native WAP worker dispatch for the receive indication
+and the original status queue for readiness. Keep their two paths distinct
+in the WDP glue. The context probe observed native peer-descriptor assembly
+at pull. An established connection's peer match, the host queue and wake
+behavior, and the ConnectReply round trip are V4 observations. The two
+reversible probes used isolated checkpoints and no host sockets.
+
+**Confirmed.** This follow-up changed documentation only. The OT-756
+flag-off replay remains due with the adapter change. The V4 receiver,
+adapter and delivery stages were outside preflight.
+
 ## Verdict
 
 Boundary feasibility: PASS (Inferred. Seven stack-facing contacts plus one guest scheduling point, within the roughly dozen-contact limit and above the modem.)
 
-V4 readiness: NOT READY (Missing V1 browser-idle checkpoint, missing V1 timing baseline, and unverified OT-715 guest context for receive and status notifications.)
+V4 readiness: READY (Confirmed browser-idle restore, measured restore-to-wait stages, and observed guest contexts for status and receive. The next transport run is W1.)
