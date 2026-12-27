@@ -13,6 +13,10 @@ the form upload over a bearer both remain open.
 [F2 results](openwave-forms-l3.md#f2-factory-jar-result) ·
 [JAR guest-save findings](jar-guest-save-findings.md)
 
+The OT-715 findings compare the OT-756 multipart staging evidence with the
+OT-715's loopback WML and urlencoded form delivery.
+[Cross-device table](../alcatel-ot715/wap-transport-findings.md#4-cross-device-table)
+
 The verified image SHA-256 is
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 **Confirmed** denotes a retained observation or an addressed ROM finding.
