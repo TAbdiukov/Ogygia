@@ -1,0 +1,18 @@
+{
+  "wsp_version": "1.0",
+  "capabilities": {
+    "client_sdu": 8000,
+    "server_sdu": 8000,
+    "peer_offer": {"protocol_options": 176, "method_mor": 3, "push_mor": 1}
+  },
+  "sar": false,
+  "group_size": 1,
+  "port": 9201,
+  "default_content_type": "text/vnd.wap.wml",
+  "evidence": {
+    "wsp_version_and_capabilities": "Confirmed OT-715 ROM defaults in Task V2. The receiver negotiates only SDU sizes and applies its single-result limit.",
+    "sar_and_group_size": "Inferred from the traced OT-715 WTP path. Group size 1 is a receiver setting while SAR is off.",
+    "port": "Inferred plain connection-oriented WAP lab port. OT-715 factory port Unknown.",
+    "default_content_type": "Receiver fixture choice. Physical handset rendering Unknown."
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "wsp_version": "1.x",
+  "capabilities": {"client_sdu": 1200, "server_sdu": 309248},
+  "sar": true,
+  "group_size": 3,
+  "port": 9201,
+  "default_content_type": "application/vnd.wap.xhtml+xml",
+  "evidence": {
+    "wsp_version_and_capabilities": "Confirmed existing receiver policy. Native OT-756 Connect used WSP 1.0, and the receiver accepts major version 1.",
+    "sar_group_size_and_port": "Confirmed existing receiver defaults and OT-756 factory proxy settings.",
+    "default_content_type": "Confirmed existing XHTML upload fixture and receipt."
+  }
+}

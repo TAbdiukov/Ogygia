@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
+<!DOCTYPE wml PUBLIC "-//WAPFORUM//DTD WML 1.1//EN" "http://example.invalid/wml_1.1.xml">
+<wml>
+  <card id="first" title="WML check">
+    <p>First card. <a href="#second">Next card</a></p>
+  </card>
+  <card id="second" title="Second card">
+    <p>Second card. <a href="/form">Open form</a></p>
+  </card>
+</wml>

@@ -1,4 +1,4 @@
-"""Terminal WAP 1.x receiver for the OT-756 upload conformance check."""
+"""Terminal WAP 1.x receiver for fixed XHTML and WML conformance fixtures."""
 
 import argparse
 from dataclasses import dataclass, field
@@ -7,9 +7,16 @@ import ipaddress
 import json
 import logging
 from pathlib import Path
+import re
 import socket
 import tempfile
 from time import monotonic
+from urllib.parse import parse_qsl
+
+if __package__:
+    from .wap_wml import compile_wml
+else:
+    from wap_wml import compile_wml
 
 
 # Wire fields are from Wireshark 4.4.0 and Kannel 1.4.5. See the runbook.
@@ -20,7 +27,10 @@ TID_RESPONSE = 0x8000
 PSN_TPI = 0x03
 CONNECT, CONNECT_REPLY, REPLY, DISCONNECT, GET, POST = 1, 2, 4, 5, 0x40, 0x60
 CLIENT_SDU, SERVER_SDU = 0x80, 0x81
+PEER_CAPABILITIES = {0x82: "protocol_options", 0x83: "method_mor", 0x84: "push_mor"}
 WAP_FORM = "application/vnd.wap.multipart.form-data"
+URLENCODED = "application/x-www-form-urlencoded"
+XHTML, WML, WMLC = "application/vnd.wap.xhtml+xml", "text/vnd.wap.wml", "application/vnd.wap.wmlc"
 MEDIA = {
     0x82: "text/html",
     0x83: "text/plain",
@@ -28,17 +38,23 @@ MEDIA = {
     0x9E: "image/jpeg",
     0xA0: "image/png",
     0xA4: WAP_FORM,
-    0xC5: "application/vnd.wap.xhtml+xml",
+    0xC5: XHTML,
 }
+PAGE_MEDIA = {XHTML: 0xC5, WML: 0x88, WMLC: 0x94}
 HEADER_NAMES = {0x8D: "content-length", 0x91: "content-type",
                 0xAE: "content-disposition", 0xC5: "content-disposition"}
 PARAM_NAMES = {0x85: "name", 0x86: "filename", 0x97: "name", 0x98: "filename"}
 PDU_NAMES = {INVOKE: "Invoke", RESULT: "Result", ACK: "Ack", ABORT: "Abort",
              SEGMENTED_INVOKE: "SegmentedInvoke"}
 
-DEFAULT_SDU = 309_248
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_PROFILE = ROOT / "profiles/ot756.json"
+WML_FIXTURES = ROOT / "fixtures/openwave-receiver"
+WML_FORM_URI = "http://origin.test/form"
+WML_SUBMIT_URI = "http://origin.test/submit"
 MAX_SDU = 1_048_576
 MAX_REPLY = 1200  # Local bound for a single result datagram.
+MAX_URLENCODED = 1024
 MAX_PARTS = 128
 MAX_TRANSACTIONS = 32
 MAX_SESSIONS = 16
@@ -58,6 +74,51 @@ FORM_PAGE = (
 
 class ProtocolError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class ReceiverProfile:
+    wsp_version: str
+    client_sdu: int
+    server_sdu: int
+    peer_offer: dict[str, int]
+    sar: bool
+    group_size: int
+    port: int
+    default_content_type: str
+
+
+def check_range(name, value, maximum):
+    if type(value) is not int or not 1 <= value <= maximum:
+        raise ValueError(f"{name} must be an integer in 1–{maximum}")
+    return value
+
+
+def load_profile(path):
+    profile = json.loads(Path(path).read_text(encoding="utf-8"))
+    fields = {"wsp_version", "capabilities", "sar", "group_size", "port", "default_content_type"}
+    if not isinstance(profile, dict) or set(profile) - {"evidence"} != fields:
+        raise ValueError("expected receiver profile fields: " + ", ".join(sorted(fields)))
+    version = profile["wsp_version"]
+    if not isinstance(version, str) or not re.fullmatch(r"1\.(?:x|[0-9]|1[0-5])", version):
+        raise ValueError("wsp_version must be 1.x or an exact version from 1.0 to 1.15")
+    caps = profile["capabilities"]
+    if not isinstance(caps, dict) or set(caps) - {"peer_offer"} != {"client_sdu", "server_sdu"}:
+        raise ValueError("capabilities requires client_sdu and server_sdu with optional peer_offer")
+    offer = caps.get("peer_offer", {})
+    if (not isinstance(offer, dict) or not set(offer).issubset(PEER_CAPABILITIES.values())
+            or any(type(value) is not int or not 0 <= value <= 255 for value in offer.values())):
+        raise ValueError("peer_offer must contain known capability names and byte values")
+    sar = profile["sar"]
+    if type(sar) is not bool:
+        raise ValueError("sar must be a boolean")
+    media = profile["default_content_type"]
+    if not isinstance(media, str) or media not in PAGE_MEDIA:
+        raise ValueError("default_content_type must be XHTML, WML or compiled WML media")
+    return ReceiverProfile(version, check_range("Client SDU Size", caps["client_sdu"], MAX_SDU),
+                           check_range("Server SDU Size", caps["server_sdu"], MAX_SDU), offer, sar,
+                           check_range("group size", profile["group_size"], 256),
+                           check_range("port", profile["port"], 65535), media)
 
 
 class Cursor:
@@ -122,13 +183,15 @@ def uintvar(value):
     return bytes(reversed(octets))
 
 
-def content_type(headers):
+def content_type(headers, *, allow_urlencoded=False):
     value = headers.value()
     if isinstance(value, bytes):
         value = Cursor(value).value()
     if isinstance(value, str):
         return value.lower()
     if isinstance(value, int):
+        if allow_urlencoded and value == 0x92:
+            return URLENCODED
         return MEDIA.get(value, f"unknown WSP media 0x{value:02x}")
     raise ProtocolError("unsupported Content-Type value")
 
@@ -209,17 +272,19 @@ def multipart(body):
 
 def capabilities(data):
     cursor = Cursor(data)
-    sizes = {}
+    fields = {}
     while cursor:
         cap = Cursor(cursor.take(cursor.uintvar()))
         kind = cap.value()
         if kind in (CLIENT_SDU, SERVER_SDU):
             value = cap.uintvar()
             cap.end()
-            if not value or kind in sizes:
+            if not value or kind in fields:
                 raise ProtocolError("zero or duplicate WSP SDU capability")
-            sizes[kind] = value
-    return sizes
+            fields[kind] = value
+        elif kind in PEER_CAPABILITIES:
+            fields[kind] = cap.rest()
+    return fields
 
 
 def size_capability(kind, value):
@@ -227,9 +292,21 @@ def size_capability(kind, value):
     return uintvar(len(data)) + data
 
 
-def wsp_reply(page):
+def wsp_reply(page, media=XHTML):
     # Content-Type is the first value in the header block, without a name.
-    return bytes((REPLY, 0x20, 1, 0xC5)) + page
+    return bytes((REPLY, 0x20, 1, PAGE_MEDIA[media])) + page
+
+
+def urlencoded_fields(body):
+    if len(body) > MAX_URLENCODED:
+        raise ProtocolError(f"urlencoded form exceeds {MAX_URLENCODED} bytes")
+    if re.search(rb"%(?![0-9a-fA-F]{2})", body):
+        raise ProtocolError("invalid percent escape in urlencoded form")
+    try:
+        return parse_qsl(body.decode("ascii"), keep_blank_values=True, strict_parsing=True,
+                         encoding="ascii", errors="strict", max_num_fields=16)
+    except ValueError as error:
+        raise ProtocolError("invalid ASCII urlencoded form") from error
 
 
 @dataclass
@@ -297,13 +374,22 @@ class Transaction:
 
 
 class Receiver:
-    def __init__(self, output, group_size=3, server_sdu=DEFAULT_SDU, hex_dumps=False,
-                 *, client_sdu_limit=MAX_REPLY):
+    def __init__(self, output, group_size=None, server_sdu=None, hex_dumps=False,
+                 *, client_sdu_limit=None, profile=None):
+        self.profile = load_profile(DEFAULT_PROFILE) if profile is None else profile
+        self.group_size = self.profile.group_size if group_size is None else group_size
+        self.server_sdu = self.profile.server_sdu if server_sdu is None else server_sdu
+        self.client_sdu_limit = (min(self.profile.client_sdu, MAX_REPLY)
+                                 if client_sdu_limit is None else client_sdu_limit)
+        self.wml_pages = {}
+        if self.profile.default_content_type in (WML, WMLC):
+            for page in ("cards", "form", "ack"):
+                deck = (WML_FIXTURES / f"{page}.wml").read_bytes()
+                if self.profile.default_content_type == WMLC:
+                    deck = compile_wml(deck)
+                self.wml_pages[page] = wsp_reply(deck, self.profile.default_content_type)
         self.output = Path(output)
         self.output.mkdir(parents=True, exist_ok=True)
-        self.group_size = group_size
-        self.server_sdu = server_sdu
-        self.client_sdu_limit = client_sdu_limit
         self.sessions = {}
         self.transactions = {}
         self.next_session = 1
@@ -364,6 +450,8 @@ class Receiver:
             return ()
         if packet.kind not in (INVOKE, SEGMENTED_INVOKE):
             raise ProtocolError("unsupported WTP PDU")
+        if not self.profile.sar and (packet.kind != INVOKE or not packet.flags & TTR):
+            raise ProtocolError("segmented WTP request with SAR disabled")
         if packet.kind == INVOKE:
             transaction_class = packet.invoke_options & 3
             if packet.invoke_options & 0xCC or transaction_class == 3:
@@ -471,21 +559,33 @@ class Receiver:
         else:
             header_data = cursor.take(header_size)
             headers = Cursor(header_data)
-            media = content_type(headers)
-            if media != WAP_FORM:
+            media = content_type(headers, allow_urlencoded=bool(self.wml_pages))
+            if media == WAP_FORM:
+                reply = wsp_reply(self.save_post(peer, tid, session, uri, media, header_data, cursor.rest()))
+            elif media == URLENCODED and self.wml_pages:
+                if uri != WML_SUBMIT_URI:
+                    raise ProtocolError("urlencoded POST target must match the form fixture")
+                body = cursor.rest()
+                fields = urlencoded_fields(body)
+                reply = self.wml_pages["ack"]
+                if len(reply) <= session.client_sdu:
+                    LOG.info("WSP Post tid=%04x session=%d uri=%r media=%s bytes=%d fields=%s",
+                             tid, session.session_id, uri, media, len(body), json.dumps(fields))
+            else:
                 raise ProtocolError(f"unsupported WSP POST Content-Type {media!r}")
-            reply = wsp_reply(self.save_post(peer, tid, session, uri, media, header_data, cursor.rest()))
         session.touched = now
         if len(reply) > session.client_sdu:
             raise ProtocolError("fixed reply exceeds Client SDU Size")
         return reply
 
     def get_reply(self, uri, client_sdu):
+        if self.wml_pages:
+            return self.wml_pages["form" if uri == WML_FORM_URI else "cards"]
         return wsp_reply(FORM_PAGE)
 
     def connect(self, peer, tid, cursor, now):
         version = cursor.byte()
-        if version >> 4 != 1:
+        if version >> 4 != 1 or self.profile.wsp_version not in ("1.x", f"1.{version & 15}"):
             raise ProtocolError(f"unsupported WSP version 0x{version:02x}")
         cap_size, header_size = cursor.uintvar(), cursor.uintvar()
         offered = capabilities(cursor.take(cap_size))
@@ -503,6 +603,11 @@ class Receiver:
         accepted = size_capability(SERVER_SDU, server_sdu) + size_capability(CLIENT_SDU, client_sdu)
         LOG.info("WSP Connect tid=%04x session=%d version=%d.%d server_sdu=%d client_sdu=%d headers=%d",
                  tid, session_id, version >> 4, version & 15, server_sdu, client_sdu, header_size)
+        if self.profile.peer_offer:
+            observed = {name: offered.get(code, b"").hex() for code, name in PEER_CAPABILITIES.items()
+                        if name in self.profile.peer_offer}
+            LOG.info("WSP client capabilities tid=%04x offered_hex=%s expected_hex=%s", tid, observed,
+                     {name: f"{value:02x}" for name, value in self.profile.peer_offer.items()})
         return bytes((CONNECT_REPLY,)) + uintvar(session_id) + uintvar(len(accepted)) + b"\0" + accepted
 
     def save_post(self, peer, tid, session, uri, media, headers, body):
@@ -538,27 +643,33 @@ def serve(receiver, listener):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", type=ipaddress.ip_address, default="127.0.0.1", help="literal IPv4 or IPv6 address")
-    parser.add_argument("--port", type=int, default=9201)
+    parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="JSON receiver profile (default: OT-756)")
+    parser.add_argument("--port", type=int, help="override the profile UDP port")
     parser.add_argument("--allow-nonloopback", action="store_true")
-    parser.add_argument("--group-size", type=int, default=3)
-    parser.add_argument("--server-sdu-size", type=int, default=DEFAULT_SDU)
+    parser.add_argument("--group-size", type=int, help="override the profile SAR group size")
+    parser.add_argument("--server-sdu-size", type=int, help="override the profile Server SDU Size")
     parser.add_argument("--output", type=Path, default=Path("captures/wap-reference"))
     parser.add_argument("--hex-dumps", action="store_true")
     args = parser.parse_args(argv)
     if not args.bind.is_loopback and not args.allow_nonloopback:
         parser.error("a non-loopback bind requires --allow-nonloopback")
-    if not 1 <= args.port <= 65535 or not 1 <= args.group_size <= 256:
-        parser.error("port must be 1–65535 and group size 1–256")
-    if not 1 <= args.server_sdu_size <= MAX_SDU:
-        parser.error(f"Server SDU Size must be 1–{MAX_SDU}")
+    try:
+        profile = load_profile(args.profile)
+        port = profile.port if args.port is None else check_range("port", args.port, 65535)
+        group_size = (profile.group_size if args.group_size is None
+                      else check_range("group size", args.group_size, 256))
+        server_sdu = (profile.server_sdu if args.server_sdu_size is None
+                      else check_range("Server SDU Size", args.server_sdu_size, MAX_SDU))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     family = socket.AF_INET if args.bind.version == 4 else socket.AF_INET6
     try:
         with socket.socket(family, socket.SOCK_DGRAM) as listener:
-            listener.bind((str(args.bind), args.port))
-            receiver = Receiver(args.output, args.group_size, args.server_sdu_size, args.hex_dumps)
+            listener.bind((str(args.bind), port))
+            receiver = Receiver(args.output, group_size, server_sdu, args.hex_dumps, profile=profile)
             LOG.info("listening UDP %s port=%d group_size=%d server_sdu=%d output=%s",
-                     args.bind, args.port, args.group_size, args.server_sdu_size, args.output)
+                     args.bind, port, group_size, server_sdu, args.output)
             serve(receiver, listener)
     except KeyboardInterrupt:
         return 0
