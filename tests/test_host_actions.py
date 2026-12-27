@@ -122,7 +122,9 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui, monkeypat
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
     assert 'Reboot phone' in rendered
-    assert tuple(ui.menu_tabs) == ('file', 'emulation', 'nvram', 'phone', 'sim', 'interfaces', 'screen', 'help')
+    assert tuple(ui.menu_tabs) == (
+        'file', 'emulation', 'nvram', 'phone', 'sim', 'interfaces', 'internet', 'screen', 'help',
+    )
     assert set(ui.phone_items) == {'reset', 'language'}
     assert set(ui.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
     assert set(ui.sim_items) == {'sim'}
@@ -158,7 +160,7 @@ def test_sim_group_keyboard_navigation_and_unavailable_state(ui):
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
     assert ui.poll() == [] and not ui.host_commands and ui.sim_label == 'SIM unavailable'
     assert ui.menu_open
-    for group in ('interfaces', 'screen'):
+    for group in ('interfaces', 'internet', 'screen'):
         ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
         assert ui.poll() == [] and ui.menu_group == group
     click(ui, ui.menu_tabs['help'])
