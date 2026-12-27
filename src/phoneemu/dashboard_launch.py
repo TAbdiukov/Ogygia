@@ -6,6 +6,7 @@ import tempfile
 
 from .screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES
 from .startup_settings import MODE_LABELS, MODES
+from .wap_gateway import REMOTE_GATEWAY_LABEL
 
 
 @dataclass(frozen=True)
@@ -17,8 +18,8 @@ class LaunchSetting:
 
 
 GATEWAY_SETTINGS = (
-    LaunchSetting('wap-gateway', 'WAP gateway (host:port)'),
-    LaunchSetting('allow-nonloopback', 'Allow non-loopback gateway', checkbox=True),
+    LaunchSetting('wap-gateway', 'WAP gateway'),
+    LaunchSetting('allow-nonloopback', REMOTE_GATEWAY_LABEL, checkbox=True),
 )
 
 

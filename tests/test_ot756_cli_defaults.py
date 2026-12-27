@@ -329,9 +329,9 @@ def test_window_gateway_edits_preserve_enable_state_and_survive_reset(monkeypatc
         assert ui.apply('127.0.0.1', 9218, False) == ('127.0.0.1', 9218, False)
         assert not opened
         yield toggle
-        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+        with pytest.raises(ValueError, match='Allow remote gateways'):
             ui.probe('192.0.2.1', 9219, False)
-        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+        with pytest.raises(ValueError, match='Allow remote gateways'):
             ui.apply('192.0.2.1', 9219, False)
         assert not switched and not probes
         ui.probe('127.0.0.1', 9219, False)

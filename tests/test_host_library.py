@@ -304,7 +304,7 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         key(sdl.K_UP)  # Enable Internet
         key(sdl.K_SPACE)
         key(sdl.K_RETURN)
-        assert 'Allow non-loopback gateway' in window.status
+        assert 'Allow remote gateways' in window.status
         assert window.editing_launch is not None
         assert not launch_arguments(window.launch_settings_path, card)
         key(sdl.K_DOWN)
@@ -330,6 +330,9 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.rows[1].center))
         values = window.editing_launch[2]
         assert (values['wap-gateway'], values['allow-nonloopback']) == ('wap.open.id.au:9201', True)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.arrow.center))
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.rows[2].center))
+        assert values['wap-gateway'] == '' and values['allow-nonloopback']
         window.dispatch(sdl.event.Event(sdl.TEXTINPUT, text='example.test'))
         key(sdl.K_RETURN)
         assert load_gateway_preferences(gateway_preference_path(device)) == ('example.test:9201', True)

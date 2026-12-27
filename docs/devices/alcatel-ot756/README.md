@@ -147,7 +147,7 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 interface to a WAP 1.x gateway. The initial gateway is `127.0.0.1:9201`.
 In **Internet → WAP gateway…**, choose a preset or enter a DNS name or numeric
 address. The port defaults to UDP 9201. For manual names and addresses outside
-loopback, select **Allow non-loopback gateway**.
+loopback, select **Allow remote gateways**.
 Choose **Probe** to check for a WAP ConnectReply on a separate UDP socket,
 then choose **Save** to remember the endpoint and its non-loopback setting
 across Ogygia restarts. The WSP probe has a three-second response timeout.

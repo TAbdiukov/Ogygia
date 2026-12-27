@@ -18,6 +18,10 @@ DEFAULT_GATEWAY = f'127.0.0.1:{WAP_UDP_PORT}'
 OPEN_ID_GATEWAY = f'{OPEN_ID_GATEWAY_HOST}:{WAP_UDP_PORT}'
 GATEWAY_CHOICES = ((DEFAULT_GATEWAY, False), (OPEN_ID_GATEWAY, True))
 GATEWAY_INPUT_LIMIT = 260
+GATEWAY_ENTRY_HINT = 'Choose a preset or type a custom address.'
+REMOTE_GATEWAY_LABEL = 'Allow remote gateways'
+REMOTE_GATEWAY_HINT = 'Off restricts WAP to loopback IPs on this PC.'
+REMOTE_GATEWAY_ERROR = f'Turn on {REMOTE_GATEWAY_LABEL} for this address.'
 
 
 def gateway_preference_path(device_id):
@@ -31,7 +35,7 @@ def format_gateway(host, port):
 
 def window_gateway_address(host, port, allow_nonloopback):
     return endpoint(format_gateway(host, port), allow_nonloopback,
-                    nonloopback_error='Select Allow non-loopback gateway.')
+                    nonloopback_error=REMOTE_GATEWAY_ERROR)
 
 
 def probe_window_gateway(host, port, allow_nonloopback, regular_probe):

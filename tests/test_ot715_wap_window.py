@@ -35,7 +35,7 @@ def test_window_gateway_toggle_and_rebind(tmp_path):
         try:
             assert internet.apply_gateway(host, port, False) == (host, port, False)
             assert load_gateway(prefs) == (f'{host}:{port}', False)
-            with pytest.raises(ValueError, match='Select Allow non-loopback gateway'):
+            with pytest.raises(ValueError, match='Allow remote gateways'):
                 internet.apply_gateway('192.0.2.1', port, False)
             assert load_gateway(prefs) == (f'{host}:{port}', False)
 
@@ -108,7 +108,7 @@ def test_named_gateway_saves_without_dns_and_forwards_to_the_regular_probe(tmp_p
         wap_gateway.save_gateway_preferences(gateway, f'{host}:9201', True)
         assert wap_gateway.load_gateway_preferences(gateway) == (f'{host}:9201', True)
         assert wap_udp.endpoint('WAP.OPEN.ID.AU.:9201', True) == (socket.AF_UNSPEC, ('wap.open.id.au', 9201))
-        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+        with pytest.raises(ValueError, match='Allow remote gateways'):
             wap_gateway.probe_window_gateway(host, 9201, False, regular_probe)
         assert not resolved
 
@@ -166,7 +166,7 @@ def test_invitation_requires_an_explicit_https_allowlist_response(monkeypatch, s
     else:
         with pytest.raises(ValueError, match=outcome):
             open_id_wap.verify_invitation(destination)
-    assert requests == [('GET', '/api/wap/access', {'Accept': 'application/json', 'Cache-Control': 'no-cache'})]
+    assert requests == [('GET', '/access', {'Accept': 'application/json', 'Cache-Control': 'no-cache'})]
     assert closed == [True]
 
 

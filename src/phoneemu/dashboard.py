@@ -17,7 +17,8 @@ from .host_font import HostFont
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .menu_bar import draw_checkbox, status_strip_rect
 from .player_media import player_devices
-from .wap_gateway import (DEFAULT_GATEWAY, GATEWAY_INPUT_LIMIT, format_gateway, gateway_preference_path, load_gateway_preferences,
+from .wap_gateway import (DEFAULT_GATEWAY, GATEWAY_ENTRY_HINT, GATEWAY_INPUT_LIMIT, REMOTE_GATEWAY_ERROR,
+                          REMOTE_GATEWAY_HINT, format_gateway, gateway_preference_path, load_gateway_preferences,
                           save_gateway_preferences)
 from .wap_udp import endpoint
 
@@ -163,7 +164,7 @@ class Dashboard(LibraryWindow):
             allow_nonloopback = values['allow-nonloopback']
             try:
                 _, (host, port) = endpoint(gateway, allow_nonloopback,
-                                           nonloopback_error='Select Allow non-loopback gateway.')
+                                           nonloopback_error=REMOTE_GATEWAY_ERROR)
             except ValueError as error:
                 self.focus_launch_setting(next(i for i, option in enumerate(self.editing_launch[1])
                                                if option.name == 'wap-gateway'))
@@ -208,7 +209,9 @@ class Dashboard(LibraryWindow):
 
     def use_gateway_choice(self, gateway, allow_nonloopback):
         values = self.editing_launch[2]
-        values['wap-gateway'], values['allow-nonloopback'] = gateway, allow_nonloopback
+        values['wap-gateway'] = gateway
+        if allow_nonloopback is not None:
+            values['allow-nonloopback'] = allow_nonloopback
         self.replace_gateway_text = True
         self.dirty = True
 
@@ -403,9 +406,14 @@ class Dashboard(LibraryWindow):
             pg.draw.rect(self.screen, PANEL, row, border_radius=5)
             pg.draw.rect(self.screen, ACCENT if focused else BORDER, row, 1, border_radius=5)
             if option.checkbox:
-                draw_checkbox(pg, self.screen, row.x + 10, row.centery, values[option.name])
-                self.paint_text(option.label, row.x + 36, row.centery - self.small.get_height() // 2,
-                                font=self.small, width=row.width - 48)
+                remote = option.name == 'allow-nonloopback'
+                label_y = row.centery - (self.small.get_height() if remote else self.small.get_height() // 2)
+                draw_checkbox(pg, self.screen, row.x + 10, label_y + self.small.get_height() // 2,
+                              values[option.name])
+                self.paint_text(option.label, row.x + 36, label_y, font=self.small, width=row.width - 48)
+                if remote:
+                    self.paint_text(REMOTE_GATEWAY_HINT, row.x + 36, label_y + self.small.get_height(),
+                                    font=self.small, color=MUTED, width=row.width - 48)
                 self.buttons.append((row, lambda index=index: self.change_launch_setting(index, 1)))
                 continue
             label_y = row.centery - self.small.get_height() // 2 if wide else row.y + 4
@@ -414,13 +422,19 @@ class Dashboard(LibraryWindow):
                            row.centery - 15 if wide else row.bottom - 29,
                            control_width, 30 if wide else 25)
             label_width = area.left - row.left - 20 if wide else row.width - 24
-            self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
             if option.name == 'wap-gateway':
+                label = option.label if wide else f'{option.label} · type or choose'
+                gateway_y = row.centery - self.small.get_height() if wide else row.y + 4
+                self.paint_text(label, row.x + 12, gateway_y, font=self.small, width=label_width)
+                if wide:
+                    self.paint_text(GATEWAY_ENTRY_HINT, row.x + 12, row.centery,
+                                    font=self.small, color=MUTED, width=label_width)
                 gateway_field = area
                 self.gateway_combo.layout(area, self.screen.get_rect())
                 self.gateway_combo.draw_field(self.screen, self.small, values[option.name], focused=focused)
                 self.buttons.append((row, lambda index=index: self.focus_launch_setting(index)))
                 continue
+            self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
             self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
                         lambda index=index: self.change_launch_setting(index, -1))
             self.button(pg.Rect(area.right - 27, area.y, 27, area.height), '›',

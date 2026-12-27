@@ -9,7 +9,7 @@ import ssl
 from .wap_udp import OPEN_ID_GATEWAY_HOST
 
 
-ACCESS_PATH = '/api/wap/access'
+ACCESS_PATH = '/access'
 
 
 class _GatewayHTTPS(HTTPSConnection):

@@ -144,7 +144,7 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
     assert not ui.gateway_probe_rect.colliderect(ui.socket_save_rect)
     assert not post(ui, pg.TEXTINPUT, text='gateway.example:9218')
     click(ui.gateway_probe_rect)
-    assert not saved and not probed and 'Allow non-loopback' in ui.socket_error
+    assert not saved and not probed and 'Allow remote gateways' in ui.socket_error
     click(ui.gateway_nonloopback_rect)
     assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
@@ -180,6 +180,14 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
     click(ui.socket_save_rect)
     assert saved[-1] == preset and closed == [True, True, True]
     assert not ui.internet_enabled and not ui.host_commands
+
+    click(ui.internet_items['internet_gateway'])
+    click(ui.gateway_combo.arrow)
+    click(ui.gateway_combo.rows[2])  # Enter a custom gateway
+    assert ui.gateway_value == '' and ui.gateway_allow_nonloopback
+    assert not post(ui, pg.TEXTINPUT, text='custom.example:9210')
+    click(ui.socket_save_rect)
+    assert saved[-1] == ('custom.example', 9210, True) and probed[-1] == preset
 
 
 def open_nvram(ui):

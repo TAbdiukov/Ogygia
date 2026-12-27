@@ -222,7 +222,7 @@ python -u scripts/wap_browsing_gateway.py --origin http://127.0.0.1:8080
    shows the upstream status alongside the resulting WSP size.
 
 For a separate WAP 1.x gateway, open **Internet → WAP gateway…** and enter
-its DNS name or numeric IP address and UDP port. Select **Allow non-loopback gateway**
+its DNS name or numeric IP address and UDP port. Select **Allow remote gateways**
 if needed. Choose **Probe** to send one WTP Invoke with WSP Connect from a
 temporary UDP socket. A matching, complete ConnectReply confirms that the
 gateway answered the handshake. Ogygia acknowledges the reply and sends

@@ -98,11 +98,12 @@ the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
 On OT-715 and OT-756, **Enable Internet at startup** is off by default. The
 **WAP gateway** uses the same editable dropdown and saved address as the
-phone's Internet menu. Open the preset list with the chevron or **F4**, or
-enter a DNS name, IPv4 address, or bracketed IPv6 address. The port defaults
-to UDP 9201. Select
-**Allow non-loopback gateway** for named destinations or addresses outside
-loopback.
+phone's Internet menu. Open the list with the chevron or **F4**. Choose a
+preset, select **Enter a custom gateway…**, or type directly in the address
+field. It accepts DNS names, IPv4 addresses and bracketed IPv6 addresses.
+The port defaults to UDP 9201. **Allow remote gateways** permits both WAP
+connections and probes to use DNS names or non-loopback IPs. With it off,
+WAP connections and probes stay on numeric loopback addresses on this PC.
 OT-208's locked firmware exposes only its screen palette. The dashboard's
 **Screen** menu controls the previews independently.
 
@@ -332,7 +333,7 @@ See the [palette evidence and RGB values](screen-palettes.md).
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Internet** is available on the OT-715 and OT-756. **Enable Internet**
   toggles the connection. **WAP gateway…** probes and saves the UDP destination.
-  The `wap.open.id.au:9201` preset selects **Allow non-loopback gateway**.
+  The `wap.open.id.au:9201` preset selects **Allow remote gateways**.
   Its probe checks the source IP against the gateway's invite list over HTTPS
   before sending WAP Connect. With Internet off, gateways can be saved offline.
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
@@ -370,7 +371,7 @@ OT-715's C and Phone contacts share the Down row; their firmware codes are uncha
 
 The gateway operator verifies users through Discord and adds their chosen
 source IPs to the server's WAP allowlist. During **Probe**, Ogygia sends
-`GET https://wap.open.id.au/api/wap/access` to the resolved WAP server address
+`GET https://wap.open.id.au/access` to the resolved WAP server address
 with the same IP family. The server must check the request's observed IP
 against the same allowlist it uses for UDP traffic.
 
