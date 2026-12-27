@@ -164,6 +164,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         if args.firmware is None:
             raise ValueError('OT756 firmware is required')
         wap_configured = wap_udp.enabled(args)
+        if args.headless and args.enable_internet:
+            raise ValueError('--enable-internet requires a phone window. Use --wap-udp-adapter for headless runs.')
         if not args.headless and (args.wap_udp_replay is not None or args.wap_udp_trace is not None):
             raise ValueError('OT756 WAP replay and explicit trace paths require --headless')
         if args.wap_udp_adapter is not None:
@@ -249,7 +251,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                     interfaces=interfaces, interface_requests=requests,
                     document_import=args.experimental_document_import,
                     wap_gateway=args.wap_udp_adapter, allow_nonloopback_wap=args.allow_nonloopback,
-                    wap_gateway_preferences=gateway_preferences)
+                    wap_gateway_preferences=gateway_preferences, enable_internet=args.enable_internet)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)

@@ -1,53 +1,19 @@
 """OT-715 Internet menu lifecycle and WSP 1.0 gateway probe."""
 
 from argparse import Namespace
-import json
-import os
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import monotonic
 from uuid import uuid4
 
-from phoneemu.artifacts import user_data_root
+from phoneemu import wap_gateway
+from phoneemu.wap_gateway import (DEFAULT_GATEWAY, load_gateway_preferences as load_gateway,
+                                 save_gateway_preferences as save_gateway)
 from phoneemu.wap_udp import connect_udp, endpoint
 
 from .wap_udp import WapUdp
 
 
-DEFAULT_GATEWAY = '127.0.0.1:9201'
-
-
 def gateway_preference_path():
-    return user_data_root() / 'alcatel-ot715' / 'wap-gateway.json'
-
-
-def load_gateway(path):
-    try:
-        settings = json.loads(path.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        return DEFAULT_GATEWAY, False
-    if (not isinstance(settings, dict) or not isinstance(settings.get('gateway'), str)
-            or type(settings.get('allow_nonloopback')) is not bool):
-        raise ValueError('Invalid WAP gateway preferences')
-    gateway, allow_nonloopback = settings['gateway'], settings['allow_nonloopback']
-    endpoint(gateway, allow_nonloopback)
-    return gateway, allow_nonloopback
-
-
-def save_gateway(path, gateway, allow_nonloopback):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                prefix=path.name + '.', suffix='.tmp', delete=False)
-    temporary = Path(stream.name)
-    try:
-        with stream:
-            json.dump(dict(gateway=gateway, allow_nonloopback=allow_nonloopback), stream)
-            stream.write('\n')
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    return wap_gateway.gateway_preference_path('alcatel-ot715')
 
 
 def gateway_address(host, port, allow_nonloopback):

@@ -49,12 +49,12 @@ def test_display_compatibility_import_is_shared_shell_ot_adapter():
 def test_internet_menu_routes_toggle_to_ot715_session(window):
     assert window.screen.get_rect().contains(window.menu_tabs['internet'])
     assert list(window.internet_items) == ['internet_toggle', 'internet_gateway']
-    assert window.internet_label == 'Enable Internet'
+    assert not window.internet_enabled
     window._activate_host_action('internet_toggle')
     assert window.pump()
     assert window.take_action() == 'internet_toggle_requested'
     window.set_internet_enabled(True)
-    assert window.internet_label == 'Disable Internet'
+    assert window.internet_enabled
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])

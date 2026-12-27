@@ -98,18 +98,20 @@ def test_internet_menu_has_toggle_and_gateway_on_supported_phones(ui):
     pg = ui.pg
     assert ui.screen.get_rect().contains(ui.menu_tabs['internet'])
     assert list(ui.internet_items) == ['internet_toggle', 'internet_gateway']
-    assert ui.internet_label == 'Enable Internet'
-    for enabled in (True, False):
+    for enabled in (False, True):
+        ui.set_internet_enabled(enabled)
         tab = ui.menu_tabs['internet']
         post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=tab.center)
         post(ui, pg.MOUSEBUTTONUP, button=1, pos=tab.center)
         assert ui.menu_open and ui.menu_group == 'internet'
+        ui._draw_menu()
+        row = ui.internet_items['internet_toggle']
+        color = (102, 203, 191) if enabled else (48, 62, 77)
+        assert ui.screen.get_at((row.x + 16, row.centery - 3)) == pg.Color(*color)
         assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
         assert tuple(ui.host_commands) == ('internet_toggle',)
         ui.host_commands.clear()
         assert not ui.menu_open
-        ui.set_internet_enabled(enabled)
-        assert ui.internet_label == ('Disable Internet' if enabled else 'Enable Internet')
 
 
 def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applying(ui):

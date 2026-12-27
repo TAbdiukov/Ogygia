@@ -15,7 +15,7 @@ def launch(monkeypatch, tmp_path):
 
     record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[], startup=[],
                              results=['budget_exhausted'], window_result='window_closed', document_import=[],
-                             wap_gateways=[])
+                             wap_gateways=[], internet_startup=[])
     firmware = tmp_path / 'routing-only.bin'
     firmware.write_bytes(b'host fixture; image validation mocked, never executed')
     output = tmp_path / 'output'
@@ -49,12 +49,13 @@ def launch(monkeypatch, tmp_path):
     def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
                interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE,
                document_import=False, wap_gateway=None, allow_nonloopback_wap=False,
-               wap_gateway_preferences=None):
+               wap_gateway_preferences=None, enable_internet=False):
         assert wap_gateway_preferences == record.gateway_preferences
         assert wap_gateway_preferences in protected_inputs
         record.window_budgets.append(max_quanta)
         record.document_import.append(document_import)
         record.wap_gateways.append((wap_gateway, allow_nonloopback_wap))
+        record.internet_startup.append(enable_internet)
         return machine, record.window_result, 0, {'open_firmware_path': None}
 
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
@@ -141,6 +142,12 @@ def test_window_gateway_option_configures_the_toggle_without_starting_a_socket(l
     assert not launch.machines
     assert cli.main(launch.arguments + options + ['--allow-nonloopback']) == 0
     assert launch.wap_gateways == [('192.0.2.5:9201', True)]
+    assert launch.internet_startup == [False]
+
+
+def test_enable_internet_option_reaches_the_phone_session(launch):
+    assert cli.main(launch.arguments + ['--enable-internet']) == 0
+    assert launch.internet_startup == [True]
 
 
 def test_headless_launch_ignores_window_gateway_preferences(launch, monkeypatch):
@@ -276,10 +283,12 @@ def test_fast_nor_menu_changes_live_policy_before_resuming_guest_work(monkeypatc
     assert result == 'window_closed'
 
 
-def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path):
+@pytest.mark.parametrize('enable_at_startup', [False, True])
+def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path, enable_at_startup):
     toggle = 'internet_toggle_requested'
     actions = [toggle, 'reset_requested', toggle, 'load_state_requested', toggle]
-    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, actions)
+    machine, replacement, ui, _, settings = window_fixture(
+        monkeypatch, tmp_path, actions[1:] if enable_at_startup else actions)
     owners, enabled, transports = [], [], []
     ui.set_internet_enabled = enabled.append
 
@@ -301,8 +310,11 @@ def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path
         return transports[-1]
 
     monkeypatch.setattr(session.WapUdp, 'open_window_transport', open_transport)
-    adopted, result, status, _ = session.run_windowed(machine, settings, max_quanta=0,
-                                                     wap_gateway='127.0.0.1:9218')
+    preferences = tmp_path / 'wap-gateway.json'
+    session.save_gateway_preferences(preferences, '127.0.0.1:9218', False)
+    adopted, result, status, _ = session.run_windowed(
+        machine, settings, max_quanta=0, wap_gateway_preferences=preferences,
+        enable_internet=enable_at_startup)
     assert adopted is replacement and result == 'window_closed' and status == 0
     assert owners == [machine, replacement, replacement]
     assert enabled == [True, False, True, False, False, True]

@@ -81,7 +81,8 @@ def _transfer_notice(receipt):
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
                  startup_mode=startup_settings.DEFAULT_MODE, document_import=DOCUMENT_IMPORT_DEFAULT,
-                 wap_gateway=None, allow_nonloopback_wap=False, wap_gateway_preferences=None):
+                 wap_gateway=None, allow_nonloopback_wap=False, wap_gateway_preferences=None,
+                 enable_internet=False):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -158,6 +159,21 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     def probe_gateway(host, port, allow_nonloopback):
         return GatewayProbe(gateway_address(host, port, allow_nonloopback))
 
+    def toggle_internet():
+        nonlocal internet
+        enabled = internet is None or internet.socket is None
+        try:
+            if internet is None:
+                internet = WapUdp.open_window_transport(machine, wap_gateway, allow_nonloopback_wap)
+            else:
+                internet.set_live_enabled(enabled)
+        except (OSError, ValueError) as error:
+            ui.set_notice(f'Could not change Internet setting: {error}')
+            return
+        ui.set_internet_enabled(enabled)
+        ui.set_notice(f'Internet enabled through the WAP gateway at {wap_gateway}.'
+                      if enabled else 'Internet disabled.')
+
     def rebind_internet():
         nonlocal internet
         if internet is not None:
@@ -221,6 +237,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         _, (gateway_host, gateway_port) = endpoint(wap_gateway, allow_nonloopback_wap)
         ui.configure_internet_gateway(gateway_host, gateway_port, allow_nonloopback_wap,
                                       apply=apply_gateway, probe=probe_gateway)
+        if enable_internet:
+            toggle_internet()
         ui.set_savestates(states)
         if hasattr(ui, 'set_keypad_clock'):
             from .time_grid import corrected
@@ -273,14 +291,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     elif action == 'cancel_file_transfer_requested':
                         transfer.cancel()
                     elif action == 'internet_toggle_requested':
-                        enabled = internet is None or internet.socket is None
-                        if internet is None:
-                            internet = WapUdp.open_window_transport(machine, wap_gateway, allow_nonloopback_wap)
-                        else:
-                            internet.set_live_enabled(enabled)
-                        ui.set_internet_enabled(enabled)
-                        ui.set_notice(f'Internet enabled through the WAP gateway at {wap_gateway}.'
-                                      if enabled else 'Internet disabled.')
+                        toggle_internet()
                     elif action in FAST_NOR_ACTIONS:
                         enabled = FAST_NOR_ACTIONS[action]
                         machine.set_fast_nor(enabled)

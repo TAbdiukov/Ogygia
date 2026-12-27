@@ -5,7 +5,8 @@ from threading import Event
 
 from . import APP_NAME
 from .artifacts import user_data_root
-from .dashboard_launch import launch_arguments, launch_settings, save_launch_settings, selected_values
+from .dashboard_launch import (GATEWAY_SETTINGS, launch_arguments, launch_settings, save_launch_settings,
+                               selected_values)
 from .device_definition import select_firmware_device
 from .firmware_library import FirmwareSource, discover_firmware, library_directory
 from .firmware_preview import read_device_preview
@@ -13,7 +14,11 @@ from .host_actions import (MEDIA_PLAYER_LABEL, choose_firmware, choose_firmware_
                            launch_firmware, launch_player)
 from .host_font import HostFont
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
+from .menu_bar import draw_checkbox, status_strip_rect
 from .player_media import player_devices
+from .wap_gateway import (DEFAULT_GATEWAY, gateway_preference_path, load_gateway_preferences,
+                          save_gateway_preferences)
+from .wap_udp import endpoint
 
 
 class Dashboard(LibraryWindow):
@@ -25,6 +30,10 @@ class Dashboard(LibraryWindow):
         self.launch_settings_path = palette_path.with_name('launch-settings.json')
         self.editing_launch = None
         self.launch_focus = 0
+        self.launch_first = 0
+        self.launch_visible = 1
+        self.saved_gateway = None
+        self.replace_gateway_text = False
         self.media_devices = frozenset(player_devices())
         self.directory = directory.resolve()
         self.only_device = only_device
@@ -123,26 +132,73 @@ class Dashboard(LibraryWindow):
     def edit_launch_settings(self):
         card = self.selected_card()
         if card is not None:
-            self.editing_launch = (card, launch_settings(card), selected_values(self.launch_settings_path, card))
-            self.launch_focus = 0
+            settings = launch_settings(card)
+            values = selected_values(self.launch_settings_path, card)
+            self.saved_gateway = None
+            if 'enable-internet' in values:
+                settings += GATEWAY_SETTINGS
+                try:
+                    self.saved_gateway = load_gateway_preferences(gateway_preference_path(card.device_id))
+                except (OSError, ValueError) as error:
+                    self.set_status(f'Could not load saved WAP gateway. {error}')
+                values['wap-gateway'], values['allow-nonloopback'] = self.saved_gateway or (DEFAULT_GATEWAY, False)
+            self.editing_launch = (card, settings, values)
+            self.launch_focus = self.launch_first = 0
+            self.buttons.clear()
             self.dirty = True
 
     def close_launch_settings(self):
+        self.pg.key.stop_text_input()
         self.editing_launch = None
+        self.buttons.clear()
         self.dirty = True
 
     def apply_launch_settings(self):
         card, _, values = self.editing_launch
+        if 'wap-gateway' in values:
+            gateway = values['wap-gateway'].strip()
+            allow_nonloopback = values['allow-nonloopback']
+            try:
+                _, (host, port) = endpoint(gateway, allow_nonloopback,
+                                           nonloopback_error='Select Allow non-loopback gateway.')
+            except ValueError as error:
+                self.focus_launch_setting(next(i for i, option in enumerate(self.editing_launch[1])
+                                               if option.name == 'wap-gateway'))
+                raise ValueError(f'WAP gateway · {error}') from error
+            if (gateway, allow_nonloopback) != self.saved_gateway:
+                gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+                save_gateway_preferences(gateway_preference_path(card.device_id), gateway, allow_nonloopback)
+                values['wap-gateway'] = gateway
+                self.saved_gateway = gateway, allow_nonloopback
         save_launch_settings(self.launch_settings_path, card, values)
         self.close_launch_settings()
         self.set_status(f'Saved launch settings for {card.model}')
 
+    def focus_launch_setting(self, index):
+        self.launch_focus = index
+        self.launch_first = max(index - self.launch_visible + 1, min(self.launch_first, index))
+        if self.editing_launch[1][index].name == 'wap-gateway':
+            self.pg.key.start_text_input()
+            self.replace_gateway_text = True
+        else:
+            self.pg.key.stop_text_input()
+        self.dirty = True
+
     def change_launch_setting(self, index, step):
         _, settings, values = self.editing_launch
         option = settings[index]
-        choices = tuple(value for value, _ in option.choices)
-        values[option.name] = choices[(choices.index(values[option.name]) + step) % len(choices)]
-        self.launch_focus = index
+        if option.checkbox:
+            values[option.name] = not values[option.name]
+        elif option.choices:
+            choices = tuple(value for value, _ in option.choices)
+            values[option.name] = choices[(choices.index(values[option.name]) + step) % len(choices)]
+        self.focus_launch_setting(index)
+
+    def type_gateway(self, text):
+        values = self.editing_launch[2]
+        value = '' if self.replace_gateway_text else values['wap-gateway']
+        values['wap-gateway'] = (value + ''.join(c for c in text if c.isprintable()))[:64]
+        self.replace_gateway_text = False
         self.dirty = True
 
     def select_card(self, index):
@@ -163,8 +219,8 @@ class Dashboard(LibraryWindow):
             return {'File': [('Save launch settings', self.apply_launch_settings),
                              ('Cancel', self.close_launch_settings)],
                     'Screen': (), 'Help': self.help_menu()}
-        menus = {'File': [('Open firmware…', self.open_firmware),
-                          ('Firmware folder…', self.choose_directory),
+        menus = {'File': [('Open firmware folder…', self.choose_directory),
+                          ('Open firmware file…', self.open_firmware),
                           ('Run selected firmware', self.launch_selected if self.cards else None),
                           ('Launch settings…', self.edit_launch_settings if self.cards else None),
                           ('Refresh', self.refresh),
@@ -175,6 +231,11 @@ class Dashboard(LibraryWindow):
         return menus
 
     def dispatch(self, event):
+        if (event.type == self.pg.TEXTINPUT and self.menu is None and self.about is None
+                and self.editing_launch is not None
+                and self.editing_launch[1][self.launch_focus].name == 'wap-gateway'):
+            self.type_gateway(event.text)
+            return
         if (event.type == self.pg.MOUSEBUTTONDOWN and event.button == 3
                 and self.menu is None and self.about is None and self.editing_launch is None):
             for rect, index in self.card_rects:
@@ -187,14 +248,25 @@ class Dashboard(LibraryWindow):
     def key(self, event):
         pg = self.pg
         if self.editing_launch is not None:
+            _, settings, values = self.editing_launch
+            option = settings[self.launch_focus]
             if event.key == pg.K_ESCAPE:
                 self.close_launch_settings()
             elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
                 self.invoke(self.apply_launch_settings)
             elif event.key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
-                step = -1 if event.key == pg.K_UP else 1
-                self.launch_focus = (self.launch_focus + step) % len(self.editing_launch[1])
-            elif event.key in (pg.K_LEFT, pg.K_RIGHT):
+                backwards = event.key == pg.K_UP or (event.key == pg.K_TAB and event.mod & pg.KMOD_SHIFT)
+                self.focus_launch_setting((self.launch_focus + (-1 if backwards else 1)) % len(settings))
+            elif option.name == 'wap-gateway':
+                if event.key in (pg.K_BACKSPACE, pg.K_DELETE):
+                    values[option.name] = ('' if self.replace_gateway_text or event.key == pg.K_DELETE
+                                           else values[option.name][:-1])
+                    self.replace_gateway_text = False
+                elif event.key == pg.K_a and event.mod & pg.KMOD_CTRL:
+                    self.replace_gateway_text = True
+                elif event.key == pg.K_v and event.mod & pg.KMOD_CTRL:
+                    self.invoke(lambda: self.type_gateway(pg.scrap.get_text()))
+            elif event.key in (pg.K_LEFT, pg.K_RIGHT) or (event.key == pg.K_SPACE and option.checkbox):
                 self.change_launch_setting(self.launch_focus, 1 if event.key == pg.K_RIGHT else -1)
         elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
             self.invoke(self.launch_selected)
@@ -203,7 +275,7 @@ class Dashboard(LibraryWindow):
         elif event.key == pg.K_F5:
             self.refresh()
         elif event.key == pg.K_o and event.mod & pg.KMOD_CTRL:
-            self.invoke(self.open_firmware)
+            self.invoke(self.choose_directory if event.mod & pg.KMOD_SHIFT else self.open_firmware)
         elif self.cards:
             step = {pg.K_LEFT: -1, pg.K_RIGHT: 1, pg.K_UP: -self.columns, pg.K_DOWN: self.columns,
                     pg.K_PAGEUP: -self.visible, pg.K_PAGEDOWN: self.visible}.get(event.key)
@@ -214,6 +286,9 @@ class Dashboard(LibraryWindow):
 
     def scroll(self, amount):
         if self.editing_launch is not None:
+            last = max(0, len(self.editing_launch[1]) - self.launch_visible)
+            self.launch_first = min(max(0, self.launch_first + amount), last)
+            self.dirty = True
             return
         last_row = (max(0, len(self.cards) - 1) // self.columns) * self.columns
         self.first = min(max(0, self.first + amount * self.columns),
@@ -227,33 +302,29 @@ class Dashboard(LibraryWindow):
             return
         pg = self.pg
         width, height = self.screen.get_size()
-        self.paint_text('Firmware library', 25, 59, font=self.large)
-        actions_width = 476 if self.cards and width >= 720 else 335 if self.cards else 220
-        self.paint_text(str(self.directory), 27, 98, font=self.small, color=MUTED,
-                        width=max(20, width - actions_width))
-        if width >= 520 and self.cards:
-            self.button(pg.Rect(width - 148, 64, 121, 40), 'Run selected', self.launch_selected,
-                        subdued=True, font=self.action_font)
-            self.button(pg.Rect(width - 306, 64, 146, 40), 'Open firmware…', self.open_firmware,
-                        font=self.action_font)
-            if width >= 720:
-                self.button(pg.Rect(width - 448, 64, 130, 40), 'Launch settings…',
-                            self.edit_launch_settings, font=self.action_font)
-        elif width >= 380:
-            self.button(pg.Rect(width - 173, 64, 146, 40), 'Open firmware…', self.open_firmware,
-                        font=self.action_font)
+        stacked = width < 500
+        folder_y = 95 if stacked else 49
+        path_y = 142 if stacked else 98
+        self.paint_text('Firmware library', 25, 48, font=self.large)
+        self.button(pg.Rect(27 if stacked else width - 217, folder_y, 190, 38),
+                    'Open firmware folder…', self.choose_directory, primary=not self.cards,
+                    font=self.action_font)
+        self.paint_text(str(self.directory), 27, path_y, font=self.small, color=MUTED, width=width - 54)
+        actions_y = path_y + 27
         if not self.cards:
             if not self.loading:
-                self.paint_text('No firmware found', 27, 162)
-                self.paint_text('Add phone dumps to the firmware folder, or open a file.',
-                                27, 191, font=self.small, color=MUTED, width=width - 54)
-                self.button(pg.Rect(27, 225, 162, 40), 'Choose folder…', self.choose_directory,
-                            font=self.action_font)
+                self.paint_text('No supported firmware found in this folder.', 27, actions_y + 10,
+                                width=width - 54)
             return
+        self.button(pg.Rect(27, actions_y, 116, 34), 'Run selected', self.launch_selected,
+                    primary=True, font=self.action_font)
+        self.button(pg.Rect(153, actions_y, 137, 34), 'Launch settings…', self.edit_launch_settings,
+                    font=self.action_font)
+        cards_top = actions_y + 44
         gap, card_height = 14, 224
         columns = self.columns = min(4, max(1, (width - 36) // 218))
         card_width = (width - 54 - (columns - 1) * gap) // columns
-        self.visible = columns * max(1, (height - 146 + gap) // (card_height + gap))
+        self.visible = columns * max(1, (height - cards_top - 29 + gap) // (card_height + gap))
         last_first = max(0, ((len(self.cards) - 1) // columns + 1) * columns - self.visible)
         self.first = min(self.first // columns * columns, last_first)
         if self.follow_selection:
@@ -263,7 +334,7 @@ class Dashboard(LibraryWindow):
         for slot, card in enumerate(self.cards[self.first:self.first + self.visible]):
             row, col = divmod(slot, columns)
             index = self.first + slot
-            rect = pg.Rect(27 + col*(card_width+gap), 129 + row*(card_height+gap), card_width, card_height)
+            rect = pg.Rect(27 + col*(card_width+gap), cards_top + row*(card_height+gap), card_width, card_height)
             pg.draw.rect(self.screen, PANEL, rect, border_radius=8)
             pg.draw.rect(self.screen, ACCENT if index == self.selected else BORDER,
                          rect, 2 if index == self.selected else 1, border_radius=8)
@@ -282,7 +353,7 @@ class Dashboard(LibraryWindow):
                             color=MUTED, width=rect.width - 24)
             self.card_rects.append((rect, index))
             self.buttons.append((rect, lambda index=index: self.select_card(index)))
-        if len(self.cards) > self.visible and height >= 391:
+        if len(self.cards) > self.visible and height - 48 >= cards_top + card_height * (self.visible // columns):
             label = f'{self.first + 1}–{min(len(self.cards), self.first + self.visible)} of {len(self.cards)}'
             self.paint_text(label, 27, height - 48, font=self.small, color=MUTED)
 
@@ -290,24 +361,42 @@ class Dashboard(LibraryWindow):
         pg = self.pg
         width, height = self.screen.get_size()
         card, settings, values = self.editing_launch
-        compact = height < 146 + len(settings) * 50 + 60
-        top = 106 if compact else 146
-        self.paint_text('Launch settings', 25, 43 if compact else 59, font=self.large)
-        self.paint_text(card.model, 27, 84 if compact else 103, color=MUTED)
-        wide = width >= 610
+        top = 110
+        self.paint_text('Launch settings', 25, 43, font=self.large)
+        self.paint_text(card.model, 27, 84, color=MUTED)
+        wide = width >= 520
         row_width = min(660, width - 54)
-        row_height = min(70, max(50, (height - top - 60) // len(settings)))
-        for index, option in enumerate(settings):
-            row = pg.Rect(27, top + index * row_height, row_width, row_height - 6)
+        row_height = 46 if wide else 55
+        bottom = status_strip_rect(self.screen).top - 46
+        self.launch_visible = max(1, (bottom - top) // row_height)
+        self.launch_first = min(self.launch_first, max(0, len(settings) - self.launch_visible))
+        for slot, option in enumerate(settings[self.launch_first:self.launch_first + self.launch_visible]):
+            index = self.launch_first + slot
+            row = pg.Rect(27, top + slot * row_height, row_width, row_height - 6)
+            focused = index == self.launch_focus
             pg.draw.rect(self.screen, PANEL, row, border_radius=5)
-            pg.draw.rect(self.screen, ACCENT if index == self.launch_focus else BORDER,
-                         row, 1, border_radius=5)
+            pg.draw.rect(self.screen, ACCENT if focused else BORDER, row, 1, border_radius=5)
+            if option.checkbox:
+                draw_checkbox(pg, self.screen, row.x + 10, row.centery, values[option.name])
+                self.paint_text(option.label, row.x + 36, row.centery - self.small.get_height() // 2,
+                                font=self.small, width=row.width - 48)
+                self.buttons.append((row, lambda index=index: self.change_launch_setting(index, 1)))
+                continue
             label_y = row.centery - self.small.get_height() // 2 if wide else row.y + 4
-            area = pg.Rect(row.right - 354 if wide else row.x + 8,
+            control_width = min(342, row.width * 3 // 5) if wide else row.width - 16
+            area = pg.Rect(row.right - control_width - 12 if wide else row.x + 8,
                            row.centery - 15 if wide else row.bottom - 29,
-                           342 if wide else row.width - 16, 30 if wide else 25)
+                           control_width, 30 if wide else 25)
             label_width = area.left - row.left - 20 if wide else row.width - 24
             self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
+            if option.name == 'wap-gateway':
+                pg.draw.rect(self.screen, INSET, area, border_radius=4)
+                color = ACCENT if focused and self.replace_gateway_text else BORDER
+                pg.draw.rect(self.screen, color, area, 1, border_radius=4)
+                self.paint_text(values[option.name], area.left + 8, area.centery - self.small.get_height() // 2,
+                                font=self.small, width=area.width - 16)
+                self.buttons.append((row, lambda index=index: self.focus_launch_setting(index)))
+                continue
             self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
                         lambda index=index: self.change_launch_setting(index, -1))
             self.button(pg.Rect(area.right - 27, area.y, 27, area.height), '›',
@@ -315,7 +404,10 @@ class Dashboard(LibraryWindow):
             label = dict(option.choices)[values[option.name]]
             self.paint_text(label, area.x + 37, area.centery - self.small.get_height() // 2,
                             font=self.small, width=max(15, area.width - 74))
-        bottom = top + len(settings) * row_height + 12
+        if self.launch_visible < len(settings):
+            last = min(len(settings), self.launch_first + self.launch_visible)
+            self.paint_text(f'{self.launch_first + 1}–{last} of {len(settings)}', 274, bottom + 12,
+                            font=self.small, color=MUTED)
         self.button(pg.Rect(27, bottom, 120, 38), 'Save', self.apply_launch_settings, primary=True)
         self.button(pg.Rect(157, bottom, 100, 38), 'Cancel', self.close_launch_settings)
 

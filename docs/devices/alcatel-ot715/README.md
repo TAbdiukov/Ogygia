@@ -147,11 +147,14 @@ Identification commands are validated; arbitrary modem services are not. See
 ### Internet
 
 **Internet → WAP gateway…** sets the numeric IP address and UDP port, initially
-`127.0.0.1:9201`. **Test** checks for a WSP 1.0 ConnectReply. **Apply** saves
-the destination for future Ogygia sessions. Each new window starts with
-Internet disabled. Use **Internet → Enable Internet** to open the UDP socket.
-**Disable Internet** closes it. The window records datagrams in
-`wap-udp-*.jsonl` under the run's output directory.
+`127.0.0.1:9201`. **Probe** checks for a WSP 1.0 ConnectReply. **Save** remembers
+the destination for future Ogygia sessions. Check **Internet → Enable Internet**
+to open the UDP socket and uncheck it to close the socket. Internet starts off
+by default. To connect at startup, check **Enable Internet at startup** in the
+dashboard's **Launch settings…** or pass `--enable-internet` when opening a phone
+window. The dashboard edits the same per-model **WAP gateway** as the Internet
+menu. The window records datagrams in `wap-udp-*.jsonl` under the run's output
+directory.
 
 For the loopback fixture, start the receiver with `profiles/ot715.json`, use a
 connection-oriented GPRS profile in the phone, and open `http://origin.test/`

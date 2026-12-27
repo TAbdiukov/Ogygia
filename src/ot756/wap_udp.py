@@ -2,17 +2,14 @@
 
 from argparse import Namespace
 from collections import deque
-import json
-import os
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import monotonic
 from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
-from phoneemu.artifacts import user_data_root
+from phoneemu import wap_gateway
+from phoneemu.wap_gateway import DEFAULT_GATEWAY as LOOPBACK_RECEIVER, load_gateway_preferences
 from phoneemu.wap_udp import (MAX_DATAGRAM, DatagramTransport, add_arguments,
                               connect_udp as _connect_udp, enabled, endpoint, replay_events)
 from .flash import replace_storage_file
@@ -28,7 +25,6 @@ READY = 0x03EE9BB4
 LINK_ERROR = 0x03EE9BBC
 CURRENT_TASK = 0x2D30
 WAP_TASK_ENTRY = 0x03E82DDD
-LOOPBACK_RECEIVER = '127.0.0.1:9201'
 CALLER_SAVED = (0, 1, 2, 3, 12, 14)
 
 CALLERS = {
@@ -38,36 +34,11 @@ CALLERS = {
 
 
 def gateway_preference_path():
-    return user_data_root() / 'alcatel-ot756' / 'wap-gateway.json'
-
-
-def load_gateway_preferences(path):
-    try:
-        settings = json.loads(path.read_text(encoding='utf8'))
-    except FileNotFoundError:
-        return LOOPBACK_RECEIVER, False
-    if (not isinstance(settings, dict) or not isinstance(settings.get('gateway'), str)
-            or type(settings.get('allow_nonloopback')) is not bool):
-        raise ValueError('Invalid WAP gateway preferences')
-    gateway, allow_nonloopback = settings['gateway'], settings['allow_nonloopback']
-    endpoint(gateway, allow_nonloopback)
-    return gateway, allow_nonloopback
+    return wap_gateway.gateway_preference_path('alcatel-ot756')
 
 
 def save_gateway_preferences(path, gateway, allow_nonloopback):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = NamedTemporaryFile(mode='w', encoding='utf8', dir=path.parent,
-                                prefix=path.name + '.', suffix='.tmp', delete=False)
-    temporary = Path(stream.name)
-    try:
-        with stream:
-            json.dump(dict(gateway=gateway, allow_nonloopback=allow_nonloopback), stream, indent=2)
-            stream.write('\n')
-            stream.flush()
-            os.fsync(stream.fileno())
-        replace_storage_file(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    wap_gateway.save_gateway_preferences(path, gateway, allow_nonloopback, replace=replace_storage_file)
 
 
 def _probe_uintvar(payload, offset):

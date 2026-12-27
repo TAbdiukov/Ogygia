@@ -185,6 +185,8 @@ def _main(argv=None):
     try:
         requests = at_requests(args, 'alcatel-ot715', headless=args.headless)
         wap_enabled = wap_transport.enabled(args)
+        if args.headless and args.enable_internet:
+            raise ValueError('--enable-internet requires a phone window. Use --wap-udp-adapter for headless runs.')
         if not args.headless and (args.wap_udp_replay is not None or args.wap_udp_trace is not None):
             raise ValueError('OT-715 WAP UDP replay and explicit trace options require --headless')
         if args.wap_udp_adapter is not None:
@@ -290,6 +292,11 @@ def _main(argv=None):
             internet = WindowInternet(machine, ui, output, gateway_preferences,
                                       gateway=args.wap_udp_adapter,
                                       allow_nonloopback=args.allow_nonloopback)
+            if args.enable_internet:
+                try:
+                    internet.toggle()
+                except (OSError, ValueError) as error:
+                    ui.set_notice(f'Could not enable Internet: {error}')
             ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
             if startup_mode != startup_prefs.DEFAULT_MODE:
                 ui.set_optimization_mode(startup_mode)

@@ -269,6 +269,26 @@ def test_window_gateway_override_requires_enable(lifecycle):
     assert not list(lifecycle.output.glob('wap-udp-*.jsonl'))
 
 
+def test_window_can_enable_the_saved_gateway_before_guest_work(lifecycle, monkeypatch):
+    from ot715.wap_udp import WapUdp
+    from ot715.wap_window import save_gateway
+
+    save_gateway(cli.gateway_preference_path(), '127.0.0.1:9202', False)
+    attached = []
+    monkeypatch.setattr(WapUdp, 'attach', lambda self, machine: attached.append((self, machine)))
+
+    def check_gateway(machine):
+        assert lifecycle.ui.internet_enabled
+        assert lifecycle.ui.gateway == ('127.0.0.1', 9202, False)
+        (transport, owner), = attached
+        assert owner is machine and transport.address[1] == ('127.0.0.1', 9202)
+        assert transport.socket is not None
+
+    lifecycle.on_run = check_gateway
+    assert lifecycle.invoke('--enable-internet') == 0
+    assert attached[0][0].socket is None
+
+
 @pytest.mark.parametrize('saved, override, expected', [
     (None, None, 'optimized-first'),
     ({}, None, 'optimized-first'),

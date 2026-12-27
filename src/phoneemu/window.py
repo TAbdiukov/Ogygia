@@ -13,7 +13,7 @@ from typing import Callable, Mapping
 from . import APP_NAME, window_placement
 from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
-from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_popup,
+from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_checkbox, draw_popup,
                        draw_row, draw_status_strip, layout_popup, layout_tabs, status_strip_rect,
                        tab_label, tab_width)
 from .palette_menu import PaletteMenu
@@ -1098,10 +1098,6 @@ class SharedPhoneWindow:
         self._apply_internet_gateway = apply
         self._probe_internet_gateway = probe
 
-    @property
-    def internet_label(self):
-        return 'Disable Internet' if self.internet_enabled else 'Enable Internet'
-
     def _release_all(self):
         self._cancel_keypad_clicks()
         self.sim_key_held = self.sim_mouse_held = False
@@ -1943,7 +1939,7 @@ class SharedPhoneWindow:
                       'import_nvram': 'Import…', 'export_nvram': 'Export…',
                       'delete_nvram': _RESET_NVRAM_LABEL, 'reset': REBOOT_PHONE_LABEL,
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
-                      'internet_toggle': self.internet_label,
+                      'internet_toggle': 'Enable Internet',
                       'internet_gateway': 'WAP gateway…',
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
@@ -1952,6 +1948,7 @@ class SharedPhoneWindow:
             for index, (name, rect) in enumerate(items.items()):
                 draw_row(pg, self.screen, self.menu_font, rect, labels[name],
                          focused=index == self.menu_focus,
+                         checked=self.internet_enabled if name == 'internet_toggle' else None,
                          enabled=(name != 'sim' or self.sim_available)
                          and (name != 'internet_gateway' or self._internet_gateway is not None))
             return
@@ -1987,12 +1984,7 @@ class SharedPhoneWindow:
                 text_rect.y -= (note.get_height() + 2) // 2
                 self.screen.blit(note, (text_left, text_rect.bottom + 2))
             if enabled is not None:
-                box = pg.Rect(rect.left + 8, text_rect.centery - 8, 16, 16)
-                pg.draw.rect(self.screen, (102, 203, 191) if enabled else (81, 95, 111), box, 0 if enabled else 2, border_radius=3)
-                if enabled:
-                    pg.draw.lines(self.screen, (22, 44, 48), False,
-                                  [(box.left + 3, box.top + 8), (box.left + 7, box.top + 12),
-                                   (box.left + 13, box.top + 4)], 2)
+                draw_checkbox(pg, self.screen, rect.left + 8, text_rect.centery, enabled)
             self.screen.blit(text, text_rect)
         controls = [
                 (self.scale_auto_rect, "Auto", self.scale_mode == "auto"),
@@ -2299,9 +2291,8 @@ class SharedPhoneWindow:
             text = self._fit_text(value, field.width - 16, (242, 244, 248))
             self.screen.blit(text, (field.left + 8, field.top + 8))
         if gateway:
-            check = 'x' if self.gateway_allow_nonloopback else ' '
-            draw_row(pg, self.screen, self.small, self.gateway_nonloopback_rect, f'[{check}] Allow non-loopback gateway',
-                     focused=self.socket_focus == 2)
+            draw_row(pg, self.screen, self.small, self.gateway_nonloopback_rect, 'Allow non-loopback gateway',
+                     focused=self.socket_focus == 2, checked=self.gateway_allow_nonloopback)
             hints = (self.socket_error or self.gateway_probe_status or 'Use a numeric IPv4 or IPv6 address.',)
         else:
             hints = (self.socket_error, '') if self.socket_error else (

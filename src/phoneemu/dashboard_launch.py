@@ -12,7 +12,14 @@ from .startup_settings import MODE_LABELS, MODES
 class LaunchSetting:
     name: str
     label: str
-    choices: tuple
+    choices: tuple | None = None
+    checkbox: bool = False
+
+
+GATEWAY_SETTINGS = (
+    LaunchSetting('wap-gateway', 'WAP gateway (IP:port)'),
+    LaunchSetting('allow-nonloopback', 'Allow non-loopback gateway', checkbox=True),
+)
 
 
 def launch_settings(source):
@@ -40,6 +47,8 @@ def launch_settings(source):
     settings.append(LaunchSetting('screen_palette', 'Screen palette',
                                   ((None, 'Use phone preference'), (DEVICE_DEFAULT, 'Device default'),
                                    *((name, colors[0]) for name, colors in SCREEN_PALETTES.items()))))
+    if device in ('alcatel-ot715', 'alcatel-ot756'):
+        settings.append(LaunchSetting('enable-internet', 'Enable Internet at startup', checkbox=True))
     return tuple(settings)
 
 
@@ -57,8 +66,9 @@ def selected_values(path, source):
     saved = _read(path).get(source.device_id, {})
     values = {}
     for option in launch_settings(source):
-        value = saved.get(option.name)
-        if not any(value == choice for choice, _ in option.choices):
+        value = saved.get(option.name, False if option.checkbox else None)
+        valid = type(value) is bool if option.checkbox else any(value == choice for choice, _ in option.choices)
+        if not valid:
             raise ValueError(f'Invalid launch setting for {option.label}')
         values[option.name] = value
     return values
@@ -69,7 +79,7 @@ def save_launch_settings(path, source, edits):
     device = values.setdefault(source.device_id, {})
     for option in launch_settings(source):
         value = edits[option.name]
-        if value is None:
+        if value is None or (option.checkbox and not value):
             device.pop(option.name, None)
         else:
             device[option.name] = value
@@ -94,6 +104,9 @@ def launch_arguments(path, source):
             arguments.extend(('--host-set', f'screen_palette={value}'))
         elif option == 'startup-settings':
             arguments.extend(('--startup-settings', value))
+        elif option == 'enable-internet':
+            if value:
+                arguments.append('--enable-internet')
         else:
             arguments.append(f'--{option}' if value == 'on' else f'--no-{option}')
     return arguments

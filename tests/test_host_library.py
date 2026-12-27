@@ -8,12 +8,12 @@ import wave
 import pytest
 
 from phoneemu import dashboard, firmware_library, host_actions, player
-from phoneemu.dashboard_launch import launch_settings
+from phoneemu.dashboard_launch import GATEWAY_SETTINGS, launch_settings
 from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
-from phoneemu.library_window import INSET, PANEL, LibraryWindow
-from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
+from phoneemu.library_window import PANEL, LibraryWindow
+from phoneemu.menu_bar import ACCENT, ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
@@ -55,9 +55,9 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         window.draw_status()
         window.draw_menus()
         controls = {action: rect for rect, action in window.buttons}
-        for action, color in ((window.open_firmware, PANEL), (window.launch_selected, INSET)):
+        assert window.open_firmware not in controls
+        for action, color in ((window.choose_directory, PANEL), (window.launch_selected, ACCENT)):
             rect = controls[action]
-            assert rect.height == 40
             assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(color)
         footer = window.screen.subsurface((0, window.screen.get_height() - 29, window.screen.get_width(), 29))
         assert bytes((166, 172, 181)) in sdl.image.tobytes(footer, 'RGB')
@@ -70,6 +70,7 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         assert window.screen.get_at((0, 0)) == sdl.Color('#26303d')
         assert window.screen.get_at((0, MENU_HEIGHT - 1)) == sdl.Color(MENU_BORDER)
         file_labels = [row[0] for row in window.menus()['File']]
+        assert file_labels[:2] == ['Open firmware folder…', 'Open firmware file…']
         assert 'Return to dashboard' not in file_labels
         assert all('Media Player' not in label for label in file_labels)
         assert [label for label, _ in window.menus()['Media Player']] == ['Open Media Player…']
@@ -125,7 +126,7 @@ def test_right_click_opens_settings_for_the_clicked_firmware(sdl, monkeypatch, t
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=3, pos=rect.center))
         assert window.selected_card() == alcatel
         assert window.editing_launch[0] == alcatel
-        assert window.editing_launch[1] == launch_settings(alcatel)
+        assert window.editing_launch[1] == launch_settings(alcatel) + GATEWAY_SETTINGS
         assert not launched and not window.closed
 
         window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_ESCAPE))
@@ -172,6 +173,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         assert reopened.editing_launch[2] == {
             'sim': 'off', 'fast-nor': 'off', 'large-java-heap': 'on', 'startup-settings': 'original-always',
             'experimental-document-import': 'off', 'screen_palette': DEVICE_DEFAULT,
+            'enable-internet': False, 'wap-gateway': '127.0.0.1:9201', 'allow-nonloopback': False,
         }
         key(reopened, sdl.K_RIGHT)
         key(reopened, sdl.K_ESCAPE)
@@ -197,13 +199,99 @@ def test_dashboard_html_import_defaults_to_on_for_ot756(tmp_path):
 
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [
     ('lg-w5200', None, ('sim', 'screen_palette')),
-    ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette')),
+    ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette', 'enable-internet')),
     ('alcatel-ot208', 'Locked', ('screen_palette',)),
     ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings', 'screen_palette')),
 ])
 def test_dashboard_offers_only_supported_launch_settings(device_id, variant, names):
     source = FirmwareSource(Path('firmware.bin'), device_id, device_id, variant=variant)
     assert tuple(option.name for option in launch_settings(source)) == names
+
+
+def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_path):
+    folder = tmp_path / 'dumps'
+    folder.mkdir()
+    image = folder / 'phone.bif'
+    card = FirmwareSource(image, 'lg-w5200', 'LG W5200')
+    image.touch()
+    monkeypatch.setattr(firmware_library, 'identify_firmware', lambda path, **kw: card)
+    monkeypatch.setattr(dashboard, 'select_firmware_device', lambda path: (card.device_id, True))
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
+    monkeypatch.setattr(dashboard, 'choose_firmware_directory', lambda directory: folder)
+    monkeypatch.setattr(dashboard, 'choose_firmware', lambda *, initial: image if initial == folder else None)
+    launched = []
+    monkeypatch.setattr(dashboard, 'launch_firmware', lambda path, **kw: launched.append((path, kw)))
+    window = dashboard.Dashboard(tmp_path)
+
+    def click(rect):
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.screen = sdl.display.set_mode((365, 540), sdl.RESIZABLE)
+        window.draw()
+        [(control, action)] = window.buttons
+        assert action == window.choose_directory
+        assert window.screen.get_at((control.x + 8, control.y + 8)) == sdl.Color(ACCENT)
+        click(control)
+        wait_for(window, lambda: not window.loading)
+        assert window.directory == folder and window.cards == [card]
+        window.draw_menus()
+        click(window.menu_tabs['File'])
+        window.draw_menus()
+        click(window.menu_rows[1][0])
+        assert window.closed
+        assert launched == [(image, dict(library_directory=folder, arguments=[]))]
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize('device', ['alcatel-ot715', 'alcatel-ot756'])
+def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_path, device):
+    from phoneemu.dashboard_launch import launch_arguments
+    from phoneemu.wap_gateway import gateway_preference_path, load_gateway_preferences
+
+    card = FirmwareSource(tmp_path / 'firmware.bin', device, device)
+    monkeypatch.setattr(dashboard, 'discover_firmware', lambda *args, **kwargs: ([card], 0))
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
+    window = dashboard.Dashboard(tmp_path)
+
+    def key(code):
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=code, mod=0))
+
+    try:
+        wait_for(window, lambda: not window.loading)
+        key(sdl.K_F2)
+        _, settings, values = window.editing_launch
+        assert not values['enable-internet']
+        assert values['wap-gateway'] == '127.0.0.1:9201'
+        window.screen = sdl.display.set_mode((610, 470), sdl.RESIZABLE)
+        window.draw()
+        key(sdl.K_UP)  # Allow non-loopback
+        key(sdl.K_UP)  # Gateway
+        window.dispatch(sdl.event.Event(sdl.TEXTINPUT, text='[2001:db8::1]:9220'))
+        key(sdl.K_UP)  # Enable Internet
+        key(sdl.K_SPACE)
+        key(sdl.K_RETURN)
+        assert 'Allow non-loopback gateway' in window.status
+        assert window.editing_launch is not None
+        assert not launch_arguments(window.launch_settings_path, card)
+        key(sdl.K_DOWN)
+        key(sdl.K_SPACE)
+        key(sdl.K_RETURN)
+        assert window.editing_launch is None
+        assert launch_arguments(window.launch_settings_path, card) == ['--enable-internet']
+        assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
+        key(sdl.K_F2)
+        assert window.editing_launch[2] == values
+        for _ in range(len(settings) - 3):
+            key(sdl.K_DOWN)
+        key(sdl.K_SPACE)
+        key(sdl.K_RETURN)
+        assert launch_arguments(window.launch_settings_path, card) == []
+        assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
+    finally:
+        window.close()
 
 
 @pytest.mark.parametrize(('width', 'height'), [(7, 4), (10, 6)], ids=['fractional', 'integer'])

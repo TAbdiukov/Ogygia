@@ -19,6 +19,8 @@ def add_arguments(parser):
                         help='New trace file (default: wap-udp.jsonl under the output directory)')
     parser.add_argument('--allow-nonloopback', action='store_true',
                         help='Allow an explicitly selected non-loopback WAP UDP endpoint')
+    parser.add_argument('--enable-internet', action='store_true',
+                        help='Enable Internet when opening the phone window')
 
 
 def enabled(args):

@@ -229,7 +229,8 @@ gateway answered the handshake. Ogygia acknowledges the reply and sends
 Disconnect. A timeout leaves the cause unknown. Choose **Save** to remember
 the endpoint and the non-loopback setting across Ogygia restarts. If Internet
 was already enabled, reopen the page to start a session at the new address.
-Each new window starts with Internet disabled.
+Internet starts off by default. The dashboard's **Launch settings…** can
+enable it at startup and edit the same saved gateway.
 
 Use `--wap-udp-adapter IP:PORT` to override the saved gateway for one
 launch. Add `--allow-nonloopback` for a gateway outside loopback. Headless

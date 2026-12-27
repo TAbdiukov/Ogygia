@@ -67,12 +67,14 @@ default. OT‑208 opens in the shared window. Use `--headless` for capture runs
 without it. [OT‑208 launch options](docs/devices/alcatel-ot208/README.md#run-and-configuration)
 
 The graphical firmware library opens when Ogygia starts without arguments.
-Put your dumps in the working directory's `firmware` folder or choose
-**File → Firmware folder…**. The library shows devices from oldest to newest,
+Choose **Open firmware folder…** and select the folder containing your dumps.
+Ogygia initially scans the working directory's `firmware` folder. To launch an
+image directly, choose **File → Open firmware file…**. The library shows devices from oldest to newest,
 and OT-208 cards identify the locked and unlocked firmware. Right-click a
 preview card to open **Launch settings…** and save overrides for that model,
 including its test SIM, supported hacks, startup optimizations and screen
-palette. **Screen** adjusts the dashboard previews.
+palette. OT-715 and OT-756 launch settings also include Internet at startup
+and the WAP gateway. **Screen** adjusts the dashboard previews.
 Open **Media Player** from the dashboard to switch between supported phones,
 play host or guest sounds and save them as WAV.
 See the [firmware library and Player guide](docs/shared/shared-host-window.md#firmware-library).
@@ -126,6 +128,7 @@ The shared menu bar provides these actions where the device supports them:
   data. **Phone** also contains device-specific startup and language instructions.
 - **SIM** inserts or ejects the local test card. The shortcut is **F9** where supported.
 - **Interfacing** connects to the emulated phone through AT and serial channels or sends files where supported.
+- **Internet** enables WAP browsing and configures the gateway on the OT-715 and OT-756.
 - **Screen** previews and applies LCD palettes on monochrome phones.
 - **Help** contains project community links and About.
 

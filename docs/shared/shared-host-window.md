@@ -77,9 +77,11 @@ let a phone adjust its presentation without copying the renderer.
 ### Firmware library
 
 Launch Ogygia without arguments or use `--dashboard` to open the firmware
-library. It scans the working directory's `firmware` folder. **File →
-Firmware folder…** selects another directory, and **File → Refresh** rescans
-it. Cards show the device's release year from its bundled definition.
+library. Choose **Open firmware folder…** to browse the dumps in a directory.
+The library initially scans the working directory's `firmware` folder.
+**File → Refresh** rescans the current folder. **File → Open firmware file…**
+or **Ctrl+O** launches an individual image. Cards show the device's release
+year from its bundled definition.
 The library sorts oldest first, uses model names for same-year devices and
 keeps firmware variants next to each other. Models without a release year
 appear last. OT-208 cards identify the verified locked and unlocked variants.
@@ -93,6 +95,11 @@ model. You can also select a card and choose **Launch settings…** or press
 hacks, startup optimization override and screen palette as supported by
 the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
+On OT-715 and OT-756, **Enable Internet at startup** is off by default. The
+**WAP gateway** field uses the same saved address as the phone's Internet
+menu. Enter a numeric IPv4 address and port such as `127.0.0.1:9201`, or an
+IPv6 address and port such as `[::1]:9201`. Check **Allow non-loopback gateway**
+if the gateway is on another address.
 OT-208's locked firmware exposes only its screen palette. The dashboard's
 **Screen** menu controls the previews independently.
 
@@ -316,9 +323,8 @@ See the [palette evidence and RGB values](screen-palettes.md).
   the cable and reboot button above the connection choices. Off, Console, Command line
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
-- **Internet** is available on the OT-715 and OT-756. **WAP gateway…** probes and saves
-  the UDP destination across Ogygia restarts. Each new window starts with
-  Internet disabled.
+- **Internet** is available on the OT-715 and OT-756. **Enable Internet**
+  toggles the connection. **WAP gateway…** probes and saves the UDP destination.
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
   [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet)
 - **Screen** previews and applies the shared LCD palettes. This tab appears on

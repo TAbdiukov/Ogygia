@@ -105,10 +105,24 @@ def draw_status_strip(pg, surface):
     return rect.inflate(-2 * STATUS_INSET, 0)
 
 
-def draw_row(pg, surface, font, rect, label, *, focused=False, enabled=True, player=False):
+def draw_checkbox(pg, surface, x, centery, checked):
+    box = pg.Rect(x, centery - 8, 16, 16)
+    pg.draw.rect(surface, (102, 203, 191) if checked else (81, 95, 111), box,
+                 0 if checked else 2, border_radius=3)
+    if checked:
+        pg.draw.lines(surface, (22, 44, 48), False,
+                      [(box.left + 3, box.top + 8), (box.left + 7, box.top + 12),
+                       (box.left + 13, box.top + 4)], 2)
+
+
+def draw_row(pg, surface, font, rect, label, *, focused=False, enabled=True, player=False,
+             checked=None):
     if focused:
         pg.draw.rect(surface, PANEL if player else MENU_FOCUS, rect, border_radius=4)
     inset = 26 if player else 8
+    if checked is not None:
+        draw_checkbox(pg, surface, rect.left + 8, rect.centery, checked)
+        inset = 36
     available = rect.width - inset - 8
     if font.size(label)[0] > available:
         while label and font.size(label + '…')[0] > available:

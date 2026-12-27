@@ -152,8 +152,11 @@ then choose **Save** to remember the endpoint and its non-loopback setting
 across Ogygia restarts. The probe has a three-second timeout. Open a URL in
 the phone's native browser to test browsing.
 
-The Internet toggle starts off in each new window. **Disable Internet**
-closes the socket. Saving a different gateway while Internet is enabled
+Internet starts off by default. To connect at startup, check **Enable Internet
+at startup** in the dashboard's **Launch settings…** or pass `--enable-internet`
+when opening a phone window. The dashboard edits the same per-model **WAP
+gateway** as the Internet menu. Uncheck **Internet → Enable Internet** to close
+the socket. Saving a different gateway while Internet is enabled
 switches the UDP socket and signals link loss to the browser. Reopen the
 page to connect through the new gateway. Rebooting the emulated phone or
 loading a save state starts a fresh gateway connection and trace file if
