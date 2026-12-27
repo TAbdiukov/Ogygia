@@ -67,8 +67,8 @@ image directly, choose **File → Open firmware file…**. The library shows dev
 and OT-208 cards identify the locked and unlocked firmware. Right-click a
 preview card to open **Launch settings…** and save overrides for that model,
 including its test SIM, supported hacks, startup optimizations and screen
-palette. OT-715 and OT-756 launch settings also include Internet at startup
-and the WAP gateway. **Screen** adjusts the dashboard previews.
+palette. Internet at startup and WAP gateway settings are available only on
+supported devices. **Screen** adjusts the dashboard previews.
 Open **Media Player** from the dashboard to switch between supported phones,
 play host or guest sounds and save them as WAV.
 See the [firmware library and Player guide](docs/shared/shared-host-window.md#firmware-library).
