@@ -145,8 +145,9 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data
 interface to a WAP 1.x gateway. The initial gateway is `127.0.0.1:9201`.
-In **Internet → WAP gateway…**, enter a numeric IP address and UDP port.
-For a gateway outside loopback, select **Allow non-loopback gateway**.
+In **Internet → WAP gateway…**, enter a numeric IP address and UDP port or
+choose **Use wap.open.id.au:9201**. For a manually entered gateway outside
+loopback, select **Allow non-loopback gateway**.
 Choose **Probe** to check for a WAP ConnectReply on a separate UDP socket,
 then choose **Save** to remember the endpoint and its non-loopback setting
 across Ogygia restarts. The probe has a three-second timeout. Open a URL in
@@ -162,7 +163,7 @@ page to connect through the new gateway. Rebooting the emulated phone or
 loading a save state starts a fresh gateway connection and trace file if
 Internet is enabled.
 
-Use `--wap-udp-adapter IP:PORT` to override the saved gateway for one
+Use `--wap-udp-adapter HOST:PORT` to override the saved gateway for one
 launch, with `--allow-nonloopback` for an address outside loopback.
 The browsing gateway in this repository fetches WML, XHTML and other
 supported content from the HTTP(S) origins selected when it starts.

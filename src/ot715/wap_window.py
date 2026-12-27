@@ -16,11 +16,6 @@ def gateway_preference_path():
     return wap_gateway.gateway_preference_path('alcatel-ot715')
 
 
-def gateway_address(host, port, allow_nonloopback):
-    return endpoint(f'{host.strip()}:{port}', allow_nonloopback,
-                    nonloopback_error='Select Allow non-loopback gateway.')
-
-
 def _uintvar(payload, offset):
     value = 0
     for end, octet in enumerate(payload[offset:offset + 5], offset + 1):
@@ -97,10 +92,10 @@ class WindowInternet:
 
     @staticmethod
     def probe_gateway(host, port, allow_nonloopback):
-        return GatewayProbe(gateway_address(host, port, allow_nonloopback))
+        return wap_gateway.probe_window_gateway(host, port, allow_nonloopback, GatewayProbe)
 
     def apply_gateway(self, host, port, allow_nonloopback):
-        address = gateway_address(host, port, allow_nonloopback)
+        address = wap_gateway.window_gateway_address(host, port, allow_nonloopback)
         host, port = address[1]
         gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
         transport = self.transport

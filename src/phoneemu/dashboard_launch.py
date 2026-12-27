@@ -17,7 +17,7 @@ class LaunchSetting:
 
 
 GATEWAY_SETTINGS = (
-    LaunchSetting('wap-gateway', 'WAP gateway (IP:port)'),
+    LaunchSetting('wap-gateway', 'WAP gateway (host:port)'),
     LaunchSetting('allow-nonloopback', 'Allow non-loopback gateway', checkbox=True),
 )
 

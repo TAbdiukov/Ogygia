@@ -537,7 +537,7 @@ def test_dashboard_decodes_previews_in_release_order_and_keeps_selection(sdl, mo
     window = dashboard.Dashboard(tmp_path)
     try:
         wait_for(window, lambda: not window.loading)
-        expected = [sources[i] for i in (3, 2, 1, 4, 0)]
+        expected = [sources[i] for i in (2, 3, 1, 4, 0)]
         assert window.cards == expected
         assert previews == [source.path for source in expected]
         window.select_card(4)

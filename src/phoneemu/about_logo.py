@@ -16,6 +16,7 @@ ARTWORK = (150, 101, 1103, 1137)  # Illustration and wordmark in the supplied ar
 LCD = (345, 174, 602, 485)  # Bounds relative to the About crop.
 GRID = (64, 78)
 WATERLINE = 60
+SUN_ZONE_RADIUS = 10
 MOON_RADIUS = 7
 FRAME_MS = 80
 BIRD_FRAME_MS = 200
@@ -161,15 +162,23 @@ class AboutLogo:
     def click(self, pos, palette, now):
         if self.rect is None:
             return False
+        palette = resolve_palette_id(palette)
+        sun_is_up = palette != 'one-day' and self.celestial is not None
         area = self._lcd_rect(self.rect)
         if not area.collidepoint(pos):
-            return False
+            if sun_is_up:
+                self.celestial = None
+            return sun_is_up
         x = (pos[0] - area.x) * GRID[0] // area.width
         y = (pos[1] - area.y) * GRID[1] // area.height
+        if sun_is_up:
+            sx, sy = self.celestial
+            if (x - sx) ** 2 + (y - sy) ** 2 <= SUN_ZONE_RADIUS ** 2:
+                return True
+            self.celestial = None
         landscape_pixel = _landscape_grid(self.pg).get_at((x, y))
         if landscape_pixel.a < 128:
-            return False
-        palette = resolve_palette_id(palette)
+            return sun_is_up
         if self.celestial is not None and palette == 'one-day':
             mx, my = self.celestial
             if (x - mx) ** 2 + (y - my) ** 2 <= MOON_RADIUS ** 2:
@@ -187,11 +196,11 @@ class AboutLogo:
             if self.breach is None:
                 self.breach = (min(22, max(11, x - 15)), now)
             return True
-        if landscape_pixel.g >= ORIGINAL_COLORS[1][1]:
+        if not sun_is_up and landscape_pixel.g >= ORIGINAL_COLORS[1][1]:
             # Keep the sun and moon between the status icons, above the birds' flight path.
             self.celestial = (min(34, max(27, x)), 13)
             return True
-        return False
+        return sun_is_up
 
     def _draw_stars(self, scene, light, mid, shade):
         for index, (x, y, size) in enumerate(STARS):

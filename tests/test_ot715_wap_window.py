@@ -5,6 +5,9 @@ import pytest
 
 from ot715.wap_udp import FIRMWARE_SHA256
 from ot715.wap_window import WindowInternet, load_gateway
+from ot715.wap_window import GatewayProbe as OT715Probe
+from ot756.wap_udp import GatewayProbe as OT756Probe
+from phoneemu import wap_gateway, wap_udp
 from scripts.wap_reference_receiver import Receiver, load_profile
 
 
@@ -78,5 +81,48 @@ def test_gateway_probe_negotiates_wsp_1_0_and_disconnects(tmp_path):
             assert receiver.receive(peer, listener.recv(256)) == ()
             assert receiver.receive(peer, listener.recv(256)) == ()
             assert peer not in receiver.sessions
+        finally:
+            probe.close()
+
+
+@pytest.mark.parametrize(('regular_probe', 'version'), [(OT715Probe, 0x10), (OT756Probe, 0x13)])
+def test_open_id_preset_saves_without_dns_and_forwards_to_the_regular_probe(tmp_path, monkeypatch,
+                                                                          regular_probe, version):
+    resolved = []
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.settimeout(0.02)
+
+        def resolve(host, port, *, type, proto):
+            resolved.append((host, port, type, proto))
+            return [(socket.AF_INET, type, proto, '', listener.getsockname())]
+
+        monkeypatch.setattr(wap_udp.socket, 'getaddrinfo', resolve)
+        gateway = tmp_path / 'wap-gateway.json'
+        wap_gateway.save_gateway_preferences(gateway, 'wap.open.id.au:9201', True)
+        assert wap_gateway.load_gateway_preferences(gateway) == ('wap.open.id.au:9201', True)
+        assert wap_udp.endpoint('WAP.OPEN.ID.AU.:9201', True) == (socket.AF_UNSPEC, ('wap.open.id.au', 9201))
+        with pytest.raises(ValueError, match='Allow non-loopback gateway'):
+            wap_gateway.probe_window_gateway('wap.open.id.au', 9201, False, regular_probe)
+        assert not resolved
+
+        probe = wap_gateway.probe_window_gateway('wap.open.id.au', 9201, True, regular_probe)
+        try:
+            for _ in range(50):
+                assert probe.poll() is None
+                try:
+                    connect, peer = listener.recvfrom(32)
+                except TimeoutError:
+                    continue
+                break
+            else:
+                pytest.fail('The regular probe did not send its WSP Connect.')
+            assert connect == bytes((0x0e, 0, 1, 0x22, 1, version, 0, 0))
+            assert resolved == [('wap.open.id.au', 9201, socket.SOCK_DGRAM, socket.IPPROTO_UDP)]
+            listener.sendto(bytes.fromhex('12 80 01 02 01 00 00'), peer)
+            assert probe.poll() == 'Gateway replied to WAP Connect.'
+            assert listener.recv(32) == bytes.fromhex('18 00 01')
+            assert listener.recv(32) == bytes.fromhex('0e 00 02 00 05 01')
         finally:
             probe.close()

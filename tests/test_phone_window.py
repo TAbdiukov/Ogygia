@@ -169,6 +169,19 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
     click(ui.socket_cancel_rect)
     assert closed == [True, True] and len(saved) == 1 and ui.socket_editing is None
 
+    click(ui.internet_items['internet_gateway'])
+    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
+    preset = ('wap.open.id.au', 9201, True)
+    assert (ui.socket_host, int(ui.socket_port), ui.gateway_allow_nonloopback) == preset
+    assert len(saved) == 1 and len(probed) == 2 and not ui.internet_enabled
+    click(ui.gateway_probe_rect)
+    assert probed[-1] == preset
+    click(ui.socket_save_rect)
+    assert saved[-1] == preset and closed == [True, True, True]
+    assert not ui.internet_enabled and not ui.host_commands
+
 
 def open_nvram(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "nvram", 0

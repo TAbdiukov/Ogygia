@@ -1,7 +1,7 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
 import time
 
-from phoneemu import APP_NAME
+from phoneemu import APP_NAME, wap_gateway as gateway_settings
 from phoneemu.errors import Trap
 from phoneemu.file_transfer import FileTransferSession
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
@@ -129,13 +129,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             if reason is not None:
                 ui.set_notice('Audio: ' + reason, timeout=None)
 
-    def gateway_address(host, port, allow_nonloopback):
-        return endpoint(f'{host.strip()}:{port}', allow_nonloopback,
-                        nonloopback_error='Select Allow non-loopback gateway.')
-
     def apply_gateway(host, port, allow_nonloopback):
         nonlocal wap_gateway, allow_nonloopback_wap
-        address = gateway_address(host, port, allow_nonloopback)
+        address = gateway_settings.window_gateway_address(host, port, allow_nonloopback)
         host, port = address[1]
         gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
 
@@ -157,7 +153,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         return host, port, allow_nonloopback
 
     def probe_gateway(host, port, allow_nonloopback):
-        return GatewayProbe(gateway_address(host, port, allow_nonloopback))
+        return gateway_settings.probe_window_gateway(host, port, allow_nonloopback, GatewayProbe)
 
     def toggle_internet():
         nonlocal internet

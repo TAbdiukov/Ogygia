@@ -23,7 +23,8 @@ class FirmwareSource:
 
     @property
     def order(self):
-        return (self.release_year or 10000, self.model.casefold(), self.device_id,
+        lg_first = self.release_year == 2002 and self.device_id == 'lg-w5200'
+        return (self.release_year or 10000, not lg_first, self.model.casefold(), self.device_id,
                 self.filename_label.casefold(), self.path.name)
 
     @classmethod

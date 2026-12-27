@@ -146,8 +146,9 @@ Identification commands are validated; arbitrary modem services are not. See
 
 ### Internet
 
-**Internet → WAP gateway…** sets the numeric IP address and UDP port, initially
-`127.0.0.1:9201`. **Probe** checks for a WSP 1.0 ConnectReply. **Save** remembers
+**Internet → WAP gateway…** sets the address and UDP port, initially
+`127.0.0.1:9201`. Enter a numeric address or choose **Use wap.open.id.au:9201**.
+**Probe** checks for a WSP 1.0 ConnectReply. **Save** remembers
 the destination for future Ogygia sessions. Check **Internet → Enable Internet**
 to open the UDP socket and uncheck it to close the socket. Internet starts off
 by default. To connect at startup, check **Enable Internet at startup** in the

@@ -82,9 +82,10 @@ The library initially scans the working directory's `firmware` folder.
 **File → Refresh** rescans the current folder. **File → Open firmware file…**
 or **Ctrl+O** launches an individual image. Cards show the device's release
 year from its bundled definition.
-The library sorts oldest first, uses model names for same-year devices and
-keeps firmware variants next to each other. Models without a release year
-appear last. OT-208 cards identify the verified locked and unlocked variants.
+The library sorts oldest first, with LG W5200 first among the 2002 phones.
+Other same-year devices sort by model name. Firmware variants stay next to
+each other, and models without a release year appear last. OT-208 cards
+identify the verified locked and unlocked variants.
 Select a card and choose **Run selected** or press Enter. The phone's
 **File → Return to dashboard** closes the phone through the normal storage
 cleanup path and returns to the same library folder.
@@ -97,9 +98,9 @@ the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
 On OT-715 and OT-756, **Enable Internet at startup** is off by default. The
 **WAP gateway** field uses the same saved address as the phone's Internet
-menu. Enter a numeric IPv4 address and port such as `127.0.0.1:9201`, or an
-IPv6 address and port such as `[::1]:9201`. Check **Allow non-loopback gateway**
-if the gateway is on another address.
+menu. Enter a numeric IPv4 address and port such as `127.0.0.1:9201`, an
+IPv6 address and port such as `[::1]:9201`, or `wap.open.id.au:9201`. Check
+**Allow non-loopback gateway** for a destination outside loopback.
 OT-208's locked firmware exposes only its screen palette. The dashboard's
 **Screen** menu controls the previews independently.
 
@@ -329,6 +330,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Internet** is available on the OT-715 and OT-756. **Enable Internet**
   toggles the connection. **WAP gateway…** probes and saves the UDP destination.
+  **Use wap.open.id.au:9201** fills in the public preset and selects
+  **Allow non-loopback gateway**. Choose **Probe** to check the gateway or
+  **Save** to remember it. With Internet off, the preset can be saved offline.
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
   [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet)
 - **Screen** previews and applies the shared LCD palettes. This tab appears on
@@ -344,8 +348,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   The logo's vector landscape uses the selected **Screen** palette. The
   birds and water animate while About is open. Click the water for a
   left-to-right dolphin breach and landing ripples. A jump runs to completion
-  before another can start. Click the sky to add a sun, or a crescent in
-  **One Day**. Click any of the twinkling One Day stars to toggle the crescent.
+  before another can start. Click the sky to add a sun, then click outside
+  the sun to turn it off. In **One Day**, click the sky to add a crescent or
+  click a twinkling star to toggle it.
   Both lights cast glitter that follows the ripples, including the ripples
   from the dolphin's landing.
 

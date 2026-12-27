@@ -7,11 +7,13 @@ import socket
 
 
 MAX_DATAGRAM = 65507
+WAP_UDP_PORT = 9201
+OPEN_ID_GATEWAY_HOST = 'wap.open.id.au'
 
 
 def add_arguments(parser):
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--wap-udp-adapter', metavar='IP:PORT',
+    mode.add_argument('--wap-udp-adapter', metavar='HOST:PORT',
                       help='Override the saved WAP UDP gateway (headless runs connect at startup)')
     mode.add_argument('--wap-udp-replay', type=Path, metavar='JSONL',
                       help='Replay captured WDP ingress by absolute epoch without a socket')
@@ -32,23 +34,42 @@ def enabled(args):
 
 def endpoint(value, allow_nonloopback=False, *,
              nonloopback_error='WAP UDP endpoint outside loopback requires --allow-nonloopback'):
+    """Validate the destination while keeping the named preset independent of DNS."""
     host, separator, port = value.rpartition(':')
     if host.startswith('[') and host.endswith(']'):
         host = host[1:-1]
     if not separator or not port.isascii() or not port.isdecimal() or '%' in host:
-        raise ValueError('WAP UDP endpoint requires a literal IP address and numeric port')
-    address = ip_address(host)
+        raise ValueError('WAP UDP endpoint requires an address and numeric port')
     number = int(port)
     if not 1 <= number <= 65535:
         raise ValueError('WAP UDP port must be 1 through 65535')
+    if host.casefold().removesuffix('.') == OPEN_ID_GATEWAY_HOST:
+        if not allow_nonloopback:
+            raise ValueError(nonloopback_error)
+        return socket.AF_UNSPEC, (OPEN_ID_GATEWAY_HOST, number)
+    try:
+        address = ip_address(host)
+    except ValueError as error:
+        raise ValueError(f'Use a numeric IP address or {OPEN_ID_GATEWAY_HOST}.') from error
     mapped = getattr(address, 'ipv4_mapped', None)
     if not allow_nonloopback and not (mapped or address).is_loopback:
         raise ValueError(nonloopback_error)
     return (socket.AF_INET if address.version == 4 else socket.AF_INET6), (str(address), number)
 
 
-def connect_udp(address):
+def resolve_udp_address(address):
     family, destination = address
+    if family != socket.AF_UNSPEC:
+        return address
+    addresses = socket.getaddrinfo(*destination, type=socket.SOCK_DGRAM, proto=socket.IPPROTO_UDP)
+    if not addresses:
+        raise OSError(f'No UDP address found for {destination[0]}.')
+    family, _, _, _, destination = addresses[0]
+    return family, destination
+
+
+def connect_udp(address):
+    family, destination = resolve_udp_address(address)
     connection = socket.socket(family, socket.SOCK_DGRAM)
     try:
         connection.setblocking(False)
