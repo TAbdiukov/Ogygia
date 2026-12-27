@@ -257,6 +257,8 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
 def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monkeypatch, tmp_path):
     import webbrowser
 
+    from phoneemu.about_logo import BREACH_MS, LANDING_MS, WAKE_MS
+
     pg = ui.pg
     ticks = 0
     opened = []
@@ -291,7 +293,10 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     initial_water = lcd_pixels(water)
     initial_shore = lcd_pixels(shore)
     initial_birds = lcd_pixels(lcd_band(lcd, 24, 40))
-    ticks = 400
+    ticks = 160
+    ui.present()
+    assert lcd_pixels(lcd_band(lcd, 24, 40)) == initial_birds
+    ticks = 600
     ui.present()
     assert lcd_pixels(lcd_band(lcd, 24, 40)) != initial_birds
     assert ui.about_logo.celestial is None and lcd_pixels(water) != initial_water
@@ -305,11 +310,12 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert lcd_pixels(lcd_band(lcd, 24, 40)) == birds
     reflection = lcd_pixels(water)
     assert reflection != unlit_water
-    ticks = 560
+    ticks += 160
     ui.present()
     assert lcd_pixels(water) != reflection
+    breach_started = ticks
     assert click(ui, spot(lcd, 32, 68)) == []
-    ticks = 1150
+    ticks = breach_started + 1600
     ui.present()
     during_breach = lcd_pixels(lcd)
     assert ui.about_logo.breach is not None and ui.about_logo.wake is None
@@ -319,9 +325,10 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ui.present()
     assert lcd_pixels(lcd) != during_breach
     ui.about_logo.breach = breach
-    ticks = 2010
+    ticks = breach_started + BREACH_MS
     ui.present()
     assert ui.about_logo.breach is None and ui.about_logo.wake is not None
+    assert ui.about_logo.wake[1] == breach_started + LANDING_MS
     splash_water = lcd_pixels(water)
     wake = ui.about_logo.wake
     ui.about_logo.wake = None
@@ -329,7 +336,7 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ui.present()
     assert lcd_pixels(water) != splash_water
     ui.about_logo.wake = wake
-    ticks = 2330
+    ticks = breach_started + LANDING_MS + WAKE_MS
     ui.present()
     assert ui.about_logo.wake is None
     assert not opened

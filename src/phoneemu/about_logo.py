@@ -17,8 +17,9 @@ GRID = (64, 78)
 WATERLINE = 60
 MOON_RADIUS = 7
 FRAME_MS = 80
-BREACH_MS = 1250
-LANDING_MS = 1050
+BIRD_FRAME_MS = 200
+BREACH_MS = 3200
+LANDING_MS = BREACH_MS * 84 // 100
 WAKE_MS = 720
 EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
 ORIGINAL_COLORS = ((214, 253, 198), (126, 181, 120), (61, 103, 70), (5, 23, 19))
@@ -121,8 +122,9 @@ class AboutLogo:
         if self.celestial is not None:
             self._draw_celestial(scene, palette, light, mid, shade)
             self._draw_reflection(scene, light, mid)
+        bird_frame = now // BIRD_FRAME_MS
         for index, (x, y) in enumerate(((14, 36), (27, 30))):
-            phase = (self._frame + index * 5) % 16
+            phase = (bird_frame + index * 5) % 16
             wing = (4, 4, 4, 3, 2, 1, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4)[phase]
             x += phase // 8
             self.pg.draw.lines(scene, ink, False, [(x - 6, y - wing), (x - 4, y - wing),
