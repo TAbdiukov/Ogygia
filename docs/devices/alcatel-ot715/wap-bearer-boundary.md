@@ -29,7 +29,7 @@ roles in its own firmware. [OT-756 calls and events](../alcatel-ot756/bearer-ada
 | Opened or bearer state change | `0x03E6C5BC`, R0 state, R1 platform slot | `0x03E69808 → 0x03E56B7A`, R0 halfword from incoming record `+0x10`. The success branch creates and binds a native socket at `0x03E56B92` and `0x03E56BAC`, then calls `0x03E56508` with R0 = 2. `0x03E56BDA → 0x03E5AAFC` queues browser event `(R0 = 0x11, R1 = 0)` on the immediate notification path. The browser handles `0x11` at `0x03E84BA8` and refreshes the status masks at `0x03E84CB8`. | Confirmed |
 | Closed or data-bearer error | `0x03E6C5BC` for state change, `0x03EE9BBC` for link loss | `0x03E56A98(R0, R1)` is a data teardown path. It closes the native socket at `0x03E56AE2` when state is 2, can post `(0x11, 0)` at `0x03E56AF6`, and calls `0x03E56508` with R0 = 3 at `0x03E56B4C`. Open failure selects state 0 at `0x03E56DAA` and can signal `(0x0A, 0x1E03)` through `0x03E56DDC`. | Confirmed |
 | Separate GPRS link-error callback | `0x03EE9BBC`, R0 index, R1 selector, R2 port | No counterpart found. `0x03E5AD02 → 0x03EB5EBC` dispatches backend `+0x14`, but its checked producer at `0x03E563A4` uses the SMS index from `0x030BF2D8`. The selector-0 row points at the `bx lr` stub `0x03EB5D30`. An independent GPRS error indication and its arguments remain open. | Unknown |
-| Datagram ready | `0x03EE9BB4`, R0 index, R1 translated selector, R2 local port | `0x03E69828 → 0x03E5ACF6 → 0x03EB5E38`, R0 index from native record `+0x50`, R1 local port from `+0x52`. The first wrapper sign-extends R0 to 16 bits. The WDP worker prepares a packet and calls the pull entry below. | Confirmed |
+| Datagram ready | `0x03EE9BB4`, R0 index, R1 translated selector, R2 local port | `0x03E69828 → 0x03E5ACF6 → 0x03EB5E38`, R0 index from native record `+0x50`, R1 local port from `+0x52`. The first wrapper sign-extends R0 to 16 bits. The WDP handler prepares a packet and calls the pull entry below. | Confirmed |
 | Pull datagram | `0x03E7BB6C`, R0 index, R1 selector, R2 port, R3 peer out, two stack arguments | `0x03EB5E72 → 0x03E6221E`, R0 index, R1 local port, R2 peer output, R3 destination, `[SP]` pointer to the 32-bit capacity/actual length. It fills a 29-byte peer descriptor with type 4, byte 1 zero, then the port and IPv4 address for the data case. Status is 0 on success. The WDP receive path uses the port and peer for matching at `0x03EB60E0`. | Confirmed |
 | Local-address query | `0x03E7BD20` | `0x03EB603E → 0x03E624DA`, R0 index, R1 pointer to 29-byte output. It zeros the descriptor and returns with those bytes for classes 1 and 2. `0x03E86DE8–0x03E86E14` can add the local port from the browser context when building a header. | Confirmed |
 
@@ -76,8 +76,17 @@ roles in its own firmware. [OT-756 calls and events](../alcatel-ot756/bearer-ada
 
 ### OT-756 regression for the extraction
 
-**Inferred plan.** Run the existing Task T driver with `OT756_FIRMWARE`
-set to the verified TH42V-3EALRU1 image. Use `handoff.ppst` and its sibling
+**Confirmed.** Since V2 (`ff1d9d25`), V3 (`4cd74954`) changed the terminal
+receiver, its profiles, fixtures, tests and runbook. The OT-756 adapter,
+emulator runtime and replay driver have no changes in that range. V3 passed
+28 host-side WAP tests and both CLI loopback modes. [V3 validation](wap-receiver-runbook.md#limits-and-validation)
+
+**Inferred.** The flag-off replay is deferred until the shared host transport
+extraction or a change that can affect OT-756 guest execution. V3's receiver
+runs outside that flag-off path.
+
+**Inferred plan for that change.** Run the existing Task T driver with
+`OT756_FIRMWARE` set to the verified TH42V-3EALRU1 image. Use `handoff.ppst` and its sibling
 profile as in the flag-off command in the ledger. Use a fresh output directory
 and leave the adapter disabled. Require restore epoch 466,839, POST handoff
 at 466,869, zero completed NOR operations, and stop at 467,381 under the
@@ -112,6 +121,68 @@ hard cap once the measurements exist. Use a new artifact directory and retain
 the checkpoint and exact resume command at each boundary.
 [Native EnterAddress evidence](ot715-direct-typing.md#browser-enteraddress-toolkit)
 
+## V2b Evidence needed
+
+The original verdict referred to V4 preconditions. V2 recorded the following
+condition at `ff1d9d25`.
+
+> A runnable V4 requires the missing V1 browser checkpoint and timing baseline, and a verified way to deliver OT-715 status and receive notifications on the correct guest context.
+
+The table covers all seven original **Unknown** rows and the separate timing
+blocker. **Inferred planning only.** Static allowances below assume one ROM
+image, the existing disassembly tooling and the addressed entry points in
+V2. They require zero guest epochs. At the interim 13 epochs/s and 114 ms
+per NOR operation, a 512-epoch window with no NOR work would take about
+40 seconds of host time running the guest. This excludes the wait to reach
+the observed event and restore, trace and save overhead. The actual V4
+stage caps still depend on V1 measurements and the shared 4 h wall limit.
+
+| Original row or blocker | Evidence that would settle it | Method | Expected cost |
+| --- | --- | --- | --- |
+| V2.1 Separate GPRS link-error callback | Resolve callers of `0x03E5AD02` and the selector-0 error slot, then follow the class-1 teardown and failed-open branches. An addressed GPRS producer and argument setup would establish a distinct callback. A complete dispatch audit can establish that the selected path uses the existing state/error events. | Static first. If an indirect producer remains unresolved, one bounded drop/close observation from an established session can confirm the exercised path. | Allow 30–60 min for the static audit. A later observation can share the session checkpoint and use a short window after the induced link loss. Time to reach that event is Unknown. |
+| V2.2 What shows on the LCD? | Trace `(0x53, 2, 0)` from `0x03E84B0E` to the localized string and paint routine, then correlate the LCD entry and clear transition with native event IDs and WSP state. | Static for the resource and branch mapping. Bounded run for the actual displayed text and clear event on the chosen language and profile. | Allow 30–60 min for the event and resource lookup. Capture frames in the browser-to-wait and session windows. Time to the first wait paint is Unknown. |
+| V2.3 Raw IP ingress | Identify an addressed IP-frame entry, its buffer contract and dispatch to the same UDP socket path, or close the reachable ingress call graph for this path. | Static. A separate raw-IP run is outside the WDP fixture plan. | Allow 1–2 h below the paired UDP wrappers and their input dispatch. Zero added guest time for V4. |
+| V2.4 Any other SAR path or profile? | Enumerate alternate bearer/profile routes and their WTP dispatch tables. Look for segment types 5/6, group or sequence state, and a reassembly path. A positive live witness would be a segmented message and matching reassembled bytes on an identified alternate path. | Static first. A bounded alternate-profile run is relevant only if the ROM audit finds a candidate. | Allow 1–2 h for the profile and dispatch inventory. Alternate-profile runtime and maximum sizes are Unknown. Zero added guest time for the initial unsegmented fixture. |
+| V2.5 Runtime contract still needed and guest-context blocker | Trace the producer, queue/drain and pull call chain. On the selected profile, record current TCB, task entry, SP and processor mode at the indication, queue drain, status query and pull, plus open-to-ready ordering. Require the indicated receiver to pull once with the matching port and peer. The WSP round trip is the last row below. | Static for native call paths and task candidates. Bounded checkpoint diagnostic for confirmation of the virtual callback context and event order. | Allow 1–2 h for the two producer-to-consumer traces. The diagnostic can stop after both callbacks or a cap and preserve its checkpoint for V4. About 40 seconds for a 512-epoch post-event window by the planning rate. Time to the events is Unknown. |
+| V2.6 Restore V1 browser idle and checkpoint blocker | A V1 browser-idle archive with firmware hash, SIM/NVRAM and timing policy, the matching LCD frame and a successful restore with a recorded resume command. | Bounded V1 boot-to-browser run and a restore check, after the V1 pre-flight is resolved. Archive metadata can be checked offline. | One boot-to-browser capture and one verification restore. Earlier OT-715 sparse-backend trials measured 41–49 s to Home under two separate host conditions. Browser navigation, save and restore costs for V1 are Unknown. [Earlier Home measurements](ot715-boot-measurement.md) |
+| V1 timing baseline blocker | A V1 receipt with cold boot to Home, Home to browser idle, elapsed seconds, epoch delta, and completed NOR operations. Record NOR wall cost for an attributable window if operations occur. | Measure during the bounded V1 run that produces the checkpoint. | Same boot-to-browser run as above. Time and epoch counts for V1 are Unknown. Use measured stages to set the V4 caps. |
+| V2.6 Session round trip | From the matching wait checkpoint, correlate native Invoke/Connect, receiver ConnectReply and guest ACK. Record offered and accepted capabilities and the state-2 store at `0x03EBB440`. | Bounded run through the loopback fixture once the readiness blockers are settled. | One restored Connect exchange. A short post-event trace can also satisfy the context check. Time to first Connect and the complete exchange is Unknown. |
+
+### Guest context for receive and status
+
+**Confirmed in ROM.** The V2.1 **Datagram ready** and **Pull datagram** rows
+are one synchronous path. The message dispatcher at `0x03E6A8D8` calls
+`0x03E697B8`, which reaches `0x03E69828` for ready data. The original call
+through `0x03E5ACF6` reaches the pull at `0x03EB5E72` on that call stack.
+The V2.1 **Opened or bearer state change**, **Closed or data-bearer error**
+and **Status** rows use a different notification path. `0x03E5AB26` enters
+the browser queue through `0x03E7A9AC`. Its drain at `0x03E7AA46` dispatches
+through `0x03E7AB3C` to `0x03E84B9C`, where event `0x11` leads to the
+status refresh at `0x03E84CB8`. The dispatcher can also reach a queue drain
+through `0x03E6A908 → 0x03E5AB40`. V2.2's availability row identifies
+when the producer signals a status change.
+
+**Inferred.** The native producer and consumer contexts can be determined
+statically by following those dispatchers back to registered task entries
+and their wait loops. The earlier direct-typing observation of WAP task
+`0x17A0` concerns browser layout. For V2.3's proposed scheduling point and
+V2.5's runtime contract, validate the actual task, stack, and scheduling
+boundary in the target checkpoint. Compare both receive and status paths
+because the receive is a direct call and status can pass through a queued
+event. [Earlier native WAP task observation](ot715-direct-typing.md#reproduction-and-validation)
+
+### Receiver values for the initial OT-715 fixture
+
+| Value | Setting and basis | Label |
+| --- | --- | --- |
+| WSP version | `1.0` from the `01 10` Connect in ROM at `0x03EBB920–0x03EBB928`. | Confirmed |
+| ROM SDU offer | Client 8,000 bytes and Server 8,000 bytes from `0x03ED61A8`. | Confirmed |
+| Receiver SDU limits | V3 defaults to an 8,000-byte Server SDU limit and a 1,200-byte Client SDU limit. The receiver uses the smaller value when the peer proposes less. Actual guest-negotiated values remain open for V4. | Confirmed |
+| SAR | Off for the initial fixture because the traced WTP receive dispatch discards segmented types. The V3 OT-715 profile implements this choice with local group size 1. | Inferred |
+| Maximum method reply per datagram | At most 1,200 bytes of WSP, including its headers, or the lower negotiated Client SDU. The three-byte WTP Result header gives a maximum UDP payload of 1,203 bytes at the V3 default. This is the receiver's limit. | Confirmed |
+
+[V3 OT-715 profile](../../../profiles/ot715.json) · [Receiver sizing and framing](../../../scripts/wap_reference_receiver.py)
+
 ## Validation
 
 **Confirmed.** The static audit checked the external ROM hash, addressed
@@ -121,12 +192,12 @@ Offline digest recomputation matched the ledger for both retained OT-756
 archives, Task T and the repeated flag-off control. The proposed bounded
 OT-756 regression and the optional OT-715 emulator run were skipped.
 
+**Confirmed.** V2b checked the V3 source and profile, the changes since V2,
+and the notification call sites against the external ROM. V2b ran zero
+emulator sessions.
+
 ## Verdict
 
-**Inferred. NO-GO for Task V4 now.** The static WDP candidate has seven
-stack-facing contacts plus a guest scheduling point, within the existing
-roughly dozen-contact limit and above the modem. Keep that rule. A runnable
-V4 requires the missing V1 browser checkpoint and timing baseline, and a
-verified way to deliver OT-715 status and receive notifications on the
-correct guest context. The static study is sufficient to scope the shared
-host core and an initial unsegmented receiver profile.
+Boundary feasibility: PASS (Inferred. Seven stack-facing contacts plus one guest scheduling point, within the roughly dozen-contact limit and above the modem.)
+
+V4 readiness: NOT READY (Missing V1 browser-idle checkpoint, missing V1 timing baseline, and unverified OT-715 guest context for receive and status notifications.)
