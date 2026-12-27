@@ -11,7 +11,8 @@ from .screen_palettes import palette_swatches, resolve_palette_id, tint_lcd
 
 
 BRANDING = Path(__file__).with_name('branding')
-LCD = (495, 275, 752, 586)  # Bounds in the supplied 1254×1254 artwork.
+ARTWORK = (150, 101, 1103, 1137)  # Illustration and wordmark in the supplied artwork.
+LCD = (345, 174, 602, 485)  # Bounds relative to the About crop.
 GRID = (64, 78)
 WATERLINE = 60
 FRAME_MS = 80
@@ -26,11 +27,32 @@ def set_window_icon(pg):
         pg.display.set_icon(pg.image.frombytes(small.tobytes(), small.size, 'RGBA'))
 
 
+def _about_cutout(logo):
+    red, green, blue = logo.split()
+    brightness = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    outline = brightness.point(lambda level: 255 if level >= 48 else 0)
+    alpha = Image.new('L', logo.size)
+    draw = ImageDraw.Draw(alpha)
+    # Follow the frame, the handset and ribbon, then the lower handset bezel.
+    # Fill between the visible edges so the dark details inside them stay opaque.
+    for left, top, right, bottom in ((150, 103, 1103, 685), (440, 685, 1080, 727), (440, 727, 800, 895)):
+        for y in range(top, bottom):
+            bounds = outline.crop((left, y, right, y + 1)).getbbox()
+            if bounds is not None:
+                draw.line((left + bounds[0], y, left + bounds[2] - 1, y), fill=255)
+    alpha = alpha.filter(ImageFilter.GaussianBlur(0.65))
+    lettering = brightness.crop((260, 896, 996, 1137))
+    lettering = lettering.point(lambda level: max(0, min(255, (level - 34) * 255 // 60)))
+    alpha.paste(lettering, (260, 896))
+    logo.putalpha(alpha)
+    return logo.crop(ARTWORK)
+
+
 @lru_cache(maxsize=1)
 def _artwork():
     with Image.open(BRANDING / 'ogygia-logo.png') as source:
-        logo = source.convert('RGB')
-    lcd = logo.crop(LCD)
+        logo = _about_cutout(source.convert('RGB'))
+    lcd = logo.crop(LCD).convert('RGB')
     # Replace the two printed birds with nearby sky so the live sprites can move.
     for left, top, right, bottom in ((26, 104, 83, 135), (80, 75, 140, 107)):
         sky = lcd.crop((left, bottom, right, bottom + 1)).resize((right - left, bottom - top))
@@ -42,11 +64,6 @@ def _artwork():
                                            fill=255)
     mask = mask.filter(ImageFilter.GaussianBlur(0.8))
     levels = lcd.convert('L').point(lambda level: max(0, min(255, round((level - 13) * 255 / 210))))
-    red, green, blue = logo.split()
-    border = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-    border = border.point(lambda level: 0 if level < 12 else 255)
-    ImageDraw.floodfill(border, (0, 0), 128)
-    logo.putalpha(border.point(lambda level: 0 if level == 128 else 255))
     return logo, lcd, mask, levels
 
 
@@ -65,6 +82,12 @@ class AboutLogo:
     def needs_redraw(self, now):
         return self.rect is not None and self._frame != now // FRAME_MS
 
+    def fit(self, width, height):
+        natural_width = ARTWORK[2] - ARTWORK[0]
+        natural_height = ARTWORK[3] - ARTWORK[1]
+        scale = min(width / natural_width, height / natural_height)
+        return round(natural_width * scale), round(natural_height * scale)
+
     def _background(self, size, palette):
         key = (size, palette)
         if key != self._background_key:
@@ -77,8 +100,9 @@ class AboutLogo:
         return self._surface
 
     def _lcd_rect(self, rect):
-        extent = _artwork()[0].width
-        left, top, right, bottom = (round(coord * rect.width / extent) for coord in LCD)
+        logo = _artwork()[0]
+        left, right = (round(coord * rect.width / logo.width) for coord in LCD[::2])
+        top, bottom = (round(coord * rect.height / logo.height) for coord in LCD[1::2])
         return self.pg.Rect(rect.x + left, rect.y + top, right - left, bottom - top)
 
     def draw(self, screen, rect, palette, now):

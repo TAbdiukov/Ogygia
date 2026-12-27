@@ -108,6 +108,29 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         window.close()
 
 
+@pytest.mark.parametrize('size,minimum,stacked', [
+    ((914, 674), 400, True), ((440, 560), 270, True), ((770, 340), 150, False),
+])
+def test_about_logo_fits_without_squeezing_details_or_showing_a_dark_badge(sdl, size, minimum, stacked):
+    window = LibraryWindow('Ogygia', size)
+    try:
+        window.show_about()
+        window.draw_about()
+        artwork = window.about_logo.rect
+        assert artwork.height >= minimum and window.screen.get_rect().contains(artwork)
+        assert window.about_scroll_limit == 0
+        if stacked:
+            assert artwork.centerx == window.screen.get_rect().centerx
+            assert artwork.bottom + 18 < window.about_close.top
+        else:
+            assert artwork.right < window.screen.get_rect().centerx
+        # The dark area alongside the lower handset is transparent in About.
+        assert window.screen.get_at((artwork.left + artwork.width // 8,
+                                     artwork.top + artwork.height * 2 // 3)) == sdl.Color(38, 48, 61)
+    finally:
+        window.close()
+
+
 def test_right_click_opens_settings_for_the_clicked_firmware(sdl, monkeypatch, tmp_path):
     lg = FirmwareSource(tmp_path / 'lg.bif', 'lg-w5200', 'LG W5200', 2002)
     alcatel = FirmwareSource(tmp_path / 'ot756.bin', 'alcatel-ot756', 'Alcatel OT-756', 2004)

@@ -38,25 +38,34 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
     extra = 32 if attribution else 0
     height = screen.get_height() - 32
     body_height = height - 114 - extra
-    side_by_side = rect.width >= 420
-    logo_size = 0
-    if logo is not None:
-        logo_size = min(420, rect.width - (215 if side_by_side else 32),
-                        body_height - (0 if side_by_side else 50))
-        if logo_size < 64:
-            logo_size = 0
-    side_space = logo_size + 16 if logo_size and side_by_side else 0
-    top_space = logo_size + 12 if logo_size and not side_by_side else 0
-    text_width = max(1, rect.width - 32 - side_space)
+    text_width = max(1, rect.width - 32)
+    side_space = 0
+    top_space = 0
+    artwork = None
     lines = []
     for paragraph in paragraphs:
-        if lines:
+        if lines and logo is None:
             lines.append('')
         lines.extend(wrap_lines(small, paragraph, text_width))
-    rect.height = min(114 + extra + max(len(lines) * 19 + top_space, logo_size), height)
+    if logo is not None:
+        gap = 18
+        max_art_height = min(540, body_height - min(len(lines), 5) * 19 - gap)
+        if max_art_height < 160 and text_width >= 568 and body_height >= 64:
+            # A short landscape window can use two columns with room for both.
+            art_width, art_height = logo.fit(text_width - 400, body_height)
+            artwork = pg.Rect(rect.left + 16, 0, art_width, art_height)
+            side_space = art_width + 32
+            text_width -= side_space
+            lines = [line for paragraph in paragraphs for line in wrap_lines(small, paragraph, text_width)]
+        elif max_art_height >= 64 and rect.width >= 104:
+            art_width, art_height = logo.fit(rect.width - 40, max_art_height)
+            artwork = pg.Rect(rect.centerx - art_width // 2, 0, art_width, art_height)
+            top_space = art_height + gap
+    content_height = max(len(lines) * 19 + top_space, artwork.height if artwork else 0)
+    rect.height = min(114 + extra + content_height, height)
     rect.centery = screen.get_height() // 2
     close.top = rect.bottom - 44
-    text_inset = top_space + (max(0, (logo_size - len(lines) * 19) // 2) if side_space else 0)
+    text_inset = top_space + (max(0, (artwork.height - len(lines) * 19) // 2) if side_space else 0)
     body = pg.Rect(rect.left + 16 + side_space, rect.top + 70 + text_inset,
                    text_width, rect.height - 114 - extra - text_inset)
     visible = max(1, body.height // 19)
@@ -66,21 +75,20 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
     shade.fill((0, 0, 0, 150))
     screen.blit(shade, (0, 0))
     pg.draw.rect(screen, (38, 48, 61), rect, border_radius=7)
-    screen.blit(font.render(title, True, (242, 244, 248)),
-                (rect.left + 16, rect.top + 16))
-    screen.blit(fit_text(small, subtitle, rect.width - 32, (177, 187, 201)),
-                (rect.left + 16, rect.top + 42))
+    heading = fit_text(font, title, rect.width - 32, (242, 244, 248))
+    subheading = fit_text(small, subtitle, rect.width - 32, (177, 187, 201))
+    screen.blit(heading, (rect.centerx - heading.get_width() // 2 if logo else rect.left + 16, rect.top + 16))
+    screen.blit(subheading, (rect.centerx - subheading.get_width() // 2 if logo else rect.left + 16, rect.top + 42))
     if logo is not None:
-        artwork = None
-        if logo_size:
-            artwork = pg.Rect(rect.left + 16 if side_by_side else rect.centerx - logo_size // 2,
-                              rect.top + 70, logo_size, logo_size)
+        if artwork is not None:
+            artwork.top = rect.top + 70
         logo.draw(screen, artwork, palette, pg.time.get_ticks())
     clip = screen.get_clip()
     screen.set_clip(body)
     for index, line in enumerate(lines[scroll:scroll + visible]):
-        screen.blit(small.render(line, True, (238, 242, 249)),
-                    (body.left, body.top + index * 19))
+        text = small.render(line, True, (238, 242, 249))
+        x = body.centerx - text.get_width() // 2 if logo else body.left
+        screen.blit(text, (x, body.top + index * 19))
     screen.set_clip(clip)
     if attribution:
         draw_attribution(pg, screen, small, pg.Rect(rect.left + 16, rect.bottom - 76, rect.width - 32, 24))
