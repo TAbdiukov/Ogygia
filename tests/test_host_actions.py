@@ -279,9 +279,9 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     def lcd_pixels(area):
         return pg.image.tobytes(ui.screen.subsurface(area), 'RGB')
 
-    def bird_band(lcd):
-        return pg.Rect(lcd.left, spot(lcd, 0, 24).top,
-                       lcd.width, spot(lcd, 0, 40).top - spot(lcd, 0, 24).top)
+    def lcd_band(lcd, first, last):
+        top = spot(lcd, 0, first).top
+        return pg.Rect(lcd.left, top, lcd.width, spot(lcd, 0, last).top - top)
 
     lcd = open_about('green')
     sky = spot(lcd, 38, 21)
@@ -291,13 +291,15 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ui.present()
     assert lcd_pixels(lcd) != initial  # Birds redraw without new guest frames.
     before_sun = lcd_pixels(lcd)
-    birds = lcd_pixels(bird_band(lcd))
+    birds = lcd_pixels(lcd_band(lcd, 24, 40))
+    water = lcd_band(lcd, 61, 78)
+    still_water = lcd_pixels(water)
     assert click(ui, spot(lcd, 27, 25)) == []
     ui.present()
     assert ui.about_logo.celestial is not None and lcd_pixels(lcd) != before_sun
-    assert lcd_pixels(bird_band(lcd)) == birds
-    water = pg.Rect(lcd.left, spot(lcd, 0, 61).top, lcd.width, lcd.bottom - spot(lcd, 0, 61).top)
+    assert lcd_pixels(lcd_band(lcd, 24, 40)) == birds
     reflection = lcd_pixels(water)
+    assert reflection != still_water
     ticks = 560
     ui.present()
     assert lcd_pixels(water) != reflection
@@ -318,10 +320,19 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert ui.screen.get_at(sky.center) != green
     assert click(ui, spot(lcd, 51, 53)) == []  # The island is inert.
     assert ui.about_logo.celestial is None
-    birds = lcd_pixels(bird_band(lcd))
+    birds = lcd_pixels(lcd_band(lcd, 24, 40))
+    water = lcd_band(lcd, 61, 78)
+    still_water = lcd_pixels(water)
+    untouched = pg.Rect(water.left, water.top, lcd.width // 8, water.height)
+    outside_reflection = lcd_pixels(untouched)
     assert click(ui, spot(lcd, 27, 25)) == []
     ui.present()
-    assert lcd_pixels(bird_band(lcd)) == birds
+    assert lcd_pixels(lcd_band(lcd, 24, 40)) == birds
+    reflection = lcd_pixels(water)
+    assert reflection != still_water and lcd_pixels(untouched) == outside_reflection
+    ticks += 160
+    ui.present()
+    assert lcd_pixels(water) != reflection
     assert ui.about_logo.celestial is not None and not opened
     x, y = ui.about_logo.celestial
     assert click(ui, spot(lcd, x - 2, y + 2)) == []

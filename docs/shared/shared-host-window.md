@@ -339,7 +339,8 @@ See the [palette evidence and RGB values](screen-palettes.md).
   come from bundled definitions, so another supported phone needs no UI edit.
   The logo's phone display uses the selected **Screen** palette. Its birds
   animate while About is open. Click the water for a dolphin breach or the sky
-  to add a sun with a reflection. The **One Day** palette shows a crescent.
+  to add a sun. The **One Day** palette shows a crescent. Both cast a
+  shimmering reflection across the water below.
 
 Mouse or keyboard navigation consumes host menu input and releases held phone
 contacts. Left/Right switches open menu groups; Up/Down selects an item and

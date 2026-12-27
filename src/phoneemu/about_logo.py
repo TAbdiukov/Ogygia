@@ -65,7 +65,7 @@ def _artwork():
                                            fill=255)
     mask = mask.filter(ImageFilter.GaussianBlur(0.8))
     levels = lcd.convert('L').point(lambda level: max(0, min(255, round((level - 13) * 255 / 210))))
-    return logo, lcd, mask, levels
+    return logo, lcd, mask, levels, levels.resize(GRID, Image.Resampling.BOX)
 
 
 class AboutLogo:
@@ -92,7 +92,7 @@ class AboutLogo:
     def _background(self, size, palette):
         key = (size, palette)
         if key != self._background_key:
-            logo, lcd, mask, levels = _artwork()
+            logo, lcd, mask, levels, _ = _artwork()
             shaded = logo.copy()
             shaded.paste(tint_lcd(levels, palette) if palette else lcd, LCD[:2], mask)
             shaded = shaded.resize(size, Image.Resampling.LANCZOS)
@@ -117,6 +117,7 @@ class AboutLogo:
         scene = self.pg.Surface(GRID, self.pg.SRCALPHA)
         if self.celestial is not None:
             self._draw_celestial(scene, palette, light, mid, shade)
+            self._draw_reflection(scene, light, mid)
         for index, (x, y) in enumerate(((14, 36), (27, 30))):
             phase = (self._frame + index * 5) % 16
             wing = (4, 4, 4, 3, 2, 1, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4)[phase]
@@ -134,7 +135,7 @@ class AboutLogo:
         area = self._lcd_rect(self.rect)
         if not area.collidepoint(pos):
             return False
-        _, _, mask, levels = _artwork()
+        _, _, mask, levels, _ = _artwork()
         source_pos = ((pos[0] - area.x) * mask.width // area.width,
                       (pos[1] - area.y) * mask.height // area.height)
         if mask.getpixel(source_pos) < 128:
@@ -165,7 +166,7 @@ class AboutLogo:
         if palette == 'one-day':
             draw.circle(scene, shade, (x, y), MOON_RADIUS)
             draw.circle(scene, mid, (x, y), MOON_RADIUS - 1)
-            draw.circle(scene, (0, 0, 0, 0), (x + 4, y - 1), MOON_RADIUS - 1)
+            draw.circle(scene, (0, 0, 0, 0), (x + 3, y - 1), MOON_RADIUS - 1)
             return
         draw.circle(scene, shade, (x, y), 5)
         draw.circle(scene, light, (x, y), 4)
@@ -173,12 +174,35 @@ class AboutLogo:
             distance = 7 if dx == 0 or dy == 0 else 5
             draw.line(scene, shade, (x + dx * distance, y + dy * distance),
                       (x + dx * (distance + 2), y + dy * (distance + 2)))
-        for index, row in enumerate(range(WATERLINE + 2, WATERLINE + 15, 3)):
-            phase = (self._frame + index * 3) % 8
-            center = x + (phase % 3) - 1
-            width = 2 + index + phase // 3
-            draw.line(scene, mid, (center - width, row), (center + width, row))
-            draw.line(scene, light, (center - width // 2, row), (center + width // 2, row))
+
+    def _draw_reflection(self, scene, light, mid):
+        x, _ = self.celestial
+        ripples = _artwork()[-1]
+        # Lighten the printed ripples where the reflection widens toward the foreground.
+        for depth in range(1, 16):
+            row = WATERLINE + depth
+            width = 5 + 2 * depth // 3
+            for offset in range(-width + 1, width):
+                pixel = (x + offset, row)
+                strength = min(224, 2 * (255 - ripples.getpixel(pixel)))
+                edge = min(4, width - abs(offset))
+                scene.set_at(pixel, (*mid, strength * edge // 4))
+
+        draw = self.pg.draw
+        glint = tuple((channel + 255) // 2 for channel in light)
+        drift = (0, 1, 2, 2, 1, 0, -1, -2, -2, -1)
+        for index, row in enumerate(range(WATERLINE + 2, WATERLINE + 16, 3)):
+            phase = (self._frame + index * 3) % len(drift)
+            center = x + drift[phase]
+            width = 4 + 2 * index
+            crest = max(1, width - 2 - phase % 3)
+            draw.line(scene, (*mid, 196), (center - width, row + 1), (center + width, row + 1))
+            draw.line(scene, glint, (center - crest, row), (center + crest, row))
+            if index:
+                flank = center + (width if phase < 5 else -width)
+                draw.line(scene, glint, (flank - 1, row - 1), (flank + 1, row - 1))
+                if phase in (1, 6):
+                    draw.line(scene, glint, (flank, row - 2), (flank, row))
 
     def _draw_breach(self, scene, now, light, mid, shade, ink):
         start_x, started = self.breach
