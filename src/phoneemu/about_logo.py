@@ -1,7 +1,7 @@
 """The logo's LCD is a host-only animated scene."""
 
 from functools import lru_cache
-from math import pi, sin
+from math import pi, sin, tau
 from pathlib import Path
 import webbrowser
 
@@ -128,6 +128,7 @@ class AboutLogo:
             self._draw_breach(scene, now, light, mid, shade, ink)
         lcd = self._lcd_rect(rect)
         screen.blit(self.pg.transform.scale(scene, lcd.size), lcd)
+        self._ripple_water(screen, lcd)
 
     def click(self, pos, palette, now):
         if self.rect is None:
@@ -190,19 +191,41 @@ class AboutLogo:
 
         draw = self.pg.draw
         glint = tuple((channel + 255) // 2 for channel in light)
-        drift = (0, 1, 2, 2, 1, 0, -1, -2, -2, -1)
         for index, row in enumerate(range(WATERLINE + 2, WATERLINE + 16, 3)):
-            phase = (self._frame + index * 3) % len(drift)
-            center = x + drift[phase]
+            phase = (self._frame + index * 3) % 10
             width = 4 + 2 * index
             crest = max(1, width - 2 - phase % 3)
-            draw.line(scene, (*mid, 196), (center - width, row + 1), (center + width, row + 1))
-            draw.line(scene, glint, (center - crest, row), (center + crest, row))
+            draw.line(scene, (*mid, 196), (x - width, row + 1), (x + width, row + 1))
+            draw.line(scene, glint, (x - crest, row), (x + crest, row))
             if index:
-                flank = center + (width if phase < 5 else -width)
+                flank = x + (width if index % 2 else -width)
                 draw.line(scene, glint, (flank - 1, row - 1), (flank + 1, row - 1))
                 if phase in (1, 6):
                     draw.line(scene, glint, (flank, row - 2), (flank, row))
+
+    def _ripple_water(self, screen, lcd):
+        # Shift the painted water and its glitter together after compositing the scene.
+        # Leave the shoreline and the LCD's rounded edges in place.
+        scale_x = lcd.width / GRID[0]
+        scale_y = lcd.height / GRID[1]
+        inset = max(1, round(6 * scale_x))
+        first = WATERLINE + 1
+        end = GRID[1] - 1
+        water_top = round(first * scale_y)
+        water_height = round(end * scale_y) - water_top
+        area = self.pg.Rect(lcd.x, lcd.y + water_top, lcd.width, water_height)
+        if not area.height or lcd.width <= 2 * inset or not screen.get_rect().contains(area):
+            return
+        water = screen.subsurface(area).copy()
+        for row in range(first, end):
+            depth = row - WATERLINE
+            phase = (self._frame - depth) % 24
+            offset = round(scale_x * (1 + depth / 24) * sin(tau * phase / 24))
+            y = round(row * scale_y)
+            height = round((row + 1) * scale_y) - y
+            if offset and height:
+                source = self.pg.Rect(inset - offset, y - water_top, lcd.width - 2 * inset, height)
+                screen.blit(water, (lcd.x + inset, lcd.y + y), source)
 
     def _draw_breach(self, scene, now, light, mid, shade, ink):
         start_x, started = self.breach

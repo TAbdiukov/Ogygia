@@ -286,20 +286,25 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     lcd = open_about('green')
     sky = spot(lcd, 38, 21)
     green = ui.screen.get_at(sky.center)
-    initial = lcd_pixels(lcd)
+    water = lcd_band(lcd, 61, 78)
+    shore = lcd_band(lcd, 43, 61)
+    initial_water = lcd_pixels(water)
+    initial_shore = lcd_pixels(shore)
+    initial_birds = lcd_pixels(lcd_band(lcd, 24, 40))
     ticks = 400
     ui.present()
-    assert lcd_pixels(lcd) != initial  # Birds redraw without new guest frames.
+    assert lcd_pixels(lcd_band(lcd, 24, 40)) != initial_birds
+    assert ui.about_logo.celestial is None and lcd_pixels(water) != initial_water
+    assert lcd_pixels(shore) == initial_shore
     before_sun = lcd_pixels(lcd)
     birds = lcd_pixels(lcd_band(lcd, 24, 40))
-    water = lcd_band(lcd, 61, 78)
-    still_water = lcd_pixels(water)
+    unlit_water = lcd_pixels(water)
     assert click(ui, spot(lcd, 27, 25)) == []
     ui.present()
     assert ui.about_logo.celestial is not None and lcd_pixels(lcd) != before_sun
     assert lcd_pixels(lcd_band(lcd, 24, 40)) == birds
     reflection = lcd_pixels(water)
-    assert reflection != still_water
+    assert reflection != unlit_water
     ticks = 560
     ui.present()
     assert lcd_pixels(water) != reflection
@@ -322,14 +327,14 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert ui.about_logo.celestial is None
     birds = lcd_pixels(lcd_band(lcd, 24, 40))
     water = lcd_band(lcd, 61, 78)
-    still_water = lcd_pixels(water)
+    unlit_water = lcd_pixels(water)
     untouched = pg.Rect(water.left, water.top, lcd.width // 8, water.height)
     outside_reflection = lcd_pixels(untouched)
     assert click(ui, spot(lcd, 27, 25)) == []
     ui.present()
     assert lcd_pixels(lcd_band(lcd, 24, 40)) == birds
     reflection = lcd_pixels(water)
-    assert reflection != still_water and lcd_pixels(untouched) == outside_reflection
+    assert reflection != unlit_water and lcd_pixels(untouched) == outside_reflection
     ticks += 160
     ui.present()
     assert lcd_pixels(water) != reflection
