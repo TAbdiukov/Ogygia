@@ -393,3 +393,15 @@ checkpoint, run `C:/tmp/ot756-wap-origin-paint.py` with the same firmware
 and Python environment. The retained helper uses its documented input and
 writes `C:/tmp/ot756-wap-browsing-paint`; choose a fresh output path in the
 helper when retaining another run.
+
+## OT-715
+
+### V4 readiness gate
+
+**Confirmed.** V4 was skipped because V2b records **V4 readiness: NOT READY**.
+V1 supplied neither a browser-idle checkpoint nor measured stage costs, and
+the guest notification context remains unverified. W1 through W4 and both
+flag-off controls were skipped. No wall or epoch cap fired. Measurements,
+end checkpoints and resume commands are unavailable for this entry.
+[V4 stage results](../alcatel-ot715/wap-transport-results.md#stages) ·
+[V2b verdict](../alcatel-ot715/wap-bearer-boundary.md#verdict)
