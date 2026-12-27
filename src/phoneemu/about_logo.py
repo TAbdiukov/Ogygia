@@ -15,6 +15,7 @@ ARTWORK = (150, 101, 1103, 1137)  # Illustration and wordmark in the supplied ar
 LCD = (345, 174, 602, 485)  # Bounds relative to the About crop.
 GRID = (64, 78)
 WATERLINE = 60
+MOON_RADIUS = 7
 FRAME_MS = 80
 BREACH_MS = 1250
 EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
@@ -116,7 +117,7 @@ class AboutLogo:
         scene = self.pg.Surface(GRID, self.pg.SRCALPHA)
         if self.celestial is not None:
             self._draw_celestial(scene, palette, light, mid, shade)
-        for index, (x, y) in enumerate(((14, 31), (27, 24))):
+        for index, (x, y) in enumerate(((14, 36), (27, 30))):
             phase = (self._frame + index * 5) % 16
             wing = (4, 4, 4, 3, 2, 1, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4)[phase]
             x += phase // 8
@@ -143,7 +144,7 @@ class AboutLogo:
         palette = resolve_palette_id(palette)
         if self.celestial is not None and palette == 'one-day':
             mx, my = self.celestial
-            if (x - mx) ** 2 + (y - my) ** 2 <= 6 ** 2:
+            if (x - mx) ** 2 + (y - my) ** 2 <= MOON_RADIUS ** 2:
                 try:
                     webbrowser.open(EASTER_EGG, new=2)
                 except (OSError, webbrowser.Error):
@@ -153,7 +154,8 @@ class AboutLogo:
             self.breach = (min(32, max(16, x - 7)), now)
             return True
         if levels.getpixel(source_pos) >= 140:
-            self.celestial = (min(53, max(10, x)), min(24, max(19, y)))
+            # Keep the sun and moon between the status icons, above the birds' flight path.
+            self.celestial = (min(34, max(27, x)), 13)
             return True
         return False
 
@@ -161,9 +163,9 @@ class AboutLogo:
         draw = self.pg.draw
         x, y = self.celestial
         if palette == 'one-day':
-            draw.circle(scene, shade, (x, y), 6)
-            draw.circle(scene, light, (x, y), 5)
-            draw.circle(scene, (0, 0, 0, 0), (x + 3, y - 3), 5)
+            draw.circle(scene, shade, (x, y), MOON_RADIUS)
+            draw.circle(scene, mid, (x, y), MOON_RADIUS - 1)
+            draw.circle(scene, (0, 0, 0, 0), (x + 4, y - 1), MOON_RADIUS - 1)
             return
         draw.circle(scene, shade, (x, y), 5)
         draw.circle(scene, light, (x, y), 4)
