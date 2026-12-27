@@ -2,11 +2,9 @@
 
 from argparse import Namespace
 from collections import deque
-from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
-import socket
 from tempfile import NamedTemporaryFile
 from time import monotonic
 from uuid import uuid4
@@ -15,6 +13,8 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.artifacts import user_data_root
+from phoneemu.wap_udp import (MAX_DATAGRAM, DatagramTransport, add_arguments,
+                              connect_udp as _connect_udp, enabled, endpoint, replay_events)
 from .flash import replace_storage_file
 
 
@@ -28,7 +28,6 @@ READY = 0x03EE9BB4
 LINK_ERROR = 0x03EE9BBC
 CURRENT_TASK = 0x2D30
 WAP_TASK_ENTRY = 0x03E82DDD
-MAX_DATAGRAM = 65507
 LOOPBACK_RECEIVER = '127.0.0.1:9201'
 CALLER_SAVED = (0, 1, 2, 3, 12, 14)
 
@@ -36,42 +35,6 @@ CALLERS = {
     STATUS: 0x03F4B1C1, OPEN: 0x03F12459, SEND: 0x03F1177F,
     PULL: 0x03ED52B9, CLOSE: 0x03F12409,
 }
-
-
-def add_arguments(parser):
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--wap-udp-adapter', metavar='IP:PORT',
-                      help='Override the saved WAP UDP gateway (headless runs connect at startup)')
-    mode.add_argument('--wap-udp-replay', type=Path, metavar='JSONL',
-                      help='Replay captured WDP ingress by absolute epoch without a socket')
-    parser.add_argument('--wap-udp-trace', type=Path, metavar='JSONL',
-                        help='New trace file (default: wap-udp.jsonl under the output directory)')
-    parser.add_argument('--allow-nonloopback', action='store_true',
-                        help='Allow an explicitly selected non-loopback WAP UDP endpoint')
-
-
-def enabled(args):
-    configured = args.wap_udp_adapter is not None or args.wap_udp_replay is not None
-    if not configured and (args.wap_udp_trace is not None or args.allow_nonloopback):
-        raise ValueError('WAP UDP options require --wap-udp-adapter or --wap-udp-replay')
-    return configured
-
-
-def endpoint(value, allow_nonloopback=False, *,
-             nonloopback_error='WAP UDP endpoint outside loopback requires --allow-nonloopback'):
-    host, separator, port = value.rpartition(':')
-    if host.startswith('[') and host.endswith(']'):
-        host = host[1:-1]
-    if not separator or not port.isascii() or not port.isdecimal() or '%' in host:
-        raise ValueError('WAP UDP endpoint requires a literal IP address and numeric port')
-    address = ip_address(host)
-    number = int(port)
-    if not 1 <= number <= 65535:
-        raise ValueError('WAP UDP port must be 1 through 65535')
-    mapped = getattr(address, 'ipv4_mapped', None)
-    if not allow_nonloopback and not (mapped or address).is_loopback:
-        raise ValueError(nonloopback_error)
-    return (socket.AF_INET if address.version == 4 else socket.AF_INET6), (str(address), number)
 
 
 def gateway_preference_path():
@@ -105,18 +68,6 @@ def save_gateway_preferences(path, gateway, allow_nonloopback):
         replace_storage_file(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def _connect_udp(address):
-    family, destination = address
-    connection = socket.socket(family, socket.SOCK_DGRAM)
-    try:
-        connection.setblocking(False)
-        connection.connect(destination)
-    except BaseException:
-        connection.close()
-        raise
-    return connection
 
 
 def _probe_uintvar(payload, offset):
@@ -181,31 +132,6 @@ class GatewayProbe:
         self.socket.close()
 
 
-def replay_events(path):
-    previous = -1
-    with path.open(encoding='utf-8') as stream:
-        for line_number, line in enumerate(stream, 1):
-            try:
-                row = json.loads(line)
-                epoch, direction = row['epoch'], row['direction']
-                if type(epoch) is not int or epoch < max(previous, 0):
-                    raise ValueError('epochs must be nonnegative and nondecreasing')
-                previous = epoch
-                if direction in ('in', 'out'):
-                    data = bytes.fromhex(row['data'])
-                    if len(data) > MAX_DATAGRAM or row['size'] != len(data):
-                        raise ValueError('invalid UDP datagram size')
-                    if direction == 'in':
-                        yield epoch, data
-                elif direction == 'error':
-                    if row['operation'] == 'receive':
-                        yield epoch, None
-                else:
-                    raise ValueError('unknown direction')
-            except (ValueError, KeyError, TypeError) as error:
-                raise ValueError(f'{path}:{line_number}: invalid WAP UDP trace: {error}') from error
-
-
 def receive_task(machine, task):
     pool, count, stride = (machine.u32(address) for address in (0x660, 0x664, 0x668))
     if (pool, count, stride) != (0x1A3C, 50, 0x40):
@@ -216,7 +142,7 @@ def receive_task(machine, task):
     return 0x03000000 <= stack < 0x03400000 and machine.u32(stack) == WAP_TASK_ENTRY
 
 
-class WapUdp:
+class WapUdp(DatagramTransport):
     @classmethod
     def open_window_transport(cls, machine, gateway, allow_nonloopback):
         args = Namespace(wap_udp_adapter=gateway, allow_nonloopback=allow_nonloopback,
@@ -231,28 +157,12 @@ class WapUdp:
         return transport
 
     def __init__(self, args, output):
-        self.address = (endpoint(args.wap_udp_adapter, args.allow_nonloopback)
-                        if args.wap_udp_adapter is not None else None)
-        self.replay = (list(replay_events(args.wap_udp_replay))
-                       if args.wap_udp_replay is not None else None)
-        self.path = args.wap_udp_trace or output / 'wap-udp.jsonl'
-        # Exclusive creation protects input checkpoints, captures and traces.
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.trace = self.path.open('x', encoding='utf-8', buffering=1)
-        self.socket = None
+        super().__init__(args, output)
         self.machine = None
         self.hooks = []
         self.ingress = deque()
-        self.replay_cursor = 0
         self.route = None
         self.callback = None
-        self.counts = dict(sent=0, received=0, pulled=0, indicated=0, errors=0)
-        try:
-            if self.address is not None:
-                self.set_live_enabled(True)
-        except BaseException:
-            self.close()
-            raise
 
     def set_live_enabled(self, enabled):
         if enabled and self.socket is None:
@@ -287,11 +197,7 @@ class WapUdp:
             raise ValueError('A WAP UDP adapter is already attached')
         self.machine = machine
         machine._wap_udp = self
-        self.replay_cursor = 0
-        if self.replay is not None:
-            while (self.replay_cursor < len(self.replay)
-                   and self.replay[self.replay_cursor][0] <= machine.quanta):
-                self.replay_cursor += 1
+        self.start_replay(machine.quanta)
         try:
             for address in (*CALLERS, PUMP):
                 self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE, self.instruction,
@@ -312,58 +218,18 @@ class WapUdp:
 
     def close(self):
         self.detach()
-        if self.socket is not None:
-            self.socket.close()
-            self.socket = None
-        self.trace.close()
-
-    def log(self, direction, data=None, **fields):
-        if data is not None:
-            fields.update(size=len(data), data=data.hex())
-        self.trace.write(json.dumps(dict(epoch=self.machine.quanta, direction=direction, **fields)) + '\n')
+        self.close_host()
 
     def accept(self, data):
-        if data is None:
-            self.log('error', operation='receive')
-            self.counts['errors'] += 1
-        else:
-            self.log('in', data)
-            self.counts['received'] += 1
+        self.record_ingress(self.machine.quanta, data)
         if self.route is not None:
             self.ingress.append((self.route, data))
 
     def advance(self):
-        if self.replay is not None:
-            while self.replay_cursor < len(self.replay):
-                epoch, data = self.replay[self.replay_cursor]
-                if epoch > self.machine.quanta:
-                    break
-                self.replay_cursor += 1
-                self.accept(data)
-            return
-        if self.socket is None:
-            return
-        for _ in range(64):
-            try:
-                data = self.socket.recv(65535)
-            except BlockingIOError:
-                return
-            except OSError:
-                self.accept(None)
-                return
-            self.accept(data)
+        self.poll(self.machine.quanta, self.accept)
 
     def send(self, data):
-        try:
-            if self.socket is not None and self.socket.send(data) != len(data):
-                raise OSError('Incomplete UDP send')
-        except OSError as error:
-            self.log('error', data, operation='send', detail=str(error))
-            self.counts['errors'] += 1
-            return -1
-        self.log('out', data)
-        self.counts['sent'] += 1
-        return 0
+        return self.send_at(self.machine.quanta, data)
 
     def instruction(self, _uc, pc, size, _data):
         machine = self.machine

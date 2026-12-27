@@ -549,5 +549,63 @@ py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-v1b-tools/run.py --firmware $env:OT71
 
 **Confirmed.** The retained preflight driver SHA-256 is
 `3b2e1c0795f636d46af7c96389778e4cd364ee67ffda3c70d76da0732b521997`.
-V4 delivery and the OT-756 flag-off control remain unrun. The latter
-is due with the shared adapter change.
+This preflight preceded the adapter and delivery runs below.
+
+### V4 delivery and flag-off controls
+
+**Confirmed.** The delivery runs started at quantum 153,120 from the
+verified OT-715 browser-idle archive with deterministic timing and the
+GPRS-only loopback profile. The controls and all delivery attempts
+retained end archives. No run needed more than ten minutes.
+
+| Directory under `C:/tmp` | Start → end quantum | Caps | Actual stop and wall | NOR programs | End checkpoint | Label |
+| --- | ---: | --- | --- | ---: | --- | --- |
+| `ot756-v4-flag-off` | 466,839 → 467,381 | 120 s, 512 post-handoff epochs | Epoch cap, 12.220 s including archive | 0 | `end.ppst` | Confirmed |
+| `ot715-v4-flag-off` | 153,120 → 156,512 | 24 s, 8,000 quanta | Matching `0%` frame, 13.211 s | 0 | `connecting.ppst` | Confirmed |
+| `ot715-v4-w1` | 153,120 → 157,624 | 24 s, 12,000 quanta | Native state 2, 13.726 s | 0 | `end.ppst` | Confirmed |
+| `ot715-v4-w1-replay` | 153,120 → 157,624 | 24 s, 12,000 quanta | Native state 2, 12.847 s | 0 | `end.ppst` | Confirmed |
+| `ot715-v4-w2` | 153,120 → 158,778 | 36 s, 14,000 quanta | Text reject LCD after Reply, 15.866 s | 0 | `end.ppst` | Confirmed |
+| `ot715-v4-w2-compiled` | 153,120 → 158,778 | 36 s, 14,000 quanta | Compiled deck LCD, 17.249 s | 89 | `end.ppst` | Confirmed |
+| `ot715-v4-w3` | 153,120 → 160,435 | 90 s, 24,000 quanta | Wall cap after POST and before acknowledgement LCD, 90.011 s | 89 | `end.ppst` | Confirmed |
+| `ot715-v4-w3-repeat` | 153,120 → 161,520 | 90 s, 24,000 quanta | Acknowledgement LCD, 22.191 s | 89 | `end.ppst` | Confirmed |
+
+**Inferred planning.** The W1 wall cap combines the V1 preflight's
+4-second restore, 18-second navigation and 2-second wait allowances.
+W2 adds 12 seconds to observe the method Reply and LCD settling. W3
+adds time for form interaction with the same starting archive. Only
+the initial W3 attempt reached its wall cap.
+
+**Confirmed.** In the OT-756 flag-off control the POST handoff occurred
+at epoch 466,869. Normalized archive SHA-256
+`c81ee8afc542eb651e266e52ee2e8f8d51911b71506adf53269c30959e49d104`
+and NOR-sector SHA-256
+`2e46b84e6cb76b8af42d7d96ef4131ead111e47048ea2a52bac514bea5fa544f`
+match the Task U ledger. In the OT-715 control the normalized SHA-256
+of both the V1 preflight and the V4 flag-off archive is
+`cbb7eb40981f464664932e036859ef7801bb62e44d11d3a3a339bafd1c427222`.
+The browser wait frame had LCD SHA-256
+`c117244aba7ad102b4266dbede737f6e47387cad99125df2c85fc331f2c59106`
+in both runs. [State hash procedure](#l3-task-u-flag-off-control)
+
+**Confirmed.** W1 live and replay produced byte-identical
+`wap-udp.jsonl` files and reached native session state 2 at
+quantum 157,364. Delivery receipts, datagram dumps and LCD captures
+are retained in the table directories. The V4 driver SHA-256 is
+`4a13cc6b781975207b3abdbc53514063c09824d1ee312db1630f631c0ac3fcfc`.
+[Delivery and replay commands](../alcatel-ot715/wap-transport-results.md#run-commands)
+
+#### Flag-off control resume commands
+
+**Confirmed.** To reproduce the control, use the same saved inputs and
+a new output directory. For a passive OT-756 continuation from q467,381,
+use the new `end.ppst` and sibling `end-profile.json` and add
+`--resume-after-handoff`. The OT-715 clean end archive is suitable for
+the headless endpoint continuation above.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+$env:PYTHONPATH = 'src;scripts;.venv\Lib\site-packages'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot756-task-t-512/observe-bearer.py --firmware $env:OT756_FIRMWARE --checkpoint C:/tmp/ot756-task-q/handoff.ppst --profile C:/tmp/ot756-task-q/handoff-profile.json --out C:/tmp/ot756-v4-flag-off-repeat --epochs 512 --seconds 120
+$env:OT715_FIRMWARE = 'C:\firmware\___103_KK188451 (BF51G-1CALCN1).dat'
+py -V:Astral/CPython3.14.7 -u C:/tmp/ot715-readiness-tools/verify-preflight.py --firmware $env:OT715_FIRMWARE --checkpoint C:/tmp/ot715-ready-profile/browser-idle.ppst --out C:/tmp/ot715-v4-flag-off-repeat --seconds 24 --epochs 8000 --from-idle --stop-at-wait
+```

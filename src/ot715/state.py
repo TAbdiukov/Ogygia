@@ -54,7 +54,7 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
                              'repeat_writes', 'native_repeat_writes', 'dsp_read_cache', 'snapshot_latch',
                              'mailbox_reads', 'lcd_writes',
                              '_startup_settings', 'startup_optimization_mode',
-                             '_native_transaction_state', '_native_transaction_devices'),
+                             '_native_transaction_state', '_native_transaction_devices', '_wap_udp'),
             'Devices': ('_gate_reads', '_repeat_writes', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter', '_status_source'),
             'DspControl': ('_frame_latch', '_frame_latch_revoke'),
@@ -184,6 +184,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if (transport := getattr(machine, '_wap_udp', None)) is not None and transport.callback is not None:
+        raise ValueError('Wait for the native WAP UDP callback to return before saving')
     if machine._startup_settings is not None:
         raise ValueError('Wait for the phone to finish applying startup settings before saving')
 
@@ -411,6 +413,8 @@ def after_load(machine):
 
 
 def dispose(machine):
+    if (transport := getattr(machine, '_wap_udp', None)) is not None:
+        transport.close()
     if getattr(machine, 'file_transfer', None) is not None: machine.file_transfer.close()
     if machine._startup_settings is not None: machine._startup_settings.close()
     if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.close()

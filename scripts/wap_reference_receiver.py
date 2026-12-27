@@ -576,6 +576,9 @@ class Receiver:
         session.touched = now
         if len(reply) > session.client_sdu:
             raise ProtocolError("fixed reply exceeds Client SDU Size")
+        if self.wml_pages:
+            LOG.info("WSP Reply tid=%04x session=%d media=%s bytes=%d",
+                     tid, session.session_id, self.profile.default_content_type, len(reply))
         return reply
 
     def get_reply(self, uri, client_sdu):

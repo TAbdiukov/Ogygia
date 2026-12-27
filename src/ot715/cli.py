@@ -16,6 +16,7 @@ from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu import startup_settings as startup_prefs
 from phoneemu.trace import Trace, console_run_result, is_console_milestone
 from phoneemu.artifacts import device_artifact_root
+from phoneemu import wap_udp as wap_transport
 from .machine import OT715Machine
 from .display import OT715Window
 from .display_views import display_view
@@ -148,6 +149,7 @@ def build_parser():
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
     from phoneemu.at_interfaces import add_at_arguments
     add_at_arguments(parser)
+    wap_transport.add_arguments(parser)
     parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None,
                         help='Log and decline unsupported sound requests before DSP ownership (default: enabled)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
@@ -177,6 +179,11 @@ def _main(argv=None):
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
     try:
         requests = at_requests(args, 'alcatel-ot715', headless=args.headless)
+        wap_enabled = wap_transport.enabled(args)
+        if wap_enabled and not args.headless:
+            raise ValueError('OT-715 WAP UDP options require --headless')
+        if args.wap_udp_adapter is not None:
+            wap_transport.endpoint(args.wap_udp_adapter, args.allow_nonloopback)
     except ValueError as error:
         parser.error(str(error))
     if args.at_list_channels:
@@ -193,6 +200,14 @@ def _main(argv=None):
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
     startup_preferences = startup_prefs.preference_path('ot715')
     try:
+        if wap_enabled:
+            wap_trace = (args.wap_udp_trace or output / 'wap-udp.jsonl').resolve()
+            if (wap_trace in {nvram.resolve(), startup_preferences.resolve()}
+                    or wap_trace.parent == output.resolve()
+                    and (wap_trace.name.casefold() in {'summary.json', 'trace.jsonl', 'audio.wav',
+                                                      'sound-errors.jsonl'}
+                         or _capture_filename(wap_trace.name))):
+                raise ValueError('OT-715 WAP UDP trace conflicts with another output')
         _validate_paths(args.firmware, nvram, output, args.config, args.host_config, startup_preferences)
         trace = Trace(output, args.trace)
     except (ValueError, OSError) as error:
@@ -201,6 +216,7 @@ def _main(argv=None):
         print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     machine = None
+    wap_adapter = None
     ui = None
     transfer = None
     interfaces = None
@@ -249,6 +265,10 @@ def _main(argv=None):
         trace.on_lcd_frame = report_frame
         startup_settings.arm(machine, startup_mode)
         machine.configure_host(host_settings)
+        if wap_enabled:
+            from .wap_udp import WapUdp
+            wap_adapter = WapUdp(args, output)
+            wap_adapter.attach(machine)
         interfaces = ATInterfaceManager(machine, host_settings)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
@@ -455,6 +475,8 @@ def _main(argv=None):
     finally:
         errors = []
         cleanup = []
+        if wap_adapter is not None:
+            cleanup.append(('close WAP UDP transport', wap_adapter.close))
         if transfer is not None:
             cleanup.append(('close file transfer', transfer.close))
         if interfaces is not None:

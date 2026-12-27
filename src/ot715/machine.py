@@ -33,6 +33,7 @@ from .flash_bus import FlashBus
 
 
 class OT715Machine(CoreMachine):
+    _wap_udp = None
     model_id = 'alcatel-ot715'
     def __init__(self, firmware, *, trace=None, stop_at=None, native_hooks='auto',
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
@@ -803,6 +804,8 @@ class OT715Machine(CoreMachine):
                     return self.pending[1]
             self.quanta += 1
             self._advance_devices(ui)
+            if self._wap_udp is not None:
+                self._wap_udp.advance()
             self._deliver_interrupts()
             self.display.refresh_surface()
             if self.file_transfer is not None:
