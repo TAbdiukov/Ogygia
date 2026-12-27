@@ -4,6 +4,7 @@ from functools import lru_cache
 from io import BytesIO
 from math import hypot, pi, sin, tau
 from pathlib import Path
+from time import monotonic_ns
 import webbrowser
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -29,6 +30,11 @@ EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
 ORIGINAL_COLORS = ((214, 253, 198), (126, 181, 120), (61, 103, 70), (5, 23, 19))
 STARS = ((7, 18, 1), (14, 23, 3), (44, 17, 2), (54, 22, 3),
          (39, 26, 2), (59, 30, 1), (5, 37, 1), (19, 43, 2))
+
+
+def _animation_time_ms():
+    # Standalone phone windows can run without initializing SDL's timer.
+    return monotonic_ns() // 1_000_000
 
 
 def set_window_icon(pg):
@@ -103,8 +109,8 @@ class AboutLogo:
     def reset(self):
         self.rect = self.celestial = self.breach = self.wake = None
 
-    def needs_redraw(self, now):
-        return self.rect is not None and self._frame != now // FRAME_MS
+    def needs_redraw(self):
+        return self.rect is not None and self._frame != _animation_time_ms() // FRAME_MS
 
     def fit(self, width, height):
         natural_width = ARTWORK[2] - ARTWORK[0]
@@ -125,10 +131,11 @@ class AboutLogo:
         top, bottom = (round(coord * rect.height / logo.height) for coord in LCD[1::2])
         return self.pg.Rect(rect.x + left, rect.y + top, right - left, bottom - top)
 
-    def draw(self, screen, rect, palette, now):
+    def draw(self, screen, rect, palette):
         self.rect = rect
         if rect is None:
             return
+        now = _animation_time_ms()
         palette = resolve_palette_id(palette)
         self._frame = now // FRAME_MS
         screen.blit(self._background(rect.size), rect)
@@ -159,7 +166,7 @@ class AboutLogo:
         screen.blit(self.pg.transform.scale(scene, lcd.size), lcd)
         self._ripple_water(screen, lcd, now, light, mid)
 
-    def click(self, pos, palette, now):
+    def click(self, pos, palette):
         if self.rect is None:
             return False
         palette = resolve_palette_id(palette)
@@ -192,6 +199,7 @@ class AboutLogo:
             self.celestial = (32, 13) if self.celestial is None else None
             return True
         if y >= WATERLINE:
+            now = _animation_time_ms()
             self._advance_breach(now)
             if self.breach is None:
                 self.breach = (min(22, max(11, x - 15)), now)

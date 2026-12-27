@@ -1338,7 +1338,7 @@ class SharedPhoneWindow:
                            else (self.about_rect, self.about_close_rect))
             if close.collidepoint(pos) or not rect.collidepoint(pos):
                 self._close_menu()
-            elif self.about_open and self.about_logo.click(pos, self.about_palette, self.pg.time.get_ticks()):
+            elif self.about_open and self.about_logo.click(pos, self.about_palette):
                 self.dirty = True
             return
         if self.delete_confirmation:
@@ -2493,7 +2493,7 @@ class SharedPhoneWindow:
             self._layout()
         splash_index = self.splash.frame_index() if self.splash and "main" not in self.display.frames else None
         signature = (tuple((name, frame.digest) for name, frame in sorted(self.display.frames.items())), splash_index)
-        animate_about = self.about_open and self.about_logo.needs_redraw(self.pg.time.get_ticks())
+        animate_about = self.about_open and self.about_logo.needs_redraw()
         if signature == self.presented and not self.dirty and not animate_about:
             return
         self.presented = signature

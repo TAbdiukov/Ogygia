@@ -218,7 +218,7 @@ class LibraryWindow:
             if self.about_close is not None and self.about_close.collidepoint(event.pos):
                 self.about = None
             else:
-                self.about_logo.click(event.pos, self.about_palette, pg.time.get_ticks())
+                self.about_logo.click(event.pos, self.about_palette)
         else:
             return
         self.about_scroll = min(max(0, self.about_scroll), self.about_scroll_limit)
@@ -313,7 +313,7 @@ class LibraryWindow:
         try:
             while not self.closed:
                 self.update()
-                if self.dirty or (self.about is not None and self.about_logo.needs_redraw(self.pg.time.get_ticks())):
+                if self.dirty or (self.about is not None and self.about_logo.needs_redraw()):
                     self.screen = self.pg.display.get_surface()
                     self.screen.fill(BACKGROUND)
                     self.buttons.clear()

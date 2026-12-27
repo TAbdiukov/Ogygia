@@ -82,7 +82,7 @@ def draw_info_dialog(pg, screen, font, small, title, subtitle, paragraphs, rect,
     if logo is not None:
         if artwork is not None:
             artwork.top = rect.top + 70
-        logo.draw(screen, artwork, palette, pg.time.get_ticks())
+        logo.draw(screen, artwork, palette)
     clip = screen.get_clip()
     screen.set_clip(body)
     for index, line in enumerate(lines[scroll:scroll + visible]):

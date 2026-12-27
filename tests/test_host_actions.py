@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from phoneemu import host_actions
+from phoneemu import about_logo, host_actions
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 from ot715.input import Keypad
 from ot715.window import OT715Window
@@ -257,6 +257,33 @@ def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypa
     assert host_actions.about_details() == (__version__, ('Future Phone',))
 
 
+def test_about_animates_on_w5200_without_an_sdl_timer(monkeypatch, tmp_path):
+    from w5200.display import Display, PygameUI
+
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    display = Display({'scale': 1, 'dump_frames': False}, tmp_path)
+    display.capture(lambda address, size: bytes(size))
+    ui = PygameUI(display, host_settings={'screen_palette': DEVICE_DEFAULT})
+    try:
+        ui.pg.event.clear()
+        ticks = 0
+        monkeypatch.setattr(ui.pg.time, 'get_ticks', lambda: 0)
+        monkeypatch.setattr(about_logo, 'monotonic_ns', lambda: ticks * 1_000_000)
+        assert click(ui, ui.menu_tabs['help']) == []
+        assert click(ui, ui.help_items['about']) == []
+        ui.present()
+
+        assert ui.about_logo.rect is not None
+        lcd = ui.screen.subsurface(ui.about_logo._lcd_rect(ui.about_logo.rect))
+        first_frame = ui.pg.image.tobytes(lcd, 'RGB')
+        assert not ui.dirty
+        ticks += 600
+        ui.present()
+        assert ui.pg.image.tobytes(lcd, 'RGB') != first_frame
+    finally:
+        ui.close()
+
+
 def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monkeypatch, tmp_path):
     import webbrowser
 
@@ -266,7 +293,7 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     pg = ui.pg
     ticks = 0
     opened = []
-    monkeypatch.setattr(pg.time, 'get_ticks', lambda: ticks)
+    monkeypatch.setattr(about_logo, 'monotonic_ns', lambda: ticks * 1_000_000)
     monkeypatch.setattr(webbrowser, 'open', lambda url, *, new: opened.append((url, new)))
     monkeypatch.setattr(ui, '_palette_preference', tmp_path / 'screen-palette.txt')
     ui.resize((770, 680))
