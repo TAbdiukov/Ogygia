@@ -12,6 +12,7 @@ from typing import Callable, Mapping
 
 from . import APP_NAME, window_placement
 from .about_logo import AboutLogo, set_window_icon
+from .gateway_combo import GatewayCombo
 from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
 from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_checkbox, draw_popup,
@@ -22,7 +23,8 @@ from .screen_palettes import (DEVICE_DEFAULT, SCREEN_PALETTES, load_palette_pref
                               palette_preference_path, resolve_palette_id, save_palette_preference,
                               tint_lcd)
 from .startup_settings import DEFAULT_MODE, MODE_LABELS, MODES, restarts_now, validate_mode
-from .wap_udp import OPEN_ID_GATEWAY_HOST, WAP_UDP_PORT
+from .wap_gateway import GATEWAY_INPUT_LIMIT, OPEN_ID_GATEWAY, format_gateway
+from .wap_udp import endpoint
 
 
 _NO_SIM_GUIDE_LABEL = 'Why start without a SIM?'
@@ -152,6 +154,7 @@ class SharedPhoneWindow:
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
+        self.gateway_combo = GatewayCombo(pygame)
         self.display = display
         self.output_dir = Path(getattr(display, 'output_dir', None) or 'artifacts')
         self._screenshot_key_held = False
@@ -931,15 +934,14 @@ class SharedPhoneWindow:
     def _layout_socket_settings(self):
         pg = self.pg
         gateway = self.socket_editing is _INTERNET_GATEWAY
-        self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 296 if gateway else 264)
+        self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 232 if gateway else 264)
         self.socket_rect.center = self.screen.get_rect().center
         self.socket_host_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 76,
                                        self.socket_rect.width - 128, 32)
         self.socket_port_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 118,
                                        self.socket_rect.width - 128, 32)
-        self.gateway_preset_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.top + 157,
-                                           self.socket_rect.width - 32, 28)
-        self.gateway_nonloopback_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.top + 189,
+        self.gateway_combo.layout(self.socket_host_rect if gateway else None, self.screen.get_rect())
+        self.gateway_nonloopback_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.top + 119,
                                                self.socket_rect.width - 32, 28)
         self.gateway_probe_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.bottom - 46, 80, 30)
         self.socket_save_rect = pg.Rect(self.socket_rect.right - 188, self.socket_rect.bottom - 46, 80, 30)
@@ -993,7 +995,11 @@ class SharedPhoneWindow:
 
     def _edit_socket_settings(self, target, host, port):
         self.socket_editing = target
-        self.socket_host, self.socket_port = host, str(port)
+        if target is _INTERNET_GATEWAY:
+            self.gateway_value = format_gateway(host, port)
+            self.gateway_combo.close()
+        else:
+            self.socket_host, self.socket_port = host, str(port)
         self.socket_focus, self.socket_replace, self.socket_error = 0, True, ''
         self._layout_socket_settings()
         self._sync_text_input()
@@ -1001,18 +1007,21 @@ class SharedPhoneWindow:
 
     def _socket_settings_port(self):
         if not self.socket_port.isascii() or not self.socket_port.isdecimal():
-            first = 1 if self.socket_editing is _INTERNET_GATEWAY else 0
-            raise ValueError(f'Port must be a number from {first} to 65535.')
+            raise ValueError('Port must be a number from 0 to 65535.')
         return int(self.socket_port)
+
+    def _gateway_values(self):
+        allow = self.gateway_allow_nonloopback
+        _, (host, port) = endpoint(self.gateway_value, allow,
+                                   nonloopback_error='Select Allow non-loopback gateway.')
+        return host, port, allow
 
     def _save_socket_settings(self):
         try:
-            port = self._socket_settings_port()
             if self.socket_editing is _INTERNET_GATEWAY:
-                self._internet_gateway = self._apply_internet_gateway(self.socket_host, port,
-                                                                     self.gateway_allow_nonloopback)
+                self._internet_gateway = self._apply_internet_gateway(*self._gateway_values())
             else:
-                self.at_interfaces.set_socket_settings(self.socket_editing, self.socket_host, port)
+                self.at_interfaces.set_socket_settings(self.socket_editing, self.socket_host, self._socket_settings_port())
         except (ValueError, OSError) as error:
             self.socket_error = str(error)
         else:
@@ -1027,6 +1036,7 @@ class SharedPhoneWindow:
 
     def _close_socket_settings(self):
         self._reset_gateway_probe()
+        self.gateway_combo.close()
         self.socket_editing = None
         self._sync_text_input()
 
@@ -1035,23 +1045,45 @@ class SharedPhoneWindow:
         self.gateway_allow_nonloopback = not self.gateway_allow_nonloopback
         self.socket_error = ''
 
-    def _select_gateway_preset(self):
+    def _use_gateway_choice(self, gateway, allow_nonloopback):
         self._reset_gateway_probe()
-        self.socket_host, self.socket_port = OPEN_ID_GATEWAY_HOST, str(WAP_UDP_PORT)
-        self.gateway_allow_nonloopback = True
+        self.gateway_value = gateway
+        self.gateway_allow_nonloopback = allow_nonloopback
+        self.socket_replace = True
         self.socket_error = ''
+
+    def _type_socket_settings(self, text):
+        if self.socket_editing is _INTERNET_GATEWAY:
+            self.gateway_combo.close()
+            name, limit = 'gateway_value', GATEWAY_INPUT_LIMIT
+        elif self.socket_focus == 0:
+            name, limit = 'socket_host', 253
+        else:
+            name, limit = 'socket_port', 5
+            text = ''.join(c for c in text if c in '0123456789')
+        typed = ''.join(c for c in text if c.isprintable())
+        if not typed:
+            return
+        self._reset_gateway_probe()
+        value = '' if self.socket_replace else getattr(self, name)
+        setattr(self, name, (value + typed)[:limit])
+        self.socket_replace = False
+        self.socket_error = ''
+        self.dirty = True
 
     def _start_gateway_probe(self):
         if self._gateway_probe is not None:
             return
         self.socket_error = ''
         try:
-            self._gateway_probe = self._probe_internet_gateway(self.socket_host, self._socket_settings_port(),
-                                                               self.gateway_allow_nonloopback)
+            host, port, allow = self._gateway_values()
+            self._gateway_probe = self._probe_internet_gateway(host, port, allow)
         except (ValueError, OSError) as error:
             self.socket_error = str(error)
         else:
-            self.gateway_probe_status = 'Waiting for WAP ConnectReply…'
+            self.gateway_probe_status = ('Checking invitation and WAP connection…'
+                                         if format_gateway(host, port) == OPEN_ID_GATEWAY
+                                         else 'Waiting for WAP ConnectReply…')
         self.dirty = True
 
     def _poll_gateway_probe(self):
@@ -1144,6 +1176,7 @@ class SharedPhoneWindow:
         self.about_open = False
         self.info_scroll = self.info_scroll_limit = 0
         self._reset_gateway_probe()
+        self.gateway_combo.close()
         self.socket_editing = None
         if self.interface_channel is not None:
             self.interface_channel = None
@@ -1279,21 +1312,20 @@ class SharedPhoneWindow:
             if self.optimization_confirmation:
                 return
         if self.socket_editing:
-            if self.socket_save_rect.collidepoint(pos):
+            gateway = self.socket_editing is _INTERNET_GATEWAY
+            if gateway and self.gateway_combo.click(pos, self._use_gateway_choice):
+                self.socket_focus, self.socket_replace = 0, True
+            elif self.socket_save_rect.collidepoint(pos):
                 self._save_socket_settings()
             elif self.socket_cancel_rect.collidepoint(pos) or not self.socket_rect.collidepoint(pos):
                 self._close_socket_settings()
-            elif self.socket_editing is _INTERNET_GATEWAY and self.gateway_preset_rect.collidepoint(pos):
-                self.socket_focus = 2
-                self._select_gateway_preset()
-            elif (self.socket_editing is _INTERNET_GATEWAY
-                  and self.gateway_nonloopback_rect.collidepoint(pos)):
-                self.socket_focus = 3
+            elif gateway and self.gateway_nonloopback_rect.collidepoint(pos):
+                self.socket_focus = 1
                 self._toggle_gateway_nonloopback()
-            elif self.socket_editing is _INTERNET_GATEWAY and self.gateway_probe_rect.collidepoint(pos):
-                self.socket_focus = 4
+            elif gateway and self.gateway_probe_rect.collidepoint(pos):
+                self.socket_focus = 2
                 self._start_gateway_probe()
-            else:
+            elif not gateway:
                 for index, rect in enumerate((self.socket_host_rect, self.socket_port_rect)):
                     if rect.collidepoint(pos):
                         self.socket_focus, self.socket_replace = index, True
@@ -1409,26 +1441,33 @@ class SharedPhoneWindow:
             return
         if self.socket_editing:
             gateway = self.socket_editing is _INTERNET_GATEWAY
+            modifiers = getattr(event, 'mod', 0)
+            if gateway and self.socket_focus == 0 and self.gateway_combo.key(key, modifiers, self._use_gateway_choice):
+                self.dirty = True
+                return
             if key == pg.K_ESCAPE:
                 self._close_socket_settings()
             elif key == pg.K_TAB:
-                self.socket_focus = (self.socket_focus + 1) % (7 if gateway else 4)
+                step = -1 if modifiers & pg.KMOD_SHIFT else 1
+                self.socket_focus = (self.socket_focus + step) % (5 if gateway else 4)
                 self.socket_replace = True
             elif (key in (pg.K_RETURN, pg.K_KP_ENTER)
-                  or (key == pg.K_SPACE and gateway and self.socket_focus >= 2)):
-                if self.socket_focus == (6 if gateway else 3):
+                  or (key == pg.K_SPACE and gateway and self.socket_focus >= 1)):
+                if self.socket_focus == (4 if gateway else 3):
                     self._close_socket_settings()
-                elif gateway and self.socket_focus == 2:
-                    self._select_gateway_preset()
-                elif gateway and self.socket_focus == 3:
+                elif gateway and self.socket_focus == 1:
                     self._toggle_gateway_nonloopback()
-                elif gateway and self.socket_focus == 4:
+                elif gateway and self.socket_focus == 2:
                     self._start_gateway_probe()
                 else:
                     self._save_socket_settings()
-            elif key in (pg.K_BACKSPACE, pg.K_DELETE) and self.socket_focus < 2:
+            elif gateway and self.socket_focus == 0 and modifiers & pg.KMOD_CTRL and key == pg.K_a:
+                self.socket_replace = True
+            elif gateway and self.socket_focus == 0 and modifiers & pg.KMOD_CTRL and key == pg.K_v:
+                self._type_socket_settings(pg.scrap.get_text() or '')
+            elif key in (pg.K_BACKSPACE, pg.K_DELETE) and self.socket_focus < (1 if gateway else 2):
                 self._reset_gateway_probe()
-                name = 'socket_host' if self.socket_focus == 0 else 'socket_port'
+                name = 'gateway_value' if gateway else ('socket_host' if self.socket_focus == 0 else 'socket_port')
                 value = getattr(self, name)
                 setattr(self, name, '' if self.socket_replace or key == pg.K_DELETE else value[:-1])
                 self.socket_replace = False
@@ -1775,17 +1814,9 @@ class SharedPhoneWindow:
                 if (event.x, event.y) != self._window_size:
                     self.resize((event.x, event.y))
             elif event.type == pg.TEXTINPUT:
-                if self.socket_editing and self.socket_focus < 2:
-                    name = 'socket_host' if self.socket_focus == 0 else 'socket_port'
-                    typed = event.text if self.socket_focus == 0 else ''.join(c for c in event.text if c in '0123456789')
-                    typed = ''.join(c for c in typed if c >= ' ' and c != '\x7f')
-                    if typed:
-                        self._reset_gateway_probe()
-                        setattr(self, name, (('' if self.socket_replace else getattr(self, name)) + typed)
-                                [:253 if self.socket_focus == 0 else 5])
-                        self.socket_replace = False
-                        self.socket_error = ''
-                        self.dirty = True
+                if self.socket_editing:
+                    if self.socket_focus < (1 if self.socket_editing is _INTERNET_GATEWAY else 2):
+                        self._type_socket_settings(event.text)
                 elif self.scale_editing:
                     typed = "".join(c for c in event.text if c in "0123456789")
                     if typed:
@@ -2306,44 +2337,47 @@ class SharedPhoneWindow:
         pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
         gateway = self.socket_editing is _INTERNET_GATEWAY
         if gateway:
-            title, description, host_label = 'WAP gateway', 'UDP destination for Internet', 'Address'
+            title, description = 'WAP gateway', 'UDP destination for Internet'
         else:
             channel = next(channel for channel in self.at_interfaces.channels if channel.id == self.socket_editing)
-            title, description, host_label = 'Socket settings', channel.label, 'Bind address'
+            title, description = 'Socket settings', channel.label
         self.screen.blit(self.font.render(title, True, (242, 244, 248)), (rect.left + 16, rect.top + 16))
         self.screen.blit(self._fit_text(description, rect.width - 32, (177, 187, 201)), (rect.left + 16, rect.top + 42))
-        fields = ((self.socket_host_rect, host_label, self.socket_host),
-                  (self.socket_port_rect, 'Port', self.socket_port))
-        for index, (field, label, value) in enumerate(fields):
-            self.screen.blit(self.small.render(label, True, (238, 242, 249)), (rect.left + 16, field.top + 8))
-            pg.draw.rect(self.screen, (26, 31, 39), field, border_radius=4)
-            if self.socket_focus == index:
-                pg.draw.rect(self.screen, (102, 203, 191), field, 2, border_radius=4)
-            text = self._fit_text(value, field.width - 16, (242, 244, 248))
-            self.screen.blit(text, (field.left + 8, field.top + 8))
         if gateway:
-            draw_row(pg, self.screen, self.small, self.gateway_preset_rect,
-                     f'Use {OPEN_ID_GATEWAY_HOST}:{WAP_UDP_PORT}', focused=self.socket_focus == 2)
+            self.screen.blit(self.small.render('Address', True, (238, 242, 249)),
+                             (rect.left + 16, self.socket_host_rect.top + 8))
+            self.gateway_combo.draw_field(self.screen, self.small, self.gateway_value, focused=self.socket_focus == 0)
             draw_row(pg, self.screen, self.small, self.gateway_nonloopback_rect, 'Allow non-loopback gateway',
-                     focused=self.socket_focus == 3, checked=self.gateway_allow_nonloopback)
-            hints = (self.socket_error or self.gateway_probe_status or 'Choose the preset or enter a numeric IP address.',)
+                     focused=self.socket_focus == 1, checked=self.gateway_allow_nonloopback)
+            hints = (self.socket_error or self.gateway_probe_status or 'Choose a gateway or enter a host and port.',)
         else:
+            fields = ((self.socket_host_rect, 'Bind address', self.socket_host),
+                      (self.socket_port_rect, 'Port', self.socket_port))
+            for index, (field, label, value) in enumerate(fields):
+                self.screen.blit(self.small.render(label, True, (238, 242, 249)), (rect.left + 16, field.top + 8))
+                pg.draw.rect(self.screen, (26, 31, 39), field, border_radius=4)
+                if self.socket_focus == index:
+                    pg.draw.rect(self.screen, (102, 203, 191), field, 2, border_radius=4)
+                text = self._fit_text(value, field.width - 16, (242, 244, 248))
+                self.screen.blit(text, (field.left + 8, field.top + 8))
             hints = (self.socket_error, '') if self.socket_error else (
                 'Port 0 chooses a free port; changes apply on next enable.',
                 'A non-loopback address explicitly permits network access.')
         for index, hint in enumerate(hints):
             self.screen.blit(self._fit_text(hint, rect.width - 32,
                              (255, 183, 143) if self.socket_error else (177, 187, 201)),
-                             (rect.left + 16, rect.top + (222 if gateway else 164) + index * 20))
+                             (rect.left + 16, rect.top + (153 if gateway else 164) + index * 20))
         buttons = ((self.socket_save_rect, 'Save'), (self.socket_cancel_rect, 'Cancel'))
         if gateway:
             buttons = ((self.gateway_probe_rect, 'Probe'), *buttons)
-        for index, (button, label) in enumerate(buttons, 4 if gateway else 2):
+        for index, (button, label) in enumerate(buttons, 2):
             pg.draw.rect(self.screen, (65, 78, 94), button, border_radius=4)
             if self.socket_focus == index:
                 pg.draw.rect(self.screen, (102, 203, 191), button, 2, border_radius=4)
             text = self.small.render(label, True, (242, 244, 248))
             self.screen.blit(text, text.get_rect(center=button.center))
+        if gateway:
+            self.gateway_combo.draw_popup(self.screen, self.small)
 
     @property
     def phone_help_open(self):

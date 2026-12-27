@@ -133,7 +133,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         nonlocal wap_gateway, allow_nonloopback_wap
         address = gateway_settings.window_gateway_address(host, port, allow_nonloopback)
         host, port = address[1]
-        gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+        gateway = gateway_settings.format_gateway(host, port)
 
         def persist():
             if wap_gateway_preferences is not None:

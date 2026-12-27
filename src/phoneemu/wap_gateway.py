@@ -4,52 +4,70 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
+import socket
 from tempfile import NamedTemporaryFile
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic
 
 from .artifacts import user_data_root
+from .open_id_wap import verify_invitation
 from .wap_udp import OPEN_ID_GATEWAY_HOST, WAP_UDP_PORT, endpoint, resolve_udp_address
 
 
 DEFAULT_GATEWAY = f'127.0.0.1:{WAP_UDP_PORT}'
+OPEN_ID_GATEWAY = f'{OPEN_ID_GATEWAY_HOST}:{WAP_UDP_PORT}'
+GATEWAY_CHOICES = ((DEFAULT_GATEWAY, False), (OPEN_ID_GATEWAY, True))
+GATEWAY_INPUT_LIMIT = 260
 
 
 def gateway_preference_path(device_id):
     return user_data_root() / device_id / 'wap-gateway.json'
 
 
+def format_gateway(host, port):
+    host = host.strip()
+    return f'[{host}]:{port}' if ':' in host and not host.startswith('[') else f'{host}:{port}'
+
+
 def window_gateway_address(host, port, allow_nonloopback):
-    return endpoint(f'{host.strip()}:{port}', allow_nonloopback,
+    return endpoint(format_gateway(host, port), allow_nonloopback,
                     nonloopback_error='Select Allow non-loopback gateway.')
 
 
 def probe_window_gateway(host, port, allow_nonloopback, regular_probe):
     address = window_gateway_address(host, port, allow_nonloopback)
-    if address[1][0] == OPEN_ID_GATEWAY_HOST:
+    if address[1] == (OPEN_ID_GATEWAY_HOST, WAP_UDP_PORT):
         return probe_open_id_gateway(address, regular_probe)
+    if address[0] == socket.AF_UNSPEC:
+        return _ResolvingProbe(address, regular_probe)
     return regular_probe(address)
 
 
 def probe_open_id_gateway(address, regular_probe):
-    """Entry point for the named preset, using the phone's regular WSP probe."""
-    return _ResolvingProbe(address, regular_probe)
+    """Check the source-IP allowlist before using the phone's regular WSP probe."""
+    return _ResolvingProbe(address, regular_probe, authorize=verify_invitation)
 
 
 class _ResolvingProbe:
     """Resolve DNS off the UI thread. Only polling opens the regular probe socket."""
 
-    def __init__(self, address, regular_probe):
+    def __init__(self, address, regular_probe, *, authorize=None):
         self.regular_probe = regular_probe
+        self.authorize = authorize
+        self.host = address[1][0]
         self.result = SimpleQueue()
-        self.deadline = monotonic() + 3
+        self.cancelled = Event()
+        self.deadline = monotonic() + (6 if authorize is not None else 3)
         self.probe = None
         Thread(target=self.resolve, args=(address,), daemon=True).start()
 
     def resolve(self, address):
         try:
-            self.result.put((resolve_udp_address(address), None))
-        except OSError as error:
+            resolved = resolve_udp_address(address)
+            if self.authorize is not None and not self.cancelled.is_set():
+                self.authorize(resolved)
+            self.result.put((resolved, None))
+        except (OSError, ValueError) as error:
             self.result.put((None, error))
 
     def poll(self):
@@ -58,14 +76,20 @@ class _ResolvingProbe:
                 address, error = self.result.get_nowait()
             except Empty:
                 if monotonic() >= self.deadline:
-                    raise TimeoutError(f'Could not resolve {OPEN_ID_GATEWAY_HOST} within the probe timeout.')
+                    if self.authorize is not None:
+                        raise TimeoutError(f'Could not verify the invitation for {self.host} within the probe timeout.')
+                    raise TimeoutError(f'Could not resolve {self.host} within the probe timeout.')
                 return None
             if error is not None:
                 raise error
             self.probe = self.regular_probe(address)
-        return self.probe.poll()
+        status = self.probe.poll()
+        if status is not None and self.authorize is not None:
+            return f'Invitation confirmed. {status}'
+        return status
 
     def close(self):
+        self.cancelled.set()
         if self.probe is not None:
             self.probe.close()
 

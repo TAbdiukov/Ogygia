@@ -330,12 +330,13 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     assert lcd_pixels(water) != reflection
     breach_started = ticks
     assert click(ui, spot(lcd, 32, 68)) == []
-    assert ui.about_logo.celestial is None
+    sun = ui.about_logo.celestial
+    assert sun is not None
     breach = ui.about_logo.breach
     assert breach[0] < GRID[0] // 2
     ticks = breach_started + 1600
     assert click(ui, spot(lcd, 55, 70)) == []
-    assert click(ui, spot(lcd, 27, 25)) == [] and ui.about_logo.celestial is not None
+    assert ui.about_logo.celestial == sun
     ui.present()
     during_breach = lcd_pixels(lcd)
     assert ui.about_logo.breach == breach and ui.about_logo.wake is None

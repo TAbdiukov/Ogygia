@@ -10,13 +10,14 @@ from .dashboard_launch import (GATEWAY_SETTINGS, launch_arguments, launch_settin
 from .device_definition import select_firmware_device
 from .firmware_library import FirmwareSource, discover_firmware, library_directory
 from .firmware_preview import read_device_preview
+from .gateway_combo import GatewayCombo
 from .host_actions import (MEDIA_PLAYER_LABEL, choose_firmware, choose_firmware_directory,
                            launch_firmware, launch_player)
 from .host_font import HostFont
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
 from .menu_bar import draw_checkbox, status_strip_rect
 from .player_media import player_devices
-from .wap_gateway import (DEFAULT_GATEWAY, gateway_preference_path, load_gateway_preferences,
+from .wap_gateway import (DEFAULT_GATEWAY, GATEWAY_INPUT_LIMIT, format_gateway, gateway_preference_path, load_gateway_preferences,
                           save_gateway_preferences)
 from .wap_udp import endpoint
 
@@ -33,6 +34,7 @@ class Dashboard(LibraryWindow):
         self.launch_first = 0
         self.launch_visible = 1
         self.saved_gateway = None
+        self.gateway_combo = GatewayCombo(self.pg)
         self.replace_gateway_text = False
         self.media_devices = frozenset(player_devices())
         self.directory = directory.resolve()
@@ -149,6 +151,7 @@ class Dashboard(LibraryWindow):
 
     def close_launch_settings(self):
         self.pg.key.stop_text_input()
+        self.gateway_combo.close()
         self.editing_launch = None
         self.buttons.clear()
         self.dirty = True
@@ -166,7 +169,7 @@ class Dashboard(LibraryWindow):
                                                if option.name == 'wap-gateway'))
                 raise ValueError(f'WAP gateway · {error}') from error
             if (gateway, allow_nonloopback) != self.saved_gateway:
-                gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+                gateway = format_gateway(host, port)
                 save_gateway_preferences(gateway_preference_path(card.device_id), gateway, allow_nonloopback)
                 values['wap-gateway'] = gateway
                 self.saved_gateway = gateway, allow_nonloopback
@@ -181,6 +184,7 @@ class Dashboard(LibraryWindow):
             self.pg.key.start_text_input()
             self.replace_gateway_text = True
         else:
+            self.gateway_combo.close()
             self.pg.key.stop_text_input()
         self.dirty = True
 
@@ -195,10 +199,17 @@ class Dashboard(LibraryWindow):
         self.focus_launch_setting(index)
 
     def type_gateway(self, text):
+        self.gateway_combo.close()
         values = self.editing_launch[2]
         value = '' if self.replace_gateway_text else values['wap-gateway']
-        values['wap-gateway'] = (value + ''.join(c for c in text if c.isprintable()))[:64]
+        values['wap-gateway'] = (value + ''.join(c for c in text if c.isprintable()))[:GATEWAY_INPUT_LIMIT]
         self.replace_gateway_text = False
+        self.dirty = True
+
+    def use_gateway_choice(self, gateway, allow_nonloopback):
+        values = self.editing_launch[2]
+        values['wap-gateway'], values['allow-nonloopback'] = gateway, allow_nonloopback
+        self.replace_gateway_text = True
         self.dirty = True
 
     def select_card(self, index):
@@ -231,6 +242,16 @@ class Dashboard(LibraryWindow):
         return menus
 
     def dispatch(self, event):
+        if event.type == self.pg.WINDOWFOCUSLOST:
+            self.gateway_combo.close()
+        if (event.type == self.pg.MOUSEBUTTONDOWN and event.button == 1
+                and self.menu is None and self.about is None and self.editing_launch is not None):
+            if self.gateway_combo.selected is not None:
+                self.dirty = True
+            if self.gateway_combo.click(event.pos, self.use_gateway_choice):
+                self.focus_launch_setting(next(i for i, option in enumerate(self.editing_launch[1])
+                                               if option.name == 'wap-gateway'))
+                return
         if (event.type == self.pg.TEXTINPUT and self.menu is None and self.about is None
                 and self.editing_launch is not None
                 and self.editing_launch[1][self.launch_focus].name == 'wap-gateway'):
@@ -250,6 +271,9 @@ class Dashboard(LibraryWindow):
         if self.editing_launch is not None:
             _, settings, values = self.editing_launch
             option = settings[self.launch_focus]
+            if (option.name == 'wap-gateway'
+                    and self.gateway_combo.key(event.key, getattr(event, 'mod', 0), self.use_gateway_choice)):
+                return
             if event.key == pg.K_ESCAPE:
                 self.close_launch_settings()
             elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
@@ -286,6 +310,7 @@ class Dashboard(LibraryWindow):
 
     def scroll(self, amount):
         if self.editing_launch is not None:
+            self.gateway_combo.close()
             last = max(0, len(self.editing_launch[1]) - self.launch_visible)
             self.launch_first = min(max(0, self.launch_first + amount), last)
             self.dirty = True
@@ -370,6 +395,7 @@ class Dashboard(LibraryWindow):
         bottom = status_strip_rect(self.screen).top - 46
         self.launch_visible = max(1, (bottom - top) // row_height)
         self.launch_first = min(self.launch_first, max(0, len(settings) - self.launch_visible))
+        gateway_field = None
         for slot, option in enumerate(settings[self.launch_first:self.launch_first + self.launch_visible]):
             index = self.launch_first + slot
             row = pg.Rect(27, top + slot * row_height, row_width, row_height - 6)
@@ -390,11 +416,9 @@ class Dashboard(LibraryWindow):
             label_width = area.left - row.left - 20 if wide else row.width - 24
             self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
             if option.name == 'wap-gateway':
-                pg.draw.rect(self.screen, INSET, area, border_radius=4)
-                color = ACCENT if focused and self.replace_gateway_text else BORDER
-                pg.draw.rect(self.screen, color, area, 1, border_radius=4)
-                self.paint_text(values[option.name], area.left + 8, area.centery - self.small.get_height() // 2,
-                                font=self.small, width=area.width - 16)
+                gateway_field = area
+                self.gateway_combo.layout(area, self.screen.get_rect())
+                self.gateway_combo.draw_field(self.screen, self.small, values[option.name], focused=focused)
                 self.buttons.append((row, lambda index=index: self.focus_launch_setting(index)))
                 continue
             self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
@@ -410,6 +434,9 @@ class Dashboard(LibraryWindow):
                             font=self.small, color=MUTED)
         self.button(pg.Rect(27, bottom, 120, 38), 'Save', self.apply_launch_settings, primary=True)
         self.button(pg.Rect(157, bottom, 100, 38), 'Cancel', self.close_launch_settings)
+        if gateway_field is None:
+            self.gateway_combo.layout(None, self.screen.get_rect())
+        self.gateway_combo.draw_popup(self.screen, self.small)
 
     def close(self):
         self.cancel_scan.set()

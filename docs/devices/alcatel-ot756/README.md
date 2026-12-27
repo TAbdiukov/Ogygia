@@ -145,13 +145,15 @@ diagnostic stop, with reboot and load available. [Save states](../../shared/save
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data
 interface to a WAP 1.x gateway. The initial gateway is `127.0.0.1:9201`.
-In **Internet → WAP gateway…**, enter a numeric IP address and UDP port or
-choose **Use wap.open.id.au:9201**. For a manually entered gateway outside
+In **Internet → WAP gateway…**, choose a preset or enter a DNS name or numeric
+address. The port defaults to UDP 9201. For manual names and addresses outside
 loopback, select **Allow non-loopback gateway**.
 Choose **Probe** to check for a WAP ConnectReply on a separate UDP socket,
 then choose **Save** to remember the endpoint and its non-loopback setting
-across Ogygia restarts. The probe has a three-second timeout. Open a URL in
-the phone's native browser to test browsing.
+across Ogygia restarts. The WSP probe has a three-second response timeout.
+The Open ID preset checks the gateway's invitation allowlist first. Open a
+URL in the phone's native browser to test browsing.
+[Open ID invitation protocol](../../shared/shared-host-window.md#open-id-wap-invitations)
 
 Internet starts off by default. To connect at startup, check **Enable Internet
 at startup** in the dashboard's **Launch settings…** or pass `--enable-internet`

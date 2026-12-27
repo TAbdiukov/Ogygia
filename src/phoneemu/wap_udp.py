@@ -3,12 +3,14 @@
 from ipaddress import ip_address
 import json
 from pathlib import Path
+import re
 import socket
 
 
 MAX_DATAGRAM = 65507
 WAP_UDP_PORT = 9201
 OPEN_ID_GATEWAY_HOST = 'wap.open.id.au'
+_DNS_LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
 
 
 def add_arguments(parser):
@@ -34,23 +36,31 @@ def enabled(args):
 
 def endpoint(value, allow_nonloopback=False, *,
              nonloopback_error='WAP UDP endpoint outside loopback requires --allow-nonloopback'):
-    """Validate the destination while keeping the named preset independent of DNS."""
+    """Validate a destination without resolving its name."""
+    value = value.strip()
     host, separator, port = value.rpartition(':')
-    if host.startswith('[') and host.endswith(']'):
+    if not separator or (value.startswith('[') and value.endswith(']')):
+        host, port = value, str(WAP_UDP_PORT)
+    bracketed = host.startswith('[') and host.endswith(']')
+    if bracketed:
         host = host[1:-1]
-    if not separator or not port.isascii() or not port.isdecimal() or '%' in host:
+    if not port.isascii() or not port.isdecimal() or '%' in host:
         raise ValueError('WAP UDP endpoint requires an address and numeric port')
     number = int(port)
     if not 1 <= number <= 65535:
         raise ValueError('WAP UDP port must be 1 through 65535')
-    if host.casefold().removesuffix('.') == OPEN_ID_GATEWAY_HOST:
-        if not allow_nonloopback:
-            raise ValueError(nonloopback_error)
-        return socket.AF_UNSPEC, (OPEN_ID_GATEWAY_HOST, number)
     try:
         address = ip_address(host)
-    except ValueError as error:
-        raise ValueError(f'Use a numeric IP address or {OPEN_ID_GATEWAY_HOST}.') from error
+    except ValueError:
+        try:
+            name = host.encode('idna').decode('ascii').lower().removesuffix('.')
+        except UnicodeError:
+            name = ''
+        if bracketed or len(name) > 253 or not all(_DNS_LABEL.fullmatch(label) for label in name.split('.')):
+            raise ValueError('Use a DNS name or an IPv4 or IPv6 address.') from None
+        if not allow_nonloopback:
+            raise ValueError(nonloopback_error) from None
+        return socket.AF_UNSPEC, (name, number)
     mapped = getattr(address, 'ipv4_mapped', None)
     if not allow_nonloopback and not (mapped or address).is_loopback:
         raise ValueError(nonloopback_error)

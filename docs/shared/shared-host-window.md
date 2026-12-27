@@ -97,10 +97,12 @@ hacks, startup optimization override and screen palette as supported by
 the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
 On OT-715 and OT-756, **Enable Internet at startup** is off by default. The
-**WAP gateway** field uses the same saved address as the phone's Internet
-menu. Enter a numeric IPv4 address and port such as `127.0.0.1:9201`, an
-IPv6 address and port such as `[::1]:9201`, or `wap.open.id.au:9201`. Check
-**Allow non-loopback gateway** for a destination outside loopback.
+**WAP gateway** uses the same editable dropdown and saved address as the
+phone's Internet menu. Open the preset list with the chevron or **F4**, or
+enter a DNS name, IPv4 address, or bracketed IPv6 address. The port defaults
+to UDP 9201. Select
+**Allow non-loopback gateway** for named destinations or addresses outside
+loopback.
 OT-208's locked firmware exposes only its screen palette. The dashboard's
 **Screen** menu controls the previews independently.
 
@@ -330,11 +332,12 @@ See the [palette evidence and RGB values](screen-palettes.md).
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Internet** is available on the OT-715 and OT-756. **Enable Internet**
   toggles the connection. **WAP gateway…** probes and saves the UDP destination.
-  **Use wap.open.id.au:9201** fills in the public preset and selects
-  **Allow non-loopback gateway**. Choose **Probe** to check the gateway or
-  **Save** to remember it. With Internet off, the preset can be saved offline.
+  The `wap.open.id.au:9201` preset selects **Allow non-loopback gateway**.
+  Its probe checks the source IP against the gateway's invite list over HTTPS
+  before sending WAP Connect. With Internet off, gateways can be saved offline.
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
-  [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet)
+  [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet) ·
+  [Open ID invitation protocol](#open-id-wap-invitations)
 - **Screen** previews and applies the shared LCD palettes. This tab appears on
   phones with monochrome LCDs, immediately before **Help**.
 - **Help** opens [Legacy Computing Wiki](https://lpcwiki.miraheze.org/wiki/Main_Page)
@@ -348,8 +351,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   The logo's vector landscape uses the selected **Screen** palette. The
   birds and water animate while About is open. Click the water for a
   left-to-right dolphin breach and landing ripples. A jump runs to completion
-  before another can start. Click the sky to add a sun, then click outside
-  the sun to turn it off. In **One Day**, click the sky to add a crescent or
+  before another can start. Click the sky to add a sun, then click elsewhere
+  in the sky to turn it off. Water clicks keep the sun and glitter visible.
+  In **One Day**, click the sky to add a crescent or
   click a twinkling star to toggle it.
   Both lights cast glitter that follows the ripples, including the ripples
   from the dolphin's landing.
@@ -361,6 +365,20 @@ blocks save-state shortcuts until dismissed, as does About. Long help text stays
 inside the window and can scroll with the wheel or Up/Down/Page Up/Page Down.
 The phone keypad remains clickable after dismissing the popup.
 OT-715's C and Phone contacts share the Down row; their firmware codes are unchanged.
+
+### Open ID WAP invitations
+
+The gateway operator verifies users through Discord and adds their chosen
+source IPs to the server's WAP allowlist. During **Probe**, Ogygia sends
+`GET https://wap.open.id.au/api/wap/access` to the resolved WAP server address
+with the same IP family. The server must check the request's observed IP
+against the same allowlist it uses for UDP traffic.
+
+The HTTPS endpoint returns `200` with `{"allowed":true}` for an invited
+address or `403` with `{"allowed":false}` for a denied address. Serve both as
+`application/json` with `Cache-Control: no-store`. A confirmed invitation
+continues to the phone's regular WSP probe. Ogygia reports an unavailable
+or invalid invitation decision if the HTTPS check fails.
 
 ## Host text rendering
 

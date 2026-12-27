@@ -140,17 +140,15 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
     click(ui.menu_tabs['internet'])
     assert not post(ui, pg.KEYDOWN, key=pg.K_DOWN)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
-    assert (ui.socket_host, ui.socket_port) == ('127.0.0.1', '9201')
+    assert ui.gateway_value == '127.0.0.1:9201'
     assert not ui.gateway_probe_rect.colliderect(ui.socket_save_rect)
-    assert not post(ui, pg.TEXTINPUT, text='192.0.2.1')
-    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
-    assert not post(ui, pg.TEXTINPUT, text='9218')
+    assert not post(ui, pg.TEXTINPUT, text='gateway.example:9218')
     click(ui.gateway_probe_rect)
-    assert not saved and not probed and 'allow-nonloopback' in ui.socket_error
+    assert not saved and not probed and 'Allow non-loopback' in ui.socket_error
     click(ui.gateway_nonloopback_rect)
     assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
-    assert not saved and probed == [('192.0.2.1', 9218, True)]
+    assert not saved and probed == [('gateway.example', 9218, True)]
     assert 'Waiting' in ui.gateway_probe_status
     ui.present()
     replies.append('Gateway replied to WAP Connect.')
@@ -158,26 +156,27 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
     assert ui.gateway_probe_status == 'Gateway replied to WAP Connect.'
     assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
-    assert saved == [('192.0.2.1', 9218, True)]
+    assert saved == [('gateway.example', 9218, True)]
     assert ui.socket_editing is None and not ui.internet_enabled and not ui.host_commands
 
     click(ui.internet_items['internet_gateway'])
-    assert (ui.socket_host, ui.socket_port, ui.gateway_allow_nonloopback) == ('192.0.2.1', '9218', True)
+    assert (ui.gateway_value, ui.gateway_allow_nonloopback) == ('gateway.example:9218', True)
     assert not post(ui, pg.TEXTINPUT, text='127.0.0.1')
     click(ui.gateway_probe_rect)
-    assert probed[-1] == ('127.0.0.1', 9218, True)
+    assert probed[-1] == ('127.0.0.1', 9201, True)
     click(ui.socket_cancel_rect)
     assert closed == [True, True] and len(saved) == 1 and ui.socket_editing is None
 
     click(ui.internet_items['internet_gateway'])
-    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
-    assert not post(ui, pg.KEYDOWN, key=pg.K_TAB)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_F4)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_DOWN)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
     preset = ('wap.open.id.au', 9201, True)
-    assert (ui.socket_host, int(ui.socket_port), ui.gateway_allow_nonloopback) == preset
+    assert (ui.gateway_value, ui.gateway_allow_nonloopback) == ('wap.open.id.au:9201', True)
     assert len(saved) == 1 and len(probed) == 2 and not ui.internet_enabled
     click(ui.gateway_probe_rect)
     assert probed[-1] == preset
+    assert 'Checking invitation' in ui.gateway_probe_status
     click(ui.socket_save_rect)
     assert saved[-1] == preset and closed == [True, True, True]
     assert not ui.internet_enabled and not ui.host_commands

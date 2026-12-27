@@ -26,7 +26,7 @@ def fixture_machine(epoch):
     )
 
 
-def test_endpoint_requires_explicit_nonloopback_and_literal():
+def test_endpoint_requires_explicit_nonloopback_for_unresolved_names():
     assert wap_udp.endpoint('127.0.0.1:9201') == (socket.AF_INET, ('127.0.0.1', 9201))
     assert wap_udp.endpoint('[::1]:9201') == (socket.AF_INET6, ('::1', 9201))
     with pytest.raises(ValueError, match='allow-nonloopback'):
@@ -34,9 +34,14 @@ def test_endpoint_requires_explicit_nonloopback_and_literal():
     with pytest.raises(ValueError, match='allow-nonloopback'):
         wap_udp.endpoint('[::ffff:192.0.2.1]:9201')
     assert wap_udp.endpoint('192.0.2.1:9201', True)[1] == ('192.0.2.1', 9201)
+    assert wap_udp.endpoint('GATEWAY.example', True) == (socket.AF_UNSPEC, ('gateway.example', 9201))
+    assert wap_udp.endpoint('gateway.example:9210', True) == (socket.AF_UNSPEC, ('gateway.example', 9210))
     for invalid in ('localhost:9201', '127.0.0.1:0', '127.0.0.1:65536'):
         with pytest.raises(ValueError):
             wap_udp.endpoint(invalid)
+    for invalid in ('https://gateway.example', 'bad_name.example:9201', '[gateway.example]:9201'):
+        with pytest.raises(ValueError):
+            wap_udp.endpoint(invalid, True)
 
 
 def test_datagrams_are_traced_and_replayed_at_ingress_epoch(tmp_path, monkeypatch):

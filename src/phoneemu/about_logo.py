@@ -171,7 +171,7 @@ class AboutLogo:
             return sun_is_up
         x = (pos[0] - area.x) * GRID[0] // area.width
         y = (pos[1] - area.y) * GRID[1] // area.height
-        if sun_is_up:
+        if sun_is_up and y < WATERLINE:
             sx, sy = self.celestial
             if (x - sx) ** 2 + (y - sy) ** 2 <= SUN_ZONE_RADIUS ** 2:
                 return True

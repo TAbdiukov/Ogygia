@@ -97,7 +97,7 @@ class WindowInternet:
     def apply_gateway(self, host, port, allow_nonloopback):
         address = wap_gateway.window_gateway_address(host, port, allow_nonloopback)
         host, port = address[1]
-        gateway = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
+        gateway = wap_gateway.format_gateway(host, port)
         transport = self.transport
         changed = self.enabled and transport is not None and address != transport.address
         replacement = connect_udp(address) if changed else None

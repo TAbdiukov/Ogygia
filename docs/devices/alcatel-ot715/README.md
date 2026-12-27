@@ -147,7 +147,7 @@ Identification commands are validated; arbitrary modem services are not. See
 ### Internet
 
 **Internet → WAP gateway…** sets the address and UDP port, initially
-`127.0.0.1:9201`. Enter a numeric address or choose **Use wap.open.id.au:9201**.
+`127.0.0.1:9201`. Choose a preset or enter a DNS name or numeric address.
 **Probe** checks for a WSP 1.0 ConnectReply. **Save** remembers
 the destination for future Ogygia sessions. Check **Internet → Enable Internet**
 to open the UDP socket and uncheck it to close the socket. Internet starts off
@@ -155,7 +155,8 @@ by default. To connect at startup, check **Enable Internet at startup** in the
 dashboard's **Launch settings…** or pass `--enable-internet` when opening a phone
 window. The dashboard edits the same per-model **WAP gateway** as the Internet
 menu. The window records datagrams in `wap-udp-*.jsonl` under the run's output
-directory.
+directory. The Open ID preset checks the gateway's invitation allowlist before
+probing WSP. [Open ID invitation protocol](../../shared/shared-host-window.md#open-id-wap-invitations)
 
 For the loopback fixture, start the receiver with `profiles/ot715.json`, use a
 connection-oriented GPRS profile in the phone, and open `http://origin.test/`

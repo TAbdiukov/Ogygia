@@ -321,6 +321,18 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         key(sdl.K_RETURN)
         assert launch_arguments(window.launch_settings_path, card) == []
         assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
+        key(sdl.K_F2)
+        key(sdl.K_UP)
+        key(sdl.K_UP)
+        window.draw()
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.arrow.center))
+        window.draw()
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.rows[1].center))
+        values = window.editing_launch[2]
+        assert (values['wap-gateway'], values['allow-nonloopback']) == ('wap.open.id.au:9201', True)
+        window.dispatch(sdl.event.Event(sdl.TEXTINPUT, text='example.test'))
+        key(sdl.K_RETURN)
+        assert load_gateway_preferences(gateway_preference_path(device)) == ('example.test:9201', True)
     finally:
         window.close()
 
