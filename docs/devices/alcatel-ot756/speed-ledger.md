@@ -844,3 +844,30 @@ existing trace and will not generate a new receiver receipt.
 $run = 'C:/tmp/ot756-u2-fresh-submit'
 py -V:Astral/CPython3.14.7 -u scripts/check_ot756_wap_udp.py --firmware $env:OT756_FIRMWARE --checkpoint "$run/end.ppst" --profile "$run/end-profile.json" --out "$run-resume" --seconds 120 --observation-epochs 512 --resume-after-handoff --wap-udp-replay "$run/wap-udp.jsonl"
 ```
+
+## Task W U3 runner
+
+**Confirmed on the host.** The runner can publish a guest and receiver
+checkpoint pair and verify both file hashes before recovery. A host test
+reopened the receiver during a 109,046-byte synthetic body with SAR group
+size 3, recovered the outstanding group and reproduced the entity and
+part bytes. **Unknown.** The emulator's U3 delivery, per-group timing and
+live restore behavior. Task W ran no emulator.
+[Setup, caps and summary](u3-runbook.md)
+
+Run these commands from the checkout using the directory printed by the
+runner. `RESUME.txt` contains the exact command for the current directory.
+
+```powershell
+$run = Get-ChildItem .\out\u3 -Directory | Sort-Object Name | Select-Object -Last 1
+.\scripts\ot756_campaign\run_u3_l3.bat status --directory $run.FullName
+.\scripts\ot756_campaign\run_u3_l3.bat resume --directory $run.FullName
+.\scripts\ot756_campaign\run_u3_l3.bat summarize --directory $run.FullName
+```
+
+**Confirmed in code.** The runner uses the newest hash-checked pair at
+a post-handoff observation boundary and uses the F2 seed when no such
+pair exists. Archive writes finish before a cooperative stop returns.
+Guest-only end and periodic diagnostic archives remain available for
+inspection. Each attempt retains its epoch trace, and its stop and wall
+time are included in the campaign status.

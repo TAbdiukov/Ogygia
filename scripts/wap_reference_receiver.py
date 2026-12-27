@@ -639,8 +639,12 @@ class Receiver:
         (directory / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         first = parts[0][0] if parts else {"bytes": 0, "sha256": sha256(b"").hexdigest()}
         summary = next((info for info, _ in parts if info["filename"]), first)
-        return ('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Upload received</title></head>'
-                f'<body><p>{summary["bytes"]} bytes. SHA-256 {summary["sha256"][:8]}.</p></body></html>\n').encode("ascii")
+        return upload_page(summary["bytes"], summary["sha256"])
+
+
+def upload_page(size, digest):
+    return ('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Upload received</title></head>'
+            f'<body><p>{size} bytes. SHA-256 {digest[:8]}.</p></body></html>\n').encode("ascii")
 
 
 def serve(receiver, listener):

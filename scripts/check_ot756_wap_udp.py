@@ -17,7 +17,7 @@ from ot756_campaign.openwave_body_copy import POST_RETURN
 from ot756_campaign.openwave_forms import (
     Budget, BudgetLimit, FIXTURES, FormRun, HUB, UPLOAD_URL, confirm_typed_value, l3_profile, new_row, restored,
 )
-from ot756_campaign.openwave_forms_jar import controls
+from ot756_campaign.openwave_forms_jar import JAR_URI, controls
 from ot756_campaign.openwave_hub import dispatch_idle, request_hub
 from phoneemu.savestates import save_state
 from wap_reference_receiver import FORM_PAGE
@@ -82,7 +82,7 @@ def queue_get(session, requests):
     requests.append(session.row['hub_request'])
 
 
-def warm_post_session(session, probe, hits):
+def warm_post_session(session, probe, hits, file_uri=UPLOAD_URL, phase_epochs=WARM_PHASE_EPOCHS):
     """Exercise the native proxy route before loading a fresh local F2 form."""
     row = session.row
     probe['original_document'] = session.browser_document()
@@ -111,29 +111,30 @@ def warm_post_session(session, probe, hits):
         queue(GET_URL)
         established = session.wait(
             probe['phase'], lambda: machine.quanta if machine.read(0x0331AB80, 1) == b'\x02' else None,
-            epochs=WARM_PHASE_EPOCHS)
+            epochs=phase_epochs)
         probe.update(established_epoch=established, phase='warm GET with initialized proxy')
         session.wait(probe['phase'], lambda: (row.get('matched_browser_paint') or
                      (machine.quanta - established >= GET_SESSION_EPOCHS
                       and machine.read(0x0331AB80, 1) == b'\x02'
-                      and dispatch_idle(session.browser_schedule()))), sample=16, epochs=WARM_PHASE_EPOCHS)
+                      and dispatch_idle(session.browser_schedule()))), sample=16, epochs=phase_epochs)
         if not hits['WSP method send']:
             queue(GET_URL)
         session.wait('warm GET fixture paint', lambda: row.get('matched_browser_paint'),
-                     sample=16, epochs=WARM_PHASE_EPOCHS)
+                     sample=16, epochs=phase_epochs)
         probe['get_paint'] = row.pop('matched_browser_paint')
 
         probe['phase'] = 'reload local F2 form'
         watch_document((FIXTURES / 'F2.XHTML').read_bytes())
         queue(form_url)
-        session.wait(probe['phase'], lambda: row.get('matched_browser_paint'), sample=16, epochs=WARM_PHASE_EPOCHS)
+        session.wait(probe['phase'], lambda: row.get('matched_browser_paint'), sample=16, epochs=phase_epochs)
         probe['form_paint'] = row.pop('matched_browser_paint')
         probe['phase'] = 'type and confirm file URI'
         field, _button = controls(session)
         session.focus_index(field['index'])
-        entered = probe['input'] = confirm_typed_value(session, field, UPLOAD_URL, path_probe=True)
-        if entered['status'] != 'CHANGED' or entered.get('after_text') != UPLOAD_URL:
-            return 'native editor did not confirm the F0 file URI'
+        entered = probe['input'] = confirm_typed_value(session, field, file_uri, path_probe=True)
+        if entered['status'] != 'CHANGED' or entered.get('after_text') != file_uri:
+            return ('native editor did not confirm the F0 file URI' if file_uri == UPLOAD_URL
+                    else 'native editor did not confirm the factory JAR URI')
     except BudgetLimit:
         raise
     except TimeLimit as error:
@@ -174,7 +175,7 @@ class Submission:
         self.started = perf_counter()
 
 
-def run(machine, work, args, budget, receipt, adapter):
+def run(machine, work, args, budget, receipt, adapter, managed=None):
     submission = Submission(machine, args.out)
     case = HUB if args.get_url else 'F2'
     row = new_row(case)
@@ -185,13 +186,16 @@ def run(machine, work, args, budget, receipt, adapter):
     if args.expect_document is not None:
         session.expected = args.expect_document.read_bytes()
         receipt['expected_document_sha256'] = sha256(session.expected).hexdigest()
-    probe = receipt['submission'] = dict(path_probe=UPLOAD_URL)
+    file_uri = JAR_URI if args.u3 else UPLOAD_URL
+    probe = receipt['submission'] = dict(path_probe=file_uri)
     events = receipt['events'] = []
     hits = receipt['hits'] = dict.fromkeys(SITES.values(), 0)
     reply_epoch = None
     established_epoch = None
     prior_posts = (set(args.receiver_output.glob('post-*/receipt.json'))
                    if args.receiver_output is not None else set())
+    if managed:
+        managed.bind(machine, adapter, session)
 
     def observe(_uc, pc, _size, _data):
         nonlocal reply_epoch
@@ -199,6 +203,8 @@ def run(machine, work, args, budget, receipt, adapter):
         hits[name] += 1
         if name == 'WSP method Reply' and reply_epoch is None:
             reply_epoch = machine.quanta
+            if managed:
+                managed.method_reply()
         if hits[name] <= 16:
             cpu = machine.cpu
             events.append(dict(epoch=machine.quanta, site=f'{pc:08X}', event=name,
@@ -213,9 +219,12 @@ def run(machine, work, args, budget, receipt, adapter):
             observation_epoch = machine.quanta
         elif args.resume_after_handoff:
             observation_epoch = machine.quanta
+            if managed:
+                session.submitting = True
         else:
             if args.warm_post_session:
-                if stop := warm_post_session(session, receipt.setdefault('warmup', {}), hits):
+                if stop := warm_post_session(session, receipt.setdefault('warmup', {}), hits,
+                                             file_uri, args.prepare_epochs):
                     return stop
                 reply_epoch = None
             _, button = controls(session)
@@ -223,12 +232,17 @@ def run(machine, work, args, budget, receipt, adapter):
             if submission.epoch is None:
                 return 'native Submit returned before the POST handoff'
             body = (args.out / 'staged-entity.bin').read_bytes()
-            if sha256(body).hexdigest() != args.staged_sha256:
+            staged_digest = sha256(body).hexdigest()
+            if managed:
+                receipt['staged_entity_sha256'] = staged_digest
+            elif staged_digest != args.staged_sha256:
                 return 'staged entity differs from the expected multipart entity'
             observation_epoch = submission.epoch
         receipt['observation_epoch'] = observation_epoch
+        if managed:
+            managed.begin_observation()
         while True:
-            if not adapter.counts['sent'] and machine.quanta - observation_epoch >= 512:
+            if not managed and not adapter.counts['sent'] and machine.quanta - observation_epoch >= 512:
                 return '512 observation epochs without a platform datagram'
             if args.observation_epochs is not None and machine.quanta - observation_epoch >= args.observation_epochs:
                 return f'{args.observation_epochs} post-handoff observation epoch cap'
@@ -254,7 +268,8 @@ def run(machine, work, args, budget, receipt, adapter):
                 elif reply_epoch is not None and machine.quanta - reply_epoch >= 512:
                     post = receipt.get('received_post')
                     if post is None:
-                        post = received_post(args.receiver_output, prior_posts, args.staged_sha256, args.part_sha256)
+                        post = (managed.post if managed else
+                                received_post(args.receiver_output, prior_posts, args.staged_sha256, args.part_sha256))
                     if post:
                         receipt['received_post'] = post
                         if args.expect_document is None:
@@ -278,7 +293,7 @@ def run(machine, work, args, budget, receipt, adapter):
             receipt['staged_checkpoint_sha256'] = sha256(staged.read_bytes()).hexdigest()
 
 
-def main():
+def main(argv=None, *, managed=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--firmware', type=Path, required=True)
     parser.add_argument('--checkpoint', type=Path, required=True,
@@ -293,6 +308,9 @@ def main():
     parser.add_argument('--expect-document', type=Path,
                         help='Require a native paint matched to these exact GET or POST reply bytes')
     parser.add_argument('--observation-epochs', type=int, help='Optional cap after handoff or GET queue')
+    parser.add_argument('--prepare-epochs', type=int, default=WARM_PHASE_EPOCHS,
+                        help='Epoch cap for each warm GET or F2 reload phase')
+    parser.add_argument('--u3', action='store_true', help='Use the warm POST sequence with the factory JAR')
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--resume-after-handoff', action='store_true',
                        help='Observe from a staged or post-handoff checkpoint without submitting again')
@@ -302,11 +320,15 @@ def main():
     start.add_argument('--warm-post-session', action='store_true',
                        help='Verify the native GET route, reload F2, then type the file URI and submit')
     wap_udp.add_arguments(parser)
-    args = parser.parse_args()
-    if not wap_udp.enabled(args) or not 0 < args.seconds <= 10800:
+    args = parser.parse_args(argv)
+    if not wap_udp.enabled(args) or args.seconds <= 0 or (not managed and args.seconds > 10800):
         parser.error('Supply a WDP mode and a wall cap of 1 through 10800 seconds')
-    if args.observation_epochs is not None and args.observation_epochs <= 0:
-        parser.error('--observation-epochs must be positive')
+    if args.prepare_epochs <= 0 or (args.observation_epochs is not None and args.observation_epochs <= 0):
+        parser.error('Epoch caps must be positive')
+    if args.u3 and (args.get_fixture or args.get_url is not None):
+        parser.error('--u3 requires a POST')
+    if args.u3 and not args.resume_after_handoff:
+        args.warm_post_session = True
     if args.get_fixture:
         args.get_url = GET_URL
     if args.get_url is not None:
@@ -331,8 +353,8 @@ def main():
             and args.staged_sha256 is None):
         parser.error('Supply --staged-sha256 for a fresh submission or POST comparison')
     profile, work = l3_profile(args.profile)
-    args.out.mkdir(parents=True)
-    budget = Budget(None, 'OT756 WDP', args.seconds)
+    args.out.mkdir(parents=True, exist_ok=bool(managed))
+    budget = managed if managed else Budget(None, 'OT756 WDP', args.seconds)
     started = perf_counter()
     receipt = dict(lineage='L3', checkpoint_sha256=sha256(args.checkpoint.read_bytes()).hexdigest())
     reason = 'execution error'
@@ -343,14 +365,18 @@ def main():
             adapter = wap_udp.WapUdp(args, args.out)
             try:
                 adapter.attach(machine)
-                reason = run(machine, work, args, budget, receipt, adapter)
+                reason = run(machine, work, args, budget, receipt, adapter, managed)
             except BudgetLimit as error:
                 reason = f'wall cap ({error})'
             finally:
+                if managed and managed.stop_reason:
+                    reason = managed.stop_reason
                 receipt.update(stop=reason, elapsed_seconds=round(perf_counter()-started, 3),
                                end_epoch=machine.quanta, nor_operations=machine.flash.completed_operations-nor,
                                adapter=adapter.counts)
                 try:
+                    if managed:
+                        managed.capture_end(reason)
                     save_state(machine, args.out / 'end.ppst')
                     copyfile(args.profile, args.out / 'end-profile.json')
                     receipt['end_checkpoint_sha256'] = sha256((args.out / 'end.ppst').read_bytes()).hexdigest()
