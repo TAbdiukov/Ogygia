@@ -90,13 +90,14 @@ class LibraryWindow:
             text = text[:end] + '…'
         self.screen.blit(font.render(text, True, color), (x, y))
 
-    def button(self, rect, text, action, *, primary=False, subdued=False, font=None):
+    def button(self, rect, text, action, *, primary=False, subdued=False, font=None,
+               border_color=BORDER):
         font = self.font if font is None else font
         color = ACCENT if primary and action else INSET if subdued else PANEL
         fg = BACKGROUND if primary and action else MUTED if subdued or not action else TEXT
         self.pg.draw.rect(self.screen, color, rect, border_radius=5)
         if not primary or action is None:
-            self.pg.draw.rect(self.screen, BORDER, rect, 1, border_radius=5)
+            self.pg.draw.rect(self.screen, border_color, rect, 1, border_radius=5)
         x = rect.centerx - font.size(text)[0] // 2
         self.paint_text(text, x, rect.centery - font.get_height() // 2, font=font, color=fg)
         if action:

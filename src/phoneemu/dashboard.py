@@ -13,9 +13,8 @@ from .firmware_preview import read_device_preview
 from .gateway_combo import GatewayCombo
 from .host_actions import (MEDIA_PLAYER_LABEL, choose_firmware, choose_firmware_directory,
                            launch_firmware, launch_player)
-from .host_font import HostFont
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .menu_bar import draw_checkbox, status_strip_rect
+from .menu_bar import ACTIVE_TAB, draw_checkbox, status_strip_rect
 from .player_media import player_devices
 from .wap_gateway import (DEFAULT_GATEWAY, GATEWAY_ENTRY_HINT, GATEWAY_INPUT_LIMIT, REMOTE_GATEWAY_ERROR,
                           REMOTE_GATEWAY_HINT, format_gateway, gateway_preference_path, load_gateway_preferences,
@@ -27,8 +26,6 @@ class Dashboard(LibraryWindow):
     def __init__(self, directory, only_device=None):
         palette_path = user_data_root() / 'dashboard' / 'screen-palette.txt'
         super().__init__(f'{APP_NAME} · Firmware', (914, 674), palette_path=palette_path)
-        semibold = self.pg.font.match_font('segoe ui semibold')
-        self.action_font = HostFont(self.pg, semibold, 16) if semibold else self.small
         self.launch_settings_path = palette_path.with_name('launch-settings.json')
         self.editing_launch = None
         self.launch_focus = 0
@@ -335,8 +332,8 @@ class Dashboard(LibraryWindow):
         path_y = 142 if stacked else 98
         self.paint_text('Firmware library', 25, 48, font=self.large)
         self.button(pg.Rect(27 if stacked else width - 217, folder_y, 190, 38),
-                    'Open firmware folder…', self.choose_directory, primary=not self.cards,
-                    font=self.action_font)
+                    'Open firmware folder…', self.choose_directory, font=self.menu_font,
+                    border_color=ACTIVE_TAB)
         self.paint_text(str(self.directory), 27, path_y, font=self.small, color=MUTED, width=width - 54)
         actions_y = path_y + 27
         if not self.cards:
@@ -345,9 +342,9 @@ class Dashboard(LibraryWindow):
                                 width=width - 54)
             return
         self.button(pg.Rect(27, actions_y, 116, 34), 'Run selected', self.launch_selected,
-                    primary=True, font=self.action_font)
+                    font=self.menu_font, border_color=ACTIVE_TAB)
         self.button(pg.Rect(153, actions_y, 137, 34), 'Launch settings…', self.edit_launch_settings,
-                    font=self.action_font)
+                    font=self.menu_font)
         cards_top = actions_y + 44
         gap, card_height = 14, 224
         columns = self.columns = min(4, max(1, (width - 36) // 218))
@@ -436,9 +433,9 @@ class Dashboard(LibraryWindow):
                 continue
             self.paint_text(option.label, row.x + 12, label_y, font=self.small, width=label_width)
             self.button(pg.Rect(area.left, area.y, 27, area.height), '‹',
-                        lambda index=index: self.change_launch_setting(index, -1))
+                        lambda index=index: self.change_launch_setting(index, -1), font=self.menu_font)
             self.button(pg.Rect(area.right - 27, area.y, 27, area.height), '›',
-                        lambda index=index: self.change_launch_setting(index, 1))
+                        lambda index=index: self.change_launch_setting(index, 1), font=self.menu_font)
             label = dict(option.choices)[values[option.name]]
             self.paint_text(label, area.x + 37, area.centery - self.small.get_height() // 2,
                             font=self.small, width=max(15, area.width - 74))
@@ -446,8 +443,10 @@ class Dashboard(LibraryWindow):
             last = min(len(settings), self.launch_first + self.launch_visible)
             self.paint_text(f'{self.launch_first + 1}–{last} of {len(settings)}', 274, bottom + 12,
                             font=self.small, color=MUTED)
-        self.button(pg.Rect(27, bottom, 120, 38), 'Save', self.apply_launch_settings, primary=True)
-        self.button(pg.Rect(157, bottom, 100, 38), 'Cancel', self.close_launch_settings)
+        self.button(pg.Rect(27, bottom, 120, 38), 'Save', self.apply_launch_settings,
+                    primary=True, font=self.menu_font)
+        self.button(pg.Rect(157, bottom, 100, 38), 'Cancel', self.close_launch_settings,
+                    font=self.menu_font)
         if gateway_field is None:
             self.gateway_combo.layout(None, self.screen.get_rect())
         self.gateway_combo.draw_popup(self.screen, self.small)

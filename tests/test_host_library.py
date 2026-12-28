@@ -15,7 +15,7 @@ from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.host_startup import start_host_window
 from phoneemu.library_window import PANEL, LibraryWindow
-from phoneemu.menu_bar import ACCENT, ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
+from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
 from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
@@ -58,9 +58,10 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         window.draw_menus()
         controls = {action: rect for rect, action in window.buttons}
         assert window.open_firmware not in controls
-        for action, color in ((window.choose_directory, PANEL), (window.launch_selected, ACCENT)):
+        for action in (window.choose_directory, window.launch_selected):
             rect = controls[action]
-            assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(color)
+            assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(PANEL)
+            assert window.screen.get_at(rect.midtop) == sdl.Color(ACTIVE_TAB)
         footer = window.screen.subsurface((0, window.screen.get_height() - 29, window.screen.get_width(), 29))
         assert bytes((166, 172, 181)) in sdl.image.tobytes(footer, 'RGB')
 
@@ -263,7 +264,8 @@ def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_pa
         window.draw()
         [(control, action)] = window.buttons
         assert action == window.choose_directory
-        assert window.screen.get_at((control.x + 8, control.y + 8)) == sdl.Color(ACCENT)
+        assert window.screen.get_at((control.x + 8, control.y + 8)) == sdl.Color(PANEL)
+        assert window.screen.get_at(control.midtop) == sdl.Color(ACTIVE_TAB)
         click(control)
         wait_for(window, lambda: not window.loading)
         assert window.directory == folder and window.cards == [card]
