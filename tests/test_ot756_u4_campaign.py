@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import socket
+from struct import pack
 from types import SimpleNamespace
 
 import pytest
@@ -285,6 +286,69 @@ def test_reuse_prepared_starts_new_campaign_with_verified_previous_boundary(tmp_
     assert plan['commit'] == 'current' and plan['prepared_commit'] == 'older'
     with pytest.raises(ValueError, match='receiver limit'):
         u4.reuse_prepared(target, source, plan | {'server_sdu': 307200}, runtime)
+    retry = tmp_path / 'full-only'
+    retry.mkdir()
+    with pytest.raises(ValueError, match='exact small POST'):
+        u4.reuse_prepared(retry, source, plan, runtime, keep_small=True)
+    size, body, _, part = u4.u3.CASES['U2']
+    small = dict(outcome='DELIVERED', post_seen=True, reply_displayed=True,
+                 entity_bytes=size, entity_sha256=body, part_sha256=part)
+    u4.u3.write_json(source / 'stages.json', {'prepare': prepared, 'small': small})
+    u4.reuse_prepared(retry, source, plan, runtime, keep_small=True)
+    assert u4.u3.read_json(retry / 'stages.json') == {'prepare': prepared, 'small': small}
+
+
+@pytest.mark.parametrize('variation', ['observed', 'nonfatal', 'other caller', 'no file lookup'])
+def test_u4_recognizes_the_native_multipart_resize_failure(variation):
+    sp, pool, extra = 0x0315BC7C, 0x032FC508, 0x030AEEA4
+    frame = [0, 309037, 0, 0, 0, 0, 0, 0x03EEA2CF, 0, 0x03F3C4F3]
+    if variation == 'nonfatal':
+        frame[2] = 1
+    if variation == 'other caller':
+        frame[9] = 0x03ED2E37
+    sentinel = u4.BROWSER_FREE_LIST
+    memory = {
+        (sp, 40): pack('<10I', *frame),
+        (0x03398628, 16): pack('<4I', pool, 614400, extra, 262144),
+        (extra, 12): pack('<3I', 193260, sentinel, pool),
+        (pool, 12): pack('<3I', 8192, extra, sentinel),
+    }
+    machine = SimpleNamespace(cpu=SimpleNamespace(reg=lambda i: sp if i == 13 else 0),
+                              read=lambda a, n: memory[a, n],
+                              u32={sentinel + 8: extra, sentinel + 4: pool}.__getitem__,
+                              pending=None)
+    uri = 'file:/UD/JAVA/Example.JAR'
+    form_type = u4.forms_class()
+    form = form_type.__new__(form_type)
+    form.trace = dict(path_probe=uri, lookup_urls=[] if variation == 'no file lookup' else [uri])
+    form.m = machine
+    stopped = []
+    form.observe_failed_multipart_allocation(SimpleNamespace(emu_stop=lambda: stopped.append(True)),
+                                             u4.MULTIPART_RESIZE_FAILURE, 2, None)
+    if variation != 'observed':
+        assert machine.pending is None and not stopped
+        return
+    assert stopped and machine.pending == ('stop', 'forms-staging-failed')
+    assert form.trace['multipart_allocation_failure'] == dict(
+        site='0x03ECBF2C', requested_bytes=309037, required_block_bytes=309052,
+        heap_region_bytes=[614400, 262144], largest_free_block_bytes=193260)
+
+
+def test_native_staging_stop_is_distinct_from_network_handoff():
+    from ot756_campaign import openwave_forms as forms
+
+    session = forms.FormRun.__new__(forms.FormRun)
+    session.row = forms.new_row('F2')
+    session.handoff = None
+    session.focus_index = lambda _index: None
+    session.press = lambda _key: None
+    session.deferred_key_pending = lambda: False
+    session.capture = lambda _stage: None
+    session.run_epoch = lambda _stage: 'forms-staging-failed'
+    trace = {'path_probe': 'file:/UD/JAVA/Example.JAR'}
+    session.submit(6, trace)
+    assert trace['status'] == 'BUILD FAILED'
+    assert 'network' not in trace
 
 
 @pytest.mark.parametrize('typing_state', ['queued', 'posted', 'borrowed'])

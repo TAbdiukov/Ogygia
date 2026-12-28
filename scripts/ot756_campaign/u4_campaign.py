@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+from struct import unpack
 import subprocess
 import sys
 from time import monotonic
@@ -35,6 +36,8 @@ LIMITATION = ('Keep this console open. Transfer resume uses a verified guest/rec
 SERVER_SDU = 309248
 PSNS = 256
 GROUP_SIZE = 3
+MULTIPART_RESIZE_FAILURE = 0x03ECBF2C
+BROWSER_FREE_LIST = 0x03398638
 SETTINGS = dict(prepare_seconds=86400, small_seconds=86400, full_seconds=86400, stall_seconds=7200,
                 receiver_inactivity_seconds=14400, server_sdu=SERVER_SDU, checkpoint_seconds=1200,
                 progress_seconds=60, keep_checkpoints=3)
@@ -256,12 +259,13 @@ def preserve_pair(pair, boundary):
         pending.rename(boundary)
 
 
-def reuse_prepared(root, source, plan, runtime):
+def reuse_prepared(root, source, plan, runtime, *, keep_small=False):
     """Start a new revision at a verified pre-POST guest and receiver boundary."""
     if source.resolve() == root.resolve():
         raise ValueError('--prepared-from requires a different run directory')
     original = u3.read_json(source / 'plan.json')
-    prepared = u3.read_json(source / 'stages.json')['prepare']
+    results = u3.read_json(source / 'stages.json')
+    prepared = results['prepare']
     pair = source / 'boundaries/prepare'
     if (prepared.get('outcome') != 'READY' or prepared.get('wsp_state') != 2
             or prepared.get('post_seen') or not valid_pair(pair)):
@@ -279,16 +283,27 @@ def reuse_prepared(root, source, plan, runtime):
     receiver = transport['receiver']
     if receiver['post_tid'] is not None or receiver['stats']['received_bytes'] or not receiver['sessions']:
         raise ValueError('Prepared receiver must have an established session with no POST data')
+    completed = {'prepare': prepared}
+    if keep_small:
+        small = results.get('small', {})
+        entity_size, entity_sha, _, part_sha = u3.CASES['U2']
+        if (small.get('outcome') != 'DELIVERED' or not small.get('post_seen') or not small.get('reply_displayed')
+                or (small.get('entity_bytes'), small.get('entity_sha256'), small.get('part_sha256'))
+                != (entity_size, entity_sha, part_sha)):
+            raise ValueError('A full-only retry requires an exact small POST and a displayed reply in the source run')
+        completed['small'] = small
     first = u3.read_json(pair / 'first-datagram.json')
     boundary = root / 'boundaries/prepare'
     boundary.parent.mkdir(exist_ok=True)
     preserve_pair(pair, boundary)
     u3.write_json(boundary / 'first-datagram.json', first)
     shutil.copyfile(boundary / 'guest.ppst', root / 'u4-ready.ppst')
-    u3.write_json(root / 'stages.json', {'prepare': prepared})
+    u3.write_json(root / 'stages.json', completed)
     plan['prepared_from'] = str(source.resolve())
     plan['prepared_commit'] = original['commit']
     print(f"Reusing verified preparation at epoch {meta['epoch']} from {source}", flush=True)
+    if keep_small:
+        print('Reusing the completed small POST comparison. Starting full from the prepared pair.', flush=True)
 
 
 def stage_row(status):
@@ -368,6 +383,8 @@ def summary_text(plan, statuses):
         lines.append(f"Preparation commit: {plan['prepared_commit']}")
     if counts := status.get('typing_counts'):
         lines.append(f"Native typing counts: {format_values(counts)}")
+    if failure := status.get('multipart_allocation_failure'):
+        lines.append(f"Native multipart allocation failure: {format_values(failure)}")
     for name, result in checks.items():
         lines.append(f"{name}: {result['label']} | {result.get('outcome', result.get('source'))}")
     for name, item in statuses.items():
@@ -418,9 +435,51 @@ def storage_idle(machine):
     return state['queue'] == 0 and state['reclaim'] in (0, 5, 6) and not state['nor_pending']
 
 
+def browser_free_block(machine, pools):
+    """Read the allocator's free-list block sizes, including their headers."""
+    if any(not 0x03000000 <= base < base + length <= 0x033CEBB8 for base, length in pools if length):
+        return None
+    largest, prior = 0, BROWSER_FREE_LIST
+    entry = machine.u32(prior + 8)
+    seen = set()
+    while entry != BROWSER_FREE_LIST:
+        if (entry in seen or entry % 4
+                or not any(base <= entry <= base + length - 12 for base, length in pools)):
+            return None
+        seen.add(entry)
+        size, previous, following = unpack('<3I', machine.read(entry, 12))
+        if (size % 4 or size < 12 or previous != prior
+                or not any(base <= entry < entry + size <= base + length for base, length in pools)):
+            return None
+        largest = max(largest, size)
+        prior, entry = entry, following
+    return largest if machine.u32(BROWSER_FREE_LIST + 4) == prior else None
+
+
+def multipart_allocation_failure(machine, trace):
+    """Recognize only the original form serializer's fatal resize failure."""
+    uri = trace.get('path_probe')
+    if uri is None or uri not in trace.get('lookup_urls', ()) or machine.cpu.reg(0) != 0:
+        return None
+    sp = machine.cpu.reg(13)
+    if sp % 4 or not 0x03000000 <= sp <= 0x033CEBB8 - 40:
+        return None
+    frame = unpack('<10I', machine.read(sp, 40))
+    requested, nonfatal = frame[1:3]
+    # Both native return slots distinguish this resize from unrelated allocation failures.
+    if requested == 0 or nonfatal or (frame[7], frame[9]) != (0x03EEA2CF, 0x03F3C4F3):
+        return None
+    main_base, main_bytes, extra_base, extra_bytes = unpack('<4I', machine.read(0x03398628, 16))
+    pools = ((main_base, main_bytes), (extra_base, extra_bytes))
+    return dict(site='0x03ECBF2C', requested_bytes=requested, required_block_bytes=(requested + 15) & ~3,
+                heap_region_bytes=[length for _, length in pools],
+                largest_free_block_bytes=browser_free_block(machine, pools))
+
+
 def forms_class():
     from ot756.text_input import NativeTextInput
     from ot756_campaign.openwave_forms import FormRun
+    from unicorn import UC_HOOK_CODE
 
     class U4TextInput(NativeTextInput):
         drive_browser_dispatch = True
@@ -428,6 +487,20 @@ def forms_class():
     class U4Form(FormRun):
         wall_only = True
         text_input_class = U4TextInput
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.handoff is not None:
+                self.m.uc.hook_add(UC_HOOK_CODE, self.observe_failed_multipart_allocation,
+                                   begin=MULTIPART_RESIZE_FAILURE, end=MULTIPART_RESIZE_FAILURE)
+
+        def observe_failed_multipart_allocation(self, uc, _address, _width, _data):
+            if self.trace is None or self.m.pending is not None:
+                return
+            if result := multipart_allocation_failure(self.m, self.trace):
+                self.trace['multipart_allocation_failure'] = result
+                self.m.pending = ('stop', 'forms-staging-failed')
+                uc.emu_stop()
 
         def view_id(self):
             bound = super().view_id()
@@ -619,6 +692,9 @@ class Policy:
         status['screen'] = receipt.get('native_frame', {}).get('png', 'not captured')
         status['loader_returns'] = receipt.get('submission', {}).get('loader_returns', [])
         status['typing_counts'] = receipt.get('submission', {}).get('input', {}).get('counts', {})
+        status['multipart_allocation_failure'] = receipt.get('submission', {}).get('multipart_allocation_failure')
+        if status['multipart_allocation_failure']:
+            status['reached'] = 'multipart allocation'
         status['staging_result'] = receipt.get('submission', {}).get('status', 'not observed')
         status['stage_failed'] = (status['staging_result'] in ('BUILD FAILED', 'STAGED ONLY', 'NO TRACE')
                                   or status['stop'] == 'native Submit returned before the POST handoff')
@@ -843,8 +919,8 @@ def arguments(argv):
     parser.add_argument('--prepared-from', type=Path, help='Reuse a verified pre-POST pair from an earlier U4 run')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
-    if args.prepared_from is not None and args.action != 'all':
-        parser.error('--prepared-from requires all and a fresh run directory')
+    if args.prepared_from is not None and args.action not in ('all', 'full'):
+        parser.error('--prepared-from requires all or full and a fresh run directory')
     for key in SETTINGS:
         value = getattr(args, key)
         if value is not None:
@@ -862,7 +938,7 @@ def arguments(argv):
 def select_root(args):
     if args.directory:
         return args.directory.resolve()
-    if args.action in ('small', 'full', 'resume', 'status', 'summarize'):
+    if not args.prepared_from and args.action in ('small', 'full', 'resume', 'status', 'summarize'):
         if existing := sorted(p.parent for p in OUTPUT.glob('*/plan.json')):
             return existing[-1]
         if not args.dry_run:
@@ -876,7 +952,7 @@ def dry_run(args, root, paths, settings):
     if args.prepared_from:
         print('Reuse prepared pair:', args.prepared_from / 'boundaries/prepare')
     needed = list(STAGES) if args.action in ('all', 'resume') else [args.action]
-    if args.prepared_from:
+    if args.prepared_from and args.action == 'all':
         needed.remove('prepare')
     for stage in needed:
         if stage in STAGES:
@@ -939,7 +1015,7 @@ def main(argv=None):
         manifest = u3.read_json(MANIFEST)
         root.mkdir(parents=True, exist_ok=True)
         plan_path = root / 'plan.json'
-        existing = plan_path.is_file() and args.action in ('resume', 'small', 'full')
+        existing = plan_path.is_file() and not args.prepared_from and args.action in ('resume', 'small', 'full')
         if args.action == 'resume' and not existing:
             raise ValueError('Missing campaign plan')
         if existing and any(getattr(args, f) for f in ('state', 'nvram', 'profile', 'firmware')):
@@ -988,7 +1064,7 @@ def main(argv=None):
                     u3.write_json(work / 'profile.json', dict(profile=runtime.snapshot()))
                 verify(work / 'slot2.ppst', manifest['files']['state'])
                 if args.prepared_from:
-                    reuse_prepared(root, args.prepared_from.resolve(), plan, runtime)
+                    reuse_prepared(root, args.prepared_from.resolve(), plan, runtime, keep_small=args.action == 'full')
                 u3.write_json(plan_path, plan)
                 with u3.keep_awake(plan['keep_awake']):
                     return run_stages(root, plan, manifest, source, runtime)

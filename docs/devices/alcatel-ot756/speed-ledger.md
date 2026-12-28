@@ -1088,3 +1088,36 @@ after this fix.
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261228-212641-588162'
 ```
+
+### U4 small delivery and full allocation failure
+
+**Confirmed.** Run `out/u4/20261228-221557-980387` used
+`b233cb8c`. Preparation completed at epoch 195,638 in 1,221.398 s.
+Small reached the deliberate POST checkpoint at epoch 284,843,
+restored it, and painted the receiver's reply at epoch 285,495 after
+1,855.584 s. The receiver matched the 828-byte entity and the 783-byte
+F0 attachment.
+
+**Confirmed.** Full entered the exact JAR path and loaded its 308,970
+bytes at `0x03331C80`. Hashing that extent in the stopped guest archive
+matches the supplied JAR. The original serializer called resize from
+`0x03F3C4EE` through `0x03EEA2C4`. At `0x03ECBF2C` the allocator had
+returned zero for the 309,037-byte request. The request needed a 309,052-byte
+heap block. The stopped archive's original allocator list showed a
+193,260-byte largest free block across its 614,400-byte and 262,144-byte
+regions. No POST reached the receiver. Full stopped after 1,900.092 s at
+epoch 295,774. No wall or stall cap fired.
+
+**Confirmed.** Event `0x91` with tag `0x8141` was emitted after the
+allocation failure. The queued25 trap was the subsequent error-cleanup
+store at `0x0001BD1E`, called from `0x03B7E170`, in the browser task
+with Source1 armed and no active Source1 handler. The updated runner
+records the proved resize failure before that cleanup and reports
+`STAGING_FAILED`. The full-only retry reuses the verified prepared pair
+and the recorded small comparison. Host verification used the retained
+archives without stepping the emulator. **Unknown.** The exact maximum
+attachment size between the delivered factory JAR and this failed case.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --prepared-from "out\u4\20261228-221557-980387"
+```

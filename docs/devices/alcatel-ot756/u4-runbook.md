@@ -53,6 +53,13 @@ $prior = 'out\u4\20261228-212641-588162'
 .\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from $prior
 ```
 
+If the source run also delivered the exact small POST and displayed its reply,
+`full --prepared-from` reuses both results and starts directly at full.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --prepared-from "out\u4\20261228-221557-980387"
+```
+
 ## Audit and capacity
 
 **Confirmed.** The host JAR passed its ZIP CRC checks. The saved NOR contains
@@ -77,8 +84,9 @@ Content-Disposition value. For this 13-byte leaf, a conforming 31-byte
 WSP value uses a length quote and uintvar, adding another byte. Predict
 67 bytes of multipart envelope and 309,037 entity bytes. With U3's 95-byte
 WSP prefix, predict 309,132 WSP bytes and 116 bytes of headroom below
-309,248 (211 before WSP overhead). Actual native U4 encoding is **Unknown**.
-The ceiling applies to the WSP PDU. [U3 wire observations](speed-ledger.md#native-u3-full-jar-delivery)
+309,248 (211 before WSP overhead). The ceiling applies to the WSP PDU.
+The complete native U4 entity and wire size remain **Unknown**.
+[U3 wire observations](speed-ledger.md#native-u3-full-jar-delivery)
 
 | Max WSP payload per segment | Receiver ceiling, group size 3 | Segments for predicted PDU | Verdict |
 | --- | ---: | ---: | --- |
@@ -92,6 +100,15 @@ is one byte, begins at implicit PSN 0 and advances without rollover.
 specification section is **Unknown**. **Inferred.** At a uniform 1,401-byte
 payload, expect 221 segments. With U3's separate prefix and alternating
 1,401/1,401/1,313-byte payload pattern, expect approximately 227.
+
+**Confirmed.** The full run loaded the exact 308,970-byte JAR into the
+browser heap. The serializer's separate 309,037-byte allocation failed
+before the WSP handoff. Its allocator needed a 309,052-byte block after
+rounding and headers. The stopped state had a 193,260-byte largest free
+block. The heap regions were 614,400 and 262,144 bytes.
+**Inferred.** Each of the two live buffers exceeds the smaller region,
+and together they exceed the larger region. Increasing Server SDU Size
+cannot change this staging result. [Native failure evidence](speed-ledger.md#u4-small-delivery-and-full-allocation-failure)
 
 ## Stages and timeouts
 
@@ -135,7 +152,10 @@ payload, expect 221 segments. With U3's separate prefix and alternating
   guest SHA-256. The transfer trace records per-segment payloads, PSNs, ACKs
   and observed retransmissions. The native body-reader and Java installer
   probes are unmeasured and are left off. Staging failure keeps the frame and
-  any observed loader return in the receipt.
+  any observed loader return in the receipt. For the proved multipart
+  allocation failure, the runner captures the allocation and stops before
+  the firmware's fatal-error cleanup. The expected outcome for the stock
+  heap and this archive is `STAGING_FAILED`.
 
 | Timer or interval | Default | Meaning | Flag |
 | --- | --- | --- | --- |

@@ -231,6 +231,8 @@ class FormRun(WapNavigation):
             stop = typing.after_run(stop)
         if stop == "forms-submitted":
             raise SubmissionObserved
+        if stop == "forms-staging-failed":
+            raise SubmissionObserved("BUILD FAILED")
         if stop != "budget_exhausted":
             raise RuntimeError(f"{stage} stopped with {stop} at PC {self.m.cpu.reg(15):08X}")
 
@@ -804,8 +806,8 @@ class FormRun(WapNavigation):
                 self.step("form request observation")
             else:
                 trace["status"] = "STAGED ONLY" if "staged" in trace else "NO TRACE"
-        except SubmissionObserved:
-            trace["status"] = "NETWORK ENTRY"
+        except SubmissionObserved as observed:
+            trace["status"] = str(observed) or "NETWORK ENTRY"
         finally:
             self.trace = None
             if self.row["case"] == "F7" or trace.get("path_probe"):

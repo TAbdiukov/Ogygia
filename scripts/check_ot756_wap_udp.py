@@ -252,6 +252,8 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
             _, button = controls(session)
             session.submit(button['index'], probe)
             if submission.epoch is None:
+                if probe.get('multipart_allocation_failure'):
+                    return 'native multipart allocation failed before POST handoff'
                 return 'native Submit returned before the POST handoff'
             body = (args.out / 'staged-entity.bin').read_bytes()
             staged_digest = sha256(body).hexdigest()
