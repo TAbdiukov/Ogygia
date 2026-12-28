@@ -23,7 +23,7 @@ from ot756_campaign import u3_campaign as u3
 ROOT = u3.ROOT
 FIXTURES = ROOT / 'fixtures/openwave-forms'
 INPUTS = ROOT / 'fixtures/ot756-states/u4'
-LOCAL = ROOT / 'local/ot756-wap-upload-metalgear'
+LOCAL = ROOT / 'gems/ot756-wap-upload-jar-308970-bytes-u4'
 OUTPUT = ROOT / 'out/u4'
 MANIFEST = INPUTS / 'u4-inputs.manifest.json'
 BATCH = ROOT / 'scripts/ot756_campaign/run_u4_l3.bat'
