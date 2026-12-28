@@ -20,6 +20,24 @@ file needs to render.
 [Emulator import](file-transfer.md#experimental-html-documents) ·
 [Named PUT details](jar-guest-save-findings.md#c2-over-obex-file-transfer)
 
+## Inspect local files with WMLScript and hex
+
+- **Confirmed in the native VM probe.** Load the factory page with
+  `URL.loadString("file://a_wap.xhtml", "text/html")`. The script used
+  `String.charAt` and an ASCII lookup to produce `3C 3F 78 6D`, then
+  `WMLBrowser.setVar` exposed it to `$(hex)` in compiled WML.
+  [Complete 1,922-byte XHTML hex readout](openwave-wmlscript-hex-preview.xhtml) ·
+  [Native probe](openwave-wmlscript-file-access.md#wmlscript-hex-preview-without-save-as)
+- **Confirmed in the native VM probe.** `URL.getScheme` and `URL.getPath`
+  inspect a URL. `URL.isValid` also returned true for a missing file.
+  `WMLBrowser.go` queued navigation and reached the Java download handler
+  in the JAR probe. `URL.loadString` requires matching text MIME in the
+  tested path. Launching a compiled script from a page remains **Unknown**.
+  [URL helpers and navigation](openwave-wmlscript-file-access.md#wmlscript-routes-to-local-jars)
+- **Host tool.** Run `python scripts/ot756_xhtml_dump.py pack sample.bin hex-pages`,
+  open `hex-pages/0.xhtml`, and follow **Next**. Use `unpack` to recover
+  the original bytes. [Commands and round-trip checks](openwave-wmlscript-file-access.md#streaming-xhtml-generator-and-parser)
+
 ## Read and write files over OBEX via IrDA
 
 **Physical handset, user-confirmed.** Enable **Tools → Infrared**,
