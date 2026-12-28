@@ -31,6 +31,10 @@ from .text_targets import (_ram, focused_text_target, BROWSER_PRIORITY_QUEUE,
 
 POLICY = 'ot756-host-original-editor-and-browser-input-v2'
 BROWSER_POST = 0x03EC2710
+BROWSER_PUMP = 0x03E6E424
+BROWSER_REQUEST_COUNT = 0x03392BA8
+BROWSER_EVENT_QUEUE = 0x03396DBC
+BROWSER_PUMP_DISABLED, BROWSER_PUMP_ENABLED, BROWSER_CALLBACK_BUSY = 0x032FC08A, 0x032FBF10, 0x032FC0FD
 IMAGE_SHA256 = 'fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880'
 COMMIT, INSERT, REFRESH = 0x03E60E76, 0x03E62D4E, 0x03DF4A24
 BOUNDARY = 0x0001B930
@@ -95,6 +99,7 @@ class NativeTextInput:
     MAX_PENDING, FRAME_SIZE, STACK_RESERVE = 256, 8, 0x1000
     WAKE_STACK_RESERVE = 0x200
     MAX_CALL_OPPORTUNITIES = 4096  # Host liveness bound, not a guest timer.
+    drive_browser_dispatch = False  # Campaign drivers may supervise delivery by wall time.
 
     def __init__(self, machine):
         if machine in _unfinished or machine in _borrowed:
@@ -322,13 +327,29 @@ class NativeTextInput:
                 and self._read(packet['address'], 24, 4) != packet['signature']):
             self._fail_active('OT756 native GUI receipt packet changed during input; reboot required')
 
+    def _can_advance_input(self):
+        event = getattr(self, 'browser_outstanding', None)
+        if event is None:
+            return bool(self.pending)
+        if not self.drive_browser_dispatch or event.get('pump_called'):
+            return False
+        return (self._integer(BROWSER_PRIORITY_QUEUE, 2) == 1
+                and self._read(BROWSER_PRIORITY_QUEUE + 4, 8, 4) == self.encode_browser(chr(event['codepoint']))
+                and self._integer(BROWSER_REQUEST_COUNT, 2) == 0
+                and self._integer(BROWSER_EVENT_QUEUE, 2) == 0
+                and self._integer(BROWSER_DISPATCH_BUSY, 4) == 0
+                and self._integer(BROWSER_PUMP_DISABLED, 1) == 0
+                and self._integer(BROWSER_PUMP_ENABLED, 1) == 1
+                and self._integer(BROWSER_CALLBACK_BUSY, 1) == 0)
+
     def _boundary(self, uc, address, size, data):
-        if (self.active or not self.enabled or not self.pending or size != 2
-                or getattr(self,'browser_outstanding',None) is not None):
+        if self.active or not self.enabled or size != 2:
             return
         if self.machine.pending is not None:
             return  # Never overwrite an already selected IRQ/HLE/stop.
         try:
+            if not self._can_advance_input():
+                return
             owner = self._safe_boundary()
         except (ValueError, OverflowError):
             return
@@ -342,10 +363,11 @@ class NativeTextInput:
 
     def begin(self):
         """Called after normal Machine.run epoch, with its pending cleared."""
-        if (self.active or not self.enabled or not self.pending
-                or getattr(self,'browser_outstanding',None) is not None):
+        if self.active or not self.enabled:
             return False
         try:
+            if not self._can_advance_input():
+                return False
             owner = self._safe_boundary()
         except (ValueError, OverflowError):
             return False
@@ -356,24 +378,33 @@ class NativeTextInput:
             return False
         self._validate_code()
         target = focused_text_target(self.machine)
-        work = self.pending[0]
         if target is None:
             return False  # A transient unbound native redraw is not a new owner.
-        if target['identity'] != work['target']['identity']:
+        waiting = getattr(self, 'browser_outstanding', None)
+        work = self.pending[0] if waiting is None else waiting
+        identity = work['target']['identity'] if waiting is None else waiting['identity']
+        if target['identity'] != identity:
             self.counts['discarded_context'] += self.cancel_pending()
             return False
         browser = target.get('kind') == 'native_browser'
         if browser and target['read_only']:
             self.counts['native_rejected']+=self.cancel_pending()
             return False
+        if waiting is not None and not browser:
+            return False
         if browser and (target['lock_depth'] != 0
                 or self._integer(BROWSER_DISPATCH_BUSY,4) != 0
-                or self._integer(BROWSER_PRIORITY_QUEUE,2) != 0):
+                or (waiting is None and self._integer(BROWSER_PRIORITY_QUEUE,2) != 0)):
             return False
         wake_timer_id = (None if owner['timer_packet'] is None
                          else owner['timer_packet']['timer_id'])
-        if owner['kind'] == 'editor':
-            self.pending.popleft()
+        kind = owner['kind']
+        if kind == 'editor':
+            if waiting is None:
+                self.pending.popleft()
+            else:
+                kind = 'browser_pump'
+                waiting['pump_called'] = True
             self.wake_pending = None  # Protection comes from the actual native packet.
         frame = owner['sp'] - self.FRAME_SIZE
         _ram(self.machine, frame, self.FRAME_SIZE, 4)
@@ -387,23 +418,27 @@ class NativeTextInput:
                            for address,extent in target['owned_extents']):
             raise Trap('OT756 browser ownership overlaps native call workspace')
         old = self.machine.read(frame, self.FRAME_SIZE)
-        encoded = ((self.encode_browser(chr(work['codepoint'])) if browser else
-                    self.encode(chr(work['codepoint']), target['encoding_is_numeric']))
-                   if owner['kind'] == 'editor' else GUI_TIMER_ARGS[4].to_bytes(4, 'little'))
+        if kind == 'browser_pump':
+            encoded = bytes(self.FRAME_SIZE)
+        elif kind == 'gui_wake':
+            encoded = GUI_TIMER_ARGS[4].to_bytes(4, 'little')
+        else:
+            character = chr(work['codepoint'])
+            encoded = self.encode_browser(character) if browser else self.encode(character, target['encoding_is_numeric'])
         saved = self.cpu.save()
         origin = _architecture(self.cpu, saved)
         self.return_hook = self.machine.uc.hook_add(UC_HOOK_CODE, self._returned,
                                                    begin=BOUNDARY, end=BOUNDARY)
         self.saved = saved
-        self.active = dict(work, target=dict(target), kind=owner['kind'], owner=owner, frame=frame, old_frame=old,
+        self.active = dict(work, target=dict(target), kind=kind, owner=owner, frame=frame, old_frame=old,
                            wake_timer_id=wake_timer_id,
                            encoded=encoded, phase=0, origin=origin,
                            started_quanta=self.machine.quanta,
                            started_irqs=self.machine.irq_entries)
         _borrowed[self.machine] = 'native editor call has not returned and restored'
-        if owner['kind'] == 'editor' and browser:
+        if kind == 'editor' and browser:
             self.guard_hook = self.machine.uc.hook_add(UC_HOOK_CODE,self._browser_post_guard)
-        elif owner['kind'] == 'gui_wake':
+        elif kind == 'gui_wake':
             self.guard_hook = self.machine.uc.hook_add(UC_HOOK_CODE, self._wake_guard)
         self.machine.write(frame, encoded.ljust(self.FRAME_SIZE, b'\0'))
         self.cpu.set_reg(13, frame)
@@ -418,6 +453,8 @@ class NativeTextInput:
             for register, value in enumerate(GUI_TIMER_ARGS[:4]):
                 self.cpu.set_reg(register, value)
             pc = GUI_TIMER
+        elif work['kind'] == 'browser_pump':
+            pc = BROWSER_PUMP
         elif work['target'].get('kind') == 'native_browser':
             for register,value in enumerate((2,int.from_bytes(work['encoded'][4:8],'little'),0,0)):
                 self.cpu.set_reg(register,value)
@@ -542,7 +579,7 @@ class NativeTextInput:
             self.on_return()
             return 'budget_exhausted'
         self._observe_browser_delivery()
-        if (getattr(self,'browser_outstanding',None) is not None
+        if (not self.drive_browser_dispatch and getattr(self,'browser_outstanding',None) is not None
                 and self.machine.quanta-self.browser_outstanding['started_quanta']>=self.MAX_CALL_OPPORTUNITIES):
             self.counts['browser_delivery_unobserved']+=1
             self.cancel_pending()  # Accepted guest queue bytes are deliberately untouched.
@@ -572,7 +609,14 @@ class NativeTextInput:
                     or any(self._integer(a, 2) != 0xFFFF for a in GUI_TIMER_RECEIPTS)):
                 self._fail_active('OT756 native GUI wake timer/retained GUI frame changed; reboot required')
             work['native_timer_id'] = timer_id
-            self.wake_pending = timer_id if self.enabled and self.pending else None
+            awaiting_browser = getattr(self, 'browser_outstanding', None) is not None
+            self.wake_pending = timer_id if self.enabled and (self.pending or awaiting_browser) else None
+            self._restore_call(work)
+            return
+        if work['kind'] == 'browser_pump':
+            if (work['wake_timer_id'] is not None
+                    and any(self._integer(a, 2) == work['wake_timer_id'] for a in GUI_TIMER_RECEIPTS)):
+                self._fail_active('OT756 browser pump wake timer ID collided before receipt retirement; reboot required')
             self._restore_call(work)
             return
         target = focused_text_target(self.machine)
@@ -620,6 +664,8 @@ class NativeTextInput:
         if work['kind'] == 'gui_wake':
             row['native_timer_id'] = work['native_timer_id']
             self.counts['wake_completed'] += 1
+        elif work['kind'] == 'browser_pump':
+            self.counts['browser_pumped'] += 1
         elif work['target'].get('kind') == 'native_browser':
             target=work['target'];before=target['content'];cursor=target['cursor']
             raw=chr(work['codepoint']).encode('utf-8')

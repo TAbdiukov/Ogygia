@@ -1053,3 +1053,25 @@ Home check accepted only view 28 even though the ROM initializes Home
 identifies 27 as static Home and 28 as GIF Home. The shared WAP navigation
 accepts both views, including U4 preparation and WAP launch.
 **Unknown.** Native U4 import and delivery after this fix.
+
+### U4 preparation passed and inline typing stopped
+
+**Confirmed.** The user run `out/u4/20261228-204000-217439` imported all
+three XHTML fixtures, verified the native GET, and painted F2 at epoch
+195,638. Its paired preparation took 1,246.901 s, with WSP state 2 and
+negotiated client and server SDUs of 1,200 and 309,248 bytes. The small
+stage stopped before submit at epoch 207,124 after 261.387 s.
+
+**Confirmed.** Native producer `0x03EC2710` accepted the first character
+`f`. The failed-stage archive still held event type 2 with value
+`0x66` at `0x03397400`. The host's delivery limit expired after 4,096
+opportunities, cancelling the remaining 21 host characters. The original
+pump at `0x03E6E424` calls the priority-queue consumer at `0x03EC27EC`.
+The U4 driver now dispatches the already-posted event, only with an idle
+browser dispatcher and a verified GUI receive frame. The event remains
+guest-owned and the host observes its delivery before posting the next
+character. **Unknown.** Native small POST delivery after the fix.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261228-204000-217439'
+```

@@ -254,6 +254,39 @@ def test_corrupt_staged_pair_falls_back_to_verified_prepare(tmp_path):
     assert policy.select_pair(None, u4.SETTINGS) == ready
 
 
+def test_reuse_prepared_starts_new_campaign_with_verified_previous_boundary(tmp_path):
+    source, target = tmp_path / 'previous', tmp_path / 'new'
+    pair = source / 'boundaries/prepare'
+    pair.mkdir(parents=True)
+    target.mkdir()
+    (source / 'work').mkdir()
+    profile = {'fast_nor': False}
+    runtime = SimpleNamespace(snapshot=lambda: profile)
+    u4.u3.write_json(source / 'work/profile.json', {'profile': profile})
+    inputs = {'state': {'sha256': 'input-state'}, 'firmware': {'sha256': 'input-firmware'}}
+    plan = dict(inputs=inputs, commit='current', server_sdu=309248)
+    original = plan | {'commit': 'older'}
+    u4.u3.write_json(source / 'plan.json', original)
+    prepared = {'epoch': 11, 'outcome': 'READY', 'wsp_state': 2}
+    u4.u3.write_json(source / 'stages.json', {'prepare': prepared, 'small': {'outcome': 'NOT_DELIVERED'}})
+    (pair / 'guest.ppst').write_bytes(b'guest')
+    u4.u3.write_json(pair / 'transport.json', {'epoch': 11, 'receiver': {
+        'post_tid': None, 'stats': {'received_bytes': 0}, 'sessions': [{'session_id': 1}],
+    }})
+    u4.u3.write_json(pair / 'pair.json', dict(epoch=11, guest_sha256=u4.u3.digest(pair / 'guest.ppst'),
+                                              transport_sha256=u4.u3.digest(pair / 'transport.json')))
+    first = {'epoch': 2, 'direction': 'out', 'data': '00'}
+    u4.u3.write_json(pair / 'first-datagram.json', first)
+    u4.reuse_prepared(target, source, plan, runtime)
+    assert (target / 'u4-ready.ppst').read_bytes() == b'guest'
+    assert u4.valid_pair(target / 'boundaries/prepare')
+    assert u4.u3.read_json(target / 'stages.json') == {'prepare': prepared}
+    assert u4.u3.read_json(source / 'plan.json') == original
+    assert plan['commit'] == 'current' and plan['prepared_commit'] == 'older'
+    with pytest.raises(ValueError, match='receiver limit'):
+        u4.reuse_prepared(target, source, plan | {'server_sdu': 307200}, runtime)
+
+
 @pytest.mark.parametrize('action', u4.ACTIONS)
 def test_dry_run_has_no_side_effects(action, tmp_path, monkeypatch, capsys):
     def unexpected(*_args, **_kwargs):

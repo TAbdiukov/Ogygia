@@ -173,6 +173,7 @@ class SubmissionObserved(Exception):
 
 class FormRun(WapNavigation):
     # Use the proved keypad and renderer observers, with our own bounded machine session.
+    text_input_class = None
     compact_link = LinkNavigation.compact_link
     anchor_url = LinkNavigation.anchor_url
     link_position = LinkNavigation.link_position
@@ -573,7 +574,7 @@ class FormRun(WapNavigation):
             return dict(status="FIELD NOT EMPTY", before_hex=before)
         if require_empty and self.editor_case() is not None:
             self.select_literal_case()
-        typing = NativeTextInput(self.m)
+        typing = (self.text_input_class or NativeTextInput)(self.m)
         try:
             typing.set_enabled(True)
             admission = typing.queue_text(text)

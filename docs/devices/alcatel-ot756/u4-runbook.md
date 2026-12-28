@@ -42,6 +42,17 @@ boundaries. The staged boundary can be used by the script if newer pairs are
 unusable. Unpaired UI captures are diagnostic. After a cap, resume with a
 larger value for the affected stage, for example `--full-seconds 172800`.
 
+To use a completed preparation from an earlier revision, start a new run
+with `--prepared-from`. The runner verifies the saved guest and receiver
+hashes, epoch, runtime profile, input hashes and Server SDU before it
+copies the prepared pair. It then runs small and full in order. The older
+run stays available for comparison.
+
+```powershell
+$prior = 'out\u4\20261228-204000-217439'
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from $prior
+```
+
 ## Audit and capacity
 
 **Confirmed.** The host JAR passed its ZIP CRC checks. The saved NOR contains
@@ -111,6 +122,10 @@ payload, expect 221 segments. With U3's separate prefix and alternating
   submit. U4-1 records the Connect and state 2 from preparation. U4-2 stops
   once at the POST handoff and resumes with a fresh receiver from that pair.
   It checks the staged body and native reply paint.
+  If Openwave holds a posted character in its priority queue, the U4
+  typing adapter can call the native browser pump after restoring the
+  producer's CPU frame. It requires the exact outstanding character and
+  an idle browser dispatcher. It confirms each character before submitting.
 - **Full.** Restore the prepared pair independently, type
   `file:/UD/JAVA/MetalGear.JAR` and submit. Compare wire bytes against the
   measured staged entity and compare the attachment against the offline
@@ -125,6 +140,7 @@ payload, expect 221 segments. With U3's separate prefix and alternating
 | Small wall cap | 24 h | Shared by native input, session and transfer, including the deliberate resume. | `--small-seconds` |
 | Full wall cap | 24 h | Shared by staging, session, transfer and reply paint across attempts. | `--full-seconds` |
 | Driver sub-observations | Stage remainder | Native key, screen, body and request waits use the enclosing wall cap. | Stage flag |
+| Browser character delivery | Stage remainder | U4 waits for an already-posted character to be observed. An individual borrowed native call still has its existing safety guard. | Stage flag |
 | Transfer stall | 2 h | No body growth and no datagram in either direction after handoff. Deferred Select resets the timer. Zero disables it. | `--stall-seconds` |
 | Receiver idle expiry | 4 h | Separate transaction, active SAR and session inactivity checks use the same setting. ACKs follow group completion. | `--receiver-inactivity-seconds` |
 | Receiver or UDP adapter idle exit | Unlimited | Nonblocking loopback; no wall wait for the next datagram. | Stage cap |

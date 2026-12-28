@@ -48,7 +48,8 @@ def host(monkeypatch):
     m.cpu = CPU(); m.read = read; m.write = write
     m.u32 = lambda address: int.from_bytes(read(address, 4), 'little')
     m.uc = SimpleNamespace(hook_add=hook_add, hook_del=hook_del, emu_stop=lambda: None)
-    m.pending = m.halted = m.device_transaction = m._startup_settings = None
+    m.pending = m.halted = m.device_transaction = m._startup_settings = m._wap_udp = None
+    m.profile = SimpleNamespace(large_java_heap=False)
     m.remapped = True; m.quanta = 12; m.irq_entries = 7
     m.board = SimpleNamespace(interrupts=SimpleNamespace(depth=0),
         timers=SimpleNamespace(elapsed_ticks=384, epochs=12), untouched_cause=0x200)
@@ -211,6 +212,61 @@ def test_foreign_receive_does_not_complete_owned_callback_and_timeout_is_termina
     with pytest.raises(Trap,match='bounded host call'):h.a.after_run('budget_exhausted')
     assert h.m.halted and not h.hooks
     with pytest.raises(ValueError,match='interrupted'):module.before_save(h.m)
+
+
+@pytest.fixture
+def posted_browser_character(host):
+    h = host
+    h.a.drive_browser_dispatch = True
+    h.target.update(kind='native_browser', read_only=False, lock_depth=0, owned_extents=[],
+                    content=b'', cursor=0)
+    h.a.browser_outstanding = dict(codepoint=ord('f'), identity=h.target['identity'],
+                                   expected=b'f', cursor=1, started_quanta=h.m.quanta)
+    h.put(module.BROWSER_PRIORITY_QUEUE, 1, 2)
+    h.put(module.BROWSER_PRIORITY_QUEUE + 4, h.a.encode_browser('f'))
+    h.put(module.BROWSER_PUMP_ENABLED, 1, 1)
+    return h
+
+
+def test_campaign_pumps_one_already_posted_character_after_producer_return(posted_browser_character):
+    h = posted_browser_character
+    original_cpu = h.m.cpu.save()
+    h.m.quanta += h.a.MAX_CALL_OPPORTUNITIES
+    h.a.after_run('budget_exhausted')
+    assert h.a.browser_outstanding and not h.a.counts['browser_delivery_unobserved']
+    assert h.a.begin()
+    assert h.m.cpu.reg(15) == module.BROWSER_PUMP
+    assert h.a.active['kind'] == 'browser_pump'
+    assert h.m.read(module.BROWSER_PRIORITY_QUEUE + 4, 8) == h.a.encode_browser('f')
+
+    # The callback and the queued text are guest-owned. Declare what the
+    # native return and consumed queue would supply to the host observer.
+    h.put(module.BROWSER_PRIORITY_QUEUE, 0, 2)
+    h.target.update(content=b'f', cursor=1)
+    h.m.cpu.set_reg(15, module.BOUNDARY)
+    h.a.on_return()
+    assert h.m.cpu.save() == original_cpu
+    assert h.m.read(h.sp - 8, 8) == b'OLD-FRAM'
+    h.a.after_run('budget_exhausted')
+    assert h.a.counts['browser_pumped'] == h.a.counts['completed'] == 1
+    assert h.a.counts['browser_posted'] == 0 and h.a.browser_outstanding is None
+
+
+@pytest.mark.parametrize('blocked', ['foreign character', 'normal event', 'busy', 'already called', 'disabled'])
+def test_campaign_pump_requires_the_exact_idle_browser_event(posted_browser_character, blocked):
+    h = posted_browser_character
+    if blocked == 'foreign character':
+        h.put(module.BROWSER_PRIORITY_QUEUE + 4, h.a.encode_browser('z'))
+    elif blocked == 'normal event':
+        h.put(module.BROWSER_EVENT_QUEUE, 1, 2)
+    elif blocked == 'busy':
+        h.put(module.BROWSER_DISPATCH_BUSY, 1)
+    elif blocked == 'already called':
+        h.a.browser_outstanding['pump_called'] = True
+    else:
+        h.a.drive_browser_dispatch = False
+    assert not h.a.begin()
+    assert not h.writes
 
 
 def test_close_refuses_active_context_until_explicit_old_machine_disposal(host):

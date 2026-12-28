@@ -256,6 +256,41 @@ def preserve_pair(pair, boundary):
         pending.rename(boundary)
 
 
+def reuse_prepared(root, source, plan, runtime):
+    """Start a new revision at a verified pre-POST guest and receiver boundary."""
+    if source.resolve() == root.resolve():
+        raise ValueError('--prepared-from requires a different run directory')
+    original = u3.read_json(source / 'plan.json')
+    prepared = u3.read_json(source / 'stages.json')['prepare']
+    pair = source / 'boundaries/prepare'
+    if (prepared.get('outcome') != 'READY' or prepared.get('wsp_state') != 2
+            or prepared.get('post_seen') or not valid_pair(pair)):
+        raise ValueError('The source run has no verified pre-POST preparation pair')
+    for field in ('state', 'firmware'):
+        if original['inputs'][field]['sha256'] != plan['inputs'][field]['sha256']:
+            raise ValueError(f'The source preparation used a different {field}')
+    if (original['server_sdu'] != plan['server_sdu']
+            or u3.read_json(source / 'work/profile.json') != {'profile': runtime.snapshot()}):
+        raise ValueError('The source preparation used a different receiver limit or runtime profile')
+    meta = u3.read_json(pair / 'pair.json')
+    transport = u3.read_json(pair / 'transport.json')
+    if transport['epoch'] != meta['epoch'] or prepared['epoch'] != meta['epoch']:
+        raise ValueError('Prepared guest, receiver and result epochs differ')
+    receiver = transport['receiver']
+    if receiver['post_tid'] is not None or receiver['stats']['received_bytes'] or not receiver['sessions']:
+        raise ValueError('Prepared receiver must have an established session with no POST data')
+    first = u3.read_json(pair / 'first-datagram.json')
+    boundary = root / 'boundaries/prepare'
+    boundary.parent.mkdir(exist_ok=True)
+    preserve_pair(pair, boundary)
+    u3.write_json(boundary / 'first-datagram.json', first)
+    shutil.copyfile(boundary / 'guest.ppst', root / 'u4-ready.ppst')
+    u3.write_json(root / 'stages.json', {'prepare': prepared})
+    plan['prepared_from'] = str(source.resolve())
+    plan['prepared_commit'] = original['commit']
+    print(f"Reusing verified preparation at epoch {meta['epoch']} from {source}", flush=True)
+
+
 def stage_row(status):
     if status.get('stage_failed'):
         return 'STAGING_FAILED', []
@@ -329,6 +364,10 @@ def summary_text(plan, statuses):
              f"Screen capture: {status.get('screen', 'not captured')}",
              f"Errors: {status.get('error', 'none')}",
              f"Differences: {format_values(status.get('differences', []))}"]
+    if plan.get('prepared_commit'):
+        lines.append(f"Preparation commit: {plan['prepared_commit']}")
+    if counts := status.get('typing_counts'):
+        lines.append(f"Native typing counts: {format_values(counts)}")
     for name, result in checks.items():
         lines.append(f"{name}: {result['label']} | {result.get('outcome', result.get('source'))}")
     for name, item in statuses.items():
@@ -380,10 +419,15 @@ def storage_idle(machine):
 
 
 def forms_class():
+    from ot756.text_input import NativeTextInput
     from ot756_campaign.openwave_forms import FormRun
+
+    class U4TextInput(NativeTextInput):
+        drive_browser_dispatch = True
 
     class U4Form(FormRun):
         wall_only = True
+        text_input_class = U4TextInput
 
         def view_id(self):
             bound = super().view_id()
@@ -574,6 +618,7 @@ class Policy:
         status['guest_sha256'] = segment.plan['part_digest']
         status['screen'] = receipt.get('native_frame', {}).get('png', 'not captured')
         status['loader_returns'] = receipt.get('submission', {}).get('loader_returns', [])
+        status['typing_counts'] = receipt.get('submission', {}).get('input', {}).get('counts', {})
         status['staging_result'] = receipt.get('submission', {}).get('status', 'not observed')
         status['stage_failed'] = (status['staging_result'] in ('BUILD FAILED', 'STAGED ONLY', 'NO TRACE')
                                   or status['stop'] == 'native Submit returned before the POST handoff')
@@ -782,8 +827,11 @@ def arguments(argv):
     for key in SETTINGS:
         parser.add_argument('--' + key.replace('_', '-'), type=int)
     parser.add_argument('--keep-awake', action='store_true')
+    parser.add_argument('--prepared-from', type=Path, help='Reuse a verified pre-POST pair from an earlier U4 run')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
+    if args.prepared_from is not None and args.action != 'all':
+        parser.error('--prepared-from requires all and a fresh run directory')
     for key in SETTINGS:
         value = getattr(args, key)
         if value is not None:
@@ -812,7 +860,11 @@ def select_root(args):
 def dry_run(args, root, paths, settings):
     print('Plan:', json.dumps(settings, sort_keys=True))
     print('Inputs:', *(str(path) for path in paths.values()))
+    if args.prepared_from:
+        print('Reuse prepared pair:', args.prepared_from / 'boundaries/prepare')
     needed = list(STAGES) if args.action in ('all', 'resume') else [args.action]
+    if args.prepared_from:
+        needed.remove('prepare')
     for stage in needed:
         if stage in STAGES:
             guest = u3.read_json(MANIFEST)['guest']
@@ -922,6 +974,8 @@ def main(argv=None):
                             verify(copy, manifest['files'][key])
                     u3.write_json(work / 'profile.json', dict(profile=runtime.snapshot()))
                 verify(work / 'slot2.ppst', manifest['files']['state'])
+                if args.prepared_from:
+                    reuse_prepared(root, args.prepared_from.resolve(), plan, runtime)
                 u3.write_json(plan_path, plan)
                 with u3.keep_awake(plan['keep_awake']):
                     return run_stages(root, plan, manifest, source, runtime)
