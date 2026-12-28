@@ -103,9 +103,10 @@ payload, expect 221 segments. With U3's separate prefix and alternating
 
   **Confirmed.** The next attempt reported idle storage (queue 0, reclaim 5,
   no pending NOR) in view 27. The firmware has separate Home initializers
-  for view 27 at `0x03D8EA06` and view 28 at `0x03D91C30`. U4 now accepts
-  both IDs when admitting XHTML import, saving the pre-import checkpoint,
-  and opening WAP. The progress log retains the actual view ID.
+  for view 27 at `0x03D8EA06` and view 28 at `0x03D91C30`. The handset
+  observation identifies 27 as static Home and 28 as GIF Home. The shared WAP
+  navigation accepts both IDs. U4 uses the same two IDs for XHTML import and
+  the pre-import checkpoint. The progress log retains the actual view ID.
 - **Small.** Restore the prepared pair, type `file:/UD/HTML/F0.XHTML` and
   submit. U4-1 records the Connect and state 2 from preparation. U4-2 stops
   once at the POST handoff and resumes with a fresh receiver from that pair.

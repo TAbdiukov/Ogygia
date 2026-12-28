@@ -380,12 +380,10 @@ def storage_idle(machine):
 
 
 def forms_class():
-    from ot756.boot_progress import HOME_INITIALIZERS
     from ot756_campaign.openwave_forms import FormRun
 
     class U4Form(FormRun):
         wall_only = True
-        home_views = frozenset(HOME_INITIALIZERS.values())
 
         def view_id(self):
             bound = super().view_id()

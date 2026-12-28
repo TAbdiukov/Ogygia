@@ -1049,6 +1049,7 @@ pending NOR state independently. Start a fresh campaign with the same
 epoch 202,608 at 960 s while waiting for native Home. It held view 27,
 queue 0 and reclaim 5, with no pending NOR or datagrams. The runner's
 Home check accepted only view 28 even though the ROM initializes Home
-27 at `0x03D8EA06` and Home 28 at `0x03D91C30`. U4 now accepts both
-views at preparation and WAP launch. The earlier campaign routes still
-use view 28. **Unknown.** Native U4 import and delivery after this fix.
+27 at `0x03D8EA06` and Home 28 at `0x03D91C30`. The handset observation
+identifies 27 as static Home and 28 as GIF Home. The shared WAP navigation
+accepts both views, including U4 preparation and WAP launch.
+**Unknown.** Native U4 import and delivery after this fix.

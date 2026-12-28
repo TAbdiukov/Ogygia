@@ -16,6 +16,7 @@ from unicorn import UC_HOOK_CODE, UcError
 from audit_ot756_openwave_lookup import CONTROL, TARGET, validate_handoff
 from audit_ot756_openwave_render import Navigation, classify
 from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
+from ot756.boot_progress import HOME_INITIALIZERS
 from ot756.firmware import validate_image
 from ot756.input import KEY_LOGICAL_CODES
 from ot756.state import dispose
@@ -51,7 +52,7 @@ BROWSER_GUI_READY = 0x032D2D40
 BROWSER_STARTUP_EPOCHS = 160_000
 COMPILED_HANDLER = 0x03EC71B0
 BROWSER_PAINT = 0x03E7C0E2
-PENDING_VIEW, HOME, MAIN_MENU, WAP_MENU = 0x0FFF, 28, 264, 331
+PENDING_VIEW, MAIN_MENU, WAP_MENU = 0x0FFF, 264, 331
 IR_NOTICES = {556, 558}
 WAP_ITEM, HOMEPAGE_ROW = 148, 0
 WAP_ADDRESS_EDITOR = 346
@@ -223,7 +224,7 @@ def validate_editor_checkpoint(directory, firmware, handoff, archive):
 
 
 class WapNavigation(Navigation):
-    home_views = frozenset((HOME,))
+    home_views = frozenset(HOME_INITIALIZERS.values())
 
     def __init__(self, options, row, expected):
         super().__init__(options, row, expected)

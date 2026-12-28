@@ -188,10 +188,11 @@ def test_u4_identifies_home_from_the_native_active_header(identifier, active_ind
 
 
 @pytest.mark.parametrize('initial_home', [27, 28])
-def test_u4_opens_wap_from_both_native_home_views(monkeypatch, initial_home):
+@pytest.mark.parametrize('managed', [False, True], ids=['shared', 'u4'])
+def test_wap_navigation_accepts_both_native_home_views(monkeypatch, initial_home, managed):
     import audit_ot756_openwave_wap as wap_navigation
 
-    form_type = u4.forms_class()
+    form_type = u4.forms_class() if managed else wap_navigation.WapNavigation
     form = form_type.__new__(form_type)
     form.m = SimpleNamespace(read=None)
     form.row = {}
@@ -219,7 +220,7 @@ def test_u4_opens_wap_from_both_native_home_views(monkeypatch, initial_home):
     form.start_wap()
     assert keys == ['select', 'select']
     assert form.row['initial_view'] == initial_home
-    assert wap_navigation.WapNavigation.home_views == {28}
+    assert form_type.home_views == {27, 28}
 
 
 def test_manifest_match_mismatch_and_missing(tmp_path):
