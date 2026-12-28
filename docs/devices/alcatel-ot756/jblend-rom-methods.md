@@ -42,17 +42,29 @@ routine at `0x02F24EF8`. [Native copy descriptor evidence](reset-evidence.md#add
 
 ## List bytecode bodies
 
+The [JBlend bytecode inventory](jblend-bytecodes.tsv) is the output of
+`--list-bytecodes` from the pinned firmware above. It lists 3,099 preloaded
+methods across 372 classes, with a combined reported body length of 134,725
+bytes. Each row gives the class, method, JVM descriptor, guest address and
+byte length. The 3,096 lower-NOR bodies use the lower-bank address
+translation above. The three bodies copied into RAM are listed at their
+guest execution addresses.
+
+| Class and method | JVM descriptor | Guest address | Bytes |
+| --- | --- | --- | ---: |
+| `java/lang/Object.<init>` | `()V` | `0x0329C0E8` | 1 |
+| `java/lang/Object.toString` | `()Ljava/lang/String;` | `0x0329C0E9` | 35 |
+| `java/lang/String.valueOf` | `(Ljava/lang/Object;)Ljava/lang/String;` | `0x0329C10C` | 12 |
+
 ```powershell
 python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes
 python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes java.lang.System
 python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes java.lang.System getProperty --show-bytes
 ```
 
-The full listing has 3,099 rows, one per preloaded method with a JBlend
-bytecode body. The tab-separated columns give the class, method, JVM
-descriptor, guest address and byte length. Add `--show-bytes` for the original
-body in hex, including any operands. The class and method filters accept the
-same names as a named lookup. A filter with zero matches exits with status 1.
+Add `--show-bytes` for the original body in hex, including any operands.
+The class and method filters accept the same names as a named lookup.
+A filter with zero matches exits with status 1.
 
 ## Interned names
 
