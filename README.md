@@ -52,7 +52,8 @@ agree. For the selected model's options:
 ```
 
 Use `--sim` or `--no-sim` to choose a local test card before boot. OT-756
-starts with a card inserted by default. Source audio may require a local decoder build. See the
+starts with a card inserted by default, as does OT-715 when launched from the
+dashboard. Source audio may require a local decoder build. See the
 [audio/VOX setup](docs/devices/alcatel-ot715/ot715-vox-playback.md).
 
 For OT‑208, both launchers accept the unlocked scatter folder or the original

@@ -4,7 +4,10 @@ The OT-715 path has an optional synthetic local SIM with a built-in test provide
 identity. The card supplies subscriber files and card protocol responses; it
 does not provide GSM calls, network registration or a radio connection.
 
-Start with the card inserted:
+The dashboard inserts the local test SIM by default. Choose **Absent** under
+**Launch settings… → Local test SIM** to start without it.
+
+To start with the card inserted from the command line:
 
 ```powershell
 ogygia-release.exe "phone.dat" --sim

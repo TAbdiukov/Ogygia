@@ -26,6 +26,11 @@ Keep a packaged directory together and supply your own external image:
 .\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --sim
 ```
 
+Dashboard launches insert the local test SIM by default. To start without it,
+choose **Absent** for **Local test SIM** in the card's **Launch settings…**.
+For command-line launches, use `--sim` or set `"sim_inserted": true` in the OT
+profile to insert the card. [Local test SIM controls](ot715-local-sim-controls.md)
+
 The launcher recognizes the supported OT vector layout. `--machine alcatel-ot715`
 selects explicitly; filenames/extensions do not select the device. See the
 [repository setup and build instructions](../../../README.md) for source setup.

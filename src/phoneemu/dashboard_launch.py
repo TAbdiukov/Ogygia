@@ -28,9 +28,14 @@ def launch_settings(source):
     settings = []
     locked = device == 'alcatel-ot208' and source.variant != 'Unlocked'
     if not locked:
-        default = 'Inserted' if device == 'alcatel-ot756' else 'Absent'
+        if device == 'alcatel-ot715':
+            default = 'Dashboard default (Inserted)'
+        elif device == 'alcatel-ot756':
+            default = 'Machine default (Inserted)'
+        else:
+            default = 'Machine default (Absent)'
         settings.append(LaunchSetting('sim', 'Local test SIM',
-                                      ((None, f'Machine default ({default})'),
+                                      ((None, default),
                                        ('on', 'Inserted'), ('off', 'Absent'))))
     if device == 'alcatel-ot756':
         settings.append(LaunchSetting('fast-nor', 'Fast NOR',
@@ -99,6 +104,8 @@ def save_launch_settings(path, source, edits):
 def launch_arguments(path, source):
     arguments = []
     for option, value in selected_values(path, source).items():
+        if option == 'sim' and value is None and source.device_id == 'alcatel-ot715':
+            value = 'on'
         if value is None:
             continue
         if option == 'screen_palette':

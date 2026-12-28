@@ -9,7 +9,8 @@ from PIL import Image
 import pytest
 
 from phoneemu import dashboard, firmware_library, host_actions, player
-from phoneemu.dashboard_launch import GATEWAY_SETTINGS, launch_settings
+from phoneemu.dashboard_launch import (GATEWAY_SETTINGS, launch_arguments, launch_settings,
+                                       save_launch_settings, selected_values)
 from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
@@ -230,11 +231,24 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
 
 def test_dashboard_html_import_defaults_to_on_for_ot756(tmp_path):
     from ot756.cli import build_parser
-    from phoneemu.dashboard_launch import launch_arguments
 
     source = FirmwareSource(tmp_path / 'ot756.bin', 'alcatel-ot756', 'Alcatel OT-756')
     args = launch_arguments(tmp_path / 'unconfigured.json', source)
     assert not args and build_parser().parse_args(args).experimental_document_import is True
+
+
+def test_dashboard_ot715_sim_defaults_to_inserted_and_respects_saved_choices(tmp_path):
+    source = FirmwareSource(tmp_path / 'ot715.dat', 'alcatel-ot715', 'Alcatel OT-715')
+    path = tmp_path / 'launch-settings.json'
+    sim = next(option for option in launch_settings(source) if option.name == 'sim')
+    values = selected_values(path, source)
+    assert dict(sim.choices)[values['sim']] == 'Dashboard default (Inserted)'
+    assert launch_arguments(path, source) == ['--sim']
+
+    for choice, flag in [('off', '--no-sim'), ('on', '--sim'), (None, '--sim')]:
+        save_launch_settings(path, source, {**values, 'sim': choice})
+        assert selected_values(path, source)['sim'] == choice
+        assert launch_arguments(path, source) == [flag]
 
 
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [
@@ -288,10 +302,10 @@ def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_pa
 
 @pytest.mark.parametrize('device', ['alcatel-ot715', 'alcatel-ot756'])
 def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_path, device):
-    from phoneemu.dashboard_launch import launch_arguments
     from phoneemu.wap_gateway import gateway_preference_path, load_gateway_preferences
 
     card = FirmwareSource(tmp_path / 'firmware.bin', device, device)
+    default_args = ['--sim'] if device == 'alcatel-ot715' else []
     monkeypatch.setattr(dashboard, 'discover_firmware', lambda *args, **kwargs: ([card], 0))
     monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
     window = dashboard.Dashboard(tmp_path)
@@ -315,12 +329,12 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         key(sdl.K_RETURN)
         assert 'Allow remote gateways' in window.status
         assert window.editing_launch is not None
-        assert not launch_arguments(window.launch_settings_path, card)
+        assert launch_arguments(window.launch_settings_path, card) == default_args
         key(sdl.K_DOWN)
         key(sdl.K_SPACE)
         key(sdl.K_RETURN)
         assert window.editing_launch is None
-        assert launch_arguments(window.launch_settings_path, card) == ['--enable-internet']
+        assert launch_arguments(window.launch_settings_path, card) == [*default_args, '--enable-internet']
         assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
         key(sdl.K_F2)
         assert window.editing_launch[2] == values
@@ -328,7 +342,7 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
             key(sdl.K_DOWN)
         key(sdl.K_SPACE)
         key(sdl.K_RETURN)
-        assert launch_arguments(window.launch_settings_path, card) == []
+        assert launch_arguments(window.launch_settings_path, card) == default_args
         assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
         key(sdl.K_F2)
         key(sdl.K_UP)
