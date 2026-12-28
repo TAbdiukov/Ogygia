@@ -206,8 +206,10 @@ and the `menus`, `game`, `persistence` and `lifecycle` paths are stubs. Use the
 linked firmware results for those routes. [Startup inputs](startup-inputs.md) · [Native M3](native-m3.md) · [Home acceptance](home-acceptance.md)
 
 Use `scripts/inspect_ot756.py` for vector and key-table inspection and
-`scripts/inspect_ot756_resources.py` for bounded resource metadata. The native
-UART acquisition client reads explicit ranges with checksums. The sound
+`scripts/inspect_ot756_resources.py` for bounded resource metadata.
+Use `scripts/inspect_ot756_jblend.py` to look up [JBlend method addresses and
+signatures](jblend-rom-methods.md#inspect-a-method-by-name). The native UART
+acquisition client reads explicit ranges with checksums. The sound
 inspection and standalone MIDI tools have separate procedures.
 [UART acquisition](uart-dump.md) · [Sound resources](sound-resource-boundaries.md) · [Host MIDI](host-midi.md)
 

@@ -9,9 +9,36 @@ currently resolves to the 9 November 2007 capture. [Archived GSM Alcatel note](h
 The evidence below is pinned to the external 16 MiB image with SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 For lower-bank offsets below `0x800000`, add `0x02800000` to get the guest
-address. The records and code shown here are in that bank. The original
-`Flash2.bin` dump's full identity and other firmware revisions remain
+address. The `System` records and targets shown below are in that bank.
+The original `Flash2.bin` dump's full identity and other firmware revisions remain
 unverified. [OT-756 memory map](status-history.md#firmware-reset-and-memory)
+
+## Inspect a method by name
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756.bin'
+python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE java.lang.String indexOf
+python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE java/lang/Object '<init>'
+```
+
+Use a dot- or slash-separated binary class name and the exact method name.
+Each declared overload in the preloaded class gets a row with its JVM
+descriptor, guest address and implementation kind. Native Thumb rows show
+the aligned entry address and the original tagged pointer. JBlend bytecode
+retains its exact guest address, including an odd address for some bodies
+copied to RAM. Abstract rows have no implementation address. Use the
+declaring class for an inherited method. Classes loaded later from MIDlet
+JARs are outside this lookup. Missing matches and unsupported images
+produce a diagnostic and exit status 1.
+
+The script reads the firmware directly. The original loader's third copy
+descriptor, built at `0x03B12D78`, backs guest RAM
+`[0x0329BC18,0x032A2EF4)` with raw `[0xFF0040,0xFF731C)`. Those initial
+bytes include the intern and class table pointers at `0x0329C0E4` and
+`0x032A27AC`. The script follows those tables to resolve class names and
+method keys. It expands compact signatures using the argument count, type
+codes, array dimensions and class keys used by the original descriptor
+routine at `0x02F24EF8`. [Native copy descriptor evidence](reset-evidence.md#additional-native-low-code-copy-observed-in-later-continuation)
 
 ## Interned names
 
@@ -95,3 +122,8 @@ The method records, targets and bytecode references were inspected in the
 original ROM. These checks exercised name lookup. Method execution and
 return values are outside their scope.
 [Native VM frame evidence](games-evidence.md#native-vm-constructor-and-startapp-observations)
+
+For the firmware-only inspector, a separate controlled headless run called
+the original descriptor expander at `0x02F24EF8` with the initial tables from
+the firmware. Its output matched the script for all 637 distinct signatures
+referenced by the 4,278 preloaded method records.
