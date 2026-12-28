@@ -564,7 +564,8 @@ def run_segment(root, plan, smoke_stop=False):
         handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
         wap.LOG.setLevel(logging.INFO)
         wap.LOG.addHandler(handler)
-        receiver = wap.Receiver(directory / 'received', 3, 309248, True)
+        receiver = wap.Receiver(directory / 'received', 3, 309248, True,
+                                sar_idle_timeout=plan['stall_seconds'])
         wap.LOG.info('listening UDP %s:%d, segment %d, SAR group size 3, Server SDU 309248', *GATEWAY, index)
         segment = Segment(root, plan, index, directory, Loopback(listener, receiver), save_state,
                           pair, smoke_stop, previous_wall)

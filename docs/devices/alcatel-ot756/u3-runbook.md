@@ -54,6 +54,14 @@ Commands accept `--total-seconds`, `--stall-seconds`,
 `--checkpoint-seconds`, `--progress-seconds`, `--keep-checkpoints`,
 `--prepare-epochs` and optional `--observation-epochs`.
 
+**Confirmed.** The receiver uses the runner's inactivity cap for
+unfinished SAR transfers. Earlier runs stopped at 8,230 bytes when the
+native gap before PSN 7 exceeded the receiver's former 120-second
+transaction lifetime. A checkpoint taken after that expiry has no
+partial reassembly to restore. Use a new run or a checkpoint from
+before the expiry.
+[U3 stall evidence](bearer-adapter-results.md#u3-sar-transaction-expiry)
+
 ## Stop, inspect and resume
 
 Press Ctrl-C once and wait for the checkpoint message and terminal

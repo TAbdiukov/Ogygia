@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts.wap_reference_receiver import Receiver
 
@@ -145,6 +146,43 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(receipt["parts"][0]["offset"], 65)
         self.assertEqual((directory / "entity.bin").read_bytes(), body)
         self.assertEqual((directory / "part-001.bin").read_bytes(), payload)
+
+    def test_sar_survives_native_group_gaps_and_keeps_its_wsp_session(self):
+        now = 0
+        payload = (bytes(range(256)) * 426)[:108_981]
+        body = client_multipart(payload, b"A5173381.JAR")
+        packets = list(client_segments(2, client_post(body)))
+        with patch("scripts.wap_reference_receiver.monotonic", lambda: now):
+            self.connect()
+            now = 1000  # The native form is prepared while WSP is open.
+            for index, packet in enumerate(packets[:-1]):
+                replies = self.receiver.receive(PEER, packet)
+                if (index + 1) % 3 == 0:
+                    self.assertEqual(replies, (bytes.fromhex("98 80 02 19") + bytes((index,)),))
+                    now += 554  # Observed pause between successive native groups.
+                else:
+                    self.assertEqual(replies, ())
+            self.assertGreater(now, 1800)
+            _, result = self.receiver.receive(PEER, packets[-1])
+        self.assertIn(b"108981 bytes.", result)
+        directory, _ = self.receipt()
+        self.assertEqual((directory / "entity.bin").read_bytes(), body)
+        self.assertEqual((directory / "part-001.bin").read_bytes(), payload)
+
+    def test_incomplete_sar_expires_after_its_configured_idle_interval(self):
+        now = 0
+        self.receiver = Receiver(self.output, sar_idle_timeout=600)
+        body = client_multipart(b"x" * 300, b"sample.bin")
+        packets = list(client_segments(2, client_post(body), size=70))
+        with patch("scripts.wap_reference_receiver.monotonic", lambda: now):
+            self.connect()
+            for packet in packets[:3]:
+                self.receiver.receive(PEER, packet)
+            now = 600
+            with self.assertLogs("wap-reference", level="INFO") as messages:
+                self.assertEqual(self.receiver.receive(PEER, packets[3]), ())
+        self.assertIn("expired incomplete SAR", "\n".join(messages.output))
+        self.assertIn("segmented Invoke without its initial Invoke", "\n".join(messages.output))
 
     def test_group_trailer_waits_for_missing_segment(self):
         self.connect()

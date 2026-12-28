@@ -126,7 +126,7 @@ stopped the run with zero NOR operations.
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
 | U2. Small POST | Delivered | Confirmed | WTP TID `0x03BD`, exact 828-byte multipart entity, exact 783-byte `F0.XHTML` part, and native paint of the fixed XHTML reply. | [Live rerun from F2/loaded.ppst](speed-ledger.md#rerun-u2-from-the-loaded-form) |
-| U3. Full body | Unrun | Unknown | Factory JAR delivery, SAR group acknowledgments, retransmissions and length handling remain open. | Pending U3. |
+| U3. Full body | Partial body | Confirmed | Native WTP reached 8,230 bytes before the receiver expired the unfinished SAR transaction. Full delivery remains **Unknown**. | [U3 stall evidence](#u3-sar-transaction-expiry) |
 
 **Confirmed in the Windows smoke.** The runner restored the native
 handoff checkpoint and paired receiver state, then completed the F0
@@ -173,6 +173,27 @@ Both match the separately saved staged entity and fixture. The guest
 parsed the expected reply and painted `Upload received` and
 `783 bytes. SHA-256 f9544418.` in `frame-07-browser-paint.png`.
 [Run caps, hashes and checkpoints](speed-ledger.md#l3-u2-post-connect-follow-up)
+
+## U3 SAR transaction expiry
+
+**Confirmed.** Both native U3 attempts reached 8,230 of 109,046 multipart
+bytes. In the 12-hour attempt the receiver ACKed PSN 6 at 11:10:26.729
+local time. PSN 7 arrived at 11:19:40.692, about 554 seconds later. The
+receiver expired the unfinished transaction after 120 seconds and dropped
+PSNs 7–9 for TID `0x03BD`. The browser remained in WSP state 2 and the
+runner reached its inactivity stop.
+
+**Confirmed on the host.** The receiver now gives unfinished SAR
+transactions a separate inactivity limit and retains their WSP session
+while reassembly is active. The U3 runner uses its own configured
+inactivity cap for that limit. Replaying the captured gap produced ACK
+for PSN 9 and raised accepted entity bytes to 12,345. A synthetic
+109,046-byte transfer with repeated 554-second gaps preserved the full
+entity and part byte for byte. Completed transactions use a 120-second
+cache lifetime.
+
+**Unknown.** The guest-side cause of the long interval before PSN 7 and
+full native JAR delivery.
 
 ## Validation
 

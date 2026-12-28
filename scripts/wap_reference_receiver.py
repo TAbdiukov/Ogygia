@@ -63,6 +63,8 @@ MAX_TRANSACTIONS = 32
 MAX_SESSIONS = 16
 TRANSACTION_TIMEOUT = 120
 SESSION_TIMEOUT = 1800
+# L3 can spend several minutes between native SAR groups.
+SAR_IDLE_TIMEOUT = 1800
 LOG = logging.getLogger("wap-reference")
 
 # Keep this page identical to fixtures/openwave-receiver/SUPLOAD.XHTML.
@@ -375,15 +377,20 @@ class Transaction:
     result_acked: bool = False
     response: tuple = ()
 
+    @property
+    def awaiting_segments(self):
+        return bool(self.chunks) and not self.finished
+
 
 class Receiver:
     def __init__(self, output, group_size=None, server_sdu=None, hex_dumps=False,
-                 *, client_sdu_limit=None, profile=None):
+                 *, client_sdu_limit=None, profile=None, sar_idle_timeout=SAR_IDLE_TIMEOUT):
         self.profile = load_profile(DEFAULT_PROFILE) if profile is None else profile
         self.group_size = self.profile.group_size if group_size is None else group_size
         self.server_sdu = self.profile.server_sdu if server_sdu is None else server_sdu
         self.client_sdu_limit = (min(self.profile.client_sdu, MAX_REPLY)
                                  if client_sdu_limit is None else client_sdu_limit)
+        self.sar_idle_timeout = sar_idle_timeout
         self.wml_pages = {}
         if self.profile.default_content_type in (WML, WMLC):
             for page in ("cards", "form", "ack"):
@@ -431,12 +438,27 @@ class Receiver:
             return ()
         return replies
 
+    def expire(self, now):
+        retained = {}
+        active_peers = set()
+        for key, tx in self.transactions.items():
+            peer, tid = key
+            timeout = self.sar_idle_timeout if tx.awaiting_segments else TRANSACTION_TIMEOUT
+            if now - tx.touched >= timeout:
+                if tx.awaiting_segments:
+                    LOG.info("expired incomplete SAR peer=%r tid=%04x idle=%.3fs collected=%d",
+                             peer, tid, now - tx.touched, tx.size)
+                continue
+            retained[key] = tx
+            if tx.awaiting_segments:
+                active_peers.add(peer)
+        self.transactions = retained
+        self.sessions = {key: session for key, session in self.sessions.items()
+                         if key in active_peers or now - session.touched < SESSION_TIMEOUT}
+
     def handle_packet(self, peer, packet):
         now = monotonic()
-        self.transactions = {key: tx for key, tx in self.transactions.items()
-                             if now - tx.touched < TRANSACTION_TIMEOUT}
-        self.sessions = {key: session for key, session in self.sessions.items()
-                         if now - session.touched < SESSION_TIMEOUT}
+        self.expire(now)
         if packet.tid & TID_RESPONSE:
             raise ProtocolError("expected an initiator-side TID")
         key = peer, packet.tid
@@ -480,7 +502,6 @@ class Receiver:
         elif transaction is None or packet.psn == 0:
             raise ProtocolError("segmented Invoke without its initial Invoke")
 
-        transaction.touched = now
         session = self.sessions.get(peer)
         limit = session.server_sdu if session is not None else self.server_sdu
         return self.receive_segment(peer, packet, transaction, limit, now)
@@ -492,6 +513,7 @@ class Receiver:
         if psn in tx.chunks:
             if tx.chunks[psn] != chunk:
                 raise ProtocolError("conflicting segment for this PSN")
+            tx.touched = now
             if psn in tx.acked_groups:
                 return (group_ack(packet.tid, psn, retry=True),)
             if tx.finished and (not tx.result_acked or tx.transaction_class == 1) and (psn == 0 or trailers & TTR):
@@ -505,6 +527,7 @@ class Receiver:
             raise ProtocolError("group trailer precedes received data")
         if tx.size + len(packet.payload) > limit:
             raise ProtocolError(f"assembled WSP PDU would exceed Server SDU Size {limit}")
+        tx.touched = now
         tx.chunks[psn] = chunk
         tx.size += len(packet.payload)
         if trailers:
