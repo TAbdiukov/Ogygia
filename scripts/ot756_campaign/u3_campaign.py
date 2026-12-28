@@ -115,7 +115,7 @@ class Stall:
         if fingerprint != self.last or deferred or self.deferred:
             self.last, self.changed = fingerprint, now
         self.deferred = deferred
-        return now - self.changed >= self.seconds
+        return self.seconds > 0 and now - self.changed >= self.seconds
 
 
 class CampaignStop(Exception):
@@ -311,7 +311,7 @@ class Segment:
         return dict(case=self.plan['case'], commit=self.plan['commit'], segment=self.index,
                     stage=self.stage, elapsed_wall=round(self.previous_wall + wall, 3), segment_wall=wall,
                     start_epoch=self.begin_epoch, epoch=self.machine.quanta if self.machine else None,
-                    expected_bytes=CASES[self.plan['case']][0], **self.wire.stats,
+                    expected_bytes=self.plan.get('expected_bytes', CASES[self.plan['case']][0]), **self.wire.stats,
                     unique_groups=len(self.wire.groups), segment_sizes=list(self.wire.sizes.values()),
                     wire_end=offsets[max(offsets)][1] if offsets else None,
                     wsp_state=self.machine.read(0x0331AB80, 1)[0] if self.machine else None,
@@ -352,7 +352,8 @@ class Segment:
         self.save(self.machine, pending / 'guest.ppst')
         write_json(pending / 'transport.json', transport)
         write_json(pending / 'pair.json', dict(epoch=epoch, guest_sha256=digest(pending / 'guest.ppst'),
-                                              transport_sha256=digest(pending / 'transport.json')))
+                                              transport_sha256=digest(pending / 'transport.json'))
+                   | self.checkpoint_metadata(pending))
         pending.rename(dest)
         self.pair = dest
         rotate(directory, self.plan['keep_checkpoints'])
@@ -365,8 +366,14 @@ class Segment:
         status = self.status()
         self.diagnose(reason, status)
         self.publish(status)
-        print('Resume:', command('resume', self.root), flush=True)
+        print('Resume:', self.resume_command(), flush=True)
         raise CampaignStop(reason)
+
+    def checkpoint_metadata(self, directory):
+        return {}
+
+    def resume_command(self):
+        return command('resume', self.root)
 
     def diagnose(self, reason, status):
         write_json(self.directory / 'diagnosis.json', dict(
@@ -400,11 +407,14 @@ class Segment:
                               self.wire.stats['received_bytes'], deferred='deferred Select' in stage):
             self.stop('stall')
         if now >= self.next_save and not self.checkpoint():
-            diagnostic = self.directory / 'periodic.tmp.ppst'
-            self.save(machine, diagnostic)
-            diagnostic.replace(self.directory / 'periodic-diagnostic.ppst')
-            print('Saved a diagnostic guest checkpoint. Resume uses a verified pair or the F2 seed.', flush=True)
+            self.save_diagnostic(machine)
             self.next_save = now + self.plan['checkpoint_seconds']
+
+    def save_diagnostic(self, machine):
+        diagnostic = self.directory / 'periodic.tmp.ppst'
+        self.save(machine, diagnostic)
+        diagnostic.replace(self.directory / 'periodic-diagnostic.ppst')
+        print('Saved a diagnostic guest checkpoint. Resume uses a verified pair or the F2 seed.', flush=True)
 
 
 def classify(status):
@@ -541,11 +551,13 @@ def loopback_socket():
     return listener
 
 
-def run_segment(root, plan, smoke_stop=False):
+def run_segment(root, plan, smoke_stop=False, *, policy=None):
     from check_ot756_wap_udp import main as driver, save_state
 
     attempts = sorted((root / 'segments').iterdir())
     pair = newest_pair(root / 'checkpoints')
+    if policy:
+        pair = policy.select_pair(pair, plan)
     previous_wall = sum(read_json(path).get('segment_wall', 0) for attempt in attempts
                         if (path := attempt / 'status.json').exists())
     if previous_wall >= plan['total_seconds']:
@@ -554,21 +566,28 @@ def run_segment(root, plan, smoke_stop=False):
     directory = root / 'segments' / f'{index:04d}'
     directory.mkdir()
     checkpoint = pair / 'guest.ppst' if pair else Path(plan['checkpoint'])
-    argv = driver_argv(plan, directory, checkpoint, bool(pair))
-    (root / 'RESUME.txt').write_text(command('resume', root) + '\n', encoding='utf-8')
+    argv = (policy.driver_argv(plan, directory, checkpoint, pair) if policy
+            else driver_argv(plan, directory, checkpoint, bool(pair)))
+    resume = policy.resume_command() if policy else command('resume', root)
+    (root / 'RESUME.txt').write_text(resume + '\n', encoding='utf-8')
     _, _, part_size, part_digest = CASES[plan['case']]
-    (directory / 'expected.xhtml').write_bytes(wap.upload_page(part_size, part_digest))
+    (directory / 'expected.xhtml').write_bytes(wap.upload_page(plan.get('part_size', part_size),
+                                                              plan.get('part_digest', part_digest)))
     print('Driver (managed in-process):', argv_text([sys.executable, ROOT / 'scripts/check_ot756_wap_udp.py', *argv]))
-    print('Logs:', root / 'driver.log', 'and', root / 'receiver.log')
-    with loopback_socket() as listener, closing(logging.FileHandler(root / 'receiver.log', encoding='utf-8')) as handler:
+    driver_log, receiver_log = policy.logs() if policy else (root / 'driver.log', root / 'receiver.log')
+    print('Logs:', driver_log, 'and', receiver_log)
+    with loopback_socket() as listener, closing(logging.FileHandler(receiver_log, encoding='utf-8')) as handler:
         handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
         wap.LOG.setLevel(logging.INFO)
         wap.LOG.addHandler(handler)
-        receiver = wap.Receiver(directory / 'received', 3, 309248, True,
-                                sar_idle_timeout=plan['stall_seconds'])
-        wap.LOG.info('listening UDP %s:%d, segment %d, SAR group size 3, Server SDU 309248', *GATEWAY, index)
-        segment = Segment(root, plan, index, directory, Loopback(listener, receiver), save_state,
-                          pair, smoke_stop, previous_wall)
+        receiver = (policy.receiver(directory / 'received') if policy
+                    else wap.Receiver(directory / 'received', 3, 309248, True,
+                                      sar_idle_timeout=plan['stall_seconds']))
+        wap.LOG.info('listening UDP %s:%d, segment %d, SAR group size 3, Server SDU %d',
+                     *GATEWAY, index, receiver.server_sdu)
+        segment_type = policy.segment if policy else Segment
+        segment = segment_type(root, plan, index, directory, Loopback(listener, receiver), save_state,
+                               pair, smoke_stop, previous_wall)
         fallback = segment.status()
         old_handler = signal.signal(signal.SIGINT, lambda *_: setattr(segment, 'stop_requested', True))
         error_text = 'none'
@@ -604,12 +623,15 @@ def run_segment(root, plan, smoke_stop=False):
                              else 'partial body' if status['received_bytes'] else 'handshake only'
                              if status['datagrams_out'] else 'before first datagram' if status['epoch'] else 'never started')
         status['outcome'] = classify(status)[0]
+        if policy:
+            policy.finish(segment, status, receipt)
         offsets = segment.wire.wire_offsets()
         write_json(directory / 'post-segments.json',
                    [item | {'entity_range': offsets.get(item['psn']) if item['tid'] == segment.wire.post_tid else None}
                     for item in segment.wire.segments])
         segment.publish(status)
-        summarize(root)
+        if not policy:
+            summarize(root)
         print('Summary:', root / 'summary.txt')
         return status
 

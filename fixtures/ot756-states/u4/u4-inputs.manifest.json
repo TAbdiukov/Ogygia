@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "guest": {
+    "path": "/UD/JAVA/MetalGear.JAR",
+    "size": 308970,
+    "sha256": "8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974"
+  },
+  "saved_profile_overrides": {"fast_nor": true},
+  "files": {
+    "state": {
+      "name": "slot2.ppst",
+      "size": 8531116,
+      "sha256": "0d436972a05883f1dead967df2e5e46cc182a57ddc99d158fb333ad33deb8c60",
+      "role": "Native save from after the install, with memory, CPU and NOR sectors",
+      "needed": true,
+      "evidence": "Confirmed: the saved NOR graph yields the installed file and its bytes from stock firmware alone."
+    },
+    "nvram": {
+      "name": "alcatel-ot756.ppnv",
+      "size": 732139,
+      "sha256": "a24079cc3aac076228ba82e346e9b20135d6c9e5611093bef83e8243d9976ac1",
+      "role": "External export supplied with the save",
+      "needed": false,
+      "evidence": "Confirmed: load_state creates a fresh NOR backing and restores the saved sector map from the archive. The external export stays optional and is hash-checked only."
+    },
+    "archive": {
+      "name": "MetalGear.jar",
+      "size": 308970,
+      "sha256": "8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974",
+      "role": "Host archive for audit-only byte comparison",
+      "needed": false,
+      "evidence": "Confirmed: byte hash from the installed guest file matches the host archive."
+    },
+    "firmware": {
+      "name": "ot756.bin",
+      "size": 16777216,
+      "sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+      "role": "External stock TH42V-3EALRU1 firmware",
+      "needed": true,
+      "evidence": "Confirmed: matches the state identity and baseline needed to reconstruct the committed NOR."
+    }
+  }
+}

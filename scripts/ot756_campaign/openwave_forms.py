@@ -3,6 +3,7 @@
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import replace
+from itertools import count
 import json
 from os.path import normcase
 import re
@@ -576,7 +577,7 @@ class FormRun(WapNavigation):
         try:
             typing.set_enabled(True)
             admission = typing.queue_text(text)
-            for _ in range(max(1024, 512 * len(text))):
+            for _ in count() if getattr(self, "wall_only", False) else range(max(1024, 512 * len(text))):
                 if not (typing.pending or typing.busy or typing.browser_outstanding is not None):
                     break
                 self.step("native text input", typing)
@@ -752,9 +753,13 @@ class FormRun(WapNavigation):
             lookup = self.trace.get("path_probe", UPLOAD_URL)
             if url.split("?", 1)[0].casefold() == lookup.casefold():
                 self.trace.setdefault("lookup_urls", []).append(url)
-        elif (address in FILE_RESOLVER_RETURNS and self.row["case"] == "F7"
-              and cpu.reg(0) and self.url(cpu.reg(6)) in self.trace.get("lookup_urls", [])):
-            self.trace["local_lookup_return"] = f"0x{address:08X}"
+        elif (address in FILE_RESOLVER_RETURNS and (self.row["case"] == "F7" or getattr(self, "wall_only", False))
+              and self.url(cpu.reg(6)) in self.trace.get("lookup_urls", [])):
+            if self.row["case"] == "F7" and cpu.reg(0):
+                self.trace["local_lookup_return"] = f"0x{address:08X}"
+            if getattr(self, "wall_only", False):
+                self.trace.setdefault("loader_returns", []).append(
+                    dict(address=f"0x{address:08X}", r0=f"0x{cpu.reg(0):08X}"))
         elif address == NETWORK and self.url(cpu.reg(2)).split("?", 1)[0].casefold() == destination.casefold():
             if self.handoff is not None and "network" in self.trace:
                 return
@@ -776,7 +781,7 @@ class FormRun(WapNavigation):
         self.submitting = True
         try:
             self.press("select")
-            for epoch in range(8192):
+            for epoch in count() if getattr(self, "wall_only", False) else range(8192):
                 if self.deferred_key_pending():
                     self.wait_deferred_key()
                 if self.handoff is not None and "network" in trace:
@@ -807,7 +812,7 @@ class FormRun(WapNavigation):
             self.capture(f"after-submit-{len(self.row['lcd'])}")
 
 
-def import_state(machine, transfer, directory, receipt, active, completed=None):
+def import_state(machine, transfer, directory, receipt, active, completed=None, *, snapshot_notice=None):
     # Alternate files so an interrupted state write cannot replace the state
     # named by the last complete journal. A bridge snapshot also needs its host half.
     current = receipt.get("snapshot")
@@ -820,6 +825,8 @@ def import_state(machine, transfer, directory, receipt, active, completed=None):
     else:
         save_state(machine, path)
         host = None
+    if snapshot_notice:
+        snapshot_notice(path)
     imports = receipt["imports"] if completed is None else [*receipt["imports"], completed]
     updated = receipt | dict(snapshot=name, snapshot_sha256=digest(path.read_bytes()),
                              active=active, host=host, imports=imports)
@@ -827,7 +834,7 @@ def import_state(machine, transfer, directory, receipt, active, completed=None):
     receipt.update(updated)
 
 
-def import_fixtures(machine, work, directory, manifest, receipt, budget):
+def import_fixtures(machine, work, directory, manifest, receipt, budget, *, snapshot_notice=None):
     imported = {item["path"] for item in receipt["imports"]}
     inputs = [name for name in manifest if ROOT + name not in imported]
     if not inputs:
@@ -835,6 +842,9 @@ def import_fixtures(machine, work, directory, manifest, receipt, budget):
     if not receipt.get("active") and (queue_state(machine) != (0, 5) or machine.flash.pending):
         raise ValueError("Start with a settled Home checkpoint with queue 0 and reclaim state 5")
     transfer = file_transfer.NativeFileTransfer(machine)
+    def checkpoint(active, completed=None):
+        import_state(machine, transfer, directory, receipt, active, completed, snapshot_notice=snapshot_notice)
+
     try:
         for name in inputs:
             path = FIXTURES / name
@@ -847,17 +857,16 @@ def import_fixtures(machine, work, directory, manifest, receipt, budget):
                 first_nor = machine.flash.completed_operations
                 receipt["active_first_nor"] = first_nor
                 transfer.request(path)
-                import_state(machine, transfer, directory, receipt, name)
+                checkpoint(name)
             print(f"[L3 preparation] Importing {name}", flush=True)
             try:
                 while transfer.busy:
-                    budget.check(f"import {name}", machine,
-                                 lambda: import_state(machine, transfer, directory, receipt, name))
+                    budget.check(f"import {name}", machine, lambda: checkpoint(name))
                     stop = transfer.after_run(machine.run(1, quantum=work[0], device_ticks=work[1]))
                     if stop != "budget_exhausted":
                         raise RuntimeError(f"Typed bridge stopped while importing {name}: {stop}")
             except (TimeLimit, KeyboardInterrupt):
-                import_state(machine, transfer, directory, receipt, name)
+                checkpoint(name)
                 raise
             result = transfer.last_result
             if (not result or result["status"] != "PASS" or result["path"] != ROOT + name
@@ -865,7 +874,7 @@ def import_fixtures(machine, work, directory, manifest, receipt, budget):
                     or not result["durable"] or machine.flash.pending is not None):
                 raise ValueError(f"Typed bridge did not verify {name}: {result}")
             completed = result | {"nor_operations": machine.flash.completed_operations - first_nor}
-            import_state(machine, transfer, directory, receipt, None, completed=completed)
+            checkpoint(None, completed)
     finally:
         transfer.close()
 
@@ -883,18 +892,21 @@ def stored_fixtures(firmware_bytes, snapshot, manifest):
     return verified
 
 
-def save_hub_checkpoint(machine, directory, journal_path, receipt, stage, hub):
+def save_hub_checkpoint(machine, directory, journal_path, receipt, stage, hub, *, snapshot_notice=None):
     previous = receipt.get("hub_checkpoint", {}).get("snapshot")
     name = HUB_CHECKPOINTS[1] if previous == HUB_CHECKPOINTS[0] else HUB_CHECKPOINTS[0]
     path = directory / name
     save_state(machine, path)
+    if snapshot_notice:
+        snapshot_notice(path)
     updated = receipt | {"hub_checkpoint": dict(snapshot=name, sha256=digest(path.read_bytes()),
                                                 stage=stage, row=deepcopy(hub))}
     atomic_json(journal_path, updated)
     receipt.update(updated)
 
 
-def prepare(args, profile, work, firmware_bytes, manifest, budget):
+def prepare(args, profile, work, firmware_bytes, manifest, budget, *, session_factory=FormRun,
+            before_import=None, snapshot_notice=None):
     directory = args.out
     journal_path = directory / "preparation.json"
     receipt = read_object(journal_path, dict(status="PREPARING", imports=[]))
@@ -946,17 +958,24 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
             print(f"[L3 preparation] Resuming {source.name}, {len(receipt['imports'])}/{len(manifest)} verified",
                   flush=True)
         with restored(args.firmware, profile, source, directory, writable=True) as machine:
-            import_fixtures(machine, work, directory, manifest, receipt, budget)
+            session = None
+            if (before_import is not None and stage == "imports" and not receipt.get("active")
+                    and len(receipt["imports"]) < len(manifest)):
+                session = session_factory(machine, work, directory, hub, HUB, budget)
+                before_import(session)
+            import_fixtures(machine, work, directory, manifest, receipt, budget, snapshot_notice=snapshot_notice)
             baseline = machine.flash.completed_operations
             previous_ops = hub.get("nor_operations", 0)
             receipt["hub_route"] = "native local request"
-            session = FormRun(machine, work, directory, hub, HUB, budget)
+            if session is None:
+                session = session_factory(machine, work, directory, hub, HUB, budget)
 
             def checkpoint(next_stage):
                 hub["nor_operations"] = previous_ops + machine.flash.completed_operations - baseline
                 hub["progress"] = session.hub_progress()
                 try:
-                    save_hub_checkpoint(machine, directory, journal_path, receipt, next_stage, hub)
+                    save_hub_checkpoint(machine, directory, journal_path, receipt, next_stage, hub,
+                                        snapshot_notice=snapshot_notice)
                 except (ValueError, Trap) as error:
                     # A snapshot validator can veto a live epoch. Keep the previous
                     # checkpoint and continue the native wait until a safe sample.
@@ -971,6 +990,8 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget):
                 session.capture("hub-final")
                 atomic_json(directory / "hub-results.json", hub)
             save_state(machine, ready)
+            if snapshot_notice:
+                snapshot_notice(ready)
             if len(stored_fixtures(firmware_bytes, ready, manifest)) != len(manifest):
                 raise ValueError("The ready checkpoint did not retain all fixtures")
             atomic_json(ready.with_suffix(".json"), dict(profile=profile.snapshot()))

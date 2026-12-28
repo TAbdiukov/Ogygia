@@ -384,13 +384,16 @@ class Transaction:
 
 class Receiver:
     def __init__(self, output, group_size=None, server_sdu=None, hex_dumps=False,
-                 *, client_sdu_limit=None, profile=None, sar_idle_timeout=SAR_IDLE_TIMEOUT):
+                 *, client_sdu_limit=None, profile=None, sar_idle_timeout=SAR_IDLE_TIMEOUT,
+                 transaction_timeout=TRANSACTION_TIMEOUT, session_timeout=SESSION_TIMEOUT):
         self.profile = load_profile(DEFAULT_PROFILE) if profile is None else profile
         self.group_size = self.profile.group_size if group_size is None else group_size
         self.server_sdu = self.profile.server_sdu if server_sdu is None else server_sdu
         self.client_sdu_limit = (min(self.profile.client_sdu, MAX_REPLY)
                                  if client_sdu_limit is None else client_sdu_limit)
         self.sar_idle_timeout = sar_idle_timeout
+        self.transaction_timeout = transaction_timeout
+        self.session_timeout = session_timeout
         self.wml_pages = {}
         if self.profile.default_content_type in (WML, WMLC):
             for page in ("cards", "form", "ack"):
@@ -443,7 +446,7 @@ class Receiver:
         active_peers = set()
         for key, tx in self.transactions.items():
             peer, tid = key
-            timeout = self.sar_idle_timeout if tx.awaiting_segments else TRANSACTION_TIMEOUT
+            timeout = self.sar_idle_timeout if tx.awaiting_segments else self.transaction_timeout
             if now - tx.touched >= timeout:
                 if tx.awaiting_segments:
                     LOG.info("expired incomplete SAR peer=%r tid=%04x idle=%.3fs collected=%d",
@@ -454,7 +457,7 @@ class Receiver:
                 active_peers.add(peer)
         self.transactions = retained
         self.sessions = {key: session for key, session in self.sessions.items()
-                         if key in active_peers or now - session.touched < SESSION_TIMEOUT}
+                         if key in active_peers or now - session.touched < self.session_timeout}
 
     def handle_packet(self, peer, packet):
         now = monotonic()

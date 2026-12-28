@@ -1,0 +1,199 @@
+"""Host-only U4 tests using generated files and the reference test client."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import socket
+
+import pytest
+
+from ot756_campaign import u4_campaign as u4
+from test_wap_reference_receiver import client_connect, client_post, client_segments, client_uintvar
+
+
+GUEST = dict(path='/UD/JAVA/FixtureA.JAR', size=308970, sha256='guest')
+
+
+def modeled_post(wsp_size):
+    # Synthetic headers are padded so the WSP prefix has the 95-byte U3 length.
+    headers = b'\xa4x-fixture\0' + b'v' * 55 + b'\0'
+    data_size = wsp_size - 95 - 67
+    data = (bytes(range(256)) * ((data_size + 255) // 256))[:data_size]
+    disposition = b'\x80filename\0FixtureAB.JAR\0name\0f\0'
+    assert len(disposition) == 31
+    part_headers = b'application/java-archive\0\xae\x1f' + client_uintvar(len(disposition)) + disposition
+    part_headers += b'\xae\x01\x80'
+    body = b'\x01' + client_uintvar(len(part_headers)) + client_uintvar(len(data)) + part_headers + data
+    assert len(body) - len(data) == 67
+    pdu = client_post(body, headers)
+    assert len(pdu) == wsp_size
+    return pdu, body, data
+
+
+def test_prediction_and_capacity():
+    model = u4.estimate(GUEST | {'path': '/UD/JAVA/FixtureAB.JAR'})
+    assert (model['entity'], model['envelope'], model['wsp']) == (309037, 67, 309132)
+    assert (model['entity_headroom'], model['wsp_headroom'], model['u3_pattern_segments']) == (211, 116, 227)
+    assert model['segments'] == {'1401': 221, '1200': 258, '1450': 214}
+    assert model['capacity'] == {'1000': 256000, '1200': 307200, '1450': 309248}
+
+
+@pytest.mark.parametrize(('payload_size', 'wsp_size'), [(1450, 309132), (1200, 307200)])
+def test_large_post_restores_mid_group_after_one_hour(tmp_path, monkeypatch, payload_size, wsp_size):
+    now = 40.0
+
+    def clock():
+        return now
+
+    monkeypatch.setattr(u4.u3, 'monotonic', clock)
+    monkeypatch.setattr(u4.u3.wap, 'monotonic', clock)
+    policy = u4.Policy(tmp_path, 'full', u4.SETTINGS)
+    pdu, body, part = modeled_post(wsp_size)
+    datagrams = list(client_segments(2, pdu, size=payload_size, group_size=3))
+    assert len(datagrams) == (214 if payload_size == 1450 else 256)
+
+    def bind(listener, client, batch):
+        listener.bind(('127.0.0.1', 0))
+        listener.setblocking(False)
+        client.bind(('127.0.0.1', 0))
+        client.settimeout(2)
+        wire = u4.u3.Loopback(listener, policy.receiver(tmp_path / batch))
+        wire.peer = client.getsockname()
+        return wire
+
+    def send(wire, client, packet, epoch):
+        client.sendto(packet, wire.listener.getsockname())
+        wire.pump(epoch)
+        try:
+            return u4.u3.wap.parse_datagram(client.recv(1600))
+        except BlockingIOError:
+            return None
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        wire = bind(server, client, 'first')
+        assert send(wire, client, client_connect(), 0).kind == u4.u3.wap.RESULT
+        client.setblocking(False)
+        for index, packet in enumerate(datagrams[:41]):
+            reply = send(wire, client, packet, index+1)
+            if index % 3 == 2:
+                assert reply.psn == index
+        assert wire.receiver.transactions[wire.peer, 2].group_start == 39
+        assert wire.stats['received_bytes'] < len(body)
+        client.sendto(datagrams[41], server.getsockname())
+        wire.collect()
+        checkpoint = tmp_path / 'transport.json'
+        u4.u3.write_json(checkpoint, wire.snapshot())
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        wire = bind(server, client, 'restored')
+        wire.restore(u4.u3.read_json(checkpoint))
+        now += 3600
+        wire.pump(42)
+        assert wire.receiver.transactions[wire.peer, 2].group_start == 42
+        assert u4.u3.wap.parse_datagram(client.recv(1600)).psn == 41
+        client.setblocking(False)
+        for index, packet in enumerate(datagrams[42:], start=42):
+            reply = send(wire, client, packet, index+1)
+            if index == len(datagrams)-1:
+                assert reply.kind == u4.u3.wap.RESULT
+            elif index % 3 == 2:
+                assert reply.psn == index
+        assert wire.stats['received_bytes'] == len(body)
+        receipt, = (tmp_path / 'restored').glob('post-*/receipt.json')
+        assert (receipt.parent / 'entity.bin').read_bytes() == body
+        attachment, = json.loads(receipt.read_text(encoding='utf-8'))['parts']
+        assert attachment['sha256'] == sha256(part).hexdigest()
+
+
+def test_predicted_body_at_1200_exhausts_psns():
+    pdu, _, _ = modeled_post(309132)
+    outgoing = client_segments(2, pdu, size=1200, group_size=3)
+    assert u4.u3.wap.parse_datagram(list(next(outgoing) for _ in range(256))[-1]).psn == 255
+    with pytest.raises(ValueError, match='bytes must be in range'):
+        next(outgoing)
+
+
+@pytest.mark.parametrize('outcome', ['DELIVERED', 'DELIVERED_WITH_DIFFERENCES', 'NOT_DELIVERED',
+                                     'STAGING_FAILED', 'INCONCLUSIVE'])
+def test_summary_from_generated_status(tmp_path, outcome):
+    status = dict(post_seen=True, staged_bytes=309037, entity_bytes=309037, staged_sha256='x', entity_sha256='x',
+                  part_sha256='guest', guest_sha256='guest', reply_displayed=True)
+    if outcome == 'DELIVERED_WITH_DIFFERENCES':
+        status.update(part_sha256='wrong', reply_displayed=False)
+    elif outcome == 'STAGING_FAILED':
+        status.update(post_seen=False, stage_failed=True)
+    elif outcome == 'NOT_DELIVERED':
+        status.update(post_seen=False, received_bytes=20, datagrams_out=1)
+    elif outcome == 'INCONCLUSIVE':
+        status.update(post_seen=False, staged_bytes=None, caps_hit='total wall cap')
+    elif outcome != 'DELIVERED':
+        pytest.fail(f'Unexpected test outcome {outcome}')
+    status['outcome'], status['differences'] = u4.stage_row(status)
+    path = tmp_path / 'status.json'
+    u4.u3.write_json(path, status)
+    plan = u4.SETTINGS | dict(commit='test', guest=GUEST, prediction=u4.estimate(GUEST), host_sha256='guest')
+    output = u4.summarize(tmp_path, plan, {'full': u4.u3.read_json(path)})
+    assert output.startswith(f'Outcome: {outcome}\n')
+    assert len(output.splitlines()) <= 70 and output.isascii()
+
+
+def test_stall_and_disabled_stall():
+    now = 0
+    stall = u4.u3.Stall(7200, lambda: now)
+    disabled = u4.u3.Stall(0, lambda: now)
+    assert not stall.expired(1, 2, 3)
+    assert not disabled.expired(1, 2, 3)
+    now += 9000
+    assert not stall.expired(1, 2, 3, deferred=True)
+    now += 9000
+    assert not stall.expired(1, 2, 3)
+    now += 7200
+    assert stall.expired(1, 2, 3)
+    assert not disabled.expired(1, 2, 3)
+
+
+def test_manifest_match_mismatch_and_missing(tmp_path):
+    path = tmp_path / 'example.ppst'
+    path.write_bytes(b'abc')
+    identity = u4.file_info(path)
+    assert u4.verify(path, identity) == identity
+    with pytest.raises(ValueError, match='size mismatch'):
+        u4.verify(path, identity | {'size': 0})
+    with pytest.raises(ValueError, match='sha256 mismatch'):
+        u4.verify(path, identity | {'sha256': 'wrong'})
+    with pytest.raises(FileNotFoundError):
+        u4.verify(Path(tmp_path / 'absent.ppst'), identity)
+
+
+def test_corrupt_staged_pair_falls_back_to_verified_prepare(tmp_path):
+    policy = u4.Policy(tmp_path, 'full', u4.SETTINGS)
+    source = tmp_path / 'verified'
+    source.mkdir()
+    (source / 'guest.ppst').write_bytes(b'guest')
+    (source / 'transport.json').write_bytes(b'{}')
+    u4.u3.write_json(source / 'pair.json', dict(guest_sha256=u4.u3.digest(source / 'guest.ppst'),
+                                                transport_sha256=u4.u3.digest(source / 'transport.json')))
+    ready = policy.boundaries / 'prepare'
+    staged = policy.boundaries / 'full-staged'
+    policy.boundaries.mkdir()
+    u4.preserve_pair(source, ready)
+    u4.preserve_pair(source, staged)
+    assert policy.select_pair(None, u4.SETTINGS) == staged
+    (staged / 'transport.json').write_bytes(b'corrupt')
+    assert policy.select_pair(None, u4.SETTINGS) == ready
+
+
+@pytest.mark.parametrize('action', u4.ACTIONS)
+def test_dry_run_has_no_side_effects(action, tmp_path, monkeypatch, capsys):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail('dry run attempted a socket, child process or run')
+
+    monkeypatch.setattr(u4.u3, 'read_git', unexpected)
+    monkeypatch.setattr(u4.u3, 'loopback_socket', unexpected)
+    monkeypatch.setattr(u4, 'run_stages', unexpected)
+    folder = tmp_path / 'will not be created'
+    assert u4.main([action, '--directory', str(folder), '--dry-run']) == 0
+    output = capsys.readouterr().out
+    assert f'{action} --directory' in output
+    assert 'driver.log' in output and 'receiver.log' in output and 'Dry run' in output
+    assert not folder.exists()

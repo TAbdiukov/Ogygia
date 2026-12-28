@@ -1,6 +1,7 @@
 """Compare the ROM control and durable C2 archive through the handset's WAP UI."""
 
 import argparse
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -386,7 +387,7 @@ class WapNavigation(Navigation):
             raise RuntimeError(f"{stage} stopped with {result} at PC 0x{self.m.cpu.reg(15):08X}")
 
     def wait(self, stage, ready, *, typing=None, sample=1, epochs=40_000):
-        for n in range(epochs):
+        for n in count() if getattr(self, "wall_only", False) else range(epochs):
             if n % sample == 0 and (value := ready()):
                 return value
             self.step(stage, typing)

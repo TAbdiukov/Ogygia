@@ -82,7 +82,8 @@ def queue_get(session, requests):
     requests.append(session.row['hub_request'])
 
 
-def warm_post_session(session, probe, hits, file_uri=UPLOAD_URL, phase_epochs=WARM_PHASE_EPOCHS):
+def warm_post_session(session, probe, hits, file_uri=UPLOAD_URL, phase_epochs=WARM_PHASE_EPOCHS,
+                      *, prepare_only=False):
     """Exercise the native proxy route before loading a fresh local F2 form."""
     row = session.row
     probe['original_document'] = session.browser_document()
@@ -128,13 +129,9 @@ def warm_post_session(session, probe, hits, file_uri=UPLOAD_URL, phase_epochs=WA
         queue(form_url)
         session.wait(probe['phase'], lambda: row.get('matched_browser_paint'), sample=16, epochs=phase_epochs)
         probe['form_paint'] = row.pop('matched_browser_paint')
-        probe['phase'] = 'type and confirm file URI'
-        field, _button = controls(session)
-        session.focus_index(field['index'])
-        entered = probe['input'] = confirm_typed_value(session, field, file_uri, path_probe=True)
-        if entered['status'] != 'CHANGED' or entered.get('after_text') != file_uri:
-            return ('native editor did not confirm the F0 file URI' if file_uri == UPLOAD_URL
-                    else 'native editor did not confirm the factory JAR URI')
+        if not prepare_only:
+            if error := enter_file_uri(session, probe, file_uri):
+                return error
     except BudgetLimit:
         raise
     except TimeLimit as error:
@@ -143,6 +140,18 @@ def warm_post_session(session, probe, hits, file_uri=UPLOAD_URL, phase_epochs=WA
         watch_document(expected)
         probe['active_document'] = session.browser_document()
     probe.update(before_submit_epoch=machine.quanta, form=session.saved_frame('before-warm-submit'))
+    return None
+
+
+def enter_file_uri(session, probe, file_uri):
+    probe['phase'] = 'type and confirm file URI'
+    field, _button = controls(session)
+    session.focus_index(field['index'])
+    entered = probe['input'] = confirm_typed_value(session, field, file_uri, path_probe=True)
+    if entered['status'] != 'CHANGED' or entered.get('after_text') != file_uri:
+        if file_uri == UPLOAD_URL:
+            return 'native editor did not confirm the F0 file URI'
+        return 'native editor did not confirm the selected JAR URI'
     return None
 
 
@@ -181,12 +190,13 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
     row = new_row(case)
     if args.get_url:
         row['url'] = args.get_url
-    session = FormRun(machine, work, args.out, row, case, budget,
-                      inspect_staged_body=submission.store_body, handoff=submission)
+    form = getattr(managed, 'form_factory', FormRun)
+    session = form(machine, work, args.out, row, case, budget,
+                   inspect_staged_body=submission.store_body, handoff=submission)
     if args.expect_document is not None:
         session.expected = args.expect_document.read_bytes()
         receipt['expected_document_sha256'] = sha256(session.expected).hexdigest()
-    file_uri = JAR_URI if args.u3 else UPLOAD_URL
+    file_uri = getattr(managed, 'file_uri', JAR_URI if args.u3 else UPLOAD_URL)
     probe = receipt['submission'] = dict(path_probe=file_uri)
     events = receipt['events'] = []
     hits = receipt['hits'] = dict.fromkeys(SITES.values(), 0)
@@ -213,6 +223,13 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
 
     hooks = [machine.uc.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc) for pc in SITES]
     try:
+        if getattr(managed, 'prepare_only', False):
+            stop = warm_post_session(session, receipt.setdefault('warmup', {}), hits, file_uri,
+                                     args.prepare_epochs, prepare_only=True)
+            if stop:
+                return stop
+            managed.ready()
+            return 'native GET and local F2 form painted'
         if args.get_url:
             requests = receipt['get_requests'] = []
             queue_get(session, requests)
@@ -227,12 +244,19 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
                                              file_uri, args.prepare_epochs):
                     return stop
                 reply_epoch = None
+            elif getattr(managed, 'ready_pair', False):
+                if stop := enter_file_uri(session, probe, file_uri):
+                    return stop
+                # GET replies belong to preparation. This run starts with a new method.
+                reply_epoch = None
             _, button = controls(session)
             session.submit(button['index'], probe)
             if submission.epoch is None:
                 return 'native Submit returned before the POST handoff'
             body = (args.out / 'staged-entity.bin').read_bytes()
             staged_digest = sha256(body).hexdigest()
+            if capture := getattr(managed, 'record_staging', None):
+                capture(dict(bytes=len(body), sha256=staged_digest, epoch=submission.epoch))
             if managed:
                 receipt['staged_entity_sha256'] = staged_digest
             elif staged_digest != args.staged_sha256:
@@ -350,7 +374,7 @@ def main(argv=None, *, managed=None):
     if args.warm_post_session and args.receiver_output is None:
         parser.error('--warm-post-session requires --receiver-output')
     if ((not (args.resume_after_handoff or args.get_url) or args.receiver_output is not None)
-            and args.staged_sha256 is None):
+            and args.staged_sha256 is None and not getattr(managed, 'record_staging', None)):
         parser.error('Supply --staged-sha256 for a fresh submission or POST comparison')
     profile, work = l3_profile(args.profile)
     args.out.mkdir(parents=True, exist_ok=bool(managed))
@@ -358,7 +382,7 @@ def main(argv=None, *, managed=None):
     started = perf_counter()
     receipt = dict(lineage='L3', checkpoint_sha256=sha256(args.checkpoint.read_bytes()).hexdigest())
     reason = 'execution error'
-    with TemporaryDirectory(prefix='ogygia-u-backing-') as storage:
+    with TemporaryDirectory(prefix='ogygia-u-backing-', dir=getattr(managed, 'backing', None)) as storage:
         with restored(args.firmware, profile, args.checkpoint, Path(storage)) as machine:
             receipt['begin_epoch'] = machine.quanta
             nor = machine.flash.completed_operations

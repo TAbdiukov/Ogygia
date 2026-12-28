@@ -1,0 +1,136 @@
+# OT-756 installed-archive upload (U4)
+
+## Start and resume
+
+From the repository in PowerShell, place the supplied files under git-ignored
+`local\u4\`. Set `OT756_FIRMWARE` if stock TH42V-3EALRU1 is outside
+`C:\firmware\ot756.bin`. Use `--state` to select the original checkpoint
+directly. `--nvram` verifies and copies the optional export. The host JAR and
+NVRAM are required by `audit` only.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat audit
+.\scripts\ot756_campaign\run_u4_l3.bat preflight
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake
+```
+
+For manual stages, reuse the directory printed by `prepare`.
+
+```powershell
+$d = 'out\u4\my-run'
+.\scripts\ot756_campaign\run_u4_l3.bat prepare --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat small --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat full --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat status --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat summarize --directory $d
+```
+
+Keep the run console open. The terminal receiver shares its process and binds
+only to `127.0.0.1:9201`. Close any independent listener on that port before
+running. Each progress line also updates `status.json`. QuickEdit is disabled
+during execution and restored on exit. `--keep-awake` requests system wakefulness
+for the process. Every subcommand accepts `--dry-run`.
+
+Press Ctrl-C once and wait for the checkpoint and resume command. Paste the
+command from `RESUME.txt` into PowerShell. A pre-handoff UI stop can restart
+from the last verified preparation boundary or `u4-ready.ppst`. An in-flight
+POST resumes from a verified guest/receiver pair with matching guest epoch,
+UDP ingress, transaction state and partial body. The runner keeps three
+rotating pairs by default, plus permanent prepared, staged and finished
+boundaries. The staged boundary can be used by the script if newer pairs are
+unusable. Unpaired UI captures are diagnostic. After a cap, resume with a
+larger value for the affected stage, for example `--full-seconds 172800`.
+
+## Audit and capacity
+
+**Confirmed.** The host JAR passed its ZIP CRC checks. The saved NOR contains
+`/UD/JAVA/MetalGear.JAR` (308,970 bytes), with SHA-256
+`8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974`,
+matching the host. `F0.XHTML`, `F2.XHTML` and `FHUB.XHTML` were absent.
+The input identities and the save's provenance are in the fixture manifest.
+[Inputs and privacy scan](../../../fixtures/ot756-states/u4/README.md)
+
+**Confirmed.** `phoneemu.savestates.load_state` constructs a fresh machine
+and restores its saved graph, including NOR sectors. `storage_cost.snapshot_bank`
+reconstructed those sectors and the archive from the stated firmware with
+no external NVRAM. The input identity matches the desktop runtime profile
+with shortened NOR and the `counter32768` clock grid. On user-run preparation,
+the script restores a disposable copy, requires idle NOR, calls the existing
+stock-timing switch and saves the L3 seed before stepping. Checkpointing embeds
+NOR sectors in `.ppst` and records the SHA-256 of the reconstructed committed
+NOR. It does not write the supplied `.ppnv`.
+
+**Inferred.** The U3 envelope used 65 bytes, a 12-byte leaf and a 30-byte
+Content-Disposition value. For this 13-byte leaf, a conforming 31-byte
+WSP value uses a length quote and uintvar, adding another byte. Predict
+67 bytes of multipart envelope and 309,037 entity bytes. With U3's 95-byte
+WSP prefix, predict 309,132 WSP bytes and 116 bytes of headroom below
+309,248 (211 before WSP overhead). Actual native U4 encoding is **Unknown**.
+The ceiling applies to the WSP PDU. [U3 wire observations](speed-ledger.md#native-u3-full-jar-delivery)
+
+| Max WSP payload per segment | Receiver ceiling, group size 3 | Segments for predicted PDU | Verdict |
+| --- | ---: | ---: | --- |
+| 1,000 bytes | 256,000 bytes | 310 | Inferred, exceeds PSN space. |
+| 1,200 bytes | 307,200 bytes | 258 | Confirmed, synthetic ceiling and restart pass. Predicted size exceeds PSN space. |
+| 1,450 bytes | 309,248 bytes | 214 | Confirmed, synthetic predicted-size transfer and restart pass. |
+
+**Confirmed.** In `parse_datagram` and `Receiver.receive_segment` the PSN
+is one byte, begins at implicit PSN 0 and advances without rollover.
+`Receiver.connect` selects the smaller Server SDU offer. The offline
+specification section is **Unknown**. **Inferred.** At a uniform 1,401-byte
+payload, expect 221 segments. With U3's separate prefix and alternating
+1,401/1,401/1,313-byte payload pattern, expect approximately 227.
+
+## Stages and timeouts
+
+- **Prepare.** Leave the Java screen using native keypad input if necessary.
+  Import missing XHTML with the existing typed file-transfer bridge, open
+  WAP and load the local hub. Run the U2 native GET check and reload F2.
+  The verified Connect and initialized session are saved with `u4-ready.ppst`.
+  If native Home or WAP remains unavailable, inspect the preparation frames.
+- **Small.** Restore the prepared pair, type `file:/UD/HTML/F0.XHTML` and
+  submit. U4-1 records the Connect and state 2 from preparation. U4-2 stops
+  once at the POST handoff and resumes with a fresh receiver from that pair.
+  It checks the staged body and native reply paint.
+- **Full.** Restore the prepared pair independently, type
+  `file:/UD/JAVA/MetalGear.JAR` and submit. Compare wire bytes against the
+  measured staged entity and compare the attachment against the offline
+  guest SHA-256. The transfer trace records per-segment payloads, PSNs, ACKs
+  and observed retransmissions. The native body-reader and Java installer
+  probes are unmeasured and are left off. Staging failure keeps the frame and
+  any observed loader return in the receipt.
+
+| Timer or interval | Default | Meaning | Flag |
+| --- | --- | --- | --- |
+| Prepare wall cap | 24 h | Shared by import, startup, native GET and F2 paint across attempts. | `--prepare-seconds` |
+| Small wall cap | 24 h | Shared by native input, session and transfer, including the deliberate resume. | `--small-seconds` |
+| Full wall cap | 24 h | Shared by staging, session, transfer and reply paint across attempts. | `--full-seconds` |
+| Driver sub-observations | Stage remainder | Native key, screen, body and request waits use the enclosing wall cap. | Stage flag |
+| Transfer stall | 2 h | No body growth and no datagram in either direction after handoff. Deferred Select resets the timer. Zero disables it. | `--stall-seconds` |
+| Receiver idle expiry | 4 h | Separate transaction, active SAR and session inactivity checks use the same setting. ACKs follow group completion. | `--receiver-inactivity-seconds` |
+| Receiver or UDP adapter idle exit | Unlimited | Nonblocking loopback; no wall wait for the next datagram. | Stage cap |
+| Handset retry and abort | Native emulated time | Firmware timers remain unchanged. | Firmware controlled |
+| Checkpoint interval and rotation | 1,200 s; 3 pairs | Attempt a save at a safe boundary. This is a save trigger. | `--checkpoint-seconds`, `--keep-checkpoints` |
+| Progress interval | 60 s | Publish status. | `--progress-seconds` |
+| Python selection probe | 8 s per probe | Host interpreter version/import probe. The batch wrapper has no sleep or timeout command. | `OGYGIA_PYTHON` selects a candidate |
+| Managed WDP polling | Emulator epochs | Adapter callback/poll cadence. The interactive menu's three-second gateway probe is outside U4. | Firmware and adapter controlled |
+
+**Confirmed.** The ledger's U2 smoke took 1,035.143 s from a loaded F2
+checkpoint. U3 took 9,139.523 s for 443,810 epochs (about 48.6 epochs/s over
+the run), including group gaps of 457.531 to 886.179 s. The measured stock
+typed-bridge JPEG run spent 572 s on 11,358 NOR operations. **Unknown.**
+The time to prepare this saved Java screen, import the three specific
+XHTML files, or send a U4 group. [Speed ledger](speed-ledger.md#l3-u4-host-audit-and-resume)
+
+## Read the result
+
+| Outcome | Action |
+| --- | --- |
+| `DELIVERED` | Paste `summary.txt` whole. It includes all three SHA-256 comparisons and reply paint. |
+| `DELIVERED_WITH_DIFFERENCES` | Paste the listed differences and summary. Preserve the receiver output and trace. |
+| `STAGING_FAILED` | Paste the summary, screen text and any loader return from the receipt before trying another input. |
+| `NOT_DELIVERED` | Paste the stage, received bytes and stop reason. Preserve `diagnosis.json` and the final checkpoint. |
+| `INCONCLUSIVE` | Paste the cap and last status. Use the recorded resume command if continuing. |
+
+Keep the raw JAR, input states, NOR, receiver parts and full datagram dumps
+local. The plain ASCII `summary.txt` is meant for forwarding.

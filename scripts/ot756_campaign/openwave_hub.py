@@ -1,6 +1,7 @@
 """Queue one local harness URL through the stock Openwave request path."""
 
 from unicorn import UC_HOOK_CODE
+from itertools import count
 
 from audit_ot756_openwave_link import BROWSER_GUI_PUMP
 from audit_ot756_provider_receive import TimeLimit
@@ -42,7 +43,7 @@ def request_hub(session):
         uc.emu_stop()
 
     def advance_until(token, stage, epochs, *, wake_gui=False):
-        for _ in range(epochs):
+        for _ in count() if epochs is None else range(epochs):
             result = session.run_epoch(stage)
             if result is token:
                 return True
@@ -58,7 +59,8 @@ def request_hub(session):
         cpu.set_reg(13, sp)
         cpu.set_reg(14, stop | 1)
         cpu.branch(address | 1)
-        if not advance_until(returned, f"Openwave local call {address:08X}", 16384):
+        if not advance_until(returned, f"Openwave local call {address:08X}",
+                             None if getattr(session, "wall_only", False) else 16384):
             raise TimeLimit(f"Openwave local call {address:08X} did not return")
         return cpu.reg(0)
 
@@ -72,7 +74,8 @@ def request_hub(session):
                 session.contact_events.clear()
                 machine.board.keypad.set_host_key("up", True)
                 session.row["hub_gui_wake_key"] = "up"
-                if not advance_until(arrived, stage, 8192, wake_gui=True):
+                if not advance_until(arrived, stage, None if getattr(session, "wall_only", False) else 8192,
+                                     wake_gui=True):
                     raise TimeLimit(stage)
         finally:
             if session.row.get("hub_gui_wake_key"):

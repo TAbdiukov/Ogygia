@@ -998,3 +998,33 @@ profile for any checkpoint recovery.
 ```cmd
 .\scripts\ot756_campaign\run_u3_l3.bat run
 ```
+
+## L3 U4 host audit and resume
+
+**Confirmed.** Offline reconstruction from slot 2 and stock firmware
+identified a 308,970-byte `/UD/JAVA/MetalGear.JAR` matching the host hash.
+The save contains the committed NOR, so its external NVRAM export is
+optional for the run. Normalized state and NOR-sector SHA-256 values in
+all three retained Task T/U/V4 flag-off archives matched the ledger
+[hash procedure](#l3-task-u-flag-off-control). No emulator epochs were
+run for this check and no emulator cap fired.
+
+**Inferred.** With a WSP length quote for the longer attachment name,
+U4 needs 309,037 multipart bytes and about 309,132 WSP bytes. The
+default 309,248-byte WSP Server SDU leaves 116 bytes of headroom. Exact
+native U4 timings, envelope and delivery are **Unknown**.
+[Capacity and timing](u4-runbook.md#stages-and-timeouts)
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat audit
+.\scripts\ot756_campaign\run_u4_l3.bat preflight
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake
+$d = 'out\u4\<timestamp>'
+.\scripts\ot756_campaign\run_u4_l3.bat resume --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat resume --directory $d --full-seconds 172800
+```
+
+For native pauses, use the exact resume command in the campaign's
+`RESUME.txt`. A transport checkpoint includes the guest, receiver and
+epoch, with a hash of committed NOR. Preparation and transfer outputs
+remain under the per-run directory. [What to paste](u4-runbook.md#read-the-result)
