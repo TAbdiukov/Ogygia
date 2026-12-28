@@ -40,6 +40,20 @@ method keys. It expands compact signatures using the argument count, type
 codes, array dimensions and class keys used by the original descriptor
 routine at `0x02F24EF8`. [Native copy descriptor evidence](reset-evidence.md#additional-native-low-code-copy-observed-in-later-continuation)
 
+## List bytecode bodies
+
+```powershell
+python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes
+python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes java.lang.System
+python scripts/inspect_ot756_jblend.py $env:OT756_FIRMWARE --list-bytecodes java.lang.System getProperty --show-bytes
+```
+
+The full listing has 3,099 rows, one per preloaded method with a JBlend
+bytecode body. The tab-separated columns give the class, method, JVM
+descriptor, guest address and byte length. Add `--show-bytes` for the original
+body in hex, including any operands. The class and method filters accept the
+same names as a named lookup. A filter with zero matches exits with status 1.
+
 ## Interned names
 
 The firmware stores `java/lang` and `System` in separate interned entries.
