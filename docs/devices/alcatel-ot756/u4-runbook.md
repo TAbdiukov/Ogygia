@@ -3,7 +3,7 @@
 ## Start and resume
 
 From the repository in PowerShell, place the supplied files under git-ignored
-`gems\ot756-wap-upload-jar-308970-bytes-u4\`.
+`fixtures\ot756-wap-upload-jar-308970-bytes-u4\`.
 Set `OT756_FIRMWARE` if stock TH42V-3EALRU1 is outside
 `C:\firmware\ot756.bin`. Use `--state` to select the original checkpoint
 directly. `--nvram` verifies and copies the optional export. The host JAR and

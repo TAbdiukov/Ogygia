@@ -17,7 +17,7 @@ candidates, zero UTF-16LE username-token candidates, zero UTF-8 and four
 UTF-16LE absolute-path candidates. Zero username candidates occurred within
 those path candidates. **Unknown.** Whether the binary candidates represent
 personal information. The state stays in git-ignored
-`gems/ot756-wap-upload-jar-308970-bytes-u4/` or can be supplied
+`fixtures/ot756-wap-upload-jar-308970-bytes-u4/` or can be supplied
 with `--state`. The archive, NVRAM and raw state were all kept out
 of Git. Repository visibility was **Confirmed** private via the GitHub API.
 [Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md)
