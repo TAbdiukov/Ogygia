@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import socket
+from types import SimpleNamespace
 
 import pytest
 
@@ -150,6 +151,39 @@ def test_stall_and_disabled_stall():
     now += 7200
     assert stall.expired(1, 2, 3)
     assert not disabled.expired(1, 2, 3)
+
+
+@pytest.mark.parametrize(('queue', 'reclaim', 'pending', 'idle'), [
+    (0, 0, None, True), (0, 5, None, True), (0, 6, None, True),
+    (0, 3, None, False), (1, 5, None, False), (0, 6, object(), False),
+])
+def test_fixture_import_uses_native_reclaim_idle_states(monkeypatch, queue, reclaim, pending, idle):
+    from ot756_campaign import settle_and_compare
+
+    machine = SimpleNamespace(flash=SimpleNamespace(pending=pending))
+    monkeypatch.setattr(settle_and_compare, 'queue_state', lambda _machine: (queue, reclaim))
+    assert u4.storage_idle(machine) is idle
+
+
+@pytest.mark.parametrize(('identifier', 'active_index', 'home'), [
+    (28, 4, True), (556, 4, False), (28, 12, False),
+])
+def test_u4_identifies_home_from_the_native_active_header(identifier, active_index, home):
+    from ot756.text_targets import ACTIVE_COUNT, ACTIVE_IDS, ROOTS
+
+    values = {0x032A6959: b'\x0c', ACTIVE_COUNT: b'\x02',
+              ACTIVE_IDS + 1: bytes((active_index,)), 0x03200002: identifier.to_bytes(2, 'little')}
+
+    def read(address, size):
+        data = values[address]
+        assert len(data) == size
+        return data
+
+    def u32(address):
+        assert address == ROOTS + 24 * active_index + 4
+        return 0x03200002
+
+    assert u4.home_on_native_stack(SimpleNamespace(read=read, u32=u32)) is home
 
 
 def test_manifest_match_mismatch_and_missing(tmp_path):

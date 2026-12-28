@@ -27,8 +27,8 @@ $d = 'out\u4\my-run'
 
 Keep the run console open. The terminal receiver shares its process and binds
 only to `127.0.0.1:9201`. Close any independent listener on that port before
-running. Each progress line also updates `status.json`. QuickEdit is disabled
-during execution and restored on exit. `--keep-awake` requests system wakefulness
+running. Each progress line also updates `status.json`. Console selection and
+copying follow your terminal's settings. `--keep-awake` requests system wakefulness
 for the process. Every subcommand accepts `--dry-run`.
 
 Press Ctrl-C once and wait for the checkpoint and resume command. Paste the
@@ -87,7 +87,18 @@ payload, expect 221 segments. With U3's separate prefix and alternating
   Import missing XHTML with the existing typed file-transfer bridge, open
   WAP and load the local hub. Run the U2 native GET check and reload F2.
   The verified Connect and initialized session are saved with `u4-ready.ppst`.
+  Progress shows the native view identifier, pending storage queue, reclaim
+  state and NOR status separately. The runner can resume from
+  `pre-import-home.ppst` after a stop during this preparation wait.
   If native Home or WAP remains unavailable, inspect the preparation frames.
+
+  **Confirmed.** The first U4 attempt showed native Home after dismissing
+  “Application downloaded!” but was still waiting on its combined Home and
+  storage test at 840 s. The old test required reclaim state 5.
+  The ROM's flush-status query at `0x03B35174` treats states 0, 5 and 6 as
+  idle for reclaim. **Unknown.** The reclaim value at the end of that first
+  attempt was unrecorded. The runner uses the ROM's three idle values and
+  still requires an empty native storage queue and no pending NOR operation.
 - **Small.** Restore the prepared pair, type `file:/UD/HTML/F0.XHTML` and
   submit. U4-1 records the Connect and state 2 from preparation. U4-2 stops
   once at the POST handoff and resumes with a fresh receiver from that pair.

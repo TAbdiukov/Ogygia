@@ -2,7 +2,6 @@
 
 import argparse
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-import ctypes
 from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
@@ -198,29 +197,6 @@ def preflight(root, paths, manifest, files):
     return source, runtime
 
 
-@contextmanager
-def normal_console():
-    if os.name != 'nt':
-        yield
-        return
-    from ctypes import wintypes
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.GetStdHandle.argtypes = (wintypes.DWORD,)
-    kernel.GetStdHandle.restype = wintypes.HANDLE
-    kernel.GetConsoleMode.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
-    kernel.SetConsoleMode.argtypes = (wintypes.HANDLE, wintypes.DWORD)
-    handle = kernel.GetStdHandle(-10)
-    previous = wintypes.DWORD()
-    changed = kernel.GetConsoleMode(handle, ctypes.byref(previous))
-    if changed and not kernel.SetConsoleMode(handle, (previous.value | 0x80) & ~0x40):
-        raise OSError(ctypes.get_last_error(), 'Could not disable console QuickEdit')
-    try:
-        yield
-    finally:
-        if changed:
-            kernel.SetConsoleMode(handle, previous.value)
-
-
 def normalize_seed(work, firmware, source, runtime):
     from phoneemu.savestates import load_state, save_state
     from ot756.machine import OT756Machine
@@ -370,11 +346,50 @@ def summarize(root, plan, statuses):
     return result
 
 
+def home_on_native_stack(machine):
+    """The native active GUI header identifies Home even between binding updates."""
+    from audit_ot756_openwave_wap import HOME
+    from ot756.text_targets import ACTIVE_COUNT, ACTIVE_IDS, ROOTS
+
+    read = machine.read
+    if read(0x032A6959, 1) != b'\x0c':
+        return False
+    count = read(ACTIVE_COUNT, 1)[0]
+    if not 1 <= count <= 12:
+        return False
+    index = read(ACTIVE_IDS + count - 1, 1)[0]
+    if index >= 12:
+        return False
+    header = machine.u32(ROOTS + 24 * index + 4)
+    return (header % 2 == 0 and 0x03000000 <= header < 0x033CEB80
+            and read(header, 2) == HOME.to_bytes(2, 'little'))
+
+
+def storage_state(machine):
+    from ot756_campaign.settle_and_compare import queue_state
+
+    queue, reclaim = queue_state(machine)
+    return dict(queue=queue, reclaim=reclaim, nor_pending=machine.flash.pending is not None)
+
+
+def storage_idle(machine):
+    state = storage_state(machine)
+    # Native flush query 0x03B35174 treats all three reclaim states as idle.
+    return state['queue'] == 0 and state['reclaim'] in (0, 5, 6) and not state['nor_pending']
+
+
 def forms_class():
+    from audit_ot756_openwave_wap import HOME
     from ot756_campaign.openwave_forms import FormRun
 
     class U4Form(FormRun):
         wall_only = True
+
+        def view_id(self):
+            bound = super().view_id()
+            if bound is None and home_on_native_stack(self.m):
+                return HOME
+            return bound
 
         def start_wap(self):
             self.row['wap_start_utc'] = u3.utc()
@@ -391,7 +406,9 @@ def fixture_preparation(root, directories, plan, source, runtime):
     from ot756_campaign import openwave_forms as forms
     from ot756_campaign.epoch_policy import select_epoch_policy
     from audit_ot756_openwave_wap import HOME, MAIN_MENU
-    from ot756_campaign.settle_and_compare import queue_state
+    from ot756.file_transfer import NativeFileTransfer
+    from phoneemu.errors import Trap
+    from phoneemu.savestates import save_state
 
     firmware = Path(plan['firmware'])
     work = root / 'work'
@@ -405,6 +422,11 @@ def fixture_preparation(root, directories, plan, source, runtime):
     started = monotonic()
     form = forms_class()
 
+    class U4DocumentTransfer(NativeFileTransfer):
+        # The preparation wall budget owns waits for native work. The bridge
+        # still validates the receive frame, stack, NOR completion and readback.
+        MAX_WAIT = MAX_CALL = MAX_CREATE = MAX_FLUSH = float('inf')
+
     class PreparationBudget(forms.Budget):
         def check_limit(self, phase, _now):
             if monotonic() - started + carried >= plan['prepare_seconds']:
@@ -412,13 +434,17 @@ def fixture_preparation(root, directories, plan, source, runtime):
 
         def check(self, phase, machine, checkpoint=None, detail=None):
             if monotonic() - self.heartbeat >= plan['progress_seconds']:
+                context = detail() if detail else {}
+                storage = storage_state(machine)
                 progress = dict(stage=phase, campaign_stage='prepare', elapsed_wall=monotonic()-started+carried,
                                 epoch=machine.quanta, datagrams_out=0, datagrams_in=0, received_bytes=0,
                                 expected_bytes=0, groups_acknowledged=0, retransmissions=0,
-                                last_transaction_id=None, wsp_state=machine.read(0x0331AB80, 1)[0])
+                                last_transaction_id=None, wsp_state=machine.read(0x0331AB80, 1)[0],
+                                native_view=context.get('view'), **storage)
                 u3.write_json(root / 'status.json', progress)
                 print(f"{phase} | {progress['elapsed_wall']:.0f}s | epoch {machine.quanta} | "
-                      f"UDP 0/0 | body 0 | ACKs 0 | retries 0 | TID - | WSP {progress['wsp_state']}", flush=True)
+                      f"view {progress['native_view']} | queue {storage['queue']} | reclaim {storage['reclaim']} | "
+                      f"NOR pending {storage['nor_pending']} | UDP 0/0 | WSP {progress['wsp_state']}", flush=True)
                 self.heartbeat = monotonic()
             if checkpoint and monotonic() >= self.next_save:
                 checkpoint()
@@ -436,29 +462,52 @@ def fixture_preparation(root, directories, plan, source, runtime):
     budget = PreparationBudget(None, 'U4 fixture preparation', plan['prepare_seconds'])
     budget.next_save = started + plan['checkpoint_seconds']
     seed = normalize_seed(work, firmware, source, runtime)
+    home = stage / 'pre-import-home.ppst'
+    home_receipt = home.with_suffix('.nvram.json')
+    if home.is_file() and home_receipt.is_file():
+        if u3.digest(home) == u3.read_json(home_receipt).get('guest_sha256'):
+            seed = home
     _, scheduler = select_epoch_policy(runtime, 'runtime-default')
     fixture_hashes = {name: u3.digest(FIXTURES / name) for name in FIXTURE_NAMES}
 
     def before_import(session):
         machine = session.m
-        if queue_state(machine) == (0, 5) and not machine.flash.pending and session.view_id() == HOME:
-            return
-        session.capture('before-leaving-application')
-        view = session.wait('initial native view', session.bound_view_except, sample=16)
-        if view not in (HOME, MAIN_MENU):
-            session.press('deny')
-            # A bounded fallback allows a press on Java/menu surfaces where Deny has no action.
-            for _ in range(128):
-                session.step('let End dispatch')
-            if session.view_id() not in (HOME, MAIN_MENU):
-                session.press('back')
+
+        def save_home():
+            if session.view_id() != HOME:
+                return
+            temp = home.with_suffix('.tmp.ppst')
+            try:
+                save_state(machine, temp)
+            except (ValueError, Trap):
+                return  # The next call can try at a complete native boundary.
+            meta = dict(guest_sha256=u3.digest(temp), nvram_sha256=paired_nor(firmware, temp))
+            temp.replace(home)
+            u3.write_json(home_receipt, meta)
+
+        session.hub_checkpoint = save_home
         try:
+            if session.view_id() != HOME:
+                session.capture('before-leaving-application')
+                view = session.wait('initial native view', session.bound_view_except, sample=16)
+                if view not in (HOME, MAIN_MENU):
+                    session.press('deny')
+                    # Give the firmware time to dispatch End before sending Back.
+                    for _ in range(128):
+                        session.step('let End dispatch')
+                    if session.view_id() not in (HOME, MAIN_MENU):
+                        session.press('back')
             if session.view_id() == MAIN_MENU:
                 session.press('back')
-            session.wait('native Home and idle receive queue',
-                         lambda: session.view_id() == HOME and queue_state(machine) == (0, 5)
-                         and machine.flash.pending is None, sample=16)
+            session.wait('native Home', lambda: session.view_id() == HOME, sample=16)
+            save_home()
+            print('Native Home reached | storage:', json.dumps(storage_state(machine), sort_keys=True), flush=True)
+            session.wait('idle native storage for XHTML import', lambda: storage_idle(machine), sample=16)
+        except (KeyboardInterrupt, forms.BudgetLimit):
+            save_home()
+            raise
         finally:
+            session.hub_checkpoint = None
             session.capture('home-before-import')
 
     def record_snapshot(path):
@@ -467,7 +516,8 @@ def fixture_preparation(root, directories, plan, source, runtime):
     args = SimpleNamespace(out=stage, firmware=firmware, checkpoint=seed)
     try:
         result = forms.prepare(args, runtime, scheduler, firmware.read_bytes(), fixture_hashes, budget,
-                               session_factory=form, before_import=before_import, snapshot_notice=record_snapshot)
+                               session_factory=form, before_import=before_import, snapshot_notice=record_snapshot,
+                               storage_idle=storage_idle, transfer_factory=U4DocumentTransfer)
     except KeyboardInterrupt:
         print('Resume:', resume_command(root), flush=True)
         raise
@@ -874,7 +924,7 @@ def main(argv=None):
                     u3.write_json(work / 'profile.json', dict(profile=runtime.snapshot()))
                 verify(work / 'slot2.ppst', manifest['files']['state'])
                 u3.write_json(plan_path, plan)
-                with normal_console(), u3.keep_awake(plan['keep_awake']):
+                with u3.keep_awake(plan['keep_awake']):
                     return run_stages(root, plan, manifest, source, runtime)
     except (ValueError, OSError, ImportError, subprocess.CalledProcessError) as error:
         print(f'Error: {error}', file=sys.stderr)

@@ -834,14 +834,19 @@ def import_state(machine, transfer, directory, receipt, active, completed=None, 
     receipt.update(updated)
 
 
-def import_fixtures(machine, work, directory, manifest, receipt, budget, *, snapshot_notice=None):
+def import_fixtures(machine, work, directory, manifest, receipt, budget, *,
+                    snapshot_notice=None, storage_idle=None, transfer_factory=file_transfer.NativeFileTransfer):
     imported = {item["path"] for item in receipt["imports"]}
     inputs = [name for name in manifest if ROOT + name not in imported]
     if not inputs:
         return
-    if not receipt.get("active") and (queue_state(machine) != (0, 5) or machine.flash.pending):
-        raise ValueError("Start with a settled Home checkpoint with queue 0 and reclaim state 5")
-    transfer = file_transfer.NativeFileTransfer(machine)
+    if not receipt.get("active"):
+        if storage_idle is None:
+            if queue_state(machine) != (0, 5) or machine.flash.pending:
+                raise ValueError("Start with a settled Home checkpoint with queue 0 and reclaim state 5")
+        elif not storage_idle(machine):
+            raise ValueError("Native storage was busy when the fixture import was queued")
+    transfer = transfer_factory(machine)
     def checkpoint(active, completed=None):
         import_state(machine, transfer, directory, receipt, active, completed, snapshot_notice=snapshot_notice)
 
@@ -906,7 +911,8 @@ def save_hub_checkpoint(machine, directory, journal_path, receipt, stage, hub, *
 
 
 def prepare(args, profile, work, firmware_bytes, manifest, budget, *, session_factory=FormRun,
-            before_import=None, snapshot_notice=None):
+            before_import=None, snapshot_notice=None, storage_idle=None,
+            transfer_factory=file_transfer.NativeFileTransfer):
     directory = args.out
     journal_path = directory / "preparation.json"
     receipt = read_object(journal_path, dict(status="PREPARING", imports=[]))
@@ -963,7 +969,8 @@ def prepare(args, profile, work, firmware_bytes, manifest, budget, *, session_fa
                     and len(receipt["imports"]) < len(manifest)):
                 session = session_factory(machine, work, directory, hub, HUB, budget)
                 before_import(session)
-            import_fixtures(machine, work, directory, manifest, receipt, budget, snapshot_notice=snapshot_notice)
+            import_fixtures(machine, work, directory, manifest, receipt, budget, snapshot_notice=snapshot_notice,
+                            storage_idle=storage_idle, transfer_factory=transfer_factory)
             baseline = machine.flash.completed_operations
             previous_ops = hub.get("nor_operations", 0)
             receipt["hub_route"] = "native local request"

@@ -1028,3 +1028,19 @@ For native pauses, use the exact resume command in the campaign's
 `RESUME.txt`. A transport checkpoint includes the guest, receiver and
 epoch, with a hash of committed NOR. Preparation and transfer outputs
 remain under the per-run directory. [What to paste](u4-runbook.md#read-the-result)
+
+### U4 preparation stopped at Home
+
+**Confirmed.** The user-run attempt `out/u4/20261228-194509-231956` last
+reported epoch 199,964 at 840 s. Its capture after Ctrl-C showed Home, its
+journal recorded zero completed XHTML imports, and there were zero WDP
+datagrams. Ctrl-C stopped the attempt before a cap fired. The stopped run
+had no preparation checkpoint beyond the stock-timing seed.
+
+**Confirmed.** The native flush query at `0x03B35174` accepts reclaim
+states 0, 5 and 6 as idle for reclaim. The runner used only 5 in its
+first attempt. **Unknown.** The live reclaim state when the user stopped
+the run. The updated runner reports the native view, queue, reclaim and
+pending NOR state independently. Start a fresh campaign with the same
+`all` command to use the updated preparation path.
+[Runbook](u4-runbook.md#start-and-resume)
