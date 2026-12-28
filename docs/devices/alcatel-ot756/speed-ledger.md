@@ -902,3 +902,55 @@ observed in this single-datagram POST.
 mid-transfer resume remain unverified. The smoke validated resume at
 handoff. Repeat it with `.\scripts\ot756_campaign\run_u3_l3.bat smoke`.
 [U3 runbook](u3-runbook.md#start-the-campaign)
+
+### Native U3 stall at the third group ACK
+
+**Confirmed.** Both attempts used the retained F2 form at epoch 428,671
+and stock L3 timing.
+
+| Run directory under `out/u3` | End epoch | Wall time | Stop | Entity received |
+| --- | ---: | ---: | --- | ---: |
+| `20261228-101252-668599` | 518,147 | 1,948.419 s | Ctrl-C | 8,230 bytes |
+| `20261228-105149-258935` | 586,340 | 3,471.763 s | 30-minute inactivity cap | 8,230 bytes |
+
+**Confirmed.** In the second run the receiver sent ACK 6 and the host
+queued it at epoch 476,498. The firmware pulled it at epoch 504,789 and
+sent PSNs 7–9 at epochs 504,833–504,843. The receiver's 120-second
+transaction lifetime had expired in the roughly 554-second interval.
+The cap waited 30 minutes after those last datagrams. Neither run hit
+its total wall budget.
+
+**Confirmed on the host.** Under the revised idle policy, replay of the
+captured request and delay retained all the earlier segments, ACKed PSN
+9, and accepted 12,345 bytes. A separate fake-clock test covered a full
+109,046-byte synthetic body over successive delayed groups. The later
+stall archives lack the expired transaction. The paired archive
+`pair-0001-000000476345` from the second run predates the POST packets.
+[Receiver timeout diagnosis](bearer-adapter-results.md#u3-sar-transaction-expiry)
+
+### Native U3 receiver timeout validation
+
+**Confirmed.** The validation tested whether the revised receiver would
+retain the incomplete POST across the delayed ACK and accept PSNs 7–9.
+Commit `f813d0dfce3ede7675a863b90edb6ba7d56e448e` restored a copy of
+`pair-0001-000000476345` in
+`C:/tmp/ot756-u3-sar-idle-check-f813d0df` using L3 stock timing. It
+paused on the configured 850-second wall cap at epoch 521,633.
+The runner measured 850.498 seconds and zero NOR operations.
+
+**Confirmed.** The receiver ACKed PSNs 0, 3, 6, 9 and 12 with zero POST
+retries. The resumed trace carried 16,460 entity bytes that matched
+the original staged entity prefix byte for byte. In the final saved pair
+`pair-0002-000000521633`, both archive hashes matched the manifest.
+The receiver snapshot retained the partial POST with next PSN 13, and
+the adapter snapshot retained the pending ACK 12 (`98 83 bd 19 0c`).
+The validation stopped on its wall cap. Full entity delivery remains
+**Unknown**.
+
+The isolated validation directory contains the exact 12-hour continuation
+launcher. It selects the checkout at the recorded commit and reuses the
+verified pair.
+
+```cmd
+C:\tmp\ot756-u3-sar-idle-check-f813d0df\resume-12h.bat
+```

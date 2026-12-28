@@ -126,7 +126,7 @@ stopped the run with zero NOR operations.
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
 | U2. Small POST | Delivered | Confirmed | WTP TID `0x03BD`, exact 828-byte multipart entity, exact 783-byte `F0.XHTML` part, and native paint of the fixed XHTML reply. | [Live rerun from F2/loaded.ppst](speed-ledger.md#rerun-u2-from-the-loaded-form) |
-| U3. Full body | Partial body | Confirmed | Native WTP reached 8,230 bytes before the receiver expired the unfinished SAR transaction. Full delivery remains **Unknown**. | [U3 stall evidence](#u3-sar-transaction-expiry) |
+| U3. Full body | Partial body | Confirmed | Native WTP advanced to 16,460 bytes after the receiver timeout change. Full delivery remains **Unknown**. | [U3 stall and bounded validation](#u3-sar-transaction-expiry) |
 
 **Confirmed in the Windows smoke.** The runner restored the native
 handoff checkpoint and paired receiver state, then completed the F0
@@ -176,12 +176,17 @@ parsed the expected reply and painted `Upload received` and
 
 ## U3 SAR transaction expiry
 
-**Confirmed.** Both native U3 attempts reached 8,230 of 109,046 multipart
+**Confirmed.** Both initial U3 attempts reached 8,230 of 109,046 multipart
 bytes. In the 12-hour attempt the receiver ACKed PSN 6 at 11:10:26.729
 local time. PSN 7 arrived at 11:19:40.692, about 554 seconds later. The
 receiver expired the unfinished transaction after 120 seconds and dropped
 PSNs 7–9 for TID `0x03BD`. The browser remained in WSP state 2 and the
 runner reached its inactivity stop.
+
+**Confirmed.** The host trace recorded ACK 6 at epoch 476,498. The guest
+did not pull it at `0x03E7BB6C` until epoch 504,789, when the WTP refill
+at `0x03F60D80` took the offset `0x2026` (8,230). The guest sent PSN 7
+at epoch 504,833, 44 epochs after that refill entry.
 
 **Confirmed on the host.** The receiver now gives unfinished SAR
 transactions a separate inactivity limit and retains their WSP session
@@ -190,10 +195,18 @@ inactivity cap for that limit. Replaying the captured gap produced ACK
 for PSN 9 and raised accepted entity bytes to 12,345. A synthetic
 109,046-byte transfer with repeated 554-second gaps preserved the full
 entity and part byte for byte. Completed transactions use a 120-second
-cache lifetime.
+idle lifetime.
 
-**Unknown.** The guest-side cause of the long interval before PSN 7 and
-full native JAR delivery.
+**Confirmed in native L3.** A bounded rerun from the pre-POST checkpoint
+received PSNs 7–9 and sent ACK 9 at epoch 504,845, then received PSNs
+10–12 and sent ACK 12 at epoch 504,902. The receiver reached 16,460
+entity bytes with five group ACKs and zero retries. A later checkpoint at
+epoch 508,785 retained both the receiver's reassembly and the pending
+ACK 12.
+[Caps, checkpoint and resume command](speed-ledger.md#native-u3-receiver-timeout-validation)
+
+**Unknown.** The native scheduler event that made the queued ACK
+available to the guest after that interval and full native JAR delivery.
 
 ## Validation
 
