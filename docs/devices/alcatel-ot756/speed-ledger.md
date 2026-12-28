@@ -1121,3 +1121,22 @@ attachment size between the delivered factory JAR and this failed case.
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --prepared-from "out\u4\20261228-221557-980387"
 ```
+
+### U4 full retry with additional browser memory
+
+**Confirmed (host-only).** The prepared guest at epoch 195,638 has the
+original auxiliary-to-main allocator chain and a verified receiver pair.
+The opt-in retry appends a 1 MiB virtual region at `0x04000000`. It uses
+the ROM's free-block and region-link format from `0x03ECBA90` and
+`0x03ECB5C8`. The free block is 1,048,572 bytes after its end marker.
+The stock region headers and handle table stay at their native addresses.
+The runner preserves the native file read, multipart serializer, and WSP
+sender. It records the extra mapping in subsequent full-stage checkpoints.
+The host check restored the actual prepared pair's guest, applied the arena
+to a disposable copy, saved and restored the expanded profile. Epoch 195,638
+and the original checkpoint hash held throughout, with guest execution
+disabled. **Unknown.** Native delivery and timing with the extra memory.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --extra-openwave-heap --prepared-from "out\u4\20261228-221557-980387"
+```

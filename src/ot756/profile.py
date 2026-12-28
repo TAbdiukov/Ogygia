@@ -33,6 +33,7 @@ class OT756Profile:
     virtual_epoch_policy: str = 'legacy-yields'
     fast_nor: bool = False
     large_java_heap: bool = False
+    large_openwave_heap: bool = False
 
     def __post_init__(self):
         from .time_grid import corrected
@@ -41,6 +42,8 @@ class OT756Profile:
             raise ValueError('OT756 fast_nor must be an exact boolean')
         if type(self.large_java_heap) is not bool:
             raise ValueError('OT756 large_java_heap must be an exact boolean')
+        if type(self.large_openwave_heap) is not bool:
+            raise ValueError('OT756 large_openwave_heap must be an exact boolean')
         if (type(self.virtual_epoch_policy) is not str
                 or self.virtual_epoch_policy not in ('legacy-yields', 'instruction-budget')):
             raise ValueError('OT756 epoch policy requires legacy-yields or instruction-budget')
@@ -109,6 +112,8 @@ class OT756Profile:
             del result['fast_nor']  # Preserve the existing stock save-state identity.
         if not self.large_java_heap:
             del result['large_java_heap']
+        if not self.large_openwave_heap:
+            del result['large_openwave_heap']
         # This omitted default preserves every existing legacy identity exactly.
         # A corrected grid is explicit and cannot retime a loaded legacy state.
         if self.virtual_frame_timebase == 'legacy1024':

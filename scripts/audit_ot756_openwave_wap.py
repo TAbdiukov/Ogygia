@@ -19,6 +19,7 @@ from audit_ot756_provider_receive import TCB_CURRENT, TimeLimit, digest
 from ot756.boot_progress import HOME_INITIALIZERS
 from ot756.firmware import validate_image
 from ot756.input import KEY_LOGICAL_CODES
+from ot756.openwave_heap import owns_span as openwave_arena_span
 from ot756.state import dispose
 from ot756.text_input import NativeTextInput
 from ot756.text_targets import (
@@ -242,8 +243,9 @@ class WapNavigation(Navigation):
             self.m.uc.hook_add(UC_HOOK_CODE, self.observe_ui, begin=site, end=site)
 
     def ram(self, address, size):
-        if any(lo <= address < address + size <= hi
-               for lo, hi in ((0x1000, 0x60000), (0x03000000, 0x033CEBB8))):
+        ordinary = any(lo <= address < address + size <= hi
+                       for lo, hi in ((0x1000, 0x60000), (0x03000000, 0x033CEBB8)))
+        if ordinary or openwave_arena_span(self.m, address, size):
             return self.m.read(address, size)
         return b""
 
@@ -550,11 +552,14 @@ class WapNavigation(Navigation):
             return None
         pointer = self.word(handle)
         header = self.ram(pointer - 12, 12)
-        if not header or pointer % 4 or not heap + 0x780C <= pointer < heap + size - 4:
+        if not header or pointer % 4:
             return None
         flags, owner, capacity = unpack("<3I", header)
+        extent = (capacity + 15) & ~3
+        stock = (heap + 0x780C <= pointer < heap + size - 4
+                 and pointer - 12 + extent <= heap + size - 4)
         if (flags & 3 != 1 or not flags >> 16 or owner != handle or capacity < minimum
-                or pointer - 12 + ((capacity + 15) & ~3) > heap + size - 4):
+                or not (stock or openwave_arena_span(self.m, pointer - 12, extent))):
             return None
         return pointer, capacity
 

@@ -164,6 +164,8 @@ def before_save(machine):
     at_before_save(machine)
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
+    from .openwave_heap import validate as validate_openwave_heap
+    validate_openwave_heap(machine)
     _sound_live_state(machine,payloads=True)
     if getattr(machine,'_legacy_camera_video_restore',False) is not False:
         raise ValueError('OT756 cannot save an unfinished camera video-policy adoption')
@@ -3452,6 +3454,8 @@ def new_object(cls, machine):
 def after_load(machine):
     from .java_heap import validate_cache
     validate_cache(machine)
+    from .openwave_heap import validate as validate_openwave_heap
+    validate_openwave_heap(machine)
     from .startup_settings import attach as attach_startup_settings
     attach_startup_settings(machine)
     # Consume the replacement-local scalar before any peer validator can join it.

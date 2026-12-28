@@ -116,6 +116,9 @@ class OT756Machine(CoreMachine):
         self._java_heap_hooks = ()
         if self.profile.large_java_heap:
             java_heap.install(self)
+        if self.profile.large_openwave_heap:
+            from .openwave_heap import REGION
+            self.memory.map(REGION)
 
     def set_fast_nor(self, enabled):
         """Change future flash polls at a host boundary without resetting the guest."""

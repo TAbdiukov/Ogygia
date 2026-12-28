@@ -351,6 +351,91 @@ def test_native_staging_stop_is_distinct_from_network_handoff():
     assert 'network' not in trace
 
 
+def test_extra_openwave_arena_uses_a_native_free_block_and_reads_staged_payload():
+    from ot756 import openwave_heap as heap
+    from ot756.profile import OT756Profile
+    from ot756_campaign.openwave_forms import FormRun
+
+    class Memory:
+        def __init__(self):
+            self.descriptors = []
+
+        def map(self, region):
+            self.descriptors.append(region)
+
+    class Machine:
+        def __init__(self):
+            self.profile = OT756Profile()
+            self.memory = Memory()
+            self.firmware = SimpleNamespace(sha256=heap.IMAGE_SHA256)
+            self.remapped = True
+            self.pending = self.device_transaction = self.halted = self._frame_poll_run = None
+            self.contents = {}
+
+        def read(self, address, size):
+            return bytes(self.contents.get(i, 0) for i in range(address, address + size))
+
+        def write(self, address, data):
+            self.contents.update(enumerate(data, address))
+
+        def u32(self, address):
+            return int.from_bytes(self.read(address, 4), 'little')
+
+        def w32(self, address, value):
+            self.write(address, pack('<I', value))
+
+        def trace(self, *_args, **_kwargs):
+            pass
+
+    machine = Machine()
+    main, extra = 0x032FC508, 0x030AEEA4
+    main_end, extra_end = main + 614400 - 4, extra + 262144 - 4
+    machine.write(heap.HEAP, pack('<4I', main, 614400, extra, 262144))
+    machine.w32(heap.WALK_HEAD, extra)
+    machine.w32(extra_end, main + heap.HANDLE_BYTES | heap.END_TAG)
+    machine.w32(main_end, heap.END_TAG)
+    machine.write(heap.FREE_LIST, pack('<3I', 0, extra, extra))
+    machine.write(extra, pack('<3I', 262140, heap.FREE_LIST, heap.FREE_LIST))
+    before = machine.read(heap.HEAP, 16)
+
+    assert 'large_openwave_heap' not in machine.profile.snapshot()
+    heap.extend(machine)
+    assert machine.profile.snapshot()['large_openwave_heap'] is True
+    assert machine.memory.descriptors == [heap.REGION]
+    assert machine.read(heap.HEAP, 16) == before
+    assert machine.u32(main_end) == heap.BASE | heap.END_TAG
+    assert machine.read(heap.BASE, 12) == pack('<3I', heap.SIZE - 4, extra, heap.FREE_LIST)
+
+    # Declare the block split and handle header produced by the native allocator.
+    payload = b'x' * 309037
+    data = heap.BASE + heap.BLOCK_HEADER
+    block_size = (len(payload) + 15) & ~3
+    next_free = heap.BASE + block_size
+    machine.w32(main, data)
+    machine.write(heap.BASE, pack('<3I', 0x10001, main, len(payload)) + payload)
+    machine.write(next_free, pack('<3I', heap.SIZE - block_size - 4, extra, heap.FREE_LIST))
+    machine.w32(extra + 8, next_free)
+    machine.w32(heap.FREE_LIST + 4, next_free)
+    heap.validate(machine)
+    session = FormRun.__new__(FormRun)
+    session.m = machine
+    assert session.handle_bytes(main, len(payload)) == (len(payload), payload)
+    machine.w32(main_end, heap.END_TAG)
+    with pytest.raises(ValueError, match='detached'):
+        heap.validate(machine)
+
+
+def test_extra_openwave_profile_is_used_only_for_full_post_checkpoint_restore(tmp_path):
+    plan = dict(case='U3', firmware='firmware.bin', profile=str(tmp_path / 'work/profile.json'),
+                total_seconds=86400, prepare_epochs=4096, observation_epochs=None, part_digest='jar')
+    policy = u4.Policy(tmp_path, 'full', {'extra_openwave_heap': True})
+    prepared = tmp_path / 'boundaries/prepare'
+    live = tmp_path / 'full/checkpoints/pair-0001'
+    for pair, effective in ((prepared, 'profile.json'), (live, 'profile-openwave-arena.json')):
+        args = policy.driver_argv(plan, tmp_path / 'attempt', pair / 'guest.ppst', pair)
+        assert Path(args[args.index('--profile') + 1]).name == effective
+
+
 @pytest.mark.parametrize('typing_state', ['queued', 'posted', 'borrowed'])
 def test_periodic_diagnostic_keeps_live_typing_and_saves_after_drain(tmp_path, monkeypatch, typing_state):
     from ot756 import text_input

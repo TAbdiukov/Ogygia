@@ -381,6 +381,8 @@ def summary_text(plan, statuses):
              f"Differences: {format_values(status.get('differences', []))}"]
     if plan.get('prepared_commit'):
         lines.append(f"Preparation commit: {plan['prepared_commit']}")
+    if status.get('virtual_openwave_arena_bytes'):
+        lines.append(f"Virtual Openwave arena bytes: {status['virtual_openwave_arena_bytes']}")
     if counts := status.get('typing_counts'):
         lines.append(f"Native typing counts: {format_values(counts)}")
     if failure := status.get('multipart_allocation_failure'):
@@ -437,7 +439,10 @@ def storage_idle(machine):
 
 def browser_free_block(machine, pools):
     """Read the allocator's free-list block sizes, including their headers."""
-    if any(not 0x03000000 <= base < base + length <= 0x033CEBB8 for base, length in pools if length):
+    from ot756.openwave_heap import owns_span
+
+    if any(not (0x03000000 <= base < base + length <= 0x033CEBB8
+                or owns_span(machine, base, length - 4)) for base, length in pools if length):
         return None
     largest, prior = 0, BROWSER_FREE_LIST
     entry = machine.u32(prior + 8)
@@ -471,6 +476,9 @@ def multipart_allocation_failure(machine, trace):
         return None
     main_base, main_bytes, extra_base, extra_bytes = unpack('<4I', machine.read(0x03398628, 16))
     pools = ((main_base, main_bytes), (extra_base, extra_bytes))
+    if getattr(getattr(machine, 'profile', None), 'large_openwave_heap', False):
+        from ot756.openwave_heap import BASE, SIZE
+        pools += ((BASE, SIZE),)
     return dict(site='0x03ECBF2C', requested_bytes=requested, required_block_bytes=(requested + 15) & ~3,
                 heap_region_bytes=[length for _, length in pools],
                 largest_free_block_bytes=browser_free_block(machine, pools))
@@ -672,6 +680,9 @@ class Policy:
 
     def driver_argv(self, plan, directory, checkpoint, pair):
         resume = bool(pair and pair != self.boundaries / 'prepare')
+        if self.name == 'full' and resume and self.plan.get('extra_openwave_heap'):
+            profile = Path(plan['profile']).with_name('profile-openwave-arena.json')
+            plan = plan | {'profile': str(profile)}
         args = u3.driver_argv(plan | {'case': 'U2'}, directory, checkpoint, resume)
         if not resume and self.name != 'prepare':
             args.remove('--warm-post-session')
@@ -748,6 +759,7 @@ class U4Segment(u3.Segment):
         self.file_uri = ('file:' + policy.plan['guest']['path'] if policy.name == 'full'
                          else 'file:/UD/HTML/F0.XHTML')
         self.prepare_only = policy.name == 'prepare'
+        self.extra_openwave_heap = policy.name == 'full' and policy.plan.get('extra_openwave_heap', False)
         self.ready_pair = self.pair == policy.boundaries / 'prepare' if self.pair else False
         if self.ready_pair:
             (self.root / 'staging.json').unlink(missing_ok=True)
@@ -784,8 +796,31 @@ class U4Segment(u3.Segment):
     def record_staging(self, record):
         u3.write_json(self.root / 'staging.json', record)
 
+    def before_submit(self):
+        if not self.extra_openwave_heap:
+            return
+        from ot756 import openwave_heap
+        from ot756_campaign.openwave_hub import dispatch_idle
+
+        self.session.wait('idle F2 before extending Openwave heap',
+                          lambda: self.session.browser_document() and dispatch_idle(self.session.browser_schedule()),
+                          sample=16)
+        openwave_heap.extend(self.machine)
+        print(f'Openwave virtual arena added: {openwave_heap.SIZE} bytes at 0x{openwave_heap.BASE:08X}.',
+              flush=True)
+
     def checkpoint_metadata(self, directory):
         return dict(nvram_sha256=paired_nor(Path(self.plan['firmware']), directory / 'guest.ppst'))
+
+    def checkpoint(self):
+        if self.active and self.extra_openwave_heap:
+            from ot756.openwave_heap import validate
+
+            try:
+                validate(self.machine)
+            except ValueError:
+                return False
+        return super().checkpoint()
 
     def save_diagnostic(self, machine):
         from ot756.text_input import pending_input_progress
@@ -814,6 +849,9 @@ class U4Segment(u3.Segment):
         if self.machine is not None:
             if progress := pending_input_progress(self.machine):
                 status['native_typing'] = progress
+            if self.machine.profile.large_openwave_heap:
+                from ot756.openwave_heap import SIZE
+                status['virtual_openwave_arena_bytes'] = SIZE
         return status
 
     def publish(self, status=None):
@@ -917,10 +955,14 @@ def arguments(argv):
         parser.add_argument('--' + key.replace('_', '-'), type=int)
     parser.add_argument('--keep-awake', action='store_true')
     parser.add_argument('--prepared-from', type=Path, help='Reuse a verified pre-POST pair from an earlier U4 run')
+    parser.add_argument('--extra-openwave-heap', action='store_true',
+                        help='Give only the full stage an opt-in virtual Openwave allocation arena')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     if args.prepared_from is not None and args.action not in ('all', 'full'):
         parser.error('--prepared-from requires all or full and a fresh run directory')
+    if args.extra_openwave_heap and args.action not in ('all', 'full', 'resume'):
+        parser.error('--extra-openwave-heap requires all, full, or an already-enabled resume')
     for key in SETTINGS:
         value = getattr(args, key)
         if value is not None:
@@ -994,7 +1036,7 @@ def main(argv=None):
         if args.action == 'audit':
             paths['archive'] = args.archive or LOCAL / 'MetalGear.jar'
         overrides = {key: getattr(args, key) for key in SETTINGS if getattr(args, key) is not None}
-        settings = SETTINGS | overrides
+        settings = SETTINGS | overrides | {'extra_openwave_heap': args.extra_openwave_heap}
         if args.dry_run:
             return dry_run(args, root, paths, settings) or 0
         if args.action == 'status':
@@ -1024,6 +1066,8 @@ def main(argv=None):
             plan = u3.read_json(plan_path) | overrides
             if u3.read_git('rev-parse', 'HEAD') != plan['commit']:
                 raise ValueError('Resume requires the commit recorded in the campaign plan')
+            if args.extra_openwave_heap and not plan.get('extra_openwave_heap'):
+                raise ValueError('Start a fresh full run with --prepared-from to enable the virtual heap')
             paths = {k: Path(v) for k, v in plan['paths'].items()}
         print('Plan:', json.dumps((plan if existing else settings), sort_keys=True), flush=True)
         with protect(paths.values()), u3.run_lock(root), (root / 'driver.log').open(
@@ -1062,6 +1106,9 @@ def main(argv=None):
                             shutil.copyfile(paths[key], copy)
                             verify(copy, manifest['files'][key])
                     u3.write_json(work / 'profile.json', dict(profile=runtime.snapshot()))
+                    if plan.get('extra_openwave_heap'):
+                        extended = replace(runtime, large_openwave_heap=True)
+                        u3.write_json(work / 'profile-openwave-arena.json', dict(profile=extended.snapshot()))
                 verify(work / 'slot2.ppst', manifest['files']['state'])
                 if args.prepared_from:
                     reuse_prepared(root, args.prepared_from.resolve(), plan, runtime, keep_small=args.action == 'full')

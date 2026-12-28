@@ -250,6 +250,8 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
                 # GET replies belong to preparation. This run starts with a new method.
                 reply_epoch = None
             _, button = controls(session)
+            if before_submit := getattr(managed, 'before_submit', None):
+                before_submit()
             session.submit(button['index'], probe)
             if submission.epoch is None:
                 if probe.get('multipart_allocation_failure'):
@@ -404,7 +406,12 @@ def main(argv=None, *, managed=None):
                     if managed:
                         managed.capture_end(reason)
                     save_state(machine, args.out / 'end.ppst')
-                    copyfile(args.profile, args.out / 'end-profile.json')
+                    end_profile = args.out / 'end-profile.json'
+                    if machine.profile == profile:
+                        copyfile(args.profile, end_profile)
+                    else:
+                        end_profile.write_text(json.dumps(dict(profile=machine.profile.snapshot()), indent=2) + '\n',
+                                               encoding='utf-8')
                     receipt['end_checkpoint_sha256'] = sha256((args.out / 'end.ppst').read_bytes()).hexdigest()
                 finally:
                     adapter.close()

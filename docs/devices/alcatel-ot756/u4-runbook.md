@@ -55,10 +55,18 @@ $prior = 'out\u4\20261228-212641-588162'
 
 If the source run also delivered the exact small POST and displayed its reply,
 `full --prepared-from` reuses both results and starts directly at full.
+For the 308,970-byte JAR, add `--extra-openwave-heap` to give the full stage
+enough virtual RAM for staging.
 
 ```powershell
-.\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --prepared-from "out\u4\20261228-221557-980387"
+.\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --extra-openwave-heap --prepared-from "out\u4\20261228-221557-980387"
 ```
+
+The retry starts from the prepared F2 checkpoint and types the JAR path
+again. It reuses the completed preparation and small POST. The runner adds
+a 1 MiB RAM region to Openwave's native allocator before submit. The option
+is off by default. Full-stage checkpoints after handoff carry the virtual
+region and its profile, so the printed resume command can restore them.
 
 ## Audit and capacity
 
@@ -155,7 +163,8 @@ cannot change this staging result. [Native failure evidence](speed-ledger.md#u4-
   any observed loader return in the receipt. For the proved multipart
   allocation failure, the runner captures the allocation and stops before
   the firmware's fatal-error cleanup. The expected outcome for the stock
-  heap and this archive is `STAGING_FAILED`.
+  heap and this archive is `STAGING_FAILED`. With the opt-in arena enabled,
+  delivery still requires both SHA-256 matches and a displayed reply.
 
 | Timer or interval | Default | Meaning | Flag |
 | --- | --- | --- | --- |
