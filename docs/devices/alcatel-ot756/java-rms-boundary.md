@@ -112,6 +112,7 @@ The archive RAM blob matched its manifest digest. The implementation was
 then read from the original image, and the compact bytecode operations
 were checked against the original interpreter. The firmware and Java
 code were not executed for this review.
+[JBlend intern keys and ROM method records](jblend-rom-methods.md)
 
 The shipped Gulo's Tale class provides two ordinary inputs for this API.
 Its four open calls load `GulosTale` or `Sound` directly as a String
