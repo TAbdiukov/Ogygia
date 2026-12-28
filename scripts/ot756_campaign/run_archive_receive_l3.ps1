@@ -12,10 +12,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-if (-not $Python) { $Python = 'python' }
 if (-not $Firmware) { throw 'Pass -Firmware or set OT756_FIRMWARE.' }
 
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $repo 'scripts/resolve_python.ps1')
+$Python = Resolve-OgygiaPython -Root $repo -Python $Python
 $entry = Join-Path $repo 'scripts/audit_ot756_provider_receive.py'
 $checkpointPath = (Resolve-Path -LiteralPath $Checkpoint).Path
 $profile = [IO.Path]::ChangeExtension($checkpointPath, '.json')
@@ -41,9 +42,11 @@ if ($IncludeControl) { $arguments += '--control' }
 
 $oldFirmware = $env:OT756_FIRMWARE
 $oldPythonPath = $env:PYTHONPATH
+$oldPythonJit = $env:PYTHON_JIT
 try {
     $env:OT756_FIRMWARE = (Resolve-Path -LiteralPath $Firmware).Path
     $env:PYTHONPATH = Join-Path $repo 'src'
+    if (-not $env:PYTHON_JIT) { $env:PYTHON_JIT = '1' }
     if ($Plan) {
         & $Python @arguments --plan
         exit $LASTEXITCODE
@@ -76,4 +79,5 @@ try {
 } finally {
     $env:OT756_FIRMWARE = $oldFirmware
     $env:PYTHONPATH = $oldPythonPath
+    $env:PYTHON_JIT = $oldPythonJit
 }

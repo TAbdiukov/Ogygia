@@ -1,4 +1,4 @@
-"""Select the Windows U3 interpreter without launching firmware or a receiver."""
+"""Select a Windows campaign interpreter without launching firmware or a receiver."""
 
 import os
 from pathlib import Path
@@ -8,7 +8,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'
+REQUIRED_VERSION = '3.15'
+VERSION = ('import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}"); '
+           'sys.exit(sys.implementation.name != "cpython")')
 DRIVER = 'import sys; import check_ot756_wap_udp; print(sys.executable)'
 
 
@@ -31,7 +33,7 @@ def registered_pythons(environment):
                     yield match[1]
 
 
-def select(root, environment, bootstrap):
+def select(root, environment, bootstrap, *, require_driver=True):
     environment = environment.copy()
     environment.pop('PYTHONHOME', None)
     venv = root / '.venv'
@@ -62,9 +64,11 @@ def select(root, environment, bootstrap):
         if not version or version.returncode:
             continue
         numeric = version.stdout.strip()
-        if not re.fullmatch(r'\d+\.\d+', numeric) or tuple(map(int, numeric.split('.'))) < (3, 11):
+        if numeric != REQUIRED_VERSION:
             continue
         paths = base + ([str(site)] if numeric == workspace_version else [])
+        if not require_driver:
+            return executable, os.pathsep.join(paths)
         for python_path in dict.fromkeys(map(os.pathsep.join, (paths, paths + inherited))):
             probe = run_probe([executable, '-c', DRIVER], environment | {'PYTHONPATH': python_path})
             if probe and probe.returncode == 0 and probe.stdout.strip():
@@ -74,21 +78,17 @@ def select(root, environment, bootstrap):
 
 def main():
     args = sys.argv[1:]
-    if args and (args[0] in ('status', 'summarize', '-h', '--help') or '--dry-run' in args):
-        print(f'{sys.executable}|{ROOT / "src"}{os.pathsep}{ROOT / "scripts"}')
-        return 0
-    selected = select(ROOT, os.environ, sys.executable)
+    inspect_only = args and (args[0] in ('status', 'summarize', '-h', '--help') or '--dry-run' in args)
+    require_driver = not inspect_only
+    selected = select(ROOT, os.environ, sys.executable, require_driver=require_driver)
     if selected:
         print('|'.join(selected))
         return 0
     override = os.environ.get('OGYGIA_PYTHON')
-    if override:
-        print(f'Error: OGYGIA_PYTHON ({override}) cannot import the U3 driver.', file=sys.stderr)
-        print('Clear OGYGIA_PYTHON to select Python automatically, or point it at a compatible development Python.',
-              file=sys.stderr)
-    else:
-        print('Error: no compatible Python could import the U3 driver. Install the project dependencies in a '
-              'Python 3.11+ environment and set OGYGIA_PYTHON to its python.exe.', file=sys.stderr)
+    detail = ' with the campaign dependencies installed' if require_driver else ''
+    source = f'OGYGIA_PYTHON ({override}) does not point to' if override else 'Could not find'
+    print(f'Error: {source} CPython {REQUIRED_VERSION}{detail}. '
+          'Set up the repository .venv or set OGYGIA_PYTHON to its python.exe.', file=sys.stderr)
     return 1
 
 

@@ -16,10 +16,8 @@ if ($ExpectedFrameSha256 -and ($FirmwareStopAt -ne "first-frame" -or
 # This standalone bring-up package never installs over dist or another package.
 # Every build has a new external staging directory; no cleanup deletes user files.
 $taskRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$taskPython = if ($Python) { (Resolve-Path -LiteralPath $Python).ProviderPath } else { Join-Path $taskRoot ".venv/Scripts/python.exe" }
-if (-not (Test-Path -LiteralPath $taskPython -PathType Leaf)) {
-    throw "Set up the repository's Python environment before building OT-208."
-}
+. (Join-Path $PSScriptRoot 'resolve_python.ps1')
+$taskPython = Resolve-OgygiaPython -Root $taskRoot -Python $Python
 if (-not $OutputRoot) {
     $taskLocalAppData = [Environment]::GetFolderPath("LocalApplicationData")
     if (-not $taskLocalAppData) { throw "Specify an external -OutputRoot." }
@@ -75,7 +73,7 @@ function Get-OT208SourceHashes {
     }
     $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -File -Filter "*.json"
     $taskFiles += Get-ChildItem -LiteralPath (Join-Path $taskRoot "src/phoneemu/branding") -File
-    foreach ($taskRelative in @("scripts/run_ot208.py", "scripts/build_ot208.ps1",
+    foreach ($taskRelative in @("scripts/run_ot208.py", "scripts/build_ot208.ps1", "scripts/resolve_python.ps1",
                                 "scripts/configure_windows_launcher.py", "pyproject.toml", "profiles/ot208-unlocked.toml")) {
         $taskFiles += Get-Item -LiteralPath (Join-Path $taskRoot $taskRelative)
     }

@@ -69,7 +69,9 @@ scenario you are validating.
 
 ### Running firmware regression
 
-Run from a checkout using the development Python environment.
+Run from a checkout using the CPython 3.15 development environment. The test
+process and its workers use that interpreter. The runner defaults to
+`PYTHON_JIT=1` and honors an explicit `PYTHON_JIT=0`.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_firmware_regression.py

@@ -29,7 +29,7 @@ services. Some native screens take multiple host seconds to advance.
 
 ## Run and configuration
 
-Use 64-bit CPython 3.11 or later with the repository dependencies, or a complete
+Use 64-bit CPython 3.15 with the repository dependencies, or a complete
 packaged distribution. Supply the external original 16,777,216-byte image
 with SHA-256 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 Content detection selects the model automatically. The explicit selector is

@@ -12,11 +12,10 @@ default and checks that the selected Python can import the driver.
 .\scripts\ot756_campaign\run_u3_l3.bat run
 ```
 
-**Confirmed.** The selector tests the checkout's virtual environment and
-registered Python interpreters. It adds the checkout's installed packages
-only to a matching Python major and minor version. Set `OGYGIA_PYTHON`
-to a specific development interpreter to override selection. The minimum
-version is Python 3.11.
+The selector checks the checkout's virtual environment and registered
+interpreters for CPython 3.15. Set `OGYGIA_PYTHON` to select a specific
+CPython 3.15 development environment. The launcher defaults to enabling the
+JIT where available. Set `PYTHON_JIT=0` to disable it.
 
 If the external inputs are elsewhere, supply `--firmware` and
 `--checkpoint` to the first three commands, or set `OT756_FIRMWARE`

@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'licenses'
 records = []
 
+if sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 15):
+    raise SystemExit('Use the CPython 3.15 build environment to collect notices.')
+
 def retain(relative, data, source):
     dest = OUT / relative
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -62,7 +65,7 @@ for source, relative in local_notices:
     if source.is_file():
         records.append(retain(relative, source.read_bytes(), 'installed CPython ' + sys.version.split()[0] + ': ' + str(source.relative_to(base))))
 
-font_path = ROOT/'.venv/Lib/site-packages/pygame/freesansbold.ttf'
+font_path = metadata.distribution('pygame-ce').locate_file('pygame/freesansbold.ttf')
 if font_path.is_file():
     font = font_path.read_bytes()
     fields = []

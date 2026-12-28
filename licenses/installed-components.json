@@ -25,12 +25,12 @@
     "license_expression": null
   },
   "packaging": {
-    "version": "26.3",
+    "version": "26.4",
     "license": null,
     "license_expression": "Apache-2.0 OR BSD-2-Clause"
   },
   "pyinstaller-hooks-contrib": {
-    "version": "2026.7",
+    "version": "2026.11",
     "license": null,
     "license_expression": null
   },
@@ -45,7 +45,7 @@
     "license_expression": null
   },
   "python": {
-    "version": "3.14.7",
+    "version": "3.15.2",
     "license": "PSF and incorporated-software licenses; see copied local LICENSE.txt"
   }
 }

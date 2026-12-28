@@ -3,7 +3,7 @@
 The standalone and shared Windows packages include the ALNL1 profile and the
 7z reader. Supply the original locked dump, the verified unlocked folder or
 the original unlocked archive as external firmware. Both build scripts accept
-`-Python PATH` for an existing development environment. [Firmware input identity](unlocked-variant.md#run-and-input-identity)
+`-Python PATH` for an existing CPython 3.15 development environment. [Firmware input identity](unlocked-variant.md#run-and-input-identity)
 
 ## Package verification
 

@@ -36,7 +36,7 @@ services:
         condition: service_healthy
 
   origin:
-    image: python:3.12-slim-bookworm
+    image: python:3.15-slim-bookworm
     init: true
     entrypoint: ["python", "-u", "/lab/upload.py"]
     command: ["serve", "--bind", "0.0.0.0", "--fixtures", "/fixtures", "--evidence", "/evidence", "--trusted-proxy", "wapbox"]
@@ -54,7 +54,7 @@ services:
       retries: 15
 
   library:
-    image: python:3.12-slim-bookworm
+    image: python:3.15-slim-bookworm
     init: true
     read_only: true
     command: ["python", "-u", "/lab/library.py", "--bind", "0.0.0.0", "--evidence", "/evidence"]

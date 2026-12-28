@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ogygia"
 dynamic = ["version"]
 description = "Ogygia, an original-firmware emulator for LG W5200 and Alcatel phones"
-requires-python = ">=3.11"
+requires-python = "==3.15.*"
 dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8", "py7zr==1.1.4"]
 
 [project.optional-dependencies]

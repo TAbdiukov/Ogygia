@@ -290,6 +290,8 @@ def main(argv=None):
     parser.add_argument("--verify-only", action="store_true", help="Verify firmware and save the inventory without running tests")
     parser.add_argument("--workers", type=int, help="Pytest worker count (default up to 6 with pytest-xdist)")
     args = parser.parse_args(argv)
+    if sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 15):
+        parser.error("Use the repository's CPython 3.15 development environment")
     packages = {name: package_version(name) for name in
                 ("pytest", "pytest-xdist", "unicorn", "pygame-ce", "pillow", "py7zr")}
     workers = args.workers if args.workers is not None else (
@@ -339,6 +341,7 @@ def main(argv=None):
         return 0
 
     env = os.environ.copy()
+    env.setdefault("PYTHON_JIT", "1")
     for key in (*[item.variable for item in INPUTS], "OT208_UNLOCKED_DIR", "OT208_UNLOCKED_ARCHIVE"):
         env.pop(key, None)
     env.update({key: row["path"] for key, row in verified.items()})

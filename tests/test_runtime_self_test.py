@@ -26,6 +26,9 @@ def test_source_runtime_self_test_without_pythonpath_or_firmware(tmp_path):
     assert process.returncode == 0, process.stdout + process.stderr
     result = json.loads(process.stdout)
     assert result['runtime_self_test'] == 'passed' and result['frozen'] is False
+    assert result['python'].startswith('3.15.')
+    assert result['python_jit_available'] == sys._jit.is_available()
+    assert result['python_jit_enabled'] == sys._jit.is_enabled()
     assert result['quanta'] == 12 and result['instructions'] == 1200000
     assert result['copied_bytes'] == 0x100000
     assert result['vox_decoder']['codec'] == 'GSM-HR'

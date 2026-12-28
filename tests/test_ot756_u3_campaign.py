@@ -95,13 +95,13 @@ def test_dry_run_starts_nothing(action, tmp_path, monkeypatch, capsys):
     assert not directory.exists()
 
 
-def test_python_selection_skips_broken_venv_and_matches_native_packages(tmp_path, monkeypatch):
+def test_python_selection_rejects_314_and_its_native_packages(tmp_path, monkeypatch):
     site = tmp_path / '.venv/Lib/site-packages'
     site.mkdir(parents=True)
     (tmp_path / '.venv/pyvenv.cfg').write_text('version = 3.14.7\n', encoding='utf-8')
     local = str(tmp_path / '.venv/Scripts/python.exe')
-    system, compatible = 'Python 315/python.exe', 'Compatible 314/python.exe'
-    monkeypatch.setattr(python_selector, 'registered_pythons', lambda _env: iter((system, compatible)))
+    older, current = 'Python 314/python.exe', 'Python 315/python.exe'
+    monkeypatch.setattr(python_selector, 'registered_pythons', lambda _env: iter((older, current)))
     monkeypatch.setattr(python_selector.shutil, 'which', lambda candidate: candidate)
     driver_probes = []
 
@@ -111,18 +111,20 @@ def test_python_selection_skips_broken_venv_and_matches_native_packages(tmp_path
         if executable == local:
             return SimpleNamespace(returncode=1, stdout='')
         if code == python_selector.VERSION:
-            return SimpleNamespace(returncode=0, stdout='3.15\n' if executable == system else '3.14\n')
+            return SimpleNamespace(returncode=0, stdout='3.15\n' if executable == current else '3.14\n')
         paths = environment['PYTHONPATH'].split(python_selector.os.pathsep)
         driver_probes.append((executable, paths))
-        return SimpleNamespace(returncode=executable == system, stdout=executable + '\n')
+        return SimpleNamespace(returncode=0, stdout=executable + '\n')
 
     monkeypatch.setattr(python_selector, 'run_probe', probe)
     inherited = {'PYTHONHOME': 'stale', 'PYTHONPATH': str(site)}
-    selected, path = python_selector.select(tmp_path, inherited, system)
-    assert selected == compatible
-    assert path.split(python_selector.os.pathsep)[-1] == str(site)
-    assert str(site) not in driver_probes[0][1]
-    assert python_selector.select(tmp_path, inherited | {'OGYGIA_PYTHON': system}, compatible) is None
+    selected, path = python_selector.select(tmp_path, inherited, older)
+    assert selected == current
+    assert str(site) not in path.split(python_selector.os.pathsep)
+    assert driver_probes == [(current, path.split(python_selector.os.pathsep))]
+    override = inherited | {'OGYGIA_PYTHON': older}
+    assert python_selector.select(tmp_path, override, current) is None
+    assert python_selector.select(tmp_path, override, current, require_driver=False) is None
 
 
 def invoke(tid, payload, *, psn=0, flags=TTR):

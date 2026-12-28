@@ -33,14 +33,18 @@ This example uses LG W5200 firmware:
 .\ogygia-release.exe C:\firmware\w5200.bif
 ```
 
-For source runs, use 64-bit CPython 3.11+. Use a fresh virtual environment
-when upgrading an existing Python install.
+For source runs, use 64-bit CPython 3.15. Move an older `.venv` out of the
+checkout before creating its replacement.
 
 ```powershell
-python -m venv .venv
+py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+$env:PYTHON_JIT = '1'
 .\.venv\Scripts\ogygia.exe C:\firmware\w5200.bif
 ```
+
+`PYTHON_JIT=1` enables CPython's experimental JIT for source runs when the
+interpreter supports it. Set it to `0` to compare with the standard interpreter.
 
 The `ogygia` launcher identifies supported firmware by inspecting the image.
 Select a model explicitly with `--machine lg-w5200`,

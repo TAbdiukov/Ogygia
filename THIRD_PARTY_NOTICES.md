@@ -54,7 +54,7 @@ were not rewritten. Upstream source locations:
 - [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4)
 - [pygame-ce 2.5.8](https://github.com/pygame-community/pygame-ce/tree/2.5.8)
 - [Pillow 12.3.0](https://github.com/python-pillow/Pillow/tree/12.3.0)
-- [CPython 3.14.7](https://github.com/python/cpython/tree/v3.14.7)
+- [CPython 3.15.2](https://github.com/python/cpython/tree/v3.15.2)
 - [PyInstaller 6.22.3](https://github.com/pyinstaller/pyinstaller/tree/v6.22.3)
 
 The original emulator sources and build scripts accompany this project.

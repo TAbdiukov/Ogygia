@@ -4,10 +4,9 @@ rem Set OT756_FIRMWARE to the external TH42V-3EALRU1 image.
 rem OGYGIA_PYTHON can point to the checkout's development Python.
 setlocal DisableDelayedExpansion
 for %%I in ("%~dp0..\..") do set "repo=%%~fI"
-set "PYTHONPATH=%repo%\src"
-if not defined OGYGIA_PYTHON set "OGYGIA_PYTHON=python"
+call "%~dp0select_python.bat" || exit /b 1
 set "audit=%repo%\scripts\audit_ot756_openwave_forms.py"
-"%OGYGIA_PYTHON%" "%audit%" launch %*
+"%ogygia_selected_python%" "%audit%" launch %*
 set "result=%ERRORLEVEL%"
 if exist "%~f2\ledger.md" echo Ledger: "%~f2\ledger.md"
 exit /b %result%

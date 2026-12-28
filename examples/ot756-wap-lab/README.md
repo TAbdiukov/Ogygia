@@ -46,13 +46,13 @@ for `wap-origin.test` is needed.
 ## Develop without Docker
 
 Run the HTTP origin and customer browser from the repository root using
-Python 3.11 or newer. These commands use the standard library. Run the
+Python 3.15. These commands use the standard library. Run the
 first two in separate PowerShell terminals. Both use the same evidence
 directory.
 
 ```powershell
-python -u examples/ot756-wap-lab/upload.py serve --fixtures fixtures/openwave-forms --evidence captures/ot756-wap-lab
-python -u examples/ot756-wap-lab/library.py --evidence captures/ot756-wap-lab
+py -3.15 -u examples/ot756-wap-lab/upload.py serve --fixtures fixtures/openwave-forms --evidence captures/ot756-wap-lab
+py -3.15 -u examples/ot756-wap-lab/library.py --evidence captures/ot756-wap-lab
 ```
 
 Open `http://127.0.0.1:8080/upload.xhtml` to test the form and
@@ -70,7 +70,7 @@ upload events. Search for `Ogygia-Fixture-Seed` in the customer browser to
 find the files and their HTTP metadata.
 
 ```powershell
-python examples/ot756-wap-lab/upload.py seed --fixtures fixtures/openwave-forms
+py -3.15 examples/ot756-wap-lab/upload.py seed --fixtures fixtures/openwave-forms
 ```
 
 Append `F0.XHTML` to seed only that attachment. You can also run the seeder

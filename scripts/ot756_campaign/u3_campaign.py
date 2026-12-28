@@ -710,8 +710,8 @@ def settings(args, root):
 
 
 def main(argv=None):
-    if sys.version_info < (3, 11):
-        print('Error: Python 3.11 or newer is required', file=sys.stderr)
+    if sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 15):
+        print('Error: CPython 3.15 is required', file=sys.stderr)
         return 1
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('preflight', 'smoke', 'run', 'resume', 'status', 'summarize'))

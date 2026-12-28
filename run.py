@@ -53,12 +53,16 @@ def runtime_self_test():
         raise RuntimeError('Native VOX decoder self-test failed')
     print(json.dumps(dict(runtime_self_test='passed',frozen=bool(getattr(sys,'frozen',False)),
                           python=sys.version.split()[0],unicorn=unicorn.__version__,windows_cfg=windows_cfg_enabled(),
+                          python_jit_available=sys._jit.is_available(),python_jit_enabled=sys._jit.is_enabled(),
                           quanta=12,instructions=1200000,copied_bytes=len(expected),
                           vox_decoder=vox.metadata())))
     return 0
 
 
 def launch():
+    if sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 15):
+        print('Ogygia requires CPython 3.15.', file=sys.stderr)
+        return 1
     if windows_cfg_enabled():
         print("Unicorn 2.1.4 is incompatible with the Ogygia launcher's Windows Control Flow Guard policy. "
               "Rebuild with scripts/build.ps1 without changing system-wide protection settings.", file=sys.stderr)

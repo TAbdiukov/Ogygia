@@ -5,6 +5,11 @@ scalar-lookup packages and their packaged runtime checks. The subsequent
 [shutdown repair refresh](../devices/alcatel-ot715/shutdown-regression-2026-10-28.md#package-refresh)
 records the Debug and Release packages from that repair.
 
+Both Windows build scripts use the checkout's CPython 3.15 `.venv` by default.
+Use `-Python` to select another CPython 3.15 environment with the build
+dependencies. Release packages use PyInstaller's bytecode optimization level 2.
+The frozen interpreter uses the JIT default of the CPython build it bundles.
+
 `scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
 new directory under `build/package-staging`. PyInstaller never receives the
 installed `dist/ogygia-MODE` directory as its collection destination. The shared

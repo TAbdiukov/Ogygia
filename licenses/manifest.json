@@ -44,25 +44,25 @@
     },
     {
       "file": "packaging/METADATA.txt",
-      "source": "installed distribution metadata: packaging 26.3",
-      "bytes": 3544,
-      "sha256": "70fdb89fc4d4a9a043bf7372b8972bcc883fddff34ab55e9cf80d73875384763"
+      "source": "installed distribution metadata: packaging 26.4",
+      "bytes": 3520,
+      "sha256": "f2fe7a3440ed0e67f703ec9cf0275c9f9b27be0eae3844258606caa7b0c56d62"
     },
     {
       "file": "packaging/licenses/LICENSE",
-      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE",
+      "source": "installed wheel: packaging-26.4.dist-info/licenses/LICENSE",
       "bytes": 197,
       "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
     },
     {
       "file": "packaging/licenses/LICENSE.APACHE",
-      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE.APACHE",
+      "source": "installed wheel: packaging-26.4.dist-info/licenses/LICENSE.APACHE",
       "bytes": 10174,
       "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
     },
     {
       "file": "packaging/licenses/LICENSE.BSD",
-      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE.BSD",
+      "source": "installed wheel: packaging-26.4.dist-info/licenses/LICENSE.BSD",
       "bytes": 1344,
       "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
     },
@@ -266,13 +266,13 @@
     },
     {
       "file": "pyinstaller-hooks-contrib/METADATA.txt",
-      "source": "installed distribution metadata: pyinstaller-hooks-contrib 2026.7",
-      "bytes": 16042,
-      "sha256": "66f4b89882a0f846cb3f3cd6379d74b85cbf096a88b73689a557438a7ccf431e"
+      "source": "installed distribution metadata: pyinstaller-hooks-contrib 2026.11",
+      "bytes": 16043,
+      "sha256": "043a75d7b701a2a22b7d4ff460d7e0a58a51be690c8f1ca97e6bbb8b28564b44"
     },
     {
       "file": "pyinstaller-hooks-contrib/licenses/LICENSE",
-      "source": "installed wheel: pyinstaller_hooks_contrib-2026.7.dist-info/licenses/LICENSE",
+      "source": "installed wheel: pyinstaller_hooks_contrib-2026.11.dist-info/licenses/LICENSE",
       "bytes": 27666,
       "sha256": "91d0baaff00773038e72c0a1fc9d5d2d38706b7a2b9c04f34296608f931b9cd0"
     },
@@ -290,15 +290,15 @@
     },
     {
       "file": "python/LICENSE.txt",
-      "source": "installed CPython 3.14.7: LICENSE.txt",
+      "source": "installed CPython 3.15.2: LICENSE.txt",
       "bytes": 35407,
       "sha256": "935cf13e19f8c31b497d20b05d73623431a226b230c3599bc30fa3348979bc68"
     },
     {
       "file": "python/incorporated-software-licenses.html",
-      "source": "installed CPython 3.14.7: Doc\\html\\license.html",
-      "bytes": 92530,
-      "sha256": "8e1ac19941df41a4b4e7e21e2b389fc59e40664f5c816007e4205afc997b3fce"
+      "source": "installed CPython 3.15.2: Doc\\html\\license.html",
+      "bytes": 96157,
+      "sha256": "0e291f7ef925ddb0eeeeda98c621dfc2b29c7751a5facafad3db47e97127605b"
     },
     {
       "file": "pywin32-ctypes/LICENSE.txt",
@@ -314,7 +314,7 @@
     },
     {
       "file": "tcl-tk/license.terms",
-      "source": "installed CPython 3.14.7: tcl\\tk9.0\\demos\\license.terms",
+      "source": "installed CPython 3.15.2: tcl\\tk9.0\\demos\\license.terms",
       "bytes": 2307,
       "sha256": "0d1e4405f6273f091732764ed89b57066be63ce64869be6c71ea337dc4f2f9b5"
     },

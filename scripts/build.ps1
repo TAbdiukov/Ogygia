@@ -37,7 +37,8 @@ function Move-ObsoleteNativeHook {
 }
 
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskPython = if ($Python) { (Resolve-Path -LiteralPath $Python).ProviderPath } else { Join-Path $taskRoot ".venv/Scripts/python.exe" }
+. (Join-Path $PSScriptRoot 'resolve_python.ps1')
+$taskPython = Resolve-OgygiaPython -Root $taskRoot -Python $Python
 Set-Location -LiteralPath $taskRoot
 # Never give PyInstaller the user's installed directory: its onedir rebuild
 # removes that directory, which may also contain external firmware and saves.

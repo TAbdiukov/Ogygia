@@ -1052,8 +1052,8 @@ def main(argv=None):
                     statuses[row['campaign_stage']] = row
             print(summary_text(u3.read_json(root / 'plan.json'), statuses), end='')
             return 0
-        if sys.version_info < (3, 11):
-            raise ValueError('Python 3.11 or newer is required')
+        if sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 15):
+            raise ValueError('CPython 3.15 is required')
         manifest = u3.read_json(MANIFEST)
         root.mkdir(parents=True, exist_ok=True)
         plan_path = root / 'plan.json'

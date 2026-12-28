@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.15
 """Compare explicitly selected acoustic/reference and emulator PCM features.
 
 Development analysis only: no playback, source separation, noise profile,

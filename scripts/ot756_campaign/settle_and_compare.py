@@ -701,13 +701,13 @@ def case_row(args, name):
 def format_command(parts):
     if os.name == "nt":
         # Quote for PowerShell, including paths with spaces or apostrophes.
-        return " ".join("'" + p.replace("'", "''") + "'" if any(c in p for c in " '`$&()") else p
-                        for p in parts)
+        return "& " + " ".join("'" + p.replace("'", "''") + "'" if any(c in p for c in " '`$&()") else p
+                               for p in parts)
     return shlex.join(parts)
 
 
 def public_command(args, mode, cases=(), resume=False):
-    parts = ["python", ENTRY, f"--{mode}", "--out", str(args.out), "--checkpoint", str(args.checkpoint),
+    parts = [sys.executable, ENTRY, f"--{mode}", "--out", str(args.out), "--checkpoint", str(args.checkpoint),
              "--jobs", str(args.jobs)]
     if args.epoch_policy != "checkpoint":
         parts.extend(("--epoch-policy", args.epoch_policy))
@@ -985,7 +985,7 @@ def launch_worker(args, case):
            for path in (directory, *directory.iterdir())):
         raise ValueError(f"Unexpected linked path in disposable case {case.name}")
     command = public_command(args, args.mode, args.case, resume=True)
-    command[0], command[1] = sys.executable, str(REPO / ENTRY)
+    command[1] = str(REPO / ENTRY)
     return subprocess.Popen(command + ["--worker", case.name], cwd=REPO)
 
 
