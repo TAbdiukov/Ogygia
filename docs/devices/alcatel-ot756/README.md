@@ -141,6 +141,9 @@ reboot or state load closes active serial endpoints, and a failed load keeps the
 active phone. The window retains the native display after power-off or a
 diagnostic stop, with reboot and load available. [Save states](../../shared/save-states.md) · [Host window](host-window.md)
 
+See the [OT-756 file, logging and UART quick reference](quick-reference.md)
+for short procedures, including OBEX over IrDA on a physical handset.
+
 ### Internet
 
 **Internet → Enable Internet** connects the emulated OT-756 packet-data

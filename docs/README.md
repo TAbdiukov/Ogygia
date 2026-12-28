@@ -20,6 +20,7 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
   [OT-208 operating guide](devices/alcatel-ot208/README.md) and
   [runtime milestones](devices/alcatel-ot208/runtime-feature-milestones.md).
 - [Alcatel OT-756 operating guide](devices/alcatel-ot756/README.md): firmware identity, launch/settings, controls, storage, diagnostic tools and a topic-based evidence index.
+- [OT-756 file, logging and UART quick reference](devices/alcatel-ot756/quick-reference.md) covers WAP uploads, XHTML storage, physical OBEX over IrDA, and emulator logging and UART I/O.
 - [OT-756 handset upload guide](devices/alcatel-ot756/handset-file-upload.md) covers the WAP receiver, XHTML form and typed file URI.
 - [OT-756 compatibility status](devices/alcatel-ot756/OT756_STATUS.md): verified Home and menu routes, language persistence, games, camera and peripheral limits. See the [native boot evidence](devices/alcatel-ot756/status-history.md) and [firmware regression results](devices/alcatel-ot756/validation.md). [Photo](devices/alcatel-ot756/camera.md) and [Video](devices/alcatel-ot756/video-camera.md) cover the operating routes and their protocols.
 - [OT-715 knowledge for OT-756 support](devices/alcatel-ot715/ot715-environment-for-ot756.md): environment contracts and porting cautions, with links to native evidence.
