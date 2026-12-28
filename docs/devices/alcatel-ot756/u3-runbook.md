@@ -34,8 +34,7 @@ duration of the run. Each command accepts `--dry-run` to print the plan.
 21.573 seconds. A complete U2 from the loaded form took 1,205.590 seconds,
 covering epochs 428,671 through 475,272. That averages about 38.7 epochs
 per second. The smoke uses the same F0 route with one automatic pause and
-resume at post handoff. **Unknown.** U3 time per SAR group and the total
-U3 delivery time. [L3 U1 and U2 measurements](speed-ledger.md#l3-task-u-rerun) ·
+resume at POST handoff. [L3 U1 and U2 measurements](speed-ledger.md#l3-task-u-rerun) ·
 [Successful U2 elapsed time](speed-ledger.md#l3-u2-post-connect-follow-up)
 
 **Confirmed.** The live Windows smoke paused at the native POST handoff,
@@ -44,6 +43,12 @@ restored the pair with a fresh receiver, and returned `DELIVERED` in
 matched, and the handset displayed the reply. This clears the smoke
 gate for starting U3 with `run`.
 [Smoke checkpoints and wire comparison](speed-ledger.md#native-u2-smoke-and-checkpoint-restore)
+
+**Confirmed.** A fresh U3 passed in 9,139.523 seconds (about 2 h 32 min).
+The 109,046-byte entity, 108,981-byte attachment and native reply matched.
+There were 27 group ACKs, zero retries, and 13 gaps of about 7.6 to 14.8
+minutes between a group ACK and the next segment. These timings are for
+that L3 run. [Full U3 run and timing](speed-ledger.md#native-u3-full-jar-delivery)
 
 **Confirmed in the runner.** U3 defaults to 12 hours (43,200 seconds) of
 active wall time across attempts. The U2 smoke cap is six hours. The
@@ -77,7 +82,9 @@ the guest and transport files and their hashes. On restore, the terminal
 binds the same loopback destination and associates the saved session with
 the replacement client socket. A synthetic 109,046-byte POST restored in
 the middle of a three-segment group and completed byte for byte.
-**Unknown.** Native U3 resume and delivery await a firmware run.
+**Confirmed in L3.** A pre-POST restore continued through five group
+ACKs. **Unknown.** Completing the full JAR transfer after restoring a
+partially sent native U3 transaction.
 Before the handoff, or without a valid pair after a crash, resume starts
 from F2/loaded.ppst. After receiver completion it uses the last valid
 pre-completion pair and may repeat data from that point.

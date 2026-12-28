@@ -5,8 +5,8 @@
 **Confirmed.** V1 stopped at the pre-flight gate. All seven named OT-756
 files were present at `e541b1b052d3a8ae6ea1c34c32da07d5ebbb3467`.
 The original U1 handshake failed at the 60-minute wall cap. Later runs
-established WSP and rendered WML from a loopback HTTP origin. The small
-and full multipart POST checks remained open.
+established WSP and rendered WML from a loopback HTTP origin. Subsequent
+runs completed both multipart POST checks through the terminal receiver.
 
 | Stage | Result | Label | Evidence |
 | --- | --- | --- | --- |
@@ -17,8 +17,8 @@ and full multipart POST checks remained open.
 | T bearer design and passive replay | Design and replay checks passed. Native GPRS open was unobserved. | Confirmed | The replay stopped at the 512 post-handoff epoch cap after reaching the GPRS and CSD status callbacks. `292c24f9`. [Bearer design](../alcatel-ot756/bearer-adapter-design.md#t6-task-u-run-plan-and-caps) |
 | U adapter fixture tests and flag-off control | Passed | Confirmed | All 11 adapter and receiver tests passed. The flag-off guest state and NOR matched Task T. `a7f7226f`, `b384223a`. [Flag-off control](../alcatel-ot756/speed-ledger.md#l3-task-u-flag-off-control) |
 | U1 original F0 handshake | Failed at the 60-minute wall cap | Confirmed | The receiver sent ConnectReply and the guest pulled it. The receive indication reversed the selector and local port. WSP remained in state 1 and the guest sent no acknowledgment. `a7f7226f`. [Staged delivery](../alcatel-ot756/bearer-adapter-results.md#staged-delivery) |
-| U2 small multipart POST | Unrun after U1. Delivery still open after later attempts. | Unknown | The follow-up received no F0 POST body to compare. `a7f7226f`, `b384223a`. [Follow-up results](../alcatel-ot756/bearer-adapter-results.md#gprs-browsing-follow-up) |
-| U3 full multipart POST | Unrun after U1. Delivery still open after later attempts. | Unknown | The follow-up received no factory JAR POST body. The grouped send and receiver byte comparison for the guest entity remain open. `a7f7226f`, `b384223a`. [Follow-up results](../alcatel-ot756/bearer-adapter-results.md#gprs-browsing-follow-up) |
+| U2 small multipart POST | Delivered in the later run | Confirmed | The exact 828-byte entity and 783-byte F0 part arrived, and the browser displayed the reply. [U2 follow-up](../alcatel-ot756/bearer-adapter-results.md#u2-post-connect-follow-up) |
+| U3 full multipart POST | Delivered in the later run | Confirmed | The exact 109,046-byte entity and 108,981-byte factory JAR arrived with 27 group ACKs, and the browser displayed the reply. [U3 delivery](../alcatel-ot756/bearer-adapter-results.md#u3-full-jar-delivery) |
 | Follow-up WSP session and GET | Passed | Confirmed | The corrected adapter established WSP in a live run and an offline replay. The live receiver returned the follow-up GET Result and the guest acknowledged it. `b384223a`. [Follow-up results](../alcatel-ot756/bearer-adapter-results.md#gprs-browsing-follow-up) |
 | Live WML browsing | Passed | Confirmed | The native browser rendered the deck fetched from a separate loopback HTTP origin. `40f50766`. [Live WML evidence](../alcatel-ot756/speed-ledger.md#l3-live-wml-origin) |
 

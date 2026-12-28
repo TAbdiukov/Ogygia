@@ -119,7 +119,7 @@ The L3 replay in `ot756-f2-jar-20261225-205403-706/results.json` restored the cl
 
 The staged `application/vnd.wap.multipart.form-data` POST to `http://example.invalid/upload/` was 109,046 bytes. The single part used field name `f` and filename `A5173381.JAR`. The part body began at byte offset 65. The verifier compared all 108,981 part bytes with the factory archive in the external firmware image. The exact comparison passed, with SHA-256 `b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
 
-The replay reached the network entry at `0x03F11044`. The archive handler `0x03EC6FC0`, descriptor handler `0x03EC6F04`, staging entry `0x03F47738`, stage validation `0x03F47B68`, continuation `0x03F47A38`, and notification `0x03B025BC` each recorded zero hits through that boundary. The separate explicit body argument at the network entry was empty. Delivery over a bearer remains unobserved. [Resolver and dispatch evidence](openwave-jar-guest-save.md#static-resolver-and-raw-read-boundary)
+The replay reached the network entry at `0x03F11044`. The archive handler `0x03EC6FC0`, descriptor handler `0x03EC6F04`, staging entry `0x03F47738`, stage validation `0x03F47B68`, continuation `0x03F47A38`, and notification `0x03B025BC` each recorded zero hits through that boundary. The separate explicit body argument at the network entry was empty. A later U3 run delivered the exact entity over loopback and displayed the reply. [Resolver and dispatch evidence](openwave-jar-guest-save.md#static-resolver-and-raw-read-boundary) · [U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery)
 
 ## Verify the factory JAR in F2
 

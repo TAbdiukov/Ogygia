@@ -4,8 +4,10 @@ Openwave 6.2.2.6.i.1.110 in TH42V-3EALRU1 recognizes `type="file"`. The stock
 code builds a text element and a companion button whose chooser hook returns
 immediately. The multipart builder skips an empty file value. A nonempty
 value that resolves through the local loader can contribute a filename,
-MIME type and file bytes. What reaches the wire remains unknown.
-[Upload route findings and reproduction](openwave-upload-route-findings.md)
+MIME type and file bytes. **Confirmed in L3.** The loopback receiver saved
+the exact XHTML and factory JAR attachments as binary WAP multipart.
+[Upload route findings](openwave-upload-route-findings.md) ·
+[U3 wire evidence](bearer-adapter-results.md#u3-full-jar-delivery)
 
 ## Static findings
 
@@ -75,7 +77,7 @@ The external image SHA-256 is `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c3
 | Ordinary multipart at `0x03F48234` | `form-data` disposition with quoted `name`, a `text/plain` part and the supplied value bytes with the trailing NUL removed at `0x03F48250`. On the pair-buffer path the splitter copies the collected value as supplied, so an already escaped value can remain escaped. |
 | File multipart at `0x03F48104` | For type `f`, URL-decodes the value at `0x03F48134` and makes a quoted basename from the last `/` for `filename`. An empty value adds no part at `0x03F481E4`, including no filename-only header. A nonempty value is passed to local read `0x03EF121C`. On success the builder adds its MIME and bytes at `0x03F4821A`. A read failure returns `-1` and aborts the body build at `0x03EEC2CC`. |
 
-**Confirmed.** The builder stages `application/vnd.wap.multipart.form-data` at `0x03FA9A84` and boundary `--UP.Browser.Boundary` at `0x03FA9A6C`. Finalizer `0x03ED2DB0` selects the WAP binary serializer `0x03F3C3CC` for that MIME. The same finalizer has a text multipart serializer at `0x03F3C2CC` for other multipart MIME types. Request staging can set `multipart/form-data` at `0x03F577EE` if the header is absent. **Unknown.** Which representation survives bearer selection for this form.
+**Confirmed.** The builder stages `application/vnd.wap.multipart.form-data` at `0x03FA9A84` and boundary `--UP.Browser.Boundary` at `0x03FA9A6C`. Finalizer `0x03ED2DB0` selects the WAP binary serializer `0x03F3C3CC` for that MIME. The same finalizer has a text multipart serializer at `0x03F3C2CC` for other multipart MIME types. Request staging can set `multipart/form-data` at `0x03F577EE` if the header is absent. U2 and U3 preserved the WAP binary representation on the loopback wire. [U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery)
 
 | ROM fragment | Present at |
 | --- | --- |
@@ -144,7 +146,7 @@ The multipart builder appends the resolved bytes and MIME to the form body. `URL
 
 **Inferred.** The simpler reading of F2's two header dumps is padding and unused capacity. Both decode the same three live entries, value handles and aggregate `0x65` length. The header writer at `0x03F3D06A` stores the field code as one byte, and the 56-byte allocation has 12 bytes beyond its three counted slots. **Unknown.** The stores or allocation history responsible for the differing padding bytes.
 
-**Inferred.** If a session accepts and copies every requested range, a WSP gateway receives the 109,046-byte binary entity. The explicit-only Post path via `0x03F42744 → 0x03F13374` would build a bodyless PDU with F2's empty argument. L3 stops at entry and has no emulated packet-data bearer. **Unknown.** Actual bearer selection, size decisions and wire bytes, including what an HTTP proxy receives. A bearer or proxy capture would settle delivery. [F2 factory JAR receipt](openwave-forms-l3.md#f2-factory-jar-result)
+**Inferred from ROM.** The explicit-only Post path via `0x03F42744 → 0x03F13374` would build a bodyless PDU with F2's empty argument. **Confirmed in L3.** The earlier Task P run stopped at entry. U3 used the session-oriented sender and delivered the 109,046-byte binary entity over loopback. **Unknown.** What an HTTP proxy receives after forwarding. [F2 staging](openwave-forms-l3.md#f2-factory-jar-result) · [U3 wire evidence](bearer-adapter-results.md#u3-full-jar-delivery)
 
 **Confirmed (ROM and receipt).** `0x03F3C3CC` writes entry count, header length and data length as WSP uintvars (high seven-bit groups first, high bit marks continuation). Decode the Content-Type value first (a NUL-terminated media string in F2), then the remaining WSP headers within the header length. Read exactly `data length` bytes next and repeat to the entity end. F2 starts `01 3C 86 D3 35`, giving one entry, 60 header bytes, 108,981 data bytes and data offset 65. The 56-byte request-header allocation is separate. [WAP WSP §8.5](https://www.openmobilealliance.org/tech/affiliates/wap/wap-230-wsp-20010705-a.pdf#page=100)
 
@@ -209,7 +211,7 @@ The retained JAR receipt has no staging snapshot. [Task Q](#function-level-body-
 
 ### Remaining transport observations
 
-- **Unknown (L3, bearer required).** Submit F2 from its retained load with `F0.XHTML` and the factory JAR. Capture the WSP Connect/ConnectReply limit, live SAR state, both refill arguments, and reassembled entity hashes at the gateway. Where HTTP translation is available, capture its Content-Type, part headers and payload at the proxy or origin.
+- **Confirmed in L3.** U2 and U3 establish the negotiated limit, wire multipart representation and exact reassembled bytes for the reference receiver. **Unknown.** Complete native refill arguments and short body-reader returns. Where HTTP translation is available, capture its Content-Type, part headers and payload at the proxy or origin. [U3 wire evidence](bearer-adapter-results.md#u3-full-jar-delivery)
 - **Unknown (L3, bearer or handset required).** Exercise a peer limit below the F2 entity plus headers, then a limit high enough for segmentation. Record whether the gateway sees a partial transaction, the final browser error, and the handset page. Check any claimed native HTTP profile for a device-side request line before attributing HTTP to the handset.
 
 [Pre-run transport predictions](../../../scripts/ot756_campaign/transport_predictions.md)

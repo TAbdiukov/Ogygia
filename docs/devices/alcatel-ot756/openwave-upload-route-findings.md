@@ -1,17 +1,21 @@
 # OT-756 Openwave form upload findings
 
+For setup and a working XHTML form, see [Upload a stored file](handset-file-upload.md).
+
 ## 1. Question and short answer
 
 Can stock Openwave `6.2.2.6.i.1.110` on TH42V-3EALRU1 attach a file already
 stored on the handset to a form submission? **Confirmed in L3.** On this
 outbound leg, Openwave reads a guest file and attaches its exact bytes to a
-staged WAP multipart POST, as verified for `F0.XHTML` and the factory GulosTale
-JAR. **Confirmed.** The earlier JAR guest-save study used a harness-supplied
+WAP multipart POST. The loopback receiver saved both `F0.XHTML` and the
+factory GulosTale JAR byte for byte and Openwave displayed both replies.
+**Confirmed.** The earlier JAR guest-save study used a harness-supplied
 filesystem destination such as `GULOSAVE.BIN` to make a guest-local copy.
-**Unknown.** A stock initiator for that earlier local copy and delivery of
-the form upload over a bearer both remain open.
+**Unknown.** A stock initiator for the earlier local copy and upload
+delivery from a physical handset remain open.
 [F2 results](openwave-forms-l3.md#f2-factory-jar-result) ·
-[JAR guest-save findings](jar-guest-save-findings.md)
+[JAR guest-save findings](jar-guest-save-findings.md) ·
+[Native U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery)
 
 The OT-715 findings compare the OT-756 multipart staging evidence with the
 OT-715's loopback WML and urlencoded form delivery.
@@ -92,13 +96,14 @@ denotes an open question, including steps marked **Unobserved**.
 | Q2 copied the exact staged entity in 76 reads and returned zero on a separate EOF read. | Confirmed | `93631d4a`, `129c42aa`, harness-driven Q2 F2 JAR. Reader `0x03EF1F00`, copy `0x03EF1F86`. Staged and copied entity SHA-256 `ac385de13eab744364596010eaf8b88410f5607b0aca8755102401a3fdfeda8f`. |
 | Q3 observed the POST handoff and lookup of bearer index 0, class 1. Both POST senders, the refill sites and the body reader had zero hits in that passive window. | Confirmed | `129c42aa`, Q3 F2 JAR. `0x03F11044`, lookup `0x03F12260`, return `0x03F12268`, caller LR `0x03F1F08F`. [Task Q evidence](openwave-forms-l3.md#q3-passive-transport-capture) |
 | Named PUT and the emulator's typed bridge both stored archive bytes under an `.XHTML` name. | Confirmed | `839585c2`, `66ea8be7`, C2/C7 and H3. C2 stored 305 bytes at `/UD/HTML/FX.XHTML`. C7/H3 each preserved all 108,981 GulosTale bytes through cold NOR reopen. Named open `0x02EF511A`, provider end `0x02EF5528`. [Guest-save comparison](jar-guest-save-findings.md#4-closed-routes-and-remaining-evidence) |
-| The factory profile would use connection-oriented WSP once a bearer opens. | Inferred | `e47acc00`, `129c42aa`, F2. The clear connectionless selector and class 1 lookup fall outside the SMS check at `0x03F1F08E`. |
-| Delivery from the handset to a WSP receiver, and any HTTP translation to an origin. | Unknown | `129c42aa`, F2 handoff and Q3 bounded window. Q2 exercises the reader as a function. The L3 emulator has no packet-data bearer. |
+| The factory profile used connection-oriented WSP over the virtual bearer. | Confirmed | U3 at `e4a17abb` reached `0x03F42792` and transmitted the multipart request through WTP SAR. The clear connectionless selector and class 1 lookup fall outside the SMS check at `0x03F1F08E`. |
+| Fresh U3 delivered the exact staged JAR entity and displayed the reply. | Confirmed | `e4a17abb`, F2 JAR at TID `0x03BD`, PSNs 0–80 and 27 group ACKs. Native method Reply at `0x03F1549E`. [U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery) |
+| Multipart delivery from a physical handset and HTTP translation to a separate origin. | Unknown | U2 and U3 exercised the terminal receiver on loopback. [Delivery scope](#7-delivery-status) |
 | A native HTTP-direct POST path for this browser. | Unknown | `e47acc00`, F2. Both identified branches build WSP for the `http:` action. Strings near `0x03B1DE50` have no established link from browser profile selection to a request formatter and body send. |
 
 ## 4. Attachable file types
 
-These labels cover construction of a form part. The inferred cases follow
+The confirmed types arrived in the loopback receiver. The inferred cases follow
 from the ROM loader's requirement for a readable `body` member with MIME, the
 document suffix shortcuts at `0x0001D9F8–0x0001DA32`, and the media map at
 `0x03F7B680`. Sidecar metadata can supply its own MIME. A successful local
@@ -107,11 +112,11 @@ read or OBEX receive is evidence about that operation alone.
 
 | Type and ordinary location | Label | Form part evidence or expectation |
 | --- | --- | --- |
-| `.XHTML` in `/UD/HTML` | Confirmed | F2 staged `F0.XHTML` as `text/html`. |
+| `.XHTML` in `/UD/HTML` | Confirmed | F2 delivered `F0.XHTML` as `text/html` over loopback. |
 | `.WML` in `/UD/HTML` | Inferred | `text/vnd.wap.wml` from the suffix shortcut. |
 | `.WMLC` in `/UD/HTML` | Inferred | `application/vnd.wap.wmlc` from the suffix shortcut. |
 | `.WMLSC` in `/UD/HTML` | Inferred | `application/vnd.wap.wmlscriptc` from the suffix shortcut. |
-| `.JAR` in `/UD/JAVA` | Confirmed | F2 staged `A5173381.JAR` as `application/java-archive`. |
+| `.JAR` in `/UD/JAVA` | Confirmed | F2 delivered `A5173381.JAR` as `application/java-archive` over loopback. |
 | Standalone `.JAD` in `/UD/JAVA` | Inferred | Ordinary lookup expects key `jad` at `0x0001D94C`. The retained `HEXCHECK.JAD` lookup failed. Media 35 can supply `text/vnd.sun.j2me.app-descriptor` if metadata selects it. A same-stem JAR can win the lookup. |
 | `.JPG` in `/UD/PHO` | Inferred | `image/jpeg`. A prior local read supports the MIME mapping. |
 | `.GIF` in `/UD/PHO` | Inferred | `image/gif`. A prior local read supports the MIME mapping. |
@@ -140,10 +145,10 @@ The check at `0x03F1B270` counts the entity and WSP prefix together.
 
 | Sizes accepted | Sizes refused | Sizes unknown |
 | --- | --- | --- |
-| **Confirmed, staging.** 783-byte XHTML part in an 828-byte entity, and 108,981-byte JAR part in a 109,046-byte entity. Q2 copied the latter through EOF. | | |
+| **Confirmed, loopback delivery.** 783-byte XHTML part in an 828-byte entity, and 108,981-byte JAR part in a 109,046-byte entity. The latter used a 109,141-byte WSP request and 27 group ACKs. [U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery) | | |
 | | **Confirmed, ROM.** A PDU above the session limit is refused. With SAR off, a PDU above the usable send buffer is refused at `0x03F1B27C`. Even a 1,450-byte entity exceeds usable space at the default buffer. The initial refusal emits `0xA0` and returns `0x2002` at `0x03F1B28E–0x03F1B2B8`. | |
-| **Inferred, session sizing.** The 828-byte entity should fit a single fill with ordinary F2 framing. The 109,046-byte entity plus framing fits the factory proposal by ROM arithmetic and requires SAR at the default send-buffer size. | | |
-| | | **Unknown.** Maximum body the browser can stage with the available heap, peer-accepted PDU size, actual send/refill sequence, and largest attachment delivered to a receiver. The positive-count refill preserves full offsets, and the zero-count append branch can narrow them at `0x03F15E1A`. Which branch a live large send takes remains open. |
+| **Confirmed, session sizing.** U2 sent its 828-byte entity in one Invoke. U3 sent a 109,141-byte WSP request over SAR. | | |
+| | | **Unknown.** Maximum body the browser can stage and deliver, behavior with a lower negotiated peer limit, and full per-call native refill offsets and returns. The positive-count refill preserves full offsets, and the zero-count append branch can narrow them at `0x03F15E1A`. |
 
 ## 6. Practical recipe
 
@@ -187,7 +192,7 @@ The check at `0x03F1B270` counts the entity and WSP prefix together.
    archive control, type `file:/UD/JAVA/A5173381.JAR` in the same field.
    [Native F2 path replay](openwave-file-input.md#shared-resolver-with-wmlscript) ·
    [Factory JAR replay](openwave-forms-l3.md#f2-factory-jar-result)
-5. **Unknown — delivery Unobserved.** At the controlled receiver, correlate
+5. **Inferred handset verification.** At the controlled receiver, correlate
    the submit with WSP/WTP traffic and compare the decoded attachment with
    the source bytes. The F2 entity hash applies to the reassembled WAP
    entity. Compare the attachment hash after any HTTP translation.
@@ -212,10 +217,10 @@ last monitored event in the passive Q3 window, with zero sender hits.
   and SHA-256. The staged F2 part contains both the parameterized
   disposition and a redundant parameterless `form-data` entry. How a
   particular gateway handles them remains open.
-- **Unknown — Unobserved.** Live refill arguments, the send latch, and
-  behavior below the required peer limit. Correlate a passive firmware
-  trace with the receiver capture, including accepted and refused size
-  cases. Test any candidate native HTTP-direct profile for a device-side
+- **Unknown — Unobserved.** The complete native body-reader offset and
+  return trace, and behavior below the required peer limit. Correlate
+  firmware probes with receiver captures for the accepted and refused
+  size cases. Test any candidate native HTTP-direct profile for a device-side
   HTTP request line, headers, and body send before attributing HTTP to the
   handset.
 
@@ -228,7 +233,9 @@ describe the evidence needed.
 
 **Confirmed (GPRS follow-up).** The emulator established WSP and later rendered a WML deck fetched from a separate HTTP origin. [Browsing results](bearer-adapter-results.md#live-wml-browsing)
 
-**Confirmed (Task U).** U2 delivered the exact F0 multipart entity over loopback and displayed the receiver reply. Factory JAR delivery remains **Unknown**. [Task U follow-up](bearer-adapter-results.md#u2-post-connect-follow-up)
+**Confirmed (Task U).** U2 delivered the exact F0 multipart entity. A
+fresh U3 delivered the exact factory JAR over WTP SAR with zero retries.
+Openwave displayed both receiver replies. [U2 follow-up](bearer-adapter-results.md#u2-post-connect-follow-up) · [U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery)
 
 ## 8. Reproduction and limits
 
@@ -331,3 +338,5 @@ python scripts/ot756_campaign/task_h_large.py MIDI_L3/finished.ppst C7/results.j
   ingress limit. [Guest-save findings](jar-guest-save-findings.md#reproduction-and-limits)
 - Q1's 2,000 epochs in 32.3 seconds and Q3's 6,869 epochs in 120.006 seconds.
   [Speed ledger](speed-ledger.md#l3-task-q-ledger)
+- U3's 109,141-byte WSP request, PSNs 0–80, 27 group ACKs, zero retries,
+  and 9,139.523-second wall time. [Native U3 ledger](speed-ledger.md#native-u3-full-jar-delivery)

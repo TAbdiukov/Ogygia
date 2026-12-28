@@ -28,6 +28,11 @@ forwarding, or third-party test endpoint.
 [Receiver](../../../scripts/wap_reference_receiver.py) ·
 [Test client and receiver checks](../../../tests/test_wap_reference_receiver.py)
 
+**Confirmed in L3.** The fresh U3 run delivered the exact factory JAR
+through this receiver and painted its XHTML reply. **Unknown.** Delivery
+on a physical handset. [Native U3 result](bearer-adapter-results.md#u3-full-jar-delivery) ·
+[Short handset guide](handset-file-upload.md)
+
 ## 1. Start the receiver
 
 Run from the checkout with Python 3.10 or later on Windows or Linux. The
@@ -156,7 +161,7 @@ headers differ. [Task Q comparison and limits](openwave-file-input.md#function-l
 | --- | --- |
 | No datagram seen | **Inferred.** Check bearer activation, active profile, destination address and port, cloud network rules and host firewall. A packet seen only on 9200 points to the connectionless profile. |
 | Handshake only | **Inferred.** Compare the ConnectReply's TID, negotiated SDU and result Ack. Then check whether the form opened, the field retained its typed URI, and the browser sent a new Invoke. |
-| Partial body | **Inferred.** Compare the last PSN, GTR/TTR, group Ack and its PSN, and any missing or repeated segments. Check the configured group cap and total WSP PDU size. The receiver writes a receipt after a full entity is parsed. |
+| Partial body | **Inferred.** Compare the last PSN, GTR/TTR, group Ack and any missing or repeated segments. Check the group cap, total WSP PDU size and incomplete-transfer inactivity limit. **Confirmed in L3.** A former 120-second timeout expired a valid transfer during a long group gap. [SAR timeout evidence](bearer-adapter-results.md#u3-sar-transaction-expiry) |
 | Reply not displayed | **Inferred.** A completed receipt narrows the issue to the return path or browser handling. Correlate the Result TID and its Ack, check the XHTML media type, and capture the resulting screen. |
 
 ## 6. Receiver limits and validation
@@ -170,7 +175,8 @@ the form disposition parameters. It acknowledges Openwave's exact offer
 of header code page `0x10` (`x-up-1`) and retains method header bytes as
 wire evidence. Other length-delimited capabilities are skipped. The group
 size setting is local to this receiver.
-[Openwave negotiation and U2 trace](bearer-adapter-results.md#u2-post-connect-follow-up)
+[Openwave negotiation and U2 trace](bearer-adapter-results.md#u2-post-connect-follow-up) ·
+[Native U3 SAR trace](bearer-adapter-results.md#u3-full-jar-delivery)
 
 **Unsupported.** Missing-PSN NACK generation, retry timers, segmented
 outbound replies, WTP concatenation and TID verification exchanges,

@@ -4,10 +4,10 @@
 fetched from a separate HTTP origin through the loopback gateway.
 [Live WML browsing](#live-wml-browsing)
 
-**Confirmed.** U1 and U2 passed on loopback. The U2 receiver saved the
-exact F0 multipart entity and file, and the browser displayed the reply.
-Factory JAR delivery in U3 remains **Unknown**.
-[U2 follow-up and reproduction](#u2-post-connect-follow-up)
+**Confirmed.** U1, U2 and U3 passed on loopback. The terminal receiver
+saved the exact multipart entities and files for F0 and the factory JAR.
+Openwave displayed both replies.
+[U2 follow-up](#u2-post-connect-follow-up) · [U3 delivery](#u3-full-jar-delivery)
 
 ## Adapter and evidence boundary
 
@@ -126,7 +126,7 @@ stopped the run with zero NOR operations.
 | Stage | Result | Label | Evidence | Resume command |
 | --- | --- | --- | --- | --- |
 | U2. Small POST | Delivered | Confirmed | WTP TID `0x03BD`, exact 828-byte multipart entity, exact 783-byte `F0.XHTML` part, and native paint of the fixed XHTML reply. | [Live rerun from F2/loaded.ppst](speed-ledger.md#rerun-u2-from-the-loaded-form) |
-| U3. Full body | Partial body | Confirmed | Native WTP advanced to 16,460 bytes after the receiver timeout change. Full delivery remains **Unknown**. | [U3 stall and bounded validation](#u3-sar-transaction-expiry) |
+| U3. Full body | Delivered | Confirmed | Exact 109,046-byte entity and 108,981-byte factory JAR, 27 group ACKs, zero retries and native reply paint. | [Fresh U3 delivery and reproduction](#u3-full-jar-delivery) |
 
 **Confirmed in the Windows smoke.** The runner restored the native
 handoff checkpoint and paired receiver state, then completed the F0
@@ -206,7 +206,39 @@ ACK 12.
 [Caps, checkpoint and resume command](speed-ledger.md#native-u3-receiver-timeout-validation)
 
 **Unknown.** The native scheduler event that made the queued ACK
-available to the guest after that interval and full native JAR delivery.
+available to the guest after that interval.
+
+## U3 full JAR delivery
+
+**Confirmed in L3.** The fresh Windows run at `e4a17abb` used the retained
+F2 form, typed `file:/UD/JAVA/A5173381.JAR`, and submitted the form after
+the native GET check and F2 reload. Session 2 used a 309,248-byte Server
+SDU and 1,200-byte Client SDU. Its native POST handoff at `0x03F11044`
+occurred at epoch 476,344. The 109,141-byte WSP request carried the
+109,046-byte WAP multipart entity on TID `0x03BD`. The trace contains
+PSNs 0–80 in order, 27 group ACKs for PSNs 0, 3, …, 78, and zero POST
+retries. PSN 80 ended the transaction. The full run took 9,139.523 seconds
+with neither cap reached.
+
+| Verified bytes | Length | SHA-256 |
+| --- | ---: | --- |
+| Multipart entity | 109,046 | `ac385de13eab744364596010eaf8b88410f5607b0aca8755102401a3fdfeda8f` |
+| `A5173381.JAR` from field `f` | 108,981 | `b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa` |
+
+**Confirmed.** The entity decoded from the trace matched the staged
+entity byte for byte. The attachment matched the factory archive in the
+verified firmware, and the receiver receipt reports the same hashes.
+The guest reached its method Reply at `0x03F1549E` at epoch 843,514 and
+ACKed the Result at 843,516. `frame-07-browser-paint.png` shows
+`Upload received` and `108981 bytes. SHA-256 b0336b64.`.
+
+**Confirmed.** The wire body is complete. The driver recorded 27 entries
+at `0x03F60D80` and zero at the send-rejection probe `0x03F1B29A`.
+The full native body-reader trace and installer hooks were disabled for
+this run. Short native reads, installer hit counts, physical handset
+delivery and WAP-to-HTTP multipart forwarding remain **Unknown**.
+[Run, timings and checkpoints](speed-ledger.md#native-u3-full-jar-delivery) ·
+[Handset setup](handset-file-upload.md)
 
 ## Validation
 
@@ -232,7 +264,7 @@ available to the guest after that interval and full native JAR delivery.
 | The task that sends a request can differ from the task that handles its response. | Confirmed | The GET probe sent from GUI task `0x1BBC` at `0x03E7BAEE`. The incoming packet reached the host, then only task `0x1CBC` entered `0x03E6E424`. The sending-task guard left the packet queued. The corrected guard identifies the WAP task by its ROM entry `0x03E82DDD` in the native task stack descriptor and delivers in that task. The next GET probe acknowledged ConnectReply. |
 | The first request can establish WSP while the browser issues no method. | Confirmed | The staged F0 run reached WSP state `2` and the browser's ConnectReply decision at `0x03F08CE0`. It released the bearer through `0x03F418E0 → 0x03E7BCDA` before `0x03F42792` was observed. The driver gives the first GET time to send and then queues one follow-up GET if the session is established and `0x03F15400` has not been reached. |
 | A subsequent native GET operated over that session. | Confirmed | The live receiver logged `http://origin.test/upload` in session `1`, TID `0x03BA`. It returned a 291-byte WTP Result. The guest sent the Ack and reached `0x03F1549E`. The “Input probe” LCD frame still showed the original F2 form at the capture boundary. [Run artifacts and commands](speed-ledger.md#l3-gprs-browsing-follow-up) |
-| Multipart delivery in the follow-up remains open. | Unknown | The live small and factory JAR attempts sent Connect and Ack. The receiver captured no POST body, and the instrumented staged runs did not reach the session POST sender. The reason the original requests did not issue a method has yet to be established. |
+| These earlier multipart attempts stopped before the POST sender. | Confirmed | They sent Connect and Ack with no POST body. The later work traced browser request initialization and completed both uploads. [U2 diagnosis](#u2-post-connect-follow-up) · [U3 delivery](#u3-full-jar-delivery) |
 
 The window's **Internet** menu starts off and uses the same WDP adapter
 with the default gateway at `127.0.0.1:9201`. It can also use a gateway

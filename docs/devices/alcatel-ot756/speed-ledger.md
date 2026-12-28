@@ -898,9 +898,9 @@ receiver receipt. The native frame reads `Upload received` and
 `783 bytes. SHA-256 f9544418.`. No group ACKs or retransmissions were
 observed in this single-datagram POST.
 
-**Unknown.** Native U3 factory JAR delivery, segmented traffic and
-mid-transfer resume remain unverified. The smoke validated resume at
-handoff. Repeat it with `.\scripts\ot756_campaign\run_u3_l3.bat smoke`.
+**Confirmed.** The smoke validated native U2 resume at handoff.
+Repeat it with `.\scripts\ot756_campaign\run_u3_l3.bat smoke`. For the
+full fresh transfer, see [U3 delivery](#native-u3-full-jar-delivery).
 [U3 runbook](u3-runbook.md#start-the-campaign)
 
 ### Native U3 stall at the third group ACK
@@ -944,8 +944,8 @@ the original staged entity prefix byte for byte. In the final saved pair
 `pair-0002-000000521633`, both archive hashes matched the manifest.
 The receiver snapshot retained the partial POST with next PSN 13, and
 the adapter snapshot retained the pending ACK 12 (`98 83 bd 19 0c`).
-The validation stopped on its wall cap. Full entity delivery remains
-**Unknown**.
+The validation stopped on its wall cap. A later
+[fresh run delivered the full entity](#native-u3-full-jar-delivery).
 
 The isolated validation directory contains the exact 12-hour continuation
 launcher. It selects the checkout at the recorded commit and reuses the
@@ -953,4 +953,48 @@ verified pair.
 
 ```cmd
 C:\tmp\ot756-u3-sar-idle-check-f813d0df\resume-12h.bat
+```
+
+### Native U3 full JAR delivery
+
+**Confirmed.** The fresh run `out/u3/20261228-121323-055569` used commit
+`e4a17abb2b8d25294aa9e99d32e8b67cc60d3cc9` and the retained
+`F2/loaded.ppst` at epoch 428,671, with `runtime-default` and stock NOR
+timing. It stopped at epoch 872,481 after the receiver matched the POST
+and Openwave painted its reply. The runner measured 9,139.523 seconds
+(2 h 32 min 20 s rounded), with 8,950 NOR operations. The 43,200-second
+total cap and 1,800-second inactivity cap did not fire.
+
+| Event | Epoch |
+| --- | ---: |
+| Native POST handoff | 476,344 |
+| First POST Invoke, PSN 0 | 476,381 |
+| Final Segmented Invoke, PSN 80 | 843,511 |
+| Result available to adapter | 843,513 |
+| Native method Reply | 843,514 |
+| Handset ACK for Result | 843,516 |
+| End checkpoint after XHTML paint | 872,481 |
+
+**Confirmed.** From the receiver's first POST Invoke to the Result took
+7,532.022 seconds. The receiver trace shows 13 waits longer than 120
+seconds between a group ACK and the next segment, from 457.531 to
+886.179 seconds. The full session produced 89 outbound and 31 inbound
+datagrams, 27 group ACKs and zero POST retries. WTP payload lengths for
+the POST were 95 bytes once, 1,401 bytes 53 times, 1,313 bytes 26 times
+and 655 bytes once. These payload lengths include the WSP prefix in
+PSN 0. Their sum is the 109,141-byte WSP PDU.
+
+**Confirmed.** The end checkpoint is `segments/0001/end.ppst` alongside
+`end-profile.json`. Its SHA-256 is
+`077828549a14efe04ff81b5b3086e6d4738a28cd13529944d2c3003ad454b910`.
+`summary.txt` records `DELIVERED`. The final driver receipt, epoch trace
+and `frame-07-browser-paint.png` are in `segments/0001`.
+[Exact bytes and native reply](bearer-adapter-results.md#u3-full-jar-delivery)
+
+Run the command below from the checkout to repeat from the loaded form.
+The runner creates a new output directory and retains the command and
+profile for any checkpoint recovery.
+
+```cmd
+.\scripts\ot756_campaign\run_u3_l3.bat run
 ```

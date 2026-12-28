@@ -4,8 +4,11 @@ This lab runs Kannel 1.4.5 with a local HTTP upload origin and a separate
 file browser for stock TH42V-3EALRU1 form tests. A physical handset needs
 a packet-data route to the Docker host's UDP port 9201. The emulated
 OT-756 can connect its native WAP stack to a WAP gateway through the host
-Internet toggle. Kannel interoperability and multipart upload from the
-emulator are unverified. [OT-756 gateway setup](../../docs/devices/alcatel-ot756/gateway-test-runbook.md#browse-a-live-http-origin)
+Internet toggle. **Confirmed in L3.** The separate terminal receiver
+saved the full factory JAR and returned a displayed receipt.
+**Unknown.** Multipart interoperability with Kannel and HTTP forwarding
+to this lab's origin. [OT-756 gateway setup](../../docs/devices/alcatel-ot756/gateway-test-runbook.md#browse-a-live-http-origin) ·
+[Native terminal delivery](../../docs/devices/alcatel-ot756/bearer-adapter-results.md#u3-full-jar-delivery)
 
 Kannel receives connection-oriented WSP over WTP and issues HTTP requests
 to the lab origin. Its upstream proxy is the origin itself, which serves
