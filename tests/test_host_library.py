@@ -58,10 +58,13 @@ def test_dashboard_uses_screen_menu_and_launches_selected_rom(sdl, monkeypatch, 
         window.draw_menus()
         controls = {action: rect for rect, action in window.buttons}
         assert window.open_firmware not in controls
+        primary_fill = sdl.Color('#3f6667')
         for action in (window.choose_directory, window.launch_selected):
             rect = controls[action]
-            assert window.screen.get_at((rect.x + 8, rect.y + 8)) == sdl.Color(PANEL)
-            assert window.screen.get_at(rect.midtop) == sdl.Color(ACTIVE_TAB)
+            assert window.screen.get_at((rect.x + 8, rect.y + 8)) == primary_fill
+            assert window.screen.get_at(rect.midtop) == primary_fill
+        settings = controls[window.edit_launch_settings]
+        assert window.screen.get_at((settings.x + 8, settings.y + 8)) == sdl.Color(PANEL)
         footer = window.screen.subsurface((0, window.screen.get_height() - 29, window.screen.get_width(), 29))
         assert bytes((166, 172, 181)) in sdl.image.tobytes(footer, 'RGB')
 
@@ -190,6 +193,11 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         window.buttons.clear()
         window.draw()
         assert all(window.screen.get_rect().contains(rect) for rect, _ in window.buttons)
+        controls = {action: rect for rect, action in window.buttons}
+        save = controls[window.apply_launch_settings]
+        cancel = controls[window.close_launch_settings]
+        assert window.screen.get_at(save.midtop) == sdl.Color(window.primary_button_colors[0])
+        assert window.screen.get_at((cancel.x + 8, cancel.y + 8)) == sdl.Color(PANEL)
         for direction in (sdl.K_LEFT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_LEFT, sdl.K_RIGHT, sdl.K_RIGHT):
             key(window, direction)
             key(window, sdl.K_DOWN)
@@ -264,8 +272,7 @@ def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_pa
         window.draw()
         [(control, action)] = window.buttons
         assert action == window.choose_directory
-        assert window.screen.get_at((control.x + 8, control.y + 8)) == sdl.Color(PANEL)
-        assert window.screen.get_at(control.midtop) == sdl.Color(ACTIVE_TAB)
+        assert window.screen.get_at(control.midtop) == sdl.Color(window.primary_button_colors[0])
         click(control)
         wait_for(window, lambda: not window.loading)
         assert window.directory == folder and window.cards == [card]

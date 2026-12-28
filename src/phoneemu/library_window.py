@@ -23,6 +23,7 @@ class LibraryWindow:
     """One SDL window per process, with menus above persistent content."""
 
     player_menus = False
+    primary_button_colors = (ACCENT, BACKGROUND)
 
     def __init__(self, title, size, *, palette_path=None):
         import pygame as pg
@@ -90,16 +91,18 @@ class LibraryWindow:
             text = text[:end] + '…'
         self.screen.blit(font.render(text, True, color), (x, y))
 
-    def button(self, rect, text, action, *, primary=False, subdued=False, font=None,
-               border_color=BORDER):
+    def button(self, rect, text, action, *, primary=False, subdued=False, font=None):
         font = self.font if font is None else font
-        color = ACCENT if primary and action else INSET if subdued else PANEL
-        fg = BACKGROUND if primary and action else MUTED if subdued or not action else TEXT
-        self.pg.draw.rect(self.screen, color, rect, border_radius=5)
+        if primary and action:
+            fill, foreground = self.primary_button_colors
+        else:
+            fill = INSET if subdued else PANEL
+            foreground = MUTED if subdued or not action else TEXT
+        self.pg.draw.rect(self.screen, fill, rect, border_radius=5)
         if not primary or action is None:
-            self.pg.draw.rect(self.screen, border_color, rect, 1, border_radius=5)
+            self.pg.draw.rect(self.screen, BORDER, rect, 1, border_radius=5)
         x = rect.centerx - font.size(text)[0] // 2
-        self.paint_text(text, x, rect.centery - font.get_height() // 2, font=font, color=fg)
+        self.paint_text(text, x, rect.centery - font.get_height() // 2, font=font, color=foreground)
         if action:
             self.buttons.append((rect, action))
 

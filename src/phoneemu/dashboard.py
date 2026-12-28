@@ -14,7 +14,7 @@ from .gateway_combo import GatewayCombo
 from .host_actions import (MEDIA_PLAYER_LABEL, choose_firmware, choose_firmware_directory,
                            launch_firmware, launch_player)
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .menu_bar import ACTIVE_TAB, draw_checkbox, status_strip_rect
+from .menu_bar import TEXT, draw_checkbox, status_strip_rect
 from .player_media import player_devices
 from .wap_gateway import (DEFAULT_GATEWAY, GATEWAY_ENTRY_HINT, GATEWAY_INPUT_LIMIT, REMOTE_GATEWAY_ERROR,
                           REMOTE_GATEWAY_HINT, format_gateway, gateway_preference_path, load_gateway_preferences,
@@ -23,6 +23,8 @@ from .wap_udp import endpoint
 
 
 class Dashboard(LibraryWindow):
+    primary_button_colors = ('#3f6667', TEXT)
+
     def __init__(self, directory, only_device=None):
         palette_path = user_data_root() / 'dashboard' / 'screen-palette.txt'
         super().__init__(f'{APP_NAME} · Firmware', (914, 674), palette_path=palette_path)
@@ -332,8 +334,7 @@ class Dashboard(LibraryWindow):
         path_y = 142 if stacked else 98
         self.paint_text('Firmware library', 25, 48, font=self.large)
         self.button(pg.Rect(27 if stacked else width - 217, folder_y, 190, 38),
-                    'Open firmware folder…', self.choose_directory, font=self.menu_font,
-                    border_color=ACTIVE_TAB)
+                    'Open firmware folder…', self.choose_directory, primary=True, font=self.menu_font)
         self.paint_text(str(self.directory), 27, path_y, font=self.small, color=MUTED, width=width - 54)
         actions_y = path_y + 27
         if not self.cards:
@@ -342,7 +343,7 @@ class Dashboard(LibraryWindow):
                                 width=width - 54)
             return
         self.button(pg.Rect(27, actions_y, 116, 34), 'Run selected', self.launch_selected,
-                    font=self.menu_font, border_color=ACTIVE_TAB)
+                    primary=True, font=self.menu_font)
         self.button(pg.Rect(153, actions_y, 137, 34), 'Launch settings…', self.edit_launch_settings,
                     font=self.menu_font)
         cards_top = actions_y + 44
