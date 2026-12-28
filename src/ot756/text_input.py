@@ -72,14 +72,30 @@ _borrowed = WeakKeyDictionary()  # Present from actual borrow until full native 
 _unfinished = WeakKeyDictionary()  # A discarded borrowed CPU can never be saved.
 
 
+def _typing_owner(machine):
+    owner = _owners.get(machine)
+    return None if owner is None else owner()
+
+
+def pending_input_progress(machine):
+    """Read host typing progress without cancelling input or touching guest state."""
+    owner = _typing_owner(machine)
+    if owner is None:
+        return None
+    posted = getattr(owner, 'browser_outstanding', None) is not None
+    if not (owner.busy or owner.pending or posted):
+        return None
+    return dict(completed=owner.counts['completed'], queued=owner.counts['queued'],
+                browser_event_pending=posted)
+
+
 def before_save(machine):
     """Stateless save preflight; invoke before any graph/filesystem mutation."""
     if machine in _unfinished:
         raise ValueError('Reboot the phone before saving after interrupted native typing.')
     if machine in _borrowed:
         raise ValueError('Finish the native direct-typing callback before saving')
-    owner = _owners.get(machine)
-    owner = None if owner is None else owner()
+    owner = _typing_owner(machine)
     if owner is not None and owner.busy:
         raise ValueError('Finish the native direct-typing callback before saving')
     if owner is not None:

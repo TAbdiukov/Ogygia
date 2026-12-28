@@ -712,8 +712,12 @@ class U4Segment(u3.Segment):
         return dict(nvram_sha256=paired_nor(Path(self.plan['firmware']), directory / 'guest.ppst'))
 
     def save_diagnostic(self, machine):
+        from ot756.text_input import pending_input_progress
         from phoneemu.errors import Trap
 
+        if pending_input_progress(machine) is not None:
+            print('Diagnostic checkpoint deferred while native typing is in progress.', flush=True)
+            return
         try:
             super().save_diagnostic(machine)
         except (ValueError, Trap) as error:
@@ -726,6 +730,15 @@ class U4Segment(u3.Segment):
 
     def resume_command(self):
         return self.policy.resume_command()
+
+    def status(self):
+        from ot756.text_input import pending_input_progress
+
+        status = super().status()
+        if self.machine is not None:
+            if progress := pending_input_progress(self.machine):
+                status['native_typing'] = progress
+        return status
 
     def publish(self, status=None):
         super().publish(status)

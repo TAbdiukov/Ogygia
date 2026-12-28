@@ -326,11 +326,13 @@ class Segment:
         status = self.status() if status is None else status
         write_json(self.directory / 'status.json', status)
         write_json(self.root / 'status.json', status)
+        typing = status.get('native_typing')
+        typing_text = f" | text {typing['completed']}/{typing['queued']}" if typing else ''
         print(f"{status['stage']} | {status['elapsed_wall']:.0f}s | epoch {status['epoch']} | "
               f"UDP out/in {status['datagrams_out']}/{status['datagrams_in']} | "
               f"body {status['received_bytes']}/{status['expected_bytes']} | "
               f"ACKs {status['groups_acknowledged']} | retries {status['retransmissions']} | "
-              f"TID {status['last_transaction_id']} | WSP {status['wsp_state']}", flush=True)
+              f"TID {status['last_transaction_id']} | WSP {status['wsp_state']}{typing_text}", flush=True)
 
     def checkpoint(self):
         if not self.active or self.replied or self.post or self.adapter.callback is not None:

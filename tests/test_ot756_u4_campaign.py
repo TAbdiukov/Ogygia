@@ -287,6 +287,40 @@ def test_reuse_prepared_starts_new_campaign_with_verified_previous_boundary(tmp_
         u4.reuse_prepared(target, source, plan | {'server_sdu': 307200}, runtime)
 
 
+@pytest.mark.parametrize('typing_state', ['queued', 'posted', 'borrowed'])
+def test_periodic_diagnostic_keeps_live_typing_and_saves_after_drain(tmp_path, monkeypatch, typing_state):
+    from ot756 import text_input
+
+    class Machine:
+        pass
+
+    machine = Machine()
+    owner = SimpleNamespace(counts={'queued': 22, 'completed': 10},
+                            busy=typing_state == 'borrowed',
+                            pending=[ord('T')] if typing_state == 'queued' else [],
+                            browser_outstanding={'codepoint': ord('M')} if typing_state == 'posted' else None)
+    monkeypatch.setitem(text_input._owners, machine, lambda: owner)
+    segment = u4.U4Segment.__new__(u4.U4Segment)
+    segment.directory = tmp_path
+    segment.plan = {'firmware': 'firmware.bin'}
+    calls = []
+    monkeypatch.setattr(u4.u3.Segment, 'save_diagnostic', lambda _segment, guest: calls.append(guest))
+    monkeypatch.setattr(u4, 'paired_nor', lambda _firmware, _path: 'nor-hash')
+
+    assert text_input.pending_input_progress(machine) == dict(
+        completed=10, queued=22, browser_event_pending=typing_state == 'posted')
+    segment.save_diagnostic(machine)
+    assert not calls and not tuple(tmp_path.iterdir())
+    assert text_input.pending_input_progress(machine)['completed'] == 10
+
+    owner.pending.clear()
+    owner.browser_outstanding = None
+    owner.busy = False
+    segment.save_diagnostic(machine)
+    assert calls == [machine]
+    assert u4.u3.read_json(tmp_path / 'periodic-diagnostic.nvram.json') == {'nvram_sha256': 'nor-hash'}
+
+
 @pytest.mark.parametrize('action', u4.ACTIONS)
 def test_dry_run_has_no_side_effects(action, tmp_path, monkeypatch, capsys):
     def unexpected(*_args, **_kwargs):

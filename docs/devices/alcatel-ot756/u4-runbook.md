@@ -49,7 +49,7 @@ copies the prepared pair. It then runs small and full in order. The older
 run stays available for comparison.
 
 ```powershell
-$prior = 'out\u4\20261228-204000-217439'
+$prior = 'out\u4\20261228-212641-588162'
 .\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from $prior
 ```
 
@@ -126,6 +126,9 @@ payload, expect 221 segments. With U3's separate prefix and alternating
   typing adapter can call the native browser pump after restoring the
   producer's CPU frame. It requires the exact outstanding character and
   an idle browser dispatcher. It confirms each character before submitting.
+  Live progress shows confirmed and queued character counts, for example
+  `text 10/22`. The runner defers periodic diagnostic saves while the
+  typing adapter owns queued text, a posted event, or a native call.
 - **Full.** Restore the prepared pair independently, type
   `file:/UD/JAVA/MetalGear.JAR` and submit. Compare wire bytes against the
   measured staged entity and compare the attachment against the offline

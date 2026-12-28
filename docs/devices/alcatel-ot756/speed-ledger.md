@@ -1075,3 +1075,16 @@ character. **Unknown.** Native small POST delivery after the fix.
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261228-204000-217439'
 ```
+
+**Confirmed.** In `out/u4/20261228-212641-588162` the native pump
+dispatched and confirmed ten characters, leaving `file:/UD/H` in the
+field. At the 1,200-second diagnostic save, the OT-756 save preflight
+cancelled the remaining 12 queued host characters. Small stopped before
+submit at epoch 235,771 after 1,201 s. The runner now defers routine
+diagnostic saves during pending or active typing and reports the character
+counts in its progress lines. **Unknown.** Native completion of small
+after this fix.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261228-212641-588162'
+```
