@@ -223,6 +223,8 @@ def validate_editor_checkpoint(directory, firmware, handoff, archive):
 
 
 class WapNavigation(Navigation):
+    home_views = frozenset((HOME,))
+
     def __init__(self, options, row, expected):
         super().__init__(options, row, expected)
         self.bind_ui()
@@ -465,9 +467,9 @@ class WapNavigation(Navigation):
         view = self.wait("handset menu after browser initialization", self.bound_view_except)
         if view in (266, 267):
             self.press("back")
-            self.wait("leave Tools", lambda: self.view_id() in (HOME, MAIN_MENU))
+            self.wait("leave Tools", lambda: self.view_id() in self.home_views | {MAIN_MENU})
             view = self.view_id()
-        if view == HOME:
+        if view in self.home_views:
             self.press("select")
             self.wait("open icon menu", lambda: self.view_id() == MAIN_MENU)
         elif view != MAIN_MENU:

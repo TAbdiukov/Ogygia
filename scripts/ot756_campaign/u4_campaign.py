@@ -346,23 +346,24 @@ def summarize(root, plan, statuses):
     return result
 
 
-def home_on_native_stack(machine):
+def home_view_on_native_stack(machine, home_views):
     """The native active GUI header identifies Home even between binding updates."""
-    from audit_ot756_openwave_wap import HOME
     from ot756.text_targets import ACTIVE_COUNT, ACTIVE_IDS, ROOTS
 
     read = machine.read
     if read(0x032A6959, 1) != b'\x0c':
-        return False
+        return None
     count = read(ACTIVE_COUNT, 1)[0]
     if not 1 <= count <= 12:
-        return False
+        return None
     index = read(ACTIVE_IDS + count - 1, 1)[0]
     if index >= 12:
-        return False
+        return None
     header = machine.u32(ROOTS + 24 * index + 4)
-    return (header % 2 == 0 and 0x03000000 <= header < 0x033CEB80
-            and read(header, 2) == HOME.to_bytes(2, 'little'))
+    if header % 2 or not 0x03000000 <= header < 0x033CEB80:
+        return None
+    view = int.from_bytes(read(header, 2), 'little')
+    return view if view in home_views else None
 
 
 def storage_state(machine):
@@ -379,17 +380,16 @@ def storage_idle(machine):
 
 
 def forms_class():
-    from audit_ot756_openwave_wap import HOME
+    from ot756.boot_progress import HOME_INITIALIZERS
     from ot756_campaign.openwave_forms import FormRun
 
     class U4Form(FormRun):
         wall_only = True
+        home_views = frozenset(HOME_INITIALIZERS.values())
 
         def view_id(self):
             bound = super().view_id()
-            if bound is None and home_on_native_stack(self.m):
-                return HOME
-            return bound
+            return home_view_on_native_stack(self.m, self.home_views) if bound is None else bound
 
         def start_wap(self):
             self.row['wap_start_utc'] = u3.utc()
@@ -405,7 +405,7 @@ def forms_class():
 def fixture_preparation(root, directories, plan, source, runtime):
     from ot756_campaign import openwave_forms as forms
     from ot756_campaign.epoch_policy import select_epoch_policy
-    from audit_ot756_openwave_wap import HOME, MAIN_MENU
+    from audit_ot756_openwave_wap import MAIN_MENU
     from ot756.file_transfer import NativeFileTransfer
     from phoneemu.errors import Trap
     from phoneemu.savestates import save_state
@@ -472,9 +472,10 @@ def fixture_preparation(root, directories, plan, source, runtime):
 
     def before_import(session):
         machine = session.m
+        home_or_menu = session.home_views | {MAIN_MENU}
 
         def save_home():
-            if session.view_id() != HOME:
+            if session.view_id() not in session.home_views:
                 return
             temp = home.with_suffix('.tmp.ppst')
             try:
@@ -487,19 +488,19 @@ def fixture_preparation(root, directories, plan, source, runtime):
 
         session.hub_checkpoint = save_home
         try:
-            if session.view_id() != HOME:
+            if session.view_id() not in session.home_views:
                 session.capture('before-leaving-application')
                 view = session.wait('initial native view', session.bound_view_except, sample=16)
-                if view not in (HOME, MAIN_MENU):
+                if view not in home_or_menu:
                     session.press('deny')
                     # Give the firmware time to dispatch End before sending Back.
                     for _ in range(128):
                         session.step('let End dispatch')
-                    if session.view_id() not in (HOME, MAIN_MENU):
+                    if session.view_id() not in home_or_menu:
                         session.press('back')
             if session.view_id() == MAIN_MENU:
                 session.press('back')
-            session.wait('native Home', lambda: session.view_id() == HOME, sample=16)
+            session.wait('native Home', lambda: session.view_id() in session.home_views, sample=16)
             save_home()
             print('Native Home reached | storage:', json.dumps(storage_state(machine), sort_keys=True), flush=True)
             session.wait('idle native storage for XHTML import', lambda: storage_idle(machine), sample=16)

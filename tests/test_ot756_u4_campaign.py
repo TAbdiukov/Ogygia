@@ -166,7 +166,7 @@ def test_fixture_import_uses_native_reclaim_idle_states(monkeypatch, queue, recl
 
 
 @pytest.mark.parametrize(('identifier', 'active_index', 'home'), [
-    (28, 4, True), (556, 4, False), (28, 12, False),
+    (27, 4, 27), (28, 4, 28), (556, 4, None), (28, 12, None),
 ])
 def test_u4_identifies_home_from_the_native_active_header(identifier, active_index, home):
     from ot756.text_targets import ACTIVE_COUNT, ACTIVE_IDS, ROOTS
@@ -183,7 +183,43 @@ def test_u4_identifies_home_from_the_native_active_header(identifier, active_ind
         assert address == ROOTS + 24 * active_index + 4
         return 0x03200002
 
-    assert u4.home_on_native_stack(SimpleNamespace(read=read, u32=u32)) is home
+    assert u4.home_view_on_native_stack(SimpleNamespace(read=read, u32=u32),
+                                       u4.forms_class().home_views) == home
+
+
+@pytest.mark.parametrize('initial_home', [27, 28])
+def test_u4_opens_wap_from_both_native_home_views(monkeypatch, initial_home):
+    import audit_ot756_openwave_wap as wap_navigation
+
+    form_type = u4.forms_class()
+    form = form_type.__new__(form_type)
+    form.m = SimpleNamespace(read=None)
+    form.row = {}
+    form.capture = lambda _stage: None
+    form.await_browser_init = lambda: None
+    form.icon_selection = lambda: (1, 1)
+    monkeypatch.setattr(wap_navigation, 'browser_lifecycle', lambda _read: {})
+    keys = []
+    view = initial_home
+    form.view_id = lambda: view
+
+    def press(key):
+        nonlocal view
+        keys.append(key)
+        if view == initial_home:
+            view = wap_navigation.MAIN_MENU
+
+    def wait(stage, ready, **_options):
+        value = ready()
+        assert value, stage
+        return value
+
+    form.press = press
+    form.wait = wait
+    form.start_wap()
+    assert keys == ['select', 'select']
+    assert form.row['initial_view'] == initial_home
+    assert wap_navigation.WapNavigation.home_views == {28}
 
 
 def test_manifest_match_mismatch_and_missing(tmp_path):

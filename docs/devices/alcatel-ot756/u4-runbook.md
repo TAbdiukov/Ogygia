@@ -100,6 +100,12 @@ payload, expect 221 segments. With U3's separate prefix and alternating
   idle for reclaim. **Unknown.** The reclaim value at the end of that first
   attempt was unrecorded. The runner uses the ROM's three idle values and
   still requires an empty native storage queue and no pending NOR operation.
+
+  **Confirmed.** The next attempt reported idle storage (queue 0, reclaim 5,
+  no pending NOR) in view 27. The firmware has separate Home initializers
+  for view 27 at `0x03D8EA06` and view 28 at `0x03D91C30`. U4 now accepts
+  both IDs when admitting XHTML import, saving the pre-import checkpoint,
+  and opening WAP. The progress log retains the actual view ID.
 - **Small.** Restore the prepared pair, type `file:/UD/HTML/F0.XHTML` and
   submit. U4-1 records the Connect and state 2 from preparation. U4-2 stops
   once at the POST handoff and resumes with a fresh receiver from that pair.
