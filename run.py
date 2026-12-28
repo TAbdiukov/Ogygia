@@ -17,7 +17,22 @@ def windows_cfg_enabled():
     return bool(policy.value & 1)
 
 
-def runtime_self_test():
+def python_jit_probe():
+    if not sys._jit.is_enabled():
+        return False
+    is_active = sys._jit.is_active
+    seen = False
+    # Keep the hot loop branch independent of whether the JIT has compiled it.
+    for _ in range(100_000):
+        seen |= is_active()
+    return seen
+
+
+def runtime_self_test(require_python_jit=False):
+    jit_active = python_jit_probe()
+    if require_python_jit and not jit_active:
+        print('The CPython JIT did not execute the runtime self-test loop.', file=sys.stderr)
+        return 1
     # Source self-tests run before launch() adds src. Frozen imports use the
     # collected package; do not depend on the caller's cwd or PYTHONPATH.
     if not getattr(sys, 'frozen', False):
@@ -54,6 +69,7 @@ def runtime_self_test():
     print(json.dumps(dict(runtime_self_test='passed',frozen=bool(getattr(sys,'frozen',False)),
                           python=sys.version.split()[0],unicorn=unicorn.__version__,windows_cfg=windows_cfg_enabled(),
                           python_jit_available=sys._jit.is_available(),python_jit_enabled=sys._jit.is_enabled(),
+                          python_jit_active=jit_active,
                           quanta=12,instructions=1200000,copied_bytes=len(expected),
                           vox_decoder=vox.metadata())))
     return 0
@@ -67,8 +83,9 @@ def launch():
         print("Unicorn 2.1.4 is incompatible with the Ogygia launcher's Windows Control Flow Guard policy. "
               "Rebuild with scripts/build.ps1 without changing system-wide protection settings.", file=sys.stderr)
         return 1
-    if sys.argv[1:]==['--runtime-self-test']:
-        return runtime_self_test()
+    args = sys.argv[1:]
+    if args in (['--runtime-self-test'], ['--runtime-self-test', '--require-python-jit']):
+        return runtime_self_test(require_python_jit='--require-python-jit' in args)
     sys.path.insert(0,str(Path(__file__).resolve().parent/'src'))
     from w5200.cli import main
     return main()

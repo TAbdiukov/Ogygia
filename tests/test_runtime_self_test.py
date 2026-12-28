@@ -29,6 +29,7 @@ def test_source_runtime_self_test_without_pythonpath_or_firmware(tmp_path):
     assert result['python'].startswith('3.15.')
     assert result['python_jit_available'] == sys._jit.is_available()
     assert result['python_jit_enabled'] == sys._jit.is_enabled()
+    assert result['python_jit_active'] == result['python_jit_enabled']
     assert result['quanta'] == 12 and result['instructions'] == 1200000
     assert result['copied_bytes'] == 0x100000
     assert result['vox_decoder']['codec'] == 'GSM-HR'
@@ -36,3 +37,12 @@ def test_source_runtime_self_test_without_pythonpath_or_firmware(tmp_path):
     assert result['vox_decoder']['sample_count'] == 160
     assert result['vox_decoder']['engine_policy'] == ENGINE_POLICY
     assert result['vox_decoder']['packing'] == PACKING
+
+
+def test_release_runtime_self_test_rejects_disabled_python_jit():
+    environment = os.environ | {'PYTHON_JIT': '0'}
+    process = subprocess.run([sys.executable, str(ROOT/'run.py'), '--runtime-self-test',
+                              '--require-python-jit'], env=environment, text=True,
+                             capture_output=True, timeout=60)
+    assert process.returncode == 1, process.stdout + process.stderr
+    assert 'The CPython JIT did not execute' in process.stderr

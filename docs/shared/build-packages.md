@@ -5,10 +5,29 @@ scalar-lookup packages and their packaged runtime checks. The subsequent
 [shutdown repair refresh](../devices/alcatel-ot715/shutdown-regression-2026-10-28.md#package-refresh)
 records the Debug and Release packages from that repair.
 
-Both Windows build scripts use the checkout's CPython 3.15 `.venv` by default.
-Use `-Python` to select another CPython 3.15 environment with the build
-dependencies. Release packages use PyInstaller's bytecode optimization level 2.
-The frozen interpreter uses the JIT default of the CPython build it bundles.
+Debug and standalone OT-208 builds use the checkout's CPython 3.15 `.venv` by
+default. The shared Windows Release build uses `build/release-venv` when it
+exists and otherwise checks `.venv`. Use `-Python` to select another environment.
+Release requires CPython 3.15 with the JIT enabled by default and also uses
+PyInstaller's bytecode optimization level 2. The staged and installed Release
+self-tests check that the bundled interpreter actually executes JIT code.
+
+To create the Release environment from upstream CPython on Windows x64, use
+Visual Studio C++ Build Tools and the CPython JIT build prerequisites. Run the
+following from the Ogygia checkout. [CPython JIT build guide](https://github.com/python/cpython/blob/v3.15.2/Tools/jit/README.md)
+
+```powershell
+git clone --depth 1 --branch v3.15.2 https://github.com/python/cpython.git build/cpython-3.15.2
+$env:PreferredToolArchitecture = 'x64'
+.\build\cpython-3.15.2\PCbuild\build.bat -p x64 --pgo --experimental-jit
+$taskCpython = 'build/cpython-3.15.2'
+.\.venv\Scripts\python.exe "$taskCpython/PC/layout" --source $taskCpython --build "$taskCpython/PCbuild/amd64" --copy build/python315-release --include-stable --include-pip --include-venv --include-dev --include-tcltk
+.\build\python315-release\python.exe -m venv build/release-venv
+.\build\release-venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+The upstream build can fetch its own dependencies. PyInstaller starts an
+isolated interpreter, so the packaged Release uses the compiled JIT default.
 
 `scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
 new directory under `build/package-staging`. PyInstaller never receives the

@@ -38,7 +38,21 @@ function Move-ObsoleteNativeHook {
 
 $taskRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'resolve_python.ps1')
+if ($Mode -eq 'release' -and -not $Python) {
+    $taskReleasePython = Join-Path $taskRoot 'build/release-venv/Scripts/python.exe'
+    if (Test-Path -LiteralPath $taskReleasePython -PathType Leaf) { $Python = $taskReleasePython }
+}
 $taskPython = Resolve-OgygiaPython -Root $taskRoot -Python $Python
+$taskSelfTestArguments = @('--runtime-self-test')
+if ($Mode -eq 'release') {
+    # PyInstaller ignores Python environment variables. Test the interpreter's
+    # compiled-in default before starting the build.
+    & $taskPython -I -c 'import sys; sys.exit(not sys._jit.is_enabled())'
+    if ($LASTEXITCODE) {
+        throw 'Release requires CPython 3.15 with the JIT enabled by default. See docs/shared/build-packages.md for build/release-venv setup or pass -Python.'
+    }
+    $taskSelfTestArguments += '--require-python-jit'
+}
 Set-Location -LiteralPath $taskRoot
 # Never give PyInstaller the user's installed directory: its onedir rebuild
 # removes that directory, which may also contain external firmware and saves.
@@ -127,7 +141,7 @@ $taskExecutable = Join-Path $taskPackage "ogygia-$Mode.exe"
 if ($SkipRuntimeSelfTest) {
     Write-Output "Staged runtime self-test skipped by request."
 } else {
-    & $taskExecutable --runtime-self-test
+    & $taskExecutable @taskSelfTestArguments
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 foreach ($taskFile in @("README.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
@@ -168,7 +182,7 @@ $taskInstalledExecutable = Join-Path $taskOutput "ogygia-$Mode.exe"
 if ($SkipRuntimeSelfTest) {
     Write-Output "Installed runtime self-test skipped by request."
 } else {
-    & $taskInstalledExecutable --runtime-self-test
+    & $taskInstalledExecutable @taskSelfTestArguments
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 $taskManifest = @{
