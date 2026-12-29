@@ -1,9 +1,11 @@
 """Stopped phones/errors retain host controls; fake-host cases do no CPU work."""
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from ot756 import session
+from phoneemu import crash_report
 from phoneemu.errors import MissingSaveStateError, Trap
 from test_ot756_cli_defaults import window_fixture
 from test_ot756_machine import firmware  # noqa:F401
@@ -14,6 +16,8 @@ from test_ot756_normal_shutdown import enter, finish, protected
 @pytest.mark.parametrize('error', (Trap('native guard'), ValueError('invalid peripheral'),
                                   OSError('host endpoint'), RuntimeError('unexpected runtime')))
 def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tmp_path, capsys, error):
+    reports = tmp_path / 'crashreports'
+    monkeypatch.setattr(crash_report, 'report_directory', lambda: reports)
     m, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 5)
     polls = []
     def failed(count):
@@ -27,11 +31,15 @@ def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tm
     assert ui.notices[-1].endswith(str(error)) and host['errors'][0]['origin'] == 'execution'
     assert any('Emulation stopped' in value for value in ui.statuses)
     captured = capsys.readouterr()
-    assert captured.out == '' and captured.err == '[Ogygia] ' + result + '\n'
+    report, = reports.iterdir()
+    assert str(report) in captured.out and captured.err == '[Ogygia] ' + result + '\n'
+    assert json.loads(report.read_text(encoding='utf8'))['error']['message'] == str(error)
 
 
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
 def test_same_trap_after_successful_recovery_is_reported_again(monkeypatch, tmp_path, capsys, action):
+    reports = tmp_path / 'crashreports'
+    monkeypatch.setattr(crash_report, 'report_directory', lambda: reports)
     m, replacement, ui, calls, settings = window_fixture(
         monkeypatch, tmp_path, [None, action, None])
     def failed(count):
@@ -42,6 +50,7 @@ def test_same_trap_after_successful_recovery_is_reported_again(monkeypatch, tmp_
     assert status == 1 and result == 'same native failure'
     assert calls == [('failed', 1)] * 2 and host['resets'] + host['loads'] == 1
     assert len(host['errors']) == 1 and ui.notices[-1] == result
+    assert len(list(reports.glob('*.json'))) == 2
     assert capsys.readouterr().err == '[Ogygia] same native failure\n' * 2
 
 

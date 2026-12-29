@@ -2,6 +2,7 @@
 import time
 
 from phoneemu import APP_NAME, wap_gateway as gateway_settings
+from phoneemu.crash_report import save_crash_report
 from phoneemu.errors import Trap
 from phoneemu.file_transfer import FileTransferSession
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
@@ -191,6 +192,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                   else f'{type(error).__name__}: {error}')
         recovering = paused is None or paused[1] != 1
         if recovering:
+            save_crash_report('alcatel-ot756', error, machine=machine, phase=origin)
             result, paused = reason, (reason, 1)
         row = dict(origin=origin, reason=reason)
         if recovering or row != last_error:
@@ -453,6 +455,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     except KeyboardInterrupt:
         result, status = 'interrupted', 130
     except Exception as error:
+        save_crash_report('alcatel-ot756', error, machine=machine, phase='window')
         result, status = f'OT756 window stopped: {type(error).__name__}: {error}', 1
         machine.trace('host', 'window_failed', reason=result)
     finally:
@@ -465,6 +468,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         try:
             ui.close()
         except Exception as error:
+            save_crash_report('alcatel-ot756', error, machine=machine, phase='cleanup')
             result, status = f'{result}; window cleanup failed: {error}', 1
         finally:
             try:

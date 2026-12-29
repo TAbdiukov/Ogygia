@@ -13,6 +13,7 @@ import time
 from phoneemu import APP_NAME
 from phoneemu import startup_settings as startup_prefs
 from phoneemu.artifacts import user_data_root
+from phoneemu.crash_report import save_crash_report
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
@@ -211,6 +212,7 @@ def _rebind_window(window, machine):
         window.rebind(machine)
         return None
     except (ValueError, OSError, RuntimeError) as error:
+        save_crash_report('alcatel-ot208', error, machine=machine, phase='presentation')
         window.machine = machine
         window.set_input_enabled(False)
         return f'Phone loaded, but its display could not be refreshed: {error}'
@@ -225,6 +227,7 @@ def _save_state_result(machine, path, diagnostic, protected_inputs, window=None)
         print(f'Saved complete phone state: {path}')
         return True
     except (ValueError, OSError, Trap) as error:
+        save_crash_report('alcatel-ot208', error, machine=machine, phase='save_state')
         diagnostic['save_state_error'] = str(error)
         print(f'Save state failed: {error}')
         return False
@@ -257,6 +260,7 @@ def _main(argv=None, *, retain_machine=None):
     storage = None
     interfaces = None
     checkpoint = None
+    phase = 'startup'
     try:
         explicit_fields = {item.partition('=')[0] for item in args.overrides}
         automatic_unlocked = args.config is None and 'variant' not in explicit_fields and is_unlocked(args.firmware)
@@ -412,6 +416,8 @@ def _main(argv=None, *, retain_machine=None):
                         storage_error = None
                 except (ValueError, OSError, Trap) as error:
                     storage_error = str(error)
+                    if storage_error != previous_error:
+                        save_crash_report('alcatel-ot208', error, machine=machine, phase='storage')
                 last_storage_flush = time.monotonic()
                 if diagnostic is not None:
                     diagnostic['persistent_storage'] = storage.snapshot()
@@ -734,6 +740,7 @@ def _main(argv=None, *, retain_machine=None):
                     if stopped:
                         time.sleep(0.02)
                         continue
+                phase = 'execution'
                 try:
                     if unbounded_window and not window.has_held_host_contacts:
                         result = _run_window_batch(machine, interfaces, quantum)
@@ -751,6 +758,7 @@ def _main(argv=None, *, retain_machine=None):
                     diagnostic = machine.diagnostic(result)
                     code = 2 if result == 'budget_exhausted' else 0
                 except Trap as error:
+                    save_crash_report('alcatel-ot208', error, machine=machine)
                     diagnostic = machine.diagnostic('diagnostic_stop', str(error))
                     code = 1
                 finally:
@@ -799,8 +807,12 @@ def _main(argv=None, *, retain_machine=None):
                 launch_dashboard()
             return code
     except (ValueError, OSError) as error:
+        save_crash_report('alcatel-ot208', error, machine=machine, firmware=args.firmware, phase=phase)
         print(f'OT-208: {error}', file=sys.stderr)
         return 1
+    except Exception as error:
+        save_crash_report('alcatel-ot208', error, machine=machine, firmware=args.firmware, phase=phase)
+        raise
     finally:
         with ExitStack() as cleanup:
             if window is not None:

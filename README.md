@@ -183,9 +183,11 @@ decimal. Structured JSONL traces retain numeric values for analysis tools.
 
 Exit codes: **0** requested completion, **1** diagnostic, **2** budget exhausted,
 **130** interrupted. Reaching a budget does not establish complete boot.
-For bug reports, include the command, firmware SHA-256, starting storage,
-configuration and relevant captures. Keep firmware, reference inputs, NVRAM,
-save states, captures, builds and credentials outside commits.
+When a machine stops with an error, Ogygia prints the path to a single JSON
+report in `crashreports/`. Review the file and send it to the developer with
+a short description of what you did. For other bugs, include the command,
+firmware SHA-256, starting storage, configuration and relevant captures.
+See [crash reports and runtime artifacts](docs/shared/artifacts.md#crash-reports).
 
 ## Build and validate
 

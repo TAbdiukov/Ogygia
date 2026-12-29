@@ -15,6 +15,7 @@ from phoneemu.errors import Trap
 from phoneemu.host_actions import PHONE_OFF_REBOOT_STATUS, show_action_error
 from phoneemu import startup_settings as startup_prefs
 from phoneemu.trace import Trace, console_run_result, is_console_milestone
+from phoneemu.crash_report import save_crash_report
 from phoneemu.artifacts import device_artifact_root
 from phoneemu import wap_udp as wap_transport
 from .machine import OT715Machine
@@ -222,8 +223,7 @@ def _main(argv=None):
                         gateway_preferences)
         trace = Trace(output, args.trace)
     except (ValueError, OSError) as error:
-        # There may be no safe diagnostics path, so leave files untouched and
-        # report this preflight error only on the host console.
+        save_crash_report('alcatel-ot715', error, firmware=args.firmware, phase='startup')
         print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     machine = None
@@ -238,6 +238,7 @@ def _main(argv=None):
     powered_off = False
     closed_after_trap = False
     shutdown_succeeded = False
+    phase = 'startup'
     try:
         startup_mode = args.startup_settings or startup_prefs.load_preferences(startup_preferences)
         profile = load_profile(args.config)
@@ -313,6 +314,7 @@ def _main(argv=None):
         # Reuse the same machine across bounded internal slices. A windowed
         # phone session ends on close or a requested milestone. A firmware
         # diagnostic keeps its last screen visible while waiting for Reset.
+        phase = 'execution'
         while True:
             if stopped_reason is not None or powered_off:
                 result = _wait_for_host_action(ui)
@@ -329,6 +331,7 @@ def _main(argv=None):
                 except Trap as error:
                     if ui is None:
                         raise
+                    save_crash_report('alcatel-ot715', error, machine=machine)
                     stopped_reason = str(error)
                     trace('cpu', 'trap', reason=stopped_reason)
                     ui.set_status('Emulation stopped — reboot or close the window')
@@ -498,10 +501,16 @@ def _main(argv=None):
                 break
         status = 1 if closed_after_trap else 2 if result == 'budget_exhausted' else 0
     except (Trap, ValueError, OSError) as error:
+        save_crash_report('alcatel-ot715', error, machine=machine, firmware=args.firmware,
+                          trace=trace, phase=phase)
         result = str(error)
         trace('cpu', 'trap', reason=result)
     except KeyboardInterrupt:
         result, status = 'interrupted', 130
+    except Exception as error:
+        save_crash_report('alcatel-ot715', error, machine=machine, firmware=args.firmware,
+                          trace=trace, phase=phase)
+        raise
     finally:
         errors = []
         cleanup = []
@@ -534,7 +543,10 @@ def _main(argv=None):
                 except Exception as error:
                     errors.append(f'snapshot: {error}')
             if errors:
-                result += '; cleanup failed: ' + '; '.join(errors)
+                cleanup_reason = '; '.join(errors)
+                save_crash_report('alcatel-ot715', cleanup_reason, machine=machine,
+                                  firmware=args.firmware, trace=trace, phase='cleanup')
+                result += '; cleanup failed: ' + cleanup_reason
                 status = 1
             summary.update(result=result, exit_status=status)
             if transfer is not None:
@@ -546,6 +558,8 @@ def _main(argv=None):
             try:
                 (output / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
             except OSError as error:
+                save_crash_report('alcatel-ot715', error, machine=machine, firmware=args.firmware,
+                                  trace=trace, phase='diagnostics')
                 result += '; summary write failed: ' + str(error)
                 status = 1
             else:
@@ -565,6 +579,7 @@ def _main(argv=None):
             launch_after_phone(getattr(ui, 'open_firmware_path', None),
                                getattr(ui, 'dashboard_requested', False))
         except (OSError, ValueError) as error:
+            save_crash_report('alcatel-ot715', error, phase='window_handoff')
             print(f'[{APP_NAME}] Could not open the selected window: {error}', flush=True)
             return 1
     return status

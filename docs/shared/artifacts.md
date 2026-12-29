@@ -44,6 +44,31 @@ selected storage. Unlocked OT-208 saves to
 Use `--nvram` (alias `--storage` on OT-208) to choose a separate file for a run.
 See [OT-208 storage](../devices/alcatel-ot208/persistent-storage.md).
 
+## Crash reports
+
+All four machines write a single, indented UTF-8 JSON file when emulation
+stops with an error, including a diagnostic stop that leaves the window open.
+Reports go in `crashreports/` beside the packaged executable or in the working
+directory for source runs. If that directory is unwritable, Ogygia tries its
+user data directory (`%LOCALAPPDATA%\ogygia\crashreports` on Windows). The console
+prints the report's filename and location. A new failure after a reboot or
+state load gets its own file.
+
+Each report identifies the machine, firmware filename and SHA-256 when loaded,
+Ogygia version, host platform and failure phase. It records the error and
+available stack frames, named ARM registers, milestones, counters and bounded
+recent execution context. MMIO context records numeric addresses and access
+widths when available. The file opens as plain text and is ready to share
+without extracting an archive.
+
+Review the JSON before sending it to the developer and describe the steps
+that led to the error. Error messages can mention local paths. Reports contain
+diagnostic metadata and bounded context. Firmware, storage, save states, raw
+memory dumps and full traces stay in their own locations. Normal shutdowns,
+work budget stops, requested milestones and Ctrl+C do not generate crash
+reports. A forced termination or a native fault that kills the process can
+prevent a report from being written.
+
 ## Migration validation history, 2026-10-04
 
 The following results belong to the output-folder migration checkpoint; they

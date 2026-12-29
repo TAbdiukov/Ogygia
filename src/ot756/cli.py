@@ -11,6 +11,7 @@ from . import wap_udp
 
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
+from phoneemu.crash_report import save_crash_report
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace, is_console_milestone
 from . import boot_progress, java_exceptions, startup_settings
@@ -144,6 +145,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
     machine = trace = observer = interfaces = adapter = None
+    phase = 'startup'
     host_window = None
     native_report = None
     observer_close_attempted = False
@@ -243,6 +245,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
             observer = observer_factory(machine)
+        phase = 'execution'
         try:
             if not args.headless:
                 from .session import run_windowed
@@ -262,11 +265,13 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
         except (Trap, ValueError, OSError) as error:
+            save_crash_report('alcatel-ot756', error, machine=machine, trace=trace)
             result, status = str(error), 1
             trace('cpu', 'trap', reason=result)
         except Exception as error:
             if observer is None:
                 raise
+            save_crash_report('alcatel-ot756', error, machine=machine, trace=trace)
             observer.error('Unexpected validation/execution exception',
                            error_type=type(error).__name__, detail=str(error))
             result, status = 'unexpected validation/execution error: '+type(error).__name__+': '+str(error), 1
@@ -296,6 +301,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 except Exception as error:
                     native_report = dict(status='FAIL', complete_m3=False,
                         execution=execution, finalization_error=type(error).__name__+': '+str(error))
+        phase = 'diagnostics'
         summary = dict(machine.summary(), result=result, exit_status=status,
                        serial_interfaces=interfaces.snapshot())
         if host_window is not None:
@@ -372,11 +378,18 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                               observed_milestones=console_milestones, output=str(output)), indent=2))
         if host_window is not None:
             from phoneemu.host_actions import launch_after_phone
+            phase = 'window_handoff'
             launch_after_phone(host_window.get('open_firmware_path'), host_window.get('dashboard_requested'))
         return status
     except (ValueError, OSError, Trap) as error:
+        save_crash_report('alcatel-ot756', error, machine=machine, firmware=args.firmware,
+                          trace=trace, phase=phase)
         print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
+    except Exception as error:
+        save_crash_report('alcatel-ot756', error, machine=machine, firmware=args.firmware,
+                          trace=trace, phase=phase)
+        raise
     finally:
         if adapter is not None:
             adapter.close()

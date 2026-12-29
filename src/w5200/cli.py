@@ -2,6 +2,7 @@ import argparse
 import json
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
+from phoneemu.crash_report import save_crash_report
 from phoneemu.trace import console_run_result, is_console_milestone
 from .config import load_config
 from .timing import normalize_tick_hz
@@ -69,6 +70,7 @@ def _main(argv=None):
                               for model in device_ids() if model != 'lg-w5200']
         machine,argv,detected=select_machine(argv,model_parsers)
     except (ValueError,OSError) as error:
+        save_crash_report(None, error, phase='machine_selection')
         print(f'[{APP_NAME}] '+str(error),flush=True)
         return 1
     if machine!='lg-w5200':
@@ -93,6 +95,7 @@ def _main(argv=None):
     status=0
     trap_reason=None
     window_closed=False
+    phase='startup'
     try:
         config=load_config(args.config,args.overrides)
         from phoneemu.device_definition import load_host_settings
@@ -133,6 +136,7 @@ def _main(argv=None):
         timing=('realtime' if args.realtime else 'deterministic' if args.deterministic
                 else host_settings['timing_mode'])
         realtime=timing=='realtime' or (timing=='auto' and not args.headless)
+        phase='execution'
         while True:
             if trap_reason is not None:
                 result=ui.wait_for_recovery()
@@ -142,6 +146,7 @@ def _main(argv=None):
                 except Trap as error:
                     if ui is None:
                         raise
+                    save_crash_report('lg-w5200', error, machine=session.machine)
                     trap_reason=str(error)
                     detail=session.machine.pending
                     message=detail[1] if detail and detail[0]=='trap' else trap_reason
@@ -176,10 +181,16 @@ def _main(argv=None):
         result='interrupted'
         status=130
     except (Trap,ValueError,OSError) as e:
+        save_crash_report('lg-w5200', e, machine=session.machine if session else None,
+                          firmware=args.firmware, phase=phase)
         result=str(e)
         if session: session.trace('cpu','trap',reason=result)
         else: print(f'[{APP_NAME}] '+result,flush=True)
         status=1
+    except Exception as error:
+        save_crash_report('lg-w5200', error, machine=session.machine if session else None,
+                          firmware=args.firmware, phase=phase)
+        raise
     finally:
         try:
             if session:
@@ -197,6 +208,8 @@ def _main(argv=None):
                                 }
                         print(json.dumps(console_summary, indent=2))
         except (Trap,ValueError,OSError) as error:
+            save_crash_report('lg-w5200', error, machine=session.machine if session else None,
+                              firmware=args.firmware, phase='cleanup')
             print(f'[{APP_NAME}] Runtime cleanup failed: '+str(error),flush=True)
             status=1
             window_closed=False
@@ -208,6 +221,7 @@ def _main(argv=None):
             launch_after_phone(getattr(ui, 'open_firmware_path', None),
                                getattr(ui, 'dashboard_requested', False))
         except (OSError, ValueError) as error:
+            save_crash_report('lg-w5200', error, phase='window_handoff')
             print(f'[{APP_NAME}] Could not open the selected window: {error}', flush=True)
             return 1
     return status

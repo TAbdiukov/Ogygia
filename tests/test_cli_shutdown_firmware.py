@@ -3,6 +3,7 @@ import json
 import os
 import wave
 import pytest
+from phoneemu import crash_report
 from w5200 import cli
 
 
@@ -13,6 +14,8 @@ def test_window_quit_before_and_after_boot_is_successful(tmp_path, monkeypatch, 
         pytest.skip('Set W5200_FIRMWARE to the external original image')
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    reports = tmp_path / 'crashreports'
+    monkeypatch.setattr(crash_report, 'report_directory', lambda: reports)
     real_session, real_ui = cli.RuntimeSession, cli.PygameUI
     observed = {}
 
@@ -43,6 +46,7 @@ def test_window_quit_before_and_after_boot_is_successful(tmp_path, monkeypatch, 
     summary = json.loads((output/'summary.json').read_text(encoding='utf-8'))
     snapshot = json.loads((output/'snapshot.json').read_text(encoding='utf-8'))
     assert status == 0 and observed['quit_posted']
+    assert not reports.exists()
     assert summary['result'] == snapshot['reason'] == 'window_closed'
     assert summary['quanta'] == close_at
     assert console.endswith('[Ogygia] Ogygia closed. Session files: '+str(output.resolve())+'\n')
