@@ -168,3 +168,80 @@ supply the same reads.
 | Physical line settings and modem behavior | **Unknown.** Static D2XX and bootstrap settings are known for the utility. The physical OT-715 cable and timing requirements remain unverified. |
 | Binary application operations | **Unknown.** The helper-dependent opcode has no established mapping to the OT-715 main firmware's dispatcher. Its known record reads remain unchanged. |
 | CONNECT and Connect ACK | **Confirmed.** UART-4 recorded bare `CONNECT`. **Unknown.** The native Connect ACK after that response. The utility's read path supplies no matching exchange. |
+
+## Exact session steps
+
+**Confirmed** unless marked otherwise. This order follows the D2XX path and its successful Read branch. Steps 19–20 apply to the alternate bootstrap path. Addresses are preferred virtual addresses.
+[Shared port setup](#read-handler-and-shared-port-setup) · [Preliminary exchange](#preliminary-exchange) · [Read and output](#read-command-replies-and-output)
+
+1. `0047BD5B–0047BD72` reads the selected port. `0047BD77–0047BD89` stages the initial 115200 baud and format arguments `8, 0, 0`.
+2. `0046940C` enumerates D2XX devices by index using `40000002`.
+3. `00469434` opens the selected index with `FT_Open`. The worker checks the port through `0047BDA1–0047BDA8` before starting the exchange.
+4. `00469791` resets the D2XX device.
+5. `004697A4` gives D2XX 1,000 ms in each direction.
+6. `004697B9` applies the stored framing values. **Inferred.** The staged values correspond to 8N1.
+7. `004697CC` sets flow mode 0 with XON `11` and XOFF `13`.
+8. `004697DD` applies the stored baud rate.
+9. `004697F5` conditionally clears RTS and `00469800` sets it with no intervening sleep. **Unknown.** A read-path DTR transition. The wrappers are at `004696B9` and `004696C6`.
+10. `0047AEC5` passes the probe byte `AA` to the serial writer and `0047AECF` sleeps 200 ms.
+11. `0047AED4 → 004754A0` starts the primary bootstrap. `004754ED` requests a purge in both directions through `0046A73C`. The D2XX purge call sites are `00469681` and `00469692`, with masks 2 and 1.
+12. `004754FF` sets 115200 baud with format arguments `8, 0, 2`.
+13. `00475510` sends the first 11-byte bootstrap block and `0047551A` sleeps 200 ms.
+14. `0047552C` sets 2400 baud with format arguments `8, 0, 0`.
+15. `0047553D` sends the 3-byte bootstrap block and `00475547` sleeps 200 ms.
+16. `00475559` returns to 115200 with format arguments `8, 0, 2`, then `00475563` sleeps 200 ms.
+17. `0047557F`, `004755B9` and `004755F7` wait for 16, 1 and 2 response bytes at successive stages. `004755C4` checks `10` in the one-byte reply.
+18. `0047AF30 → 00475630` sends the fixed-span application when the primary bootstrap succeeds, then rejoins shared setup.
+19. On the alternate route, `0047AF79–0047AF85` checks the bootstrap result and requires the separate probe at `0047AF7E → 00476434` to succeed.
+20. `0047AFD1 → 004764BC` sends the descriptor-selected application. `004764D6` resolves its span and `004764E7` submits it. `00476505` checks for `AB` and `00476521` waits for five accumulated reply bytes.
+21. `0047BDC5 → 00478C4C` detects the flash regions and can change speed. `0047BDD7` and `0047BDE9` complete the shared setup and phone information exchange.
+22. `0047BE07–0047BE0C` selects Read, and `0047BE3C → 0047B290` enters the backup handler.
+23. `0047B2FF → 0046B51C` starts the first detected range. `0046B544` calculates the exclusive end from the detected base and size.
+24. `0046B55F–0046B576` updates progress from the current offset. `0047DF3C` supplies the 8,192-byte limit and `0046B584–0046B58F` shortens the final request.
+25. `0046B59C–0046B5BA` sends opcode `11`, then a 16-bit length and a 32-bit address, both little-endian. `0046A8DC–0046A99A` applies the transport byte mask when enabled.
+26. `0046AE52` starts the reply wait. `0046A7C4` polls with 1 ms sleeps when idle and a limit of ten software timer increments. **Unknown.** The interval per increment.
+27. `0046AE5B–0046AE7B` checks for `1A` and reads the 16-bit length, the payload and the two-byte checksum.
+28. `0046AE8E–0046AEA6` compares the received checksum with the negative sum of the payload bytes.
+29. `0046AEAF` sends `FF` on checksum disagreement. `0046AED0` sends `01` on success.
+30. If the reply routine returns failure, `0046B5E0` and `0046B606` each request another reply with `FF`. `0046B62A–0046B62E` stops the loop on failure.
+31. `0046B61F–0046B625` advances the address by the returned length. The handler can enter the same loop for a second detected range at `0047B33A`.
+32. `0047B3DF → 0046BE24` assembles the `.FullBackup` header, checks and data blocks from the completed ranges.
+33. `0047B47D–0047B4B0` obtains the destination, creates the file and writes the assembled byte count. `0047B4B8–0047B4BF` checks for a short write.
+34. `0047BEC1` calls the shared session cleanup. `0047BED4` waits 50 ms before the port cleanup call at `0047BEE0`.
+
+## Uploaded-application inventory
+
+**Confirmed.** The direct-call audit of the native read and shared setup routines found `0047AF30 → 00475630` and `0047AFD1 → 004764BC`.
+The former is the only fixed-offset application send found in that audit. The latter obtains its span from the descriptor table.
+The audit matched decoded call targets and skipped the other mode branches.
+
+**Confirmed.** The initializer at `0047678C` sets the pointer at `004A28C8` to table address `004802D8` at `00476795`. The table's file offset is `000802D8`.
+`0047639E–004763AF` checks the pointer and reads the count. `004763BF–004763EB` walks nine-byte records holding a selector, byte length and table-relative offset.
+The table has 14 records and 14 distinct values observed in the dispatch.
+In the shared read bootstrap, `00476441` and `004764D6` show two distinct values observed in the dispatch.
+The upload call itself supplies a fixed selector, with one distinct value observed in that dispatch. It resolves the 866-byte span. The preceding probe resolves the 381-byte span.
+
+**Confirmed.** The inventory contains 15 distinct file-backed spans, one fixed and 14 described by the table. Offsets and lengths come from the host call or descriptor metadata. The bodies were streamed into SHA-256.
+
+| Source | File offset | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| Fixed call | `00088B7C` | 4,965 | `3a0e792a91100fe3e22dc33905f7c954e187ef4d9c0d182c805ec643909bfd0a` |
+| Descriptor | `0008035A` | 381 | `c87246eaac24843d9ed24be6ccc6a4c56f8187293ad364d289a02562de865f97` |
+| Descriptor | `000804D7` | 866 | `00a1a826d39240f93b132f79514341dc1bbf432848098659afa50230d5f9809d` |
+| Descriptor | `0008083C` | 689 | `65d8681ef6506171cd04948ffc1d528961cea0fb713f7c2cb70024556814163c` |
+| Descriptor | `00080AED` | 1,037 | `b521d7fb584346090334343c4e6634bcc10114fb8c2280342b46b3a908188140` |
+| Descriptor | `00080EFA` | 697 | `ae71319c1097901daad9848f832b6701ba5a031c7869e626512a102efcf7b20e` |
+| Descriptor | `000811B3` | 749 | `c0e94f89239e7fad18cdb829463fb5210c61777de862f34d3bee3a50c0a4313f` |
+| Descriptor | `000814A0` | 1,345 | `d00dc429d2390204c6664d3838383f660244de5f0b472568d86ee8b860925a37` |
+| Descriptor | `000819E1` | 4,325 | `04a839b82476a3acaf83703540ab3851d2e0b4d9eaa3d8efb586ebe314e91f90` |
+| Descriptor | `00082AC6` | 4,045 | `8fa50e1da10071157b8600219862a1bc30574a8f1f18543d584c722e8e5699f7` |
+| Descriptor | `00083A93` | 4,329 | `2edb86a69033cc4894dc61e6a59db5823ea93b70e1a5a41eab710e6d403e9650` |
+| Descriptor | `00084B7C` | 4,381 | `9e8f923559e9a031aa6277ad94400241e3cf307903433c910292e8c6081ef03c` |
+| Descriptor | `00085C99` | 3,893 | `3d35fb3dd20ae864c76d5e80a901f9079d765cd6c080ac17ff40ed555384ce7f` |
+| Descriptor | `00086BCE` | 4,033 | `769c24f6d0d3bc231f944f48248d4429fefd72b9cd9b9c040d45584094e388ea` |
+| Descriptor | `00087B8F` | 4,033 | `5c2c949ee54e011f27e602ee3787820eb8466a8f28aa1a70c067491bc6bdd601` |
+
+**Inferred.** The selections appear tied to bootstrap variants and may vary by handset.
+`0047AEDD–0047AF85` branches on the bootstrap result and alternate probe before the operation selector at `0047BE07`.
+The fixed selectors at both observed call sites support a shared setup purpose.
+**Unknown.** Which handset models correspond to the 14 entries and how the entries beyond the traced read setup are used.
