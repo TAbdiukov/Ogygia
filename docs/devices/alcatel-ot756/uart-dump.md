@@ -6,6 +6,9 @@ serial port. The client imports no emulator code, reads no local firmware,
 uses no fixed scratch RAM address and uploads no executable. Its only RPCs
 are native memory copy (command 3) and memory checksum (command 0x29).
 
+The [native serial flash-read survey](native-serial-flash-read.md) records
+the ROM anchors, prior single-block UART read, and remaining unknowns.
+
 **Prerequisite:** the phone must have enabled its binary diagnostic service
 on the connected UART. Ordinary Wired AT is a different service. Raw UART
 transport, an AT `OK`, or the emulator's Force UART checkbox alone does not
