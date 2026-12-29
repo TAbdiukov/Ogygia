@@ -1,9 +1,7 @@
 # Ogygia
 
-[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/tabdiukov)
-
 <p align="center">
-  <img src="docs/images/ogygia-readme.png" width="360" alt="Ogygia Emulator artwork showing a classic mobile phone in an emulator window">
+  <img src="docs/images/ogygia-readme.png" width="480" alt="Ogygia Emulator artwork showing a classic mobile phone in an emulator window">
 </p>
 
 Original firmware emulator.
