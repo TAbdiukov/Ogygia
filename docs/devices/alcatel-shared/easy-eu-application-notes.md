@@ -1,8 +1,8 @@
 # Easy-EU application format and read-session timing
 
-**Confirmed.** This is an offline interoperability study of an isolated, inert
-data span. The span was unchanged and neither its code, Easy-EU, nor the emulator
-was executed.
+**Confirmed.** This is an offline interoperability study of an isolated,
+inert file span. The bytes were read and measured without transformation
+or writeback. No Easy-EU, uploaded application, or emulator code was executed.
 
 ## Format and scope
 
@@ -20,9 +20,32 @@ A separate file-format header remains **Unknown**.
 
 **Confirmed.** The visible entry uses device-dependent data from outside
 the span before handing off to the application body. **Unknown.** The
-protected body's message table, implementation and timing. The following
-findings about messages and optimization come from the host-side read
-path in EEU-1.
+body's message table, implementation and timing. The findings about
+messages and optimization come from the host-side read path in EEU-1.
+
+## Protection classification
+
+Offsets below are relative to the fixed Easy-EU span unless marked as
+ROM addresses.
+
+| Evidence item | Result | Observation |
+| --- | --- | --- |
+| a. Flatter byte distribution | **Confirmed.** Absent in the sample. | The 4,829 stored bytes at `+0088–+1364` have Shannon entropy of 5.8575 bits per byte, 225 distinct values, and a largest bin of 23.359%. The equal-length BF51G-1CALCN1 UART ROM sample at `03E26B28–03E27E04` has 6.7917 bits per byte, 243 distinct values, and a largest bin of 5.115%. The stored sample is less uniform. [ROM receiver evidence](../alcatel-ot715/uart-guest-service.md#rom-comparisons) |
+| b. Continuous disassembly at the entry target | **Confirmed.** Present for the entry. **Unknown.** The application body. | The branch at `+0004` enters a coherent Thumb instruction stream at `+0008`. The later handoff at `+0076` uses a runtime address after preparation. The body was outside the disassembly check. |
+| c. Self-contained transform | **Confirmed.** Absent. | The entry prepares bytes before the handoff, but the read at `+0054` uses a fixed device-memory address instead of a span-relative input. The file does not supply that input. |
+| d. Pass/fail integrity or length gate | **Confirmed.** Absent in the visible entry. | The comparisons leading to branches at `+0044`, `+005E`, and `+006E` control repetition in the entry. No separate checksum, signature, or length admission gate is visible through the handoff at `+0076`. |
+
+**Confirmed.** Classification **(c)**. The external input in item c is
+decisive. EEU-2's description of a protected body came from this
+dependency. **Unknown.** The purpose or strength of the encoding.
+
+### Stop point
+
+**Confirmed.** On entry to the uploaded span, the startup path reaches
+the device-memory read at `+0054` before the application handoff at
+`+0076`. Further analysis would require the value supplied by the handset
+at runtime. Device handlers and instruction counts remain **Unknown**.
+Static reading of this file ends here.
 
 ## Read-session messages
 
