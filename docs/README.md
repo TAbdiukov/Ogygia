@@ -13,7 +13,7 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
-- [Shared Alcatel documentation](devices/alcatel-shared/) includes the [Easy-EU flash-read path](devices/alcatel-shared/easy-eu-read-path-notes.md), application notes, and claimed devices.
+- [Shared Alcatel documentation](shared/alcatel-README.md) includes the [Easy-EU flash-read path](shared/alcatel-easy-eu-read-path-notes.md), application notes, and claimed devices.
 - [OT-715 WAP transport findings](devices/alcatel-ot715/wap-transport-findings.md): loopback WML and form delivery, plus the OT-756 comparison.
 - Experimental OT-208 support includes the locked image's startup logo and
   unlocked no-SIM Home, native `*#06#`, local TEST SIM Idle/Searching and a
@@ -36,7 +36,8 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 
 ## Documentation ownership
 
-Shared host features and CPU/backend contracts belong under `docs/shared/`.
+Shared host features, CPU/backend contracts and cross-device vendor-tool
+notes belong under `docs/shared/`.
 Each device owns its operating instructions, hardware observations,
 compatibility policies and validation under `docs/devices/<machine-id>/`.
 The [project README](../README.md) provides installation and common operation;

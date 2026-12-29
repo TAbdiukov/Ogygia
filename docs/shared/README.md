@@ -79,6 +79,7 @@ approximations; consult the selected device's evidence for supported resources.
 
 ## Evidence index
 
+- [Shared Alcatel documentation](alcatel-README.md)
 - [Architecture and model boundaries](architecture.md)
 - [Versioned device contracts and editable host settings](device-contracts.md)
 - [Host AT channels, consoles and TCP endpoints](at-interfaces.md)

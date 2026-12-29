@@ -10,7 +10,7 @@ or writeback. No Easy-EU, uploaded application, or emulator code was executed.
 `00088B7C`, 4,965 bytes, with SHA-256
 `3a0e792a91100fe3e22dc33905f7c954e187ef4d9c0d182c805ec643909bfd0a`.
 The hash matches EEU-1. Offsets below are relative to that span.
-[Uploaded-application inventory](easy-eu-read-path-notes.md#uploaded-application-inventory)
+[Uploaded-application inventory](alcatel-easy-eu-read-path-notes.md#uploaded-application-inventory)
 
 **Inferred.** The visible entry is little-endian ARM machine code with a
 Thumb continuation. At offsets `+0000` and `+0004`, the words decode as a
@@ -30,7 +30,7 @@ ROM addresses.
 
 | Evidence item | Result | Observation |
 | --- | --- | --- |
-| a. Flatter byte distribution | **Confirmed.** Absent in the sample. | The 4,829 stored bytes at `+0088–+1364` have Shannon entropy of 5.8575 bits per byte, 225 distinct values, and a largest bin of 23.359%. The equal-length BF51G-1CALCN1 UART ROM sample at `03E26B28–03E27E04` has 6.7917 bits per byte, 243 distinct values, and a largest bin of 5.115%. The stored sample is less uniform. [ROM receiver evidence](../alcatel-ot715/uart-guest-service.md#rom-comparisons) |
+| a. Flatter byte distribution | **Confirmed.** Absent in the sample. | The 4,829 stored bytes at `+0088–+1364` have Shannon entropy of 5.8575 bits per byte, 225 distinct values, and a largest bin of 23.359%. The equal-length BF51G-1CALCN1 UART ROM sample at `03E26B28–03E27E04` has 6.7917 bits per byte, 243 distinct values, and a largest bin of 5.115%. The stored sample is less uniform. [ROM receiver evidence](../devices/alcatel-ot715/uart-guest-service.md#rom-comparisons) |
 | b. Continuous disassembly at the entry target | **Confirmed.** Present for the entry. **Unknown.** The application body. | The branch at `+0004` enters a coherent Thumb instruction stream at `+0008`. The later handoff at `+0076` branches through a register after preparation. The body was outside the disassembly check. |
 | c. Self-contained transform | **Confirmed.** Absent. | The entry prepares bytes before the handoff, but the read at `+0054` uses a fixed device-memory address instead of a span-relative input. The file does not supply that input. |
 | d. Pass/fail integrity or length gate | **Confirmed.** Absent in the visible entry. | The comparisons leading to branches at `+0044`, `+005E`, and `+006E` control repetition in the entry. No separate checksum, signature, or length admission gate is visible through the handoff at `+0076`. |
@@ -70,8 +70,8 @@ documented SHA-256. The window at file offset `00088B7C` differs from
 the Easy-EU span, and the ROM contains no match for the span's entry
 sequence. The entry inspection used the original Easy-EU span, verified
 against the SHA-256 above.
-[OT-756 firmware identity](../alcatel-ot756/README.md#run-and-configuration) ·
-[Uploaded-application inventory](easy-eu-read-path-notes.md#uploaded-application-inventory)
+[OT-756 firmware identity](../devices/alcatel-ot756/README.md#run-and-configuration) ·
+[Uploaded-application inventory](alcatel-easy-eu-read-path-notes.md#uploaded-application-inventory)
 
 **Confirmed.** The handoff follows device-dependent decoding of the
 protected application body. The inspection stopped at that dependency.
@@ -87,8 +87,8 @@ handlers and instruction counts remain **Unknown**.
 | `FF` | **Confirmed.** Steps 29–30 send this byte after a bad check or a failed receive. The host then accepts another reply for the current request. | **Inferred.** The host usage implies a request to repeat a reply. **Unknown.** Whether the application resends buffered bytes or reads the range again. |
 | `01` | **Confirmed.** Step 29 sends this byte after a valid reply. The host can advance to the next chunk without requiring a separate status reply to the acknowledgement. | **Inferred.** Its host role is acknowledgement. **Unknown.** The application's bookkeeping or other response. |
 
-[Exact session steps](easy-eu-read-path-notes.md#exact-session-steps) ·
-[Host reply parser](easy-eu-read-path-notes.md#read-command-replies-and-output)
+[Exact session steps](alcatel-easy-eu-read-path-notes.md#exact-session-steps) ·
+[Host reply parser](alcatel-easy-eu-read-path-notes.md#read-command-replies-and-output)
 
 ## Chunk and timing model
 
@@ -98,7 +98,7 @@ software-timer limit and requests a 1 ms sleep during idle polls. Steps
 10, 13, 15 and 16 request four 200 ms sleeps during the primary bootstrap.
 **Unknown.** Wall time per software timer increment and the application's
 memory access, copy, checksum or wait-state cost.
-[Exact session steps](easy-eu-read-path-notes.md#exact-session-steps)
+[Exact session steps](alcatel-easy-eu-read-path-notes.md#exact-session-steps)
 
 **Inferred.** A successful full exchange has `7 + (8,192 + 5) + 1 =
 8,205` serial bytes. With 8N1, one start bit, eight data bits, and one
@@ -118,7 +118,7 @@ byte. This is a break-even calculation. **Unknown.** The actual core
 rate and device-side instruction count, and whether device or host stalls
 exceed that threshold on a handset.
 
-See the [OT-715 compatibility check](../alcatel-ot715/easy-eu-ot715-applicability.md#ot-715-compatibility) for the handset-specific application comparison.
+See the [OT-715 compatibility check](../devices/alcatel-ot715/easy-eu-ot715-applicability.md#ot-715-compatibility) for the handset-specific application comparison.
 
 ## Optimization candidates
 
@@ -127,8 +127,8 @@ They apply to a future compatible read session.
 
 | Where it saves time | Candidate and estimated saving | Code implications |
 | --- | --- | --- |
-| Serial baud | If the handset and session already support 270,833 or 406,250 baud, the 8N1 line time for 8,205 bytes falls from 0.712 s to `82,050 / 270,833 ≈ 0.303 s` or `82,050 / 406,250 ≈ 0.202 s`. That saves **0.409 or 0.510 s per full chunk**. Both speeds appear in the utility UI. | Host selection only when the receiver already supports it. A new receiver rate would require application-side support. Actual support for this span is **Unknown**. [Speed choices](easy-eu-read-path-notes.md#scope-and-inventory) |
-| Fixed bootstrap sleeps | Replace a fixed wait only when session readiness is observable. If all four 200 ms delays could finish at 100 ms, `4 × (200 − 100) = 400 ms` saved per session. The four delays contain 800 ms total. | Host wait policy. The readiness conditions and physical settling time are **Unknown**. [Bootstrap steps](easy-eu-read-path-notes.md#exact-session-steps) |
+| Serial baud | If the handset and session already support 270,833 or 406,250 baud, the 8N1 line time for 8,205 bytes falls from 0.712 s to `82,050 / 270,833 ≈ 0.303 s` or `82,050 / 406,250 ≈ 0.202 s`. That saves **0.409 or 0.510 s per full chunk**. Both speeds appear in the utility UI. | Host selection only when the receiver already supports it. A new receiver rate would require application-side support. Actual support for this span is **Unknown**. [Speed choices](alcatel-easy-eu-read-path-notes.md#scope-and-inventory) |
+| Fixed bootstrap sleeps | Replace a fixed wait only when session readiness is observable. If all four 200 ms delays could finish at 100 ms, `4 × (200 − 100) = 400 ms` saved per session. The four delays contain 800 ms total. | Host wait policy. The readiness conditions and physical settling time are **Unknown**. [Bootstrap steps](alcatel-easy-eu-read-path-notes.md#exact-session-steps) |
 | Host polling | Wake on bytes available where the local transport supports it. With an ideal 1 ms polling period and uniform arrival phase, avoiding two scheduled poll waits saves `2 × 0.5 ms ≈ 1 ms` per chunk. | Host timing only. OS wake latency and actual poll counts are **Unknown**. |
 | Chunk-size overhead | Prefer full 8,192-byte chunks where the range permits. Replacing two 4,096-byte exchanges with one 8,192-byte exchange eliminates 13 overhead bytes, or `13 × 10 / 115,200 ≈ 1.13 ms`, plus one request/reply turnaround. | Host chunk sizing at the observed limit. Larger chunks require receiver compatibility evidence and may require application changes. CPU cost per request is **Unknown**. |
 | Redundant status reads | Reuse a queue-status result while it remains valid. Eliminating one duplicate check per chunk would save about 1 ms if that check takes 1 ms. Keep the read checksum and acknowledgement. | Host only. Duplicate-call count and driver-call latency are **Unknown**. |

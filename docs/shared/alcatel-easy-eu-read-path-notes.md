@@ -136,7 +136,7 @@ handset. The survey did not inspect the application bodies.
 | Address and chunking | **Confirmed.** `0047B2FF` reads a detected base and size and `0047B33A` optionally reads a second region. `0046B544` computes the end as base plus size. The word at `0047DF3C` is `2000` (8,192 bytes). `0046B584–0046B58F` shortens the last request and `0046B61F–0046B625` advances by the returned length. The BF5-labelled detection branch at `00478DFB–00478E0C` uses bases `03C00000` and `03A00000`. |
 | Progress and disk output | **Confirmed.** `0046B55F–0046B576` supplies current offset to the progress callback `00477854`. `0047B3DF` builds a container and `0047B4B0` writes its returned byte count to the chosen `.FullBackup` file. `0046BE88–0046BE93` builds magic `45 33 46` and version 1. `0046BE9C–0046BF9F` assembles a `0804`-byte header with four fixed-width UTF-16 fields. The formatter appends a 16-bit check and builds data blocks from chunks of up to `2000` bytes. The writer also detects create and short-write failures. |
 
-See the [OT-715 applicability notes](../alcatel-ot715/easy-eu-ot715-applicability.md) for the ROM comparison, entry classification, and remaining OT-715 questions.
+See the [OT-715 applicability notes](../devices/alcatel-ot715/easy-eu-ot715-applicability.md) for the ROM comparison, entry classification, and remaining OT-715 questions.
 
 ## Potential OT-756 profile
 
@@ -147,7 +147,7 @@ address ranges. These derive from the utility's host code and the
 supplied OT-756 listing. The bounded static search did not locate a
 literal OT-756 entry in the readable model strings. **Unknown.** Which
 branch the OT-756 accepts and whether a native OT-756 session can
-supply the same reads. [Claimed device list](easy-eu-supported-devices.md)
+supply the same reads. [Claimed device list](alcatel-easy-eu-supported-devices.md)
 
 ## Exact session steps
 
@@ -226,4 +226,4 @@ The upload call itself supplies a fixed selector, with one distinct value observ
 The fixed selectors at both observed call sites support a shared setup purpose.
 **Unknown.** Which handset models correspond to the 14 entries and how the entries beyond the traced read setup are used.
 
-[EEU-2 application format and read-session timing](easy-eu-application-notes.md).
+[EEU-2 application format and read-session timing](alcatel-easy-eu-application-notes.md).

@@ -1,13 +1,13 @@
 # Easy-EU applicability to the OT-715
 
-This page holds only OT-715 comparison and applicability evidence. General Easy-EU findings are in the [shared Alcatel documentation](../alcatel-shared/).
+This page holds only OT-715 comparison and applicability evidence. General Easy-EU findings are in the [shared Alcatel documentation](../../shared/alcatel-README.md).
 
 ## Classification and profile implications
 
 **Confirmed.** Classification **C**, different entry mechanism. The
 utility reaches its read loop through an application upload. The
 following deltas compare the observed host paths.
-[Easy-EU read path](../alcatel-shared/easy-eu-read-path-notes.md#preliminary-exchange) ·
+[Easy-EU read path](../../shared/alcatel-easy-eu-read-path-notes.md#preliminary-exchange) ·
 [OT-715 ROM comparisons](uart-guest-service.md#rom-comparisons) ·
 [Alcabus reference](alcatel-serial-protocol-notes.md)
 
@@ -21,7 +21,7 @@ following deltas compare the observed host paths.
 
 - **Unknown.** A chip or model match for the ARM/Thumb entry, the
   application's address map, and whether it uses a checksum table.
-  [Application format and device dependency](../alcatel-shared/easy-eu-application-notes.md#format-and-scope)
+  [Application format and device dependency](../../shared/alcatel-easy-eu-application-notes.md#format-and-scope)
 - **Confirmed.** The OT-715 main firmware has a native V1.1 Alcabus path
   with `7E` framing and XOR checks. The Easy-EU host follows an application
   upload and expects a distinct `1A` reply. **Unknown.** A ROM-side
@@ -35,7 +35,7 @@ following deltas compare the observed host paths.
 
 ## Updated unknowns
 
-The OT-715 is outside the [coverage claimed by Easy-EU](../alcatel-shared/easy-eu-supported-devices.md). Each **Unknown** about Easy-EU applicability on this page concerns an unclaimed handset, with the specific evidence gaps below.
+The OT-715 is outside the [coverage claimed by Easy-EU](../../shared/alcatel-easy-eu-supported-devices.md). Each **Unknown** about Easy-EU applicability on this page concerns an unclaimed handset, with the specific evidence gaps below.
 
 | UART-4 item | OT-715 status after this survey |
 | --- | --- |
