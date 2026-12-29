@@ -8,6 +8,9 @@ are native memory copy (command 3) and memory checksum (command 0x29).
 
 The [native serial flash-read survey](native-serial-flash-read.md) records
 the ROM anchors, prior single-block UART read, and remaining unknowns.
+The [bounded repeat-read check](uart-repeat-read-check.md) records the fresh
+UART attempt, native NOR programs, and the ROM comparison for two independent
+reads from an earlier capture.
 
 **Prerequisite:** the phone must have enabled its binary diagnostic service
 on the connected UART. Ordinary Wired AT is a different service. Raw UART

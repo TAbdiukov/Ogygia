@@ -56,9 +56,13 @@ serial session, or Easy-EU application body was involved in this pass.
 
 ## Unknowns
 
+The [bounded repeat-read check](uart-repeat-read-check.md) separately verifies
+two independent reads from the archived upper-bank capture and records a
+fresh run that stopped after the first request ACK.
+
 | Item | Remaining evidence needed |
 | --- | --- |
-| Full native acquisition | **Unknown.** Completion of an independently repeated, end-to-end 16 MiB read and whole-image comparison. The passive UART capture establishes one independent block. |
+| Full native acquisition | **Unknown.** Completion of an independently repeated, end-to-end 16 MiB read and whole-image comparison. |
 | Startup preservation | **Unknown.** A complete acquisition session in which startup and background activity leave the original flash unchanged. Prior preserved-NOR evidence reaches UART opening. The successful block comes from a writable startup. [Preservation evidence](uart-original-preservation-inputs.md#bounded-cold-run-evidence-29-october-2026) |
 | Physical service port | **Unknown.** Physical cable wiring, activation and UART selection on a handset, the handset's readable flash ranges or protections, and applicability to other firmware versions. |
 | Alternate protocols | **Unknown.** A corresponding flash-read path through Wired AT or Alcabus. |
