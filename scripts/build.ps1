@@ -150,9 +150,6 @@ foreach ($taskFile in @("README.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
 foreach ($taskDirectory in @("licenses","profiles","examples","docs","devices")) {
     if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskPackage -Recurse -Force }
 }
-$taskBranding = Join-Path $taskPackage "src/phoneemu/branding"
-New-Item -ItemType Directory -Path $taskBranding -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $taskRoot "src/phoneemu/branding/ogygia-logo.png") -Destination $taskBranding
 # The independently licensed decoder ships with its exact buildable source.
 # Original PC Suite binaries, firmware and encoded sound resources are not inputs.
 $taskVoxSource = Join-Path $taskPackage "src/ot715"
