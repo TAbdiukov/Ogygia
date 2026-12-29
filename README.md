@@ -6,11 +6,7 @@
   <img src="docs/images/ogygia-readme.png" width="360" alt="Ogygia Emulator artwork showing a classic mobile phone in an emulator window">
 </p>
 
-Ogygia runs original LG W5200 and Alcatel ARM/Thumb firmware, including its
-bootstrap, RTOS, menus and graphics. The phones share CPU execution and the
-host window. Each phone owns its hardware model and compatibility policies.
-Supply your own firmware at runtime. Firmware and supplied phone/decompiler
-reference C are never bundled or compiled into the emulator.
+Original firmware emulator.
 
 | Device guide | What works | What can be improved |
 | --- | --- | --- |
@@ -19,9 +15,9 @@ reference C are never bundled or compiled into the emulator.
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native Home and menus, local test SIM, number/SMS/URL typing, English persistence, file and JAR import, Gulo's Tale first level with shortcuts, blank Photo and Video capture, MIDI and WAVE sound, wired AT and raw UARTs, [firmware DCC logging (`--dcc-log`)](docs/devices/alcatel-ot756/debug-channel.md#command-line-logging), and held-End shutdown. WAP browsing works through a WAP 1.x gateway. [Internet setup](docs/devices/alcatel-ot756/README.md#internet). | Rendering takes several seconds per frame. Sound is approximate, sound-menu and Java-player routes remain unverified, and live MP3 and AMR decoding are unavailable. MP4 playback is unconfirmed. Java games can exhaust the stock heap. Unassisted and later game levels, clean game exit and capture-album durability need validation. Optical IrDA is unsupported. |
 | [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental unlocked profile with native no-SIM Home and menus, native `*#06#`, local TEST SIM Idle/Searching, approximate MIDI and key-tone audio, external storage, English persistence through cold reboot, a verified firmware-driven shutdown with virtual power-off, shared window and save states, native Wired AT and raw UART endpoints. | Physical keyboard acceptance, additional SIM, menu, settings and shutdown routes, direct typing and UART1 DMA. DSP and RF fidelity and wider audio coverage need work. WAP browsing is unsupported. |
 
-OT-208 bring-up began with the locked image. The emulator intentionally stops
-that image after displaying its native startup logo. Development moved to the
-unlocked ALNL1 package to continue past protected startup.
+Each phone owns its hardware model and compatibility policies.
+Supply your own firmware at runtime. Firmware and supplied phone/decompiler
+reference C are never bundled or compiled into the emulator.
 
 Device guides contain firmware requirements, launch profiles, key bindings,
 language instructions, peripheral support and known limits. Shared features
