@@ -34,6 +34,5 @@ def gauge_line(machine, epoch):
     view_label = '—' if view is None else f'0x{view:04X}'
     if view in HOME_VIEWS:
         view_label = f'Home ({view_label})'
-    return (f'epoch {epoch} | view {view_label} | '
-            f'queue {queue if queue is not None else "—"} | '
-            f'reclaim {reclaim if reclaim is not None else "—"}')
+    return (f'queue {queue if queue is not None else "—"} | '
+            f'reclaim {reclaim if reclaim is not None else "—"} | view {view_label} | epoch {epoch}')

@@ -84,9 +84,9 @@ extension is not evidence that every file of that type can be interpreted.
 
 ### Experimental HTML documents
 
-The experimental HTML document import is enabled by default. In
-**Interfacing → Send file to phone…**, choose **All files** and select a
-file with an XHTML, WML, WMLC or WMLSC suffix. The host bridge uses the
+In **Interfacing → Send file to phone…**, choose **HTML documents (beta)**
+to filter for XHTML, WML, WMLC and WMLSC. The default **Phone files**
+filter includes them too. The host transfer bridge uses the
 original typed creator to store its bytes under `/UD/HTML`. The 262,144-byte
 limit, native basename sanitization, exclusive create, two storage drains,
 and native EOF verification apply. Selecting a JAR with its `.jar` suffix
@@ -96,10 +96,7 @@ the transfer API used by the headless audit. The L3 XHTML validation
 preserved all 108,981 bytes of the GulosTale archive after cold NOR reopen.
 [GulosTale comparison](openwave-jar-guest-save.md#gulostale-cold-nor-comparison).
 
-Uncheck **Emulation → Hacks → HTML document import** to disable
-new document transfers for the current session. In Ogygia Dashboard, set
-**Launch settings → HTML import (experimental)** to **Off** and save it for
-future launches of that firmware entry. Standalone launches can pass
+Standalone launches can omit these formats by passing
 `--no-experimental-document-import`.
 [Phase 7 typed direct create](openwave-jar-guest-save.md#phase-7-typed-direct-create).
 

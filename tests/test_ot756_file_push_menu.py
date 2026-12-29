@@ -17,11 +17,18 @@ def click(ui, rect):
 
 
 @pytest.mark.parametrize('method', ('mouse', 'keyboard'))
-@pytest.mark.parametrize('filename', ('colours.jpg', 'game.jar'))
+@pytest.mark.parametrize('filename', ('colours.jpg', 'game.jar', 'index.xhtml'))
 def test_menu_selection_releases_keys_and_reports_one_device_action(ui, monkeypatch, tmp_path, method, filename):
     source = tmp_path / filename
     source.write_bytes(b'external image fixture; not a native decoder test')
-    monkeypatch.setattr(host_actions, 'choose_phone_file', lambda: str(source))
+    def choose(filetypes):
+        filters = dict(filetypes)
+        documents = {'*.xhtml', '*.wml', '*.wmlc', '*.wmlsc'}
+        assert set(filters['HTML documents (beta)'].split()) == documents
+        assert documents <= set(filters['Phone files'].split())
+        return str(source)
+
+    monkeypatch.setattr(host_actions, 'choose_phone_file', choose)
     ui.text_input.queue_text('12')
     post(ui, ui.pg.KEYDOWN, key=ui.pg.K_UP, scancode=ui.pg.KSCAN_UP, unicode='')
     assert ui.pump()
@@ -43,12 +50,12 @@ def test_menu_selection_releases_keys_and_reports_one_device_action(ui, monkeypa
 
 
 def test_cancelled_or_failed_file_dialog_does_not_stop_phone_or_queue_action(ui, monkeypatch):
-    monkeypatch.setattr(host_actions, 'choose_phone_file', lambda: None)
+    monkeypatch.setattr(host_actions, 'choose_phone_file', lambda _filetypes: None)
     click(ui, ui.menu_tabs['interfaces'])
     click(ui, ui.interface_items['', 'send_file'])
     assert ui.take_action() is None and ui.take_file_path() is None
     assert not ui.closed
-    def failed():
+    def failed(_filetypes):
         raise OSError('native dialog unavailable')
     monkeypatch.setattr(host_actions, 'choose_phone_file', failed)
     click(ui, ui.menu_tabs['interfaces'])
@@ -59,7 +66,7 @@ def test_cancelled_or_failed_file_dialog_does_not_stop_phone_or_queue_action(ui,
 
 def test_rebind_discards_unconsumed_host_path(ui, monkeypatch):
     from test_ot756_text_host import host_machine
-    monkeypatch.setattr(host_actions, 'choose_phone_file', lambda: 'external.jpg')
+    monkeypatch.setattr(host_actions, 'choose_phone_file', lambda _filetypes: 'external.jpg')
     click(ui, ui.menu_tabs['interfaces'])
     click(ui, ui.interface_items['', 'send_file'])
     ui.rebind(host_machine())

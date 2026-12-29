@@ -427,13 +427,11 @@ def test_invalid_saved_gateway_falls_back_to_loopback(monkeypatch, tmp_path):
     assert any('Could not load saved WAP gateway' in notice for notice in ui.notices)
 
 
-def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monkeypatch, tmp_path):
-    actions = ['send_file_requested', 'disable_document_import_requested', 'send_file_requested',
-               'reset_requested', 'send_file_requested', 'enable_document_import_requested',
-               'send_file_requested']
+@pytest.mark.parametrize('enabled', (True, False))
+def test_document_import_launch_choice_survives_reset(monkeypatch, tmp_path, enabled):
+    actions = ['send_file_requested', 'reset_requested', 'send_file_requested']
     machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, actions)
-    checked, requests, backends = [], [], []
-    ui.set_hack_enabled = lambda name, enabled: checked.append((name, enabled))
+    requests, backends = [], []
     ui.take_file_path = lambda: 'Document.xhtml'
 
     class Transfer:
@@ -455,12 +453,11 @@ def test_document_import_toggle_applies_to_new_transfers_and_survives_reset(monk
             pass
 
     monkeypatch.setattr(session, 'NativeFileTransfer', Transfer)
-    adopted, _, status, host = session.run_windowed(machine, settings, max_quanta=0)
+    adopted, _, status, host = session.run_windowed(machine, settings, max_quanta=0,
+                                                   document_import=enabled)
     original, reset = backends
     assert original.owner is machine and reset.owner is replacement and adopted is replacement
-    assert [(owner, enabled) for owner, _, enabled in requests] == [
-        (original, True), (original, False), (reset, False), (reset, True)]
-    assert checked == [('document_import', False), ('document_import', True)]
+    assert requests == [(original, 'Document.xhtml', enabled), (reset, 'Document.xhtml', enabled)]
     assert status == 0 and host['resets'] == 1
 
 

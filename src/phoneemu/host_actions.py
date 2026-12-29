@@ -21,6 +21,14 @@ MEDIA_PLAYER_LABEL = 'Media Player'
 ABOUT_LABEL = f'About {APP_NAME}…'
 
 
+PHONE_FILE_TYPES = (
+    ('Phone files', '*.jpg *.jpeg *.gif *.bmp *.png *.jar *.mid *.midi *.wav *.amr *.mp3'),
+    ('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
+    ('Java apps', '*.jar'),
+    ('Sounds', '*.mid *.midi *.wav *.amr *.mp3'),
+)
+
+
 HELP_LINKS = MappingProxyType({
     'wiki': ('Legacy Computing Wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
     'support': ('ROMphonix Club Discord server', 'https://discord.gg/83qJNqt48c'),
@@ -155,19 +163,12 @@ def choose_phone_file(filetypes=()):
     """Select an external file for a device-owned native transfer service."""
     import tkinter
     from tkinter import filedialog
-    if not filetypes:
-        filetypes = (
-            ('Phone files', '*.jpg *.jpeg *.gif *.bmp *.png *.jar *.mid *.midi *.wav *.amr *.mp3'),
-            ('Images', '*.jpg *.jpeg *.gif *.bmp *.png'),
-            ('Java apps', '*.jar'),
-            ('Sounds', '*.mid *.midi *.wav *.amr *.mp3'),
-        )
     root = tkinter.Tk()
     try:
         root.withdraw()
         root.attributes('-topmost', True)
         return filedialog.askopenfilename(parent=root, title='Send file to phone',
-            filetypes=(*filetypes, ('All files', '*.*'))) or None
+            filetypes=(*(filetypes or PHONE_FILE_TYPES), ('All files', '*.*'))) or None
     finally:
         root.destroy()
 

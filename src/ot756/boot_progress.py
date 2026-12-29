@@ -1,19 +1,31 @@
-"""Optional boot notices from passive native observations; no saved state."""
+"""Passive OT-756 startup and storage notices; no saved state."""
 from hashlib import sha256
 from weakref import WeakKeyDictionary,ref
 
 from unicorn import UC_HOOK_CODE
 
-CAMERA=0x03B5FC16
+from .lcd import HEIGHT, WIDTH
+from .storage_status import read_queue_length
+
 HOME_27,HOME_28,RETURN=0x03D8EA06,0x03D91C30,0x03DF4350
 HOME_INITIALIZERS={HOME_27:27,HOME_28:28}
 CODE=((HOME_27,0x17C,'0c3d34342a11f05fcf4f0063a3a390fd3edfa5512d2f40c0ad0a2d8a4d4a85f4'),
       (HOME_28,0xA8,'9f6a4f60e1484dcf2b4eef0024738d2663a04b486b3fb0de37426ae6da3075f2'),
-      (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'),
-      (CAMERA,0x6A,'c0d315a74559dc361f46308928eb8d57ee0adb95b6cccd564b6d7718510d890c'))
+      (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'))
 _REPORTERS=WeakKeyDictionary()
 BOOT_QUANTA_ESTIMATE=70000
+POST_HOME_QUANTA_ESTIMATE = 30000
+REPORT_STEP = 5000
+QUEUE_SAMPLE_QUANTA = 128
+CAMERA_SAMPLE_QUANTA = 32
 CAMERA_STAGE = 'Camera startup animation stage reached'
+# High four bits per channel at the original camera artwork's background,
+# lens and body. Both native RGB565 and RGB666 carry these same color bits.
+CAMERA_PIXELS = (
+    (8, 8, 0xF00), (84, 48, 0xB88), (36, 67, 0xA77), (50, 70, 0xFBB),
+    (28, 82, 0x632), (95, 86, 0xB88), (69, 105, 0x854), (104, 116, 0xF00),
+    (20, 149, 0x600),
+)
 
 
 def _get(machine):
@@ -54,21 +66,48 @@ def _owner(m):
     return current,words
 
 
+def _camera_visible(lcd):
+    if (lcd.gram_written_count != WIDTH * HEIGHT or lcd.projection_issue is not None
+            or lcd.pending_sample is not None):
+        return False
+    for x, y, expected in CAMERA_PIXELS:
+        index = y * WIDTH + x
+        sample, fmt = lcd.gram_pixels[index], lcd.gram_formats[index]
+        if fmt == 16:
+            color = ((sample >> 4) & 0xF00) | ((sample >> 3) & 0x0F0) | ((sample >> 1) & 0x00F)
+        elif fmt == 18:
+            color = ((sample >> 6) & 0xF00) | ((sample >> 4) & 0x0F0) | ((sample >> 2) & 0x00F)
+        else:
+            return False
+        if color != expected:
+            return False
+    return True
+
+
 class BootProgress:
     def __init__(self,machine,emit,set_status=None):
         self.machine=ref(machine);self.emit=emit;self.hooks={}
         self.set_status = set_status
-        self.camera=False;self.home=False;self.entry=None;self.returned=None;self.camera_pending=False
-        self.last_step=machine.quanta//5000;self.next_owner_check=0
+        self.camera=False;self.entry=None;self.returned=None
+        self.next_camera_check = 0
+        self.last_lcd_writes = None
+        self.home_at = None
+        self.next_queue_check = self.next_storage_step = 0
+        self.last_step=machine.quanta//REPORT_STEP;self.next_owner_check=0
         self.failed=None;self.closed=False
 
     def _notice(self, message, *, window_text=None):
-        try:
-            if self.set_status is None:
+        if self.emit is not None:
+            try:
                 self.emit('[OT756] ' + message)
-            else:
+            except Exception:
+                self.emit = None
+        if self.set_status is not None:
+            try:
                 self.set_status(window_text or message)
-        except Exception:
+            except Exception:
+                self.set_status = None
+        if self.emit is None and self.set_status is None:
             self.close()
 
     def _code(self,m):
@@ -83,7 +122,7 @@ class BootProgress:
     def install(self):
         m=self.machine();self._code(m)
         try:
-            for pc in(CAMERA,*HOME_INITIALIZERS,RETURN):
+            for pc in(*HOME_INITIALIZERS,RETURN):
                 self.hooks[pc]=m.uc.hook_add(UC_HOOK_CODE,self._capture,begin=pc,end=pc)
         except Exception:
             self.close();raise
@@ -92,8 +131,7 @@ class BootProgress:
         m=self.machine()
         if m is None or self.closed or self.failed is not None:return
         try:
-            if pc==CAMERA and(self.camera or self.camera_pending):return
-            if pc!=CAMERA and self.home:return
+            if self.home_at is not None:return
             if pc==RETURN and self.entry is None:return
             if width!=2 or m.cpu.reg(15)!=pc or m.cpu.cpsr&0x3F!=0x33:return
             tcb=_word(m,0x2D30)
@@ -105,8 +143,6 @@ class BootProgress:
                                ((0x1000,0x60000),(0x03000000,0x033CEBB8)))
                     or m.cpu.reg(10)!=base):return
             _ram(m,sp,8)
-            if pc==CAMERA:
-                self.camera_pending=True;return
             if _word(m,base)!=0x03E3D585:return
             try:current,words=_owner(m)
             except ValueError:return
@@ -146,34 +182,59 @@ class BootProgress:
                 self._notice('Boot progress reporting unavailable: '+self.failed)
                 self.close();return
             q=m.quanta
-            if self.camera_pending:
-                self.camera=True;self.camera_pending=False
-                self._notice(CAMERA_STAGE)
-                self._close_hooks((CAMERA,))
+            if self.home_at is not None:
+                self._after_home(m, q)
+                return
+            if not self.camera and q >= self.next_camera_check:
+                self.next_camera_check = q + CAMERA_SAMPLE_QUANTA
+                lcd = m.board.lcd
+                if lcd.gram_pixel_writes != self.last_lcd_writes:
+                    self.last_lcd_writes = lcd.gram_pixel_writes
+                    if _camera_visible(lcd):
+                        self.camera = True
+                        self._notice(CAMERA_STAGE)
                 if self.closed:return
             if self.returned is not None and q>=self.next_owner_check:
                 self.next_owner_check=q+500
                 if self._home_ready(m):
-                    self.home=True
+                    self.home_at = q
+                    self.next_queue_check = q + 1
+                    self.next_storage_step = q + 1
+                    self._close_hooks()
                     self._notice('Native Home initialization stage reached')
-                    self.close()
                     return
-            if 5000<=q<=BOOT_QUANTA_ESTIMATE and q%5000==0 and q//5000>self.last_step:
-                self.last_step = q // 5000
+            if (REPORT_STEP <= q <= BOOT_QUANTA_ESTIMATE and q % REPORT_STEP == 0
+                    and q // REPORT_STEP > self.last_step):
+                self.last_step = q // REPORT_STEP
                 quanta = f'{q}/~{BOOT_QUANTA_ESTIMATE} quanta'
                 self._notice(f'Boot progress: {quanta}',
                              window_text=f'{CAMERA_STAGE} · {quanta}' if self.camera else None)
         except Exception as error:
             self.failed=str(error)
 
-    def _close_hooks(self,sites=None):
-        m=self.machine()
-        for pc in tuple(self.hooks)if sites is None else sites:
-            hook=self.hooks.pop(pc,None)
-            if hook is None:continue
+    def _after_home(self, machine, quanta):
+        if quanta < self.next_queue_check and quanta < self.next_storage_step:
+            return
+        queue = read_queue_length(machine.read)
+        self.next_queue_check = quanta + QUEUE_SAMPLE_QUANTA
+        elapsed = quanta - self.home_at
+        if queue == 0:
+            self._notice(f'Post-Home storage queue empty (+{elapsed} quanta since Home)')
+            self.close()
+        elif quanta >= self.next_storage_step:
+            self.next_storage_step = self.home_at + (elapsed // REPORT_STEP + 1) * REPORT_STEP
+            count = 'unavailable' if queue is None else str(queue)
+            self._notice(f'Post-Home storage: +{elapsed}/~{POST_HOME_QUANTA_ESTIMATE} quanta · queue {count}')
+
+    def _close_hooks(self):
+        m = self.machine()
+        for hook in self.hooks.values():
             try:
-                if m is not None:m.uc.hook_del(hook)
-            except Exception:pass  # Optional presentation must never stop the guest.
+                if m is not None:
+                    m.uc.hook_del(hook)
+            except Exception:
+                pass  # Optional presentation must never stop the guest.
+        self.hooks.clear()
 
     def close(self):
         self._close_hooks();self.closed=True

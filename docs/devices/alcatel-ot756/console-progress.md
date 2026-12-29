@@ -2,25 +2,17 @@
 
 Ordinary OT-756 launches report the phone's actual work counter at 5,000-quanta
 steps up to about 70,000, formatted as `Boot progress: 5000/~70000 quanta`.
-The phone window shows these messages in its status line and retains the
-camera stage alongside later counter steps. Headless launches print the
-messages to the console.
-The estimate sets the reporting range. The selected work budget controls when
-the emulator stops.
-The Home notice ends reporting, including when Home is reached on a counter
-step. This works during a single bulk headless run and in the windowed launcher.
-The counter is neither elapsed seconds nor completed ARM instructions. Clock
-defaults and device timing are unchanged.
+Windowed launches show these messages in the status line and print them to the
+console. Headless launches print them to the console. The estimate sets the
+boot counter reporting range. The selected work budget controls when the
+emulator stops. Quanta count guest work opportunities.
 
-Two additional convenience notices identify native startup stages. They can
-appear after the estimate while Home is still pending. They do not inspect the
-display or establish that a screen has been drawn:
+Two notices identify startup stages even if they occur after the boot estimate.
 
-- `Camera startup animation stage reached` observes the original native
-  property/hash consumer at `03B5FC16`, under a valid native task/mode/stack.
-  The native098 capture reached this consumer after animation rendering and
-  cleanup with the camera artwork present. This is a correlated execution
-  marker, not visual verification.
+- `Camera startup animation stage reached` observes the camera artwork in
+  the first matching complete native LCD buffer. A few background, lens and
+  body pixels identify the artwork in either supported pixel format. The
+  earlier property/hash marker at `03B5FC16` ran after the artwork appeared.
 - The Home notice observes either original initializer `03D8EA06` for
   view 27 or `03D91C30` for view 28. It requires the matching native return
   at `03DF4350`, the same GUI task and stack, and a committed foreground
@@ -30,24 +22,28 @@ display or establish that a screen has been drawn:
   A restored Home state by itself does not satisfy this observation. The message is
   `Native Home initialization stage reached`.
 
-Each milestone appears once per boot observer. Successful reset/load retires the old
-hooks and starts a new observer; failed replacement retains the current one.
-The four sparse instruction hooks, counters and message flags live only in
-host memory. The camera stage retires its own hook, and Home retires the
-observer and all remaining hooks. Supported image and original live-code bytes
-are checked once on installation; the counter
-path performs arithmetic only. Home owner checks start after the actual return
-and run at most once per 500 quanta. There are no LCD reads, pixel checks,
-projection calls or global instruction hooks. They add no save-state fields
-and supply no guest values. Optional presentation or observation failures disable
-reporting without stopping execution.
+Once the Home milestone is reached, the observer reports the initial queue
+length on the next epoch, then reports elapsed quanta in 5,000-quanta steps, for example
+`Post-Home storage: +5000/~30000 quanta · queue 42`. Reporting continues past
+the estimate until an initialized native queue reads zero. The final notice
+gives the observed offset. The reclaim phase still appears separately in the
+gauges.
+
+Each milestone appears once per observer. Successful reset/load starts a new
+observer and failed replacement retains the current one. The observer reads a
+few LCD pixels at most once per 32 quanta while the buffer changes, and stops
+checking the LCD once it matches the artwork or reaches Home. Home owner
+checks start after the actual return and run at most once per 500 quanta.
+Home retires all three sparse instruction hooks. Queue observation then uses
+bounded RAM reads every 128 quanta and at reporting steps. The observer
+creates no LCD projection and adds no saved state.
 The separate [custom MIDI mode](host-midi.md) constructs no guest and emits no
 boot progress.
 
 ## Live gauges
 
 The OT-756 window shows a line like
-`epoch 74500 | view Home (0x001B) | queue 0 | reclaim 5`
+`queue 0 | reclaim 5 | view Home (0x001B) | epoch 74500`
 below the status. It remains visible after boot.
 
 - **Epoch** is the current guest work counter, the same counter used for boot quanta.
@@ -65,11 +61,12 @@ most six small RAM spans between work slices.
 
 ## Evidence and validation
 
-The camera-stage detector follows the native098 property consumer. The Home
-detector uses the same entry and return observed in the original native144
-boot. Tests exercise all 14 progress steps, both Home views, one-shot
-retirement, lifecycle and clock behavior, and rejection of incomplete
-foreground owner proofs. [Property consumer](property-word.md) · [Native Home](home-acceptance.md) · [Console tests](../../../tests/test_ot756_boot_progress.py)
+A fresh default-clock boot captured the first complete camera artwork at
+quantum 17,024 with a 32-quanta sampling interval. It matched the native098
+LCD capture pixel for pixel. The Home detector uses the entry and return
+observed in the original native144 boot. Tests cover both LCD pixel formats,
+both Home views, console and GUI delivery, and the queue drain past the
+estimate. [Property consumer](property-word.md) · [Native Home](home-acceptance.md) · [Progress tests](../../../tests/test_ot756_boot_progress.py)
 
 ### Optimized Home from save slot 2
 

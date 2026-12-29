@@ -31,7 +31,7 @@ def test_foreground_view_and_storage_queue_use_native_widths_and_bounded_pointer
         return original(address, size)
 
     monkeypatch.setattr(machine, 'read', read)
-    assert gauge_line(machine, 15000) == 'epoch 15000 | view 0x012A | queue 23 | reclaim 3'
+    assert gauge_line(machine, 15000) == 'queue 23 | reclaim 3 | view 0x012A | epoch 15000'
     assert reads == [
         (0x032A69A4, 13), (0x032A680C + 24 * 2 + 4, 4), (0x03010000, 2),
         (0x03161594, 4), (0x0316201C, 6), (0x031615B8, 1),
@@ -40,7 +40,7 @@ def test_foreground_view_and_storage_queue_use_native_widths_and_bounded_pointer
     machine.w32(0x032A680C + 24 * 2 + 4, 0x02000000)
     machine.w32(0x03161594, 0x02000000)
     reads.clear()
-    assert gauge_line(machine, 15001) == 'epoch 15001 | view — | queue — | reclaim 3'
+    assert gauge_line(machine, 15001) == 'queue — | reclaim 3 | view — | epoch 15001'
     assert len(reads) == 4
 
 
@@ -64,7 +64,7 @@ def test_window_draws_a_separate_gauge_row_and_throttles_reads_across_rebind(
         now[0] += 1.0
         ui.present()
         assert epochs[-1] == (machine, 5000)
-        assert ui.status_detail == 'epoch 5000 | view Home (0x001B) | queue 0 | reclaim 5'
+        assert ui.status_detail == 'queue 0 | reclaim 5 | view Home (0x001B) | epoch 5000'
         rect = ui.status_detail_rect
         assert ui.status_rect.bottom < rect.top < rect.bottom < ui.help_rect.top
         assert ui.small.size(ui.status_detail)[0] < rect.width
@@ -82,7 +82,7 @@ def test_window_draws_a_separate_gauge_row_and_throttles_reads_across_rebind(
         try:
             ui.rebind(replacement)
             assert epochs[-1] == (replacement, 0)
-            assert ui.status_detail == 'epoch 0 | view — | queue — | reclaim 0'
+            assert ui.status_detail == 'queue — | reclaim 0 | view — | epoch 0'
         finally:
             ui.close()
             from ot756.state import dispose

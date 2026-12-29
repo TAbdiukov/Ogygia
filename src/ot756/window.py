@@ -4,6 +4,7 @@ The window displays the existing native LCD projection and changes only host
 key ownership. It does not publish guest key messages, assert keypad IRQs,
 advance board time or establish a successful menu/Home interaction.
 """
+from dataclasses import replace
 from hashlib import sha256
 import sys
 from time import monotonic
@@ -11,10 +12,11 @@ from types import SimpleNamespace
 
 from phoneemu import APP_NAME
 from phoneemu.display import Frame
+from phoneemu.host_actions import PHONE_FILE_TYPES
 from phoneemu.keypad_icons import call_icon
 from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
-from .file_transfer import DOCUMENT_IMPORT_DEFAULT
+from .file_transfer import DOCUMENT_FORMATS, DOCUMENT_IMPORT_DEFAULT
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
@@ -48,7 +50,12 @@ KEY_LABELS = {
 }
 FAST_NOR_ACTIONS = {'enable_fast_nor_requested': True, 'disable_fast_nor_requested': False}
 JAVA_HEAP_ACTIONS = {'enable_java_heap_requested': True, 'disable_java_heap_requested': False}
-DOCUMENT_IMPORT_ACTIONS = {'enable_document_import_requested': True, 'disable_document_import_requested': False}
+DOCUMENT_FILE_PATTERN = ' '.join('*' + suffix.lower() for suffix in DOCUMENT_FORMATS)
+FILE_TYPES = (
+    ('Phone files', PHONE_FILE_TYPES[0][1] + ' ' + DOCUMENT_FILE_PATTERN),
+    *PHONE_FILE_TYPES[1:],
+    ('HTML documents (beta)', DOCUMENT_FILE_PATTERN),
+)
 
 
 def validate_scale(value):
@@ -102,14 +109,12 @@ OT756_WINDOW = PhoneWindowSpec(
     pace_keyboard=True,
     interface_submenus=True,
     internet_supported=True,
-    file_transfer_supported=True,
+    file_transfer_supported=True, file_transfer_types=FILE_TYPES,
     startup_optimizations=True,
     hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
                                  'enable_fast_nor_requested', 'disable_fast_nor_requested'),
                   PhoneHackOption('large_java_heap', 'Larger Java heap',
-                                  'enable_java_heap_requested', 'disable_java_heap_requested'),
-                  PhoneHackOption('document_import', 'HTML document import',
-                                  'enable_document_import_requested', 'disable_document_import_requested')),
+                                  'enable_java_heap_requested', 'disable_java_heap_requested')),
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -136,13 +141,13 @@ class OT756Window(SharedPhoneWindow):
         self._gauges_next_sample = 0.0
         import pygame
         try:
-            super().__init__(self._view, spec=OT756_WINDOW,
-                             host_settings=host_settings)
+            spec = (OT756_WINDOW if document_import else
+                    replace(OT756_WINDOW, file_transfer_types=PHONE_FILE_TYPES))
+            super().__init__(self._view, spec=spec, host_settings=host_settings)
             self.player_firmware = getattr(getattr(machine, 'firmware', None), 'path', None)
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
             self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
             self.set_hack_enabled('large_java_heap', machine.profile.large_java_heap)
-            self.set_hack_enabled('document_import', document_import)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
             self.native_errors = NativeErrorObserver(machine)
@@ -291,7 +296,7 @@ class OT756Window(SharedPhoneWindow):
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
-            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS or action in DOCUMENT_IMPORT_ACTIONS:
+            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS:
                 self._action = action
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]

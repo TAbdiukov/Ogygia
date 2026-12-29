@@ -9,7 +9,7 @@ from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
-from .window import DOCUMENT_IMPORT_ACTIONS, FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
+from .window import FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
 from .wap_udp import (LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint,
                       load_gateway_preferences, save_gateway_preferences)
 
@@ -302,13 +302,6 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         ui.set_hack_enabled('large_java_heap', enabled)
                         ui.set_notice('JBlend will use a 4 MiB launch buffer.'
                                       if enabled else 'JBlend will use its stock 512 KiB launch buffer.')
-                    elif action in DOCUMENT_IMPORT_ACTIONS:
-                        document_import = DOCUMENT_IMPORT_ACTIONS[action]
-                        if transfer.backend is not None:
-                            transfer.backend.document_import = document_import
-                        ui.set_hack_enabled('document_import', document_import)
-                        ui.set_notice('HTML document import enabled for new transfers.' if document_import
-                                      else 'HTML document import disabled for new transfers.')
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)

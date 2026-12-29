@@ -24,12 +24,16 @@ def _queue_length(read):
     return None
 
 
+def read_queue_length(read):
+    try:
+        return _queue_length(read)
+    except UcError:
+        return None
+
+
 def read_storage_status(read):
     """Return optional queue length and reclaim phase without calling guest code."""
-    try:
-        queue = _queue_length(read)
-    except UcError:
-        queue = None
+    queue = read_queue_length(read)
     try:
         reclaim = read(RECLAIM_STATE, 1)[0]
     except UcError:
