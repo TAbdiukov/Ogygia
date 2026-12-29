@@ -245,3 +245,5 @@ The upload call itself supplies a fixed selector, with one distinct value observ
 `0047AEDD–0047AF85` branches on the bootstrap result and alternate probe before the operation selector at `0047BE07`.
 The fixed selectors at both observed call sites support a shared setup purpose.
 **Unknown.** Which handset models correspond to the 14 entries and how the entries beyond the traced read setup are used.
+
+[EEU-2 application format and read-session timing](easy-eu-application-notes.md).
