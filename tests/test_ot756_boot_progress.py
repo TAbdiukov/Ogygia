@@ -135,6 +135,42 @@ def test_custom_midi_never_attaches_boot_observation(host_case,monkeypatch):
     assert cli.main(host_case.args+['--mute'])==0
 
 
+def test_window_routes_quanta_and_stages_through_status(controlled_library, monkeypatch, tmp_path, capsys):
+    machine = controlled_library
+    initialize = progress.HOME_28
+    pointers = owner(machine, initialize)
+    _, _, ui, _, settings = window_fixture(monkeypatch, tmp_path, [None] * 3)
+
+    def run(_count):
+        observer = progress.reporter(machine)
+        assert observer is not None
+        machine.quanta = 5000
+        observer.after_epoch()
+        hook(observer, machine, progress.CAMERA)
+        machine.quanta = 5001
+        observer.after_epoch()
+        machine.quanta = 10000
+        observer.after_epoch()
+        hook(observer, machine, initialize)
+        hook(observer, machine, progress.RETURN)
+        machine.write(pointers[1], b'\x1c\0')
+        observer.after_epoch()
+        return 'budget_exhausted'
+
+    monkeypatch.setattr(machine, 'run', run)
+    _, result, status, _ = session.run_windowed(machine, settings, max_quanta=1)
+    assert (result, status) == ('budget_exhausted', 2)
+    assert ui.statuses[:5] == [
+        'Starting original firmware',
+        'Boot progress: 5000/~70000 quanta',
+        'Camera startup animation stage reached',
+        'Camera startup animation stage reached · 10000/~70000 quanta',
+        'Native Home initialization stage reached',
+    ]
+    assert progress.reporter(machine) is None
+    assert capsys.readouterr().out == ''
+
+
 @pytest.mark.parametrize('action',['reset_requested','load_state_requested'])
 def test_session_rebinds_only_successfully_adopted_replacement(monkeypatch,tmp_path,action):
     m,n,ui,calls,settings=window_fixture(monkeypatch,tmp_path,[action,None])

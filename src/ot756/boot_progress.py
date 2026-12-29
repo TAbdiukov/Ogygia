@@ -1,4 +1,4 @@
-"""Optional console notices from passive native observations; no saved state."""
+"""Optional boot notices from passive native observations; no saved state."""
 from hashlib import sha256
 from weakref import WeakKeyDictionary,ref
 
@@ -13,6 +13,7 @@ CODE=((HOME_27,0x17C,'0c3d34342a11f05fcf4f0063a3a390fd3edfa5512d2f40c0ad0a2d8a4d
       (CAMERA,0x6A,'c0d315a74559dc361f46308928eb8d57ee0adb95b6cccd564b6d7718510d890c'))
 _REPORTERS=WeakKeyDictionary()
 BOOT_QUANTA_ESTIMATE=70000
+CAMERA_STAGE = 'Camera startup animation stage reached'
 
 
 def _get(machine):
@@ -54,15 +55,21 @@ def _owner(m):
 
 
 class BootProgress:
-    def __init__(self,machine,emit):
+    def __init__(self,machine,emit,set_status=None):
         self.machine=ref(machine);self.emit=emit;self.hooks={}
+        self.set_status = set_status
         self.camera=False;self.home=False;self.entry=None;self.returned=None;self.camera_pending=False
         self.last_step=machine.quanta//5000;self.next_owner_check=0
         self.failed=None;self.closed=False
 
-    def _notice(self,message):
-        try:self.emit(message)
-        except Exception:self.close()
+    def _notice(self, message, *, window_text=None):
+        try:
+            if self.set_status is None:
+                self.emit('[OT756] ' + message)
+            else:
+                self.set_status(window_text or message)
+        except Exception:
+            self.close()
 
     def _code(self,m):
         from .firmware import IMAGE_SHA256
@@ -136,23 +143,26 @@ class BootProgress:
         if m is None or self.closed:return
         try:
             if self.failed is not None:
-                self._notice('[OT756] Boot progress reporting unavailable: '+self.failed)
+                self._notice('Boot progress reporting unavailable: '+self.failed)
                 self.close();return
             q=m.quanta
             if self.camera_pending:
                 self.camera=True;self.camera_pending=False
-                self._notice('[OT756] Camera startup animation stage reached')
+                self._notice(CAMERA_STAGE)
                 self._close_hooks((CAMERA,))
                 if self.closed:return
             if self.returned is not None and q>=self.next_owner_check:
                 self.next_owner_check=q+500
                 if self._home_ready(m):
                     self.home=True
-                    self._notice('[OT756] Native Home initialization stage reached')
+                    self._notice('Native Home initialization stage reached')
                     self.close()
                     return
             if 5000<=q<=BOOT_QUANTA_ESTIMATE and q%5000==0 and q//5000>self.last_step:
-                self.last_step=q//5000;self._notice(f'[OT756] Boot progress: {q}/~{BOOT_QUANTA_ESTIMATE} quanta')
+                self.last_step = q // 5000
+                quanta = f'{q}/~{BOOT_QUANTA_ESTIMATE} quanta'
+                self._notice(f'Boot progress: {quanta}',
+                             window_text=f'{CAMERA_STAGE} · {quanta}' if self.camera else None)
         except Exception as error:
             self.failed=str(error)
 
@@ -169,12 +179,12 @@ class BootProgress:
         self._close_hooks();self.closed=True
 
 
-def attach(machine,emit=None):
+def attach(machine,emit=None,*,set_status=None):
     """Ordinary CLI opts in; other constructors/diagnostics remain unchanged."""
     from .machine import OT756Machine
     if type(machine)is not OT756Machine:return None
     detach(machine)
-    observer=BootProgress(machine,emit or(lambda message:print(message,flush=True)))
+    observer=BootProgress(machine,emit or(lambda message:print(message,flush=True)),set_status)
     try:observer.install()
     except Exception:return None
     _REPORTERS[machine]=observer
@@ -197,4 +207,5 @@ def detach(machine):
 def rebind(previous,replacement):
     observer=_get(previous)
     if observer is not None:
-        emit=observer.emit;detach(previous);attach(replacement,emit)
+        detach(previous)
+        attach(replacement, observer.emit, set_status=observer.set_status)

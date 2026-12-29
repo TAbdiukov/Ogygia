@@ -6,6 +6,7 @@ advance board time or establish a successful menu/Home interaction.
 """
 from hashlib import sha256
 import sys
+from time import monotonic
 from types import SimpleNamespace
 
 from phoneemu import APP_NAME
@@ -17,6 +18,7 @@ from .file_transfer import DOCUMENT_IMPORT_DEFAULT
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
+from .window_gauges import gauge_line
 
 
 def report_error(reason):
@@ -116,6 +118,9 @@ OT756_WINDOW = PhoneWindowSpec(
 class OT756Window(SharedPhoneWindow):
     """Shared host controls; the OT-756 keypad retains contact ownership."""
 
+    STATUS_DETAIL_HEIGHT = 20
+    GAUGE_REFRESH_SECONDS = 1.0
+
     def __init__(self, machine, *, host_settings=None, scale='auto', document_import=DOCUMENT_IMPORT_DEFAULT):
         validate_scale(scale)
         self.machine = machine
@@ -127,6 +132,8 @@ class OT756Window(SharedPhoneWindow):
         self.text_input = None
         self.native_errors = None
         self._input_cancelled_during_poll = False
+        self._gauges_epoch = None
+        self._gauges_next_sample = 0.0
         import pygame
         try:
             super().__init__(self._view, spec=OT756_WINDOW,
@@ -327,6 +334,8 @@ class OT756Window(SharedPhoneWindow):
             except BaseException as error:
                 if cleanup_error is None: cleanup_error = error
         self.machine = machine
+        self._gauges_epoch = None
+        self._gauges_next_sample = 0.0
         self.text_input = replacement
         self.native_errors = errors
         self._owners.clear()
@@ -340,6 +349,13 @@ class OT756Window(SharedPhoneWindow):
             raise cleanup_error
 
     def present(self):
+        epoch = getattr(self.machine, 'quanta', None)
+        if epoch != self._gauges_epoch:
+            now = monotonic()
+            if now >= self._gauges_next_sample:
+                self.set_status_detail(gauge_line(self.machine, epoch))
+                self._gauges_epoch = epoch
+                self._gauges_next_sample = now + self.GAUGE_REFRESH_SECONDS
         self._view.refresh()
         super().present()
 

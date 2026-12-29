@@ -213,6 +213,9 @@ class FileTransferPanel:
         self.dismiss_rect = pg.Rect(self.rect.right-112, self.rect.bottom-47, 94, 30)
         self.cancel_rect = self.dismiss_rect.move(-104, 0)
         self.reopen_rect = pg.Rect(screen.get_width()-232, window.status_rect.top-2, 212, 36)
+        if window.status_detail_rect is not None:
+            self.reopen_rect.y = window.help_rect.top - 2
+            self.reopen_rect.height = 24
 
     @staticmethod
     def _fit(font, text, width, color):

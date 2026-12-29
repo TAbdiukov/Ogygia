@@ -56,7 +56,7 @@ unlimited budget or choose a finite budget for a capture.
 That command captures a bounded run. Home acceptance requires observing the
 native initializer's return and stable LCD output. Exit 0 means the requested
 stop completed, 1 a diagnostic, 2 budget exhaustion and 130 interruption.
-[Home acceptance](home-acceptance.md) · [Console progress](console-progress.md)
+[Home acceptance](home-acceptance.md) · [Boot progress and gauges](console-progress.md)
 
 Ordinary launch uses `counter32768`, `instruction-budget`, a 2,000-instruction
 quantum and four raw ticks per device epoch. Partial JSON `--config` files
@@ -66,6 +66,10 @@ precedence over either configuration. Each save state retains its captured
 clock and compatible settings. [Launch defaults](launch-defaults.md) · [Virtual time](virtual-time.md)
 
 ## Controls and host features
+
+The phone window shows boot quanta and native startup stages in its status
+line. The row underneath shows the current epoch, foreground view, storage
+queue depth and reclaim state. [Boot progress and gauges](console-progress.md)
 
 | Host key | Handset action |
 | --- | --- |

@@ -82,7 +82,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
                  startup_mode=startup_settings.DEFAULT_MODE, document_import=DOCUMENT_IMPORT_DEFAULT,
                  wap_gateway=None, allow_nonloopback_wap=False, wap_gateway_preferences=None,
-                 enable_internet=False):
+                 enable_internet=False, report_boot_progress=True):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -241,6 +241,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             ui.set_keypad_clock(lambda: machine.board.timers.elapsed_ticks /
                 (32768 if corrected(machine.profile) else 1024 * 650 / 3), owner=ui)
         ui.set_status('Starting original firmware')
+        if report_boot_progress:
+            boot_progress.attach(machine, set_status=ui.set_status)
         if interfaces is not None:
             try:
                 ui.set_at_interfaces(interfaces)
@@ -461,6 +463,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         result, status = f'OT756 window stopped: {type(error).__name__}: {error}', 1
         machine.trace('host', 'window_failed', reason=result)
     finally:
+        boot_progress.detach(machine)
         transfer.close()
         host.update(resets=resets, loads=loads, requested_opportunities=total,
                     opportunities_since_restart=used,

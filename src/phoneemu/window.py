@@ -135,6 +135,7 @@ class SharedPhoneWindow:
     SAVE_STATE_ACTIONS = ('save_state', 'load_state')
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
+    STATUS_DETAIL_HEIGHT = 0
     MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
@@ -261,6 +262,7 @@ class SharedPhoneWindow:
         if self.allow_any and not spec.text_input_supported:
             self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
         self.status = "Waiting for original firmware display"
+        self.status_detail = ""
         self._automatic_host_status = True
         pygame.display.init()
         pygame.font.init()
@@ -333,9 +335,9 @@ class SharedPhoneWindow:
                                 if self._uses_interface_submenus() else 98 + sum(heights) + file_row)
         return (max(width + keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
-                max(bottom + 88,
-                    48 + len(self.rows) * row_pitch + split_offset + 48 + extra,
-                    48 + self._keypad_height(row_height, row_pitch) + split_offset + 80,
+                max(bottom + 88 + self.STATUS_DETAIL_HEIGHT,
+                    48 + len(self.rows) * row_pitch + split_offset + 48 + extra + self.STATUS_DETAIL_HEIGHT,
+                    48 + self._keypad_height(row_height, row_pitch) + split_offset + 80 + self.STATUS_DETAIL_HEIGHT,
                     self.EMULATION_MENU_TOP + self._emulation_menu_height() + 10, interface_height))
 
     def _emulation_rows_height(self):
@@ -434,7 +436,8 @@ class SharedPhoneWindow:
         keypad_width, row_height, row_pitch = self._keypad_dimensions(scale)
         split_offset = self._keypad_split_offset(row_height, row_pitch)
         keypad_height = self._keypad_height(row_height, row_pitch) + split_offset
-        row_y = 48 + (self.screen.get_height() - 72 - 48 - keypad_height) // 2
+        status_top = self.screen.get_height() - 72 - self.STATUS_DETAIL_HEIGHT
+        row_y = 48 + (status_top - 48 - keypad_height) // 2
         font_size = round(18 * self._keypad_factor(scale))
         if font_size != self._keypad_font_size:
             from .host_font import HostFont
@@ -544,7 +547,8 @@ class SharedPhoneWindow:
         self.about_rect, self.about_close_rect = layout_info_dialog(pg, self.screen.get_width(), about=True)
         self.footer_rect = status_strip_rect(self.screen)
         self.footer_rect.x, self.footer_rect.width = x, keypad_width
-        self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
+        self.status_rect = pg.Rect(20, status_top, self.screen.get_width() - 40, 18)
+        self.status_detail_rect = self.status_rect.move(0, 20) if self.STATUS_DETAIL_HEIGHT else None
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
         self.dirty = True
 
@@ -1124,6 +1128,11 @@ class SharedPhoneWindow:
         self._automatic_host_status = False
         if self.status != str(text):
             self.status = str(text)
+            self.dirty = True
+
+    def set_status_detail(self, text):
+        if self.status_detail != text:
+            self.status_detail = text
             self.dirty = True
 
     def set_sim_state(self, inserted, operator_name="", *, available=True):
@@ -2450,12 +2459,16 @@ class SharedPhoneWindow:
 
     def _draw_status(self):
         transfer = self.file_transfer_panel
-        if transfer is not None and transfer.progress is not None and not transfer.visible:
+        compact_transfer = transfer is not None and transfer.progress is not None and not transfer.visible
+        if compact_transfer:
             transfer.layout(self)
         for rect, text, color in (
                 (self.status_rect, self.notice or self.status, (255, 183, 143) if self.notice else (177, 187, 201)),
+                (self.status_detail_rect, self.status_detail, (177, 187, 201)),
                 (self.help_rect, self.spec.help_text, (177, 187, 201))):
-            if transfer is not None and transfer.progress is not None and not transfer.visible:
+            if rect is None:
+                continue
+            if compact_transfer and rect.colliderect(transfer.reopen_rect):
                 rect = rect.copy()
                 rect.width = max(1, transfer.reopen_rect.left-rect.left-12)
             if self.small.size(text)[0] > rect.width:

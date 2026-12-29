@@ -235,8 +235,10 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             adapter.attach(machine)
         if preferences is not None or args.startup_settings is not None:
             startup_settings.arm(machine, startup_mode)
-        if observer_factory is None and not diagnostic_profile:
-            boot_progress.attach(machine)
+        report_boot_progress = observer_factory is None and not diagnostic_profile
+        if report_boot_progress:
+            if args.headless:
+                boot_progress.attach(machine)
             java_exceptions.attach(machine)
         interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
@@ -251,7 +253,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                     interfaces=interfaces, interface_requests=requests,
                     document_import=args.experimental_document_import,
                     wap_gateway=args.wap_udp_adapter, allow_nonloopback_wap=args.allow_nonloopback,
-                    wap_gateway_preferences=gateway_preferences, enable_internet=args.enable_internet)
+                    wap_gateway_preferences=gateway_preferences, enable_internet=args.enable_internet,
+                    report_boot_progress=report_boot_progress)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)
