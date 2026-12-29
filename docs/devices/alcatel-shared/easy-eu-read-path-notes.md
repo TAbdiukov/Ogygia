@@ -133,22 +133,12 @@ handset. The survey did not inspect the application bodies.
 | Request shape | **Confirmed.** The loop at `0046B593–0046B5BA` sends decoded opcode `11`, then a little-endian 16-bit length and little-endian 32-bit address. The field writers are `0046A91C` and `0046A960`. The path can XOR each byte with `AA` when its transport flag is set, at `0046A8DC–0046A99A` for scalars, `0046A824` for buffers and `0046A8BF` on receive. This is byte masking. The read request has no separate start byte, sequence byte or checksum field. |
 | Reply shape | **Confirmed.** `0046AE38` accepts decoded marker `1A`, then reads a little-endian 16-bit payload size. It waits for size plus five bytes total, with payload beginning at byte 3 and a two-byte checksum after it. `0046AC50` computes the negative sum of payload bytes modulo 65,536. `0046AEA6` compares it with the transmitted value. The read packet path shows fixed byte positions and no byte-stuffing. |
 | Reply control and errors | **Confirmed.** `0046AEAF` sends decoded `FF` on checksum disagreement. `0046AED0` sends `01` after a valid response. If the reply routine returns failure, `0046B5E0` and `0046B606` each send `FF` and make one further receive call. The repeat asks for another reply to the current read. The read-wait helper at `0046A7C4` polls with 1 ms sleeps on idle and a limit of ten increments of its software timer counter. **Unknown.** That counter's interval on a physical connection. |
-| Address and chunking | **Confirmed.** `0047B2FF` reads a detected base and size and `0047B33A` optionally reads a second region. `0046B544` computes the end as base plus size. The word at `0047DF3C` is `2000` (8,192 bytes). `0046B584–0046B58F` shortens the last request and `0046B61F–0046B625` advances by the returned length. The BF5-labelled detection branch at `00478DFB–00478E0C` uses bases `03C00000` and `03A00000`. **Unknown.** The regions reported by an OT-715 plugged into the utility. |
+| Address and chunking | **Confirmed.** `0047B2FF` reads a detected base and size and `0047B33A` optionally reads a second region. `0046B544` computes the end as base plus size. The word at `0047DF3C` is `2000` (8,192 bytes). `0046B584–0046B58F` shortens the last request and `0046B61F–0046B625` advances by the returned length. The BF5-labelled detection branch at `00478DFB–00478E0C` uses bases `03C00000` and `03A00000`. |
 | Progress and disk output | **Confirmed.** `0046B55F–0046B576` supplies current offset to the progress callback `00477854`. `0047B3DF` builds a container and `0047B4B0` writes its returned byte count to the chosen `.FullBackup` file. `0046BE88–0046BE93` builds magic `45 33 46` and version 1. `0046BE9C–0046BF9F` assembles a `0804`-byte header with four fixed-width UTF-16 fields. The formatter appends a 16-bit check and builds data blocks from chunks of up to `2000` bytes. The writer also detects create and short-write failures. |
 
-## Classification and profile implications
+See the [OT-715 applicability notes](../alcatel-ot715/easy-eu-ot715-applicability.md) for the ROM comparison, entry classification, and remaining OT-715 questions.
 
-**Confirmed.** Classification **C**, different entry mechanism. The
-utility reaches its read loop through an application upload. The
-following deltas compare the observed host paths.
-[OT-715 ROM comparisons](uart-guest-service.md#rom-comparisons) ·
-[Alcabus reference](alcatel-serial-protocol-notes.md)
-
-| Item | Easy-EU | OT-715 evidence |
-| --- | --- | --- |
-| Entry | **Confirmed.** Binary bootstrap and application sender at `0047AE7C` and `0047AF30`. | **Confirmed.** V1.1 `+CPROT` selects the native framed receiver. |
-| Framing | **Confirmed.** Helper-side read request `11` and reply `1A` with additive check, with optional `AA` wire mask. | **Confirmed.** Native Alcabus begins with `7E` and uses XOR across the frame. |
-| Text `CONNECT` | **Confirmed.** The traced setup waits on byte counts and binary values. It shows no text `CONNECT` check. | **Confirmed.** UART-4 captured the bare word. **Unknown.** Live binary Connect ACK. |
+## Potential OT-756 profile
 
 **Inferred.** Candidate fields for a future `ot756` profile are local
 D2XX selection by index, initial 115200/8N1, staged baud and line
@@ -157,17 +147,7 @@ address ranges. These derive from the utility's host code and the
 supplied OT-756 listing. The bounded static search did not locate a
 literal OT-756 entry in the readable model strings. **Unknown.** Which
 branch the OT-756 accepts and whether a native OT-756 session can
-supply the same reads.
-
-## Updated unknowns
-
-| UART-4 item | OT-715 status after this survey |
-| --- | --- |
-| Raw flash read | **Unknown.** The utility has one on its uploaded-application path. The native BF51G-1CALCN1 profile has no established flash read. |
-| Address map | **Unknown.** Host detection includes a BF5-labelled branch. Its region lengths and applicability to this handset have no native-session confirmation. |
-| Physical line settings and modem behavior | **Unknown.** Static D2XX and bootstrap settings are known for the utility. The physical OT-715 cable and timing requirements remain unverified. |
-| Binary application operations | **Unknown.** The helper-dependent opcode has no established mapping to the OT-715 main firmware's dispatcher. Its known record reads remain unchanged. |
-| CONNECT and Connect ACK | **Confirmed.** UART-4 recorded bare `CONNECT`. **Unknown.** The native Connect ACK after that response. The utility's read path supplies no matching exchange. |
+supply the same reads. [Claimed device list](easy-eu-supported-devices.md)
 
 ## Exact session steps
 

@@ -64,22 +64,7 @@ byte. This is a break-even calculation. **Unknown.** The actual core
 rate and device-side instruction count, and whether device or host stalls
 exceed that threshold on a handset.
 
-## OT-715 compatibility
-
-- **Confirmed.** The entry depends on device data beyond the span. The
-  observed entry patterns establish an ARM/Thumb instruction set and a
-  device dependency. **Unknown.** A chip or model match, the application's
-  address map, and whether it uses a checksum table.
-- **Confirmed.** The OT-715 main firmware has a native V1.1 Alcabus path
-  with `7E` framing and XOR checks. The Easy-EU host follows an application
-  upload and expects a distinct `1A` reply. **Unknown.** A ROM-side
-  match that loads this span and supplies the device interface it needs.
-  [OT-715 ROM comparisons](uart-guest-service.md#rom-comparisons) ·
-  [Session classification](easy-eu-read-path-notes.md#classification-and-profile-implications)
-- **Inferred.** A common ARM/Thumb instruction set leaves open reuse across
-  handset variants. Since the entry uses device-dependent data, the UART
-  and memory map still need a firmware-side match before claiming that the
-  same span can run on OT-715.
+See the [OT-715 compatibility check](../alcatel-ot715/easy-eu-ot715-applicability.md#ot-715-compatibility) for the handset-specific application comparison.
 
 ## Optimization candidates
 

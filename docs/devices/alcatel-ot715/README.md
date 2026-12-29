@@ -209,7 +209,7 @@ separate CPython startup profile identifying callback/validation overhead.
 | Knowledge for related phone ports | [OT-715 environment knowledge for OT-756 support](ot715-environment-for-ot756.md): boot, resource ABI, HLE, peripherals and port validation; [OT-756-to-OT-715 optimization guide](ot756-to-ot715-optimization-guide.md): existing capabilities, porting candidates, evidence and validation |
 | Display, input and editors | [Display/input evidence](ot715-display-input.md), [observer performance review](observer-performance-review.md), [special keys](ot715-special-keys.md), [direct typing](ot715-direct-typing.md), [language](language-instructions.md) |
 | Local phone services | [Virtual identity/battery](ot715-virtual-battery.md), [offline RF resources](ot715-virtual-radio-profile.md), [AT/Infrared](ot715-infrared-at.md), [shutdown](ot715-shutdown.md) |
-| Serial service port | [Easy-EU flash-read path](easy-eu-read-path-notes.md) |
+| Serial service port | [Easy-EU applicability to the OT-715](easy-eu-ot715-applicability.md), [shared Easy-EU flash-read path](../alcatel-shared/easy-eu-read-path-notes.md) |
 | Internet and WAP | [Transport findings and OT-756 comparison](wap-transport-findings.md), [terminal receiver setup](wap-receiver-runbook.md), [staged delivery results](wap-transport-results.md) |
 | Sound | [Native previews](ot715-ringtone-previews.md), [field evidence](ot715-ringtone-field-evidence.md), [VOX playback](ot715-vox-playback.md), [checked diagnostics](ot715-sound-diagnostics.md) |
 | Storage and timing | [Native settings persistence](ot715-native-settings-persistence.md), [flash](ot715-flash.md), [virtual clock](ot715-virtual-clock.md), [elapsed input](ot715-game-responsiveness.md) |
