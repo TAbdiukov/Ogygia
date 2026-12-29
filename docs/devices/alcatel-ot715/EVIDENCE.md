@@ -22,6 +22,8 @@ Use these pages to operate the phone or reproduce a bounded native check. Record
 - [OT-715 host window](ot715-host-window.md).
 - [Rapid on-screen `*#06#` and shared matrix-tap delivery](../../shared/rapid-keypad-clicks.md).
 - [OT-715 Infrared and native AT access](ot715-infrared-at.md).
+- [OT-715 emulator UART exposure](uart-exposure.md).
+- [OT-715 guest service channel survey](uart-guest-service.md).
 - [Launch preflight with accumulated captures](ot715-launch-preflight.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Repeating native OT-715 milestones](ot715-milestone-validation.md).

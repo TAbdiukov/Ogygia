@@ -36,6 +36,7 @@ OT715_emulator_handoff_pack.zip
 /*.spec
 
 # External handoff/reference inputs are never repository sources.
+/third_party/reference/
 LG-W5200-ARM7TDMI-Firmware-Emulator-Handoff.zip
 reference_DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
 DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
