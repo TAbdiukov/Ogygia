@@ -6,16 +6,14 @@
 
 Original firmware emulator.
 
+Ogygia runs original LG W5200 and Alcatel ARM/Thumb firmware, including its bootstrap, RTOS, menus and graphics. The phones share CPU execution and the host window. Each phone owns its hardware model and compatibility policies. Supply your own firmware at runtime. Firmware and supplied phone/decompiler reference C are never bundled or compiled into the emulator.
+
 | Device guide | What works | What can be improved |
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Highly playable, with native menus, main and secondary displays, Names/SMS editing, Converter, local test SIM and operator, hot SIM reinsertion, persistent storage and language, direct typing, sampled-wave and Composer audio, native AT, and shutdown. | The internal clock does not keep the current date and time. Voice Memo audio, sampled-wave sequencing, confirmation sounds and Composer voice fidelity. Broader menu, game and peripheral coverage. WAP browsing is unsupported. |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Generally playable, with SIM and no-SIM Home, native menus, Killer Expo controls, Run Run Run input and exit, persistent English, direct typing, startup, SEQ, IAL, VOX and Games audio, virtual battery and identity, wired AT, native media file import and held-C shutdown. WAP loopback browsing with compiled WML is verified. [Internet setup](docs/devices/alcatel-ot715/README.md#internet). | Audio chip synthesis (especially SEQ and IAL) is best effort, with approximate instruments. Guest execution can fall behind real time and cause audio gaps. Standalone sound-chip emulation can play custom tunes in real time. Other settings and game saves need validation. Broader game and peripheral coverage, including optical IrDA. |
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Native Home and menus, local test SIM, number/SMS/URL typing, English persistence, file and JAR import, Gulo's Tale first level with shortcuts, blank Photo and Video capture, MIDI and WAVE sound, wired AT and raw UARTs, [firmware DCC logging (`--dcc-log`)](docs/devices/alcatel-ot756/debug-channel.md#command-line-logging), and held-End shutdown. WAP browsing works through a WAP 1.x gateway. [Internet setup](docs/devices/alcatel-ot756/README.md#internet). | Rendering takes several seconds per frame. Sound is approximate, sound-menu and Java-player routes remain unverified, and live MP3 and AMR decoding are unavailable. MP4 playback is unconfirmed. Java games can exhaust the stock heap. Unassisted and later game levels, clean game exit and capture-album durability need validation. Optical IrDA is unsupported. |
 | [Alcatel OT-208](docs/devices/alcatel-ot208/README.md) | Experimental unlocked profile with native no-SIM Home and menus, native `*#06#`, local TEST SIM Idle/Searching, approximate MIDI and key-tone audio, external storage, English persistence through cold reboot, a verified firmware-driven shutdown with virtual power-off, shared window and save states, native Wired AT and raw UART endpoints. | Physical keyboard acceptance, additional SIM, menu, settings and shutdown routes, direct typing and UART1 DMA. DSP and RF fidelity and wider audio coverage need work. WAP browsing is unsupported. |
-
-Each phone owns its hardware model and compatibility policies.
-Supply your own firmware at runtime. Firmware and supplied phone/decompiler
-reference C are never bundled or compiled into the emulator.
 
 Device guides contain firmware requirements, launch profiles, key bindings,
 language instructions, peripheral support and known limits. Shared features
