@@ -164,6 +164,33 @@ That inconclusive replay neither reproduces the earlier failure nor establishes
 a completed default-timing cold boot. Its retained report is
 `file-push-20261104/busy-clear-native-001/report.json` under ignored artifacts.
 
+### Erase completion before suspend
+
+**Reported run.** A windowed run with `--no-fast-nor --startup-settings
+optimized-always` stopped at command `B0` on `0x029C0000` after the
+post-Home storage reporter reached +30,000 quanta. That address is the
+start of native volume sector 14.
+
+**Original code and controlled replay.** FT17 reads the busy bit with a
+halfword load at `0x0003C660` in the boot copy. If work is waiting, it can
+leave the polling loop and issue `STRH B0` at `0x0003C78E` without
+rechecking whether the erase finished. It then selects and polls status
+and returns the array to read mode. The same writer loops back and issues
+`STRH D0` at `0x0003C614` before its next explicit status poll.
+The selected-code regression runs the original function with a device epoch
+just after the busy read and an unmasked deferred-work cause. It triggers the
+reported command at the same address and width on the old endpoint. With
+the fix, the native writer returns zero, the inhibit depth returns to zero,
+and exactly one erase is durable after reloading the NOR delta.
+
+**Virtual NOR policy.** At the same status address, when it is the start of
+an unlocked erase unit and the endpoint is ready (`0x80`) with no pending
+work, a late halfword `B0` in status mode and a follow-up `D0` in array
+mode have no effect. FT17's explicit `70` reads ordinary ready status.
+Pending erases retain the existing suspend/resume path. The save-state
+identity and stored NOR fields support existing archives, including those
+using `--no-fast-nor`.
+
 Program command-looking values such as `0x0070` or `0x00D0` remain data in
 the owned program phase. Attempts to set zero bits back to one fail with a
 program error. Locked, protected or read-only program/erase attempts return

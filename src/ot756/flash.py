@@ -287,6 +287,13 @@ class NorFlash:
                 raise Trap(f'OT756 NOR command {value:#x} requires recovered alignment {alignment:#x}')
             self.phase = {0x60: 'unlock', 0x20: 'erase', 0x40: 'program'}[value]
             self.phase_address = address
+        elif ((value == 0xB0 and self.mode == 'status' or value == 0xD0 and self.mode == 'array')
+              and self.status == 0x80 and address == self.status_address
+              and (unit := self._unit(address)) is not None
+              and address == unit[1] and unit[0] in self.unlocked):
+            # FT17 can sample busy before an epoch completes the erase. Its
+            # suspend and later resume only bracket explicit status polls.
+            return
         else:
             raise Trap(f'OT756 unsupported NOR command {value:#x} at {address:#x}; chip ID/CFI unavailable')
 

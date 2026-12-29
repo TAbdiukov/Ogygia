@@ -167,6 +167,35 @@ def test_clear_status_does_not_admit_other_busy_commands_or_owners(synthetic_fla
         assert flash.snapshot() == before
 
 
+def test_late_suspend_and_resume_require_the_ready_erase_owner(synthetic_flash):
+    flash = synthetic_flash()
+    target = BASE + 14 * SECTOR_SIZE
+    for value in (0xB0, 0xD0):
+        with pytest.raises(Trap, match='unsupported NOR command'):
+            flash.write(target, 2, value)
+    unlock(flash, target)
+    flash.write(target, 2, 0x20)
+    flash.write(target, 2, 0xD0)
+    flash.advance(ERASE_TICKS)
+    ready = flash.snapshot()
+    for address, width, value in ((target, 1, 0xB0), (target, 4, 0xB0),
+                                  (target + 2, 2, 0xB0), (target + SECTOR_SIZE, 2, 0xB0),
+                                  (target, 2, 0xD0), (target, 2, 0x98)):
+        with pytest.raises(Trap):
+            flash.write(address, width, value)
+        assert flash.snapshot() == ready
+    flash.write(target, 2, 0xB0)
+    assert flash.snapshot() == ready and flash.read(target, 2) == 0x80
+    flash.write(target, 2, 0xFF)
+    array = flash.snapshot()
+    for address, value in ((target, 0xB0), (target + SECTOR_SIZE, 0xD0)):
+        with pytest.raises(Trap, match='unsupported NOR command'):
+            flash.write(address, 2, value)
+        assert flash.snapshot() == array
+    flash.write(target, 2, 0xD0)
+    assert flash.snapshot() == array and flash.read(target, 4) == 0xFFFFFFFF
+
+
 def test_reset_aborts_pending_and_phase_retains_completed_sectors(synthetic_flash):
     flash = synthetic_flash()
     unlock(flash)
@@ -387,3 +416,39 @@ def test_external_selected_original_suspend_clear_status_fixture(selected_origin
     assert flash.status == 0xC0 and flash.mode == 'array'
     assert flash.elapsed_ticks == 5 and flash.completed_operations == 0
     assert not flash.sectors and not flash.path.exists() and controller.depth == 0
+
+
+def test_external_original_erase_completes_between_poll_and_suspend(selected_original_flash_fixture):
+    """Run the original writer with a device epoch after its first busy read."""
+    from unicorn import UC_HOOK_MEM_WRITE
+    machine, flash, controller, image = selected_original_flash_fixture
+    target = 0x029C0000
+    assert flash.read(target, 4) != 0xFFFFFFFF
+    writes = []
+    machine.uc.hook_add(UC_HOOK_MEM_WRITE,
+        lambda uc, access, address, width, value, data: writes.append((address, width, value)),
+        begin=target, end=target)
+    start, after_busy_read = (0x40000 + a - 0x3C418 for a in (0x3C500, 0x3C662))
+    machine.cpu.set_reg(0, target)
+    machine.cpu.set_reg(1, 0)
+    machine.cpu.set_reg(14, 0x1001)
+    machine.cpu.branch(start | 1)
+    machine.uc.emu_start(start | 1, after_busy_read, count=3000)
+    assert machine.cpu.reg(15) == after_busy_read and machine.cpu.reg(0) == 0
+    assert flash.pending['kind'] == 'erase' and flash.pending['address'] == target
+
+    flash.advance(ERASE_TICKS)
+    assert flash.pending is None and flash.read(target, 2) == 0x80
+    # An unmasked native deferred-work request makes FT17 leave its busy loop.
+    controller.write(0x06002894, 2, 1 << (19 - 16))
+    controller.write(0x060028B8, 2, 2)
+    machine.uc.emu_start(after_busy_read | 1, 0x1000, count=3000)
+    assert machine.pending is None, (machine.pending, machine.context(), writes)
+    assert machine.cpu.reg(15) == 0x1000 and machine.cpu.reg(0) == 0
+    assert writes == [(target, 2, value) for value in
+                      (0xFF, 0x20, 0xD0, 0xB0, 0x70, 0x50, 0xFF, 0xFF,
+                       0xD0, 0x70, 0x50, 0xFF, 0xFF)]
+    assert controller.depth == 0 and flash.completed_operations == 1
+    assert flash.mode == 'array' and flash.pending is None
+    assert flash.read(target, 4) == 0xFFFFFFFF
+    assert NorFlash(image.file_data, flash.path).read(target, 4) == 0xFFFFFFFF
