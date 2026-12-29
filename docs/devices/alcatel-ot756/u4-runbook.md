@@ -2,28 +2,36 @@
 
 ## Start and resume
 
-From the repository in PowerShell, place the supplied files under git-ignored
-`fixtures\ot756-wap-upload-jar-308970-bytes-u4\`.
-Set `OT756_FIRMWARE` if stock TH42V-3EALRU1 is outside
-`C:\firmware\ot756.bin`. Use `--state` to select the original checkpoint
-directly. `--nvram` verifies and copies the optional export. The host JAR and
-NVRAM are required by `audit` only.
+New runs use the post-reboot `slot3.ppst`. Place it under the git-ignored
+`fixtures\ot756-wap-upload-jar-308970-bytes-u4\`, or pass `--state` with its
+path. The save already contains the installed JAR and committed NOR. Leave
+`--nvram` unset. The host `MetalGear.jar` is used only by `audit`. Put it in
+the same fixture directory or give `audit --archive` its path.
+
+Set `OT756_FIRMWARE` to the stock TH42V-3EALRU1 image if it is named something
+other than `C:\firmware\ot756.bin`. From the repository in PowerShell, run:
 
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat audit
 .\scripts\ot756_campaign\run_u4_l3.bat preflight
-.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --extra-openwave-heap
 ```
 
-For manual stages, reuse the directory printed by `prepare`.
+The runner backs out of the 12-entry menu, imports the existing `F0.XHTML`,
+`F2.XHTML`, and `FHUB.XHTML` fixtures, and loads a page with a native GET.
+It checks the small POST before submitting `file:/UD/JAVA/MetalGear.JAR`.
+The extra heap flag enables the existing 1 MiB virtual region for full
+staging. **Unknown.** Whether the reboot alone leaves enough stock Openwave
+heap. To measure stock behavior, omit the heap flag on a fresh run.
+
+To run the stages individually, reuse the directory passed to `prepare`.
+The full retry prints its own directory for status and summary.
 
 ```powershell
 $d = 'out\u4\my-run'
 .\scripts\ot756_campaign\run_u4_l3.bat prepare --directory $d
 .\scripts\ot756_campaign\run_u4_l3.bat small --directory $d
-.\scripts\ot756_campaign\run_u4_l3.bat full --directory $d
-.\scripts\ot756_campaign\run_u4_l3.bat status --directory $d
-.\scripts\ot756_campaign\run_u4_l3.bat summarize --directory $d
+.\scripts\ot756_campaign\run_u4_l3.bat full --prepared-from $d --keep-awake --extra-openwave-heap
 ```
 
 Keep the run console open. The terminal receiver shares its process and binds
@@ -42,11 +50,13 @@ boundaries. The staged boundary can be used by the script if newer pairs are
 unusable. Unpaired UI captures are diagnostic. After a cap, resume with a
 larger value for the affected stage, for example `--full-seconds 172800`.
 
-To use a completed preparation from an earlier revision, start a new run
+To use a completed preparation from either seed, start a new run
 with `--prepared-from`. The runner verifies the saved guest and receiver
 hashes, epoch, runtime profile, input hashes and Server SDU before it
 copies the prepared pair. It then runs small and full in order. The older
 run stays available for comparison.
+To start fresh from the older save, pass `--state` with the path to
+`slot2.ppst`. Its optional NVRAM export can be verified with `--nvram`.
 
 ```powershell
 $prior = 'out\u4\20261228-212641-588162'
@@ -70,7 +80,7 @@ region and its profile, so the printed resume command can restore them.
 
 ## Audit and capacity
 
-**Confirmed.** The host JAR passed its ZIP CRC checks. The saved NOR contains
+**Confirmed.** The host JAR passed its ZIP CRC checks. Both saves contain
 `/UD/JAVA/MetalGear.JAR` (308,970 bytes), with SHA-256
 `8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974`,
 matching the host. `F0.XHTML`, `F2.XHTML` and `FHUB.XHTML` were absent.
@@ -80,8 +90,9 @@ The input identities and the save's provenance are in the fixture manifest.
 **Confirmed.** `phoneemu.savestates.load_state` constructs a fresh machine
 and restores its saved graph, including NOR sectors. `storage_cost.snapshot_bank`
 reconstructed those sectors and the archive from the stated firmware with
-no external NVRAM. The input identity matches the desktop runtime profile
-with shortened NOR and the `counter32768` clock grid. On user-run preparation,
+no external NVRAM. Both input identities match the desktop runtime profile
+and the `counter32768` clock grid. Slot 2 saved shortened NOR, and slot 3
+saved stock NOR. On user-run preparation,
 the script restores a disposable copy, requires idle NOR, calls the existing
 stock-timing switch and saves the L3 seed before stepping. Checkpointing embeds
 NOR sectors in `.ppst` and records the SHA-256 of the reconstructed committed

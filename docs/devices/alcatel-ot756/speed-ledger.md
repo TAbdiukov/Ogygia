@@ -1140,3 +1140,25 @@ disabled. **Unknown.** Native delivery and timing with the extra memory.
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --extra-openwave-heap --prepared-from "out\u4\20261228-221557-980387"
 ```
+
+### U4 post-reboot slot 3 seed
+
+**Confirmed (host-only).** The supplied `slot3.ppst` describes the 12-entry
+native menu (view 264) at epoch 101,846. It contains the byte-identical
+308,970-byte JAR and uses stock NOR timing. A restore and re-save using
+`runtime-default` preserved the epoch and RAM SHA-256
+`bf11a0f6a5443ae58a00b9eb137040b5a6f0e3d56e382f3de6867ce682a5e5c8`.
+The reconstructed NOR SHA-256 before and after was
+`ae7a7e717007a1d83d9ced11924708ef29860b92525ec5b68356f20b8963f104`.
+The restore used no external NVRAM and advanced zero epochs.
+**Unknown.** Native preparation time, stock heap headroom, and delivery
+from slot 3. The earlier slot 2 measurements describe that seed only.
+[Slot 3 manifest](../../../fixtures/ot756-states/u4/u4-slot3-inputs.manifest.json)
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --extra-openwave-heap
+.\scripts\ot756_campaign\run_u4_l3.bat resume --directory "out\u4\<run-id>" --keep-awake
+```
+
+The campaign prints its directory and writes `RESUME.txt` there. A cap
+and native transfer are pending the user run.

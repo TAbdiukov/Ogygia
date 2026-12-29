@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "guest": {
+    "path": "/UD/JAVA/MetalGear.JAR",
+    "size": 308970,
+    "sha256": "8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974"
+  },
+  "saved_profile_overrides": {"fast_nor": false},
+  "files": {
+    "state": {
+      "name": "slot3.ppst",
+      "size": 8596670,
+      "sha256": "0b1a2b3fd642feabc29bd6e28f2716eb4277e78aa5652a6070e92c86b17e0a93",
+      "role": "Post-reboot native menu save with CPU, RAM and committed NOR",
+      "needed": true,
+      "evidence": "Confirmed: the saved NOR and matching firmware reconstruct the installed JAR without an external NVRAM file."
+    },
+    "archive": {
+      "name": "MetalGear.jar",
+      "size": 308970,
+      "sha256": "8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974",
+      "role": "Host archive for audit-only byte comparison",
+      "needed": false,
+      "evidence": "Confirmed: byte hash from the installed guest file matches the host archive."
+    },
+    "firmware": {
+      "name": "ot756.bin",
+      "size": 16777216,
+      "sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+      "role": "External stock TH42V-3EALRU1 firmware",
+      "needed": true,
+      "evidence": "Confirmed: matches the state identity and baseline needed to reconstruct the committed NOR."
+    }
+  }
+}

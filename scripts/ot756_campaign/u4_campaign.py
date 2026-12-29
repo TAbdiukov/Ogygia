@@ -26,7 +26,11 @@ FIXTURES = ROOT / 'fixtures/openwave-forms'
 INPUTS = ROOT / 'fixtures/ot756-states/u4'
 LOCAL = ROOT / 'fixtures/ot756-wap-upload-jar-308970-bytes-u4'
 OUTPUT = ROOT / 'out/u4'
-MANIFEST = INPUTS / 'u4-inputs.manifest.json'
+STATE_MANIFESTS = {
+    'slot2.ppst': INPUTS / 'u4-inputs.manifest.json',
+    'slot3.ppst': INPUTS / 'u4-slot3-inputs.manifest.json',
+}
+DEFAULT_STATE = 'slot3.ppst'
 BATCH = ROOT / 'scripts/ot756_campaign/run_u4_l3.bat'
 ACTIONS = ('audit', 'preflight', 'prepare', 'small', 'full', 'all', 'resume', 'status', 'summarize')
 STAGES = ('prepare', 'small', 'full')
@@ -89,6 +93,16 @@ def input_path(name):
     return committed if committed.is_file() else LOCAL / name
 
 
+def read_manifest(args, prior):
+    if prior:
+        state_name = prior['manifest_inputs']['state']['name']
+    elif args.state and args.state.name.lower() in STATE_MANIFESTS:
+        state_name = args.state.name.lower()
+    else:
+        state_name = DEFAULT_STATE
+    return u3.read_json(STATE_MANIFESTS[state_name])
+
+
 def resume_command(root):
     batch, folder = [str(p).replace("'", "''") for p in (BATCH, root)]
     return f"& '{batch}' resume --directory '{folder}'"
@@ -145,7 +159,7 @@ def audit(root, paths, manifest, files):
     report = dict(inputs=files, archive_valid_zip=True, guest=guest,
                   matches_host=row['sha256'] == files['archive']['sha256'], fixtures=fixtures,
                   inventory=inventory, prediction=estimate(guest), privacy=privacy_counts(state),
-                  nvram_evidence=manifest['files']['nvram']['evidence'])
+                  nvram_evidence=manifest['files']['state']['evidence'])
     u3.write_json(root / 'audit.json', report)
     summary = [
         'Confirmed: host JAR ZIP CRCs pass.',
@@ -153,6 +167,7 @@ def audit(root, paths, manifest, files):
           for info in files.values()),
         f"Confirmed: {guest['path']} {guest['size']} bytes; host hash match = {report['matches_host']}.",
         f"Confirmed: present HTML fixtures: {', '.join(n for n, v in fixtures.items() if v) or 'none'}.",
+        'Confirmed: the save and stock firmware supply the NOR needed for restore.',
         f"Confirmed: privacy candidate counts {json.dumps(report['privacy'], sort_keys=True)}.",
         f"Inferred: {json.dumps(report['prediction'], sort_keys=True)}.",
         'Unknown: specification section for the PSN limit and U4 native delivery.',
@@ -200,12 +215,12 @@ def preflight(root, paths, manifest, files):
     return source, runtime
 
 
-def normalize_seed(work, firmware, source, runtime):
+def normalize_seed(work, firmware, source, runtime, state_name):
     from phoneemu.savestates import load_state, save_state
     from ot756.machine import OT756Machine
     from ot756.state import dispose
 
-    seed, normalized = work / 'slot2.ppst', work / 'stock.ppst'
+    seed, normalized = work / state_name, work / 'stock.ppst'
     if normalized.exists():
         return normalized
     shell = OT756Machine(firmware, source, output=work, nvram=work / 'initial.nv', fresh=True,
@@ -333,6 +348,7 @@ def summary_text(plan, statuses):
     inputs += [f"Manifest {key}: {v['name']} {v['size']} bytes {v['sha256']}"
                for key, v in plan.get('manifest_inputs', {}).items() if key not in plan.get('inputs', {})
                and key in ('nvram', 'archive')]
+    state = plan.get('manifest_inputs', {}).get('state', {})
     guest = plan['guest']
     prediction = plan['prediction']
     negotiation = status.get('negotiation', {})
@@ -352,7 +368,7 @@ def summary_text(plan, statuses):
              f"Stage reached: {status.get('reached', 'never started')}",
              f"Stop: {status.get('stop', 'never started')} | caps: {status.get('caps_hit', 'none')}",
              *inputs,
-             'State needed: slot2.ppst (saved CPU, RAM and committed NOR); .ppnv optional audit evidence.',
+             f"State needed: {state.get('name', 'checkpoint')} (saved CPU, RAM and committed NOR).",
              f"Guest: {guest['path']} {guest['size']} bytes {guest['sha256']}",
              f"Guest equals supplied host archive: {guest['sha256'] == plan['host_sha256']}",
              f"Predicted full entity/envelope: {prediction['entity']}/{prediction['envelope']}",
@@ -584,7 +600,7 @@ def fixture_preparation(root, directories, plan, source, runtime):
 
     budget = PreparationBudget(None, 'U4 fixture preparation', plan['prepare_seconds'])
     budget.next_save = started + plan['checkpoint_seconds']
-    seed = normalize_seed(work, firmware, source, runtime)
+    seed = normalize_seed(work, firmware, source, runtime, plan['manifest_inputs']['state']['name'])
     home = stage / 'pre-import-home.ppst'
     home_receipt = home.with_suffix('.nvram.json')
     if home.is_file() and home_receipt.is_file():
@@ -988,7 +1004,7 @@ def select_root(args):
     return OUTPUT / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
 
 
-def dry_run(args, root, paths, settings):
+def dry_run(args, root, paths, settings, guest):
     print('Plan:', json.dumps(settings, sort_keys=True))
     print('Inputs:', *(str(path) for path in paths.values()))
     if args.prepared_from:
@@ -998,7 +1014,6 @@ def dry_run(args, root, paths, settings):
         needed.remove('prepare')
     for stage in needed:
         if stage in STAGES:
-            guest = u3.read_json(MANIFEST)['guest']
             policy = Policy(root, stage, settings)
             directory = root / stage / 'segments/<next>'
             checkpoint = (root / 'prepare/fixtures/fixtures-ready.ppst' if stage == 'prepare'
@@ -1027,18 +1042,31 @@ def main(argv=None):
         print('Command:', u3.argv_text([sys.executable, '-u', Path(__file__).resolve(), *(argv or sys.argv[1:])]))
         print('Logs:', root / 'driver.log', 'and', root / 'receiver.log')
         print(LIMITATION)
-        paths = dict(state=args.state or input_path('slot2.ppst'),
+        plan_path = root / 'plan.json'
+        existing = plan_path.is_file() and not args.prepared_from and args.action in ('resume', 'small', 'full')
+        prior = u3.read_json(plan_path) if existing else None
+        if args.prepared_from:
+            source_plan = args.prepared_from / 'plan.json'
+            if source_plan.is_file() or not args.dry_run:
+                prior = u3.read_json(source_plan)
+        manifest = read_manifest(args, prior)
+        state_name = manifest['files']['state']['name']
+        paths = dict(state=args.state or input_path(state_name),
                      firmware=args.firmware or Path(os.environ.get('OT756_FIRMWARE', 'C:/firmware/ot756.bin')))
         if args.profile:
             paths['profile'] = args.profile
-        if args.nvram or args.action == 'audit':
-            paths['nvram'] = args.nvram or input_path('alcatel-ot756.ppnv')
+        if args.nvram:
+            if 'nvram' not in manifest['files']:
+                raise ValueError(f'{state_name} contains the needed NOR. Omit --nvram.')
+            paths['nvram'] = args.nvram
         if args.action == 'audit':
             paths['archive'] = args.archive or LOCAL / 'MetalGear.jar'
+        if existing:
+            paths = {k: Path(v) for k, v in prior['paths'].items()}
         overrides = {key: getattr(args, key) for key in SETTINGS if getattr(args, key) is not None}
         settings = SETTINGS | overrides | {'extra_openwave_heap': args.extra_openwave_heap}
         if args.dry_run:
-            return dry_run(args, root, paths, settings) or 0
+            return dry_run(args, root, paths, settings, manifest['guest']) or 0
         if args.action == 'status':
             print(json.dumps(u3.read_json(root / 'status.json'), indent=2))
             return 0
@@ -1054,21 +1082,17 @@ def main(argv=None):
             return 0
         if sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 15):
             raise ValueError('CPython 3.15 is required')
-        manifest = u3.read_json(MANIFEST)
         root.mkdir(parents=True, exist_ok=True)
-        plan_path = root / 'plan.json'
-        existing = plan_path.is_file() and not args.prepared_from and args.action in ('resume', 'small', 'full')
         if args.action == 'resume' and not existing:
             raise ValueError('Missing campaign plan')
         if existing and any(getattr(args, f) for f in ('state', 'nvram', 'profile', 'firmware')):
             raise ValueError('Use the verified inputs from the campaign plan when continuing.')
         if existing:
-            plan = u3.read_json(plan_path) | overrides
+            plan = prior | overrides
             if u3.read_git('rev-parse', 'HEAD') != plan['commit']:
                 raise ValueError('Resume requires the commit recorded in the campaign plan')
             if args.extra_openwave_heap and not plan.get('extra_openwave_heap'):
                 raise ValueError('Start a fresh full run with --prepared-from to enable the virtual heap')
-            paths = {k: Path(v) for k, v in plan['paths'].items()}
         print('Plan:', json.dumps((plan if existing else settings), sort_keys=True), flush=True)
         with protect(paths.values()), u3.run_lock(root), (root / 'driver.log').open(
                 'a', encoding='utf-8', buffering=1) as log:
@@ -1109,7 +1133,7 @@ def main(argv=None):
                     if plan.get('extra_openwave_heap'):
                         extended = replace(runtime, large_openwave_heap=True)
                         u3.write_json(work / 'profile-openwave-arena.json', dict(profile=extended.snapshot()))
-                verify(work / 'slot2.ppst', manifest['files']['state'])
+                verify(work / state_name, manifest['files']['state'])
                 if args.prepared_from:
                     reuse_prepared(root, args.prepared_from.resolve(), plan, runtime, keep_small=args.action == 'full')
                 u3.write_json(plan_path, plan)

@@ -1,5 +1,22 @@
 # U4 input manifest
 
+## Slot 3, current seed
+
+**Confirmed.** The 8,596,670-byte post-reboot save has active view 264.
+The menu table at `0x032D2642` has 12 entries, with WAP at index 10
+(zero-based). The saved NOR contains `/UD/JAVA/MetalGear.JAR` with the
+same 308,970 bytes as the supplied host JAR. The three XHTML fixtures are
+absent. The checkpoint restores with the stock NOR profile and embeds the
+committed NOR. The runner uses the checkpoint and matching firmware.
+[Slot 3 hashes and roles](u4-slot3-inputs.manifest.json)
+
+**Unknown.** Available stock heap at full POST staging and native delivery
+from this save. Keep the checkpoint and host JAR in the git-ignored
+`fixtures/ot756-wap-upload-jar-308970-bytes-u4/` folder.
+[Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md#start-and-resume)
+
+## Slot 2, earlier seed
+
 **Confirmed.** The supplied slot 2 state is 8,531,116 bytes. Its archived
 identity corresponds to desktop OT-756 runtime settings with shortened NOR.
 The archive contains CPU and RAM state and committed NOR data, including

@@ -483,4 +483,32 @@ def test_dry_run_has_no_side_effects(action, tmp_path, monkeypatch, capsys):
     output = capsys.readouterr().out
     assert f'{action} --directory' in output
     assert 'driver.log' in output and 'receiver.log' in output and 'Dry run' in output
+    inputs = next(line for line in output.splitlines() if line.startswith('Inputs:'))
+    assert 'slot3.ppst' in inputs and '.ppnv' not in inputs
+    assert ('MetalGear.jar' in inputs) == (action == 'audit')
     assert not folder.exists()
+
+
+def test_resume_uses_seed_from_slot2_plan(tmp_path, capsys):
+    state = tmp_path / 'renamed-checkpoint.ppst'
+    u4.u3.write_json(tmp_path / 'plan.json', {
+        'manifest_inputs': {'state': {'name': 'slot2.ppst'}},
+        'paths': {'state': str(state), 'firmware': str(tmp_path / 'firmware.bin')},
+    })
+    assert u4.main(['resume', '--directory', str(tmp_path), '--dry-run']) == 0
+    assert f'Inputs: {state}' in capsys.readouterr().out
+
+
+def test_prepared_retry_defaults_to_the_seed_of_the_source_run(tmp_path, capsys):
+    old_run = tmp_path / 'prior'
+    old_run.mkdir()
+    u4.u3.write_json(old_run / 'plan.json', {'manifest_inputs': {'state': {'name': 'slot2.ppst'}}})
+    assert u4.main(['full', '--prepared-from', str(old_run), '--dry-run']) == 0
+    inputs = next(line for line in capsys.readouterr().out.splitlines() if line.startswith('Inputs:'))
+    assert 'slot2.ppst' in inputs and 'slot3.ppst' not in inputs
+
+
+def test_slot3_refuses_external_nvram(tmp_path, capsys):
+    nvram = tmp_path / 'custom.ppnv'
+    assert u4.main(['preflight', '--nvram', str(nvram), '--dry-run']) == 1
+    assert 'slot3.ppst contains the needed NOR' in capsys.readouterr().err
