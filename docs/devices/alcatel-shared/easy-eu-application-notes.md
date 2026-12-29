@@ -31,7 +31,7 @@ ROM addresses.
 | Evidence item | Result | Observation |
 | --- | --- | --- |
 | a. Flatter byte distribution | **Confirmed.** Absent in the sample. | The 4,829 stored bytes at `+0088–+1364` have Shannon entropy of 5.8575 bits per byte, 225 distinct values, and a largest bin of 23.359%. The equal-length BF51G-1CALCN1 UART ROM sample at `03E26B28–03E27E04` has 6.7917 bits per byte, 243 distinct values, and a largest bin of 5.115%. The stored sample is less uniform. [ROM receiver evidence](../alcatel-ot715/uart-guest-service.md#rom-comparisons) |
-| b. Continuous disassembly at the entry target | **Confirmed.** Present for the entry. **Unknown.** The application body. | The branch at `+0004` enters a coherent Thumb instruction stream at `+0008`. The later handoff at `+0076` uses a runtime address after preparation. The body was outside the disassembly check. |
+| b. Continuous disassembly at the entry target | **Confirmed.** Present for the entry. **Unknown.** The application body. | The branch at `+0004` enters a coherent Thumb instruction stream at `+0008`. The later handoff at `+0076` branches through a register after preparation. The body was outside the disassembly check. |
 | c. Self-contained transform | **Confirmed.** Absent. | The entry prepares bytes before the handoff, but the read at `+0054` uses a fixed device-memory address instead of a span-relative input. The file does not supply that input. |
 | d. Pass/fail integrity or length gate | **Confirmed.** Absent in the visible entry. | The comparisons leading to branches at `+0044`, `+005E`, and `+006E` control repetition in the entry. No separate checksum, signature, or length admission gate is visible through the handoff at `+0076`. |
 
@@ -46,6 +46,22 @@ the device-memory read at `+0054` before the application handoff at
 `+0076`. Further analysis would require the value supplied by the handset
 at runtime. Device handlers and instruction counts remain **Unknown**.
 Static reading of this file ends here.
+
+## Dependency resolution
+
+**Confirmed.** The handoff address is fixed. `+0054` loads a device byte.
+`+0074` loads the branch register from an inline literal and `+0076`
+branches through that register. The branch destination is independent of
+the byte read at `+0054`.
+
+**Confirmed.** The entry uses that byte during application preparation,
+before the handoff. This is a dependency of the instruction bytes at the
+destination. The fixed address alone leaves those bytes unresolved.
+
+This is a **hard limit for reading the application from the supplied
+file**. The address is known, and the application handlers and their
+instruction counts remain **Unknown**. Static inspection ends at the
+handoff.
 
 ## Read-session messages
 
