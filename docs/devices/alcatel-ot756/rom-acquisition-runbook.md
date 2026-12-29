@@ -37,53 +37,64 @@ synthetic timing measures host behavior, and a protected emulator rate for
 both commands is still unknown. Recalculate with the same policy after a
 successful protected validation using the sidecar's `timing_sample`.
 
-## User-run emulator validation
+## Windows launchers
 
-Set the external firmware path to the verified 16,777,216-byte image. Its
-SHA-256 is `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-In the current workspace the local guard and profile are under the ignored
-`artifacts/devices/alcatel-ot756/rom-a2/` directory. The guard starts headless
-with read-only NOR, checks every quantum for a program or erase attempt, and
-attempts an `end.ppst` checkpoint after stopping. `stop.json` gives the actual
-stop reason, attempts, committed operations and any save error. The launcher
-was syntax-checked and has not been run against the guest.
+Use a checkout with the launchers on the machine doing the acquisition. With
+64-bit CPython 3.15 installed, prepare the repository venv once if needed.
+[Source setup](../../../README.md#quick-start)
 
 ```powershell
-$env:OT756_FIRMWARE = 'C:/firmware/TH4_010_KT18EK00_355178001642896_TH42V-3EALRU1_full.bin'
-$env:PYTHON_JIT = '1'
-$romA2 = 'artifacts/devices/alcatel-ot756/rom-a2'
-./.venv/Scripts/python.exe "$romA2/guarded_emulator.py" --firmware $env:OT756_FIRMWARE --config "$romA2/protected-profile.json" --output "$romA2/live-validation" --wall-seconds 15000 --quanta 700000 --offset 0x800000 --length 0x10000
+py -3.15 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+Use `-Firmware` for the external 16,777,216-byte image. The launcher checks
+SHA-256 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+Both launchers use the repository venv by default. `-Python` selects another
+CPython 3.15 executable with the runtime dependencies installed. `-Plan`
+checks the input and prints the settings without starting the emulator.
+
+### 64 KiB validation
+
+```powershell
+$firmware = 'D:\Firmware\TH4_010_KT18EK00_355178001642896_TH42V-3EALRU1_full.bin'
+.\scripts\Start-OT756RomValidation.ps1 -Firmware $firmware
 ```
 
 **Inferred planning estimate.** At the provisional per-chunk rate, 66 chunks
 and a cold boot take about 225 min with the ×3 correction. The command caps
-guest stepping at 15,000 s or 700,000 quanta, with checkpoint cleanup
-afterwards. If a compatible diagnostic-ready, protected checkpoint becomes
-available, append `--checkpoint PATH` and keep the same bounds. An already
-negotiated session is unsuitable for a new client. On success expect a
-65,536-byte image, a roughly 1 KiB sidecar and a wire transcript. The mock
-transcript was 394,922 bytes. The emulator archive size is unmeasured for
-this launch. Treat a missing checkpoint or nonzero NOR write count as a
-failed validation. Keep the stop report even if the client never starts.
+guest stepping at 15,000 s or 700,000 quanta. The launcher runs headless with
+read-only reference NOR and stops on a native program or erase attempt. It
+attempts `end.ppst` after stopping, including after a failure. Results go to
+`artifacts/devices/alcatel-ot756/rom-acquisition/validation/` by default.
+`-OutputDirectory` takes a new directory for another validation, and
+`-Checkpoint` accepts a compatible protected state before negotiation.
+On success expect a 65,536-byte image, a roughly 1 KiB sidecar and a wire
+transcript. The mock transcript was 394,922 bytes. The emulator archive
+size is unmeasured for this launch.
 
-## User-run full image
+### Full image
 
-Use a fresh checked diagnostic session with the same protection and address
-map after the 64 KiB validation matches and the NOR report is clear. For an
-already guarded emulator ready to accept a new handshake on UART 0, the
-exact full-range client command is:
+Both launchers print a path to `paste-back.txt`. That file includes the
+comparison or failure line, `stop.json`, and the sidecar when present. The
+full launcher checks the validation image and receipt, requires zero NOR
+write attempts and completed operations, and checks for the validation
+checkpoint before starting its own fresh diagnostic session.
 
 ```powershell
-./.venv/Scripts/python.exe scripts/ot756_rom_acquire.py --profile ot756 --tcp 127.0.0.1:19568 --reference $env:OT756_FIRMWARE --offset 0 --length 0x1000000 --output "$romA2/full/acquisition" --timeout 900 --wall-seconds 432000
+.\scripts\Start-OT756RomAcquisition.ps1 -Firmware $firmware
 ```
 
-To run the guard and the client together in this workspace, use this command
-instead. The guard launches the same range against its local UART endpoint
-and reserves the remaining wall budget for the client. Its limits are
-432,000 s or 20,000,000 quanta, with end checkpoint processing after the stop.
+It uses the default validation directory above. Pass `-ValidationDirectory`
+if you chose a different one. Output defaults to
+`artifacts/devices/alcatel-ot756/rom-acquisition/full/`. The limits are
+432,000 s (120 hours) or 20,000,000 quanta, followed by checkpoint cleanup.
+Both launchers accept `-Port`, `-WallSeconds` and `-Quanta` to set explicit
+limits. To run the client directly against an already guarded emulator
+awaiting native negotiation, the full-range client command is:
 
 ```powershell
-./.venv/Scripts/python.exe "$romA2/guarded_emulator.py" --firmware $env:OT756_FIRMWARE --config "$romA2/protected-profile.json" --output "$romA2/full" --wall-seconds 432000 --quanta 20000000 --offset 0 --length 0x1000000
+.\.venv\Scripts\python.exe scripts/ot756_rom_acquire.py --profile ot756 --tcp 127.0.0.1:19568 --reference $firmware --offset 0 --length 0x1000000 --output 'artifacts/devices/alcatel-ot756/rom-acquisition/client-only' --timeout 900 --wall-seconds 432000
 ```
 
 **Confirmed.** `--dry-run` prints the map without a connection. `--probe-only`
@@ -96,14 +107,15 @@ endpoint stays in the old session, the verified prefix is still available
 for an explicit restart. [Exchange state](../../../scripts/ot756_uart_protocol.py#L195) ·
 [Client session](../../../scripts/ot756_rom_acquire.py#L104)
 
-**Confirmed.** Add `--resume` to the full client command after restarting on
-the same unchanged guest image. Use the same output directory, profile, range,
-reference and loopback endpoint. The client checks the saved byte offset and
-running SHA-256 in `resume.json`, then continues at the next chunk. Bytes
-written beyond the last verified checkpoint are discarded after prefix
-validation. The first three checked chunks supply the progress ETA on each
-invocation. The guarded launcher also accepts `--resume-client` with an
-appropriate fresh diagnostic session and the same guard output directory.
+**Confirmed.** Add `-Resume` to the full PowerShell command to start a new
+protected session and continue an interrupted acquisition. Use the same
+output, firmware, validation directory and port. Evidence for the resumed
+invocation goes in a new `resume-*` subdirectory of the full output. For the
+direct Python client use `--resume` with the same output directory, profile,
+range, reference and loopback endpoint. The client checks the saved byte
+offset and running SHA-256 in `resume.json`, then continues at the next chunk.
+It discards bytes beyond the last verified checkpoint after prefix validation.
+The first three checked chunks supply the progress ETA on each invocation.
 [Resume and progress](../../../scripts/ot756_rom_acquire.py#L221)
 
 **Inferred output budget.** A completed acquisition produces exactly 16 MiB
@@ -112,8 +124,6 @@ The text transcript would be about 96 MiB at the mock run's
 394,922 bytes per 64 KiB. Real counts depend on fragmentation, retries and
 byte stuffing. Keep the binary, transcript, checkpoint and resume data local.
 
-Paste back the final `MATCH` or `MISMATCH` line and `firmware.bin.json`.
-Also paste `stop.json` when using the guard so the result can be checked
-against the NOR log and checkpoint result. If the run stops before a
-comparison, paste the failure line and `stop.json` and retain the partial
-image and `resume.json` for continuation.
+Paste back `paste-back.txt` from the launcher, or the terminal error if setup
+stops before producing that file. Keep the local `acquisition/` directory for
+resume and the checkpoint or raw transcript for any further diagnosis.

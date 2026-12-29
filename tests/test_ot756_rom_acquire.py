@@ -10,12 +10,14 @@ import socketserver
 from struct import pack, unpack_from
 import sys
 from threading import Thread
+from types import SimpleNamespace
 
 import pytest
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import ot756_rom_acquire as acquire
+import run_ot756_rom_acquisition as launcher
 
 
 def frame(sequence, payload):
@@ -278,3 +280,91 @@ def test_non_loopback_endpoint_is_refused(monkeypatch):
     with pytest.raises(SystemExit) as error:
         acquire.main(['--tcp', '192.0.2.1:9000', '--dry-run'])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize('failure', [None, 'write attempt', 'changed image', 'missing checkpoint'])
+def test_full_launcher_checks_protected_validation(monkeypatch, tmp_path, failure, capsys):
+    validation = tmp_path / 'validation'
+    acquisition = validation / 'acquisition'
+    acquisition.mkdir(parents=True)
+    firmware = tmp_path / 'reference.bin'
+    mode = launcher.MODES['validation']
+    expected = b'\x5a' * mode['length']
+    firmware.write_bytes(b'\xff' * mode['offset'] + expected)
+    with firmware.open('rb') as stream:
+        firmware_sha = launcher.file_digest(stream, 'sha256').hexdigest()
+    monkeypatch.setattr(launcher, 'IMAGE_SIZE', firmware.stat().st_size)
+    monkeypatch.setattr(launcher, 'IMAGE_SHA256', firmware_sha)
+    ranges = acquire.PROFILES['ot756'].ranges(mode['offset'], mode['length'])
+    receipt = dict(format=acquire.FORMAT, profile='ot756', ranges=ranges, length=mode['length'],
+                   reference_sha256=firmware_sha, sha256=sha256(expected).hexdigest(), comparison={'status': 'MATCH'})
+    (acquisition / 'firmware.bin.json').write_text(json.dumps(receipt))
+    (acquisition / 'firmware.bin').write_bytes(expected if failure != 'changed image' else b'\x59' + expected[1:])
+    if failure != 'missing checkpoint':
+        (validation / 'end.ppst').touch()
+    stop = dict(mode='validation', firmware_sha256=firmware_sha, reason='client completed', client_rc=0,
+                attempted_nor_writes=[{'kind': 'program'}] if failure == 'write attempt' else [],
+                completed_nor_operations=0, cleanup_errors=[], checkpoint_error=None)
+    (validation / 'stop.json').write_text(json.dumps(stop))
+    output = tmp_path / 'full'
+    calls = []
+
+    def record_launch(args, limits, evidence):
+        calls.append((args.mode, evidence))
+        return 0
+
+    monkeypatch.setattr(launcher, 'run_guest', record_launch)
+    status = launcher.main(['full', '--firmware', str(firmware), '--output', str(output),
+                            '--validation-directory', str(validation)])
+    if failure is None:
+        assert status == 0 and calls == [('full', output)]
+    else:
+        assert status == 1 and not calls and not output.exists()
+        assert 'No passing protected validation' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('program_attempt', [True, False])
+def test_guard_reports_write_attempt_or_cap_without_starting_client(monkeypatch, tmp_path, program_attempt):
+    import ot756.machine as ot_machine
+    import ot756.state as ot_state
+    from phoneemu import at_interfaces, savestates
+
+    flash = SimpleNamespace(read_only=True, sectors={}, pending=None, completed_operations=0,
+                            _begin=lambda kind, address, value: None)
+    uart = SimpleNamespace(ports=[dict(armed=True, rx_consumed=0, rx=[], wire=[])])
+    machine = SimpleNamespace(quanta=0, flash=flash, board=SimpleNamespace(uart=uart),
+                              context=lambda: dict(pc=0x1234))
+
+    def construct(firmware, profile, **kwargs):
+        assert kwargs['read_only'] and kwargs['fresh']
+        assert not profile.virtual_full_battery and not profile.fast_nor
+        return machine
+
+    def step(quanta):
+        machine.quanta += quanta
+        if program_attempt:
+            flash._begin('program', 0x02800400, None)
+        return 'budget_exhausted'
+
+    def unexpected_client(*args, **kwargs):
+        pytest.fail('Started a client during the first quantum')
+
+    machine.run = step
+    interfaces = SimpleNamespace(enable_socket=lambda *args: None, close=lambda: None, poll=lambda: None)
+    monkeypatch.setattr(ot_machine, 'OT756Machine', construct)
+    monkeypatch.setattr(ot_state, 'dispose', lambda instance: None)
+    monkeypatch.setattr(at_interfaces, 'ATInterfaceManager', lambda instance: interfaces)
+    monkeypatch.setattr(savestates, 'save_state', lambda instance, path, **kwargs: path.touch())
+    monkeypatch.setattr(launcher.subprocess, 'Popen', unexpected_client)
+    args = SimpleNamespace(mode='validation', output=tmp_path, firmware=tmp_path / 'reference.bin',
+                           checkpoint=None, port=19568, resume=False)
+    limits = dict(launcher.MODES['validation'], wall_seconds=1, quanta=1)
+    assert launcher.run_guest(args, limits, tmp_path) == 1
+    evidence = json.loads((tmp_path / 'stop.json').read_text())
+    assert evidence['run_quanta'] == 1 and evidence['completed_nor_operations'] == 0
+    if program_attempt:
+        assert evidence['reason'] == 'native NOR program or erase attempt'
+        assert evidence['attempted_nor_writes'] == [dict(kind='program', address=0x02800400, quantum=1, pc=0x1234)]
+    else:
+        assert evidence['reason'] == 'quantum cap' and not evidence['attempted_nor_writes']
+    assert (tmp_path / 'end.ppst').is_file() and (tmp_path / 'paste-back.txt').is_file()
