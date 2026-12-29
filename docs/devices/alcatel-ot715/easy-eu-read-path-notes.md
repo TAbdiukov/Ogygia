@@ -1,4 +1,4 @@
-# Service utility v1.11 read path
+# Easy-EU read path
 
 ## Scope and inventory
 
@@ -11,7 +11,7 @@ were outside the change.
 
 | Input | Bytes | SHA-256 |
 | --- | ---: | --- |
-| service utility v1.11 | 147,759,104 | `24bf6fbe4c76c01d713c98228566bf78964bd944c378f7667e386c41b88266bc` |
+| Easy-EU v1.11 | 147,759,104 | `24bf6fbe4c76c01d713c98228566bf78964bd944c378f7667e386c41b88266bc` |
 | D2XX DLL | 176,128 | `391644ee8db7dd5fe5ceaf612ea963280a54e4f4e03af8faf2008c35039a3c06` |
 
 **Confirmed.** Both files are i386 PE32 (machine `014C`, magic `010B`),
@@ -19,7 +19,7 @@ subsystem 2. Timestamps below are COFF header values. Addresses in the
 code survey are preferred virtual addresses. File offsets are identified
 explicitly.
 
-| PE field | service utility v1.11 | D2XX DLL |
+| PE field | Easy-EU | D2XX DLL |
 | --- | --- | --- |
 | Image base and entry RVA | `00400000` and `0007C560` | `10000000` and `00006D73` |
 | COFF timestamp | `2A425E19` (1992-06-19 22:22:17 UTC) | `44742B4B` (2006-05-24 09:45:47 UTC) |
@@ -144,7 +144,7 @@ following deltas compare the observed host paths.
 [OT-715 ROM comparisons](uart-guest-service.md#rom-comparisons) ·
 [Alcabus reference](alcatel-serial-protocol-notes.md)
 
-| Item | service utility v1.11 | OT-715 evidence |
+| Item | Easy-EU | OT-715 evidence |
 | --- | --- | --- |
 | Entry | **Confirmed.** Binary bootstrap and application sender at `0047AE7C` and `0047AF30`. | **Confirmed.** V1.1 `+CPROT` selects the native framed receiver. |
 | Framing | **Confirmed.** Helper-side read request `11` and reply `1A` with additive check, with optional `AA` wire mask. | **Confirmed.** Native Alcabus begins with `7E` and uses XOR across the frame. |

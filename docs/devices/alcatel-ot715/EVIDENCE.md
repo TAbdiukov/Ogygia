@@ -144,6 +144,7 @@ These pages establish device-local register/resource contracts and explicit virt
 - [Virtual RF resource profile](ot715-virtual-radio-profile.md).
 - [Optional analog watcher resources](ot715-watcher-resources.md).
 - [OT-715 native wired accessory and AT attachment](ot715-serial-accessory.md).
+- [Easy-EU flash-read path](easy-eu-read-path-notes.md).
 - [OT-715 serial baud factory byte](ot715-serial-baud.md).
 - [OT-715 special keypad contacts](ot715-special-keys.md).
 

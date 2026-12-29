@@ -13,6 +13,7 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
+- [Easy-EU flash-read path](devices/alcatel-ot715/easy-eu-read-path-notes.md) records the host-side serial backup survey.
 - [OT-715 WAP transport findings](devices/alcatel-ot715/wap-transport-findings.md): loopback WML and form delivery, plus the OT-756 comparison.
 - Experimental OT-208 support includes the locked image's startup logo and
   unlocked no-SIM Home, native `*#06#`, local TEST SIM Idle/Searching and a
