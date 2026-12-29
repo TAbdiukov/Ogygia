@@ -165,6 +165,7 @@ inputs and accounts for skipped checks separately.
 
 ## Evidence index
 
+- [Static firmware identification and byte comparison](firmware-identification.md)
 - [Runtime feature milestones and open limits](runtime-feature-milestones.md)
 - [Firmware intake and engine boundaries](backlog.md), [locked and unlocked boot comparison](locked-unlocked-boot-report.md), and [unlocked compatibility profile](unlocked-progress.md)
 - [Native no-SIM standby](no-sim-standby.md), [TEST SIM standby](sim-native-standby.md), and [native menus and Settings](native-menu-settings.md)
