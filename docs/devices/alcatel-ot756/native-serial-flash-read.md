@@ -71,3 +71,159 @@ fresh run that stopped after the first request ACK.
 the copy import chain, checksum loop, allocation ceiling, UART callback
 channel stores, both `+CPROT` call sites, and the original prefix hash.
 Firmware-backed runtime checks were skipped for this static survey.
+
+## Protocol specification
+
+**Confirmed.** Both commands use the native checksummed diagnostic session.
+The frame is `10 <seq> <escaped payload> 10 03 <xor>`, with no outer length
+field. The first frame in each direction uses sequence `02`, followed by
+`82`, then `02` again. Each payload byte `10` is transmitted as `10 10`.
+The final byte is the XOR of the unescaped payload, transmitted as one raw
+byte. TX builds the byte stream at `0x03B3D932/0x03B3D9B4` and alternates
+the sequence at `0x03B3DA22–0x03B3DA30`. RX accepts both sequence values
+at `0x03B3DFA4–0x03B3DFBA` and handles escaping and the trailer at
+`0x03B3E032–0x03B3E086`. At `0x03B3DE30–0x03B3DE60` a valid frame
+gets `10 06` (ACK), a bad XOR gets `10 15` (NAK), and the repeated receive
+sequence is ACKed without redispatch. A link ACK confirms receipt of a
+frame. Completion is established by the command reply. [Client link](../../../scripts/ot756_uart_protocol.py#L115)
+
+**Confirmed.** The following layouts are the unescaped payloads. `u16le`
+and `u32le` are two- and four-byte little-endian values. `C0` is the
+diagnostic message class and the next byte is the command index. `C0` is
+accepted at `0x03B3DDE6`, the request is queued at `0x03B3DE2A`, and the
+dispatcher selects the command at `0x03B46D3C–0x03B46D5A`.
+
+| Read form | Request | Reply | ROM evidence |
+| --- | --- | --- | --- |
+| **Confirmed.** `0x03` copy | `C0 03 02 <source:u32le> 05 <N:u16le> 01 <N:u16le> 08` (14 bytes). `05` sets the reply buffer size and `01` supplies the copy count. Use the same `N` in both. | `C0 03 [0A × p] 03 <N:u16le> <N data bytes> 08 <status:u32le>` (`N+10+p` bytes). `p` is 0–3 and aligns the data pointer to four bytes. The wrapper returns status `00000000` when its copy call returns. | Address decoding `0x03B47016–0x03B47060`, buffer length and alignment `0x03B46F36–0x03B46F9A`, count tag `0x03B46FDA–0x03B47004`, status emission `0x03B46EFE–0x03B46F08` and `0x03B4711C–0x03B4712E`, copy wrapper `0x03B5D1A8–0x03B5D1B6`. |
+| **Confirmed.** `0x29` checksum | `C0 29 02 <start:u32le> 02 <end:u32le> 07` (13 bytes). The opcode takes two addresses and `end` is exclusive. There is no count field. | `C0 29 07 <checksum:u16le>` (5 bytes). The result is `(0xFFFF - sum(bytes[start:end])) & 0xFFFF`. There is no separate status or length field. The native routine returns `FFFF` for equal endpoints. | Byte loop and result `0x03B47C06–0x03B47C24`, result tag and serialization `0x03B46EF2–0x03B46EFC` and `0x03B47110–0x03B4711A`. |
+
+**Confirmed.** For the `C0 03` form above, the first pass reserves `N+6`
+for the buffer at `0x03B46DD0–0x03B46DF2`, 5 bytes for status at
+`0x03B46E0E–0x03B46E1A`, and 18 more at `0x03B46E60`. The `C0` class
+takes the branch at `0x03B46E6A` directly to the limit check. The largest
+buffer is therefore `0x405 - 29 = 1000` bytes. The client accepts
+1–1,000 bytes and checks both returned length and status. `0x29` has no
+copy allocation and its ROM loop has no 1,000-byte cap. The current client
+checksums the same 1–1,000-byte range as the copy and requires ordered,
+non-wrapping endpoints. [Client RPC implementation](../../../scripts/ot756_uart_rpc.py#L12)
+
+**Confirmed.** Native accessory selection opens diagnostics at
+`0x03B3E0E4` at 38400/8N1. The checksummed probe is `10 0A 10 <selector>`.
+The guest replies `10 <selected rate>`, drains its TX, and changes baud
+before the host sends `10 06`. Selectors `0C`, `0D`, `0E`, `1F`, `1E` mean
+9600, 19200, 38400, 57600, 115200 respectively. `0x03B3DF42–0x03B3DF98`
+handles the probe and activates the binary receive state on that ACK.
+The dispatch path then accepts `C0` messages directly. Use the client's
+settle interval between the selector reply and host ACK, as the guest sends
+its reply before reconfiguring the UART (`0x03B3DEBE–0x03B3DED2`). This
+session uses its native binary probe from the outset. [Negotiation evidence](uart-dump.md#run)
+
+**Confirmed.** Archived `client-020` sent two separate `0x03` requests
+and received two valid replies in one negotiated session. The alternating
+sequence and ACK cleanup at `0x03B3DFC2–0x03B3E008` retire each exchange.
+The typed dispatcher resets per-request bookkeeping at `0x03B46D1C–0x03B46D36`.
+**Inferred.** These paths support serially repeating valid reads and
+checksums in a healthy session while advancing the address, with no
+per-range reset or probe. **Unknown.** Sustained live use of both commands
+through the complete image, including timeout-free session duration.
+[Archived transactions](uart-repeat-read-check.md#independent-comparison-of-the-earlier-wire-evidence)
+
+## Background write investigation
+
+**Confirmed.** All 2,242 admitted programs in EEU-8 landed within the
+native filesystem volume `[0x02800000,0x02EC0000)`. The descriptor at
+`0x03B84E30` gives base `0x02800000`, sector size `0x20000`, and 54 sectors.
+Native writer `0x03B70304` uses that geometry. The archived log includes
+no erase requests. Comparing the two hashed NOR files used for EEU-8
+(`run-018/phone.nv` and `run-01/isolated.nv`) found only cleared bits,
+affecting 4,184 bytes in 2,109 halfwords. Each changed halfword has a
+matching program address. [NOR layout](storage-evidence.md#native-volume-and-protection-boundary)
+
+| Volume sector | Guest base | Logged halfword programs | Bytes changed from the starting NOR |
+| ---: | --- | ---: | ---: |
+| 0 | `0x02800000` | 2,222 | 4,170 |
+| 11 | `0x02960000` | 6 | 4 |
+| 13 | `0x029A0000` | 12 | 8 |
+| 21 | `0x02AA0000` | 1 | 1 |
+| 49 | `0x02E20000` | 1 | 1 |
+
+**Confirmed.** The eight-byte record headers and 32-byte payload extents
+account for all changed bytes. Sector 0 grew from 72 to 79 headers, with
+56 modified header bytes and 4,114 changed bytes in recorded payload extents.
+Its appended headers include logical records `0x0276` and `0x027A`.
+Matching older headers in sectors 11, 21 and 49 changed flag `1E` to `02`.
+The sector footers stayed unchanged. Native replacement code calls
+`0x03B6B804` at `0x03B6FC48` and reaches the writer wrapper `0x03B70284`
+from `0x03B6B888`. [Record layout](storage-evidence.md) ·
+[Earlier journal and replacement evidence](uart-original-preservation-inputs.md#later-writes-remain-possible)
+
+**Confirmed.** There are independent ways for startup to reach this writer.
+Original `0x03B48C14` invokes filesystem initialization before accessory
+initialization at `0x03B48C52`. Earlier boot `007` logged 1,551 programs and
+two erases with zero UART 0 RX bytes. In boot `015`, 16,795 NOR programs had
+completed by quantum 31,783, before the recorded diagnostic dispatch at
+31,821. The storage worker at `0x03B6EFBC` owns the queue referenced at
+`0x03161594`. The established queue and reclaim observations show that
+storage work can continue after the queue first reads zero. The native
+flush status at `0x03B35174` accounts for both sources of work.
+[Cold boot traces](uart-activation-evidence.md#cable-startup-and-storage-ordering) ·
+[Queue and reclaim measurements](speed-ledger.md#full-l3-archive-campaign)
+
+**Confirmed.** For these valid requests, `0x03B46F8A` binds the copy
+destination to the allocated reply in RAM, and `0x03B5D1B0` invokes the copy
+import with flash as source. Ogygia's import reads the lower array or mapped
+upper ROM and stores to the reply buffer. `0x29` loads bytes at `0x03B47C10`
+and serializes its result to the reply at `0x03B47114–0x03B47118`. These paths
+contain no NOR writer or storage-queue call. [Import destination and source guards](../../../src/ot756/rom_library.py#L289) ·
+[Import completion](../../../src/ot756/rom_library.py#L320)
+
+**Inferred.** EEU-8's programs are background filesystem work. The changed
+records, proven independent startup write route, and disjoint read path
+support that attribution. The ACK preceding the writes establishes timing
+only. **Unknown.** EEU-8 did not record the writer's PC, task, or queue/reclaim
+state at each program, so the exact producers and mix of queue and reclaim
+remain open. No dynamic check was needed to distinguish the valid command
+path from the filesystem write path. The observed NOR changes still fail
+the acquisition track's unchanged-persistence requirement for that boot.
+
+## Coverage
+
+**Confirmed.** The firmware loader fixes the input size at 16,777,216 bytes
+(16 MiB). Acquire the two mapped banks in this order, with the end addresses
+excluded. The upper bank includes the supplied reset vectors at
+`0x03C00000` (file offset `0xC00000`).
+[Firmware identity and layout](../../../src/ot756/firmware.py#L8) ·
+[Lower bank](../../../src/ot756/flash.py#L22) · [Upper bank](../../../src/ot756/machine.py#L28)
+
+| Guest range | File offsets |
+| --- | --- |
+| `[0x02800000,0x03000000)` | `[0x000000,0x800000)` |
+| `[0x03800000,0x04000000)` | `[0x800000,0x1000000)` |
+
+**Inferred.** Both commands cover the full mapped image by address. The
+request forms have two 32-bit endpoints for checksum or one 32-bit source
+plus a bounded count for copy. The copy import's source guards span both
+whole banks, and the checksum loop uses ordinary byte loads. In ARRAY mode,
+lower-bank reads use the full bank extent independently of the smaller
+writable volume. The earlier controlled dispatcher fixture exercised both
+commands in both banks, including the write-protected lower span
+`0x02FFC000–0x02FFC07F`. There is no indicated image region excluded by the
+read paths. Keep each chunk within one bank and keep the lower bank idle in
+ARRAY mode. At 1,000 bytes each bank takes 8,388 full blocks and a 608-byte
+tail, or 16,778 blocks for the whole image before retries and repeats.
+[NOR read conditions](../../../src/ot756/flash.py#L149) ·
+[Controlled tests](../../../tests/test_ot756_uart_rpc.py#L181)
+
+**Unknown.** A byte-for-byte full-image acquisition in an unchanged emulator
+session has yet to be demonstrated. Live reads return the current array,
+including pre-existing deltas or an enabled factory overlay. Coverage here
+is the supplied image. Physical handset testing requires a separate review
+of flash write endurance and irreversible failure risks.
+
+**Validation.** Offline checks verified the external ROM hash, dispatcher
+and writer instruction anchors, the host framing and reply parsers, the
+archived two-reply comparison, and the NOR before/after sector and record
+counts. Derived JSON and offline scripts are in the ignored
+`artifacts/devices/alcatel-ot756/rom-a1/` directory. No emulator run was
+started, so no cap fired and no checkpoint was created.
