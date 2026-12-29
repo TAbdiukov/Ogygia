@@ -152,3 +152,25 @@ discovery uses
   host session after restore. Keep the endpoint selection in the future
   `ot715` profile.
   [Host endpoints](#1-host-endpoints) · [Checkpoints](#5-checkpoints)
+
+## Line settings from the reference
+
+The classifications apply to the OT-715 `wired` loopback TCP endpoint.
+The Gammu line evidence is limited to the two C files cited in the
+[reference wire format](uart-guest-service.md#reference-wire-format-and-operation-ids).
+
+| Setting | Status | Emulator comparison |
+| --- | --- | --- |
+| Baud | Ignored | **Confirmed** for host TCP. The reference suggests 19,200 baud after a switch timeout. The socket takes bytes without a host baud field. The guest's fixed-baud cable path uses divisor `0x29` with 19,200-baud model timing. [Wired attachment](ot715-serial-accessory.md#dsr-and-fixed-baud-attachment) · [UART timing](../../../src/ot715/async_serial.py#L115) |
+| Data bits | Needed | **Inferred.** Binary framing needs all eight bits preserved. The guest model applies its word-width mask, and TCP preserves full octets. The two reference files leave physical serial word width **Unknown**. [UART data mask](../../../src/ot715/async_serial.py#L128) |
+| Parity | Ignored | **Confirmed** as a host TCP setting. The guest model uses parity enable for character duration. The bridge transfers decoded bytes and supplies no parity errors. The reference's physical parity is **Unknown**. [Character timing](../../../src/ot715/async_serial.py#L122) |
+| Stop bits | Ignored | **Confirmed** as a host TCP setting. The guest model uses the stop-bit field for character duration. The reference's physical stop-bit count is **Unknown**. [Character timing](../../../src/ot715/async_serial.py#L122) |
+| Hardware flow control, RTS/CTS | Mismatch | **Confirmed** at the host interface. Gammu asks for bidirectional hardware flow control before switching. The TCP stream has no RTS/CTS state. The virtual cable supplies asserted CTS to the guest, and TCP and UART buffering remain separate. [Cable modem inputs](../../../src/ot715/machine.py#L205) · [Buffering](#3-buffering-and-epochs) |
+| DSR | Needed | **Confirmed** for native wired attachment. ROM `0x03C64804–0x03C6480C` checks DSR and the virtual cable asserts it. The two reference files leave host-side DSR policy **Unknown**. [DSR attachment](ot715-serial-accessory.md#dsr-and-fixed-baud-attachment) |
+| Physical DTR and direct RTS handling | Unknown | **Unknown** for the reference serial backend. **Confirmed** for the emulator interface, which supplies no host-controlled DTR/RTS conductors. [Line model](#4-line-settings-and-modem-signals) |
+
+**Inferred.** The RTS/CTS mismatch matters to a host client that requires
+physical flow-control signals. A byte client on loopback TCP has the
+guest's CTS and DSR through the virtual cable. **Unknown.** Whether the
+reference's complete initialization works unchanged against this firmware
+and endpoint. [Guest comparison](uart-guest-service.md#rom-comparisons)

@@ -182,3 +182,88 @@ by the service initializer at `0x03D0A870–0x03D0A898`.
 | Guest main firmware offers a serial read-memory or flash operation | **Unknown** | [C](#c-binary-receive-and-operation-evidence) identifies application layout tables and several service getters. None of the classified paths exposes general memory or flash reads. |
 | Guest firmware has a text-to-binary switch | **Yes** | [B](#b-text-commands-and-framing-selection) traces `+CPROT` dispatch and handoff. [C](#c-binary-receive-and-operation-evidence) identifies the framed receiver. |
 | Emulator models a separate line-selected boot-time service entry | **No** | [D](#d-reset-time-service-entry) identifies the implemented native reset and virtual accessory path. Physical service-entry behavior remains open. |
+
+## Reference cross-check
+
+**Confirmed.** `docs/devices/alcatel-ot715/alcatel-serial-protocol-notes.md`
+was absent. This cross-check used the two linked Gammu C files for the
+reference facts and the same BF51G-1CALCN1 ROM as UART-2 for the targeted
+comparisons. The emulator was not run. No vendor PC tool or helper image
+was inspected.
+
+### Reference wire format and operation IDs
+
+| Item | Reference behavior and classification |
+| --- | --- |
+| Text switch | **Confirmed.** Gammu queries `AT+CPROT=?` and uses the last version the phone advertises. It sends `AT+CPROT=16,"V1.1",16` or `AT+CPROT=16,"V1.0",16` followed by CR. The arguments are the protocol selector, version string, and final numeric parameter, respectively. [Gammu version reply](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L255-L289) · [`ALCATEL_SetBinaryMode`](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L294-L330) |
+| Link initialization | **Confirmed** · not-read. Gammu initializes AT and probes with `AT` followed by CR. It tries a binary Disconnect if AT initialization or the probe fails, then retries AT initialization. The binary path requests hardware flow control through `+IFC` before the capability query and switch. On success it installs the Alcabus handler, sets outgoing sequence to 0 and expected incoming sequence to 1, sends a six-byte Connect frame with parameter octets `0A 04 00`, and waits for Connect ACK. [AT initialization](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L560-L597) · [Binary switch](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L294-L330) · [Link initialization](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L223-L245) · [Connect layout](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L26-L43) |
+| Data frame `0x02` | **Confirmed** · application carrier. Wire order is start marker, type, sequence, two length octets, payload, and the XOR of all preceding octets. Gammu transmits zero as the high length octet and uses only the low octet on receive. It copies payload bytes directly, with no stuffing. Its start marker and sequence-wrap limit are symbols in the supplied C file. Their numeric definitions are **Unknown** from these two files. [Frame transmit](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L18-L74) · [Frame receive](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L102-L179) · [Data message ID](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L4050-L4068) |
+| ACK, control, and retry | **Confirmed** · not-read. The regular ACK carries the next expected sequence and is four bytes including the checksum. Gammu accepts a four-byte Control, a six-byte Connect ACK, and a three-byte Disconnect ACK. It resynchronizes the incoming counter on unexpected data sequence and does not validate the ACK sequence. A bad checksum produces a warning, then data still reaches dispatch and gets ACKed. The link code continues partial host sends. It polls for connect or disconnect completion with 1 ms sleeps and a counter cutoff at 10. There is no frame retransmission in this file. Control type numbers and higher-layer resend policy are **Unknown** from the two files. [Link send and wait](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L39-L99) · [Receive and ACK](https://github.com/gammu/gammu/blob/master/libgammu/protocol/alcatel/alcabus.c#L113-L210) |
+| Read-session setup IDs | **Confirmed** · not-read. Gammu attaches (`7C/20`), starts a session (`7C/80`), selects the database (`20` then `22` under its database selector), and begins transfer (`7C/81`). It waits for a follow-up reply after the second selection and after begin. The database selector is `64` for Calendar, `68` for To-do, or `6C` for Contacts. Begin uses `00`, `02`, or `01` respectively. These are application IDs within frame type `02`. [Database selectors](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L57-L69) · [Session IDs](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L340-L367) · [Session order](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L469-L509) |
+| Read IDs `2F`, `30`, `1F` | **Confirmed** · read. Respectively, list record IDs, list available field IDs for a record, and fetch one field value. The operations are shared across the three databases. [Record IDs](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L685-L759) · [Field IDs](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L772-L830) · [Field value](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L938-L1029) |
+| Read IDs `0B`, `0C` | **Confirmed** · read. List category IDs and fetch category text, for Contacts and To-do. The category list selectors are `96` and `9B` respectively. [List selectors](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L67-L69) · [Category list](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L1035-L1093) · [Category text](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L1160-L1198) |
+| Serial settings | **Confirmed.** The driver recommends trying 19,200 baud after a switch timeout at another speed. It asks for bidirectional hardware flow control. Parity, data bits, stop bits, and physical DTR/RTS pin handling are **Unknown** from these two files. [Switch and speed hint](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L294-L324) · [Delegated AT setup](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L560-L595) · [UART-1 line cross-check](uart-exposure.md#line-settings-from-the-reference) |
+
+### ROM comparisons
+
+| Evidence | Result | BF51G-1CALCN1 finding |
+| --- | --- | --- |
+| R1 · Switch literal and handler | Match for V1.1. Mismatch for V1.0 with selector 16. Full wire strings not found. | **Confirmed.** The main ROM before `0x03FE8000` contains the `+CPROT:` response prefix at `0x03C5BD84` and separate `V1.1` strings at `0x03C5BD98` and `0x03C5C2E0`. The text trie token at `0x03F3E9E6` reaches handler `0x03C5BE7E`. Selector 16 at `0x03C5BEFE`, the version compare at `0x03C5BF0A–0x03C5BF14`, and the explicit third argument check at `0x03C5BF24–0x03C5BF28` establish the V1.1 form. `0x03C5BFDC` hands off to `0x03E2448E`. The V1.0 literal at `0x03C5C2E8` is reached through the selector-0 branch at `0x03C5BF2A–0x03C5BF36`. |
+| R2 · Start marker and payload | Match in marker handling and byte copying. Length mismatch above 255 payload bytes. | **Confirmed.** `0x03E27A0C–0x03E27A10` requires `0x7E` at a frame start. `0x03E27A34` reads type and `0x03E2799A` selects the length rule. For type `0x02`, `0x03E278CC` reads bytes 3 and 4 as a big-endian length and `0x03E27976–0x03E27992` checks that length and extracts byte 2 as sequence. The receiver copies payload as bytes at `0x03E26AE4` and the sender passes payload bytes directly to the frame builder at `0x03E27276–0x03E2727E`. The ROM caps negotiated payload length at 260 at `0x03E27966–0x03E27972`. The supplied Gammu reader uses only the low length octet. |
+| R3 · XOR checksum | Match in arithmetic. Mismatch in corrupt-data handling. | **Confirmed.** `0x03E27AC8` starts with `0xFF`, XORs each octet before the checksum and XORs `0xFF` again at `0x03E27B0C–0x03E27B12`. The two constants cancel, yielding the reference's zero-initialized XOR. TX stores it at `0x03E27D42`. RX compares at `0x03E2761A–0x03E27626`. Bad type-`02` data bypasses application dispatch and produces `0x15` at `0x03E27732–0x03E27744`. Gammu's reader still dispatches the data after logging the discrepancy. |
+| R4 · Link control | Match in the observed control roles. Mismatch in ACK sequence validation. | **Confirmed.** ROM type `0x0A` enters connection processing at `0x03E27678`, and `0x0C` advances that state at `0x03E27692 → 0x03E27DB0`. The `0x0A` handler has a branch that emits a six-byte `0x0C` at `0x03E2768A–0x03E27690`. The ROM accepts the reference Connect parameters on the checks at `0x03E2793C–0x03E27972`, reducing the first parameter to 1 and the advertised 1024-byte length to 260. The receiver queues `0x06` or `0x0F` with the incremented data sequence at `0x03E27466–0x03E27486` and checks those types' incoming sequence at `0x03E276B6–0x03E27716`. Gammu's ACK path omits that check. |
+| R5 · Application dispatcher | Match for the five read opcodes below. | **Confirmed.** Frame `02` reaches the application dispatcher `0x03D0AA2E` along the path in [C](#c-binary-receive-and-operation-evidence). The extractor at `0x03D0D5F2` reads class from payload byte 2 bits 7–2. The operation is payload byte 3, at offset `+0x13` in the firmware message. Class methods `0x03D2CE6A`, `0x03D2D90A` and `0x03D2CFB0` reach record dispatch `0x03D2DED4` and its jump table `0x03D2DF08`. Classes `1A` and `1B` share the category dispatcher at `0x03D2D062`. The revised rows below compare the actual arguments and results. |
+| R6 · Session setup | Partial match in IDs. | **Confirmed.** The ROM descriptors have `20` and `22` in the second column for classes `19`, `1A` and `1B`, and `80` and `81` in both twelve-byte columns of class `1F` at `0x03D54F74`. **Unknown.** The complete reference attach/start/select/begin exchange and reply order for this ROM. Descriptor overlap alone does not establish it. |
+| R7 · Separate boot entry | No corresponding reference evidence. | **Confirmed.** The unchanged [reset comparison](#d-reset-time-service-entry) at `0x03C007CC–0x03C00814` uses flash and RAM values. Native wired attachment at `0x03C20FDA` is a later path. The emulator's virtual cable supplies accessory and UART inputs to that path. **Unknown.** Whether separate physical hardware has a line-selected entry. |
+
+**Confirmed.** UART-2's descriptor range needs one correction for these
+reads. The loop at `0x03D0A870–0x03D0A898` scans 27 registration slots.
+Registration at `0x03D0D400–0x03D0D41A` assigns the class byte separately
+from the slot. Calls at `0x03D2CD82`, `0x03D2D7FE`, and `0x03D2CEA2`
+register classes `19`, `1A`, and `1B`. The class-`1B` descriptor row at
+`0x03D54F14` points to `0x03D5455A` (`0A 1E 1F`), `0x03D54564`
+(`0B–0E 1E–30`), and `0x03D54678` (`0B–0E 1E–2A`). Those lists have
+3, 23, and 17 entries, respectively.
+
+**Inferred.** The reference's Calendar, To-do, and Contacts database labels
+map to ROM classes `19`, `1A`, and `1B` from wire selectors `64`, `68`,
+and `6C` in R5 and the matching record reads below. The category selector
+test at `0x03D2CFF0–0x03D2D00E` independently matches Contacts `96` with
+`1B` and To-do `9B` with `1A`. The read classifications use the ROM
+handlers' arguments and results.
+
+### ID re-classification
+
+| Layer and IDs (hex) | UART-2 classification | Revised classification and ROM evidence |
+| --- | --- | --- |
+| Link `02` | Inferred not-read carrier, application operation unresolved | **Confirmed** · carrier. `0x03E27728 → 0x03E273EA` delivers the payload. The application operation is decoded separately in R5. |
+| Link `0A`, `0C` | Inferred not-read, link parameters | **Confirmed** · not-read, connection request and acknowledgement from the state changes and response in R4. |
+| Link `0B` | Inferred not-read, link parameters | **Confirmed** · not-read, link event. `0x03E27654–0x03E27658` routes it to the short `0E` reply at `0x03E276A2`. The exact reason for the event is **Unknown**. |
+| Link `06`, `0F` | Inferred not-read, short link events | **Confirmed** · not-read, regular and alternate sequence acknowledgements from R4. The reference's symbolic Control name for `0F` is **Inferred** from the matching length and ACK handling. |
+| Link `0D`, `0E` | Inferred not-read, short link events | **Inferred** · not-read, disconnect request and acknowledgement. `0x03E276AA–0x03E276B4` sends `0E` on `0D` in active states. Receiving `0E` clears link state at `0x03E27DD2–0x03E27DFE`. This matches the reference's teardown and three-byte acknowledgement roles. |
+| Link `15` | Inferred not-read, short link event | **Confirmed** · not-read, checksum failure response, from R3. The supplied reference does not identify this type by number. |
+| Classes `19`, `1A`, `1B`, op `1E` | Inferred read, indexed record data in `19` and `1A` | **Confirmed** · read, indexed record data in all three classes. The shared case at `0x03D2E474` calls the bounded producer via `0x03D2E4C2 → 0x03C6F508 → 0x03C6B6B6`. A corresponding Gammu opcode is **Unknown**. |
+| Classes `19`, `1A`, `1B`, op `2F` | Unknown operation from descriptors. `1B` absent. | **Confirmed** · read, list record IDs. Case `0x03D2EA04` enumerates records through the call at `0x03D2EA66`, then copies 32-bit IDs and increments the reply count at `0x03D2EAB4–0x03D2EACE`. |
+| Classes `19`, `1A`, `1B`, op `30` | Unknown operation from descriptors. `1B` absent. | **Confirmed** · read, list field IDs for a record. Case `0x03D2E1D6` resolves a 32-bit record ID, calls the field enumerator at `0x03D2E226` and returns a count and field-ID bytes at `0x03D2E272–0x03D2E278`. |
+| Classes `19`, `1A`, `1B`, op `1F` | Unknown operation from descriptors. `1B` absent. | **Confirmed** · read, fetch a field value. Case `0x03D2E280` resolves a record ID and field selector, calls the field getter at `0x03D2E2B6`, and builds a typed field-value reply at `0x03D2E2D0–0x03D2E344`. |
+| Classes `1A`, `1B`, op `0B` | Unknown operation from descriptors. `1B` absent. | **Confirmed** · read, list category IDs. `0x03D2D0B0–0x03D2D112` checks the class and list selector, calls the list getter and returns a count and category IDs. |
+| Classes `1A`, `1B`, op `0C` | Unknown operation from descriptors. `1B` absent. | **Confirmed** · read, fetch category text. `0x03D2D11A–0x03D2D138` validates the lookup. `0x03D2D192` calls the getter for each requested category and `0x03D2D1AA–0x03D2D1D8` returns the text bytes with a bounded length. |
+| Remaining IDs and mode-0 service | Unknown | **Unknown.** The reference describes a different mode selection. The remaining handlers and alternate mode-0 callback at `0x03E3D934` have no new read classification here. |
+
+**Confirmed.** Gammu's `GetMemory` path for handset memory reads Contacts
+records through the ID, field list, and field-value operations. Its file-part
+getter is marked unsupported. In the matched ROM handlers, the lookup
+inputs are record, field, or category IDs. No matched handler accepts a
+general memory address and length. [Gammu contact getter](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L1487-L1507) · [File function table](https://github.com/gammu/gammu/blob/master/libgammu/phone/alcatel/alcatel.c#L4212-L4219)
+
+### Revised verdicts
+
+| Question | UART-2 | UART-2b | Evidence |
+| --- | --- | --- | --- |
+| Guest main firmware offers a serial read-memory or flash operation | Unknown | **Unknown** | R5 and the re-classification table establish record and category reads. The remaining application operations and mode-0 callback are unresolved. |
+| Guest firmware has a text-to-binary switch | Yes | **Yes** | **Confirmed** by R1's mode-16 V1.1 handoff and R2's framed receiver. |
+| Emulator models a separate line-selected boot-time service entry | No | **No** | **Confirmed** for the audited startup and cable paths in R7 and [D](#d-reset-time-service-entry). |
+
+**Inferred.** The flash-backup gate for UART-4 remains unmet. The verified
+reads provide record data, and the evidence identifies no operation for
+the flash-read allow-list. A live read-session exchange is also **Unknown**.
