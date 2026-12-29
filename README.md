@@ -6,6 +6,8 @@
 
 Original firmware emulator.
 
+[![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/tabdiukov)
+
 Ogygia runs original LG W5200 and Alcatel ARM/Thumb firmware, including its bootstrap, RTOS, menus and graphics. The phones share CPU execution and the host window. Each phone owns its hardware model and compatibility policies. Supply your own firmware at runtime. Firmware and supplied phone/decompiler reference C are never bundled or compiled into the emulator.
 
 | Device guide | What works | What can be improved |
