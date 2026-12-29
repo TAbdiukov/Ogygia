@@ -9,6 +9,7 @@
   "files": {
     "state": {
       "name": "slot3.ppst",
+      "repository_path": "fixtures/ot756-wap-upload-jar-308970-bytes-u4/slot3.ppst",
       "size": 8596670,
       "sha256": "0b1a2b3fd642feabc29bd6e28f2716eb4277e78aa5652a6070e92c86b17e0a93",
       "role": "Post-reboot native menu save with CPU, RAM and committed NOR",
@@ -17,6 +18,7 @@
     },
     "archive": {
       "name": "MetalGear.jar",
+      "repository_path": "fixtures/ot756-wap-upload-jar-308970-bytes-u4/MetalGear.jar",
       "size": 308970,
       "sha256": "8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974",
       "role": "Host archive for audit-only byte comparison",

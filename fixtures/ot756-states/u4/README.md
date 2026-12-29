@@ -10,9 +10,11 @@ absent. The checkpoint restores with the stock NOR profile and embeds the
 committed NOR. The runner uses the checkpoint and matching firmware.
 [Slot 3 hashes and roles](u4-slot3-inputs.manifest.json)
 
+The [slot 3 checkpoint](../../ot756-wap-upload-jar-308970-bytes-u4/slot3.ppst)
+and [matching host JAR](../../ot756-wap-upload-jar-308970-bytes-u4/MetalGear.jar)
+are retained together so the audit can be reproduced from a checkout.
 **Unknown.** Available stock heap at full POST staging and native delivery
-from this save. Keep the checkpoint and host JAR in the git-ignored
-`fixtures/ot756-wap-upload-jar-308970-bytes-u4/` folder.
+from this save.
 [Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md#start-and-resume)
 
 ## Slot 2, earlier seed
@@ -33,8 +35,8 @@ stock firmware. [Hashes and roles](u4-inputs.manifest.json)
 candidates, zero UTF-16LE username-token candidates, zero UTF-8 and four
 UTF-16LE absolute-path candidates. Zero username candidates occurred within
 those path candidates. **Unknown.** Whether the binary candidates represent
-personal information. The state stays in git-ignored
+personal information. The slot 2 state stays in git-ignored
 `fixtures/ot756-wap-upload-jar-308970-bytes-u4/` or can be supplied
-with `--state`. The archive, NVRAM and raw state were all kept out
-of Git. Repository visibility was **Confirmed** private via the GitHub API.
+with `--state`. The slot 2 state and its separate NVRAM export remain local.
+Repository visibility was previously **Confirmed** private via the GitHub API.
 [Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md)

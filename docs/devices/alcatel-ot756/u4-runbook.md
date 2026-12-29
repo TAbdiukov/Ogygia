@@ -2,11 +2,10 @@
 
 ## Start and resume
 
-New runs use the post-reboot `slot3.ppst`. Place it under the git-ignored
-`fixtures\ot756-wap-upload-jar-308970-bytes-u4\`, or pass `--state` with its
-path. The save already contains the installed JAR and committed NOR. Leave
-`--nvram` unset. The host `MetalGear.jar` is used only by `audit`. Put it in
-the same fixture directory or give `audit --archive` its path.
+New runs use the post-reboot `slot3.ppst` tracked under
+`fixtures\ot756-wap-upload-jar-308970-bytes-u4\`. The save already contains
+the installed JAR and committed NOR. Leave `--nvram` unset. The host
+`MetalGear.jar` in the same directory is the comparison input for `audit`.
 
 Set `OT756_FIRMWARE` to the stock TH42V-3EALRU1 image if it is named something
 other than `C:\firmware\ot756.bin`. From the repository in PowerShell, run:
