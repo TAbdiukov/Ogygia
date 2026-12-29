@@ -1,14 +1,25 @@
 # Send files to the OT-756
 
-Use **Interfacing → Send file to phone…** and select a file. Leave the phone
-running until the saved-file notice appears. Images go to
+From Home, use **Select** to open the phone’s 12-entry main menu. Press any
+D-pad direction there, then use **Interfacing → Send file to phone…** and
+select a file. This gives the native file service a better chance to reach a
+safe task boundary. Use **Hide** if you need to see the phone menu while the
+transfer panel is open. Leave the phone running until the saved-file notice
+appears. Images go to
 the native Media Album; sound files go to the native melody folder. Java JARs
 are handed to the original JBlend installer after storage verification. Leave
 and reopen an album that was already open when the file was sent.
 
-The transfer window shows accepted bytes, storage processing, byte verification
-and Java installation. Byte bars use actual native write/read results. The
-window shows that the phone is opening the file until the native creator
+The transfer window shows **Queue**, **Send**, **Storage**, **Verify** and,
+for JARs, **Install**. **Queue** shows the number of pending native storage
+jobs. Sending starts at a safe task boundary after the queue reaches zero.
+Byte bars use actual native write/read results. **Storage** shows whether the
+phone is saving queued changes or reclaiming flash space, with a percentage
+estimated from completed NOR operations and a budget of two operations per
+selected file byte. Observing reclaim sets a floor of 50% for the estimate,
+which stays below 100% until native storage confirms completion. Record
+updates can exceed the estimate's budget. The window shows that the phone is
+opening the file until the native creator
 returns. If the creator has to wait for earlier storage work, both the open
 and compact views show completed flash commits, just as they do during the
 final storage drains. The count updates in steps of 64 and includes work
@@ -138,7 +149,7 @@ asleep in its original indefinite receive, the importer can request one native
 one-shot timer from another task's verified completed receive. It uses the
 same original timer producer and blocked-task proof as [direct typing](direct-typing.md#idle-gui-availability-and-native-timer-assisted-wake).
 The producer must return and its CPU and workspace must be restored before the
-GUI runs. A natural GUI receive is also eligible. A key press is unnecessary.
+GUI runs. A natural GUI receive after a D-pad press is also eligible.
 
 For the file calls on the GUI task, it reserves 1,024 bytes for bounded
 argument/input/output buffers and up to 4,096 bytes for
@@ -157,11 +168,13 @@ covers both waits; a new poll cannot reset that limit. A cached read alone never
 establishes durable completion.
 
 The creator can wait before opening the destination if closing the previous
-cached handle needs the filesystem mutex. A witnessed wait in that original
-creator frame, with fresh durable NOR completions, gives the creator up to
-32,768 more opportunities from its last observed storage progress. The same
-call retains an absolute limit of 262,144 opportunities from entry. The
-normal limit applies to all other native call phases.
+cached handle needs the filesystem mutex. The queued request and each native
+call allow 131,072 opportunities without progress. Changes in the native
+queue length renew that allowance. Flash completions also renew it during
+queued writes or reclaim, and during the creator’s verified mutex wait.
+The overall call and storage drain limits still bound the operation at
+1,048,576 opportunities. The queue and reclaim observations use bounded RAM
+reads between work slices.
 
 The queued jobs own their inputs: original `03B71CD8` allocates a bounded native
 record and copies its complete header and payload before publication. Its

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 
-STAGES = ('waiting', 'sending', 'cleanup', 'verifying', 'installing', 'done', 'cancelled', 'error')
+STAGES = ('queue', 'waiting', 'sending', 'cleanup', 'verifying', 'installing', 'done', 'cancelled', 'error')
 TERMINAL = ('done', 'cancelled', 'error')
 ALIASES = {'processing': 'cleanup', 'verification': 'verifying', 'install': 'installing',
            'complete': 'done', 'failed': 'error', 'rejected': 'error',
@@ -25,6 +25,10 @@ class TransferView:
     accepted: int
     verified: int
     storage_commits: int | None
+    storage_percent: int | None
+    storage_phase: str
+    queue_check: bool
+    queue_length: int | None
     durable: bool
     java: bool
     java_install_requested: bool
@@ -49,6 +53,8 @@ class TransferView:
             stage = 'waiting'
         size = _count(progress.get('size', progress.get('total_bytes', 0)))
         commits = progress.get('storage_commits')
+        percent = progress.get('storage_percent')
+        queue = progress.get('queue_length')
         done = progress.get('completed', ())
         completed = tuple(ALIASES.get(item, item) for item in done if isinstance(item, str)) if isinstance(done, (list, tuple)) else ()
         active = progress.get('active', stage not in TERMINAL) is True
@@ -57,6 +63,10 @@ class TransferView:
             _count(progress.get('accepted', progress.get('accepted_bytes', 0))),
             _count(progress.get('verified', progress.get('verified_bytes', 0))),
             _count(commits) if type(commits) is int else None,
+            min(99, _count(percent)) if type(percent) is int else None,
+            _text(progress.get('storage_phase')),
+            progress.get('queue_check') is True,
+            _count(queue) if type(queue) is int else None,
             progress.get('durable') is True,
             progress.get('java') is True or filename.lower().endswith('.jar'),
             progress.get('java_install_requested') is True, progress.get('installation_accepted') is True,
@@ -85,7 +95,8 @@ class TransferView:
             return 'Saved and verified' if self.durable else 'File sent to the phone'
         if self.stage == 'waiting' and self.storage_commits is not None:
             return 'Waiting for phone storage'
-        return {'waiting': 'Preparing the transfer', 'sending': 'Sending to the phone',
+        return {'queue': 'Waiting for an empty storage queue',
+                'waiting': 'Preparing the transfer', 'sending': 'Sending to the phone',
                 'cleanup': 'Processing phone storage', 'verifying': 'Verifying the file',
                 'installing': 'Requesting installation'}[self.stage]
 
@@ -99,7 +110,8 @@ class TransferView:
             return 'The phone accepted the app. Finishing verification and storage cleanup before reporting completion.'
         if self.java_install_requested and not self.installed:
             return 'The phone received the installation request. Finish installation on the phone, then open JBlend.'
-        return {'waiting': 'Waiting for the phone to be ready.',
+        return {'queue': 'Sending starts when the storage queue reaches zero.',
+                'waiting': 'Waiting for the phone to be ready.',
                 'sending': 'Accepted bytes are still being processed by the phone. They are not yet confirmed as saved.',
                 'cleanup': 'The phone is committing files and cleaning up its storage. This can take some time.',
                 'verifying': 'Reading the file back through the phone and checking its contents.',
@@ -124,12 +136,16 @@ class TransferView:
         if self.active and self.stage in ('cleanup', 'verifying'):
             completed.discard(self.stage)
         rows = [('sending', 'Send'), ('cleanup', 'Storage'), ('verifying', 'Verify')]
+        if self.queue_check:
+            rows.insert(0, ('queue', 'Queue'))
         if self.java:
             rows.append(('installing', 'Install'))
+        active_step = ('sending' if self.queue_check and 'queue' in completed and self.stage == 'waiting'
+                       else self.stage)
         failed = False
         result = []
         for name, label in rows:
-            state = 'done' if name in completed else 'active' if name == self.stage else 'pending'
+            state = 'done' if name in completed else 'active' if name == active_step else 'pending'
             if name == 'installing' and self.java_install_requested and not self.installed and self.stage != 'error':
                 state = 'active'
             if self.stage == 'error' and state != 'done' and not failed:
@@ -139,6 +155,8 @@ class TransferView:
 
     @property
     def fraction(self):
+        if self.stage == 'cleanup' and self.storage_percent is not None:
+            return self.storage_percent / 100
         if not self.size or self.stage not in ('sending', 'verifying'):
             return None
         return min(1.0, (self.accepted if self.stage == 'sending' else self.verified) / self.size)
@@ -151,6 +169,8 @@ class TransferView:
             return 'Cancelled'
         if self.stage == 'error':
             return 'Transfer issue'
+        if self.stage == 'queue':
+            return self.queue_status
         if self.storage_status is not None:
             return self.storage_status
         if self.installed:
@@ -168,10 +188,18 @@ class TransferView:
 
     @property
     def storage_status(self):
+        if self.stage == 'cleanup' and self.storage_percent is not None:
+            return f'{self.storage_phase} · ≈{self.storage_percent}%'
         if self.stage not in ('waiting', 'cleanup') or self.storage_commits is None:
             return None
         count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
         return f'{count} storage commits'
+
+    @property
+    def queue_status(self):
+        if self.queue_length is not None:
+            return f'Queue {self.queue_length:,}'
+        return 'Queue unavailable' if self.queue_check else ''
 
 
 class FileTransferPanel:
@@ -281,7 +309,10 @@ class FileTransferPanel:
         if fraction is not None:
             if fraction > 0:
                 pg.draw.rect(screen, accent, (bar.left, bar.top, max(4, int(bar.width*fraction)), bar.height), border_radius=4)
-            label = ('Accepted by phone' if view.stage == 'sending' else 'Read back for verification') + f'  {fraction:.0%}'
+            if view.stage == 'cleanup':
+                label = view.storage_status
+            else:
+                label = ('Accepted by phone' if view.stage == 'sending' else 'Read back for verification') + f'  {fraction:.0%}'
         else:
             steps = view.steps
             gap = 5
@@ -294,6 +325,8 @@ class FileTransferPanel:
                 label = 'Rejected by the phone' if view.rejected else 'Transfer stopped'
             elif view.stage == 'cancelled':
                 label = 'Sending stopped'
+            elif view.stage == 'queue':
+                label = 'Waiting for queue 0'
             elif view.storage_status is not None:
                 label = view.storage_status
             elif view.installed:
@@ -306,7 +339,9 @@ class FileTransferPanel:
                 label = 'Saved and verified' if view.durable else 'Transfer ended'
             else:
                 label = 'Storage confirmed' if view.durable else 'Waiting for the phone' if view.stage == 'waiting' else 'Phone is processing the file'
-        screen.blit(window.small.render(label, True, (168, 188, 204)), (bar.left, bar.bottom+7))
+        if view.queue_status and view.stage not in ('done', 'installing'):
+            label += ' · ' + view.queue_status
+        screen.blit(window._fit_text(label, bar.width, (168, 188, 204)), (bar.left, bar.bottom+7))
         y = bar.bottom+42
         step_width = (rect.width-40)/len(view.steps)
         for index, (_, label, status) in enumerate(view.steps):

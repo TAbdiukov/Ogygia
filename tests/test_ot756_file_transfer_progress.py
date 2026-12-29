@@ -128,6 +128,7 @@ def test_progress_reports_accepted_bytes_cleanup_and_eof_without_guest_reads(hos
     h.m.flash.completed_operations = 1299
     progress = h.s.progress
     assert progress['storage_commits'] == 1280
+    assert (progress['storage_phase'], progress['storage_percent']) == ('Reclaiming', 59)
     assert not progress['durable'] and progress['verified'] == 0
     # Drawing progress must not read guest RAM, poll native status, or change
     # the existing call/CPU/device histories.
@@ -135,6 +136,24 @@ def test_progress_reports_accepted_bytes_cleanup_and_eof_without_guest_reads(hos
     monkeypatch.setattr(h.m, 'read', lambda *args: pytest.fail('Progress reread guest memory'))
     assert h.s.progress == progress
     assert before == (vars(h.m.cpu), h.memory, h.s.active)
+
+
+def test_storage_estimate_uses_the_two_operation_per_byte_budget_without_claiming_completion(host):
+    h = host
+    start(h, bytes(100))
+    returned(h, handle=3, identity=FID)
+    h.m.flash.completed_operations = 20  # Sending work is outside the storage estimate.
+    returned(h, count=100)
+    h.m.flash.completed_operations += 40
+    assert (h.s.progress['storage_phase'], h.s.progress['storage_percent']) == ('Saving', 20)
+    returned(h)
+    returned(h, count=1)
+    assert (h.s.progress['storage_phase'], h.s.progress['storage_percent']) == ('Reclaiming', 50)
+    returned(h)
+    returned(h, count=2)
+    assert (h.s.progress['storage_phase'], h.s.progress['storage_percent']) == ('Saving', 50)
+    h.m.flash.completed_operations += 200
+    assert h.s.progress['storage_percent'] == 99 and not h.s.progress['durable']
 
 
 def test_early_terminal_waits_for_producer_return_then_fresh_readonly_drains(java_host):

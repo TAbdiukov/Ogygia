@@ -124,7 +124,9 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   exclusive peripheral, and UART 1 requires its native initialization.
   [Serial interfaces](uart.md)
 - **Interfacing → Send file to phone…** sends supported images, sounds and
-  JARs using native media and filesystem calls. Wait for the saved or
+  JARs using native media and filesystem calls. Open the phone’s 12-entry
+  main menu and press any D-pad direction before sending. The transfer
+  panel shows the storage queue and waits for it to reach zero. Wait for the saved or
   installed notice after the closing storage drain and exact byte readback.
   Open images under **Media Album → Images → Pictures** and installed titles
   under **JBlend → All**. The other JBlend views filter by native category.

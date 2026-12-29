@@ -99,6 +99,20 @@ def test_cleanup_shows_storage_commits_in_open_and_compact_views(ui):
     assert panel.progress.storage_status is None
 
 
+def test_ot756_java_transfer_has_queue_step_and_shows_estimated_storage_progress(ui):
+    panel = update(ui, stage='queue', accepted=0, queue_check=True, queue_length=42)
+    assert len(panel.progress.steps) == 5
+    assert panel.progress.steps[0] == ('queue', 'Queue', 'active')
+    assert panel.progress.compact_status == 'Queue 42'
+    update(ui, stage='waiting', accepted=0, queue_check=True, queue_length=0, completed=['queue'])
+    assert panel.progress.steps[:2] == (('queue', 'Queue', 'done'), ('sending', 'Send', 'active'))
+    update(ui, stage='cleanup', queue_check=True, queue_length=7, completed=['queue'],
+           storage_commits=256, storage_phase='Reclaiming', storage_percent=72)
+    assert panel.progress.fraction == .72
+    assert panel.progress.storage_status == 'Reclaiming · ≈72%'
+    assert panel.progress.queue_status == 'Queue 7'
+
+
 def test_storage_wait_before_file_open_keeps_send_pending(ui):
     panel = update(ui, stage='waiting', storage_commits=128, accepted=0)
     view = panel.progress

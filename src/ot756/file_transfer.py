@@ -19,6 +19,7 @@ from .firmware import IMAGE_SHA256
 from .gui_wake import (COPIED_TIMER_CODE, GUI_CHANNEL, GUI_ENTRY, GUI_TIMER, GUI_TIMER_ARGS,
                        WAKE_CODE, blocked_gui, timer_packet, timer_receipt_in_use,
                        timer_receipts_idle)
+from .storage_status import RECLAIM_ACTIVE, read_storage_status
 
 BOUNDARY = 0x1B930
 RECEIVE_RETURN, GUI_POLL_RETURN = 0x03E3D6A3, 0x03DF5CBB
@@ -60,6 +61,9 @@ DOCUMENT_IMPORT_DEFAULT = True
 MAX_DOCUMENT_BYTES = 262_144
 DOCUMENT_FORMATS = {'.XHTML': 37, '.WML': 38, '.WMLC': 39, '.WMLSC': 40}
 DOCUMENT_STEM_TRANSLATION = str.maketrans(dict.fromkeys('*/.?":,\\><;|', '-'))
+UPLOAD_GUIDANCE = 'Open the phone’s 12-entry main menu and press any D-pad direction there.'
+STORAGE_PHASES = frozenset(('close', 'error_close', 'flush_query', 'flush_sleep'))
+STORAGE_PROGRESS_PHASES = STORAGE_PHASES | {'write', 'verify_close'}
 # Native media types from C417DA/C41D42. Unsupported types stay explicit.
 FORMATS = {'.jpg': (9, 15, '.JPG', '/UD/PHO/IMA'),
            '.jpeg': (9, 15, '.JPG', '/UD/PHO/IMA'),
@@ -149,10 +153,11 @@ def prepare_file(path, *, document_import=DOCUMENT_IMPORT_DEFAULT, document_name
 
 class NativeFileTransfer:
     """One bounded asynchronous native import, with full CPU restoration."""
-    MAX_WAIT = 32768
-    MAX_CALL = 32768
-    MAX_CREATE = 262144  # Absolute host bound, even if storage is making progress.
-    MAX_FLUSH = 262144  # Host work limit across both native drain loops.
+    MAX_WAIT = 131072
+    MAX_CALL = 131072
+    MAX_CREATE = 1048576  # Absolute host bound, even if storage is making progress.
+    MAX_FLUSH = 1048576  # Host work limit across both native drain loops.
+    STORAGE_SAMPLE_EPOCHS = 32
 
     def __init__(self, machine, *, document_import=DOCUMENT_IMPORT_DEFAULT):
         owner = _owners.get(machine)
@@ -170,6 +175,10 @@ class NativeFileTransfer:
         self.recent = deque(maxlen=16)
         self._java_observer = self._java_workflow = None
         self._display_request = None
+        self._queue_length = self._reclaim = None
+        self._next_storage_sample = 0
+        self._queue_progress = self._nor_progress = self._sampled_operations = 0
+        self._queue_admitted = False
         self._sequence = 0
         _owners[machine] = ref(self)
 
@@ -200,11 +209,15 @@ class NativeFileTransfer:
         receipt = self.last_result or {}
         workflow = self._java_workflow
         size = len(request['payload'])
+        waiting_for_queue = (self.requested is not None and not self.requested['verify_only']
+                             and self._queue_length != 0)
         row = dict(transfer_id=request['transfer_id'], filename=request['filename'], size=size,
                    accepted=0, verified=0, verification_complete=False, durable=False,
                    java=request['media'] == 36, java_install_requested=False, installed=False,
-                   active=self.busy, can_cancel=self.can_cancel, stage='waiting',
-                   detail='Waiting for a safe phone task boundary.',
+                   active=self.busy, can_cancel=self.can_cancel,
+                   stage='queue' if waiting_for_queue else 'waiting',
+                   queue_check=request['queue_check'], queue_length=self._queue_length,
+                   detail=('Use Hide if needed. ' + UPLOAD_GUIDANCE),
                    error=None, rejected=False, completed=[])
         if receipt:
             row.update({key: receipt[key] for key in ('accepted', 'verified', 'verification_complete',
@@ -225,16 +238,22 @@ class NativeFileTransfer:
                        stage='sending', detail='The phone is accepting file data.')
             if w['offset'] == size or w['request']['verify_only']:
                 row['completed'] = ['sending']
-            if phase in ('flush_query', 'flush_sleep', 'close', 'error_close'):
-                busy = w.get('last_flush_busy')
-                detail = ('The phone is reclaiming flash space and saving queued changes.' if busy == 3 else
-                          'The phone is reclaiming flash space.' if busy == 1 else
-                          'The phone is saving queued changes.' if busy == 2 else
-                          'Waiting for the phone to finish its storage work.')
-                # Use the actual durable NOR counter. Report a lower bound to
-                # avoid redrawing the panel for every individual word.
-                commits = getattr(self.machine.flash, 'completed_operations', 0)-w['storage_start']
+            if phase in STORAGE_PHASES:
+                busy = w.get('last_flush_busy') or 0
+                reclaiming = bool(busy & 1 or self._reclaim in RECLAIM_ACTIVE)
+                detail = ('The phone is reclaiming flash space and saving queued changes.'
+                          if reclaiming and busy & 2 else
+                          'The phone is reclaiming flash space.' if reclaiming else
+                          'The phone is saving queued changes.')
+                commits = getattr(self.machine.flash, 'completed_operations', 0) - w['cleanup_start']
                 row.update(stage='cleanup', detail=detail, storage_commits=commits//64*64)
+                if (not w['request']['verify_only'] and w['offset'] == size
+                        and not (w.get('cancel_requested') or w.get('error'))):
+                    percent = 100 * commits // (2 * size)
+                    if w.get('reclaim_seen'):
+                        percent = max(50, percent)
+                    row.update(storage_phase='Reclaiming' if reclaiming else 'Saving',
+                               storage_percent=min(99, percent))
             elif phase == 'gui_wake':
                 row.update(stage='waiting', detail='Waking the phone’s file service with a native timer.')
             elif phase == 'create':
@@ -269,7 +288,10 @@ class NativeFileTransfer:
                                    "Open JBlend's All view to run the installed app." if receipt.get('installed') else
                                    'The file was saved and its original bytes were verified.'))
         elif self.requested is not None and self.requested['wake_timer_id'] is not None:
-            row['detail'] = 'Waiting for the phone to receive its wake timer.'
+            row['detail'] = 'Waiting for the phone to receive its wake timer. ' + UPLOAD_GUIDANCE
+        if row['queue_check'] and (self._queue_admitted or self.requested is not None
+                                  and self._queue_length == 0):
+            row['completed'].insert(0, 'queue')
         if self.machine.halted is not None and self.busy:
             row.update(stage='error', active=False, can_cancel=False, cancelling=False, error=str(self.machine.halted),
                        detail='Reboot the phone or load a state before trying again.')
@@ -303,7 +325,7 @@ class NativeFileTransfer:
             self._java_ready()
         self._sequence += 1
         filename = request['path'].rsplit('/', 1)[-1] if request['category'] == 30 else source.name
-        request.update(transfer_id=self._sequence, filename=filename)
+        request.update(transfer_id=self._sequence, filename=filename, queue_check=not verify_only)
         self._display_request = request
         self.last_result = None
         self._queue_prepared(request, verify_only=verify_only)
@@ -313,11 +335,33 @@ class NativeFileTransfer:
         m = self.machine
         self.requested = dict(request, queued=m.quanta, verify_only=verify_only,
                               post_install=post_install, wake_timer_id=None)
+        if not post_install:
+            self._queue_admitted = False
+        self._queue_progress = self._nor_progress = m.quanta
+        self._sampled_operations = getattr(m.flash, 'completed_operations', 0)
+        self._sample_storage(force=True)
         if self.hook is None:
             self.hook = m.uc.hook_add(UC_HOOK_CODE, self._boundary, begin=BOUNDARY, end=BOUNDARY)
         m.trace('host', 'file_transfer_queued', path=request['path'], size=len(request['payload']),
                 operation='verify-existing' if verify_only else 'import',
                 policy='host native-API import; firmware owns filesystem and NOR')
+
+    def _sample_storage(self, *, force=False):
+        work = self.active
+        quanta = self.machine.quanta
+        if not force and quanta < self._next_storage_sample:
+            return
+        queue, self._reclaim = read_storage_status(self.machine.read)
+        if queue is not None and queue != self._queue_length:
+            self._queue_progress = quanta
+        self._queue_length = queue
+        operations = getattr(self.machine.flash, 'completed_operations', 0)
+        if operations > self._sampled_operations:
+            self._nor_progress = quanta
+            self._sampled_operations = operations
+        if work is not None and 'cleanup_start' in work and self._reclaim in RECLAIM_ACTIVE:
+            work['reclaim_seen'] = True
+        self._next_storage_sample = quanta + self.STORAGE_SAMPLE_EPOCHS
 
     def cancel(self):
         if not self.can_cancel:
@@ -384,7 +428,7 @@ class NativeFileTransfer:
                 or tuple(self._word(context+4*i) for i in range(1, 6))
                     != (g+0xC, g+0x190, g+0x10, g+0xF8, g+0x22C)
                 or self._read(g+576, 1) != b'\0'):
-            raise ValueError('Wait for the phone Home screen and an idle JBlend before sending a Java app')
+            raise ValueError('Wait for JBlend to be idle. ' + UPLOAD_GUIDANCE)
         count = self._read(0x033BBBD4, 1)[0]
         if not 1 <= count <= 8:
             raise ValueError('Native JBlend module registry is unavailable')
@@ -484,7 +528,7 @@ class NativeFileTransfer:
             self._handoff = 'return'
             m.pending = ('stop', self._return_token)
             uc.emu_stop()
-        elif self.requested is not None:
+        elif self.requested is not None and (self.requested['verify_only'] or self._queue_length == 0):
             try:
                 owner = self._owner()
             except (ValueError, OverflowError):
@@ -572,6 +616,9 @@ class NativeFileTransfer:
         work, m = self.active, self.machine
         self._code()
         work['phase'], work['call_started'] = phase, m.quanta
+        if phase in STORAGE_PHASES and 'cleanup_start' not in work:
+            work['cleanup_start'] = getattr(m.flash, 'completed_operations', 0)
+            work['reclaim_seen'] = self._reclaim in RECLAIM_ACTIVE
         if phase == 'create':
             work.update(create_storage_wait=False, create_progress=m.quanta,
                         create_nor_count=getattr(m.flash, 'completed_operations', 0))
@@ -825,6 +872,8 @@ class NativeFileTransfer:
                 self._fail('Native filesystem query returned an unknown busy mask')
             record = w['flush_history'][-1]
             w['last_flush_busy'] = busy
+            if busy & 1:
+                w['reclaim_seen'] = True
             record['queries'] += 1
             record['busy'][busy] += 1
             if busy:
@@ -909,6 +958,8 @@ class NativeFileTransfer:
     def after_run(self, result):
         m = self.machine
         self._poll_java()
+        if result is not self._begin_token and (self.requested is not None or self.active is not None):
+            self._sample_storage()
         if (self.active is not None and self.active['flush_started'] is not None
                 and m.quanta-self.active['flush_started'] >= self.MAX_FLUSH):
             self._fail('Native filesystem drain exceeded its total bounded work allowance; reboot required')
@@ -916,6 +967,11 @@ class NativeFileTransfer:
             if self._handoff != 'begin' or m.pending is not None or self.requested is None:
                 self._fail('File-transfer start handoff changed')
             self._handoff = None
+            # The last scheduled slice can publish new work. Recheck before
+            # borrowing a task, including after a timer-assisted wake.
+            self._sample_storage(force=True)
+            if not self.requested['verify_only'] and self._queue_length != 0:
+                return 'budget_exhausted'
             self._code()
             owner = self._owner()
             if owner is None:
@@ -938,6 +994,7 @@ class NativeFileTransfer:
             elif self.requested['verify_only']:
                 self._begin_flush('verify_open')
             else:
+                self._queue_admitted = True
                 self._put(64, self.requested['stem'].encode('utf-8')+b'\0')
                 self._put(128, b'\xFF')
                 self._put(132, 0xFFFFFFFF)
@@ -954,28 +1011,58 @@ class NativeFileTransfer:
             self._returned()
             return 'budget_exhausted'
         if self.active is not None:
-            work = self.active
-            started = progress = work['call_started']
-            if work['phase'] == 'create':
-                self._observe_creator(work)
-                progress = work['create_progress']
-                if m.quanta-started >= self.MAX_CREATE:
-                    self._fail('Opening the file exceeded the total storage wait allowance; reboot required')
-            if m.quanta-progress >= self.MAX_CALL:
-                self._fail('Native file operation exceeded its bounded work allowance; reboot required')
-        if self.requested is not None and self.active is None and m.quanta-self.requested['queued'] >= self.MAX_WAIT:
-            row = dict(status='FAIL', error='Open the phone Home screen before sending a file',
-                       path=self.requested['path'], size=len(self.requested['payload']),
-                       accepted=0, verified=0, durable=False, rejected=False)
-            if self._java_workflow is not None:
-                row = dict(self._java_workflow['receipt'], status='FAIL',
-                           error='The app was accepted, but final storage verification could not start. Open Home and try checking it again.',
-                           native_installer=self._java_workflow['event'], installed=False,
-                           persistence_confirmed=False, java_install_requested=True)
-                self._java_workflow = None
-            self.last_result = row
-            self.requested = None
+            self._check_call_budget(self.active)
+        if self.requested is not None and self.active is None:
+            self._expire_queued()
         return result
+
+    def _call_progress(self, work):
+        progress = max(work['call_started'], self._queue_progress)
+        if work['phase'] == 'create':
+            return max(progress, work['create_progress'])
+        if (work['phase'] in STORAGE_PROGRESS_PHASES
+                and (self._queue_length or self._reclaim in RECLAIM_ACTIVE)):
+            return max(progress, self._nor_progress)
+        return progress
+
+    def _check_call_budget(self, work):
+        quanta = self.machine.quanta
+        phase, started = work['phase'], work['call_started']
+        if phase == 'create':
+            self._observe_creator(work)
+            if quanta - started >= self.MAX_CREATE:
+                self._fail('Opening the file exceeded the total storage wait allowance; reboot required')
+        progress = self._call_progress(work)
+        if quanta - progress >= self.MAX_CALL:
+            self._sample_storage(force=True)
+            progress = self._call_progress(work)
+        if quanta - progress >= self.MAX_CALL or quanta - started >= 8 * self.MAX_CALL:
+            queue = self._queue_length if self._queue_length is not None else 'unknown'
+            self._fail(f'Native file operation exceeded its bounded work allowance '
+                       f'({phase}, queue {queue}); reboot required')
+
+    def _expire_queued(self):
+        requested = self.requested
+        quanta = self.machine.quanta
+        if quanta - self._queue_progress >= self.MAX_WAIT:
+            self._sample_storage(force=True)
+        if quanta - self._queue_progress < self.MAX_WAIT and quanta - requested['queued'] < 8 * self.MAX_WAIT:
+            return
+        if self._java_workflow is not None:
+            row = dict(self._java_workflow['receipt'], status='FAIL',
+                       error='The app was accepted, but final storage verification could not start. '
+                             + UPLOAD_GUIDANCE,
+                       native_installer=self._java_workflow['event'], installed=False,
+                       persistence_confirmed=False, java_install_requested=True)
+            self._java_workflow = None
+        else:
+            reason = ('The storage queue did not reach zero.' if not requested['verify_only']
+                      and self._queue_length != 0 else 'The phone file service did not become ready.')
+            row = dict(status='FAIL', error=reason + ' ' + UPLOAD_GUIDANCE,
+                       path=requested['path'], size=len(requested['payload']),
+                       accepted=0, verified=0, durable=False, rejected=False)
+        self.last_result = row
+        self.requested = None
 
     def close(self):
         if self._java_observer is not None:

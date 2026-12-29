@@ -42,6 +42,10 @@ def host(monkeypatch, tmp_path):
     m.pending = m.device_transaction = m.halted = None
     m.remapped, m.quanta, m.irq_entries, m.milestones = True, 12, 7, {}
     m.flash = SimpleNamespace(read_only=False, path=tmp_path/'phone.nv')
+    queue_handle = 0x03162000
+    put(0x03161594, queue_handle)
+    put(queue_handle + 0x1E, queue_handle & 0xFFFF, 2)
+    put(queue_handle + 0x20, ~queue_handle & 0xFFFF, 2)
     m.board = SimpleNamespace(interrupts=SimpleNamespace(depth=0))
     m.memory = SimpleNamespace(descriptors=(
         SimpleNamespace(base=0, size=0x60000, permissions='rw'),
@@ -66,7 +70,8 @@ def host(monkeypatch, tmp_path):
     monkeypatch.setattr(module, 'architecture',
         lambda cpu, saved=None: deepcopy(vars(cpu) if saved is None else saved))
     yield SimpleNamespace(m=m, s=service, memory=memory, writes=writes, hooks=hooks,
-        put=put, sp=sp, tcb=tcb, channel=channel, root=tmp_path)
+        put=put, sp=sp, tcb=tcb, channel=channel, root=tmp_path,
+        set_queue=lambda count: put(queue_handle + 0x1C, count, 2))
     service.close()
 
 
@@ -739,6 +744,56 @@ def test_queued_wait_times_out_without_patching_a_receive_owner(host):
     assert not h.writes and not module.borrowed(h.m)
 
 
+def test_import_admission_waits_for_zero_and_rechecks_at_native_handoff(host):
+    h = host
+    path = h.root/'Queued.jpg'
+    path.write_bytes(b'payload')
+    h.set_queue(42)
+    h.s.request(path)
+    assert h.s.progress['stage'] == 'queue' and h.s.progress['queue_length'] == 42
+    assert '12-entry main menu' in h.s.progress['detail'] and 'D-pad' in h.s.progress['detail']
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending is None and not h.writes and not module.borrowed(h.m)
+
+    h.set_queue(0)
+    h.m.quanta += h.s.STORAGE_SAMPLE_EPOCHS
+    h.s.after_run('budget_exhausted')
+    assert h.s.progress['queue_length'] == 0 and h.s.progress['completed'] == ['queue']
+    assert h.s.active is None and not h.writes
+
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending == ('stop', h.s._begin_token)
+    h.set_queue(1)
+    h.m.pending = None
+    assert h.s.after_run(h.s._begin_token) == 'budget_exhausted'
+    assert h.s.progress['queue_length'] == 1 and h.s.progress['stage'] == 'queue'
+    assert h.s.active is None and not h.writes and not module.borrowed(h.m)
+
+    h.set_queue(0)
+    h.m.quanta += h.s.STORAGE_SAMPLE_EPOCHS
+    h.s.after_run('budget_exhausted')
+    h.s._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    h.m.pending = None
+    h.s.after_run(h.s._begin_token)
+    assert h.s.active['phase'] == 'create' and h.s.progress['completed'] == ['queue']
+
+
+def test_queue_changes_extend_wait_but_a_stalled_preflight_leaves_phone_running(host):
+    h = host
+    path = h.root/'Queued.jpg'
+    path.write_bytes(b'payload')
+    h.set_queue(42)
+    h.s.request(path)
+    h.m.quanta += h.s.MAX_WAIT
+    h.set_queue(41)
+    h.s.after_run('budget_exhausted')
+    assert h.s.busy and h.s.progress['queue_length'] == 41 and not h.writes
+    h.m.quanta += h.s.MAX_WAIT
+    h.s.after_run('budget_exhausted')
+    assert 'queue did not reach zero' in h.s.last_result['error']
+    assert not h.s.busy and h.m.halted is None and not module.borrowed(h.m)
+
+
 def test_active_call_budget_requires_reset_and_retains_incomplete_history(host):
     h = host
     start(h)
@@ -746,6 +801,26 @@ def test_active_call_budget_requires_reset_and_retains_incomplete_history(host):
     with pytest.raises(Trap, match='bounded work allowance'):
         h.s.after_run('budget_exhausted')
     assert module.borrowed(h.m) and h.m.halted
+
+
+def test_write_timeout_renews_on_queue_change_and_reclaim_operations(host):
+    h = host
+    start(h, bytes(1024))
+    returned(h, handle=3, identity=0x80012345)
+    assert h.s.active['phase'] == 'write'
+    h.set_queue(42)
+    h.put(0x031615B8, 3, 1)
+    h.m.quanta += h.s.MAX_CALL
+    h.s.after_run('budget_exhausted')
+    assert h.m.halted is None and h.s.progress['queue_length'] == 42
+    h.m.quanta += h.s.MAX_CALL
+    h.m.flash.completed_operations = 64
+    h.s.after_run('budget_exhausted')
+    assert h.m.halted is None and module.borrowed(h.m)
+    h.m.quanta += h.s.MAX_CALL
+    with pytest.raises(Trap, match=r'bounded work allowance \(write, queue 42\)'):
+        h.s.after_run('budget_exhausted')
+    assert h.m.halted and module.borrowed(h.m)
 
 
 @pytest.fixture

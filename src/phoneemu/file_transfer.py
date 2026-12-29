@@ -69,7 +69,7 @@ class FileTransferSession:
             return str(error)
         self.display_error = self.last_receipt = None
         self.present()
-        self.ui.set_notice('Sending file to phone…', timeout=None)
+        self.ui.set_notice('File transfer requested…', timeout=None)
 
     def _reject(self, path, reason):
         if self.busy:
