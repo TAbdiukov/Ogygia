@@ -25,7 +25,7 @@ WATER_FRAME_MS = 100
 BREACH_MS = 3200
 BREACH_TRAVEL = 26
 LANDING_MS = BREACH_MS * 84 // 100
-WAKE_MS = 900
+WAKE_MS = 2200
 EASTER_EGG = 'https://youtu.be/rsbzM18flUY'
 ORIGINAL_COLORS = ((214, 253, 198), (126, 181, 120), (61, 103, 70), (5, 23, 19))
 STARS = ((7, 18, 1), (14, 23, 3), (44, 17, 2), (54, 22, 3),
@@ -302,9 +302,10 @@ class AboutLogo:
             return
         scale_x, scale_y = scale
         width, height = water.get_size()
-        radius = 3 + 27 * progress
-        fade = 1 - progress ** 2
-        stretch = 0.38  # Circles on the water look shorter in the direction of the shore.
+        radius = 4 + 34 * progress ** 0.8
+        fade = (1 - progress) ** 0.8
+        stretch = 0.46  # Circles on the water look shorter in the direction of the shore.
+        wave_width = 14
         glint = tuple((channel + 255) // 2 for channel in light)
         source = water.copy()
         left = max(inset, round((impact_x - radius) * scale_x))
@@ -315,16 +316,16 @@ class AboutLogo:
                 dx = x / scale_x - impact_x
                 distance = hypot(dx, dy)
                 behind = radius - distance
-                if not 0 < behind < 8:
+                if not 0 < behind < wave_width:
                     continue
-                # Two fading wave crests move the water pixels and reflected highlights together.
+                # The widening wake moves the water and reflected highlights together.
                 edge = min(1, (x - inset + 1) / (2 * scale_x), (width - inset - x) / (2 * scale_x))
-                pulse = sin(tau * behind / 4) * fade * edge * min(1, behind, (8 - behind) / 2)
-                displacement = 2.2 * pulse / max(1, distance)
+                pulse = sin(tau * behind / 4.5) * fade * edge * min(1, behind, (wave_width - behind) / 3)
+                displacement = 4 * pulse / max(1, distance)
                 sx = max(0, min(width - 1, round(x - dx * displacement * scale_x)))
                 sy = max(0, min(height - 1, round(y - dy * displacement * scale_y * stretch)))
                 tint = glint if pulse > 0 else mid
-                water.set_at((x, y), source.get_at((sx, sy)).lerp(tint, abs(pulse) * 0.55))
+                water.set_at((x, y), source.get_at((sx, sy)).lerp(tint, abs(pulse) * 0.8))
 
     def _advance_breach(self, now):
         if self.breach is None:
@@ -357,8 +358,9 @@ class AboutLogo:
             landing = progress > 0.74
             phase = (progress - 0.74) / 0.26 if landing else progress / 0.3
             x = start_x + BREACH_TRAVEL if landing else start_x
-            for dx, height in ((-9, 5), (-5, 8), (4, 6), (8, 4)):
+            for dx, height in ((-13, 4), (-9, 8), (-4, 12), (4, 11), (9, 8), (13, 4)):
                 px, py = round(x + dx * phase), WATERLINE - round(height * sin(pi * phase))
-                draw.line(scene, shade, (px, py), (px + 1, py))
-            width = round(3 + 8 * phase)
+                draw.line(scene, shade, (px, py), (px + 2, py + 1))
+                draw.line(scene, light, (px, py), (px + 1, py))
+            width = round(3 + 11 * phase)
             draw.line(scene, mid, (x - width, WATERLINE + 2), (x + width, WATERLINE + 2))

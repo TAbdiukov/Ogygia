@@ -351,7 +351,8 @@ See the [palette evidence and RGB values](screen-palettes.md).
   come from bundled definitions, so another supported phone needs no UI edit.
   The logo's vector landscape uses the selected **Screen** palette. The
   birds and water animate while About is open. Click the water for a
-  left-to-right dolphin breach and landing ripples. A jump runs to completion
+  left-to-right dolphin breach, with spray and expanding waves that fade over
+  about two seconds after landing. A jump runs to completion
   before another can start. Click the sky to add a sun, then click elsewhere
   in the sky to turn it off. Water clicks keep the sun and glitter visible.
   In **One Day**, click the sky to add a crescent or

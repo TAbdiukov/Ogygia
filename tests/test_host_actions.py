@@ -384,6 +384,15 @@ def test_about_lcd_animates_and_routes_only_the_crescent_to_the_browser(ui, monk
     ui.present()
     assert lcd_pixels(water) != splash_water
     ui.about_logo.wake = wake
+    ticks = breach_started + LANDING_MS + 1600
+    ui.present()
+    assert ui.about_logo.wake == wake
+    late_wake = lcd_pixels(water)
+    ui.about_logo.wake = None
+    ui.dirty = True
+    ui.present()
+    assert lcd_pixels(water) != late_wake
+    ui.about_logo.wake = wake
     ticks = breach_started + LANDING_MS + WAKE_MS
     ui.present()
     assert ui.about_logo.wake is None

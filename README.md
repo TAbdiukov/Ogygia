@@ -2,6 +2,8 @@
 
 [![buymeacoffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/tabdiukov)
 
+<img src="src/phoneemu/branding/ogygia-logo.png" width="360" alt="Ogygia Emulator artwork showing a classic mobile phone in an emulator window">
+
 Ogygia runs original LG W5200 and Alcatel ARM/Thumb firmware, including its
 bootstrap, RTOS, menus and graphics. The phones share CPU execution and the
 host window. Each phone owns its hardware model and compatibility policies.
