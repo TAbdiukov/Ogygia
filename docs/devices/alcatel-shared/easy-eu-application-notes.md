@@ -63,6 +63,21 @@ file**. The address is known, and the application handlers and their
 instruction counts remain **Unknown**. Static inspection ends at the
 handoff.
 
+## Patch resolution
+
+**Confirmed.** The OT-756 `TH42V-3EALRU1` ROM was checked against its
+documented SHA-256. The window at file offset `00088B7C` differs from
+the Easy-EU span, and the ROM contains no match for the span's entry
+sequence. The entry inspection used the original Easy-EU span, verified
+against the SHA-256 above.
+[OT-756 firmware identity](../alcatel-ot756/README.md#run-and-configuration) ·
+[Uploaded-application inventory](easy-eu-read-path-notes.md#uploaded-application-inventory)
+
+**Confirmed.** The handoff follows device-dependent decoding of the
+protected application body. The inspection stopped at that dependency.
+The source-value lookup in the OT-715 notes remains unassessed. Device
+handlers and instruction counts remain **Unknown**.
+
 ## Read-session messages
 
 | Decoded host byte | Trigger and host-visible reply | Device-side evidence |
