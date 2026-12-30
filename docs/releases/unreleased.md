@@ -24,3 +24,47 @@ Changes since [v0.4.0](v0.4.0.md).
   can enable Internet at startup. A cold-boot loopback run verified loading a
   page, following a link, exiting and reopening the browser.
   [Internet setup](../devices/lg-w5200/README.md#internet) · [Transport evidence](../devices/lg-w5200/wap.md)
+
+## Alcatel OT-756
+
+- **Repeatable Openwave upload test.** The U4 campaign now starts from a
+  post-reboot save that contains the installed JAR in committed NOR and
+  needs no separate NVRAM export. Both heap configurations completed a native
+  GET and displayed the F2 form. They also resumed an 828-byte multipart
+  POST containing a 783-byte XHTML file from a paired guest and receiver
+  checkpoint, then displayed the matching reply.
+  [Campaign setup and acceptance](../devices/alcatel-ot756/u4-runbook.md#mission-objectives-and-acceptance)
+- **Verified installed JAR upload.** Using the existing
+  `--extra-openwave-heap` option to add 1 MiB of virtual browser memory,
+  native Openwave sent a 308,970-byte installed JAR byte for byte to the
+  local WAP receiver and displayed its reply. SHA-256 confirmed the received
+  309,037-byte body matched the staged body. The 309,132-byte WSP request
+  was 116 bytes below the negotiated limit. It used 227 segments with 76
+  group acknowledgements and zero POST retries. Physical handset delivery,
+  HTTP gateway forwarding and resume during the segmented full POST remain
+  unverified.
+  [Delivery evidence](../devices/alcatel-ot756/bearer-adapter-results.md#u4-installed-jar-delivery)
+- **Stock browser heap limit.** Openwave held the source JAR in memory while
+  requesting a separate 309,052-byte contiguous block for the multipart
+  body. The largest free block was 193,260 bytes, so staging stopped before
+  POST. Both allocations were too large for the auxiliary region and could
+  not fit together in the main region. With the same serializer and 67-byte
+  multipart envelope, the stock regions give a theoretical ceiling of
+  291,792 attachment bytes. The largest working stock upload remains
+  unmeasured for this setup.
+  [Allocation evidence and bounds](../devices/alcatel-ot756/openwave-stock-heap.md#what-the-sizes-establish)
+- **Post-install state and reboot comparison.** The earlier U4 crash followed
+  the allocation failure during error cleanup and prompted the optional
+  arena. Its save used fast NOR and still displayed **Application downloaded!**.
+  The runner switched to stock NOR before continuing. The post-install
+  and post-reboot runs had identical Openwave free lists at four comparable
+  checkpoints, including the stock allocation failure. This comparison covers
+  the browser heap at those checkpoints. The original download source remains
+  unverified.
+  [Crash provenance and timing comparison](../devices/alcatel-ot756/openwave-stock-heap.md#earlier-u3-runs-and-the-first-u4-crash)
+- **Earlier U3 transport stalls revisited.** Both interrupted runs
+  had already staged the complete 109,046-byte multipart body in stock memory
+  before the receiver expired the partial WTP transaction. A later U3 run
+  delivered the 108,981-byte factory JAR on the stock heap. The U4 crash
+  record's internal `U3` label came from the reused driver.
+  [Archived U3 comparison](../devices/alcatel-ot756/openwave-stock-heap.md#earlier-u3-transport-stops)
