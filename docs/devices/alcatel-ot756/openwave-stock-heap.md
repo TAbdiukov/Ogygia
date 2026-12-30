@@ -94,12 +94,42 @@ slot 3 run supplied the native delivery evidence.
 [Original U4 failure](speed-ledger.md#u4-small-delivery-and-full-allocation-failure) ·
 [Initial arena validation](speed-ledger.md#u4-full-retry-with-additional-browser-memory)
 
-The slot 2 crash archive and the later slot 3 stop at `0x03ECBF2C` retain
-the same stock region bounds and the same 17 free blocks in the same order,
-with identical addresses and sizes. Both retain the one-byte resize target
-immediately before the byte-exact 308,970-byte source. The largest block is
-193,260 bytes at `0x030BFBB4` in both captures. The same allocation layout
-appeared under both tested preparations and at two different stop locations.
+### Slot 2 download state and NOR timing
+
+The crashing run's `work/slot2.ppst` matches the original `slot2.ppst` hash
+and was saved with `fast_nor=true`. The driver log records that the archive
+uses fast NOR and that the continuation uses stock NOR. Before any guest
+work, the runner restored the live archive at epoch 145,344, required idle
+NOR, called `set_fast_nor(False)` and saved `work/stock.ppst`. The normalized
+seed has the same CPU state, guest memory digests and committed NOR hash.
+The prepared F2 and crash archives both retain the stock configuration.
+[Input manifest](../../../fixtures/ot756-states/u4/README.md#slot-2-earlier-seed)
+
+The first captured screen in that continuation shows the native **Download**
+dialog reading **Application downloaded!**. The saved committed NOR holds
+the matching 308,970-byte installed JAR. The campaign dismissed the dialog
+with native input and reached its pre-import Home snapshot at epoch 145,609,
+265 epochs after the restore. This was a continuation of the saved post-install
+session without a guest reboot. The retained capture begins after the
+download, so its origin and the elapsed time since receipt remain unverified.
+The screen's `28Ko Free` line is dialog output and does not measure the
+Openwave free list.
+
+The slot 2 continuation and the post-reboot slot 3 comparison have identical
+region bounds and ordered free-block addresses and sizes at four boundaries.
+
+| Boundary | Slot 2 epoch | Slot 3 epoch | Matching Openwave heap observation |
+| --- | ---: | ---: | --- |
+| Input seed | 145,344 | 101,846 | 57 main free blocks, totaling 435,516 B. Largest 429,428 B. Auxiliary region uninitialized. |
+| Home before import | 145,609 | 101,982 | Same 57 main free blocks as at the input seed. |
+| Prepared F2 | 195,638 | 146,014 | 103 main free blocks and one auxiliary free block, with the capacities shown above. |
+| Full failure | 295,774 | 241,963 | Same 17 free blocks, with the largest at `0x030BFBB4` (193,260 B). Both archives retain the one-byte resize target immediately before the byte-exact 308,970-byte source. |
+
+The comparison shows no reduction in free Openwave heap in the slot 2
+continuation at these boundaries. It does not measure other RTOS heaps or
+transient allocation peaks during the download.
+
+### Earlier U3 transport stops
 
 The two earlier U3 interruptions occurred after native staging and handoff.
 The incomplete transaction expired on the host receiver during a long gap

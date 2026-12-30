@@ -27,6 +27,12 @@ the 308,970-byte guest file `/UD/JAVA/MetalGear.JAR`. The guest data matches
 the supplied `MetalGear.jar`. The user made the checkpoint after the
 handset installed the game. The emulator commit that produced it is **Unknown**.
 
+The original U4 run resumed this live post-install save. Its first screen
+still showed the native **Application downloaded!** dialog. The runner
+disabled fast NOR on a restored copy before advancing the guest. The
+retained capture starts after the download and does not identify its source.
+[Timing and heap comparison with the post-reboot slot 3 seed](../../../docs/devices/alcatel-ot756/openwave-stock-heap.md#slot-2-download-state-and-nor-timing)
+
 **Confirmed.** The independent 732,139-byte NVRAM export is audit evidence.
 Loading the save reconstructs NOR without this export. The 308,970-byte
 host archive is also audit evidence. The runner needs the save and matching
