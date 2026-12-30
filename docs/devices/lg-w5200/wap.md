@@ -1,5 +1,9 @@
 # LG W5200 WAP transport
 
+LG's service manual assigns Class 10 GPRS to the G5200 variant only. The W5200
+uses GSM circuit-switched data (CSD) for its documented dial-up WAP profile.
+[LG service manual, section 2.1](https://www.manualslib.com/manual/732847/Lg-G5200.html?page=9) · [LG W5200 user guide](https://gscs-b2c.lge.com/downloadFile?fileId=KROWM000029347.pdf#page=66)
+
 ## Native observations
 
 On `W5200P16_7_V309_040827.bif` (SHA-256

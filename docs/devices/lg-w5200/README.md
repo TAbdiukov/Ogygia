@@ -130,13 +130,15 @@ terminal to serve the test page.
 .\.venv\Scripts\python.exe scripts/wap_reference_receiver.py --profile profiles/ot715.json
 ```
 
-`--enable-internet` enables the window's Internet menu action at startup.
+`--enable-internet` starts the window with Internet enabled.
 For headless runs, use `--wap-udp-adapter 127.0.0.1:9201` to connect at startup.
-The bridge implements plain Continuous WAP over a virtual CSD bearer. The
-configured phone IP and dial number satisfy the firmware profile, and the
-emulator uses its gateway setting for the host UDP destination. WTLS, GPRS,
-and Temporary (connectionless) WAP are outside the verified route. Close the
-browser before saving emulator state. [WAP evidence and diagnostics](wap.md)
+The W5200 uses GSM circuit-switched data (CSD) for WAP. LG lists packet-based
+GPRS for the G5200 variant only. The bridge provides a virtual CSD link for
+plain Continuous WAP. The phone's IP and dial number satisfy the firmware
+profile, and the emulator's gateway setting determines the host UDP destination.
+WTLS and Temporary (connectionless) WAP are outside the verified route. Close
+the browser before saving emulator state.
+[WAP evidence and diagnostics](wap.md) · [LG service manual, section 2.1](https://www.manualslib.com/manual/732847/Lg-G5200.html?page=9)
 
 ## Validation and limitations
 
