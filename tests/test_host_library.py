@@ -254,7 +254,7 @@ def test_dashboard_ot715_sim_defaults_to_inserted_and_respects_saved_choices(tmp
 
 
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [
-    ('lg-w5200', None, ('sim', 'screen_palette')),
+    ('lg-w5200', None, ('sim', 'screen_palette', 'enable-internet')),
     ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette', 'enable-internet')),
     ('alcatel-ot208', 'Locked', ('screen_palette',)),
     ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings', 'screen_palette')),
@@ -302,7 +302,7 @@ def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_pa
         window.close()
 
 
-@pytest.mark.parametrize('device', ['alcatel-ot715', 'alcatel-ot756'])
+@pytest.mark.parametrize('device', ['lg-w5200', 'alcatel-ot715', 'alcatel-ot756'])
 def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_path, device):
     from phoneemu.wap_gateway import gateway_preference_path, load_gateway_preferences
 

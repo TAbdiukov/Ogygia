@@ -51,6 +51,7 @@ def summary(machine, result):
         'cpu_compatibility': machine.cpu.compatibility_snapshot(),
         'callbacks': machine.callbacks.snapshot(), 'audio_worker': machine.audio_worker.snapshot(),
         'sim': machine.sim.snapshot(), 'network': machine.network.snapshot(),
+        **({'wap_udp': machine._wap_udp.snapshot()} if machine._wap_udp is not None else {}),
         'battery': machine.battery.snapshot(), 'audio': machine.audio.snapshot(),
         'at': machine.at.snapshot(), 'text_input': machine.text_input.snapshot(),
         'display': {'counts': machine.display.counts, 'changed': machine.display.changed},

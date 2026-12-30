@@ -102,6 +102,7 @@ Windowed runs continue until closed by default. Use an explicit --max-quanta bud
 - sim.service_quantum bounds native UART service slices; default 1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. Original sampled waves, composer scores and fallback key clicks remain separately identified in snapshots. `audio.smaf_scores` (default `true`) enables bounded composer score synthesis with approximate voices while retaining the original sequence lifecycle; see [composer audio](composer-audio.md).
 - `--at-console native` opens a dedicated terminal; `--at-stdio native` uses the launching terminal; `--at-socket native=127.0.0.1:PORT` opens raw TCP. Endpoints default Off. `--at-script` retains diagnostic scripts. See [AT channels](../../shared/at-interfaces.md).
+- `--enable-internet` starts the window with WAP enabled. `--wap-udp-adapter HOST:PORT` selects a gateway and connects at startup in headless mode. [Internet setup](README.md#internet)
 
 
 `network.local_registration=true` enables the [local mobility endpoint](local-network.md)

@@ -15,6 +15,8 @@ class NativeLocalNetwork:
     SEND = 0x296D8
     ALLOC = 0x29740
     FREE = 0x29AFA
+    ALLOC_BUFFER = 0x26264
+    FREE_BUFFER = 0x26370
     SIGNATURES = {
         SEND: bytes.fromhex('80b583b00f1c09680a394871'),
         ALLOC: bytes.fromhex('f7b582b0c81d053005042d0c'),
@@ -71,10 +73,13 @@ class NativeLocalNetwork:
         # Original CAE80 unavailable branch -> CB2FC -> CB42C, cause 0x3203.
         return destination, bytes([protocol, transaction, initiator, 0, 3, 0x32, 0, 0])
 
-    def _queue(self, destination, event, payload, kind):
+    def _queue(self, destination, event, payload, kind, **fields):
         if len(self.pending) >= 32:
             raise Trap('Local network response queue exceeded its bounded capacity')
-        self.pending.append(dict(destination=destination, event=event, payload=payload, kind=kind))
+        self.pending.append(dict(destination=destination, event=event, payload=payload, kind=kind, **fields))
+
+    def queue_wap(self, event, payload, *, datagram=None, release=None):
+        self._queue(75, event, payload, 'wap', source=57, datagram=datagram, release=release)
 
     def _send_hook(self, uc, address, size, data):
         try:
@@ -159,8 +164,22 @@ class NativeLocalNetwork:
             saved_cpu=self.cpu.snapshot())
         m.write(scratch, bytes(sp-scratch))
         self.cpu.set_reg(13, scratch)
-        self._call(self.ALLOC, [work['event'], len(work['payload']), scratch])
+        if work.get('release') is not None:
+            self.active['stage'] = 'free_buffer'
+            m.w32(scratch+8, work['release'])
+            self._call(self.FREE_BUFFER, [scratch+8, 1])
+        elif work.get('datagram') is not None:
+            self.active['stage'] = 'allocate_buffer'
+            self._call(self.ALLOC_BUFFER, [len(work['datagram'])+2, scratch+8, 1])
+        else:
+            self._allocate_response()
         return True
+
+    def _allocate_response(self):
+        work = self.active
+        work['stage'] = 'allocate'
+        scratch = work['scratch']
+        self._call(self.ALLOC, [work['event'], len(work['payload']), scratch])
 
     def _call(self, offset, args):
         for i, value in enumerate(args): self.cpu.set_reg(i, value)
@@ -178,12 +197,24 @@ class NativeLocalNetwork:
         info = m.native.current()
         if info is None or info['tcb'] != work['tcb'] or self.cpu.reg(13) != work['scratch']:
             raise Trap('Local network callback returned on a different task or stack')
+        if work['stage'] == 'allocate_buffer':
+            pointer = m.u32(work['scratch']+8)
+            data = work.pop('datagram')
+            if not pointer:
+                raise Trap('Original allocation could not reserve a WAP receive buffer')
+            m.write(pointer, data)
+            work['payload'] = work['payload'][:20] + struct.pack('<I', pointer)
+            self._allocate_response()
+            return False
+        if work['stage'] == 'free_buffer':
+            self._allocate_response()
+            return False
         if work['stage'] == 'allocate':
             descriptor, payload = m.u32(work['scratch']), m.u32(work['scratch']+4)
             if not descriptor or payload != descriptor + 2 or m.read(descriptor,2) != struct.pack('<H',work['event']):
                 raise Trap('Original allocation returned an invalid local network message')
             m.write(payload, work['payload'])
-            m.write(descriptor-6, bytes([19]))
+            m.write(descriptor-6, bytes([work.get('source', 19)]))
             work['stage'] = 'send'
             self._call(self.SEND, [work['destination'], work['scratch']])
             return False
@@ -199,7 +230,7 @@ class NativeLocalNetwork:
 
     def snapshot(self):
         def public(work):
-            return {k:v for k,v in work.items() if k not in ('payload','original_scratch','saved_cpu')}
+            return {k:v for k,v in work.items() if k not in ('payload','original_scratch','saved_cpu','datagram')}
         return dict(enabled=self.enabled, registered=self.registered and self._ready(),
             operator_name=self.machine.sim.card.operator_name,
             active=public(self.active) if self.active else None,

@@ -51,7 +51,7 @@ def launch_settings(source):
     settings.append(LaunchSetting('screen_palette', 'Screen palette',
                                   ((None, 'Use phone preference'), (DEVICE_DEFAULT, 'Device default'),
                                    *((name, colors[0]) for name, colors in SCREEN_PALETTES.items()))))
-    if device in ('alcatel-ot715', 'alcatel-ot756'):
+    if device in ('lg-w5200', 'alcatel-ot715', 'alcatel-ot756'):
         settings.append(LaunchSetting('enable-internet', 'Enable Internet at startup', checkbox=True))
     return tuple(settings)
 

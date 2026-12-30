@@ -1,15 +1,20 @@
 import argparse
 import json
+from pathlib import Path
 from phoneemu import APP_NAME
+from phoneemu import wap_udp
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.crash_report import save_crash_report
 from phoneemu.trace import console_run_result, is_console_milestone
+from phoneemu.wap_gateway import gateway_preference_path
+from phoneemu.wap_window import WindowInternet
 from .config import load_config
 from .timing import normalize_tick_hz
 from .trace import Trap
 from .session import RuntimeSession
 from .display import PygameUI
 from .input_script import InputScript
+from .wap_udp import WapUdp, supported as wap_supported
 
 def build_parser():
     from phoneemu.device_definition import device_ids
@@ -31,6 +36,7 @@ def build_parser():
     p.add_argument('--volume',type=float,help='Sound volume from 0 to 1')
     from phoneemu.at_interfaces import add_at_arguments
     add_at_arguments(p)
+    wap_udp.add_arguments(p)
     p.add_argument('--at-script',help='Text lines or JSON array of commands for the original AT parser')
     p.add_argument('--trace')
     p.add_argument('--output',default=(device_artifact_root('lg-w5200') / 'latest').as_posix())
@@ -90,13 +96,20 @@ def _main(argv=None):
         return 0
     if args.firmware is None:
         p.error('firmware is required unless --at-list-channels is used')
-    session=ui=None
+    session=ui=internet=wap_adapter=None
     result='initialization failed'
     status=0
     trap_reason=None
     window_closed=False
     phase='startup'
     try:
+        wap_configured=wap_udp.enabled(args)
+        if args.headless and args.enable_internet:
+            raise ValueError('--enable-internet requires a phone window. Use --wap-udp-adapter for headless runs.')
+        if not args.headless and (args.wap_udp_replay is not None or args.wap_udp_trace is not None):
+            raise ValueError('WAP UDP replay and trace overrides require --headless.')
+        if args.wap_udp_adapter is not None:
+            wap_udp.endpoint(args.wap_udp_adapter,args.allow_nonloopback)
         config=load_config(args.config,args.overrides)
         from phoneemu.device_definition import load_host_settings
         host_settings=load_host_settings('lg-w5200',args.host_config,args.host_set,
@@ -113,7 +126,22 @@ def _main(argv=None):
         if args.nvram: config['nvram']['path']=args.nvram
         if args.tick_hz is not None:
             config['timer']['tick_hz']=args.tick_hz
+        if args.wap_udp_trace is not None:
+            trace_path=args.wap_udp_trace.resolve()
+            nvram=config['nvram']['path']
+            name=trace_path.name.casefold()
+            reserved=name in {'summary.json','snapshot.json','session.json','trace.jsonl','audio.wav',
+                              'at-transcript.jsonl','nvram.bin'} or name.startswith(('summary-boot-','ram-','main-','secondary-'))
+            if ((nvram and trace_path==Path(nvram).resolve())
+                    or (trace_path.parent==Path(args.output).resolve() and reserved)):
+                raise ValueError('WAP UDP trace must use a separate output path.')
         session=RuntimeSession(args.firmware,config,args.output,args.trace,args.stop_at)
+        supports_internet=(not args.headless or wap_configured) and wap_supported(session.machine)
+        if (wap_configured or args.enable_internet) and not supports_internet:
+            raise ValueError('LG W5200 WAP requires the verified V309 image and local registration.')
+        if args.headless and wap_configured:
+            wap_adapter=WapUdp(args,session.output)
+            wap_adapter.attach(session.machine)
         interfaces=ATInterfaceManager(session.machine,host_settings)
         session.at_interfaces=interfaces
         if args.at_script: session.machine.at.load_script(args.at_script)
@@ -123,10 +151,19 @@ def _main(argv=None):
                                    protected_inputs=(args.config,args.host_config))
         if not args.headless:
             ui=PygameUI(session.machine.display,config['input'],emulation_config=config,
-                        host_settings=host_settings)
+                        host_settings=host_settings,internet_supported=supports_internet)
             ui.player_firmware = args.firmware
             ui.set_savestates(session.savestates)
             ui.set_at_interfaces(interfaces)
+            if supports_internet:
+                internet=WindowInternet(session.machine,ui,session.output,gateway_preference_path('lg-w5200'),
+                                        transport_type=WapUdp,gateway=args.wap_udp_adapter,
+                                        allow_nonloopback=args.allow_nonloopback)
+                if args.enable_internet:
+                    try:
+                        internet.toggle()
+                    except (OSError,ValueError) as error:
+                        ui.set_notice(f'Could not enable Internet: {error}')
         interfaces.start_requests(requests)
         for channel, endpoint, *_ in requests:
             if endpoint == 'socket':
@@ -157,19 +194,28 @@ def _main(argv=None):
                     except (OSError, ValueError) as capture_error:
                         print(f'[{APP_NAME}] Trap diagnostics could not be saved: {capture_error}',flush=True)
                     continue
+            if result=='internet_toggle_requested' and internet is not None:
+                try:
+                    internet.toggle()
+                except (OSError,ValueError) as error:
+                    ui.set_notice(f'Could not change Internet: {error}')
+                continue
             if result in ('import_nvram_requested','export_nvram_requested'):
                 if session.nvram_action(result,ui,protected_inputs=(args.config,args.host_config)) and result=='import_nvram_requested':
+                    if internet is not None: internet.rebind(session.machine)
                     script=None
                     trap_reason=None
                 continue
             if result in ('save_state_requested','next_state_slot_requested','load_state_requested'):
                 if session.state_action(result,ui) and result=='load_state_requested':
+                    if internet is not None: internet.rebind(session.machine)
                     script=None
                     trap_reason=None
                 continue
             if result not in ('reset_requested','delete_nvram_requested'):
                 break
             if session.restart(result,ui,protected_inputs=(args.config,args.host_config)):
+                if internet is not None: internet.rebind(session.machine)
                 # Startup automation belongs to the first boot; do not replay
                 # either AT script commands or physical transitions after reset.
                 script=None
@@ -214,7 +260,11 @@ def _main(argv=None):
             status=1
             window_closed=False
         finally:
-            if ui: ui.close()
+            try:
+                if internet is not None: internet.close()
+                if wap_adapter is not None: wap_adapter.close()
+            finally:
+                if ui: ui.close()
     if window_closed and ui:
         from phoneemu.host_actions import launch_after_phone
         try:

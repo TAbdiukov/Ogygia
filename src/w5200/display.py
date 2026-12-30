@@ -49,7 +49,8 @@ class Display(FramebufferDisplay):
 
 class PygameUI(SharedPhoneWindow):
     """W5200 presentation configuration for the shared host window."""
-    def __init__(self, display, controls_config=None, emulation_config=None, *, host_settings=None):
+    def __init__(self, display, controls_config=None, emulation_config=None, *, host_settings=None,
+                 internet_supported=False):
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
         from .config import validate_scale
         from .splash import StartupSplash
@@ -59,6 +60,7 @@ class PygameUI(SharedPhoneWindow):
                                LABELS, validate_scale, splash_factory=StartupSplash,
                                menu_names=('scale', 'numpad', 'secondary', 'allow_any'),
                                device_id='lg-w5200', text_input_supported=True,
+                               internet_supported=internet_supported,
                                default_screen_palette='lg-blue',
                                direction_keys=('Up', 'Right', 'Down', 'Left'),
                                keypad_split_row=None if custom_rows else accessory_row)
@@ -79,6 +81,8 @@ class PygameUI(SharedPhoneWindow):
                 return 'window_closed'
             while self.host_commands:
                 command = self.host_commands.popleft()
+                if command == 'internet_toggle':
+                    return 'internet_toggle_requested'
                 if not isinstance(command, tuple):
                     continue
                 action = command[0]

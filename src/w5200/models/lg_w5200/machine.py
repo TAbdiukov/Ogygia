@@ -114,6 +114,7 @@ class LGW5200Machine(CoreMachine):
         self.at=NativeATConsole(self,transcript_path=trace.directory/"at-transcript.jsonl")
         self.at_interfaces=None
         self.network=NativeLocalNetwork(self)
+        self._wap_udp=None
         self.battery=NativeBatteryAdc(self)
         self.text_input=NativeTextInput(self)
         if self.firmware.sha256 == W5200_V309_SHA256:
@@ -409,6 +410,7 @@ class LGW5200Machine(CoreMachine):
         while getattr(ui,"host_commands",None):
             command=ui.host_commands.popleft()
             if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
+            elif command=='internet_toggle': return 'internet_toggle_requested'
             elif isinstance(command, tuple) and command[0] == 'select_state_slot':
                 ui.apply_state_slot_selection(command[1])
             elif isinstance(command,tuple) and command[0] in (
@@ -457,6 +459,8 @@ class LGW5200Machine(CoreMachine):
                 if action: return action
             if getattr(self,'at_interfaces',None) is not None:
                 self.at_interfaces.poll()
+            if self._wap_udp is not None:
+                self._wap_udp.advance()
             if input_script: input_script.deliver(self)
             timer=self.config["timer"]
             delta=0
@@ -572,6 +576,8 @@ class LGW5200Machine(CoreMachine):
         state["callbacks"]=self.callbacks.snapshot() if self.callbacks else None
         state["sim"]=self.sim.snapshot()
         state["network"]=self.network.snapshot()
+        if self._wap_udp is not None:
+            state['wap_udp']=self._wap_udp.snapshot()
         state["battery"]=self.battery.snapshot()
         state["audio"]=self.audio.snapshot()
         state["at"]=self.at.snapshot()

@@ -12,6 +12,7 @@ Its offline ffmpeg anthology exports are separate from in-emulator codec
 support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
+- [LG W5200 WAP](devices/lg-w5200/wap.md) records the native browser and virtual data bearer evidence.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Shared Alcatel documentation](shared/alcatel-README.md) includes the [Easy-EU flash-read path](shared/alcatel-easy-eu-read-path-notes.md), application notes, and claimed devices.
 - [OT-715 WAP transport findings](devices/alcatel-ot715/wap-transport-findings.md): loopback WML and form delivery, plus the OT-756 comparison.

@@ -8,12 +8,11 @@ and network identity. The original idle screen limits labels to 11 characters;
 SIM and AT retain all 16 supported characters. Names must be printable ASCII
 without percent signs, which the native formatter reserves.
 
-There is no real RF, network authentication, bearer, call, SMS or data service.
-Original service establishment requests receive native unavailable cause 0x3203;
-a dial attempt returns original NO CARRIER and leaves no active call. Unknown
-messages are not silently changed into success. This does not claim complete
-coverage of every menu or protocol. This local mobility policy opens no host network connection. Optional AT
-endpoints have their own [host transport](../../shared/at-interfaces.md).
+The local mobility policy opens no host network connection. It models local
+registration without live RF, cellular authentication, calls or SMS. Original
+call establishment receives native unavailable cause `0x3203` and a dial attempt
+returns `NO CARRIER`. The optional WAP bridge opens a separately configured UDP
+socket for the native browser. [WAP](wap.md) · [AT endpoints](../../shared/at-interfaces.md)
 
 `--set network.local_registration=false` restores the earlier radio behavior.
 Registration still requires card presence, verified PIN and original SIM

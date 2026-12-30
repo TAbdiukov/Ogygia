@@ -22,7 +22,7 @@ CLASSES = tuple('w5200.' + item for item in (
 ))
 EXCLUDED = {'W5200Audio': ('pressed',), 'NativeATConsole': ('records', '_host_rx', '_host_tx',
                                                         '_host_tx_overflow'),
-            'LGW5200Machine': ('savestates', 'at_interfaces'), 'NorFlash': ('read_only',)}
+            'LGW5200Machine': ('savestates', 'at_interfaces', '_wap_udp'), 'NorFlash': ('read_only',)}
 # This output is a guest RAM destination, unlike host capture/console outputs.
 INCLUDED = {'Wait': ('output',)}
 
@@ -51,6 +51,11 @@ def configuration_variants(machine):
 
 
 def before_save(machine):
+    wap = machine._wap_udp
+    if ((wap is not None and (wap.bound or wap.awaiting_release))
+            or any(work['kind'] == 'wap' for work in machine.network.pending)
+            or (machine.network.active is not None and machine.network.active['kind'] == 'wap')):
+        raise ValueError('Close the active WAP connection before saving the phone state.')
     if machine.device_transaction is not None:
         raise ValueError('Save state requires a completed device transaction')
     if any(getattr(machine.cpu, name) is not None for name in

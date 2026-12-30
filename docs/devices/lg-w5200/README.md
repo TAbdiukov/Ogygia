@@ -16,7 +16,7 @@ menu and game coverage are outside the validated scope. Physical clock, LCD
 intensity and sound-chip accuracy remain limited. Current limitations and
 recorded checks are listed below; discovery notes preserve earlier evidence.
 
-WAP browsing is currently unsupported on the LG W5200 in Ogygia.
+The verified V309 image can browse compiled WML through a WAP 1.0 UDP gateway.
 
 ## Run and configuration
 
@@ -107,6 +107,37 @@ Composer scores produce host PCM; Composer instruments are approximate.
 Host key clicks are a separate fallback. Direct typing uses the original
 character producer and the phone's available fonts and editor restrictions.
 
+### Internet
+
+Insert the local test SIM and wait for it to register. In the Ogygia menu bar,
+open **Internet → WAP gateway…** to set the gateway host and port or test the
+connection. The default is `127.0.0.1:9201`. Select **Internet → Enable Internet**
+to connect. The dashboard's **Launch settings…** can enable Internet at startup.
+Gateway preferences are saved separately for each phone model.
+
+In the phone's **Internet → Profiles** menu, open **Settings** for the active
+profile and use **Continuous** with security **Off**. Under **Data settings**,
+set the gateway IP to `127.0.0.1` and enter a dial number such as `123`.
+Select **Internet → Go to URL** and enter `http://wap.test/`. You can also set it
+as the profile's homepage and open it with **Home**. With **Emulation → Direct
+typing** enabled, append `wap.test/` when the editor already contains `http://`.
+The handset may display translated menu labels. [LG W5200 user guide](https://gscs-b2c.lge.com/downloadFile?fileId=KROWM000029347.pdf#page=65)
+
+From a source checkout, run the local WSP 1.0 reference gateway in a separate
+terminal to serve the test page.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/wap_reference_receiver.py --profile profiles/ot715.json
+```
+
+`--enable-internet` enables the window's Internet menu action at startup.
+For headless runs, use `--wap-udp-adapter 127.0.0.1:9201` to connect at startup.
+The bridge implements plain Continuous WAP over a virtual CSD bearer. The
+configured phone IP and dial number satisfy the firmware profile, and the
+emulator uses its gateway setting for the host UDP destination. WTLS, GPRS,
+and Temporary (connectionless) WAP are outside the verified route. Close the
+browser before saving emulator state. [WAP evidence and diagnostics](wap.md)
+
 ## Validation and limitations
 
 [Validation evidence](validation.md) records bootstrap, key/frame causality,
@@ -147,7 +178,7 @@ remain diagnostic.
 | Current implementation and validation | [Implementation status](implementation-plan.md), [validation](validation.md) |
 | Bootstrap, runtime and RTOS | [BIF header](bootstrap-blocker-analysis.md), [runtime discoveries](runtime-discoveries.md), [native RTOS](native-rtos-discoveries.md), [resident HLE boundary](hle-kernel.md) |
 | Display, input and editors | [Controls](controls.md), [direct typing](text-input.md), [Names](names.md), [Converter](converter.md), [language persistence](language-settings.md) |
-| Local phone services | [SIM](sim.md), [GPIO](gpio-runtime.md), [local registration](local-network.md), [operator names](local-operator.md), [battery](battery.md) |
+| Local phone services | [SIM](sim.md), [GPIO](gpio-runtime.md), [local registration](local-network.md), [operator names](local-operator.md), [battery](battery.md), [WAP](wap.md) |
 | Sound | [Audio bridge](audio.md), [Composer](composer-audio.md), [ring-tone cleanup](ringtone.md) |
 | Storage and timing | [Session lifecycle](runtime-session.md), [NOR evidence](runtime-flash-evidence.md), [performance](performance.md), [game timing](game-timing.md) |
 | Original evidence audit | [Inventory](evidence-inventory.md), [machine-readable index](evidence-index.json) |

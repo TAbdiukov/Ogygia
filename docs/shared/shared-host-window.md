@@ -96,7 +96,7 @@ model. You can also select a card and choose **Launch settings…** or press
 hacks, startup optimization override and screen palette as supported by
 the selected firmware. **Save** applies the choices to subsequent launches.
 Use the default or phone preference in each row to clear its override.
-On OT-715 and OT-756, **Enable Internet at startup** is off by default. The
+On LG W5200, OT-715 and OT-756, **Enable Internet at startup** is off by default. The
 **WAP gateway** uses the same editable dropdown and saved address as the
 phone's Internet menu. Open the list with the chevron or **F4**. Choose a
 preset, select **Enter a custom gateway…**, or type directly in the address
@@ -331,11 +331,12 @@ See the [palette evidence and RGB values](screen-palettes.md).
   the cable and reboot button above the connection choices. Off, Console, Command line
   (stdin/stdout), and TCP socket select one owner. Settings and unavailable
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
-- **Internet** is available on the OT-715 and OT-756. **Enable Internet**
+- **Internet** is available on the verified LG W5200 V309 image, OT-715 and OT-756. **Enable Internet**
   toggles the connection. **WAP gateway…** probes and saves the UDP destination.
   The `wap.open.id.au:9201` preset selects **Allow remote gateways**.
   Its probe checks the source IP against the gateway's invite list over HTTPS
   before sending WAP Connect. With Internet off, gateways can be saved offline.
+  [LG W5200 Internet setup](../devices/lg-w5200/README.md#internet) ·
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
   [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet) ·
   [Open ID invitation protocol](#open-id-wap-invitations)
