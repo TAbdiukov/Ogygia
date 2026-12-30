@@ -15,9 +15,9 @@ from .about_logo import AboutLogo, set_window_icon
 from .gateway_combo import GatewayCombo
 from .host_actions import ABOUT_LABEL, MEDIA_PLAYER_LABEL, REBOOT_PHONE_LABEL
 from .info_dialog import draw_about_dialog, draw_attribution, draw_info_dialog, fit_text, layout_info_dialog
-from .menu_bar import (MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar, draw_checkbox, draw_popup,
-                       draw_row, draw_status_strip, layout_popup, layout_tabs, status_strip_rect,
-                       tab_label, tab_width)
+from .menu_bar import (DESTRUCTIVE_BUTTON_FILL, MENU_FOCUS, MENU_HEIGHT, MENU_MARGIN, MUTED, draw_bar,
+                       draw_checkbox, draw_popup, draw_row, draw_status_strip, layout_popup, layout_tabs,
+                       status_strip_rect, tab_label, tab_width)
 from .palette_menu import PaletteMenu
 from .screen_palettes import (DEVICE_DEFAULT, SCREEN_PALETTES, load_palette_preference,
                               palette_preference_path, resolve_palette_id, save_palette_preference,
@@ -145,7 +145,8 @@ class SharedPhoneWindow:
         self.optimization_confirm_yes = False
         self._reset_optimization_draft()
         hack_names = tuple('hack:' + option.name for option in spec.hack_options)
-        self._restart_hack_rows = {'hack:' + option.name for option in spec.hack_options if option.requires_restart}
+        self._restart_hack_rows = {'hack:' + option.name: option for option in spec.hack_options
+                                   if option.requires_restart}
         self._emulation_inline_heights = {'state_slot': 123, **dict.fromkeys(self._restart_hack_rows, 42)}
         if spec.startup_optimizations:
             self._emulation_inline_heights['optimizations'] = 158
@@ -1289,12 +1290,15 @@ class SharedPhoneWindow:
         return self.savestates is not None and (
             name == 'save_state' or self.state_slot in self.occupied_state_slots)
 
+    def _hack_requires_restart(self, option):
+        return option.requires_restart
+
     def _activate_hack(self, index):
         option = self.spec.hack_options[index]
         action = option.disable_action if self.hack_enabled[option.name] else option.enable_action
         # Keep the checkmark tied to the active guest until the model adapter
         # applies the action successfully.
-        if option.requires_restart:
+        if self._hack_requires_restart(option):
             self._request_restart(action)
         else:
             self.host_commands.append((action, None))
@@ -1995,7 +1999,7 @@ class SharedPhoneWindow:
                 self.screen.blit(self.font.render(line, True, (238, 242, 249)),
                                  (panel.left + 16, panel.top + 20 + 23 * index))
             for index, (rect, label) in enumerate(((self.delete_confirm_rect, _RESET_NVRAM_LABEL), (self.delete_cancel_rect, "Cancel"))):
-                color = (153, 68, 68) if index == 0 else (65, 78, 94)
+                color = DESTRUCTIVE_BUTTON_FILL if index == 0 else (65, 78, 94)
                 pg.draw.rect(self.screen, color, rect, border_radius=4)
                 if index == self.delete_focus:
                     pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
@@ -2052,7 +2056,10 @@ class SharedPhoneWindow:
             text_left = rect.left + (36 if enabled is not None else 8)
             text_rect = text.get_rect(midleft=(text_left, rect.centery))
             if name in self._restart_hack_rows:
-                note = self._fit_text('Restarts phone. Keeps saved data.', rect.right - text_left - 8,
+                option = self._restart_hack_rows[name]
+                message = ('Restarts phone. Keeps saved data.' if self._hack_requires_restart(option)
+                           else 'Applies without rebooting.')
+                note = self._fit_text(message, rect.right - text_left - 8,
                                       (178, 192, 209))
                 text_rect.y -= (note.get_height() + 2) // 2
                 self.screen.blit(note, (text_left, text_rect.bottom + 2))

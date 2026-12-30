@@ -16,6 +16,7 @@ MENU_BORDER = '#364352'
 MENU_FOCUS = '#303e4d'
 MENU_TEXT = '#f2f4f8'
 ACTIVE_TAB = '#447084'
+DESTRUCTIVE_BUTTON_FILL = (153, 68, 68)
 
 _LABELS = {'nvram': 'NVRAM', 'sim': 'SIM', 'interfaces': 'Interfacing', 'media player': 'Media Player'}
 _OGYGIA_WIDTHS = {'file': 58, 'emulation': 116, 'nvram': 88, 'phone': 76,

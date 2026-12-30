@@ -1,4 +1,5 @@
 """Host-only launcher/session scheduling; no synthetic image executes as firmware."""
+from dataclasses import replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -293,12 +294,21 @@ def test_openwave_heap_cli_can_combine_with_both_other_hacks(launch, flag, enabl
     assert profile.fast_nor and profile.large_java_heap and profile.large_openwave_heap is enabled
 
 
+@pytest.mark.parametrize('heap,other_heap', [('java', 'openwave'), ('openwave', 'java')])
 @pytest.mark.parametrize('enabled', (False, True))
-def test_openwave_heap_menu_reboots_with_other_hacks_kept(monkeypatch, tmp_path, enabled):
-    action = 'enable_openwave_heap_requested' if enabled else 'disable_openwave_heap_requested'
-    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, [action])
-    machine.profile = load_runtime_profile(fast_nor=True, large_java_heap=True,
-                                           large_openwave_heap=not enabled)
+@pytest.mark.parametrize('used', (False, True))
+def test_heap_menu_only_reboots_after_use(monkeypatch, tmp_path, heap, other_heap, enabled, used):
+    action = f'{"enable" if enabled else "disable"}_{heap}_heap_requested'
+    name, other_name = f'large_{heap}_heap', f'large_{other_heap}_heap'
+    machine, replacement, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [action])
+    machine.profile = load_runtime_profile(fast_nor=True, **{name: not enabled, other_name: True})
+    machine.heap_requires_restart = lambda option: option == name and used
+
+    def set_heap(value):
+        machine.profile = replace(machine.profile, **{name: value})
+
+    setattr(machine, f'set_{name}', set_heap)
+    ui.set_hack_enabled = lambda option, value: calls.append(('check', option, value))
 
     def reset(*, profile):
         replacement.profile = profile
@@ -306,10 +316,12 @@ def test_openwave_heap_menu_reboots_with_other_hacks_kept(monkeypatch, tmp_path,
 
     machine.reset = reset
     adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
-    assert adopted is replacement and (result, status, report['resets']) == ('window_closed', 0, 1)
-    assert machine.profile.large_openwave_heap is not enabled
-    assert replacement.profile.large_openwave_heap is enabled
-    assert replacement.profile.fast_nor and replacement.profile.large_java_heap
+    assert (result, status) == ('window_closed', 0)
+    assert report['resets'] == int(used)
+    assert adopted is (replacement if used else machine)
+    assert getattr(adopted.profile, name) is enabled
+    assert adopted.profile.fast_nor and getattr(adopted.profile, other_name)
+    assert (('check', name, enabled) in calls) is not used
 
 
 @pytest.mark.parametrize('enable_at_startup', [False, True])

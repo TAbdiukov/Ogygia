@@ -25,8 +25,9 @@ the file until the native creator
 returns. If the creator has to wait for earlier storage work, both the open
 and compact views show completed flash commits. The count updates in steps of 64 and includes work
 already queued by the phone. **Hide** leaves the transfer running and the
-compact view reopens the panel. **Cancel** drops a queued request or stops an
-active send before the final write is issued. The emulator waits for a safe
+compact view reopens the panel. The red **Cancel** button drops a queued
+request or stops an active send before the final write is issued. It dims
+when cancellation is unavailable. The emulator waits for a safe
 native return, closes any open file and drains storage. A partial file can
 remain. Once the final write has been issued, final storage, verification and
 any Java installer handoff run to completion. Native phone controls remain

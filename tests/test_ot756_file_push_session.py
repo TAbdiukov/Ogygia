@@ -127,6 +127,23 @@ def test_transfer_owner_retires_only_after_successful_replacement(monkeypatch, t
         assert ui.transfers[-1] is None
 
 
+@pytest.mark.parametrize('heap', ('java', 'openwave'))
+def test_heap_reboot_waits_for_active_transfer(monkeypatch, tmp_path, heap):
+    machine, _, ui, calls, settings = window_fixture(
+        monkeypatch, tmp_path, ['send_file_requested', f'enable_{heap}_heap_requested'])
+    ui.take_file_path = lambda: tmp_path / 'Photo.jpg'
+    backend = SimpleNamespace(busy=True, last_result=None, request=lambda path: None,
+                              progress=dict(stage='sending', active=True),
+                              after_run=lambda result: result, close=lambda: None)
+    monkeypatch.setattr(session, 'NativeFileTransfer', lambda *args, **kwargs: backend)
+
+    adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
+
+    assert adopted is machine and (result, status, report['resets']) == ('window_closed', 0, 0)
+    assert 'Wait for the file transfer to finish before changing a heap setting' in ui.notices
+    assert ui.transfers[-1]['active'] and calls == [('old', 1)] * 2
+
+
 def test_paused_work_budget_refuses_transfer_without_stranding_a_request(monkeypatch, tmp_path):
     machine, _, ui, calls, settings = window_fixture(
         monkeypatch, tmp_path, [None, 'send_file_requested', None])

@@ -117,8 +117,9 @@ fixture's proposed payload `[0x030AEEA4,0x031AEEA4)` also covers the native task
 
 **Emulation → Hacks → Larger Java heap** gives JBlend a **4 MiB launch
 buffer** (`0x400000` bytes), up from the stock 512 KiB. It starts unchecked.
-Change it with the Java application closed, or set it in the Dashboard launch
-settings. The command-line flags are `--large-java-heap` and
+The phone window applies changes live until the first JBlend launch in that
+boot. Later changes reboot the phone. You can also set it in the Dashboard
+launch settings. The command-line flags are `--large-java-heap` and
 `--no-large-java-heap`. The profile field is `large_java_heap`.
 
 | Boundary | Address |
@@ -140,10 +141,11 @@ still follows the native path. Memory imports can copy data within the
 active arena after checking the full extent. JBlend continues to manage object
 allocation, garbage collection and upper reservations.
 
-The setting takes effect on the next Java launch when the native buffer cache
-is idle. Save states record the setting and include the arena bytes when it is
-enabled. Use the matching setting when loading a state. Older states use the
-unchecked setting.
+The emulator records first use when execution enters the original launch
+call at `0x03B077E4`. Closing the application releases the native buffer.
+The first-use record stays set until reboot. Save states record heap use and
+the setting, and include the arena bytes when enabled. Load with the matching
+setting. Older saves without first-use records require a reboot for changes.
 
 With the original Actraiser catalogue selection, a Select contact at Q38573
 led to the virtual allocation at Q38614. The original configuration callback

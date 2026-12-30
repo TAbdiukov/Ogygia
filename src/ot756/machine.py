@@ -114,10 +114,28 @@ class OT756Machine(CoreMachine):
         if self.profile.fast_nor:
             self.flash_execute.set_fast_nor(True)
         self._java_heap_hooks = ()
+        self._openwave_heap_hooks = ()
         if self.profile.large_java_heap:
             java_heap.install(self)
         if self.profile.large_openwave_heap:
             openwave_heap.install(self)
+        self.java_heap_used = self.openwave_heap_used = False
+        self._watch_heap_use(java_heap.LAUNCH_CALL, 'java_heap_used')
+        self._watch_heap_use(openwave_heap.MAIN_INIT, 'openwave_heap_used')
+
+    def _watch_heap_use(self, address, field):
+        def entered(uc, _address, _width, _data):
+            setattr(self, field, True)
+            uc.hook_del(hook)
+
+        hook = self.uc.hook_add(UC_HOOK_CODE, entered, begin=address, end=address)
+
+    def heap_requires_restart(self, name):
+        if name == 'large_java_heap':
+            return self.java_heap_used or java_heap.cached(self) != (0, 0)
+        if name == 'large_openwave_heap':
+            return self.openwave_heap_used or (self.remapped and self.u32(openwave_heap.HEAP) != 0)
+        raise ValueError('Unknown OT756 heap option')
 
     def set_fast_nor(self, enabled):
         """Change future flash polls at a host boundary without resetting the guest."""
@@ -140,6 +158,21 @@ class OT756Machine(CoreMachine):
             java_heap.install(self)
         else:
             java_heap.uninstall(self)
+        self.profile = profile
+
+    def set_large_openwave_heap(self, enabled):
+        """Stage or remove the optional arena before original initialization."""
+        profile = replace(self.profile, large_openwave_heap=enabled)
+        if profile.large_openwave_heap == self.profile.large_openwave_heap:
+            return
+        if self.heap_requires_restart('large_openwave_heap'):
+            raise ValueError('Reboot the phone to change the initialized Openwave heap')
+        if self._frame_poll_run is not None or self.device_transaction is not None:
+            raise ValueError('Change the Openwave heap between native CPU opportunities')
+        if enabled:
+            openwave_heap.install(self)
+        else:
+            openwave_heap.uninstall(self)
         self.profile = profile
 
     def context(self):

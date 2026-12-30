@@ -19,10 +19,11 @@ WALK_HEAD = HEAP + 0x20
 HANDLE_BYTES = 0x7800
 BLOCK_HEADER = 12
 END_TAG = 2
+MAIN_INIT = 0x03ECBAD0
 MAIN_READY, AUX_READY = 0x03ECBB30, 0x03ECBACA
 # Original POP sites, saved LR offsets and their direct BL callers.
 REGISTRATION = {
-    MAIN_READY: (20, 0x03EBBA31, 0x03ECBAD0, 0x74),
+    MAIN_READY: (20, 0x03EBBA31, MAIN_INIT, 0x74),
     AUX_READY: (4, 0x03F03C47, 0x03ECBA90, 0x40),
 }
 
@@ -158,6 +159,14 @@ def install(machine):
             machine.uc.hook_del(hook)
         machine.memory.unmap(BASE)
         raise
+    machine._openwave_heap_hooks = tuple(hooks)
+
+
+def uninstall(machine):
+    machine.memory.unmap(BASE)
+    for hook in machine._openwave_heap_hooks:
+        machine.uc.hook_del(hook)
+    machine._openwave_heap_hooks = ()
 
 
 def extend(machine):

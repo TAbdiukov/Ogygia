@@ -11,10 +11,11 @@ from ot756.profile import load_runtime_profile
 from test_ot756_machine import firmware  # noqa:F401
 
 
-def host_machine(inserted=False, *, fast_nor=None, large_openwave_heap=None):
+def host_machine(inserted=False, *, used_heaps=(), **profile_options):
     keys = SimpleNamespace(set_host_key=lambda *args: None,
                            release_host_contacts=lambda: None)
-    return SimpleNamespace(profile=load_runtime_profile(fast_nor=fast_nor, large_openwave_heap=large_openwave_heap),
+    return SimpleNamespace(profile=load_runtime_profile(**profile_options),
+        heap_requires_restart=lambda name: name in used_heaps,
         sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
         board=SimpleNamespace(keypad=keys, lcd=SimpleNamespace(projection=lambda: {'available': False})),
         trace=lambda *args, **kwargs: None)
@@ -65,18 +66,6 @@ def test_fast_nor_hack_uses_the_shared_menu_and_reflects_the_active_profile(wind
     assert ui.take_action() == 'enable_fast_nor_requested'
 
 
-def test_larger_heap_hack_starts_unchecked_and_requests_a_live_change(window):
-    ui, pg = window, window.pg
-    assert ui.hack_enabled['large_java_heap'] is False
-    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
-    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
-    item = ui.hack_items['large_java_heap']
-    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
-    post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
-    assert ui.restart_requested is None
-    assert ui.take_action() == 'enable_java_heap_requested'
-
-
 def test_document_import_is_available_through_the_chooser_without_a_hack(window):
     ui, pg = window, window.pg
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
@@ -88,19 +77,24 @@ def test_document_import_is_available_through_the_chooser_without_a_hack(window)
     assert '*.xhtml' in dict(ui.spec.file_transfer_types)['HTML documents (beta)']
 
 
-@pytest.mark.parametrize('enabled,action', [
-    (False, 'enable_openwave_heap_requested'), (True, 'disable_openwave_heap_requested')])
-def test_openwave_heap_hack_requests_reboot_and_reflects_current_profile(window, enabled, action):
+@pytest.mark.parametrize('heap', ('java', 'openwave'))
+@pytest.mark.parametrize('enabled', (False, True))
+@pytest.mark.parametrize('used', (False, True))
+def test_heap_hacks_only_request_reboot_after_use(window, heap, enabled, used):
     ui, pg = window, window.pg
-    ui.rebind(host_machine(large_openwave_heap=enabled))
-    assert ui.hack_enabled['large_openwave_heap'] is enabled
+    name = f'large_{heap}_heap'
+    action = f'{"disable" if enabled else "enable"}_{heap}_heap_requested'
+    assert ui.hack_enabled[name] is False
+    ui.rebind(host_machine(used_heaps=(name,) if used else (), **{name: enabled}))
+    assert ui.hack_enabled[name] is enabled
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
-    item = ui.hack_items['large_openwave_heap']
+    item = ui.hack_items[name]
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
-    assert ui.restart_requested == action and ui.take_action() == action
-    assert ui.hack_enabled['large_openwave_heap'] is enabled
+    assert ui.restart_requested == (action if used else None)
+    assert ui.take_action() == action
+    assert ui.hack_enabled[name] is enabled
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])

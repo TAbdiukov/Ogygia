@@ -113,16 +113,20 @@ separate Home route. [Native keypad](native-keypad.md) · [Shutdown evidence](ru
   Use stock timing to load a save state captured with Fast NOR off, including
   states from before the option was introduced.
   [Fast NOR benchmarks](performance.md#home-to-main-menu-latency-and-fast-nor)
-- **Emulation → Hacks → Larger Java heap** starts unchecked. Enable it with
-  Java closed to give the next JBlend launch a 4 MiB buffer. It is also available
+- **Emulation → Hacks → Larger Java heap** starts unchecked. Enable it to
+  give JBlend a 4 MiB launch buffer. The setting changes live until the first
+  JBlend launch and reboots the phone on later changes. It is also available
   in Dashboard launch settings and as `--large-java-heap`.
   [Memory map and validation](memory.md#optional-larger-java-heap)
-- **Emulation → Hacks → Extra Openwave heap** restarts the phone with an
-  extra 1 MiB for Openwave. It starts unchecked and can also be enabled in
-  Dashboard launch settings or with `--extra-openwave-heap`. The native
-  allocator takes ownership when it registers its auxiliary region. This
-  option works alongside Fast NOR and the larger JBlend heap. Use the
-  matching setting to load a save state.
+- **Emulation → Hacks → Extra Openwave heap** adds an extra 1 MiB for
+  Openwave. It changes live until the native browser allocator starts
+  initializing and reboots the phone on later changes. It starts unchecked
+  and can also be enabled in Dashboard launch settings or with
+  `--extra-openwave-heap`. The native allocator takes ownership when it
+  registers its auxiliary region. Finish any active file transfer before
+  changing either heap in the phone window. Use the matching heap settings
+  to load a save state. Older saves require a reboot before a heap change
+  because they lack first-use records.
   [Openwave storage and upload evidence](openwave-stock-heap.md)
 - **Interfacing → Wired AT / UART 0 / UART 1** opens console, command-line
   or TCP endpoints. Endpoints start Off. Wired AT and raw UART 0 share an

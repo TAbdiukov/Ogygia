@@ -44,17 +44,19 @@ browser then sent it and displayed the receiver reply.
 
 ## Enabling the extra heap
 
-Use **Emulation → Hacks → Extra Openwave heap** to apply the setting with a
-phone reboot. The Dashboard launch settings and `--extra-openwave-heap` set it
-before boot. The original auxiliary registration at `0x03ECBA90` links the
-extra extent at its native return. Registering the main heap again retires
-the old extension with its original handle table.
+**Emulation → Hacks → Extra Openwave heap** changes the setting live before
+the native main allocator starts at `0x03ECBAD0`. After that entry point has
+run, changing the setting reboots the phone. The Dashboard launch settings
+and `--extra-openwave-heap` set it before boot. The original auxiliary
+registration at `0x03ECBA90` links the extra extent at its native return.
+Registering the main heap again retires the old extension with its original
+handle table.
 
 The Openwave arena occupies `0x04000000–0x040FFFFF`. The larger JBlend arena
 occupies `0x03400000–0x037FFFFF`. Fast NOR controls completion timing in the
-flash writer. These three options can be used together. Changing the
-Openwave option through the phone window starts a new heap on reboot.
-Save states require a matching Openwave option.
+flash writer. These three options can be used together. Save states require
+a matching Openwave option and record whether initialization has started.
+Older saves require a reboot before changing the option.
 
 ## What the sizes establish
 

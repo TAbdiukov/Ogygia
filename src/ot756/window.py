@@ -49,8 +49,12 @@ KEY_LABELS = {
     'accept': 'Accept', 'deny': 'Deny', 'alternate_phone': 'Call / End (alt)',
 }
 FAST_NOR_ACTIONS = {'enable_fast_nor_requested': True, 'disable_fast_nor_requested': False}
-JAVA_HEAP_ACTIONS = {'enable_java_heap_requested': True, 'disable_java_heap_requested': False}
-OPENWAVE_HEAP_ACTIONS = {'enable_openwave_heap_requested': True, 'disable_openwave_heap_requested': False}
+HEAP_ACTIONS = {
+    'enable_java_heap_requested': ('large_java_heap', True),
+    'disable_java_heap_requested': ('large_java_heap', False),
+    'enable_openwave_heap_requested': ('large_openwave_heap', True),
+    'disable_openwave_heap_requested': ('large_openwave_heap', False),
+}
 DOCUMENT_FILE_PATTERN = ' '.join('*' + suffix.lower() for suffix in DOCUMENT_FORMATS)
 FILE_TYPES = (
     ('Phone files', PHONE_FILE_TYPES[0][1] + ' ' + DOCUMENT_FILE_PATTERN),
@@ -115,7 +119,8 @@ OT756_WINDOW = PhoneWindowSpec(
     hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
                                  'enable_fast_nor_requested', 'disable_fast_nor_requested'),
                   PhoneHackOption('large_java_heap', 'Larger Java heap',
-                                  'enable_java_heap_requested', 'disable_java_heap_requested'),
+                                  'enable_java_heap_requested', 'disable_java_heap_requested',
+                                  requires_restart=True),
                   PhoneHackOption('large_openwave_heap', 'Extra Openwave heap',
                                   'enable_openwave_heap_requested', 'disable_openwave_heap_requested',
                                   requires_restart=True)),
@@ -301,7 +306,7 @@ class OT756Window(SharedPhoneWindow):
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
-            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS or action in OPENWAVE_HEAP_ACTIONS:
+            elif action in FAST_NOR_ACTIONS or action in HEAP_ACTIONS:
                 self._action = action
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]
@@ -318,6 +323,9 @@ class OT756Window(SharedPhoneWindow):
         if action is not None:
             self.restart_requested = None
         return action
+
+    def _hack_requires_restart(self, option):
+        return option.requires_restart and self.machine.heap_requires_restart(option.name)
 
     def release_state_inputs(self):
         if self.text_input is not None:

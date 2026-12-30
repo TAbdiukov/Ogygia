@@ -11,6 +11,8 @@ Changes since [v0.4.0](v0.4.0.md).
   Ogygia prints the saved path. [Crash report guide](../shared/artifacts.md#crash-reports)
 - **Color displays.** The OT-756 and OT-208 launch settings omit LCD palette
   choices. Dashboard preview palettes remain available for monochrome phones.
+- **File uploads.** The **Cancel** button uses the same red as **Reset NVRAM**.
+  It dims when the transfer can no longer be cancelled.
 
 ## LG W5200
 
@@ -33,10 +35,14 @@ Changes since [v0.4.0](v0.4.0.md).
   queue length against a typical 30,000–50,000-quanta range. Reporting continues
   until the queue reaches zero.
   [Boot progress and gauges](../devices/alcatel-ot756/console-progress.md)
-- **Extra Openwave heap.** Add 1 MiB to the browser allocator with
-  **Emulation → Hacks → Extra Openwave heap**, the Dashboard launch settings,
-  or `--extra-openwave-heap`. The in-window toggle restarts the phone to apply
-  the setting. It can be combined with Fast NOR and the larger JBlend heap.
+- **Heap settings.** **Larger Java heap** applies live until the first JBlend
+  launch. **Extra Openwave heap** applies live until the browser allocator
+  starts initialization. After that point, changing the corresponding setting
+  in **Emulation → Hacks** reboots the phone. Finish any active file transfer
+  before changing either setting. **Extra Openwave heap** adds 1 MiB to the
+  browser allocator and can be combined with Fast NOR and the larger JBlend
+  heap. It is also available in Dashboard launch settings and via
+  `--extra-openwave-heap`.
   [Configuration](../devices/alcatel-ot756/README.md#controls-and-host-features)
 - **Upload progress.** Estimated storage percentages use a visible tilde.
   A **Commit** step shows the final storage drain after byte verification.

@@ -23,7 +23,7 @@ def host_machine():
             held.pop(name, None)
     keys = SimpleNamespace(set_host_key=contact,
         release_host_contacts=lambda: held.clear(), _host_contacts=held, contacts=set())
-    return SimpleNamespace(profile=load_runtime_profile(),
+    return SimpleNamespace(profile=load_runtime_profile(), heap_requires_restart=lambda name: False,
         sim_card=SimpleNamespace(inserted=False, operator_name='OT756 Lab'),
         board=SimpleNamespace(keypad=keys, timers=SimpleNamespace(epochs=0, elapsed_ticks=0),
             lcd=SimpleNamespace(projection=lambda: {'available': False})),

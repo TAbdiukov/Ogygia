@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 
 from phoneemu.file_transfer_view import TransferView
+from phoneemu.menu_bar import DESTRUCTIVE_BUTTON_FILL
 from ot756.window import OT756_WINDOW
 from test_ot756_text_host import ui, post, queued  # noqa: F401
 
@@ -162,6 +163,8 @@ def test_dialog_keyboard_controls_consume_keyup_and_text_after_hiding(ui, key_na
 @pytest.mark.parametrize('keyboard', [False, True], ids=['mouse', 'tab-and-enter'])
 def test_cancel_button_routes_one_host_action_and_disabled_cancel_does_nothing(ui, keyboard):
     panel = update(ui, can_cancel=True)
+    sample = panel.cancel_rect.left + 8, panel.cancel_rect.centery
+    assert ui.screen.get_at(sample) == ui.pg.Color(*DESTRUCTIVE_BUTTON_FILL)
     if keyboard:
         for key in (ui.pg.K_TAB, ui.pg.K_RETURN):
             post(ui, ui.pg.KEYDOWN, key=key)
@@ -174,6 +177,7 @@ def test_cancel_button_routes_one_host_action_and_disabled_cancel_does_nothing(u
 
     update(ui, stage='cleanup', cancelling=True, can_cancel=False)
     assert panel.progress.title == 'Cancelling transfer'
+    assert ui.screen.get_at(sample) == ui.pg.Color(86, 53, 59)
     click(ui, panel.cancel_rect.center)
     assert ui.take_action() is None
     update(ui, stage='cancelled', active=False)

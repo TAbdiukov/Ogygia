@@ -41,7 +41,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_startup_settings', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore', '_java_heap_hooks', '_wap_udp'),
+            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_startup_settings', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore', '_java_heap_hooks', '_openwave_heap_hooks', '_wap_udp'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay', '_commit_observer', '_commit_owner')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -3418,6 +3418,9 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
 def prepare_memory(machine, manifest):
     from hashlib import sha256
     from phoneemu.savestates import _json
+    # Archives written before usage tracking cannot prove an unused allocator.
+    # If present, the saved usage flags replace these defaults during hydration.
+    machine.java_heap_used = machine.openwave_heap_used = True
     saved=manifest.get('identity',{}).get('configuration_sha256')
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
@@ -3452,6 +3455,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    if type(machine.java_heap_used) is not bool or type(machine.openwave_heap_used) is not bool:
+        raise ValueError('Invalid OT756 heap usage in save state')
     from .java_heap import validate_cache
     validate_cache(machine)
     from .openwave_heap import validate as validate_openwave_heap

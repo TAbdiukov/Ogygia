@@ -53,6 +53,7 @@ def phone(request, monkeypatch):
         machine = SimpleNamespace(profile=OT756Profile(), board=SimpleNamespace(keypad=keypad,
             lcd=SimpleNamespace(projection=lambda: {'available': False})),
             sim_card=SimpleNamespace(inserted=False, operator_name='Test'),
+            heap_requires_restart=lambda name: False,
             trace=lambda *args, **kwargs: None)
         window = ot756_window.OT756Window(machine, scale=1)
         rebind = lambda: window.rebind(machine)

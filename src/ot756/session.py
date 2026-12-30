@@ -12,7 +12,7 @@ from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
-from .window import FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OPENWAVE_HEAP_ACTIONS, OT756Window, report_error
+from .window import FAST_NOR_ACTIONS, HEAP_ACTIONS, OT756Window, report_error
 from .wap_udp import (LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint,
                       load_gateway_preferences, save_gateway_preferences)
 
@@ -277,7 +277,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     selection = (startup_settings.validate_mode(ui.take_optimization_request())
                                  if action == 'optimization_apply_requested' else None)
                     optimization_restart = startup_settings.restarts_now(selection)
-                    openwave_restart = action in OPENWAVE_HEAP_ACTIONS
+                    heap_change = HEAP_ACTIONS.get(action)
+                    if heap_change is not None and transfer.busy:
+                        raise ValueError('Wait for the file transfer to finish before changing a heap setting')
                     if action == 'export_nvram_requested':
                         from phoneemu.nvram import export_nvram
                         path = export_nvram(machine, ui.take_nvram_path(),
@@ -302,12 +304,14 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         ui.set_hack_enabled('fast_nor', enabled)
                         ui.set_notice('Fast NOR enabled. Flash completes at the first eligible poll.'
                                       if enabled else 'Stock NOR timing restored.')
-                    elif action in JAVA_HEAP_ACTIONS:
-                        enabled = JAVA_HEAP_ACTIONS[action]
-                        machine.set_large_java_heap(enabled)
-                        ui.set_hack_enabled('large_java_heap', enabled)
-                        ui.set_notice('JBlend will use a 4 MiB launch buffer.'
-                                      if enabled else 'JBlend will use its stock 512 KiB launch buffer.')
+                    elif heap_change is not None and not machine.heap_requires_restart(heap_change[0]):
+                        name, enabled = heap_change
+                        change_heap = (machine.set_large_java_heap if name == 'large_java_heap'
+                                       else machine.set_large_openwave_heap)
+                        change_heap(enabled)
+                        ui.set_hack_enabled(name, enabled)
+                        label = 'Larger Java heap' if name == 'large_java_heap' else 'Extra Openwave heap'
+                        ui.set_notice(f'{label} {"enabled" if enabled else "disabled"}.')
                     elif selection is not None and not optimization_restart:
                         if startup_preferences is not None:
                             startup_settings.save_preferences(startup_preferences, selection)
@@ -316,9 +320,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         ui.set_notice('Saved optimization mode for future startups.')
                     elif (action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
                                      'import_nvram_requested', 'delete_nvram_requested')
-                          or optimization_restart or openwave_restart):
+                          or optimization_restart or heap_change is not None):
                         audio_settings = None
-                        if (optimization_restart or openwave_restart) and transfer.busy:
+                        if optimization_restart and transfer.busy:
                             raise ValueError('Wait for the file transfer to finish before rebooting')
                         if optimization_restart:
                             if machine.flash.read_only:
@@ -334,9 +338,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             bundle = read_nvram(machine, path) if path is not None else None
                             replacement = restart_with_nvram(machine, bundle,
                                                             protected_inputs=(*protected_inputs, path))
-                        elif openwave_restart:
-                            profile = replace(machine.profile, large_openwave_heap=OPENWAVE_HEAP_ACTIONS[action])
-                            replacement = machine.reset(profile=profile)
+                        elif heap_change is not None:
+                            name, enabled = heap_change
+                            replacement = machine.reset(profile=replace(machine.profile, **{name: enabled}))
                         elif optimization_restart or action == 'reset_requested':
                             replacement = machine.reset()
                         else:

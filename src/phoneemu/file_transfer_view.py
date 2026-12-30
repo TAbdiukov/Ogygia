@@ -1,6 +1,8 @@
 """Host presentation of explicit transfer facts; no device or transfer control."""
 from dataclasses import dataclass
 
+from .menu_bar import DESTRUCTIVE_BUTTON_FILL
+
 
 STAGES = ('queue', 'waiting', 'sending', 'cleanup', 'verifying', 'finalizing',
           'installing', 'done', 'cancelled', 'error')
@@ -377,13 +379,14 @@ class FileTransferPanel:
         label = 'Hide' if view.active or view.stage == 'installing' else 'Dismiss'
         self._draw_button(window, self.dismiss_rect, label, self.focused and not self.cancel_focused)
         if view.active:
+            cancel_fill = DESTRUCTIVE_BUTTON_FILL if view.can_cancel else (86, 53, 59)
             self._draw_button(window, self.cancel_rect, 'Cancel', self.focused and self.cancel_focused,
-                              enabled=view.can_cancel)
+                              enabled=view.can_cancel, fill=cancel_fill)
 
     @staticmethod
-    def _draw_button(window, rect, label, focused, *, enabled=True):
+    def _draw_button(window, rect, label, focused, *, enabled=True, fill=(57, 79, 94)):
         pg, screen = window.pg, window.screen
-        pg.draw.rect(screen, (57, 79, 94) if enabled else (41, 54, 68), rect, border_radius=6)
+        pg.draw.rect(screen, fill, rect, border_radius=6)
         if focused:
             pg.draw.rect(screen, (150, 199, 204), rect, 1, border_radius=6)
         text = window.small.render(label, True, (241, 248, 250) if enabled else (151, 168, 181))

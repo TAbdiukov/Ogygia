@@ -38,7 +38,10 @@ def test_launch_and_descriptor_parser_have_separate_native_requests(controlled_l
     execute_to(machine, NATIVE_PARSER, java_heap.ALLOCATE)
     assert machine.cpu.reg(0) == 50000
     assert java_heap.cached(machine) == (0, 0)
+    assert not machine.heap_requires_restart('large_java_heap')
     execute_to(machine, NATIVE_LAUNCH, 0x03B077E8 if enabled else java_heap.ALLOCATE)
+    assert machine.heap_requires_restart('large_java_heap')
+    assert not machine.heap_requires_restart('large_openwave_heap')
     if enabled:
         assert java_heap.cached(machine) == (java_heap.BASE, java_heap.SIZE)
         assert (machine.u32(STACK + 0xCC), machine.u32(STACK + 0xD0)) == (
@@ -66,6 +69,7 @@ def test_native_release_and_save_state_keep_arena_ownership(controlled_library, 
         restored.cpu.set_reg(14, 0x03B07785)
         execute_to(restored, 0x03B19554, 0x03B07784)
         assert java_heap.cached(restored) == (0, 0)
+        assert restored.heap_requires_restart('large_java_heap')
         restored.set_large_java_heap(False)
         assert java_heap.REGION not in restored.memory.descriptors
         assert restored.read(ROM_BASE, 4) == rom
