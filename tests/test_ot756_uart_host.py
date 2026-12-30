@@ -21,7 +21,7 @@ from test_ot756_uart import configured, epoch, tx
 def test_model_cli_serial_aliases_use_existing_bounded_endpoint_contract(flag,dest):
     args=cli.build_parser().parse_args([flag]+([] if flag.endswith('ports') else ['uart1']))
     assert getattr(args,dest)==(True if dest=='at_list_channels' else ['uart1'])
-    assert args.sim is False
+    assert args.sim is None
 
 
 def test_raw_metadata_keeps_other_models_at_default_and_does_not_advertise_spi():

@@ -46,6 +46,8 @@ class NoImport:
 
 
 class NoImageImport:
+    active = None
+
     def __init__(self):
         self.calls = []
 
@@ -104,7 +106,5 @@ def test_instruction_irq_precheck_preserves_boundary_history_and_avoids_unused_c
     expected_history = old_history if stops else old_history + [dict(
         address=address, width=width, state='Thumb' if cpsr & 32 else 'ARM')]
     assert list(machine.recent_instructions) == expected_history
-    expected_import_calls = [] if stops else [(address, width)]
-    assert rom.calls == tail.calls == expected_import_calls
-    assert gif.calls == ([] if stops else [address])
+    assert rom.calls == tail.calls == gif.calls == machine.jpeg_library.calls == []
     assert machine.milestones == {}

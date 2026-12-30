@@ -342,8 +342,14 @@ def test_readonly_storage_and_restore_into_nonfresh_phone_are_refused(inputs,tmp
 
 def test_firmware_config_directory_hardlinks_and_repository_are_protected(inputs,tmp_path):
     m=fresh(inputs)
-    for path in (inputs[0]/'ROM',inputs[2],inputs[0]/'new-storage.json',Path(__file__).resolve().parents[1]/'storage.json'):
-        with pytest.raises(ValueError):storage(m,path,inputs)
+    firmware, _, config = inputs
+    repository = Path(__file__).resolve().parents[1]
+    protected_paths = [firmware, config, repository / 'storage.json']
+    if firmware.is_dir():
+        protected_paths.extend([firmware / 'ROM', firmware / 'new-storage.json'])
+    for path in protected_paths:
+        with pytest.raises(ValueError):
+            storage(m, path, inputs)
     protected=tmp_path/'config-copy';protected.write_bytes(b'explicit path fixture')
     alias=tmp_path/'hardlink';os.link(protected,alias)
     with pytest.raises(ValueError,match='aliases'):

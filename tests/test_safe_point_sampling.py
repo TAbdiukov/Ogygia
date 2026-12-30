@@ -73,6 +73,7 @@ def polling_machine():
     machine.at.has_pending_input = False
     machine.network = inactive()
     machine.network.pending = deque()
+    machine._wap_udp = None
 
     # MOVS r0,#1; STRB r0,[r1,#5]; 60 NOPs; MOVS r0,#0;
     # STRB r0,[r1,#5]; 335 NOPs; B start: exactly 400 instructions.

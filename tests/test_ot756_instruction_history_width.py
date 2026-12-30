@@ -46,8 +46,7 @@ def test_history_width_shortcut_uses_live_cpsr_for_four_or_unknown_bytes(width, 
     assert machine.last_instruction == (0x03880000, width)
     assert list(machine.recent_instructions) == initial + [
         dict(address=0x03880000, width=width, state=state)]
-    assert rom.calls == tail.calls == [(0x03880000, width)]
-    assert gif.calls == [0x03880000]
+    assert rom.calls == tail.calls == gif.calls == machine.jpeg_library.calls == []
     assert machine.milestones == {}
 
 

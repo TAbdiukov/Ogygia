@@ -33,6 +33,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
                                       factory_resource_fallback=False, nor_deadline_clock=False)
     machine.timing_mode, machine.host_clock = 'deterministic', None
     machine.at_interfaces = None
+    machine.file_transfer = None
     machine.elapsed_work_pacing = False
     # This isolated arbitration fixture has no firmware/editor. The normal
     # machine now owns a text adapter, disabled here without guest injection.
@@ -43,6 +44,8 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
                                          finish_cpu=lambda: None)
     machine.nor_poll_wait = SimpleNamespace(begin_slice=lambda **kwargs: None,
                                             flush=lambda: None)
+    machine.board_poll = SimpleNamespace(begin_slice=lambda **kwargs: None,
+                                         finish_cpu=lambda: None)
     machine.time = 0
     machine._audio_resume_pending = False
     # This isolated phone has no sounds or host mixer to service. Keep that

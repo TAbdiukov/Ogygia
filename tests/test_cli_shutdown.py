@@ -1,5 +1,6 @@
 """Normal host closure has concise output; failures retain diagnostics and exit codes."""
 import json
+from pathlib import Path
 import sys
 from types import SimpleNamespace
 
@@ -20,6 +21,7 @@ def shutdown_cli(monkeypatch, tmp_path):
         def __init__(self, firmware, config, output, categories, stop_at):
             self.at = SimpleNamespace()
             self.machine = SimpleNamespace(model_id='lg-w5200', at=self.at, display=object(),
+                                           firmware=SimpleNamespace(sha256='fixture'),
                                            run=self.run, pending=None)
             self.trap_reason = None
             self.output = output
@@ -59,7 +61,9 @@ def shutdown_cli(monkeypatch, tmp_path):
             return state.summary
 
     class UI:
-        def __init__(self, display, inputs, *, emulation_config, host_settings=None):
+        def __init__(self, display, inputs, *, emulation_config, host_settings=None,
+                     internet_supported=False):
+            assert not internet_supported
             state.ui = self
 
         def set_savestates(self, store): self.savestates = store
@@ -82,6 +86,14 @@ def shutdown_cli(monkeypatch, tmp_path):
     state.invoke = lambda extra=(): cli.main(['external.bif',
                                      '--output', str(tmp_path / 'captures'), *extra])
     return state
+
+
+def crash_and_summary(output):
+    announcement, summary = output.split('\n', 1)
+    prefix = '[Ogygia] Crash report: '
+    assert announcement.startswith(prefix)
+    crash = json.loads(Path(announcement[len(prefix):]).read_text(encoding='utf-8'))
+    return crash, json.loads(summary)
 
 
 def test_window_close_is_success_with_concise_output_and_cleanup(shutdown_cli, capsys):
@@ -125,7 +137,10 @@ def test_cpu_trap_retains_json_and_failure_status(shutdown_cli, capsys, message)
     assert rig.invoke(('--headless',)) == 1
     output = capsys.readouterr().out
     assert 'Ogygia closed.' not in output
-    assert json.loads(output) == rig.summary
+    crash, summary = crash_and_summary(output)
+    assert crash['machine'] == 'lg-w5200'
+    assert crash['phase'] == 'execution'
+    assert summary == rig.summary
     assert rig.summary['result'] == message
     assert rig.traces == [('cpu', 'trap', {'reason': message})]
     assert rig.events == ['run', ('session_close', message)]
@@ -137,7 +152,9 @@ def test_window_trap_keeps_diagnostic_when_user_closes(shutdown_cli, capsys):
     rig.run_error = Trap(message)
     rig.recovery_actions = ['window_closed']
     assert rig.invoke() == 1
-    assert json.loads(capsys.readouterr().out)['result'] == message
+    crash, summary = crash_and_summary(capsys.readouterr().out)
+    assert crash['machine'] == 'lg-w5200'
+    assert summary['result'] == message
     assert rig.events == ['run', ('show_trap', 'Trap: ' + message), ('capture_trap', message),
                           'wait_for_recovery', ('session_close', message), 'ui_close']
 

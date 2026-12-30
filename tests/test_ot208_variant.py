@@ -209,9 +209,14 @@ def test_real_unlocked_native_bootstrap_and_first_frame():
 def test_real_unlocked_native_user_storage_initialization_then_strict_mode14():
     value = os.environ.get('OT208_UNLOCKED_FIRMWARE')
     if not value:
-        pytest.skip('OT208_UNLOCKED_FIRMWARE external scatter directory is not configured')
-    input_files = {name: hashlib.sha256((Path(value) / name).read_bytes()).hexdigest()
-                   for name, _, _, _ in variant.SECTIONS}
+        pytest.skip('OT208_UNLOCKED_FIRMWARE external package is not configured')
+    source = Path(value)
+    if source.is_dir() or source.name == 'ROM':
+        directory = source if source.is_dir() else source.parent
+        inputs = [directory / name for name, _, _, _ in variant.SECTIONS]
+    else:
+        inputs = [source]
+    input_hashes = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     machine = OT208Machine(value, OT208Profile(variant='alnl1-unlocked', ram_size=0xA000))
     with pytest.raises(Trap, match='essential enabled cipher output; algorithm UNKNOWN'):
         machine.run(1000)
@@ -220,8 +225,7 @@ def test_real_unlocked_native_user_storage_initialization_then_strict_mode14():
     assert machine.security.control == 0xC0E
     assert machine.security.source_writes == 1 and machine.security.output_reads == 0
     assert machine.display.frame_count == 1 and machine.native_key_event_count == 0
-    assert {name: hashlib.sha256((Path(value) / name).read_bytes()).hexdigest()
-            for name in input_files} == input_files
+    assert {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs} == input_hashes
 
 
 def test_copied_flash_route_requires_live_code_and_preserves_the_retained_word():

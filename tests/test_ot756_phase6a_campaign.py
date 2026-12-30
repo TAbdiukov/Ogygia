@@ -111,15 +111,14 @@ def test_observer_reads_acceptance_at_the_original_low_stack_return(campaign, va
 
 
 @pytest.mark.parametrize("return_value", [0, 1])
-def test_negative_close_requires_one_and_rejected_paths_to_be_clear(campaign, return_value, monkeypatch):
+def test_negative_close_requires_one_and_rejected_paths_to_be_clear(campaign, return_value):
     payload = b"archive"
     case = campaign.BY_ID["C4a"]
-    monkeypatch.setattr(campaign, "case_payload", lambda *args, **kwargs: payload)
     details = dict(checks=["0x03B4DA72"], cleanup_file_ids=[0x80000677], acceptance_byte=0,
                    contended=[], fallback=None)
     receiver = SimpleNamespace(
         case=case, mode="CACHED", smoke=False, duplicate=None, details=details,
-        args=SimpleNamespace(recovery=None), m=SimpleNamespace(firmware=SimpleNamespace(data=b"")),
+        args=SimpleNamespace(recovery=None), source_payload=lambda: payload,
         send=lambda data: dict(open_status=0x20, completion_status=0x4F, completion_return=return_value),
         lookup=lambda label, path: None, mark=lambda label: None,
         state={"native_events": [dict(event="close_validator", operand=5, file_id=0x80000677)]},
@@ -186,7 +185,8 @@ def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monke
         copied.append(path)
         path.write_bytes(b"finished")
 
-    monkeypatch.setattr(campaign, "case_payload", lambda *args, **kwargs: payload)
+    duplicate_payload = b"different archive"
+    monkeypatch.setattr(campaign, "case_payload", lambda *args, duplicate: duplicate_payload)
     monkeypatch.setattr(campaign, "committed_files", lambda *args, **kwargs: ("nor", {case.destination: {"file": record}}))
     monkeypatch.setattr(campaign, "NorFlash", lambda data, path, read_only: SimpleNamespace(path=path))
     monkeypatch.setattr(campaign, "save_state", save)
@@ -206,7 +206,8 @@ def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monke
         case=case, mode="DURABLE", smoke=False, duplicate=file_id if duplicate else None,
         details=details, args=SimpleNamespace(recovery=None if duplicate else {"revision": "old"},
                                               out=tmp_path, duplicate_record=upstream),
-        m=machine, send=lambda data: result, read_through_eof=lambda *args: (file_id, sha256(payload).hexdigest()),
+        m=machine, source_payload=lambda: payload, send=lambda data: result,
+        read_through_eof=lambda *args: (file_id, sha256(payload).hexdigest()),
         lookup=lambda label, path: None, drain_and_mark=lambda: None, drain=lambda label: None,
         state=dict(native_events=events, original_directory=0, original={}),
         visits={"java_archive": 0, "java_notification": 0},
@@ -216,6 +217,7 @@ def test_handoff_publishes_only_a_passing_durable_case(campaign, tmp_path, monke
     assert (tmp_path / "finished.ppst").is_file() == (not changed_record)
     assert bool(copied) == (not changed_record)
     assert details["cold_reload_equal"] is True
+    assert details["wire_sha256"] == sha256(duplicate_payload if duplicate else payload).hexdigest()
     if not duplicate:
         assert details["inferred_acceptance_byte"] == 1 and "acceptance_byte" not in details
 
