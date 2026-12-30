@@ -16,8 +16,10 @@ Changes since [v0.4.0](v0.4.0.md).
 - **WAP gateway picker.** The Dashboard and phone window group gateways under
   **Loopback**, **15pmm01.com**, and **Custom**. The bundled directory works
   offline. The picker refreshes it after 30 days or on request and retains
-  the previous entries if the refresh fails. The `wap.open.id.au` preset is
-  marked invite-only. [WAP settings](../shared/shared-host-window.md#menu-bar)
+  the previous entries if the refresh fails. Descriptions appear on their
+  own line, and the **Refresh** button includes a circular-arrow icon.
+  The invite-only `wap.open.id.au` preset identifies Tim Abdiukov's gateway.
+  [WAP settings](../shared/shared-host-window.md#menu-bar)
 
 ## LG W5200
 

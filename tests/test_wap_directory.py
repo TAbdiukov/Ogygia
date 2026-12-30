@@ -1,6 +1,7 @@
 """Provider HTML, refresh timing and retention of the last valid directory."""
 
 from dataclasses import replace
+import json
 
 import pytest
 
@@ -20,8 +21,8 @@ TABLE = '''
 
 def test_extracts_only_the_wap_gateway_table():
     entry, = wap_directory.parse_gateway_table(TABLE)
-    assert (entry.address, entry.service, entry.detail) == ('8.8.8.8:9201', 'Example Lite',
-                                                          'WML phones · Text & links')
+    assert (entry.address, entry.service, entry.qualifier, entry.description) == (
+        '8.8.8.8:9201', 'Example Lite', 'WML phones', 'Text & links')
 
 
 @pytest.mark.parametrize('old,new', [('WAP</span> Gateway', 'Different</span> Section'),
@@ -71,6 +72,20 @@ def test_uses_bundled_and_saved_rows_until_the_thirtieth_day(tmp_path, immediate
     assert reopened.poll() and len(fetched) == 2
 
 
+def test_legacy_cache_separates_descriptions_without_refreshing(tmp_path):
+    path = tmp_path / 'directory.json'
+    stamp = wap_directory._BUNDLED_AT
+    path.write_text(json.dumps(dict(fetched_at=stamp, gateways=[
+        dict(host='8.8.8.8', port=9201, service='Example Lite', detail='WML phones · Text & links'),
+        dict(host='1.1.1.1', port=9201, service='Example HTML', detail='Classic gateway'),
+    ])), encoding='utf-8')
+    directory = wap_directory.GatewayDirectory(path, clock=lambda: stamp)
+    directory.open()
+    assert not directory.refreshing
+    assert [(entry.qualifier, entry.description) for entry in directory.entries] == [
+        ('WML phones', 'Text & links'), ('', 'Classic gateway')]
+
+
 @pytest.mark.parametrize('broken,notice', [(b'<h2>Maintenance</h2>', 'Invalid WAP gateway table'),
                                           (OSError('timeout'), 'Could not fetch')])
 def test_failed_refresh_preserves_valid_disk_cache(tmp_path, immediate_worker, broken, notice):
@@ -113,7 +128,10 @@ def test_popup_refresh_is_keyboard_accessible_and_keeps_selection_unapplied(tmp_
     assert combo.rows['refresh'].colliderect(combo.viewport)
     combo.key(pg.K_RETURN, 0, apply)
     assert combo.poll() and not selected and combo.selected == 'refresh'
-    assert '8.8.8.8:9201' in combo.choices
+    assert combo.choices['8.8.8.8:9201'].notes == ('WML phones', 'Text & links')
+    invite = combo.choices['wap.open.id.au:9201']
+    assert 'invite-only' in invite.title and invite.notes == ("Tim Abdiukov's gateway",)
+    assert combo.rows['8.8.8.8:9201'].height > combo.rows['wap.open.id.au:9201'].height
     combo.key(pg.K_DOWN, 0, apply)
     combo.key(pg.K_RETURN, 0, apply)
     assert selected == [('8.8.8.8:9201', True)] and combo.selected is None

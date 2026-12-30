@@ -28,7 +28,8 @@ class GatewayPreset:
     host: str
     port: int
     service: str
-    detail: str
+    qualifier: str
+    description: str
 
     @property
     def address(self):
@@ -38,9 +39,10 @@ class GatewayPreset:
 # Snapshot of https://15pmm01.com/wap/en/ with concise descriptions for offline use.
 _BUNDLED_AT = int(datetime(2026, 12, 30, tzinfo=timezone.utc).timestamp())
 _BUNDLED = (
-    GatewayPreset('176.103.221.33', 9201, 'WAP Gateway', 'HTML phones'),
-    GatewayPreset('91.216.248.124', 9201, 'WAP Lite Gateway', 'WML phones · text only'),
-    GatewayPreset('62.84.172.85', 9201, 'WAP Extra Lite Gateway', 'Low-memory WML phones · text only'),
+    GatewayPreset('176.103.221.33', 9201, 'WAP Gateway', 'HTML phones', 'Classic WAP gateway'),
+    GatewayPreset('91.216.248.124', 9201, 'WAP Lite Gateway', 'WML phones', 'Text only'),
+    GatewayPreset('62.84.172.85', 9201, 'WAP Extra Lite Gateway', 'Very old WML phones',
+                  'Text only for phones with very little memory'),
 )
 
 
@@ -91,14 +93,22 @@ class _GatewayTable(HTMLParser):
             self.heading.append(data)
 
 
-def _preset(host, port, service, detail):
+def _preset(host, port, service, qualifier='', description='', *, detail=None):
+    if detail is not None:
+        # Older caches placed the service qualifier and description in one field.
+        if not isinstance(detail, str):
+            raise ValueError('Invalid cached WAP gateway detail')
+        qualifier, separator, description = detail.partition(' · ')
+        if not separator:
+            qualifier, description = '', qualifier
     address = ip_address(host)
     if (not address.is_global or address.is_multicast or '%' in host
             or type(port) is not int or not 1 <= port <= 65535
             or not isinstance(service, str) or not 1 <= len(service) <= 100 or not service.isprintable()
-            or not isinstance(detail, str) or len(detail) > 240 or detail and not detail.isprintable()):
+            or any(not isinstance(text, str) or len(text) > 240 or text and not text.isprintable()
+                   for text in (qualifier, description))):
         raise ValueError('Invalid WAP gateway entry')
-    return GatewayPreset(str(address), port, service, detail)
+    return GatewayPreset(str(address), port, service, qualifier, description)
 
 
 def _check_entries(entries):
@@ -127,8 +137,10 @@ def parse_gateway_table(markup):
             raise ValueError('Invalid WAP gateway port')
         title, _, qualifier = fields['service'].partition('\n')
         service = ' '.join(title.split())
-        detail = ' · '.join(' '.join(part.split()) for part in (qualifier, fields['description']) if part.strip())
-        entries.append(_preset(fields['ip'], int(port), service, detail[:240].rstrip()))
+        qualifier = ' '.join(qualifier.split())
+        description = ' '.join(fields['description'].split())
+        entries.append(_preset(fields['ip'], int(port), service, qualifier[:240].rstrip(),
+                               description[:240].rstrip()))
     return _check_entries(tuple(entries))
 
 

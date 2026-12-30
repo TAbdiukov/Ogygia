@@ -1,17 +1,28 @@
 """Editable WAP gateway presets shared by the phone and dashboard editors."""
 
+from dataclasses import dataclass
+from math import pi
+
 from .host_font import wrap_lines
 from .info_dialog import fit_text
 from .menu_bar import ACCENT, BORDER, MENU_FOCUS, MUTED, TEXT, draw_popup, draw_row
 from .wap_directory import DIRECTORY_HOST, GatewayDirectory
-from .wap_gateway import DEFAULT_GATEWAY, OPEN_ID_GATEWAY, OPEN_ID_GATEWAY_LABEL
+from .wap_gateway import (DEFAULT_GATEWAY, OPEN_ID_GATEWAY, OPEN_ID_GATEWAY_DESCRIPTION,
+                          OPEN_ID_GATEWAY_LABEL)
 
 
 _REFRESH = 'refresh'
 _HEADER_HEIGHT = 26
 _SINGLE_LINE = 28
-_TWO_LINES = 40
+_LINE_PITCH = 16
 _FOOTER_HEIGHT = 36
+
+
+@dataclass(frozen=True)
+class _GatewayChoice:
+    title: str
+    allow_nonloopback: bool | None
+    notes: tuple[str, ...] = ()
 
 
 class GatewayCombo:
@@ -34,15 +45,21 @@ class GatewayCombo:
 
     def _layout_popup(self):
         field, bounds = self.field, self.bounds
+        public_gateways = {
+            preset.address: _GatewayChoice(preset.service, True,
+                                           tuple(filter(None, (preset.qualifier, preset.description))))
+            for preset in self.directory.entries
+        }
         sections = (
-            ('Loopback', {DEFAULT_GATEWAY: ('Local gateway', '', False)}),
-            (DIRECTORY_HOST, {preset.address: (preset.service, preset.detail, True)
-                              for preset in self.directory.entries}),
-            ('Custom', {OPEN_ID_GATEWAY: (OPEN_ID_GATEWAY_LABEL, '', True),
-                        '': ('Enter a custom gateway…', '', None)}),
+            ('Loopback', {DEFAULT_GATEWAY: _GatewayChoice('Local gateway', False)}),
+            (DIRECTORY_HOST, public_gateways),
+            ('Custom', {OPEN_ID_GATEWAY: _GatewayChoice(OPEN_ID_GATEWAY_LABEL, True,
+                                                       (OPEN_ID_GATEWAY_DESCRIPTION,)),
+                        '': _GatewayChoice('Enter a custom gateway…', None)}),
         )
         self.choices = {key: choice for _, section in sections for key, choice in section.items()}
-        row_heights = {key: _TWO_LINES if choice[1] else _SINGLE_LINE for key, choice in self.choices.items()}
+        row_heights = {key: _SINGLE_LINE + _LINE_PITCH * len(choice.notes)
+                       for key, choice in self.choices.items()}
         content_height = len(sections) * _HEADER_HEIGHT + sum(row_heights.values())
         width = min(455, bounds.width - 12)
         height = min(content_height + _FOOTER_HEIGHT + 10, bounds.height - 12)
@@ -83,7 +100,7 @@ class GatewayCombo:
             self.selected = key
             self.directory.refresh()
         else:
-            allow = self.choices[key][2]
+            allow = self.choices[key].allow_nonloopback
             self.close()
             apply(key, allow)
 
@@ -173,25 +190,34 @@ class GatewayCombo:
             text = font.render(title, True, ACCENT)
             screen.blit(text, text.get_rect(midleft=(header.left + 8, header.centery)))
         refresh = self.rows[_REFRESH]
+        refreshing = self.directory.refreshing
         pg.draw.rect(screen, BORDER, refresh, 1, border_radius=4)
-        draw_row(pg, screen, font, refresh, 'Refresh', focused=self.selected == _REFRESH,
-                 enabled=not self.directory.refreshing)
-        for key, (title, detail, _) in self.choices.items():
+        draw_row(pg, screen, font, refresh, 'Refresh', focused=self.selected == _REFRESH, enabled=not refreshing)
+        # Draw the two arrows so the control works with the bundled SDL font.
+        x, y = refresh.right - 13, refresh.centery
+        color = MUTED if refreshing else TEXT
+        arc = pg.Rect(x - 6, y - 6, 12, 12)
+        pg.draw.arc(screen, color, arc, pi / 6, 5 * pi / 6, 1)
+        pg.draw.arc(screen, color, arc, 7 * pi / 6, 11 * pi / 6, 1)
+        pg.draw.polygon(screen, color, ((x + 6, y), (x + 2, y - 3), (x + 6, y - 4)))
+        pg.draw.polygon(screen, color, ((x - 6, y), (x - 2, y + 3), (x - 6, y + 4)))
+        for key, choice in self.choices.items():
             row = self.rows[key]
             if not row.colliderect(self.viewport):
                 continue
             if not key:
-                draw_row(pg, screen, font, row, title, focused=key == self.selected)
+                draw_row(pg, screen, font, row, choice.title, focused=key == self.selected)
                 continue
             if key == self.selected:
                 pg.draw.rect(screen, MENU_FOCUS, row, border_radius=4)
             address = fit_text(font, key, row.width // 2, MUTED)
-            headline = fit_text(font, title, row.width - address.get_width() - 28, TEXT)
-            y = row.top + 11 if detail else row.centery
+            headline = fit_text(font, choice.title, row.width - address.get_width() - 28, TEXT)
+            y = row.top + _SINGLE_LINE // 2
             screen.blit(headline, headline.get_rect(midleft=(row.left + 8, y)))
             screen.blit(address, address.get_rect(midright=(row.right - 8, y)))
-            if detail:
-                screen.blit(fit_text(font, detail, row.width - 16, MUTED), (row.left + 8, row.top + 20))
+            for i, note in enumerate(choice.notes, 1):
+                text = fit_text(font, note, row.width - 16, MUTED)
+                screen.blit(text, text.get_rect(midleft=(row.left + 8, y + i * _LINE_PITCH)))
         screen.set_clip(clip)
         if self.max_offset:
             height = self.viewport.height * self.viewport.height // (self.viewport.height + self.max_offset)

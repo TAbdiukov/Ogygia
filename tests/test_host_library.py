@@ -372,7 +372,7 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=combo.arrow.center))
         key(sdl.K_END)
         key(sdl.K_UP)
-        assert 'invite-only' in combo.choices[combo.selected][0]
+        assert 'invite-only' in combo.choices[combo.selected].title
         key(sdl.K_RETURN)
         values = window.editing_launch[2]
         assert (values['wap-gateway'], values['allow-nonloopback']) == ('wap.open.id.au:9201', True)
