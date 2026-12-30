@@ -10,10 +10,10 @@ post-reboot guest filesystem to the local WAP receiver and display the reply.
 | U4-1. Prepare a native WAP session | Native Connect reaches WSP state 2, the receiver records the negotiated SDUs, a native GET completes, and the browser paints the local F2 form. | Confirmed with both heap settings. |
 | U4-2. Deliver the small POST after a deliberate pause | Restore the saved guest and receiver together at the POST handoff. The received entity and attachment match the expected bytes, and Openwave paints the receiver's exact reply. | Confirmed with both heap settings. The entity was 828 bytes, including a 783-byte XHTML attachment. |
 | Full. Deliver the installed JAR | Observe the native POST. Its received length and SHA-256 must match the staged entity. The attachment SHA-256 must match the archive reconstructed from committed guest NOR and the supplied host JAR. The native browser must paint the exact receiver reply. | Confirmed with the opt-in 1 MiB Openwave arena. With the stock heap, multipart allocation stopped this case before POST handoff. |
+| Stock capacity | Explain the native allocation failure and establish the largest repeatable upload for the fixed U4 setup with the stock heap. | Failure explained. This serializer and envelope give an optimistic ceiling of 291,792 attachment bytes. The largest working size from slot 3 awaits a controlled size sweep. [Heap evidence and sweep criteria](openwave-stock-heap.md#evidence-and-remaining-measurement) |
 
-The maximum attachment size with the stock heap remains unknown. Physical
-handset delivery, forwarding through an HTTP gateway, and resume during a
-segmented full POST require separate evidence. [Delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery) ·
+Physical handset delivery, forwarding through an HTTP gateway, and resume
+during a segmented full POST require separate evidence. [Delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery) ·
 [Run ledger](speed-ledger.md#u4-slot-3-native-runs)
 
 ## Start and resume
@@ -133,14 +133,12 @@ specification section is **Unknown**. **Inferred.** At a uniform 1,401-byte
 payload, expect 221 segments. With U3's separate prefix and alternating
 1,401/1,401/1,313-byte payload pattern, expect approximately 227.
 
-**Confirmed.** The stock-heap full stage loaded the exact 308,970-byte JAR into the
-browser heap. The serializer's separate 309,037-byte allocation failed
-before the WSP handoff. Its allocator needed a 309,052-byte block after
-rounding and headers. The stopped state had a 193,260-byte largest free
-block. The heap regions were 614,400 and 262,144 bytes.
-**Inferred.** Each of the two live buffers exceeds the smaller region,
-and together they exceed the larger region. Increasing Server SDU Size
-cannot change this staging result. [Native failure evidence](speed-ledger.md#u4-small-delivery-and-full-allocation-failure)
+**Confirmed.** The stock heap held the source JAR while the serializer
+requested a separate 309,052-byte block for the multipart body. The largest
+free block was 193,260 bytes. Even with all its block space free, the stock
+main region could not hold both buffers, and neither fits in the auxiliary
+region. The negotiated Server SDU only applies once staging has succeeded.
+[Allocator evidence and bounds](openwave-stock-heap.md#what-the-sizes-establish)
 
 ## Stages and timeouts
 

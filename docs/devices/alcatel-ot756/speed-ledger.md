@@ -1190,3 +1190,8 @@ compared the entity byte for byte with native staging, and verified the
 attachment digest and the small guest/transport pair hashes. The campaign
 tests passed all 49 cases without executing guest firmware during this
 documentation review. [Delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery)
+
+The follow-up heap audit identified the adjacent live source block, measured
+free space by region, and derived the optimistic 291,792-byte attachment
+bound for this multipart layout. A slot 3 stock size sweep remains open.
+[Stock heap research record](openwave-stock-heap.md)

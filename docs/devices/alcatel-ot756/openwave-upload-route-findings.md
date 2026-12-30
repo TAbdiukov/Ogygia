@@ -151,6 +151,10 @@ The check at `0x03F1B270` counts the entity and WSP prefix together.
 | **Confirmed, session sizing.** U2 sent its 828-byte entity in one Invoke. U3 sent a 109,141-byte WSP request over SAR. | | |
 | | | **Unknown.** Maximum body the browser can stage and deliver, behavior with a lower negotiated peer limit, and full per-call native refill offsets and returns. The positive-count refill preserves full offsets, and the zero-count append branch can narrow them at `0x03F15E1A`. |
 
+The stock allocator analysis gives an optimistic 291,792-byte attachment
+ceiling for the U4 serializer and envelope. The largest upload that works
+from the fixed U4 seed is still unmeasured. [Stock heap research record](openwave-stock-heap.md)
+
 ## 6. Practical recipe
 
 1. **Inferred on a handset.** Use a named OBEX PUT over the handset's IrDA
