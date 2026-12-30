@@ -165,6 +165,8 @@ class LGW5200Machine(CoreMachine):
                 self.write(address,(0x110).to_bytes(size,"little"))
                 self.trace("mmio","synthetic_shared_completion",address=address,width=size,value=0x110,confidence="CONFIRMED predicate; emulator completion policy",**self.context())
             elif self.shared_reads==10 and not self.config["mmio"]["shared_handshake"]:
+                self.trace("poll", "shared_handshake_stall", address=address, width=size,
+                           iterations=self.shared_reads, **self.context())
                 raise Trap("Shared handshake poll: expected 0x110 at 0x40000C48")
     def context(self):
         return {"task":self.kernel.current_id() if self.kernel else (self.native.current_id() if self.native else "bootstrap"),"pc":self.cpu.reg(15)}

@@ -49,7 +49,8 @@ def launch(monkeypatch, tmp_path):
     def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None,
                interface_requests=(), startup_preferences=None, startup_mode=startup_settings.DEFAULT_MODE,
                document_import=False, wap_gateway=None, allow_nonloopback_wap=False,
-               wap_gateway_preferences=None, enable_internet=False, report_boot_progress=True):
+               wap_gateway_preferences=None, enable_internet=False, report_boot_progress=True,
+               report_crash=None):
         assert wap_gateway_preferences == record.gateway_preferences
         assert wap_gateway_preferences in protected_inputs
         record.window_budgets.append(max_quanta)

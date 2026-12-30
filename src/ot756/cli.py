@@ -11,7 +11,7 @@ from . import wap_udp
 
 from phoneemu import APP_NAME
 from phoneemu.artifacts import device_artifact_root
-from phoneemu.crash_report import save_crash_report
+from phoneemu.crash_report import crash_reporter
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace, is_console_milestone
 from . import boot_progress, java_exceptions, startup_settings
@@ -142,6 +142,7 @@ def validate_paths(firmware, output, nvram, config=None, host_config=None, *, ca
 def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     parser = build_parser()
     args = parser.parse_args(argv)
+    report_crash = crash_reporter('alcatel-ot756', args)
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
     machine = trace = observer = interfaces = adapter = None
@@ -257,7 +258,7 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                     document_import=args.experimental_document_import,
                     wap_gateway=args.wap_udp_adapter, allow_nonloopback_wap=args.allow_nonloopback,
                     wap_gateway_preferences=gateway_preferences, enable_internet=args.enable_internet,
-                    report_boot_progress=report_boot_progress)
+                    report_boot_progress=report_boot_progress, report_crash=report_crash)
             else:
                 interfaces.start_requests(requests)
                 result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)
@@ -265,13 +266,13 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
         except (Trap, ValueError, OSError) as error:
-            save_crash_report('alcatel-ot756', error, machine=machine, trace=trace)
+            report_crash(error, machine=machine, trace=trace)
             result, status = str(error), 1
             trace('cpu', 'trap', reason=result)
         except Exception as error:
             if observer is None:
                 raise
-            save_crash_report('alcatel-ot756', error, machine=machine, trace=trace)
+            report_crash(error, machine=machine, trace=trace)
             observer.error('Unexpected validation/execution exception',
                            error_type=type(error).__name__, detail=str(error))
             result, status = 'unexpected validation/execution error: '+type(error).__name__+': '+str(error), 1
@@ -382,13 +383,11 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             launch_after_phone(host_window.get('open_firmware_path'), host_window.get('dashboard_requested'))
         return status
     except (ValueError, OSError, Trap) as error:
-        save_crash_report('alcatel-ot756', error, machine=machine, firmware=args.firmware,
-                          trace=trace, phase=phase)
+        report_crash(error, machine=machine, trace=trace, phase=phase)
         print(f'[{APP_NAME}] ' + str(error), flush=True)
         return 1
     except Exception as error:
-        save_crash_report('alcatel-ot756', error, machine=machine, firmware=args.firmware,
-                          trace=trace, phase=phase)
+        report_crash(error, machine=machine, trace=trace, phase=phase)
         raise
     finally:
         if adapter is not None:

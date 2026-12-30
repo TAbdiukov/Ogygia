@@ -120,6 +120,8 @@ if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
 & $taskPython -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskPackage = Join-Path $taskStageDist "ogygia-$Mode"
+& $taskPython src/phoneemu/build_identity.py $taskPackage
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"))) {
     throw "Generated package is missing the selected native hook library"
 }

@@ -46,7 +46,7 @@ See [OT-208 storage](../devices/alcatel-ot208/persistent-storage.md).
 
 ## Crash reports
 
-All four machines write a single, indented UTF-8 JSON file when emulation
+All four machines write a single, tab-indented UTF-8 JSON file when emulation
 stops with an error, including a diagnostic stop that leaves the window open.
 Reports go in `crashreports/` beside the packaged executable or in the working
 directory for source runs. If that directory is unwritable, Ogygia tries its
@@ -55,14 +55,17 @@ prints the report's filename and location. A new failure after a reboot or
 state load gets its own file.
 
 Each report identifies the machine, firmware filename and SHA-256 when loaded,
-Ogygia version, host platform and failure phase. It records the error and
-available stack frames, named ARM registers, milestones, counters and bounded
-recent execution context. MMIO context records numeric addresses and access
-widths when available. The file opens as plain text and is ready to share
-without extracting an archive.
+Ogygia version, host platform and failure phase. It includes the source revision
+when available and the launcher SHA-256 for packaged builds. It records the
+error and its causes, module and line information, selected launch and effective
+runtime settings, named ARM registers, milestones, counters and bounded recent
+execution context. MMIO context retains numeric addresses, access widths and
+native context when available. Tabs and compact separators keep formatting
+overhead small. The file opens directly as plain text.
 
 Review the JSON before sending it to the developer and describe the steps
-that led to the error. Error messages can mention local paths. Reports contain
+that led to the error, including whether you loaded a save state or reused
+phone storage. Error messages can mention local paths. Reports contain
 diagnostic metadata and bounded context. Firmware, storage, save states, raw
 memory dumps and full traces stay in their own locations. Normal shutdowns,
 work budget stops, requested milestones and Ctrl+C do not generate crash

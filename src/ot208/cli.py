@@ -1,5 +1,6 @@
 """Diagnostic runner; authentic display/input are accepted only from firmware."""
 import argparse
+from collections import deque
 from contextlib import ExitStack
 from copy import deepcopy
 from dataclasses import replace
@@ -13,7 +14,7 @@ import time
 from phoneemu import APP_NAME
 from phoneemu import startup_settings as startup_prefs
 from phoneemu.artifacts import user_data_root
-from phoneemu.crash_report import save_crash_report
+from phoneemu.crash_report import crash_reporter, save_crash_report
 from phoneemu.display_transitions import DisplayTransitions
 from phoneemu.errors import SaveStateIdentityError, Trap
 from phoneemu.device_definition import definition_directory, load_host_settings
@@ -239,6 +240,7 @@ def _main(argv=None, *, retain_machine=None):
         raise ValueError('retain_machine must be a callable development observer')
     parser = build_parser()
     args = parser.parse_args(argv)
+    report_crash = crash_reporter('alcatel-ot208', args)
     if args.play_midi is not None:
         from .host_midi import play_midi
         try:
@@ -256,6 +258,7 @@ def _main(argv=None, *, retain_machine=None):
     if args.capture_limit < 0:
         parser.error('--capture-limit must be nonnegative')
     machine = None
+    trace = None
     window = None
     storage = None
     interfaces = None
@@ -331,7 +334,11 @@ def _main(argv=None, *, retain_machine=None):
         categories = set(args.trace.split(','))
         display = DisplayTransitions('OT208', display_view)
         with (args.output / 'trace.jsonl').open('w', encoding='utf8') as stream:
+            recent = deque(maxlen=32)
+
             def trace(category, event, **fields):
+                if category in ('boot', 'assertion', 'poll', 'cpu', 'irq', 'host'):
+                    recent.append(dict(category=category, event=event, **fields))
                 if category == 'lcd' and event == 'native_frame':
                     display.observe(machine, fields['canvas_sha256'])
                 if not stream.closed and (category in categories or 'all' in categories):
@@ -343,6 +350,7 @@ def _main(argv=None, *, retain_machine=None):
                         event != 'native_key_callback_table' or fields.get('passed') is not True
                     ):
                         print_trace_event(category, event, fields)
+            trace.recent = recent
             machine = OT208Machine(args.firmware, profile, trace=trace,
                                    stop_at='first_native_frame' if frame_stop else None)
             if getattr(machine, 'variant_metadata', None) is not None:
@@ -417,7 +425,7 @@ def _main(argv=None, *, retain_machine=None):
                 except (ValueError, OSError, Trap) as error:
                     storage_error = str(error)
                     if storage_error != previous_error:
-                        save_crash_report('alcatel-ot208', error, machine=machine, phase='storage')
+                        report_crash(error, machine=machine, phase='storage')
                 last_storage_flush = time.monotonic()
                 if diagnostic is not None:
                     diagnostic['persistent_storage'] = storage.snapshot()
@@ -758,7 +766,7 @@ def _main(argv=None, *, retain_machine=None):
                     diagnostic = machine.diagnostic(result)
                     code = 2 if result == 'budget_exhausted' else 0
                 except Trap as error:
-                    save_crash_report('alcatel-ot208', error, machine=machine)
+                    report_crash(error, machine=machine)
                     diagnostic = machine.diagnostic('diagnostic_stop', str(error))
                     code = 1
                 finally:
@@ -807,11 +815,11 @@ def _main(argv=None, *, retain_machine=None):
                 launch_dashboard()
             return code
     except (ValueError, OSError) as error:
-        save_crash_report('alcatel-ot208', error, machine=machine, firmware=args.firmware, phase=phase)
+        report_crash(error, machine=machine, trace=trace, phase=phase)
         print(f'OT-208: {error}', file=sys.stderr)
         return 1
     except Exception as error:
-        save_crash_report('alcatel-ot208', error, machine=machine, firmware=args.firmware, phase=phase)
+        report_crash(error, machine=machine, trace=trace, phase=phase)
         raise
     finally:
         with ExitStack() as cleanup:

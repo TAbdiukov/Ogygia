@@ -2,6 +2,14 @@
 
 Changes since [v0.4.0](v0.4.0.md).
 
+## Shared
+
+- **One-file crash reports.** All four machines write a compact, tab-indented
+  JSON report in `crashreports/` when emulation stops with an error. Reports
+  include the build and firmware identity, the error and its causes, the
+  active settings and CPU registers, and recent execution and bus activity.
+  Ogygia prints the saved path. [Crash report guide](../shared/artifacts.md#crash-reports)
+
 ## LG W5200
 
 - **Faster gameplay.** Native code-hook dispatch and cheaper repeated LCD

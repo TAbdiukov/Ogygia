@@ -129,6 +129,8 @@ try {
         & $taskPython -m PyInstaller @taskOptions (Join-Path $taskRoot "scripts/run_ot208.py") *> $taskBuildLog
         if ($LASTEXITCODE) { throw "OT-208 $taskMode packaging failed; inspect $taskBuildLog" }
         $taskPackage = Join-Path $taskDist $taskName
+        & $taskPython (Join-Path $taskRoot 'src/phoneemu/build_identity.py') $taskPackage
+        if ($LASTEXITCODE) { throw "OT-208 build identity could not be written." }
         $taskExecutable = Join-Path $taskPackage "$taskName.exe"
         # Reuse the existing generated-launcher-only CFG compatibility operation.
         # This never changes system settings or installed PyInstaller bootloaders.

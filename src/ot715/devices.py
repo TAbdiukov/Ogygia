@@ -73,7 +73,11 @@ class Devices:
         samples and polling warnings still receive the complete context.
         """
         self.flush_reads()
-        return deque((self._row(record) for record in self._recent), maxlen=64)
+        return deque(self.recorded_accesses(), maxlen=64)
+
+    def recorded_accesses(self):
+        """Read already published bus activity without draining the native journal."""
+        return tuple(self._row(record) for record in self._recent)
 
     @property
     def last_access(self):

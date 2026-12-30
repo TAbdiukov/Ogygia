@@ -1,4 +1,5 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
+from functools import partial
 import time
 
 from phoneemu import APP_NAME, wap_gateway as gateway_settings
@@ -83,7 +84,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=(), startup_preferences=None,
                  startup_mode=startup_settings.DEFAULT_MODE, document_import=DOCUMENT_IMPORT_DEFAULT,
                  wap_gateway=None, allow_nonloopback_wap=False, wap_gateway_preferences=None,
-                 enable_internet=False, report_boot_progress=True):
+                 enable_internet=False, report_boot_progress=True, report_crash=None):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -92,6 +93,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     """
     if type(max_quanta) is not int or max_quanta < 0:
         raise ValueError('OT756 window requires a nonnegative work budget; 0 is unlimited')
+    report_crash = report_crash or partial(save_crash_report, 'alcatel-ot756')
     states = SlotStore(machine, settings['save_state_directory'],
                        protected_inputs=protected_inputs)
     ui = OT756Window(machine, host_settings=settings, document_import=document_import)
@@ -192,7 +194,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                   else f'{type(error).__name__}: {error}')
         recovering = paused is None or paused[1] != 1
         if recovering:
-            save_crash_report('alcatel-ot756', error, machine=machine, phase=origin)
+            report_crash(error, machine=machine, phase=origin)
             result, paused = reason, (reason, 1)
         row = dict(origin=origin, reason=reason)
         if recovering or row != last_error:
@@ -455,7 +457,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     except KeyboardInterrupt:
         result, status = 'interrupted', 130
     except Exception as error:
-        save_crash_report('alcatel-ot756', error, machine=machine, phase='window')
+        report_crash(error, machine=machine, phase='window')
         result, status = f'OT756 window stopped: {type(error).__name__}: {error}', 1
         machine.trace('host', 'window_failed', reason=result)
     finally:
@@ -468,7 +470,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
         try:
             ui.close()
         except Exception as error:
-            save_crash_report('alcatel-ot756', error, machine=machine, phase='cleanup')
+            report_crash(error, machine=machine, phase='cleanup')
             result, status = f'{result}; window cleanup failed: {error}', 1
         finally:
             try:
