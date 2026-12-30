@@ -354,17 +354,20 @@ def main(argv=None):
     # Match `python -m pytest` from the checkout, including inside xdist workers.
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), env.get("PYTHONPATH"))))
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PYTHONIOENCODING="utf-8")
-    command = [sys.executable, "-u", str(Path(__file__).resolve()), "--_pytest_child",
-               str(output / "events.jsonl"), "-v", "--tb=short", "-rfEs", "-p", "no:faulthandler",
-               "--basetemp", str(output / "test-tmp"), "-o", "tmp_path_retention_policy=failed",
-               "--color=no", f"--junitxml={output / 'junit.xml'}"]
-    if workers > 1:
-        command.extend(["-n", str(workers), "--dist", "loadfile"])
-    command.extend(extra or ["tests"])
-    report.update(status="running", command=command, workers=workers)
-    write_report(output, report)
-    print(f"Running pytest with {workers} worker(s). Follow {output / 'console.log'}", flush=True)
-    pytest_code = run_pytest(command, env, output / "console.log")
+    # Some firmware tests reject storage in the checkout. Isolate the pytest
+    # workers from other runs without moving their temporary files into it.
+    with tempfile.TemporaryDirectory(prefix="ogygia-regression-") as temporary:
+        command = [sys.executable, "-u", str(Path(__file__).resolve()), "--_pytest_child",
+                   str(output / "events.jsonl"), "-v", "--tb=short", "-rfEs", "-p", "no:faulthandler",
+                   "--basetemp", str(Path(temporary) / "pytest"), "-o", "tmp_path_retention_policy=failed",
+                   "--color=no", f"--junitxml={output / 'junit.xml'}"]
+        if workers > 1:
+            command.extend(["-n", str(workers), "--dist", "loadfile"])
+        command.extend(extra or ["tests"])
+        report.update(status="running", command=command, workers=workers)
+        write_report(output, report)
+        print(f"Running pytest with {workers} worker(s). Follow {output / 'console.log'}", flush=True)
+        pytest_code = run_pytest(command, env, output / "console.log")
     results = summarize_events(output / "events.jsonl")
     exit_code = 130 if results["interrupted"] and pytest_code == 2 else pytest_code
     status = {0: "collected" if results["collected"] is not None else "passed",

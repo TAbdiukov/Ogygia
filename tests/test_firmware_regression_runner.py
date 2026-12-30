@@ -58,8 +58,8 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     tests.write_text(
         "def test_complete(tmp_path):\n    from importlib.util import find_spec\n"
         "    assert find_spec('tests.test_ot208_launch_policy') is not None\n\n"
-        "def test_failure(tmp_path):\n    (tmp_path / 'detail.txt').write_text('retained fixture')\n"
-        "    assert False, 'retained assertion detail'\n\n"
+        "def test_failure(tmp_path):\n"
+        "    assert False, f'retained assertion detail at {tmp_path}'\n\n"
         "def test_interrupted():\n    raise KeyboardInterrupt\n",
         encoding="utf-8",
     )
@@ -78,9 +78,10 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     assert issue["nodeid"].endswith("test_probe.py::test_failure")
     assert "retained assertion detail" in issue["trace"]
     assert (tmp_path / "failure" / "junit.xml").is_file()
-    retained, = (tmp_path / "failure" / "test-tmp").glob("test_*/detail.txt")
-    assert retained.read_text() == "retained fixture"
-    assert not list(retained.parent.parent.glob("test_complete*"))
+    base = Path(report["command"][report["command"].index("--basetemp") + 1])
+    assert str(base) in issue["trace"]
+    assert not base.is_relative_to(runner.ROOT)
+    assert not base.exists()
 
     interrupted, report = invoke(empty, tmp_path / "interrupted", "--allow-missing", "--",
                                  complete, f"{tests}::test_interrupted")
