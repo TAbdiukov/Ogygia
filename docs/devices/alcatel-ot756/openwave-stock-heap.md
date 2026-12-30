@@ -76,6 +76,51 @@ run without the virtual arena delivered a 108,981-byte factory JAR from a
 different prepared state. It establishes one stock success, independent of
 the U4 slot 3 layout. [Native U3 delivery](bearer-adapter-results.md#u3-full-jar-delivery)
 
+## Earlier U3 runs and the first U4 crash
+
+The records that led to the arena are under `out/u4/20261228-221557-980387`.
+The campaign summary identifies U4 and `slot2.ppst`. Its `status.json`
+reports `"case": "U3"` because the U4 full stage reuses the U3 transfer
+driver. The same status records `"campaign_stage": "full"` and a 309,037-byte
+expected body. The separate U3 campaign under `out/u3/` expected 109,046 bytes.
+
+The older U4 run stopped at epoch 295,774 on the queued25 trap at
+`0x0001BD1E`, during error cleanup after multipart allocation had failed.
+It sent no POST body. Commit `2e8e6566` traced the allocation failure and
+added the earlier stop at the resize return. Commit `c0d01b7b` then added
+the opt-in arena for a U4 retry. Its initial validation restored and
+re-saved a prepared checkpoint with guest execution disabled. The later
+slot 3 run supplied the native delivery evidence.
+[Original U4 failure](speed-ledger.md#u4-small-delivery-and-full-allocation-failure) ·
+[Initial arena validation](speed-ledger.md#u4-full-retry-with-additional-browser-memory)
+
+The slot 2 crash archive and the later slot 3 stop at `0x03ECBF2C` retain
+the same stock region bounds and the same 17 free blocks in the same order,
+with identical addresses and sizes. Both retain the one-byte resize target
+immediately before the byte-exact 308,970-byte source. The largest block is
+193,260 bytes at `0x030BFBB4` in both captures. The same allocation layout
+appeared under both tested preparations and at two different stop locations.
+
+The two earlier U3 interruptions occurred after native staging and handoff.
+The incomplete transaction expired on the host receiver during a long gap
+between native segment groups. The same stock route completed with the
+revised receiver. [U3 transport diagnosis](bearer-adapter-results.md#u3-sar-transaction-expiry)
+
+| U3 local run ID | Stop | Entity bytes received |
+| --- | --- | ---: |
+| `20261228-101252-668599` | Ctrl-C at epoch 518,147 | 8,230 |
+| `20261228-105149-258935` | Inactivity stop at epoch 586,340 | 8,230 |
+| `20261228-121323-055569` | Exact reply painted at epoch 872,481 | 109,046 |
+
+All three U3 staged archives already hold the exact 109,046-byte entity
+at `0x0334C55C` in the stock main region at epoch 476,312, before native
+handoff at epoch 476,344. The allocation spans 109,060 bytes with its
+header and alignment. In all three end archives the same handle still owns
+the matching bytes, outside the free list. At these six boundaries the
+auxiliary region is one free 262,140-byte block. This shows that U3 staged
+the full body even when only a prefix reached the receiver. It adds no
+tested size between the completed U3 and the failed U4 attachment.
+
 ## Evidence and remaining measurement
 
 The offline audit read the saved `memory/03000000.bin` through the archive
@@ -85,13 +130,15 @@ The successful staged capture also supplied `memory/04000000.bin` for the
 virtual placement check. The original instructions were checked in the
 supported external firmware with SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-The archive paths below are relative to `out/u4/`.
+The paths below are relative to the local `out/` directory. For U3, the
+staged and end archive hashes also match their driver receipts.
 
 | Run and archive | SHA-256 |
 | --- | --- |
-| `20261230-114442-700428/boundaries/prepare/guest.ppst` | `b1b13d37822b712f653deb6de00d62875aede6b73e45f66d2f3b68e752197549` |
-| `20261230-114442-700428/full/segments/0001/end.ppst` | `3c67c0f2a6017909576fa3e4ecb4410be6d0cd50dc46f9995db365e8aa9db558` |
-| `20261230-175757-397558/full/segments/0001/staged.ppst` | `1bcc4796288ad2486746c62cc8b0811c70d934a64f608ed313917288c4ae531c` |
+| `u4/20261228-221557-980387/full/segments/0001/end.ppst` | `2204d905180e58aa00b2ca45c0062f86895d95e9e2d0f5a99aea9cf239ec5814` |
+| `u4/20261230-114442-700428/boundaries/prepare/guest.ppst` | `b1b13d37822b712f653deb6de00d62875aede6b73e45f66d2f3b68e752197549` |
+| `u4/20261230-114442-700428/full/segments/0001/end.ppst` | `3c67c0f2a6017909576fa3e4ecb4410be6d0cd50dc46f9995db365e8aa9db558` |
+| `u4/20261230-175757-397558/full/segments/0001/staged.ppst` | `1bcc4796288ad2486746c62cc8b0811c70d934a64f608ed313917288c4ae531c` |
 
 The stock capacity objective stays open for a controlled size sweep from
 matching prepared guest and receiver states. Hold the form, filename,

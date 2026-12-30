@@ -1117,6 +1117,12 @@ and the recorded small comparison. Host verification used the retained
 archives without stepping the emulator. **Unknown.** The exact maximum
 attachment size between the delivered factory JAR and this failed case.
 
+The retained crash status has an internal `U3` case label from the shared
+transfer driver. The top-level summary identifies U4, slot 2, and a
+309,037-byte expected entity. The later slot 3 allocation-stop archive
+has the same stock free-list layout as this crash archive.
+[Earlier-run and heap comparison](openwave-stock-heap.md#earlier-u3-runs-and-the-first-u4-crash)
+
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --prepared-from "out\u4\20261228-221557-980387"
 ```

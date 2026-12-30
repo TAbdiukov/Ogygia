@@ -211,6 +211,10 @@ F2 checkpoint through native reply paint, including typing and staging.
 
 ## Read the result
 
+Use the campaign's `summary.txt` to identify the run. The full stage shares
+the U3 driver, so `status.json` can show `"case": "U3"` for a U4 run.
+[Earlier run records](openwave-stock-heap.md#earlier-u3-runs-and-the-first-u4-crash)
+
 | Outcome | Action |
 | --- | --- |
 | `DELIVERED` | Paste `summary.txt` whole. It includes all three SHA-256 comparisons and reply paint. |
