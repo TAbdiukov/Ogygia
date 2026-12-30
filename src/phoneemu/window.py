@@ -1781,6 +1781,10 @@ class SharedPhoneWindow:
         if self.closed:
             return []
         self._poll_gateway_probe()
+        if self.gateway_combo.poll():
+            self.dirty = True
+            if self.gateway_combo.selected is None:
+                self.set_notice(self.gateway_combo.directory.notice)
         pg, events = self.pg, list(self.pending_key_events)
         cancel_filters = self._keypad_cancel_filters = []
         self.pending_key_events.clear()
@@ -1822,6 +1826,9 @@ class SharedPhoneWindow:
                 self.dirty = True
             elif event.type == pg.MOUSEWHEEL and (self.phone_help_open or self.about_open):
                 self._scroll_info(-event.y * 3)
+            elif event.type == pg.MOUSEWHEEL and self.socket_editing is _INTERNET_GATEWAY:
+                if self.gateway_combo.scroll(-event.y * 40):
+                    self.dirty = True
             elif event.type == pg.VIDEORESIZE:
                 if tuple(event.size) != self._window_size:
                     self.resize(event.size)

@@ -362,11 +362,23 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         window.draw()
         window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.arrow.center))
         window.draw()
-        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.rows[1].center))
+        combo = window.gateway_combo
+        assert tuple(combo.headers) == ('Loopback', '15pmm01.com', 'Custom')
+        public_gateway = combo.directory.entries[0].address
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=combo.rows[public_gateway].center))
+        values = window.editing_launch[2]
+        assert (values['wap-gateway'], values['allow-nonloopback']) == (public_gateway, True)
+        assert load_gateway_preferences(gateway_preference_path(device)) == ('[2001:db8::1]:9220', True)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=combo.arrow.center))
+        key(sdl.K_END)
+        key(sdl.K_UP)
+        assert 'invite-only' in combo.choices[combo.selected][0]
+        key(sdl.K_RETURN)
         values = window.editing_launch[2]
         assert (values['wap-gateway'], values['allow-nonloopback']) == ('wap.open.id.au:9201', True)
-        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.arrow.center))
-        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.rows[2].center))
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=combo.arrow.center))
+        key(sdl.K_END)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=combo.rows[''].center))
         assert values['wap-gateway'] == '' and values['allow-nonloopback']
         window.dispatch(sdl.event.Event(sdl.TEXTINPUT, text='example.test'))
         key(sdl.K_RETURN)

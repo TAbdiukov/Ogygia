@@ -334,9 +334,16 @@ See the [palette evidence and RGB values](screen-palettes.md).
   reasons follow the running manager. See [AT interfaces](at-interfaces.md).
 - **Internet** is available on the verified LG W5200 V309 image, OT-715 and OT-756. **Enable Internet**
   toggles the connection. **WAP gateway…** probes and saves the UDP destination.
-  The `wap.open.id.au:9201` preset selects **Allow remote gateways**.
-  Its probe checks the source IP against the gateway's invite list over HTTPS
-  before sending WAP Connect. With Internet off, gateways can be saved offline.
+  The Dashboard uses the same picker. **Loopback** lists the local gateway,
+  **15pmm01.com** lists the provider's public WAP gateways, and **Custom**
+  offers manual entry and the invite-only `wap.open.id.au:9201` preset.
+  The directory starts with bundled entries. Opening the picker after 30 days
+  refreshes the shared local cache over HTTPS, and **Refresh** requests an
+  update at any time. A failed refresh shows a notice and keeps the last list.
+  Selecting a remote preset enables **Allow remote gateways** in the editor.
+  The Open ID probe checks the source IP against the invitation list before
+  sending WAP Connect. With Internet off, gateways can be saved offline.
+  [15pmm01.com directory](https://15pmm01.com/wap/en/) ·
   [LG W5200 Internet setup](../devices/lg-w5200/README.md#internet) ·
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·
   [OT-756 Internet setup](../devices/alcatel-ot756/README.md#internet) ·

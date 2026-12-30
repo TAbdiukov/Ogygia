@@ -169,7 +169,8 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
 
     click(ui.internet_items['internet_gateway'])
     assert not post(ui, pg.KEYDOWN, key=pg.K_F4)
-    assert not post(ui, pg.KEYDOWN, key=pg.K_DOWN)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_END)
+    assert not post(ui, pg.KEYDOWN, key=pg.K_UP)
     assert not post(ui, pg.KEYDOWN, key=pg.K_RETURN)
     preset = ('wap.open.id.au', 9201, True)
     assert (ui.gateway_value, ui.gateway_allow_nonloopback) == ('wap.open.id.au:9201', True)
@@ -183,7 +184,8 @@ def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applyi
 
     click(ui.internet_items['internet_gateway'])
     click(ui.gateway_combo.arrow)
-    click(ui.gateway_combo.rows[2])  # Enter a custom gateway
+    assert not post(ui, pg.KEYDOWN, key=pg.K_END)
+    click(ui.gateway_combo.rows[''])
     assert ui.gateway_value == '' and ui.gateway_allow_nonloopback
     assert not post(ui, pg.TEXTINPUT, text='custom.example:9210')
     click(ui.socket_save_rect)

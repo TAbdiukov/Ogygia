@@ -315,7 +315,9 @@ class Dashboard(LibraryWindow):
 
     def scroll(self, amount):
         if self.editing_launch is not None:
-            self.gateway_combo.close()
+            if self.gateway_combo.scroll(amount * 40):
+                self.dirty = True
+                return
             last = max(0, len(self.editing_launch[1]) - self.launch_visible)
             self.launch_first = min(max(0, self.launch_first + amount), last)
             self.dirty = True
@@ -455,6 +457,13 @@ class Dashboard(LibraryWindow):
         if gateway_field is None:
             self.gateway_combo.layout(None, self.screen.get_rect())
         self.gateway_combo.draw_popup(self.screen, self.small)
+
+    def update(self):
+        super().update()
+        if self.gateway_combo.poll():
+            self.dirty = True
+            if self.gateway_combo.selected is None:
+                self.set_status(self.gateway_combo.directory.notice)
 
     def close(self):
         self.cancel_scan.set()

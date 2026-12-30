@@ -1,63 +1,149 @@
 """Editable WAP gateway presets shared by the phone and dashboard editors."""
 
+from .host_font import wrap_lines
 from .info_dialog import fit_text
 from .menu_bar import ACCENT, BORDER, MENU_FOCUS, MUTED, TEXT, draw_popup, draw_row
-from .wap_gateway import GATEWAY_CHOICES
+from .wap_directory import DIRECTORY_HOST, GatewayDirectory
+from .wap_gateway import DEFAULT_GATEWAY, OPEN_ID_GATEWAY, OPEN_ID_GATEWAY_LABEL
 
 
-_CHOICES = (*GATEWAY_CHOICES, ('', None))
+_REFRESH = 'refresh'
+_HEADER_HEIGHT = 26
+_SINGLE_LINE = 28
+_TWO_LINES = 40
+_FOOTER_HEIGHT = 36
 
 
 class GatewayCombo:
-    def __init__(self, pg):
+    def __init__(self, pg, *, directory=None):
         self.pg = pg
+        self.directory = directory if directory is not None else GatewayDirectory()
         self.field = None
         self.selected = None
+        self.offset = 0
 
     def layout(self, field, bounds):
         self.field = field
         if field is None:
             self.close()
             return
+        self.bounds = bounds
         self.arrow = self.pg.Rect(field.right - 26, field.y, 26, field.height)
-        height = len(_CHOICES) * 28 + 8
+        if self.selected is not None:
+            self._layout_popup()
+
+    def _layout_popup(self):
+        field, bounds = self.field, self.bounds
+        sections = (
+            ('Loopback', {DEFAULT_GATEWAY: ('Local gateway', '', False)}),
+            (DIRECTORY_HOST, {preset.address: (preset.service, preset.detail, True)
+                              for preset in self.directory.entries}),
+            ('Custom', {OPEN_ID_GATEWAY: (OPEN_ID_GATEWAY_LABEL, '', True),
+                        '': ('Enter a custom gateway…', '', None)}),
+        )
+        self.choices = {key: choice for _, section in sections for key, choice in section.items()}
+        row_heights = {key: _TWO_LINES if choice[1] else _SINGLE_LINE for key, choice in self.choices.items()}
+        content_height = len(sections) * _HEADER_HEIGHT + sum(row_heights.values())
+        width = min(455, bounds.width - 12)
+        height = min(content_height + _FOOTER_HEIGHT + 10, bounds.height - 12)
         top = field.bottom + 2 if field.bottom + height + 2 <= bounds.bottom else field.top - height - 2
-        self.popup = self.pg.Rect(field.x, top, field.width, height).clamp(bounds)
-        self.rows = tuple(self.pg.Rect(self.popup.x + 4, self.popup.y + 4 + i * 28,
-                                      self.popup.width - 8, 28) for i in range(len(_CHOICES)))
+        self.popup = self.pg.Rect(field.right - width, top, width, height).clamp(bounds.inflate(-12, -12))
+        self.viewport = self.pg.Rect(self.popup.left + 5, self.popup.top + 5, width - 10,
+                                     height - _FOOTER_HEIGHT - 10)
+        self.max_offset = max(0, content_height - self.viewport.height)
+        self.offset = min(self.offset, self.max_offset)
+        self.headers, self.rows = {}, {}
+        y = self.viewport.top - self.offset
+        for title, section in sections:
+            header = self.pg.Rect(self.viewport.left, y, self.viewport.width - 5, _HEADER_HEIGHT)
+            self.headers[title] = header
+            if title == DIRECTORY_HOST:
+                self.rows[_REFRESH] = self.pg.Rect(header.right - 87, y + 2, 84, _HEADER_HEIGHT - 4)
+            y += _HEADER_HEIGHT
+            for key in section:
+                self.rows[key] = self.pg.Rect(header.left, y, header.width, row_heights[key])
+                y += row_heights[key]
+        if self.selected not in self.rows:
+            self.selected = DEFAULT_GATEWAY
 
     def close(self):
         self.selected = None
+        self.offset = 0
 
-    def _choose(self, index, apply):
-        self.close()
-        apply(*_CHOICES[index])
+    def _toggle(self):
+        if self.selected is None:
+            self.directory.open()
+            self.selected = DEFAULT_GATEWAY
+            self._layout_popup()
+        else:
+            self.close()
+
+    def _choose(self, key, apply):
+        if key == _REFRESH:
+            self.selected = key
+            self.directory.refresh()
+        else:
+            allow = self.choices[key][2]
+            self.close()
+            apply(key, allow)
+
+    def poll(self):
+        if not self.directory.poll():
+            return False
+        if self.selected is not None:
+            self._layout_popup()
+            self._show_selected()
+        return True
+
+    def scroll(self, amount):
+        if self.selected is None:
+            return False
+        self.offset = max(0, min(self.offset + amount, self.max_offset))
+        self._layout_popup()
+        return True
+
+    def _show_selected(self):
+        row = self.rows[self.selected]
+        if row.top < self.viewport.top:
+            self.scroll(row.top - self.viewport.top)
+        elif row.bottom > self.viewport.bottom:
+            self.scroll(row.bottom - self.viewport.bottom)
 
     def click(self, pos, apply):
         if self.field is None:
             return False
-        if self.arrow.collidepoint(pos):
-            self.selected = 0 if self.selected is None else None
+        if self.selected is not None and self.popup.collidepoint(pos):
+            if self.viewport.collidepoint(pos):
+                for key, row in self.rows.items():
+                    if row.collidepoint(pos):
+                        self._choose(key, apply)
+                        break
             return True
-        if self.selected is not None:
-            for index, row in enumerate(self.rows):
-                if row.collidepoint(pos):
-                    self._choose(index, apply)
-                    return True
-            self.close()
+        if self.arrow.collidepoint(pos):
+            self._toggle()
+            return True
+        self.close()
         return self.field.collidepoint(pos)
 
     def key(self, key, modifiers, apply):
         pg = self.pg
+        if self.field is None:
+            return False
         if key == pg.K_F4 or key == pg.K_DOWN and modifiers & pg.KMOD_ALT:
-            self.selected = 0 if self.selected is None else None
+            self._toggle()
         elif self.selected is None:
             return False
         elif key == pg.K_ESCAPE:
             self.close()
-        elif key in (pg.K_UP, pg.K_DOWN):
-            step = -1 if key == pg.K_UP else 1
-            self.selected = (self.selected + step) % len(_CHOICES)
+        elif key in (pg.K_UP, pg.K_DOWN, pg.K_HOME, pg.K_END):
+            keys = tuple(self.rows)
+            if key in (pg.K_HOME, pg.K_END):
+                index = 0 if key == pg.K_HOME else -1
+            else:
+                step = -1 if key == pg.K_UP else 1
+                index = (keys.index(self.selected) + step) % len(keys)
+            self.selected = keys[index]
+            self._show_selected()
         elif key in (pg.K_RETURN, pg.K_KP_ENTER):
             self._choose(self.selected, apply)
         else:
@@ -79,6 +165,38 @@ class GatewayCombo:
     def draw_popup(self, screen, font):
         if self.field is None or self.selected is None:
             return
-        draw_popup(self.pg, screen, self.popup)
-        for index, (row, (value, _)) in enumerate(zip(self.rows, _CHOICES)):
-            draw_row(self.pg, screen, font, row, value or 'Enter a custom gateway…', focused=index == self.selected)
+        pg = self.pg
+        draw_popup(pg, screen, self.popup)
+        clip = screen.get_clip()
+        screen.set_clip(clip.clip(self.viewport))
+        for title, header in self.headers.items():
+            text = font.render(title, True, ACCENT)
+            screen.blit(text, text.get_rect(midleft=(header.left + 8, header.centery)))
+        refresh = self.rows[_REFRESH]
+        pg.draw.rect(screen, BORDER, refresh, 1, border_radius=4)
+        draw_row(pg, screen, font, refresh, 'Refresh', focused=self.selected == _REFRESH,
+                 enabled=not self.directory.refreshing)
+        for key, (title, detail, _) in self.choices.items():
+            row = self.rows[key]
+            if not row.colliderect(self.viewport):
+                continue
+            if not key:
+                draw_row(pg, screen, font, row, title, focused=key == self.selected)
+                continue
+            if key == self.selected:
+                pg.draw.rect(screen, MENU_FOCUS, row, border_radius=4)
+            address = fit_text(font, key, row.width // 2, MUTED)
+            headline = fit_text(font, title, row.width - address.get_width() - 28, TEXT)
+            y = row.top + 11 if detail else row.centery
+            screen.blit(headline, headline.get_rect(midleft=(row.left + 8, y)))
+            screen.blit(address, address.get_rect(midright=(row.right - 8, y)))
+            if detail:
+                screen.blit(fit_text(font, detail, row.width - 16, MUTED), (row.left + 8, row.top + 20))
+        screen.set_clip(clip)
+        if self.max_offset:
+            height = self.viewport.height * self.viewport.height // (self.viewport.height + self.max_offset)
+            top = self.viewport.top + (self.viewport.height - height) * self.offset // self.max_offset
+            pg.draw.rect(screen, BORDER, (self.viewport.right - 3, top, 3, height), border_radius=2)
+        notice = self.directory.notice or 'Cached directory · refreshes after 30 days'
+        for i, line in enumerate(wrap_lines(font, notice, self.viewport.width - 16)[:2]):
+            screen.blit(font.render(line, True, MUTED), (self.viewport.left + 8, self.viewport.bottom + 4 + i * 15))

@@ -16,9 +16,9 @@ from .wap_udp import OPEN_ID_GATEWAY_HOST, WAP_UDP_PORT, endpoint, resolve_udp_a
 
 DEFAULT_GATEWAY = f'127.0.0.1:{WAP_UDP_PORT}'
 OPEN_ID_GATEWAY = f'{OPEN_ID_GATEWAY_HOST}:{WAP_UDP_PORT}'
-GATEWAY_CHOICES = ((DEFAULT_GATEWAY, False), (OPEN_ID_GATEWAY, True))
 GATEWAY_INPUT_LIMIT = 260
 GATEWAY_ENTRY_HINT = 'Choose a preset or type a custom address.'
+OPEN_ID_GATEWAY_LABEL = 'wap.open.id.au (invite-only)'
 REMOTE_GATEWAY_LABEL = 'Allow remote gateways'
 REMOTE_GATEWAY_HINT = 'Off restricts WAP to loopback IPs on this PC.'
 REMOTE_GATEWAY_ERROR = f'Turn on {REMOTE_GATEWAY_LABEL} for this address.'

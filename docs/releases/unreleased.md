@@ -13,6 +13,11 @@ Changes since [v0.4.0](v0.4.0.md).
   choices. Dashboard preview palettes remain available for monochrome phones.
 - **File uploads.** The **Cancel** button uses the same red as **Reset NVRAM**.
   It dims when the transfer can no longer be cancelled.
+- **WAP gateway picker.** The Dashboard and phone window group gateways under
+  **Loopback**, **15pmm01.com**, and **Custom**. The bundled directory works
+  offline. The picker refreshes it after 30 days or on request and retains
+  the previous entries if the refresh fails. The `wap.open.id.au` preset is
+  marked invite-only. [WAP settings](../shared/shared-host-window.md#menu-bar)
 
 ## LG W5200
 
